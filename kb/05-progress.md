@@ -1,0 +1,64 @@
+# Progress
+
+Now: Step 0 · Set up the project · waiting for Leo's choice of language (Q15)
+
+| Step | Title | Status | Decisions | Tag |
+|---|---|---|---|---|
+| 0 | Set up the project | in progress | D-001, D-002, D-003, D-004 | |
+| 1 | Describe the factory as data | todo | | |
+| 2 | Simulate one day with a simple rule | todo | | |
+| 3 | Score and tests | todo | | |
+| 4 | Pluggable decision rule | todo | | |
+| 5 | Genetic algorithm | todo | | |
+| 6 | Prove it, honestly | todo | | |
+| 7 | What-if scenarios | todo | | |
+| 8 | Visual demo | todo | | |
+| 9 | README and publish | todo | | |
+
+Status: todo | in progress | done. A step is done only when its "done when" in kb/01
+is met and the check output is pasted in its log entry.
+
+## Log (newest first)
+
+<!-- Entry format
+### Step N · YYYY-MM-DD
+Done: <what now exists, 1-3 lines>
+Check: `<command>` → <real result line, e.g. "5 passed">
+Decisions: D-00N (Q#)
+Open / next: <what the next session starts with>
+Learned: <one thing that surprised me>
+-->
+
+### Step 0 · 2026-12-21 (cont.)
+Done: research swarm → reports/digital-twin-industry.md, ml-for-scheduling.md,
+ui-and-showcase.md. Full roadmap plan/backlog.json (23 epics, 194 stories, 938 subtasks,
+45 decision stories covering Q1-Q15), plan/build.py (validator + ROADMAP.md),
+plan/dashboard.html (pick stories, model, token budget, session prompts). Renamed to
+digital-bike-factory and published public on GitHub (stories E00-S07, E22-S01 done).
+Check: `python3 plan/build.py` → built: 23 epics, 194 stories, 938 subtasks, 18,550,000 tokens
+Decisions: D-003, D-004
+Open / next: still Q15 (language, story E00-S01); then Q16 (roadmap vs kb/01, E22-S02).
+The "GitHub Actions on first push" trigger fired: it is story E00-S08, after Q15.
+Learned: at 8 orders/day a good rule (EDD/ATC) is likely near-optimal; the plan treats
+CP-SAT's optimality gap as the honest yardstick and RL as a study, not a promised win.
+
+### Step 0 · 2026-12-20
+Done: knowledge system set up: CLAUDE.md, kb/04-decisions.md, kb/05-progress.md,
+.claude/ hooks (tests + kb check on stop, ruff format on edit), /end-step skill,
+reviewer agent (wired into /end-step and CLAUDE.md: runs before any step with code
+closes), README title, .gitignore.
+Check: stop_check.py run on a scratch repo → reminder fires once per session, failing
+test blocks, passing test and kb-updated cases stay silent.
+Decisions: D-001, D-002
+Open / next: choose the language and tooling (Q15), then fill the Commands section of CLAUDE.md.
+Learned: context files mainly cut cost; they only change results when they hold facts
+the model can't infer, like our decisions.
+
+## Add when the trigger appears
+- .claude/rules/demo.md with `paths:`: the Streamlit app gets its own conventions (Step 8).
+- kb/references/<lib>-llms.txt: Claude keeps getting a library API wrong.
+- kb/steps.json with a `passes` flag: Claude marks steps done too early.
+- docs/how-it-works.md + optimizer card (purpose, assumptions, limits): Step 9.
+- results/runs.tsv (one row per run, written by code): Step 5. Columns:
+  date commit run_id policy seed train_days test_days population elite generations
+  mutation scenario train_score test_score_mean test_score_std on_time_rate wall_s status note

@@ -1,0 +1,1522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>digital-bike-factory · Delivery plan</title>
+<script>
+  // Set the theme before first paint: saved choice, else the OS preference.
+  (function () {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem("dbf-plan-state-v1") || "{}").theme; } catch (e) {}
+    const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  })();
+</script>
+<style>
+  /* ------------------------------------------------------------------ tokens */
+  :root {
+    color-scheme: light;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
+    --radius: 8px; --radius-sm: 6px;
+
+    --bg: #fafafa;
+    --surface: #ffffff;
+    --surface-2: #f4f4f5;
+    --border: #e4e4e7;
+    --border-strong: #d4d4d8;
+    --text: #18181b;
+    --text-2: #52525b;
+    --text-3: #6b6b74;
+    --accent: #4f46e5;
+    --accent-hover: #4338ca;
+    --accent-fg: #ffffff;
+    --accent-soft: #eef2ff;
+    --accent-text: #4338ca;
+    --ring: #6366f1;
+    --track: #ececef;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 1px 1px rgba(0, 0, 0, .02);
+    --shadow-lg: 0 16px 48px rgba(0, 0, 0, .14), 0 2px 6px rgba(0, 0, 0, .06);
+
+    --ok: #15803d; --ok-soft: #dcfce7;
+    --warn: #a16207; --warn-soft: #fef9c3;
+    --danger: #b91c1c;
+    --todo-mark: #a1a1aa;
+
+    --violet-bg: #f3e8ff; --violet-fg: #6b21a8;
+    --blue-bg: #dbeafe;   --blue-fg: #1e40af;
+    --green-bg: #dcfce7;  --green-fg: #166534;
+    --amber-bg: #fef3c7;  --amber-fg: #92400e;
+    --gray-bg: #f4f4f5;   --gray-fg: #3f3f46;
+    --teal-bg: #ccfbf1;   --teal-fg: #115e59;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #09090b;
+    --surface: #131316;
+    --surface-2: #1c1c20;
+    --border: #27272a;
+    --border-strong: #3f3f46;
+    --text: #fafafa;
+    --text-2: #b4b4bc;
+    --text-3: #9a9aa3;
+    --accent-soft: rgba(99, 102, 241, .16);
+    --accent-text: #a5b4fc;
+    --ring: #818cf8;
+    --track: #26262b;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4);
+    --shadow-lg: 0 16px 48px rgba(0, 0, 0, .6);
+
+    --ok: #4ade80; --ok-soft: rgba(34, 197, 94, .14);
+    --warn: #facc15; --warn-soft: rgba(234, 179, 8, .14);
+    --danger: #f87171;
+    --todo-mark: #52525b;
+
+    --violet-bg: rgba(168, 85, 247, .16); --violet-fg: #d8b4fe;
+    --blue-bg: rgba(59, 130, 246, .16);   --blue-fg: #93c5fd;
+    --green-bg: rgba(34, 197, 94, .14);   --green-fg: #86efac;
+    --amber-bg: rgba(245, 158, 11, .14);  --amber-fg: #fcd34d;
+    --gray-bg: rgba(161, 161, 170, .14);  --gray-fg: #d4d4d8;
+    --teal-bg: rgba(20, 184, 166, .14);   --teal-fg: #5eead4;
+  }
+
+  /* ------------------------------------------------------------------ base */
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font: 14px/1.5 var(--font);
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    min-width: 960px;
+  }
+  h1, h2, h3, h4 { margin: 0; font-weight: 600; letter-spacing: -.01em; }
+  p { margin: 0; }
+  code, .mono { font-family: var(--mono); font-size: 12.5px; }
+  code { background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; padding: 0 var(--s1); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+  [hidden] { display: none !important; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .muted { color: var(--text-2); }
+  .faint { color: var(--text-3); }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ------------------------------------------------------------------ controls */
+  .btn {
+    display: inline-flex; align-items: center; gap: var(--s2);
+    height: 32px; padding: 0 var(--s3);
+    border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+    background: var(--surface); color: var(--text);
+    font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap;
+    transition: background .12s, border-color .12s;
+  }
+  .btn:hover { background: var(--surface-2); }
+  .btn svg { width: 16px; height: 16px; flex: none; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+  .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn-ghost { border-color: transparent; background: transparent; }
+  .btn-ghost:hover { background: var(--surface-2); }
+  .btn-danger { color: var(--danger); }
+  .btn-sm { height: 26px; padding: 0 var(--s2); font-size: 12px; }
+  .icon-btn { width: 32px; padding: 0; justify-content: center; }
+  .icon-btn.btn-sm { width: 26px; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  .input, .select {
+    height: 32px; padding: 0 var(--s3);
+    border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+    background: var(--surface);
+  }
+  .select { padding-right: var(--s6); appearance: none; cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, var(--text-2) 50%), linear-gradient(135deg, var(--text-2) 50%, transparent 50%);
+    background-position: calc(100% - 15px) 14px, calc(100% - 10px) 14px; background-size: 5px 5px; background-repeat: no-repeat; }
+  .select-sm { height: 26px; font-size: 12px; padding-left: var(--s2); padding-right: var(--s5); background-position: calc(100% - 13px) 11px, calc(100% - 8px) 11px; }
+  .input::placeholder { color: var(--text-3); }
+  .checkbox { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; flex: none; margin: 0; }
+  input[type="range"] { accent-color: var(--accent); }
+
+  kbd {
+    font-family: var(--mono); font-size: 11px; line-height: 1;
+    padding: 2px 5px; border: 1px solid var(--border-strong); border-bottom-width: 2px;
+    border-radius: 4px; color: var(--text-2); background: var(--surface);
+  }
+
+  /* ------------------------------------------------------------------ badges */
+  .badge {
+    display: inline-flex; align-items: center; gap: var(--s1);
+    height: 20px; padding: 0 var(--s2); border-radius: 999px;
+    font-size: 11.5px; font-weight: 500; white-space: nowrap;
+    background: var(--bg-c, var(--gray-bg)); color: var(--fg-c, var(--gray-fg));
+  }
+  .type-decision { --bg-c: var(--violet-bg); --fg-c: var(--violet-fg); }
+  .type-feature  { --bg-c: var(--blue-bg);   --fg-c: var(--blue-fg); }
+  .type-test     { --bg-c: var(--green-bg);  --fg-c: var(--green-fg); }
+  .type-research { --bg-c: var(--amber-bg);  --fg-c: var(--amber-fg); }
+  .type-chore    { --bg-c: var(--gray-bg);   --fg-c: var(--gray-fg); }
+  .type-docs     { --bg-c: var(--teal-bg);   --fg-c: var(--teal-fg); }
+  .tag { height: 20px; padding: 0 var(--s2); border: 1px solid var(--border); border-radius: 4px; font-size: 11.5px; color: var(--text-2); display: inline-flex; align-items: center; }
+  .pill-id { font-family: var(--mono); font-size: 12px; color: var(--text-2); white-space: nowrap; }
+
+  .priority { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+  .priority i { display: inline-flex; gap: 2px; align-items: flex-end; height: 12px; }
+  .priority i b { width: 3px; border-radius: 1px; background: var(--border-strong); }
+  .priority i b:nth-child(1) { height: 5px; } .priority i b:nth-child(2) { height: 8px; } .priority i b:nth-child(3) { height: 12px; }
+  .priority[data-p="must"] i b, .priority[data-p="should"] i b:nth-child(-n+2), .priority[data-p="could"] i b:nth-child(1) { background: var(--text); }
+
+  .status { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; }
+  .status-dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--todo-mark); flex: none; }
+  .status-doing .status-dot { border-color: var(--accent-text); background: linear-gradient(90deg, var(--accent-text) 50%, transparent 50%); }
+  .status-done .status-dot { border-color: var(--ok); background: var(--ok); }
+
+  .ready { display: inline-flex; align-items: center; gap: var(--s1); font-size: 12px; white-space: nowrap; }
+  .ready-yes { color: var(--ok); }
+  .ready-no { color: var(--text-3); }
+
+  .progress { height: 6px; border-radius: 999px; background: var(--track); overflow: hidden; }
+  .progress > span { display: block; height: 100%; background: var(--accent); border-radius: 999px; min-width: 0; transition: width .25s; }
+  .progress.ok > span { background: var(--ok); }
+
+  /* ------------------------------------------------------------------ layout */
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; gap: var(--s5);
+    height: 56px; padding: 0 var(--s5);
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    backdrop-filter: saturate(1.4) blur(10px);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+  .brand-mark { width: 28px; height: 28px; border-radius: 7px; background: var(--accent); color: #fff; display: grid; place-items: center; flex: none; }
+  .brand-mark svg { width: 18px; height: 18px; }
+  .brand-name { font-weight: 600; font-size: 14px; }
+  .brand-sub { font-size: 12px; color: var(--text-3); }
+  .tabs { display: flex; gap: var(--s1); margin-left: var(--s4); }
+  .tab {
+    height: 32px; padding: 0 var(--s3); border: 0; border-radius: var(--radius-sm);
+    background: transparent; color: var(--text-2); font-weight: 500; cursor: pointer;
+    display: inline-flex; align-items: center; gap: var(--s2);
+  }
+  .tab:hover { color: var(--text); background: var(--surface-2); }
+  .tab[aria-selected="true"] { color: var(--text); background: var(--surface-2); }
+  .tab .count { font-size: 11px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); display: inline-grid; place-items: center; }
+  .topbar-actions { margin-left: auto; display: flex; align-items: center; gap: var(--s2); }
+
+  main { max-width: 1440px; margin: 0 auto; padding: var(--s5); display: grid; gap: var(--s5); }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .card-head { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--border); min-height: 48px; }
+  .card-head h2 { font-size: 13.5px; }
+  .card-head .spacer { flex: 1; }
+  .card-body { padding: var(--s4); }
+  .section-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-3); }
+
+  /* ------------------------------------------------------------------ summary */
+  .summary { display: grid; grid-template-columns: 1.1fr 1.6fr 1fr 1fr 1fr; gap: var(--s4); }
+  .stat { padding: var(--s4); display: grid; gap: var(--s2); align-content: start; }
+  .stat-label { font-size: 12px; color: var(--text-2); font-weight: 500; }
+  .stat-value { font-size: 22px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .stat-value small { font-size: 13px; font-weight: 500; color: var(--text-3); letter-spacing: 0; }
+  .stat-foot { font-size: 12px; color: var(--text-3); }
+  .phase-meter { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s2); margin-top: var(--s1); }
+  .phase-meter div { display: grid; gap: 6px; font-size: 12px; color: var(--text-2); }
+  .phase-meter span.lbl { display: flex; justify-content: space-between; }
+
+  /* ------------------------------------------------------------------ overview */
+  .board { display: grid; grid-template-columns: repeat(5, minmax(220px, 1fr)); gap: var(--s4); overflow-x: auto; padding-bottom: var(--s1); }
+  .lane { display: grid; gap: var(--s3); align-content: start; }
+  .lane-head { padding: var(--s1) var(--s1) var(--s2); display: grid; gap: 6px; }
+  .lane-title { display: flex; align-items: baseline; gap: var(--s2); }
+  .lane-title h3 { font-size: 14px; }
+  .lane-title .pill-id { font-weight: 600; color: var(--accent-text); }
+  .lane-desc { font-size: 12px; color: var(--text-3); line-height: 1.45; min-height: calc(3 * 1.45em); }
+  .lane-empty { border: 1px dashed var(--border-strong); border-radius: var(--radius); padding: var(--s5) var(--s4); text-align: center; color: var(--text-3); font-size: 12.5px; }
+  .epic-card {
+    text-align: left; width: 100%; cursor: pointer; padding: var(--s3) var(--s4); display: grid; gap: var(--s2);
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
+    transition: border-color .12s, transform .12s;
+  }
+  .epic-card:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+  .epic-card h4 { font-size: 13.5px; line-height: 1.35; }
+  .epic-card p { font-size: 12px; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .epic-meta { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--text-3); }
+  .epic-top { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); }
+
+  .charts { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: var(--s4); }
+  .chart svg { display: block; width: 100%; height: auto; }
+  .chart text { font-family: var(--font); fill: var(--text-2); font-size: 11px; }
+  .chart .val { fill: var(--text); font-weight: 600; }
+  .chart .grid { stroke: var(--border); stroke-width: 1; }
+  .chart .bar { fill: var(--accent); }
+  .chart .bar-hit:hover + .bar, .chart g:hover .bar { fill: var(--accent-hover); }
+  .donut-wrap { display: flex; align-items: center; gap: var(--s5); }
+  .donut-wrap svg { width: 148px; flex: none; }
+  .legend { display: grid; gap: var(--s2); font-size: 13px; }
+  .legend-row { display: flex; align-items: center; gap: var(--s2); }
+  .legend-row .sw { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .legend-row .num { margin-left: auto; padding-left: var(--s4); font-weight: 600; }
+
+  /* ------------------------------------------------------------------ backlog */
+  .filters { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; padding: var(--s3) var(--s4); border-bottom: 1px solid var(--border); }
+  .search { position: relative; flex: 1 1 260px; max-width: 360px; }
+  .search .input { width: 100%; padding-left: 32px; padding-right: 36px; }
+  .search svg { position: absolute; left: 10px; top: 9px; width: 14px; height: 14px; color: var(--text-3); }
+  .search kbd { position: absolute; right: 8px; top: 7px; }
+  .toggle { display: inline-flex; align-items: center; gap: var(--s2); height: 32px; padding: 0 var(--s3); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-size: 13px; cursor: pointer; background: var(--surface); }
+  .toggle:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+  .result-count { margin-left: auto; font-size: 12.5px; color: var(--text-3); }
+
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-weight: 500; font-size: 12px; color: var(--text-3); padding: 0 var(--s3); height: 36px; border-bottom: 1px solid var(--border); white-space: nowrap; background: var(--surface); }
+  th button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: var(--s1); }
+  th button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 3px; }
+  th[aria-sort] button { color: var(--text); }
+  th .arrow { font-size: 10px; }
+  td { padding: 0 var(--s3); height: 44px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover td { background: var(--surface-2); }
+  tbody tr:last-child td { border-bottom: 0; }
+  tr.is-done .title-btn { color: var(--text-3); }
+  td.num, th.num { text-align: right; }
+  .title-btn { all: unset; cursor: pointer; font-weight: 500; max-width: 380px; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .title-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 3px; }
+  .epic-cell { color: var(--text-2); max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+  .empty { padding: var(--s7) var(--s4); text-align: center; color: var(--text-2); display: grid; gap: var(--s2); justify-items: center; }
+  .empty h3 { font-size: 14px; color: var(--text); }
+  .queue-btn[aria-pressed="true"] { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+
+  /* ------------------------------------------------------------------ planner */
+  .planner { display: grid; grid-template-columns: minmax(420px, 1fr) minmax(420px, 1.1fr); gap: var(--s4); align-items: start; }
+  .planner-col { display: grid; gap: var(--s4); }
+  .queue { list-style: none; margin: 0; padding: 0; }
+  .q-item { display: grid; grid-template-columns: auto 1fr auto; gap: var(--s3); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--border); background: var(--surface); }
+  .q-item:last-child { border-bottom: 0; }
+  .q-item.dragging { opacity: .45; }
+  .q-item.drop-above { box-shadow: inset 0 2px 0 var(--accent); }
+  .q-item.drop-below { box-shadow: inset 0 -2px 0 var(--accent); }
+  .q-handle { cursor: grab; color: var(--text-3); display: grid; justify-items: center; gap: var(--s1); padding-top: 2px; }
+  .q-handle svg { width: 14px; height: 14px; }
+  .q-index { font-size: 11px; font-weight: 600; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .q-main { display: grid; gap: var(--s2); min-width: 0; }
+  .q-title { display: flex; gap: var(--s2); align-items: center; min-width: 0; }
+  .q-title .title-btn { max-width: 100%; }
+  .q-controls { display: grid; grid-template-columns: 150px 96px 1fr; gap: var(--s2); align-items: center; }
+  .q-controls .input { height: 28px; padding: 0 var(--s2); width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
+  .q-controls .select { height: 28px; width: 100%; background-position: calc(100% - 13px) 12px, calc(100% - 8px) 12px; }
+  .q-hint { font-size: 12px; color: var(--text-3); }
+  .q-actions { display: flex; flex-direction: column; gap: var(--s1); }
+  .warning { display: flex; gap: var(--s2); align-items: flex-start; font-size: 12px; color: var(--warn); background: var(--warn-soft); border-radius: var(--radius-sm); padding: 6px var(--s2); }
+  .warning svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+
+  .totals td, .totals th { height: 36px; }
+  .totals tfoot td { font-weight: 600; border-top: 1px solid var(--border); border-bottom: 0; }
+  .totals tbody tr { cursor: default; }
+  .totals tbody tr:hover td { background: none; }
+
+  .prompt { border-bottom: 1px solid var(--border); }
+  .prompt:last-child { border-bottom: 0; }
+  .prompt-head { display: flex; align-items: center; gap: var(--s2); padding: var(--s3) var(--s4) var(--s2); }
+  .prompt-head .spacer { flex: 1; }
+  .prompt pre {
+    margin: 0 var(--s4) var(--s4); padding: var(--s3) var(--s4); max-height: 320px; overflow: auto;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    font: 12px/1.55 var(--mono); white-space: pre-wrap; word-break: break-word; color: var(--text);
+  }
+
+  /* ------------------------------------------------------------------ drawer */
+  .scrim { position: fixed; inset: 0; background: rgba(9, 9, 11, .35); z-index: 30; animation: fade .15s; }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; z-index: 31; width: min(640px, 92vw);
+    background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow-lg);
+    display: grid; grid-template-rows: auto 1fr; animation: slide .18s ease-out;
+  }
+  @keyframes slide { from { transform: translateX(24px); opacity: 0; } }
+  @keyframes fade { from { opacity: 0; } }
+  .drawer-head { padding: var(--s4) var(--s5); border-bottom: 1px solid var(--border); display: grid; gap: var(--s3); }
+  .drawer-top { display: flex; align-items: center; gap: var(--s2); }
+  .drawer-top .spacer { flex: 1; }
+  .drawer-head h2 { font-size: 18px; line-height: 1.3; }
+  .drawer-body { overflow-y: auto; padding: var(--s5); display: grid; gap: var(--s5); align-content: start; }
+  .meta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s3) var(--s4); font-size: 13px; }
+  .meta-grid dt { font-size: 11.5px; color: var(--text-3); }
+  .meta-grid dd { margin: 2px 0 0; }
+  .segmented { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 2px; gap: 2px; background: var(--surface-2); }
+  .segmented button { border: 0; background: transparent; height: 26px; padding: 0 var(--s3); border-radius: 4px; font-size: 12.5px; font-weight: 500; color: var(--text-2); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .segmented button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+  .block { display: grid; gap: var(--s2); }
+  .user-story { border-left: 3px solid var(--accent); padding: var(--s1) var(--s3); color: var(--text); font-size: 14px; }
+  .list { margin: 0; padding-left: var(--s5); display: grid; gap: var(--s1); }
+  .subtasks { list-style: none; margin: 0; padding: 0; display: grid; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+  .subtasks li + li { border-top: 1px solid var(--border); }
+  .subtasks label { display: grid; grid-template-columns: auto 1fr; gap: var(--s3); padding: var(--s2) var(--s3); cursor: pointer; }
+  .subtasks .checkbox { margin-top: 2px; }
+  .subtasks .st-title { font-weight: 500; }
+  .subtasks .st-detail { font-size: 12.5px; color: var(--text-2); }
+  .subtasks input:checked ~ span .st-title { text-decoration: line-through; color: var(--text-3); }
+  .options { display: grid; gap: var(--s2); }
+  .option { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--s3); display: grid; gap: var(--s2); }
+  .option h4 { font-size: 13.5px; }
+  .pc { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); font-size: 12.5px; }
+  .pc b { display: block; font-size: 11.5px; font-weight: 600; color: var(--text-3); margin-bottom: 2px; }
+  .recommendation { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: var(--radius-sm); padding: var(--s3); font-size: 13px; display: grid; gap: var(--s1); }
+  .recommendation .section-title { color: var(--accent-text); }
+  .dep-list { display: grid; gap: var(--s1); }
+  .dep { all: unset; cursor: pointer; display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px; }
+  .dep:hover { background: var(--surface-2); }
+  .dep:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .dep .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .check-box { font-family: var(--mono); font-size: 12.5px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--s2) var(--s3); }
+  .chips { display: flex; flex-wrap: wrap; gap: var(--s1); }
+
+  /* ------------------------------------------------------------------ dialog & toast */
+  dialog { border: 1px solid var(--border); border-radius: 12px; padding: 0; background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); width: min(520px, 92vw); }
+  dialog::backdrop { background: rgba(9, 9, 11, .4); }
+  .dialog-head { display: flex; align-items: center; padding: var(--s4) var(--s5); border-bottom: 1px solid var(--border); }
+  .dialog-head h2 { font-size: 15px; flex: 1; }
+  .dialog-body { padding: var(--s5); display: grid; gap: var(--s5); }
+  .price-grid { display: grid; grid-template-columns: 1fr 140px; gap: var(--s2) var(--s4); align-items: center; font-size: 13px; }
+  .price-grid .input { width: 100%; text-align: right; }
+  .row { display: flex; gap: var(--s2); flex-wrap: wrap; }
+  .toast { position: fixed; bottom: var(--s5); left: 50%; transform: translateX(-50%); z-index: 50; background: var(--text); color: var(--bg); padding: var(--s2) var(--s4); border-radius: var(--radius-sm); font-size: 13px; font-weight: 500; box-shadow: var(--shadow-lg); animation: fade .15s; }
+
+  @media (max-width: 1200px) {
+    .summary { grid-template-columns: repeat(4, 1fr); }
+    .summary .stat-phases { grid-column: span 4; order: 5; }
+    .charts { grid-template-columns: 1fr 1fr; }
+    .charts .chart-epics { grid-column: span 2; }
+    .planner { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5 9 9h6l3.5 7.5M9 9 12 16.5h-1M15 9l-1.5-3H16"/></svg>
+    </div>
+    <div>
+      <div class="brand-name" id="project-name">digital-bike-factory</div>
+      <div class="brand-sub">Delivery plan</div>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button class="tab" role="tab" data-action="view" data-view="overview" aria-controls="view-overview">Overview</button>
+    <button class="tab" role="tab" data-action="view" data-view="backlog" aria-controls="view-backlog">Backlog</button>
+    <button class="tab" role="tab" data-action="view" data-view="planner" aria-controls="view-planner">Session planner <span class="count" id="queue-count" hidden></span></button>
+  </nav>
+  <div class="topbar-actions">
+    <button class="btn btn-ghost icon-btn" data-action="theme" aria-label="Toggle light or dark theme" title="Toggle theme">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+    <button class="btn" data-action="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="var(--surface)"/><circle cx="15" cy="12" r="2" fill="var(--surface)"/><circle cx="7" cy="18" r="2" fill="var(--surface)"/></svg>
+      Settings
+    </button>
+  </div>
+</header>
+
+<main>
+  <section class="summary" id="summary" aria-label="Plan summary"></section>
+
+  <section id="view-overview" role="tabpanel" aria-label="Overview" hidden>
+    <div style="display:grid;gap:var(--s4)">
+      <div class="card">
+        <div class="card-head"><h2>Roadmap</h2><span class="muted" style="font-size:12.5px">Click an epic to open its stories in the backlog.</span></div>
+        <div class="card-body"><div class="board" id="board"></div></div>
+      </div>
+      <div class="charts">
+        <div class="card chart"><div class="card-head"><h2>Planned tokens by phase</h2></div><div class="card-body" id="chart-phases"></div></div>
+        <div class="card chart"><div class="card-head"><h2>Story status</h2></div><div class="card-body" id="chart-status"></div></div>
+        <div class="card chart chart-epics"><div class="card-head"><h2>Planned tokens by epic</h2></div><div class="card-body" id="chart-epics"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-backlog" role="tabpanel" aria-label="Backlog" hidden>
+    <div class="card">
+      <div class="filters" id="filters">
+        <div class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input class="input" id="search" type="search" placeholder="Search stories, criteria, subtasks…" aria-label="Search stories" autocomplete="off">
+          <kbd aria-hidden="true">/</kbd>
+        </div>
+        <select class="select" data-filter="phase" aria-label="Filter by phase"></select>
+        <select class="select" data-filter="epic" aria-label="Filter by epic"></select>
+        <select class="select" data-filter="type" aria-label="Filter by type"></select>
+        <select class="select" data-filter="tag" aria-label="Filter by tag"></select>
+        <select class="select" data-filter="priority" aria-label="Filter by priority"></select>
+        <select class="select" data-filter="status" aria-label="Filter by status"></select>
+        <label class="toggle" title="Not done, and every dependency is done"><input type="checkbox" class="checkbox" id="filter-ready"> Ready</label>
+        <button class="btn btn-ghost" data-action="clear-filters">Clear</button>
+        <span class="result-count" id="result-count" aria-live="polite"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr id="table-head"></tr></thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-planner" role="tabpanel" aria-label="Session planner" hidden>
+    <div class="planner">
+      <div class="planner-col">
+        <div class="card">
+          <div class="card-head">
+            <h2>Session queue</h2><span class="spacer"></span>
+            <button class="btn btn-sm" data-action="add-ready" title="Queue every ready story not already queued">Add ready stories</button>
+            <button class="btn btn-sm btn-ghost" data-action="clear-queue">Clear</button>
+          </div>
+          <ol class="queue" id="queue"></ol>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Budget by model</h2><span class="spacer"></span><button class="btn btn-sm btn-ghost" data-action="settings">Set prices</button></div>
+          <div id="totals"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Session prompts</h2><span class="spacer"></span>
+          <button class="btn btn-sm" data-action="copy-all">Copy all</button>
+          <button class="btn btn-sm" data-action="download-md">Download .md</button>
+        </div>
+        <div id="prompts"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="scrim" id="scrim" data-action="close-drawer" hidden></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden></aside>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <div class="dialog-head">
+    <h2 id="settings-title">Settings</h2>
+    <button class="btn btn-ghost icon-btn" data-action="close-settings" aria-label="Close settings">✕</button>
+  </div>
+  <div class="dialog-body">
+    <div class="block">
+      <span class="section-title">Price per million tokens (optional)</span>
+      <p class="muted" style="font-size:12.5px">Leave empty to hide cost. One blended rate per model, applied to the token budget.</p>
+      <div class="price-grid" id="price-grid"></div>
+    </div>
+    <div class="block">
+      <span class="section-title">Progress data</span>
+      <p class="muted" style="font-size:12.5px">Status, subtasks, queue and prices are stored in this browser only.</p>
+      <div class="row">
+        <button class="btn" data-action="export">Export JSON</button>
+        <button class="btn" data-action="import">Import JSON</button>
+        <button class="btn btn-danger" data-action="reset">Reset all</button>
+        <input type="file" id="import-file" accept="application/json,.json" hidden>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="./backlog.js"></script>
+<script>
+"use strict";
+(function () {
+
+// ======================================================================== constants
+
+const STORAGE_KEY = "dbf-plan-state-v1";
+const STATUSES = [
+  { key: "todo", label: "To do" },
+  { key: "doing", label: "In progress" },
+  { key: "done", label: "Done" },
+];
+const STATUS_LABEL = Object.fromEntries(STATUSES.map(s => [s.key, s.label]));
+const PRIORITY_RANK = { must: 0, should: 1, could: 2 };
+const SIZE_RANK = { S: 0, M: 1, L: 2, XL: 3 };
+const STATUS_RANK = { doing: 0, todo: 1, done: 2 };
+const BUDGET = { min: 10000, max: 400000, step: 5000 };
+const ICON_WARN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>';
+const ICON_GRIP = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
+
+// ======================================================================== data
+
+const BACKLOG = window.BACKLOG;
+if (!BACKLOG) {
+  document.querySelector("main").innerHTML =
+    '<div class="card empty"><h3>No backlog data</h3><p>Run <code>python3 plan/build.py</code> to generate <code>plan/backlog.js</code>, then reload.</p></div>';
+  return;
+}
+const META = BACKLOG.meta;
+const MODELS = META.models;
+const MODEL_BY_KEY = Object.fromEntries(MODELS.map(m => [m.key, m]));
+const PHASES = META.phases;
+const EPICS = BACKLOG.epics;
+const STORIES = EPICS.flatMap(epic => epic.stories.map(story => ({ ...story, epic })));
+const STORY_BY_ID = new Map(STORIES.map(s => [s.id, s]));
+const REQUIRED_BY = new Map(STORIES.map(s => [s.id, []]));
+for (const story of STORIES) {
+  for (const dep of story.depends_on) REQUIRED_BY.get(dep)?.push(story.id);
+}
+const TAGS = [...new Set(STORIES.flatMap(s => s.tags))].sort();
+const TOTAL_TOKENS = sum(STORIES, s => s.estimate.tokens);
+
+// ======================================================================== persisted state
+
+const state = loadState();
+
+function defaultState() {
+  return { status: {}, subtasks: {}, queue: [], prices: {}, theme: null };
+}
+
+function loadState() {
+  try {
+    return sanitize(JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"));
+  } catch (err) {
+    return defaultState();
+  }
+}
+
+/** Keep only well-formed entries that refer to stories and models that still exist. */
+function sanitize(raw) {
+  const clean = defaultState();
+  if (!raw || typeof raw !== "object") return clean;
+  for (const [id, status] of Object.entries(raw.status || {})) {
+    if (STORY_BY_ID.has(id) && STATUS_LABEL[status]) clean.status[id] = status;
+  }
+  for (const [id, done] of Object.entries(raw.subtasks || {})) {
+    if (done === true) clean.subtasks[id] = true;
+  }
+  for (const item of Array.isArray(raw.queue) ? raw.queue : []) {
+    const story = STORY_BY_ID.get(item && item.id);
+    if (!story || clean.queue.some(q => q.id === item.id)) continue;
+    clean.queue.push({
+      id: item.id,
+      model: MODEL_BY_KEY[item.model] ? item.model : story.estimate.model,
+      tokens: clampBudget(Number(item.tokens) || story.estimate.tokens),
+    });
+  }
+  for (const [key, price] of Object.entries(raw.prices || {})) {
+    if (MODEL_BY_KEY[key] && Number(price) > 0) clean.prices[key] = Number(price);
+  }
+  if (raw.theme === "light" || raw.theme === "dark") clean.theme = raw.theme;
+  return clean;
+}
+
+function save() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (err) { /* storage disabled */ }
+}
+
+// ======================================================================== view state (not persisted)
+
+const ui = {
+  filters: { q: "", phase: "", epic: "", type: "", tag: "", priority: "", status: "", ready: false },
+  sort: { key: "id", dir: 1 },
+  drawerId: null,
+  drawerReturnFocus: null,
+  dragId: null,
+};
+
+// ======================================================================== helpers
+
+function sum(items, fn) { return items.reduce((total, item) => total + fn(item), 0); }
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+/** Escape, then render `inline code` spans. */
+function rich(text) { return esc(text).replace(/`([^`]+)`/g, "<code>$1</code>"); }
+function fmtTokens(n) {
+  if (n >= 1e6) return (n / 1e6).toFixed(2).replace(/\.?0+$/, "") + "M";
+  if (n >= 1000) return Math.round(n / 1000) + "k";
+  return String(n);
+}
+function fmtMoney(n) { return "$" + n.toFixed(n < 10 ? 2 : 0); }
+function pct(part, whole) { return whole ? Math.round((part / whole) * 100) : 0; }
+function clampBudget(n) { return Math.min(BUDGET.max, Math.max(BUDGET.min, Math.round(n))); }
+
+// Browser state wins; otherwise the status committed in backlog.json; otherwise todo.
+function statusOf(id) { return state.status[id] || STORY_BY_ID.get(id)?.status || "todo"; }
+function isDone(id) { return statusOf(id) === "done"; }
+function isReady(story) { return !isDone(story.id) && story.depends_on.every(isDone); }
+function doneCount(stories) { return stories.filter(s => isDone(s.id)).length; }
+function storiesOfPhase(phaseId) { return STORIES.filter(s => s.epic.phase === phaseId); }
+function modelLabel(key) { return MODEL_BY_KEY[key]?.label || key; }
+
+function queueIndex(id) { return state.queue.findIndex(q => q.id === id); }
+function inQueue(id) { return queueIndex(id) !== -1; }
+/** Deps of the queued story at `index` that are neither done nor queued before it. */
+function unmetDeps(index) {
+  const earlier = new Set(state.queue.slice(0, index).map(q => q.id));
+  return STORY_BY_ID.get(state.queue[index].id).depends_on.filter(d => !isDone(d) && !earlier.has(d));
+}
+function queuedTokens() { return sum(state.queue, q => q.tokens); }
+
+function typeBadge(type) { return `<span class="badge type-${esc(type)}">${esc(type)}</span>`; }
+function statusChip(status) {
+  return `<span class="status status-${status}"><span class="status-dot" aria-hidden="true"></span>${STATUS_LABEL[status]}</span>`;
+}
+function priorityChip(p) { return `<span class="priority" data-p="${esc(p)}"><i aria-hidden="true"><b></b><b></b><b></b></i>${esc(p)}</span>`; }
+function progressBar(done, total, label) {
+  const p = pct(done, total);
+  return `<div class="progress${p === 100 ? " ok" : ""}" role="progressbar" aria-label="${esc(label)}" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><span style="width:${p}%"></span></div>`;
+}
+
+function toast(message) {
+  const el = document.getElementById("toast");
+  el.textContent = message;
+  el.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { el.hidden = true; }, 1800);
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (err) {
+    // file:// pages may not get clipboard access; fall back to a hidden textarea.
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    document.execCommand("copy");
+    area.remove();
+  }
+  toast("Copied to clipboard");
+}
+
+function download(filename, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = Object.assign(document.createElement("a"), { href: url, download: filename });
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+// ======================================================================== summary header
+
+function renderSummary() {
+  const done = doneCount(STORIES);
+  const doneTokens = sum(STORIES.filter(s => isDone(s.id)), s => s.estimate.tokens);
+  const openDecisions = STORIES.filter(s => s.type === "decision" && !isDone(s.id)).length;
+  const ready = STORIES.filter(isReady).length;
+  const phases = PHASES.map(phase => {
+    const stories = storiesOfPhase(phase.id);
+    const d = doneCount(stories);
+    return `<div title="${esc(phase.title)}: ${d} of ${stories.length} stories done">
+      <span class="lbl"><span>${esc(phase.id)}</span><span class="num faint">${pct(d, stories.length)}%</span></span>
+      ${progressBar(d, stories.length, `${phase.id} ${phase.title} progress`)}
+    </div>`;
+  }).join("");
+
+  document.getElementById("summary").innerHTML = `
+    <div class="card stat">
+      <span class="stat-label">Stories done</span>
+      <span class="stat-value">${done} <small>/ ${STORIES.length}</small></span>
+      ${progressBar(done, STORIES.length, "Overall progress")}
+      <span class="stat-foot">${pct(done, STORIES.length)}% complete · ${ready} ready to start</span>
+    </div>
+    <div class="card stat stat-phases">
+      <span class="stat-label">Phase progress</span>
+      <div class="phase-meter">${phases}</div>
+      <span class="stat-foot">${EPICS.length} epics · ${sum(STORIES, s => s.subtasks.length)} subtasks</span>
+    </div>
+    <div class="card stat">
+      <span class="stat-label">Tokens planned</span>
+      <span class="stat-value">${fmtTokens(TOTAL_TOKENS)}</span>
+      <span class="stat-foot">${fmtTokens(TOTAL_TOKENS - doneTokens)} remaining</span>
+    </div>
+    <div class="card stat">
+      <span class="stat-label">Tokens selected</span>
+      <span class="stat-value">${fmtTokens(queuedTokens())}</span>
+      <span class="stat-foot">${state.queue.length} ${state.queue.length === 1 ? "story" : "stories"} in the session queue</span>
+    </div>
+    <div class="card stat">
+      <span class="stat-label">Open decisions</span>
+      <span class="stat-value">${openDecisions}</span>
+      <span class="stat-foot">Each waits for your choice</span>
+    </div>`;
+
+  const count = document.getElementById("queue-count");
+  count.hidden = state.queue.length === 0;
+  count.textContent = state.queue.length;
+}
+
+// ======================================================================== overview
+
+function renderOverview() {
+  document.getElementById("board").innerHTML = PHASES.map(phase => {
+    const epics = EPICS.filter(e => e.phase === phase.id);
+    const stories = storiesOfPhase(phase.id);
+    const cards = epics.map(epic => {
+      const d = doneCount(epic.stories);
+      const tokens = sum(epic.stories, s => s.estimate.tokens);
+      const decisions = epic.stories.filter(s => s.type === "decision" && !isDone(s.id)).length;
+      return `<button class="epic-card" data-action="filter-epic" data-id="${esc(epic.id)}">
+        <div class="epic-top"><span class="pill-id">${esc(epic.id)}</span>${decisions ? `<span class="badge type-decision">${decisions} decision${decisions > 1 ? "s" : ""}</span>` : ""}</div>
+        <h4>${esc(epic.title)}</h4>
+        <p>${esc(epic.goal)}</p>
+        ${progressBar(d, epic.stories.length, `${epic.title} progress`)}
+        <div class="epic-meta"><span class="num">${d}/${epic.stories.length} stories</span><span class="num">${fmtTokens(tokens)} tokens</span></div>
+      </button>`;
+    }).join("");
+    return `<div class="lane">
+      <div class="lane-head">
+        <div class="lane-title"><span class="pill-id">${esc(phase.id)}</span><h3>${esc(phase.title)}</h3></div>
+        <p class="lane-desc">${esc(phase.description || "")}</p>
+        <span class="faint num" style="font-size:12px">${epics.length} epics · ${stories.length} stories · ${fmtTokens(sum(stories, s => s.estimate.tokens))}</span>
+      </div>
+      ${cards || '<div class="lane-empty">No epics yet</div>'}
+    </div>`;
+  }).join("");
+
+  document.getElementById("chart-phases").innerHTML = columnChart(PHASES.map(p => ({
+    label: p.id,
+    value: sum(storiesOfPhase(p.id), s => s.estimate.tokens),
+    title: p.title,
+  })));
+  document.getElementById("chart-status").innerHTML = statusDonut();
+  document.getElementById("chart-epics").innerHTML = barChart(EPICS.map(e => ({
+    label: e.id,
+    value: sum(e.stories, s => s.estimate.tokens),
+    title: e.title,
+  })));
+}
+
+// ======================================================================== charts (plain SVG)
+
+/** Path for a bar rounded only at its data end (top for columns, right for bars). */
+function roundedBar(x, y, w, h, r, horizontal) {
+  r = Math.min(r, horizontal ? w : h, horizontal ? h / 2 : w / 2);
+  if (r <= 0) return `M${x},${y}h${w}v${h}h${-w}z`;
+  return horizontal
+    ? `M${x},${y}h${w - r}a${r},${r} 0 0 1 ${r},${r}v${h - 2 * r}a${r},${r} 0 0 1 ${-r},${r}h${-(w - r)}z`
+    : `M${x},${y + h}v${-(h - r)}a${r},${r} 0 0 1 ${r},${-r}h${w - 2 * r}a${r},${r} 0 0 1 ${r},${r}v${h - r}z`;
+}
+
+function columnChart(data) {
+  const W = 360, H = 200, top = 22, bottom = 26, left = 8, right = 8;
+  const max = Math.max(1, ...data.map(d => d.value));
+  const plotH = H - top - bottom;
+  const slot = (W - left - right) / data.length;
+  const barW = Math.min(40, slot * 0.56);
+  const bars = data.map((d, i) => {
+    const h = (d.value / max) * plotH;
+    const x = left + i * slot + (slot - barW) / 2;
+    const y = top + plotH - h;
+    return `<g><title>${esc(d.label)} ${esc(d.title)}: ${d.value.toLocaleString()} tokens</title>
+      <rect x="${left + i * slot}" y="${top}" width="${slot}" height="${plotH}" fill="transparent"/>
+      ${h > 0 ? `<path class="bar" d="${roundedBar(x, y, barW, h, 4, false)}"/>` : ""}
+      <text class="val" x="${x + barW / 2}" y="${y - 6}" text-anchor="middle">${fmtTokens(d.value)}</text>
+      <text x="${x + barW / 2}" y="${H - 8}" text-anchor="middle">${esc(d.label)}</text></g>`;
+  }).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Planned tokens by phase">
+    <line class="grid" x1="${left}" x2="${W - right}" y1="${top + plotH + 0.5}" y2="${top + plotH + 0.5}"/>${bars}</svg>`;
+}
+
+function barChart(data) {
+  const W = 560, row = 22, gap = 6, labelW = 40, valueW = 48;
+  const H = data.length * (row + gap) - gap;
+  const max = Math.max(1, ...data.map(d => d.value));
+  const plotW = W - labelW - valueW;
+  const rows = data.map((d, i) => {
+    const y = i * (row + gap);
+    const w = (d.value / max) * plotW;
+    return `<g><title>${esc(d.label)} ${esc(d.title)}: ${d.value.toLocaleString()} tokens</title>
+      <rect x="0" y="${y}" width="${W}" height="${row}" fill="transparent"/>
+      <text x="0" y="${y + row / 2 + 4}">${esc(d.label)}</text>
+      <rect x="${labelW}" y="${y + 4}" width="${plotW}" height="${row - 8}" rx="3" fill="var(--track)"/>
+      ${w > 0 ? `<path class="bar" d="${roundedBar(labelW, y + 4, w, row - 8, 4, true)}"/>` : ""}
+      <text class="val" x="${W}" y="${y + row / 2 + 4}" text-anchor="end">${fmtTokens(d.value)}</text></g>`;
+  }).join("");
+  return `<svg viewBox="0 0 ${W} ${Math.max(H, row)}" role="img" aria-label="Planned tokens by epic">${rows}</svg>`;
+}
+
+function statusDonut() {
+  const colours = { todo: "var(--todo-mark)", doing: "var(--accent-text)", done: "var(--ok)" };
+  const counts = STATUSES.map(s => ({ ...s, n: STORIES.filter(st => statusOf(st.id) === s.key).length }));
+  const R = 52, C = 2 * Math.PI * R, gapLen = counts.filter(c => c.n).length > 1 ? 3 : 0;
+  let offset = 0;
+  const arcs = counts.filter(c => c.n).map(c => {
+    const len = (c.n / STORIES.length) * C;
+    const arc = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${colours[c.key]}" stroke-width="14"
+      stroke-dasharray="${Math.max(0, len - gapLen)} ${C}" stroke-dashoffset="${-offset}" transform="rotate(-90 70 70)"><title>${c.label}: ${c.n}</title></circle>`;
+    offset += len;
+    return arc;
+  }).join("");
+  const done = counts.find(c => c.key === "done").n;
+  const legend = counts.map(c => `<div class="legend-row"><span class="sw" style="background:${colours[c.key]}"></span>${c.label}<span class="num">${c.n}</span></div>`).join("");
+  return `<div class="donut-wrap">
+    <svg viewBox="0 0 140 140" role="img" aria-label="${counts.map(c => `${c.label} ${c.n}`).join(", ")}">
+      <circle cx="70" cy="70" r="${R}" fill="none" stroke="var(--track)" stroke-width="14"/>${arcs}
+      <text x="70" y="70" text-anchor="middle" class="val" style="font-size:22px">${pct(done, STORIES.length)}%</text>
+      <text x="70" y="88" text-anchor="middle">done</text>
+    </svg>
+    <div class="legend">${legend}</div></div>`;
+}
+
+// ======================================================================== backlog
+
+const COLUMNS = [
+  { key: "queue", label: "", sortable: false },
+  { key: "id", label: "ID" },
+  { key: "title", label: "Title" },
+  { key: "epic", label: "Epic" },
+  { key: "type", label: "Type" },
+  { key: "priority", label: "Priority" },
+  { key: "size", label: "Size" },
+  { key: "model", label: "Model" },
+  { key: "tokens", label: "Tokens", num: true },
+  { key: "status", label: "Status" },
+  { key: "deps", label: "Deps" },
+];
+
+const SORT_VALUE = {
+  id: s => s.id,
+  title: s => s.title.toLowerCase(),
+  epic: s => s.epic.id,
+  type: s => s.type,
+  priority: s => PRIORITY_RANK[s.priority],
+  size: s => SIZE_RANK[s.size],
+  model: s => s.estimate.model,
+  tokens: s => s.estimate.tokens,
+  status: s => STATUS_RANK[statusOf(s.id)],
+  deps: s => s.depends_on.length,
+};
+
+function setupFilters() {
+  const fill = (name, all, options) => {
+    document.querySelector(`[data-filter="${name}"]`).innerHTML =
+      `<option value="">${all}</option>` + options.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
+  };
+  fill("phase", "All phases", PHASES.map(p => [p.id, `${p.id} ${p.title}`]));
+  fill("epic", "All epics", EPICS.map(e => [e.id, `${e.id} ${e.title}`]));
+  fill("type", "All types", ["decision", "feature", "test", "research", "chore", "docs"].map(t => [t, t]));
+  fill("tag", "All tags", TAGS.map(t => [t, t]));
+  fill("priority", "All priorities", ["must", "should", "could"].map(p => [p, p]));
+  fill("status", "All statuses", STATUSES.map(s => [s.key, s.label]));
+}
+
+function syncFilterControls() {
+  document.getElementById("search").value = ui.filters.q;
+  document.getElementById("filter-ready").checked = ui.filters.ready;
+  for (const select of document.querySelectorAll("[data-filter]")) select.value = ui.filters[select.dataset.filter];
+}
+
+function matchesSearch(story, q) {
+  if (!q) return true;
+  const haystack = [
+    story.id, story.title, story.user_story, story.description, story.check, story.epic.title,
+    ...story.acceptance_criteria, ...story.tags, ...story.subtasks.map(t => `${t.title} ${t.detail}`),
+  ].join(" ").toLowerCase();
+  return q.toLowerCase().split(/\s+/).every(word => haystack.includes(word));
+}
+
+function filteredStories() {
+  const f = ui.filters;
+  const rows = STORIES.filter(s =>
+    (!f.phase || s.epic.phase === f.phase) &&
+    (!f.epic || s.epic.id === f.epic) &&
+    (!f.type || s.type === f.type) &&
+    (!f.tag || s.tags.includes(f.tag)) &&
+    (!f.priority || s.priority === f.priority) &&
+    (!f.status || statusOf(s.id) === f.status) &&
+    (!f.ready || isReady(s)) &&
+    matchesSearch(s, f.q.trim()));
+  const value = SORT_VALUE[ui.sort.key];
+  return rows.sort((a, b) => {
+    const va = value(a), vb = value(b);
+    return (va < vb ? -1 : va > vb ? 1 : a.id.localeCompare(b.id)) * ui.sort.dir;
+  });
+}
+
+function depsCell(story) {
+  if (!story.depends_on.length) return '<span class="faint">none</span>';
+  const open = story.depends_on.filter(d => !isDone(d)).length;
+  const label = open ? `${open} of ${story.depends_on.length} open` : "ready";
+  return `<span class="ready ${open ? "ready-no" : "ready-yes"}" title="${esc(story.depends_on.join(", "))}">${open ? "◌" : "●"} ${label}</span>`;
+}
+
+function renderBacklog() {
+  document.getElementById("table-head").innerHTML = COLUMNS.map(col => {
+    if (col.sortable === false) return `<th><span class="sr-only">Queue</span></th>`;
+    const active = ui.sort.key === col.key;
+    const sortAttr = active ? ` aria-sort="${ui.sort.dir === 1 ? "ascending" : "descending"}"` : "";
+    const arrow = active ? (ui.sort.dir === 1 ? "▲" : "▼") : "";
+    return `<th class="${col.num ? "num" : ""}"${sortAttr}><button data-action="sort" data-key="${col.key}">${col.label}<span class="arrow" aria-hidden="true">${arrow}</span></button></th>`;
+  }).join("");
+
+  const rows = filteredStories();
+  document.getElementById("result-count").textContent = `${rows.length} of ${STORIES.length} stories`;
+  if (!rows.length) {
+    document.getElementById("table-body").innerHTML =
+      `<tr><td colspan="${COLUMNS.length}"><div class="empty"><h3>No stories match</h3><p>Try clearing a filter or the search.</p><button class="btn" data-action="clear-filters">Clear filters</button></div></td></tr>`;
+    return;
+  }
+  document.getElementById("table-body").innerHTML = rows.map(s => {
+    const queued = inQueue(s.id);
+    const status = statusOf(s.id);
+    return `<tr data-row="${esc(s.id)}" class="${status === "done" ? "is-done" : ""}">
+      <td><button class="btn btn-sm icon-btn queue-btn" data-action="queue-toggle" data-id="${esc(s.id)}" aria-pressed="${queued}" aria-label="${queued ? "Remove" : "Add"} ${esc(s.id)} ${queued ? "from" : "to"} the session queue" title="${queued ? "In queue (click to remove)" : "Add to session queue"}">${queued ? "✓" : "+"}</button></td>
+      <td><span class="pill-id">${esc(s.id)}</span></td>
+      <td><button class="title-btn" data-action="open-story" data-id="${esc(s.id)}">${esc(s.title)}</button></td>
+      <td class="epic-cell" title="${esc(s.epic.title)}">${esc(s.epic.title)}</td>
+      <td>${typeBadge(s.type)}</td>
+      <td>${priorityChip(s.priority)}</td>
+      <td class="mono">${esc(s.size)}</td>
+      <td class="muted">${esc(modelLabel(s.estimate.model))}</td>
+      <td class="num">${fmtTokens(s.estimate.tokens)}</td>
+      <td><select class="select select-sm" data-change="status" data-id="${esc(s.id)}" aria-label="Status of ${esc(s.id)}">
+        ${STATUSES.map(st => `<option value="${st.key}"${st.key === status ? " selected" : ""}>${st.label}</option>`).join("")}</select></td>
+      <td>${depsCell(s)}</td>
+    </tr>`;
+  }).join("");
+}
+
+// ======================================================================== drawer
+
+function openDrawer(id) {
+  if (!STORY_BY_ID.has(id)) return;
+  if (!ui.drawerId) ui.drawerReturnFocus = document.activeElement;
+  ui.drawerId = id;
+  renderDrawer();
+  document.getElementById("drawer").hidden = false;
+  document.getElementById("scrim").hidden = false;
+  document.getElementById("drawer").querySelector("[data-action=close-drawer]").focus();
+}
+
+function closeDrawer() {
+  if (!ui.drawerId) return;
+  ui.drawerId = null;
+  document.getElementById("drawer").hidden = true;
+  document.getElementById("scrim").hidden = true;
+  // The opener may have been re-rendered while the drawer was open: find its replacement.
+  const opener = ui.drawerReturnFocus;
+  if (opener?.isConnected) opener.focus();
+  else if (opener?.dataset?.id) document.querySelector(`main [data-action="open-story"][data-id="${opener.dataset.id}"]`)?.focus();
+}
+
+function depButton(id) {
+  const dep = STORY_BY_ID.get(id);
+  return `<button class="dep" data-action="open-story" data-id="${esc(id)}">
+    <span class="pill-id">${esc(id)}</span><span class="grow">${esc(dep.title)}</span>${statusChip(statusOf(id))}</button>`;
+}
+
+function renderDrawer() {
+  const s = STORY_BY_ID.get(ui.drawerId);
+  const status = statusOf(s.id);
+  const queued = inQueue(s.id);
+  const subDone = s.subtasks.filter(t => state.subtasks[t.id]).length;
+  const requiredBy = REQUIRED_BY.get(s.id);
+  const d = s.decision;
+
+  const decision = d ? `<div class="block">
+      <span class="section-title">Decision</span>
+      <p style="font-weight:500">${rich(d.question)}</p>
+      <div class="options">${d.options.map(o => `<div class="option">
+        <h4>${rich(o.label)}</h4>
+        <div class="pc"><div><b>Pros</b>${rich(o.pros)}</div><div><b>Cons</b>${rich(o.cons)}</div></div></div>`).join("")}</div>
+      <div class="recommendation"><span class="section-title">Recommendation, not decided</span><span>${rich(d.recommendation)}</span></div>
+      ${d.blocks?.length ? `<span class="faint" style="font-size:12.5px">Blocks: ${d.blocks.map(esc).join(", ")}</span>` : ""}
+    </div>` : "";
+
+  document.getElementById("drawer").innerHTML = `
+    <div class="drawer-head">
+      <div class="drawer-top">
+        <span class="pill-id">${esc(s.id)}</span>${typeBadge(s.type)}
+        <span class="spacer"></span>
+        <button class="btn btn-sm ${queued ? "" : "btn-primary"}" data-action="queue-toggle" data-id="${esc(s.id)}">${queued ? "✓ In queue" : "+ Add to queue"}</button>
+        <button class="btn btn-ghost icon-btn btn-sm" data-action="close-drawer" aria-label="Close story panel" title="Close (Esc)">✕</button>
+      </div>
+      <h2 id="drawer-title">${esc(s.title)}</h2>
+      <div class="segmented" role="group" aria-label="Story status">
+        ${STATUSES.map(st => `<button data-action="set-status" data-id="${esc(s.id)}" data-status="${st.key}" aria-pressed="${st.key === status}">
+          <span class="status status-${st.key}"><span class="status-dot" aria-hidden="true"></span></span>${st.label}</button>`).join("")}
+      </div>
+    </div>
+    <div class="drawer-body">
+      <dl class="meta-grid" style="margin:0">
+        <div><dt>Epic</dt><dd><span class="pill-id">${esc(s.epic.id)}</span> ${esc(s.epic.title)}</dd></div>
+        <div><dt>Phase</dt><dd>${esc(s.epic.phase)} ${esc(PHASES.find(p => p.id === s.epic.phase)?.title || "")}</dd></div>
+        <div><dt>Priority</dt><dd>${priorityChip(s.priority)}</dd></div>
+        <div><dt>Size</dt><dd>${esc(s.size)}</dd></div>
+        <div><dt>Estimate</dt><dd class="num">~${fmtTokens(s.estimate.tokens)} tokens</dd></div>
+        <div><dt>Suggested model</dt><dd title="${esc(s.estimate.why)}">${esc(modelLabel(s.estimate.model))}</dd></div>
+      </dl>
+      <p class="faint" style="font-size:12.5px;margin-top:calc(-1 * var(--s3))">Model rationale: ${rich(s.estimate.why)}</p>
+      <div class="block"><span class="section-title">User story</span><p class="user-story">${rich(s.user_story)}</p></div>
+      <div class="block"><span class="section-title">Description</span><p>${rich(s.description)}</p></div>
+      ${decision}
+      <div class="block"><span class="section-title">Acceptance criteria</span>
+        <ul class="list">${s.acceptance_criteria.map(c => `<li>${rich(c)}</li>`).join("")}</ul></div>
+      <div class="block"><span class="section-title">Subtasks · <span class="num">${subDone}/${s.subtasks.length}</span></span>
+        <ul class="subtasks">${s.subtasks.map(t => `<li><label>
+          <input type="checkbox" class="checkbox" data-change="subtask" data-id="${esc(t.id)}"${state.subtasks[t.id] ? " checked" : ""}>
+          <span><span class="st-title">${rich(t.title)}</span> <span class="pill-id">${esc(t.id)}</span><br><span class="st-detail">${rich(t.detail)}</span></span>
+        </label></li>`).join("")}</ul></div>
+      <div class="block"><span class="section-title">Depends on</span>
+        ${s.depends_on.length ? `<div class="dep-list">${s.depends_on.map(depButton).join("")}</div>` : '<span class="faint">No dependencies</span>'}</div>
+      ${requiredBy.length ? `<div class="block"><span class="section-title">Required by</span><div class="dep-list">${requiredBy.map(depButton).join("")}</div></div>` : ""}
+      <div class="block"><span class="section-title">Done when</span><div class="check-box">${rich(s.check)}</div></div>
+      ${s.resolves.length ? `<div class="block"><span class="section-title">Resolves open questions</span><div class="chips">${s.resolves.map(q => `<span class="tag">${esc(q)}</span>`).join("")}</div></div>` : ""}
+      ${s.epic.kb_refs.length ? `<div class="block"><span class="section-title">kb references</span><div class="chips">${s.epic.kb_refs.map(r => `<span class="tag">${esc(r)}</span>`).join("")}</div></div>` : ""}
+      ${s.tags.length ? `<div class="block"><span class="section-title">Tags</span><div class="chips">${s.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</div></div>` : ""}
+    </div>`;
+}
+
+// ======================================================================== session planner
+
+function addToQueue(id) {
+  if (inQueue(id)) return;
+  const story = STORY_BY_ID.get(id);
+  state.queue.push({ id, model: story.estimate.model, tokens: story.estimate.tokens });
+}
+
+function moveInQueue(from, to) {
+  if (to < 0 || to >= state.queue.length || from === to) return;
+  const [item] = state.queue.splice(from, 1);
+  state.queue.splice(to, 0, item);
+}
+
+function renderPlanner() {
+  renderQueue();
+  renderPlannerDetails();
+}
+
+/** Parts of the planner that change while typing a budget: safe to rebuild without losing focus. */
+function renderPlannerDetails() {
+  renderTotals();
+  renderPrompts();
+  renderSummary();
+}
+
+function renderQueue() {
+  const list = document.getElementById("queue");
+  if (!state.queue.length) {
+    list.innerHTML = `<li class="empty"><h3>The queue is empty</h3>
+      <p>Add stories from the backlog with <b>+</b>, or queue every story whose dependencies are done.</p>
+      <div class="row"><button class="btn" data-action="view" data-view="backlog">Open backlog</button><button class="btn btn-primary" data-action="add-ready">Add ready stories</button></div></li>`;
+    return;
+  }
+  list.innerHTML = state.queue.map((item, i) => {
+    const s = STORY_BY_ID.get(item.id);
+    const unmet = unmetDeps(i);
+    const options = MODELS.map(m => `<option value="${esc(m.key)}"${m.key === item.model ? " selected" : ""}>${esc(m.label)}</option>`).join("");
+    return `<li class="q-item" data-qid="${esc(item.id)}">
+      <div class="q-handle" title="Drag to reorder">${ICON_GRIP}<span class="q-index" aria-label="Position ${i + 1}">${i + 1}</span></div>
+      <div class="q-main">
+        <div class="q-title"><span class="pill-id">${esc(s.id)}</span><button class="title-btn" data-action="open-story" data-id="${esc(s.id)}">${esc(s.title)}</button>${typeBadge(s.type)}</div>
+        <div class="q-controls">
+          <select class="select" data-change="q-model" data-id="${esc(s.id)}" aria-label="Model for ${esc(s.id)}">${options}</select>
+          <input class="input" type="number" min="${BUDGET.min}" max="${BUDGET.max}" step="${BUDGET.step}" value="${item.tokens}" data-change="q-tokens" data-id="${esc(s.id)}" aria-label="Token budget for ${esc(s.id)}">
+          <input type="range" min="${BUDGET.min}" max="${BUDGET.max}" step="${BUDGET.step}" value="${item.tokens}" data-change="q-tokens" data-id="${esc(s.id)}" aria-label="Token budget slider for ${esc(s.id)}">
+        </div>
+        <span class="q-hint">Estimate ~${fmtTokens(s.estimate.tokens)} on ${esc(modelLabel(s.estimate.model))}: ${rich(s.estimate.why)}</span>
+        ${unmet.length ? `<div class="warning">${ICON_WARN}<span>Depends on ${unmet.map(esc).join(", ")}: not done and not earlier in the queue.</span></div>` : ""}
+      </div>
+      <div class="q-actions">
+        <button class="btn btn-sm icon-btn btn-ghost" data-action="move-up" data-id="${esc(s.id)}" aria-label="Move ${esc(s.id)} up"${i === 0 ? " disabled" : ""}>↑</button>
+        <button class="btn btn-sm icon-btn btn-ghost" data-action="move-down" data-id="${esc(s.id)}" aria-label="Move ${esc(s.id)} down"${i === state.queue.length - 1 ? " disabled" : ""}>↓</button>
+        <button class="btn btn-sm icon-btn btn-ghost" data-action="queue-remove" data-id="${esc(s.id)}" aria-label="Remove ${esc(s.id)} from queue">✕</button>
+      </div>
+    </li>`;
+  }).join("");
+}
+
+function renderTotals() {
+  const showCost = MODELS.some(m => state.prices[m.key]);
+  const rows = MODELS.map(m => {
+    const items = state.queue.filter(q => q.model === m.key);
+    const tokens = sum(items, q => q.tokens);
+    const cost = state.prices[m.key] ? fmtMoney((tokens / 1e6) * state.prices[m.key]) : "–";
+    return { m, n: items.length, tokens, cost };
+  });
+  const totalCost = sum(rows, r => state.prices[r.m.key] ? (r.tokens / 1e6) * state.prices[r.m.key] : 0);
+  document.getElementById("totals").innerHTML = `<table class="totals">
+    <thead><tr><th>Model</th><th class="num">Stories</th><th class="num">Tokens</th>${showCost ? '<th class="num">Est. cost</th>' : ""}</tr></thead>
+    <tbody>${rows.map(r => `<tr><td>${esc(r.m.label)} <span class="faint mono">${esc(r.m.id)}</span></td><td class="num">${r.n}</td><td class="num">${fmtTokens(r.tokens)}</td>${showCost ? `<td class="num">${r.cost}</td>` : ""}</tr>`).join("")}</tbody>
+    <tfoot><tr><td>Total</td><td class="num">${state.queue.length}</td><td class="num">${fmtTokens(queuedTokens())}</td>${showCost ? `<td class="num">${fmtMoney(totalCost)}</td>` : ""}</tr></tfoot>
+  </table>`;
+}
+
+function buildPrompt(item) {
+  const s = STORY_BY_ID.get(item.id);
+  const model = MODEL_BY_KEY[item.model];
+  const lines = [
+    `claude --model ${model.id}`,
+    "",
+    `Story ${s.id}: ${s.title}`,
+    `Epic ${s.epic.id} (${s.epic.title}), phase ${s.epic.phase}, type ${s.type}.`,
+    "",
+    "Read CLAUDE.md and kb/05-progress.md first.",
+    "",
+    `User story: ${s.user_story}`,
+    "",
+    s.description,
+    "",
+    "Acceptance criteria:",
+    ...s.acceptance_criteria.map(c => `- ${c}`),
+    "",
+    "Subtasks:",
+    ...s.subtasks.map(t => `- [${state.subtasks[t.id] ? "x" : " "}] ${t.id} ${t.title}: ${t.detail}`),
+    "",
+  ];
+  if (s.depends_on.length) {
+    lines.push("Depends on:", ...s.depends_on.map(d => `- ${d} ${STORY_BY_ID.get(d).title} (${STATUS_LABEL[statusOf(d)].toLowerCase()})`), "");
+  } else {
+    lines.push("Depends on: nothing.", "");
+  }
+  if (s.decision) {
+    const d = s.decision;
+    lines.push(`Decision to make: ${d.question}`, "Options:");
+    for (const o of d.options) lines.push(`- ${o.label}`, `  Pros: ${o.pros}`, `  Cons: ${o.cons}`);
+    lines.push(`Recommendation (not decided): ${d.recommendation}`);
+    if (s.resolves.length) lines.push(`This resolves ${s.resolves.join(", ")} in kb/03-open-questions.md.`);
+    lines.push("Present these options with pros/cons and your recommendation, then stop and wait for my choice.", "");
+  }
+  lines.push(`Done when: ${s.check}`);
+  if (s.epic.kb_refs.length) lines.push(`References: ${s.epic.kb_refs.join(", ")}.`);
+  lines.push(
+    "",
+    `Token budget: aim to finish within ~${fmtTokens(item.tokens)} tokens; if you will exceed it, stop at a clean point and report.`,
+    'House rule: plan first and wait for my "go" before writing code.',
+  );
+  return lines.join("\n");
+}
+
+function renderPrompts() {
+  const box = document.getElementById("prompts");
+  if (!state.queue.length) {
+    box.innerHTML = '<div class="empty"><h3>No prompts yet</h3><p>Each queued story gets a ready-to-paste session prompt here.</p></div>';
+    return;
+  }
+  box.innerHTML = state.queue.map((item, i) => {
+    const s = STORY_BY_ID.get(item.id);
+    return `<div class="prompt">
+      <div class="prompt-head">
+        <span class="q-index">${i + 1}</span><span class="pill-id">${esc(s.id)}</span><b style="font-weight:500">${esc(s.title)}</b>
+        <span class="spacer"></span>
+        <span class="tag">${esc(modelLabel(item.model))} · ${fmtTokens(item.tokens)}</span>
+        <button class="btn btn-sm" data-action="copy-prompt" data-id="${esc(s.id)}">Copy</button>
+      </div>
+      <pre tabindex="0" aria-label="Prompt for ${esc(s.id)}">${esc(buildPrompt(item))}</pre>
+    </div>`;
+  }).join("");
+}
+
+function sessionMarkdown() {
+  const date = new Date().toISOString().slice(0, 10);
+  const parts = [`# ${META.project} · session queue (${date})`, ""];
+  state.queue.forEach((item, i) => {
+    const s = STORY_BY_ID.get(item.id);
+    const [command, , ...prompt] = buildPrompt(item).split("\n");
+    parts.push(
+      `## ${i + 1}. ${s.id} ${s.title}`,
+      "",
+      `${modelLabel(item.model)} · budget ~${fmtTokens(item.tokens)} tokens`,
+      "",
+      "```sh", command, "```",
+      "",
+      "```text", ...prompt, "```",
+      "",
+    );
+  });
+  return parts.join("\n");
+}
+
+// ======================================================================== settings
+
+function renderSettings() {
+  document.getElementById("price-grid").innerHTML = MODELS.map(m => `
+    <label for="price-${esc(m.key)}">${esc(m.label)} <span class="faint mono">${esc(m.id)}</span></label>
+    <input class="input" id="price-${esc(m.key)}" type="number" min="0" step="0.01" placeholder="$ / 1M" value="${state.prices[m.key] ?? ""}" data-change="price" data-id="${esc(m.key)}">`).join("");
+}
+
+// ======================================================================== views & routing
+
+const VIEWS = ["overview", "backlog", "planner"];
+
+function currentView() {
+  const hash = location.hash.slice(1);
+  return VIEWS.includes(hash) ? hash : "overview";
+}
+
+function showView(view) {
+  if (location.hash.slice(1) !== view) history.replaceState(null, "", "#" + view);
+  render();
+}
+
+function render() {
+  const view = currentView();
+  for (const v of VIEWS) document.getElementById("view-" + v).hidden = v !== view;
+  for (const tab of document.querySelectorAll(".tab")) tab.setAttribute("aria-selected", String(tab.dataset.view === view));
+  renderSummary();
+  if (view === "overview") renderOverview();
+  if (view === "backlog") renderBacklog();
+  if (view === "planner") renderPlanner();
+  if (ui.drawerId) renderDrawer();
+}
+
+function applyTheme() {
+  const dark = state.theme ? state.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+}
+
+// ======================================================================== events
+
+const ACTIONS = {
+  "view": el => showView(el.dataset.view),
+  "open-story": el => openDrawer(el.dataset.id),
+  "close-drawer": () => closeDrawer(),
+  "set-status": el => { state.status[el.dataset.id] = el.dataset.status; save(); render(); },
+  "queue-toggle": el => {
+    const i = queueIndex(el.dataset.id);
+    if (i === -1) addToQueue(el.dataset.id); else state.queue.splice(i, 1);
+    save();
+    render();
+    toast(i === -1 ? `${el.dataset.id} added to the queue` : `${el.dataset.id} removed from the queue`);
+  },
+  "queue-remove": el => { state.queue.splice(queueIndex(el.dataset.id), 1); save(); render(); },
+  "move-up": el => moveAndFocus(el.dataset.id, -1, "move-up"),
+  "move-down": el => moveAndFocus(el.dataset.id, 1, "move-down"),
+  "add-ready": () => {
+    const ready = STORIES.filter(s => isReady(s) && !inQueue(s.id));
+    ready.forEach(s => addToQueue(s.id));
+    save();
+    showView("planner");
+    toast(ready.length ? `Added ${ready.length} ready ${ready.length === 1 ? "story" : "stories"}` : "No new ready stories");
+  },
+  "clear-queue": () => { if (state.queue.length && confirm("Remove every story from the session queue?")) { state.queue = []; save(); render(); } },
+  "filter-epic": el => {
+    Object.assign(ui.filters, { q: "", phase: "", epic: el.dataset.id, type: "", tag: "", priority: "", status: "", ready: false });
+    syncFilterControls();
+    showView("backlog");
+  },
+  "clear-filters": () => {
+    Object.assign(ui.filters, { q: "", phase: "", epic: "", type: "", tag: "", priority: "", status: "", ready: false });
+    syncFilterControls();
+    renderBacklog();
+  },
+  "sort": el => {
+    const key = el.dataset.key;
+    ui.sort = { key, dir: ui.sort.key === key ? -ui.sort.dir : 1 };
+    renderBacklog();
+  },
+  "copy-prompt": el => copyText(buildPrompt(state.queue[queueIndex(el.dataset.id)])),
+  "copy-all": () => { if (state.queue.length) copyText(state.queue.map(buildPrompt).join("\n\n---\n\n")); },
+  "download-md": () => { if (state.queue.length) download(`session-queue-${new Date().toISOString().slice(0, 10)}.md`, sessionMarkdown(), "text/markdown"); },
+  "theme": () => {
+    state.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    save();
+    applyTheme();
+  },
+  "settings": () => { renderSettings(); document.getElementById("settings").showModal(); },
+  "close-settings": () => document.getElementById("settings").close(),
+  "export": () => download(`${META.project}-plan-state.json`, JSON.stringify(state, null, 2), "application/json"),
+  "import": () => document.getElementById("import-file").click(),
+  "reset": () => {
+    if (!confirm("Reset all statuses, subtasks, the queue and prices? This cannot be undone.")) return;
+    Object.assign(state, defaultState());
+    save();
+    applyTheme();
+    renderSettings();
+    render();
+    toast("Progress reset");
+  },
+};
+
+function moveAndFocus(id, delta, action) {
+  const from = queueIndex(id);
+  moveInQueue(from, from + delta);
+  save();
+  render();
+  const button = document.querySelector(`[data-action="${action}"][data-id="${id}"]`);
+  (button && !button.disabled ? button : document.querySelector(`[data-action="queue-remove"][data-id="${id}"]`))?.focus();
+}
+
+/**
+ * Re-rendering replaces DOM nodes, which drops keyboard focus. If the control that
+ * was used is gone, focus its replacement (same attributes, same container).
+ */
+function refocus(el, attr) {
+  if (document.body.contains(el)) return;
+  const scope = document.getElementById(el.dataset.scope) || document;
+  let selector = `[${attr}="${el.getAttribute(attr)}"]`;
+  for (const key of ["id", "status", "key"]) {
+    if (el.dataset[key]) selector += `[data-${key}="${el.dataset[key]}"]`;
+  }
+  scope.querySelector(selector)?.focus();
+}
+
+function scopeOf(el) { return el.closest("#drawer, #table-body, #queue, #prompts, #board")?.id || ""; }
+
+document.addEventListener("click", event => {
+  const target = event.target.closest("[data-action]");
+  if (target) {
+    target.dataset.scope = scopeOf(target);
+    ACTIONS[target.dataset.action]?.(target, event);
+    refocus(target, "data-action");
+    return;
+  }
+  // A click anywhere else on a backlog row opens its story.
+  const row = event.target.closest("tr[data-row]");
+  if (row && !event.target.closest("select, input, button")) openDrawer(row.dataset.row);
+});
+
+document.addEventListener("change", event => {
+  const el = event.target;
+  const id = el.dataset.id;
+  el.dataset.scope = scopeOf(el);
+  handleChange(el, id);
+  refocus(el, "data-change");
+});
+
+function handleChange(el, id) {
+  switch (el.dataset.change) {
+    case "status":
+      state.status[id] = el.value;
+      save();
+      render();
+      break;
+    case "subtask":
+      if (el.checked) state.subtasks[id] = true; else delete state.subtasks[id];
+      save();
+      renderDrawer();
+      if (currentView() === "planner") renderPrompts();
+      break;
+    case "q-model":
+      state.queue[queueIndex(id)].model = el.value;
+      save();
+      renderPlannerDetails();
+      break;
+    case "q-tokens":
+      // Final value after typing: clamp and show it in both inputs.
+      updateBudget(id, el.value, true);
+      break;
+    case "price": {
+      const price = Number(el.value);
+      if (price > 0) state.prices[id] = price; else delete state.prices[id];
+      save();
+      if (currentView() === "planner") renderTotals();
+      break;
+    }
+  }
+}
+
+document.addEventListener("input", event => {
+  const el = event.target;
+  if (el.id === "search") { ui.filters.q = el.value; renderBacklog(); return; }
+  if (el.dataset.change === "q-tokens" && el.type === "range") updateBudget(el.dataset.id, el.value, true);
+  else if (el.dataset.change === "q-tokens" && Number(el.value) >= BUDGET.min) updateBudget(el.dataset.id, el.value, false);
+});
+
+/** Store a token budget and mirror it into the paired number/range input. */
+function updateBudget(id, raw, syncNumberInput) {
+  const tokens = clampBudget(Number(raw) || STORY_BY_ID.get(id).estimate.tokens);
+  state.queue[queueIndex(id)].tokens = tokens;
+  save();
+  for (const input of document.querySelectorAll(`[data-change="q-tokens"][data-id="${id}"]`)) {
+    if (input.type === "range" || syncNumberInput) input.value = tokens;
+  }
+  renderPlannerDetails();
+}
+
+for (const select of document.querySelectorAll("[data-filter]")) {
+  select.addEventListener("change", () => { ui.filters[select.dataset.filter] = select.value; renderBacklog(); });
+}
+document.getElementById("filter-ready").addEventListener("change", e => { ui.filters.ready = e.target.checked; renderBacklog(); });
+
+document.getElementById("import-file").addEventListener("change", event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  file.text().then(text => {
+    Object.assign(state, sanitize(JSON.parse(text)));
+    save();
+    applyTheme();
+    renderSettings();
+    render();
+    toast("Progress imported");
+  }).catch(() => toast("That file is not a valid state export"));
+  event.target.value = "";
+});
+
+document.addEventListener("keydown", event => {
+  const typing = event.target.closest("input, select, textarea, [contenteditable]");
+  if (event.key === "/" && !typing && !document.getElementById("settings").open) {
+    event.preventDefault();
+    closeDrawer();
+    if (currentView() !== "backlog") showView("backlog");
+    document.getElementById("search").focus();
+  } else if (event.key === "Escape" && ui.drawerId) {
+    closeDrawer();
+  } else if (event.key === "Tab" && ui.drawerId) {
+    trapFocus(event, document.getElementById("drawer"));
+  }
+});
+
+function trapFocus(event, container) {
+  const focusable = [...container.querySelectorAll("button, input, select, [tabindex='0']")].filter(el => !el.disabled);
+  if (!focusable.length) return;
+  const first = focusable[0], last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  else if (!container.contains(document.activeElement)) { event.preventDefault(); first.focus(); }
+}
+
+// Drag and drop reordering of the session queue.
+const queueList = document.getElementById("queue");
+function clearDropMarks() { queueList.querySelectorAll(".drop-above, .drop-below").forEach(el => el.classList.remove("drop-above", "drop-below")); }
+// Only the grip starts a drag, so sliders and inputs inside an item keep working.
+queueList.addEventListener("pointerdown", event => {
+  const item = event.target.closest(".q-item");
+  if (item) item.draggable = Boolean(event.target.closest(".q-handle"));
+});
+queueList.addEventListener("dragstart", event => {
+  const item = event.target.closest(".q-item");
+  if (!item) return;
+  ui.dragId = item.dataset.qid;
+  item.classList.add("dragging");
+  event.dataTransfer.effectAllowed = "move";
+  event.dataTransfer.setData("text/plain", ui.dragId);
+});
+queueList.addEventListener("dragover", event => {
+  const item = event.target.closest(".q-item");
+  if (!item || !ui.dragId) return;
+  event.preventDefault();
+  clearDropMarks();
+  const rect = item.getBoundingClientRect();
+  item.classList.add(event.clientY < rect.top + rect.height / 2 ? "drop-above" : "drop-below");
+});
+queueList.addEventListener("drop", event => {
+  const item = event.target.closest(".q-item");
+  if (!item || !ui.dragId) return;
+  event.preventDefault();
+  const from = queueIndex(ui.dragId);
+  let to = queueIndex(item.dataset.qid) + (item.classList.contains("drop-below") ? 1 : 0);
+  if (from < to) to -= 1;
+  moveInQueue(from, to);
+  save();
+  render();
+});
+queueList.addEventListener("dragend", () => { ui.dragId = null; clearDropMarks(); render(); });
+
+window.addEventListener("hashchange", render);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (!state.theme) applyTheme(); });
+
+// ======================================================================== start
+
+document.getElementById("project-name").textContent = META.project;
+document.title = `${META.project} · Delivery plan`;
+setupFilters();
+applyTheme();
+render();
+
+})();
+</script>
+</body>
+</html>
