@@ -16,5 +16,5 @@ Each needs a decision before or during the step noted. Once decided, delete the 
 12. **Rush order timing (Step 7).** "Due in 3 hours" relative to when it arrives; the arrival time must be specified. A single City bike needs ~110 min of raw work, so two in 180 min is only feasible on a light day.
 13. **Scenarios: retrain or reuse?** Reuse the trained AI (answers "what happens to our current plan") vs retrain (answers "best we can do"). Show before/after over several days, not one.
 14. **Time model (Step 2).** Event-to-event is barely harder than minute-by-minute here and faster for 5000 evals × 10 days per run, but both work.
-15. **Language (Step 0).** Python + Streamlit fits the plan's emphasis on the AI part and fastest demo.
 16. **Roadmap vs kb/01 (Step 0).** plan/backlog.json extends kb/01 (M1 = Steps 0-9, plus M2-M5). Which is the spec, and does the kb/05 Now line track steps or story ids? Options are in story E22-S02.
+17. **Keep a Rust port possible (Step 2).** D-005 keeps a Rust/WASM core open for E19-S05. A port is cheap only if the engine is pure: one call simulates a whole day (no per-event Python callbacks across the boundary), all randomness stays outside it (days generated from a seed beforehand), and the policy is plain data (the weights). Decide in Step 2 whether to design for this.

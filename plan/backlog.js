@@ -72,7 +72,7 @@ window.BACKLOG = {
      "title": "Decide the language and toolchain",
      "type": "decision",
      "user_story": "As Leo, I want the language, package manager, type checker and test stack chosen once, so that every later session builds on the same tools.",
-     "description": "Step 0 is in progress and waits on Q15. The existing hooks already assume uv, pytest and ruff if pyproject.toml exists (.claude/hooks/stop_check.py, format_py.py), so option A fits them with no hook change. The web UI stack is decided later in E11 and does not have to be settled here.",
+     "description": "Decided in D-005 (option A, 2026-12-21). The existing hooks already assume uv, pytest and ruff if pyproject.toml exists (.claude/hooks/stop_check.py, format_py.py), so option A fits them with no hook change. The web UI stack is decided later in E11 and does not have to be settled here.",
      "acceptance_criteria": [
       "2-3 options are presented with pros, cons and a recommendation, and the session stops for Leo's choice",
       "Leo's choice is written in kb/04-decisions.md with Context, Options, Decision, Why and Revisit if",
@@ -141,7 +141,7 @@ window.BACKLOG = {
       "infra"
      ],
      "check": "kb/04 has the toolchain D-entry with a Why and Q15 is gone from kb/03",
-     "status": "todo"
+     "status": "done"
     },
     {
      "id": "E00-S02",
@@ -1084,7 +1084,8 @@ window.BACKLOG = {
       "2-3 options are presented with pros, cons and a recommendation, and the session stops for Leo's choice",
       "Leo's choice is written in kb/04-decisions.md with Context, Options, Decision, Why and Revisit if",
       "Q14 is deleted from kb/03-open-questions.md and the D-entry says 'Resolves: Q14'",
-      "The decision gives a rough cost per day simulation for each option (ticks or events per day)"
+      "The decision gives a rough cost per day simulation for each option (ticks or events per day)",
+      "Q17 is answered: the options say whether the engine stays pure (one call per day, no randomness inside, policy as data) so a Rust port in E19-S05 stays cheap"
      ],
      "subtasks": [
       {
@@ -1133,7 +1134,8 @@ window.BACKLOG = {
       ]
      },
      "resolves": [
-      "Q14"
+      "Q14",
+      "Q17"
      ],
      "depends_on": [],
      "priority": "must",
@@ -11027,7 +11029,7 @@ window.BACKLOG = {
       {
        "id": "E19-S05-T01",
        "title": "Read the relevant decisions and reports",
-       "detail": "Read kb/04, kb/01 and the cited report sections so the options respect accepted decisions (determinism, data-driven numbers)."
+       "detail": "Read kb/04, kb/01 and the cited report sections so the options respect accepted decisions (determinism, data-driven numbers). D-005 and Q17 cover the Rust option."
       },
       {
        "id": "E19-S05-T02",
@@ -11065,11 +11067,11 @@ window.BACKLOG = {
        },
        {
         "label": "C) Rust core via PyO3/maturin for the engine loop",
-        "pros": "Highest speed and a strong portfolio signal",
-        "cons": "Second language and toolchain, wheels for CI, much more code; risks the Python engine and Rust drifting"
+        "pros": "Highest speed and a strong portfolio signal; the same core can compile to WebAssembly so the demo runs in the browser with no backend (D-005); PyO3 per-call overhead is tens of ns, so one call per simulated day keeps the boundary cheap",
+        "cons": "Second language and toolchain, wheels for CI, much more code; the Python engine stays the oracle and an equivalence test must keep them identical; only cheap if the engine stayed pure (Q17)"
        }
       ],
-      "recommendation": "A first, then B only for the measured hottest function if the budget is still missed, because A is low risk and keeps one engine; C is out of proportion for this project.",
+      "recommendation": "A first, then B only for the measured hottest function if the budget is still missed, because A is low risk and keeps one engine. C is worth it only if the profile shows the engine loop dominates or the web demo must run in the browser without a backend (D-005 Revisit if).",
       "blocks": [
        "E19-S06"
       ]

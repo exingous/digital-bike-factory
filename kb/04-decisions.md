@@ -45,3 +45,20 @@ Revisit if: a deleted decision is needed again and git history is too hard to fi
 ## D-003 · Scope: a finished showcase, planned as a backlog · accepted · Step 0 · 2026-12-21 — The project grows from kb/01's 10 steps (now phase M1) to a full roadmap M1-M5 (pro API + web UI, ML lab, live twin, showcase) in plan/backlog.json: 23 epics, 194 stories, each one session, chosen from plan/dashboard.html with a model and token budget. Every architecture choice stays a decision story with options; none is pre-decided. Why: Leo wants a 100%-finished, professional GitHub showcase with real ML and UI, built gradually, and to choose per story what to run and at what cost. Revisit if: estimates are far off (E22-S04) or M1 drags past its stories.
 
 ## D-004 · Name and public repo · accepted · Step 0 · 2026-12-21 — Renamed to digital-bike-factory (folder, CLAUDE.md, README) and published as a public GitHub repo from Step 0; commits use the GitHub noreply email. Why: Leo wants the repo to be a showcase, and building in public shows the process (kb, decisions, plan) as part of it. Revisit if: something private needs to live in the repo (then it goes in CLAUDE.local.md or stays untracked).
+
+## D-005 · Language and toolchain
+Status: accepted · Step 0 · 2026-12-21 · Decided by: Leo · Resolves: Q15
+Context: One stack for every session. The GA and later ML/OR epics need good libraries;
+the demo should be shareable; Leo also asked whether parts could be in Rust.
+Options: A) Python 3.12+ (uv, ruff, mypy, pytest), Rust only later if measured
+B) Rust simulator from Step 2 via PyO3, rest in Python  C) TypeScript or all Rust
+Decision: A. Python 3.12+ with uv, ruff, mypy, pytest. No Rust now; a Rust core stays
+an option in E19-S05, chosen from a profile, with the Python engine as the reference.
+Why: the ML/OR libraries later epics need (numpy, OR-Tools, Gymnasium, SB3, LightGBM)
+are Python-first, and Leo reads every change line by line. At ~100 events/day plain
+Python is fast enough; Rust only pays if a profile or a no-backend browser demo needs it.
+Rejected: B because Steps 2-3 get heavier while the design still moves and the speed is
+unproven at this size; C because the ML/OR ecosystem is weak and the hooks expect Python.
+Consequences: + one toolchain, hooks work as is / − a Rust port later is a rewrite
+· Revisit if: a profile shows the simulator dominates run time (E19-S04), or the web demo
+must run in the browser without a backend.

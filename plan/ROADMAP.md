@@ -39,7 +39,7 @@ kb/01 Steps 0-9: CLI-first twin, GA, honest evaluation, minimal demo, README v1.
 
 > As Leo, I want the language, package manager, type checker and test stack chosen once, so that every later session builds on the same tools.
 
-Step 0 is in progress and waits on Q15. The existing hooks already assume uv, pytest and ruff if pyproject.toml exists (.claude/hooks/stop_check.py, format_py.py), so option A fits them with no hook change. The web UI stack is decided later in E11 and does not have to be settled here.
+Decided in D-005 (option A, 2026-12-21). The existing hooks already assume uv, pytest and ruff if pyproject.toml exists (.claude/hooks/stop_check.py, format_py.py), so option A fits them with no hook change. The web UI stack is decided later in E11 and does not have to be settled here.
 
 **Decision:** Which language and toolchain does the twin use?
 
@@ -577,6 +577,7 @@ kb/01 Step 2 asks minute-by-minute vs event-to-event. A GA run is about 100 indi
 - Leo's choice is written in kb/04-decisions.md with Context, Options, Decision, Why and Revisit if
 - Q14 is deleted from kb/03-open-questions.md and the D-entry says 'Resolves: Q14'
 - The decision gives a rough cost per day simulation for each option (ticks or events per day)
+- Q17 is answered: the options say whether the engine stays pure (one call per day, no randomness inside, policy as data) so a Rust port in E19-S05 stays cheap
 
 **Subtasks**
 
@@ -587,7 +588,7 @@ kb/01 Step 2 asks minute-by-minute vs event-to-event. A GA run is about 100 indi
 
 **Depends on:** none  
 **Check:** kb/04 has the time-model D-entry and Q14 is gone from kb/03  
-**Resolves:** Q14 · **Tags:** `sim`
+**Resolves:** Q14, Q17 · **Tags:** `sim`
 
 <a id="e02-s02"></a>
 #### E02-S02 · Decide what the engine schedules
@@ -5751,9 +5752,9 @@ Using the E19-S04 profile, compare process-level parallelism, JIT compilation of
 |---|---|---|
 | A) Process parallelism: evaluate (individual, day) pairs in a multiprocessing / joblib pool with per-task seeds | No change to engine code, near-linear speed-up with cores, deterministic if results are ordered by task id | Gains capped by CPU count (2-4 on free CI), pickling overhead for small tasks |
 | B) numba-jit the inner event loop and policy scoring on array-based state | Large single-core speed-up (often 10x or more on loops), stays in Python repo | Requires rewriting hot paths into numba-friendly arrays; two engine paths to keep identical; compile time in CI |
-| C) Rust core via PyO3/maturin for the engine loop | Highest speed and a strong portfolio signal | Second language and toolchain, wheels for CI, much more code; risks the Python engine and Rust drifting |
+| C) Rust core via PyO3/maturin for the engine loop | Highest speed and a strong portfolio signal; the same core can compile to WebAssembly so the demo runs in the browser with no backend (D-005); PyO3 per-call overhead is tens of ns, so one call per simulated day keeps the boundary cheap | Second language and toolchain, wheels for CI, much more code; the Python engine stays the oracle and an equivalence test must keep them identical; only cheap if the engine stayed pure (Q17) |
 
-*Recommendation, not decided:* A first, then B only for the measured hottest function if the budget is still missed, because A is low risk and keeps one engine; C is out of proportion for this project.
+*Recommendation, not decided:* A first, then B only for the measured hottest function if the budget is still missed, because A is low risk and keeps one engine. C is worth it only if the profile shows the engine loop dominates or the web demo must run in the browser without a backend (D-005 Revisit if).
 
 **Acceptance criteria**
 
@@ -5764,7 +5765,7 @@ Using the E19-S04 profile, compare process-level parallelism, JIT compilation of
 
 **Subtasks**
 
-- [ ] `E19-S05-T01` Read the relevant decisions and reports: Read kb/04, kb/01 and the cited report sections so the options respect accepted decisions (determinism, data-driven numbers).
+- [ ] `E19-S05-T01` Read the relevant decisions and reports: Read kb/04, kb/01 and the cited report sections so the options respect accepted decisions (determinism, data-driven numbers). D-005 and Q17 cover the Rust option.
 - [ ] `E19-S05-T02` Read the profile: Summarise the top hot functions and the share of time in the event loop, policy scoring and KPI computation.
 - [ ] `E19-S05-T03` Quick spike: Time a 20-line numba or multiprocessing spike on one function to ground the estimate, then discard it.
 - [ ] `E19-S05-T04` Present options and stop: Write the 2-3 options with pros/cons and a recommendation in the session, then wait for Leo's choice without writing code.
