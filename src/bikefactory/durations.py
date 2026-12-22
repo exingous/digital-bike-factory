@@ -2,9 +2,45 @@
 
 import math
 from collections.abc import Iterable
+from dataclasses import dataclass
 from fractions import Fraction
+from typing import Protocol
 
 from bikefactory.factory import Factory
+
+
+class Line(Protocol):
+    """What raw_load needs from an order; frozen models fit."""
+
+    @property
+    def model(self) -> str: ...
+
+    @property
+    def quantity(self) -> int: ...
+
+
+@dataclass(frozen=True)
+class RawLoad:
+    """Worker-minutes a day's orders need, against what the workers have."""
+
+    by_step: tuple[tuple[str, int], ...]  # (step, needed), in production order
+    workers: int
+    day_length: int
+
+    @property
+    def needed(self) -> int:
+        return sum(minutes for _, minutes in self.by_step)
+
+    @property
+    def available(self) -> int:
+        return self.workers * self.day_length
+
+    def __str__(self) -> str:
+        steps = ", ".join(f"{step} {minutes}" for step, minutes in self.by_step)
+        return (
+            f"needed {self.needed} worker-minutes ({steps}) vs "
+            f"{self.workers} x {self.day_length} = {self.available} available"
+        )
 
 
 class DurationError(ValueError):
@@ -38,3 +74,17 @@ def eligible_workers(factory: Factory, step: str) -> tuple[str, ...]:
     """The workers who can do `step`, in file order."""
     _check_known("step", step, factory.steps)
     return tuple(name for name, skills in factory.workers.items() if step in skills)
+
+
+def raw_load(factory: Factory, orders: Iterable[Line]) -> RawLoad:
+    """A day's load before any scheduling.
+
+    needed = sum of quantity x BASE minutes over all steps: no speeds, because no worker
+    is assigned yet (and Q2 is open). available = number of workers x day length.
+    """
+    needed = dict.fromkeys(factory.steps, 0)
+    for order in orders:
+        _check_known("model", order.model, factory.models)
+        for step in factory.steps:
+            needed[step] += order.quantity * factory.models[order.model][step]
+    return RawLoad(tuple(needed.items()), len(factory.workers), factory.day.length_minutes)

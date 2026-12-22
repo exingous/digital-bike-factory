@@ -1,9 +1,10 @@
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 
-from bikefactory.durations import DurationError, effective_duration, eligible_workers
+from bikefactory.durations import DurationError, effective_duration, eligible_workers, raw_load
 from bikefactory.factory import Factory, load_factory
 
 PATH = Path(__file__).parent.parent / "data" / "factory.json"
@@ -89,3 +90,29 @@ def test_eligible_workers(step: str, names: tuple[str, ...]) -> None:
 def test_eligible_workers_unknown_step() -> None:
     with pytest.raises(DurationError, match="unknown step 'Sand'"):
         eligible_workers(FACTORY, "Sand")
+
+
+@dataclass(frozen=True)
+class Order:
+    model: str
+    quantity: int
+
+
+def test_raw_load() -> None:
+    # City = 20 + 30 + 25 + 35 = 110 base minutes, Kids = 10 + 15 + 20 + 20 = 65.
+    load = raw_load(FACTORY, iter([Order("City", 2), Order("Kids", 1)]))
+    assert load.by_step == (("Cut", 50), ("Weld", 75), ("Paint", 70), ("Assemble", 90))
+    assert (load.needed, load.available) == (285, 1440)
+    assert str(load) == (
+        "needed 285 worker-minutes (Cut 50, Weld 75, Paint 70, Assemble 90) "
+        "vs 3 x 480 = 1440 available"
+    )
+
+
+def test_raw_load_of_an_empty_day() -> None:
+    assert raw_load(FACTORY, []).needed == 0
+
+
+def test_raw_load_unknown_model() -> None:
+    with pytest.raises(DurationError, match="unknown model 'Road'"):
+        raw_load(FACTORY, [Order("Road", 1)])
