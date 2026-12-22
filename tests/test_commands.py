@@ -85,7 +85,7 @@ def test_show_day_compares_the_work_ordered_with_the_minutes_available(capsys: O
     ("content", "clue"),
     [
         pytest.param(None, "my-day.json", id="no such file"),
-        pytest.param('{\n  "id": "d",\n}', "line 3", id="not JSON"),
+        pytest.param('{\n  "id" "d"\n}', "line 2", id="not JSON"),
         pytest.param('{"id": "d", "orders": []}', "orders", id="not a day"),
     ],
 )
