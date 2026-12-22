@@ -1,0 +1,108 @@
+{
+  "$defs": {
+    "Order": {
+      "additionalProperties": false,
+      "description": "One job: a quantity of 2 is one batch that moves through the steps together (D-010).",
+      "properties": {
+        "deadline": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+              "type": "string"
+            }
+          ],
+          "title": "Deadline"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "quantity": {
+          "maximum": 2,
+          "minimum": 1,
+          "title": "Quantity",
+          "type": "integer"
+        },
+        "release": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "title": "Release"
+        }
+      },
+      "required": [
+        "id",
+        "model",
+        "quantity",
+        "deadline"
+      ],
+      "title": "Order",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A named set of orders, kept in file order.",
+  "properties": {
+    "id": {
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+    },
+    "orders": {
+      "items": {
+        "$ref": "#/$defs/Order"
+      },
+      "minItems": 1,
+      "title": "Orders",
+      "type": "array"
+    },
+    "seed": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Seed"
+    },
+    "source": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source"
+    }
+  },
+  "required": [
+    "id",
+    "orders"
+  ],
+  "title": "Day",
+  "type": "object"
+}
