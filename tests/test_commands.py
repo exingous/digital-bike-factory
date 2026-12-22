@@ -1,4 +1,4 @@
-"""What Leo sees when he runs `bikefactory` from the repository root."""
+"""What `bikefactory` shows when run from the repository root."""
 
 import shutil
 from pathlib import Path

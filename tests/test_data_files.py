@@ -97,6 +97,7 @@ def test_orders_the_factory_cannot_take_are_refused_with_every_reason(
             order(id="B", quantity=3),
             order(id="C", deadline="04:00"),  # before the factory opens at 08:00
             order(id="D", release="11:00", deadline="10:00"),
+            order(id="E", relese="11:00"),  # if ignored, it would start at 08:00
         )
 
     assert_each_is_explained(
@@ -106,6 +107,7 @@ def test_orders_the_factory_cannot_take_are_refused_with_every_reason(
             ("orders.1.quantity",),
             ("orders.2.deadline", "04:00"),
             ("orders.3", "deadline", "before release"),
+            ("orders.4.relese",),
         ],
     )
 
