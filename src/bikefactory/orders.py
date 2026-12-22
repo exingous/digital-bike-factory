@@ -102,7 +102,7 @@ class Day(_Record):
 
     id: Name
     seed: Annotated[int, Field(strict=True)] | None = None  # for generated days
-    source: str | None = None  # for days from elsewhere, e.g. written by hand
+    source: Name | None = None  # for days from elsewhere, e.g. written by hand
     orders: Annotated[tuple[Order, ...], Field(min_length=1)]
 
     @model_validator(mode="after")

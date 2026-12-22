@@ -175,3 +175,10 @@ def test_rejects_blank_and_unencodable_day_names(
 def test_rejects_non_ascii_digits_in_a_time(factory: Factory, clock: str) -> None:
     with pytest.raises(ValidationError, match="expected minutes or 'HH:MM'"):
         make_order(factory, deadline=clock)
+
+
+@pytest.mark.parametrize("source", ["", "   ", "\ud800"])
+def test_rejects_a_blank_source(tmp_path: Path, factory: Factory, source: str) -> None:
+    data = sample_data()
+    data["source"] = source
+    assert error_for(tmp_path, factory, data).startswith("source:")

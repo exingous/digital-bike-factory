@@ -90,6 +90,7 @@
     "source": {
       "anyOf": [
         {
+          "minLength": 1,
           "type": "string"
         },
         {
