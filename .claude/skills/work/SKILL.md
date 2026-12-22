@@ -36,7 +36,7 @@ Run `python3 plan/story.py show <id>` and read the kb/04 decisions it touches.
 ## 3. Start the worker
 Use the Agent tool: `subagent_type: story-worker`, `isolation: worktree`, and the `model`
 and `effort` shown by `story.py show`. Go one level up when a mistake would be hard to
-notice (engine, scoring, evaluation, randomness), and tell Leo when you change it.
+notice (engine, scoring, training, evaluation, randomness), and tell Leo when you change it.
 
 The prompt holds only what the worker can't find in the repo: story id, branch
 `dbf-<n>-<slug>`, what you and Leo settled, the behaviours that matter most, the traps
@@ -46,7 +46,7 @@ its tests. Run stories in parallel only when they don't change the same files.
 ## 4. Critique the PR
 The worker's report is a claim. Check it with "Reviewing a PR" in kb/06-quality.md, on
 the PR's code, by running it. Also start the `reviewer` agent when the story touches the
-engine, scoring, evaluation or randomness, or is size L or more: it has not seen your
+engine, scoring, training, evaluation or randomness, or is size L or more: it has not seen your
 reasoning, so it finds what you both assumed.
 
 Send problems back to the same worker (SendMessage) as what is wrong and an input that
@@ -72,5 +72,5 @@ Workers never touch kb/ or plan/; only the lead does, so parallel PRs don't coll
 
 ## When an epic's last story merges
 Run `reviewer` on the whole epic against its goal. Check each kb/04 entry's Why and
-"Revisit if" against today's code (rules in CLAUDE.md). Tag `step-<n>` when a kb/01 step
-is complete. Show Leo the epic working, in one command.
+"Revisit if" against today's code (rules in CLAUDE.md). Tag `v0.1`, `v0.2`, `v1.0` when
+stage M1, M2, M3 is complete. Show Leo the epic working, in one command.

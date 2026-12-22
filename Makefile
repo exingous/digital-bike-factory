@@ -20,13 +20,13 @@ typecheck:
 check: lint typecheck test
 
 demo:
-	@echo "make demo: not built yet, E09 (First demo & README v1) adds it" >&2
+	@echo "make demo: not built yet, E06-S03 (Put a first page online) adds it" >&2
 	@exit 1
 
 bench:
-	@echo "make bench: not built yet, E02-S08 (Benchmark the engine against the GA budget) adds it" >&2
+	@echo "make bench: not built yet, E02-S05 (Simulate a full day) adds it" >&2
 	@exit 1
 
 docs:
-	@echo "make docs: not built yet, E21-S02 (Publish the docs site skeleton) adds it" >&2
+	@echo "make docs: not built yet, E08-S02 (Explain how the AI works) adds it" >&2
 	@exit 1

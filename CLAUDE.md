@@ -1,8 +1,9 @@
 # digital-bike-factory
 
-Digital twin of a tiny bike factory (4 machines, 3 workers, 8 orders/day). A genetic
-algorithm learns 3 dispatch weights; we compare it honestly with simple rules and show
-it in a demo. Portfolio project: clear and honest beats big.
+Watch a neural network learn to run a simulated bike factory (30 machines, 40 workers in 2
+shifts, 200 orders/day), then break the factory and see how it copes. It starts from a teacher,
+then improves by reinforcement learning; a genetic algorithm is the opponent to beat. Portfolio project for recruiters: one
+great page, easy to understand, honest numbers. Small beats big (D-019).
 
 ## How we work
 - Work goes through `/work`: it says what could be worked on, we talk if needed, a worker
@@ -13,6 +14,7 @@ it in a demo. Portfolio project: clear and honest beats big.
 - One story per PR, small enough for me to read line by line. No features from later stories.
 - Say what works, what you checked and what you doubt. A claim needs a run behind it.
 - Don't edit kb/01 unless I ask.
+- Plain words everywhere a visitor or I will read: say "expert rule", then ATCS if needed.
 
 ## Keep the kb current
 - When I choose something, write its entry in kb/04-decisions.md right away (format at
@@ -30,15 +32,19 @@ it in a demo. Portfolio project: clear and honest beats big.
 
 ## Where things are
 - kb/01-objective-and-plan.md: the objective and the factory, in plain words.
-- plan/backlog.json: the work list (650 kB, don't read it whole). Use
+- plan/backlog.json: the work list (don't read it whole). Use
   `python3 plan/story.py ready` and `show <id>`; after editing, `python3 plan/build.py`.
 - kb/03-open-questions.md: undecided questions. kb/04-decisions.md: decisions and Why.
 - kb/05-progress.md: where we are now and what we learned. Read at session start.
 - kb/06-quality.md: how we test and review. Read before writing tests or judging a PR.
-- data/factory.json: factory numbers, the only source code loads (D-008).
-  kb/02-factory-data.json: remaining plan data (GA settings, scenarios).
-- results/runs.tsv: experiment results, appended by code only (from Step 5).
-- reports/: background research. Don't load unless I ask.
+- data/factory.json: factory numbers, the only source code loads (D-008). Still the tiny
+  factory; E02-S04 adds the large one.
+- docs/preview.html: clickable sketch of the website, from prototype data.
+- research_notes/prototype-large-factory/: throwaway code and results behind D-017/D-018.
+  Take ideas and numbers from it, not code.
+- results/runs.tsv: experiment results, appended by code only (from E03-S06).
+- reports/: background research for the first plan; its E## numbers are the old epics.
+  Don't load unless I ask.
 
 ## Commands
 - Setup: `make setup` (runs `uv sync`)
@@ -49,6 +55,8 @@ Hooks already run: tests on stop (once tests/ exists), ruff format on edited .py
 
 ## Code rules
 - Same input and same seed give the same result. No unseeded randomness.
+- Training never touches the test days, and settings are never tuned on them.
+- An AI result is reported over several seeds, with its margin of error. A tie is a tie.
 - Factory numbers come from the data file, never hard-coded in logic.
 - Tests check what the product promises, not how it is written. Few and clear (D-014).
 
@@ -56,5 +64,5 @@ Hooks already run: tests on stop (once tests/ exists), ruff format on edited .py
 Commit and open PRs only for work I asked for. One PR per story: `[DBF-N] <type>: <title>`, commits
 `<type>: <summary> [DBF-N]`, type chore|feat|fix|style, merge commit (D-013).
 N = epic × 100 + story: E02-S05 is DBF-205.
-When a kb/01 step is complete: tag `step-N`.
+When a stage (M1, M2, M3) is complete: tag `v0.1`, `v0.2`, `v1.0`.
 No Claude trailer in commits: no `Co-Authored-By: Claude` or other attribution lines.

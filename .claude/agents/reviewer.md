@@ -19,6 +19,8 @@ Look for:
 - simulation: steps out of order, a worker or machine in two places, a machine running
   without a worker;
 - determinism: the same input and seed giving different results;
+- learning that isn't: a score that rises on training days only, a best seed shown as the
+  usual one, a network that sees facts it couldn't know at that moment;
 - unfair comparison: test days seen in training, policies judged on different days, a
   claim stronger than its evidence;
 - tests that would still pass if the behaviour were wrong (kb/06-quality.md). Prove it:

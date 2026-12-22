@@ -24,7 +24,7 @@ Context: Many Claude sessions will build this project. Knowledge must survive be
 sessions without paying lots of tokens every session.
 Options: A) short CLAUDE.md map + small kb/ files read on demand + hooks
 B) everything in CLAUDE.md  C) spec-driven kit (Spec Kit / Kiro) or Cline memory bank
-Decision: A. CLAUDE.md (~60 lines) points to kb/01-05; hooks check tests and kb updates.
+Decision: A. CLAUDE.md (~60 lines) points to the kb/ files; hooks check tests and kb updates.
 Why: 2026 studies and Anthropic/OpenAI guidance: short hand-written context files help;
 long or generated ones add cost without better results (reports/AI native docs for small projects.md).
 Rejected: B because it loads every decision on every task and drifts; C because it is
@@ -42,8 +42,6 @@ Rejected: immutable entries marked "superseded", because dead entries pile up an
 tokens on every read.
 Revisit if: a deleted decision is needed again and git history is too hard to find it in.
 
-## D-003 · Scope: a finished showcase, planned as a backlog · accepted · Step 0 · 2026-12-21 — The project grows from kb/01's 10 steps (now phase M1) to a full roadmap M1-M5 (pro API + web UI, ML lab, live twin, showcase) in plan/backlog.json: 23 epics, 194 stories, each one session, chosen from plan/dashboard.html with a model and token budget. Every architecture choice stays a decision story with options; none is pre-decided. Why: Leo wants a 100%-finished, professional GitHub showcase with real ML and UI, built gradually, and to choose per story what to run and at what cost. Revisit if: estimates are far off (E22-S04) or M1 drags past its stories.
-
 ## D-004 · Name and public repo · accepted · Step 0 · 2026-12-21 — Renamed to digital-bike-factory (folder, CLAUDE.md, README) and published as a public GitHub repo from Step 0; commits use the GitHub noreply email. Why: Leo wants the repo to be a showcase, and building in public shows the process (kb, decisions, plan) as part of it. Revisit if: something private needs to live in the repo (then it goes in CLAUDE.local.md or stays untracked).
 
 ## D-005 · Language and toolchain
@@ -53,26 +51,26 @@ the demo should be shareable; Leo also asked whether parts could be in Rust.
 Options: A) Python 3.12+ (uv, ruff, mypy, pytest), Rust only later if measured
 B) Rust simulator from Step 2 via PyO3, rest in Python  C) TypeScript or all Rust
 Decision: A. Python 3.12+ with uv, ruff, mypy, pytest. No Rust now; a Rust core stays
-an option in E19-S05, chosen from a profile, with the Python engine as the reference.
+an option, chosen from a profile.
 Why: the ML/OR libraries later epics need (numpy, OR-Tools, Gymnasium, SB3, LightGBM)
 are Python-first, and Leo reads every change line by line. At ~100 events/day plain
 Python is fast enough; Rust only pays if a profile or a no-backend browser demo needs it.
 Rejected: B because Steps 2-3 get heavier while the design still moves and the speed is
 unproven at this size; C because the ML/OR ecosystem is weak and the hooks expect Python.
 Consequences: + one toolchain, hooks work as is / − a Rust port later is a rewrite
-· Revisit if: a profile shows the simulator dominates run time (E19-S04), or the web demo
-must run in the browser without a backend.
+· Revisit if: a profile shows the simulator dominates run time, or the web demo
+must run in the browser without a backend. Both happened on 2026-12-22: open as Q17 (E02-S01).
 
-## D-007 · License · accepted · Step 0 · 2026-12-21 · Decided by: Claude (coordinator) — MIT. Why: a portfolio repo wants maximum reuse and the shortest, best-known terms; no planned dependency needs copyleft or a patent grant yet. Rejected: Apache-2.0 (longer, NOTICE handling, patent grant not needed); GPL-3.0 (deters reuse). Revisit if: a GPL-only library becomes essential (e.g. a Gantt lib in E11).
+## D-007 · License · accepted · Step 0 · 2026-12-21 · Decided by: Claude (coordinator) — MIT. Why: a portfolio repo wants maximum reuse and the shortest, best-known terms; no planned dependency needs copyleft or a patent grant yet. Rejected: Apache-2.0 (longer, NOTICE handling, patent grant not needed); GPL-3.0 (deters reuse). Revisit if: a GPL-only library becomes essential (e.g. a chart library).
 
 ## D-008 · Factory representation and canonical data file
 Status: accepted · Step 1 · 2026-12-21 · Decided by: Claude (coordinator)
-Context: Every module reads the factory. Bad data must fail early, and the later API (E10)
-and factory editor (E11) need a schema. kb/02 is a note, not something code should load.
+Context: Every module reads the factory. Bad data must fail early, and the later website
+and a factory editor need a schema.
 Options: A) JSON + frozen dataclasses, hand-written validator (+ no dependency / − schema
 by hand)  B) JSON + pydantic v2 (+ validation and JSON Schema built in / − a dependency,
 slower objects)  C) TOML/YAML + dicts (+ readable / − no types)
-Decision: B. data/factory.json is canonical; kb/02 points to it. Models are frozen.
+Decision: B. data/factory.json is canonical. Models are frozen.
 Why: validation errors and the E01-S08 schema come for free from one definition. The
 engine can copy validated data into a compact form, so hot loops never pay for pydantic.
 Rejected: A because the schema would be a second source of truth; C because typos would
@@ -111,7 +109,7 @@ explain; every policy is compared under the same rule, so the comparison stays f
 Rejected: B and C because their extra rules do not help answer whether the GA beats
 simple rules.
 Consequences: + simple engine and per-order features / − quantity-2 orders finish later
-than on a real floor · Revisit if: E19 grows the factory, or batches make most days infeasible.
+than on a real floor · Revisit if: the factory grows (it did on 2026-12-22: open as Q18, E02-S03), or batches make most days infeasible.
 
 ## D-011 · Task runner · accepted · Step 0 · 2026-12-21 · Decided by: Claude (coordinator) — Makefile. Why: make is already on macOS and on the Linux CI runners, so a clone needs nothing beyond uv. Rejected: just (nicer syntax, one more install). Revisit if: recipes need arguments or Windows support.
 
@@ -144,6 +142,49 @@ Rejected: A because the number of tests says nothing about what is protected.
 Consequences: + the test list reads like the product's promises / − odd inputs may slip
 through · Revisit if: a real bug reaches Leo that a cheap test would have caught.
 
-## D-015 · Backlog is the work list, kb/01 the objective · accepted · Step 1 · 2026-12-21 · Decided by: Claude, on Leo's request to rework the method · Resolves: Q16 — plan/backlog.json says what to build and what is done, by story id; kb/01 stays unedited as the objective and the meaning of each step tag. kb/05 keeps only the Now line and what we learned. Why: status lived in three places (backlog, kb/05 board, browser) and drifted. Rejected: keeping kb/01 as the spec for M1 until v0.1 (two sources for the same stories). Revisit if: a story contradicts kb/01's objective.
+## D-015 · Backlog is the work list, kb/01 the objective · accepted · Step 1 · 2026-12-21 · Decided by: Claude, on Leo's request to rework the method · Resolves: Q16 — plan/backlog.json says what to build and what is done, by story id; kb/01 says why, for whom and what counts as success, and changes only when Leo asks (it did on 2026-12-22). kb/05 keeps only the Now line and what we learned. Why: status lived in three places (backlog, kb/05 board, browser) and drifted. Rejected: keeping kb/01 as a second list of steps. Revisit if: a story contradicts kb/01's objective.
 
 ## D-016 · What protects main · accepted · Step 1 · 2026-12-21 · Decided by: Leo — main only changes through a PR with all CI checks green, also for Leo and the agents; only collaborators (Leo) can open PRs; Dependabot stays. CI runs on Linux only. Why: Leo wants full control of the code, and macOS runners were the slowest part of every merge while Leo's own Mac already runs the tests. Rejected: a required approval (GitHub doesn't let you approve your own PR); macOS in CI (slow, and costly if the repo ever goes private). Consequence: the rule lists checks by name, so renaming a CI job means updating it in Settings → Rules → Rulesets, or PRs wait forever. Revisit if: something works on Linux and breaks on a Mac, or someone else joins.
+
+## D-017 · A large factory
+Status: accepted · 2026-12-22 · Decided by: Leo
+Context: On the tiny factory (8 orders) a planner can simply try the options, so an AI has
+nothing to prove. Leo wants a problem where testing every solution is impossible.
+Options: A) 12 machines, 10 workers, 40 orders  B) 30 machines, 40 workers, 12 models, 200
+orders  C) 100+ machines, 1,000+ orders
+Decision: B. The 40 workers form two shifts of 20 (Claude's detail, to be confirmed in
+E02-S03: with 40 present for 30 machines, workers would no longer be scarce). The tiny
+factory stays as a test case checked by hand.
+Why: about 1,100 real choices a day, 200! ≈ 10³⁷⁵ orders of work on one machine, and it
+still trains in minutes on a laptop.
+Rejected: A because simple rules may already be good enough; C because it is slow to train
+and hard to show on one screen.
+Revisit if: training takes hours, or visitors can't follow the screen.
+
+## D-018 · A neural network that learns from a teacher, then by reinforcement
+Status: accepted · 2026-12-22 · Decided by: Leo
+Context: 3 learned weights only tied with simple rules in a test on the tiny factory.
+Options: A) copy a teacher, then improve by reinforcement learning  B) reinforcement
+learning from zero  C) predict delays and let a rule decide
+Decision: A. Who the teacher is stays open (Q19): the look-ahead first proposed failed in the
+prototype at this size, so it is the expert rule or the genetic algorithm.
+Why: Leo wants real machine learning that visibly improves. Starting from a teacher avoids
+long random play. In the prototype (research_notes/prototype-large-factory/) a network taught
+by the expert rule went from 56-68% to 94-95% of orders on time, against 88% for the rule.
+Rejected: B because it is slower and less stable; C because the AI would only advise.
+Consequences: + the AI answers at once, without simulating the future / − it only
+tied with the genetic algorithm in the prototype (E05-S08) · Revisit if: E05-S07 shows a loss against the expert rule or the genetic algorithm.
+
+## D-019 · Small project, one great page
+Status: accepted · 2026-12-22 · Decided by: Leo (direction), Claude (which epics) · Replaces D-003
+Context: The old roadmap had 195 stories in 23 epics. Leo wants a small project that is easy
+to understand, deep underneath and interesting for recruiters.
+Decision: 3 stages to v1.0 (about 40 stories), 2 more after it, one public page: watch the factory, question the
+AI, see it learn, break things. Dropped: API server and database, exact solver, forecasting,
+predictive maintenance, 3D, evolved formulas, bigger-factory studies. The live twin is optional
+after v1.0. Leo added a later epic, E10: workers with stats, shifts and breaks, assigned to
+a place and a time.
+Why: a visitor gives the project a minute, and one finished page beats ten half-built parts.
+Rejected: keeping the old epics as "later", because a long list hides what matters; git has them.
+Consequences: + every story serves the page or the proof / − fewer technologies to list
+· Revisit if: v1.0 is out, or feedback shows something essential is missing.
