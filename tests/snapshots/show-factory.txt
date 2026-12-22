@@ -1,0 +1,22 @@
+Day: 08:00 to 16:00 (480 minutes), 8 orders per day
+
+Steps, in order:
+Step      Machines  Workers
+Cut       cut       Ana
+Weld      weld      Ben
+Paint     paint     Ben, Chloé
+Assemble  assemble  Ana, Chloé
+
+Base minutes per bike:
+Model  Cut  Weld  Paint  Assemble
+City   20   30    25     35
+Kids   10   15    20     20
+
+Workers (effective minutes per bike):
+Worker  Step      Speed  City  Kids
+Ana     Cut       1.2    17    9
+Ana     Assemble  0.8    44    25
+Ben     Weld      1.2    25    13
+Ben     Paint     1.0    25    20
+Chloé   Paint     1.0    25    20
+Chloé   Assemble  1.2    30    17

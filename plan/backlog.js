@@ -1010,7 +1010,7 @@ window.BACKLOG = {
       "data"
      ],
      "check": "`bikefactory show factory` output pasted in the kb/05 Step 1 log",
-     "status": "todo"
+     "status": "done"
     },
     {
      "id": "E01-S08",
