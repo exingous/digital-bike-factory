@@ -1,0 +1,30 @@
+# Makes the Rust code installable as the Python package `bikefactory_core` (D-024).
+[project]
+name = "bikefactory-core"
+version = "0.0.1"
+description = "The part of the bike factory that is written in Rust."
+requires-python = ">=3.12"
+license = "MIT"
+
+[build-system]
+requires = ["maturin==1.17.0"]
+build-backend = "maturin"
+
+[tool.maturin]
+features = ["python"]
+locked = true
+# Without this, each build sees a new temporary Python and compiles PyO3 again.
+use-base-python = true
+
+# uv builds the package again when one of these files changes. Without this list it would
+# keep running the old Rust after an edit.
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "build.rs" },
+    { file = "rust-toolchain.toml" },
+    { file = "bikefactory_core.pyi" },
+    { file = "src/**/*.rs" },
+]

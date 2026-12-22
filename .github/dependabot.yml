@@ -10,6 +10,17 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
 
+  # Safe for wasm-bindgen too: `make setup` installs the command in the library's version.
+  - package-ecosystem: cargo
+    directory: /rust
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

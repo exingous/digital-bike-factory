@@ -17,6 +17,8 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      UV_NO_SYNC: "1" # or each `uv run` would compile the Rust package after all
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,7 +28,18 @@ jobs:
           python-version: "3.12"
           enable-cache: true
           cache-dependency-glob: uv.lock
-      - run: uv sync --locked
+      # Leaves out our Rust package: cargo checks it below, so don't compile it.
+      - run: uv sync --locked --no-install-package bikefactory-core
+      - name: Keep what cargo built from other people's code
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            rust/target
+          key: rust-lint-${{ hashFiles('rust/Cargo.*', 'rust/*.toml') }}
+          restore-keys: rust-lint- # else start from the last one
+      - run: rustup toolchain install
+        working-directory: rust
       - run: make lint
       - name: JSON files are valid
         run: uv run pre-commit run check-json --all-files
@@ -36,6 +49,8 @@ jobs:
   typecheck:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      UV_NO_SYNC: "1" # or each `uv run` would compile the Rust package after all
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,7 +60,8 @@ jobs:
           python-version: "3.12"
           enable-cache: true
           cache-dependency-glob: uv.lock
-      - run: uv sync --locked
+      # Leaves out our Rust package: mypy reads its .pyi file, so don't compile it.
+      - run: uv sync --locked --no-install-package bikefactory-core
       - run: make typecheck
 
   test:
@@ -65,6 +81,18 @@ jobs:
           python-version: ${{ matrix.python }}
           enable-cache: true
           cache-dependency-glob: uv.lock
+      - name: Keep what cargo built from other people's code
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/bin/wasm-bindgen
+            ~/.cargo/.crates.toml
+            ~/.cargo/.crates2.json
+            rust/target
+          key: rust-test-${{ matrix.python }}-${{ hashFiles('rust/Cargo.*', 'rust/*.toml') }}
+          restore-keys: rust-test-${{ matrix.python }}- # else start from the last one
+      - run: make setup-rust
       - run: uv sync --locked
       - run: make test PYTEST_ARGS="--cov=bikefactory --cov-report=term --cov-report=xml"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

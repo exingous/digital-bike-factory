@@ -264,3 +264,23 @@ repair of 2 days would mean nothing).
 Consequences: + a second kind of choice, more realistic / − a run is longer, so training is
 slower; how many days a run lasts is open (Q20) · Revisit if: with one mechanic per shift
 the order of repairs hardly changes the result.
+
+## D-024 · Where the Rust code lives, and how the browser reaches it
+Status: accepted · 2026-12-22 · Decided by: Leo
+Context: D-020 puts the simulator in Rust, used from Python and in the browser. Both need build tools.
+Options for Python: A) a small package of its own in `rust/`, built with maturin and PyO3
+B) inside `bikefactory`, with maturin replacing hatchling
+Options for the browser: A) `wasm-bindgen`  B) `wasm-pack`, a wrapper around it  C) no tool
+Decision: A and A. `bikefactory` stays plain Python and imports the Rust package.
+Why: work that needs no Rust, like the CI lint of Python, can skip compiling it; and
+`wasm-bindgen` writes the JavaScript that will carry a whole factory in and a day's events out.
+Rejected: Python B because every CI job that installs the project would compile Rust; `wasm-pack`
+because it is one more tool to install and understand; no tool because we would write the
+memory handling by hand.
+Rules: the Rust version is fixed in a file, the same on the Mac and in CI. The `wasm-bindgen`
+command must match the library's version exactly, so `make setup` installs that version. Rust
+checks run inside the existing CI jobs, so the rule of D-016 does not change.
+Node is needed to run the tests: it runs the browser version, and without it no automatic test
+would notice the browser and Python disagreeing (Leo accepted it on 2026-12-22).
+Consequences: + Python stays simple / − two packages to configure · Revisit if: keeping the
+two versions of `wasm-bindgen` equal causes trouble, or Rust makes pull requests much slower.

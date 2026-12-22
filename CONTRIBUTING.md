@@ -5,13 +5,19 @@ Thanks for looking. The project is built one story at a time; the backlog is in
 
 ## Setup
 
-Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
+Requires Python 3.12+, [uv](https://docs.astral.sh/uv/), Rust through
+[rustup](https://rustup.rs) and [Node](https://nodejs.org), which runs the browser version
+of the Rust code in the tests.
 
 ```bash
-make setup               # install dependencies (uv sync)
+make setup               # install the Rust tools and the dependencies
 make test                # run the tests
 make check               # lint, type check and tests; run before opening a PR
+make rust-page           # open a test page that runs the Rust code in the browser
 ```
+
+After an edit to a `.rs` file, `uv run ...` and `make test` rebuild the Rust code by themselves.
+For the page, run `make rust-page` again.
 
 ## Workflow
 
