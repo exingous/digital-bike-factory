@@ -55,6 +55,12 @@ def test_factory_survives_copy_pickle_and_dump(factory: Factory) -> None:
     assert Factory.model_validate(factory.model_dump()) == factory
 
 
+def test_factory_dumps_to_json(factory: Factory) -> None:
+    data = json.loads(FACTORY_FILE.read_text(encoding="utf-8"))
+    assert factory.model_dump(mode="json") == data
+    assert Factory.model_validate_json(factory.model_dump_json()) == factory
+
+
 @pytest.mark.parametrize(
     ("break_it", "message"),
     [
