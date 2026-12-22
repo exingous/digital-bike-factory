@@ -535,7 +535,7 @@ window.BACKLOG = {
      "title": "Run the quality gates in GitHub Actions",
      "type": "chore",
      "user_story": "As a reviewer, I want every push and PR checked by CI, so that a green badge proves the code builds and the tests pass.",
-     "description": "Add .github/workflows/ci.yml: uv-cached setup, ruff, type check, pytest with coverage on a matrix (Python 3.12/3.13, ubuntu + macos), plus a job that runs `python3 plan/build.py --check`. Add Dependabot for pip and GitHub Actions and the CI badge in README. This fires the 'GitHub Actions running the tests' trigger in kb/05.",
+     "description": "Add .github/workflows/ci.yml: uv-cached setup, ruff, type check, pytest with coverage on a matrix (Python 3.12/3.13, Linux only, D-016), plus a job that runs `python3 plan/build.py --check`. Add Dependabot for pip and GitHub Actions and the CI badge in README. This fires the 'GitHub Actions running the tests' trigger in kb/05.",
      "acceptance_criteria": [
       "A push to main runs the workflow and all jobs pass",
       "A PR with a failing test shows a red check",
