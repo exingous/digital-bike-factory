@@ -2,8 +2,9 @@
 
 Watch a neural network learn to run a simulated bike factory (30 machines, 40 workers in 2
 shifts, 200 orders/day), then break the factory and see how it copes. It starts from a teacher,
-then improves by reinforcement learning; a genetic algorithm is the opponent to beat. Portfolio project for recruiters: one
-great page, easy to understand, honest numbers. Small beats big (D-019).
+then improves by reinforcement learning; a genetic algorithm is the opponent to beat.
+Portfolio project for recruiters: one great page, easy to understand, honest numbers. Small
+beats big (D-019).
 
 ## How we work
 - Work goes through `/work`: it says what could be worked on, we talk if needed, a worker
@@ -43,6 +44,8 @@ great page, easy to understand, honest numbers. Small beats big (D-019).
 - research_notes/prototype-large-factory/: throwaway code and results behind D-017/D-018.
   Take ideas and numbers from it, not code.
 - results/runs.tsv: experiment results, appended by code only (from E03-S06).
+- Languages: Rust for the simulator and for running the network, Python for the rest (D-020).
+  Leo is new to Rust: keep it plain and explain it in the PR.
 - reports/: background research for the first plan; its E## numbers are the old epics.
   Don't load unless I ask.
 

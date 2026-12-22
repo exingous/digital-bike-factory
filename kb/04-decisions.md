@@ -44,23 +44,6 @@ Revisit if: a deleted decision is needed again and git history is too hard to fi
 
 ## D-004 · Name and public repo · accepted · Step 0 · 2026-12-21 — Renamed to digital-bike-factory (folder, CLAUDE.md, README) and published as a public GitHub repo from Step 0; commits use the GitHub noreply email. Why: Leo wants the repo to be a showcase, and building in public shows the process (kb, decisions, plan) as part of it. Revisit if: something private needs to live in the repo (then it goes in CLAUDE.local.md or stays untracked).
 
-## D-005 · Language and toolchain
-Status: accepted · Step 0 · 2026-12-21 · Decided by: Leo · Resolves: Q15
-Context: One stack for every session. The GA and later ML/OR epics need good libraries;
-the demo should be shareable; Leo also asked whether parts could be in Rust.
-Options: A) Python 3.12+ (uv, ruff, mypy, pytest), Rust only later if measured
-B) Rust simulator from Step 2 via PyO3, rest in Python  C) TypeScript or all Rust
-Decision: A. Python 3.12+ with uv, ruff, mypy, pytest. No Rust now; a Rust core stays
-an option, chosen from a profile.
-Why: the ML/OR libraries later epics need (numpy, OR-Tools, Gymnasium, SB3, LightGBM)
-are Python-first, and Leo reads every change line by line. At ~100 events/day plain
-Python is fast enough; Rust only pays if a profile or a no-backend browser demo needs it.
-Rejected: B because Steps 2-3 get heavier while the design still moves and the speed is
-unproven at this size; C because the ML/OR ecosystem is weak and the hooks expect Python.
-Consequences: + one toolchain, hooks work as is / − a Rust port later is a rewrite
-· Revisit if: a profile shows the simulator dominates run time, or the web demo
-must run in the browser without a backend. Both happened on 2026-12-22: open as Q17 (E02-S01).
-
 ## D-007 · License · accepted · Step 0 · 2026-12-21 · Decided by: Claude (coordinator) — MIT. Why: a portfolio repo wants maximum reuse and the shortest, best-known terms; no planned dependency needs copyleft or a patent grant yet. Rejected: Apache-2.0 (longer, NOTICE handling, patent grant not needed); GPL-3.0 (deters reuse). Revisit if: a GPL-only library becomes essential (e.g. a chart library).
 
 ## D-008 · Factory representation and canonical data file
@@ -73,10 +56,11 @@ slower objects)  C) TOML/YAML + dicts (+ readable / − no types)
 Decision: B. data/factory.json is canonical. Models are frozen.
 Why: validation errors and the E01-S08 schema come for free from one definition. The
 engine can copy validated data into a compact form, so hot loops never pay for pydantic.
+This still holds with the Rust core (D-020): Python checks a file once, Rust receives it checked.
 Rejected: A because the schema would be a second source of truth; C because typos would
 surface deep in the engine.
 Consequences: + one definition for data, checks and schema / − first runtime dependency
-· Revisit if: loading shows up in a profile, or a Rust/WASM port needs a dependency-free core.
+· Revisit if: loading shows up in a profile, or the browser must accept factory files that Python never checked.
 
 ## D-009 · Worker speed and rounding
 Status: accepted · Step 1 · 2026-12-21 · Decided by: Claude (coordinator) · Resolves: Q1
@@ -109,7 +93,8 @@ explain; every policy is compared under the same rule, so the comparison stays f
 Rejected: B and C because their extra rules do not help answer whether the GA beats
 simple rules.
 Consequences: + simple engine and per-order features / − quantity-2 orders finish later
-than on a real floor · Revisit if: the factory grows (it did on 2026-12-22: open as Q18, E02-S03), or batches make most days infeasible.
+than on a real floor · The large factory has one bike per order
+(D-022), so this only matters for the tiny one · Revisit if: the large factory gets orders of several bikes.
 
 ## D-011 · Task runner · accepted · Step 0 · 2026-12-21 · Decided by: Claude (coordinator) — Makefile. Why: make is already on macOS and on the Linux CI runners, so a clone needs nothing beyond uv. Rejected: just (nicer syntax, one more install). Revisit if: recipes need arguments or Windows support.
 
@@ -152,8 +137,8 @@ Context: On the tiny factory (8 orders) a planner can simply try the options, so
 nothing to prove. Leo wants a problem where testing every solution is impossible.
 Options: A) 12 machines, 10 workers, 40 orders  B) 30 machines, 40 workers, 12 models, 200
 orders  C) 100+ machines, 1,000+ orders
-Decision: B. The 40 workers form two shifts of 20 (Claude's detail, to be confirmed in
-E02-S03: with 40 present for 30 machines, workers would no longer be scarce). The tiny
+Decision: B. The 40 workers form two shifts of 20 (D-022: with 40 present for 30
+machines, workers would no longer be scarce). The tiny
 factory stays as a test case checked by hand.
 Why: about 1,100 real choices a day, 200! ≈ 10³⁷⁵ orders of work on one machine, and it
 still trains in minutes on a laptop.
@@ -188,3 +173,61 @@ Why: a visitor gives the project a minute, and one finished page beats ten half-
 Rejected: keeping the old epics as "later", because a long list hides what matters; git has them.
 Consequences: + every story serves the page or the proof / − fewer technologies to list
 · Revisit if: v1.0 is out, or feedback shows something essential is missing.
+
+## D-020 · Rust simulator, Python for the rest
+Status: accepted · 2026-12-22 · Decided by: Leo · Resolves: Q14, Q17 · Replaces D-005
+Context: Training plays thousands of days, and the website must run real what-ifs without a
+server. Two simulators in two languages would have to agree for ever.
+Options: A) Rust core, used from Python and in the browser (WebAssembly)  B) Python with
+Numba plus a TypeScript copy  C) Python with Numba, website plays recorded days only
+Decision: A. Rust holds the simulator, the simple rules and running the trained network.
+Python 3.12+ (uv, ruff, mypy, pytest) keeps the files, commands, training and reports. Time
+moves from event to event.
+Why: one simulator can't disagree with itself, and a visitor can break the real factory live.
+Rejected: B because of the double work; C because what-ifs would be limited to a few recordings.
+Rules that keep it simple: one call plays a whole day, or runs to a chosen moment and can be
+copied there (the network's practice needs it); no randomness inside, the seed is used
+before; no file reading inside. Leo is new to Rust: plain Rust, short functions, a
+comment where the language is surprising, and every PR explains its Rust in plain words.
+Consequences: + fast, live website / − a second language to read, install and test in CI
+· Revisit if: Rust slows the stories down more than it helps, or the browser version can't be built.
+
+## D-021 · One central brain gives out all the work
+Status: accepted · 2026-12-22 · Decided by: Leo · Resolves: Q2, Q3
+Context: When people and machines are free, someone decides who does what, and where.
+Options: A) a free worker picks a job  B) a free machine picks a job, then a rule picks the
+worker  C) one brain picks worker, bike and machine together
+Decision: C. Whenever something changes (a job ends, an order arrives, a machine is repaired, a
+shift starts), the brain looks at every possible trio (worker, bike, machine), gives each a
+score, starts the best one, and repeats until nothing more can start. The expert rule, the
+genetic algorithm and the network all answer this same question.
+Why: Leo's picture of the factory is one main system that runs everything. It sees the whole
+floor, so it can keep a rare skill for where it is needed, and it makes worker planning (E10)
+natural.
+Rejected: A because each worker would choose alone, in a fixed order; B because a second,
+unlearned rule would affect the result.
+Details chosen by Claude: a trio is never refused just to wait for a better one (kept for a
+later experiment); identical free machines count once, so only paint colour makes a
+difference between them.
+Consequences: + one clear question, better use of skills / − more options per choice. The
+prototype used A, so its numbers must be measured again · Revisit if: training gets too slow,
+or it does not beat A in a comparison.
+
+## D-022 · Rules of the floor
+Status: accepted · 2026-12-22 · Decided by: Leo (a breakdown pauses the job), Claude (details, on Leo's go) · Resolves: Q11, Q18
+Context: These rules decide how hard the factory is and what a visitor sees when breaking it.
+Options: A) the prototype's rules, a broken machine finishes its job  B) A, but the job pauses
+and resumes after the repair  C) A, with orders of several bikes
+Decision: B.
+- A breakdown stops the job at once. The bike stays on the machine and the worker is free for
+  other work. After the repair, the brain gives the remaining minutes to any able worker.
+- Example: a 20-minute weld starts at 09:50, the machine breaks from 10:00 to 11:00. If a
+  worker is given at 11:00 at the same speed, the weld ends at 11:10.
+- Changing paint colour costs 8 minutes. Step times vary by about 20% around their average;
+  the brain only knows the average.
+- 40 workers in two shifts of 20. Nobody starts a job outside their shift; a started job is finished.
+- One bike per order. Times are whole minutes (D-009).
+Why: a machine that stops in the middle of a job is what people expect when they break it, and
+a freed worker gives the brain something to solve.
+Rejected: A because it looks wrong on screen; C because it adds nothing to the story.
+Consequences: + realistic / − a paused job is one more state to test · Revisit if: E10 adds breaks.

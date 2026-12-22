@@ -34,6 +34,11 @@ differ. Score: +1 for on time, down to -1 for 2 h late; rush orders count 3 time
 - 80 simulated days passed an independent check of every floor rule.
 - One day takes about 4 ms with the network. Training takes 2 to 5 minutes on a laptop (M3, 8 GB).
 
+## Different from the real project
+Here a free worker picked a job, and a broken machine finished its job first. The project lets one
+brain choose worker, bike and machine together (D-021) and pauses the job (D-022), so these
+numbers must be measured again.
+
 ## Not known
 How much better than the genetic algorithm anything could be; whether attention helps;
 whether this holds for another factory.

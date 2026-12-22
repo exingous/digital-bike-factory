@@ -4,10 +4,10 @@
 
 **Watch a neural network learn to run a busy bike factory, then break the factory and see how it copes.**
 
-30 machines, 40 workers in two shifts, 200 orders a day. About 1,100 times a day a worker is
-free and someone must say which bike comes next. There are far too many plans to test them
-all: 200 jobs on one machine can be ordered in about 10³⁷⁵ ways. So a neural network
-learns to choose, first from a teacher, then by practice.
+30 machines, 40 workers in two shifts, 200 orders a day. More than a thousand times a day, one
+central brain must decide which worker does which bike on which machine. There are far too
+many plans to test them all: 200 jobs on one machine can be ordered in about 10³⁷⁵ ways. So
+a neural network learns to choose, first from a teacher, then by practice.
 
 > **Status: early.** A prototype showed that the idea works; the real thing is being built.
 > The code here loads and checks a small test factory. Full plan: [plan/ROADMAP.md](plan/ROADMAP.md).
@@ -42,7 +42,8 @@ Share of orders on time, on 300 simulated days that no method trained on:
 
 The network beats the expert rule on 97% of the days. It is level with the genetic algorithm,
 not clearly better; whether it can pass it is an open question. The factory and
-its days are invented. Details: [the prototype's notes](research_notes/prototype-large-factory/README.md).
+its days are invented, and in this prototype each worker's next bike was chosen on its own; the
+real version decides worker, bike and machine together. Details: [the prototype's notes](research_notes/prototype-large-factory/README.md).
 Clickable sketch of the future page: download and open [docs/preview.html](docs/preview.html).
 
 ## Roadmap

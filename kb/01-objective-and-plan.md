@@ -7,9 +7,9 @@ made of 3 numbers) is in git history.
 
 ## The problem
 30 machines, 40 workers in two shifts, 12 bike models and 200 orders a day. Only 20 workers
-are present at a time, so machines wait for people. Each time a worker is free, someone has
-to say which bike comes next. That happens about 1,100 times a day, and each choice changes
-all the later ones.
+are present at a time, so machines wait for people. One central brain runs the floor: it
+decides which worker does which bike on which machine. That happens more than a thousand
+times a day, and each choice changes all the later ones.
 
 Nobody can test every plan: 200 jobs on a single machine can be ordered in about 10³⁷⁵ ways.
 Factories use simple rules instead, such as "closest deadline first". On our busy days that
@@ -23,7 +23,7 @@ Ten steps. Each bike model has its own route and skips some of them.
 | Machines | 3 | 2 | 5 | 3 | 3 | 2 | 3 | 3 | 4 | 2 |
 
 What makes it hard: each worker knows only some steps, at their own speed; changing paint
-colour costs time; machines break; steps take a little more or less time than planned; and
+colour costs time; machines break in the middle of a job; steps take a little more or less time than planned; and
 orders arrive during the day, some of them rush orders.
 
 The tiny factory (4 machines, 3 workers) stays as a test case that can be checked by hand.
@@ -43,7 +43,8 @@ When running the factory, the trained network chooses at once, without simulatin
 ## What a visitor sees
 One web page, nothing to install:
 - **The factory:** every machine, worker and bike, moving through the day.
-- **The brain:** click any choice and see the network score the waiting jobs, and why.
+- **The brain:** click any choice and see the network score the possible trios
+  (worker, bike, machine), and why.
 - **The learning:** slide from the untrained network to the trained one, on the same day.
 - **What if:** break a machine, send workers home, add rush orders; compare before and after.
 
