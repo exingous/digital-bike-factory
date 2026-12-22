@@ -38,8 +38,8 @@ beats big (D-019).
 - kb/03-open-questions.md: undecided questions. kb/04-decisions.md: decisions and Why.
 - kb/05-progress.md: where we are now and what we learned. Read at session start.
 - kb/06-quality.md: how we test and review. Read before writing tests or judging a PR.
-- data/factory.json: factory numbers, the only source code loads (D-008). Still the tiny
-  factory; E02-S04 adds the large one.
+- data/factory.json: factory numbers, the only source code loads (D-008): the large
+  factory. data/tiny-factory.json is the small one for checks by hand.
 - docs/preview.html: clickable sketch of the website, from prototype data.
 - research_notes/prototype-large-factory/: throwaway code and results behind D-017/D-018.
   Take ideas and numbers from it, not code.
