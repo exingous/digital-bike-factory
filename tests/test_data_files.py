@@ -110,6 +110,8 @@ def test_orders_the_factory_cannot_take_are_refused_with_every_reason(
             ("orders.4.relese",),
         ],
     )
+    # After the line naming the file: only the orders' problems, nothing about the list.
+    assert all("orders." in line for line in str(refused.value).splitlines()[1:])
 
 
 def test_two_orders_cannot_share_an_id(tmp_path: Path, factory: Factory) -> None:

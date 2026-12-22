@@ -187,8 +187,14 @@ def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 def _describe(error: ValidationError) -> str:
     lines = []
     for problem in error.errors():
+        # pydantic counts the items left after dropping the invalid ones, so a list whose
+        # items are all wrong is also "too short". Only report a list that is really empty.
+        if problem["type"] == "too_short" and problem["input"]:
+            continue
         path = ".".join(str(part) for part in problem["loc"])
         message = problem["msg"].removeprefix("Value error, ")
+        if problem["type"] == "too_short":
+            message = "the list is empty, it needs at least 1 entry"
         # Errors from _check_references have no location: they carry their own.
         lines.append(f"{path}: {message}" if path else message)
     return "\n".join(lines)
