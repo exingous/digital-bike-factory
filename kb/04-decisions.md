@@ -153,7 +153,10 @@ Options: A) copy a teacher, then improve by reinforcement learning  B) reinforce
 learning from zero  C) predict delays and let a rule decide
 Decision: A. Who the teacher is stays open (Q19): the look-ahead first proposed failed in the
 prototype at this size, so it is the expert rule or the genetic algorithm.
-Why: Leo wants real machine learning that visibly improves. Starting from a teacher avoids
+The brain is the network (D-021), and it evolves: several versions practise, the best survive
+and are changed again, and training can always continue from the last version. How exactly
+is E05-S02.
+Why: Leo wants real machine learning that visibly improves, "evolutive and smart". Starting from a teacher avoids
 long random play. In the prototype (research_notes/prototype-large-factory/) a network taught
 by the expert rule went from 56-68% to 94-95% of orders on time, against 88% for the rule.
 Rejected: B because it is slower and less stable; C because the AI would only advise.
@@ -167,8 +170,8 @@ to understand, deep underneath and interesting for recruiters.
 Decision: 3 stages to v1.0 (about 40 stories), 2 more after it, one public page: watch the factory, question the
 AI, see it learn, break things. Dropped: API server and database, exact solver, forecasting,
 predictive maintenance, 3D, evolved formulas, bigger-factory studies. The live twin is optional
-after v1.0. Leo added a later epic, E10: workers with stats, shifts and breaks, assigned to
-a place and a time.
+after v1.0. Leo added two later epics: E10, workers with stats, shifts and breaks,
+assigned to a place and a time; and E11, all the money of the factory.
 Why: a visitor gives the project a minute, and one finished page beats ten half-built parts.
 Rejected: keeping the old epics as "later", because a long list hides what matters; git has them.
 Consequences: + every story serves the page or the proof / − fewer technologies to list
@@ -199,8 +202,9 @@ Options: A) a free worker picks a job  B) a free machine picks a job, then a rul
 worker  C) one brain picks worker, bike and machine together
 Decision: C. Whenever something changes (a job ends, an order arrives, a machine is repaired, a
 shift starts), the brain looks at every possible trio (worker, bike, machine), gives each a
-score, starts the best one, and repeats until nothing more can start. The expert rule, the
-genetic algorithm and the network all answer this same question.
+score, starts the best one, and repeats until nothing more can start. It also sends the mechanic
+(D-023). In the finished project the brain is the neural network; the expert rule and the
+genetic algorithm answer the same question, only to compare.
 Why: Leo's picture of the factory is one main system that runs everything. It sees the whole
 floor, so it can keep a rare skill for where it is needed, and it makes worker planning (E10)
 natural.
@@ -219,10 +223,12 @@ Context: These rules decide how hard the factory is and what a visitor sees when
 Options: A) the prototype's rules, a broken machine finishes its job  B) A, but the job pauses
 and resumes after the repair  C) A, with orders of several bikes
 Decision: B.
-- A breakdown stops the job at once. The bike stays on the machine and the worker is free for
-  other work. After the repair, the brain gives the remaining minutes to any able worker.
-- Example: a 20-minute weld starts at 09:50, the machine breaks from 10:00 to 11:00. If a
-  worker is given at 11:00 at the same speed, the weld ends at 11:10.
+- A breakdown stops the job at once. The worker is free for other work, and the bike waits with
+  its minutes left. Any able worker can finish it, on any working machine of that step: with
+  repairs that can take days (D-023), a bike must not be stuck on its machine.
+- Example: a 20-minute weld starts at 09:50 and the machine breaks at 10:00. The other welding
+  machines are busy and the repair ends at 11:00. If a worker of the same speed starts then,
+  the weld ends at 11:10.
 - Changing paint colour costs 8 minutes. Step times vary by about 20% around their average;
   the brain only knows the average.
 - 40 workers in two shifts of 20. Nobody starts a job outside their shift; a started job is finished.
@@ -231,3 +237,26 @@ Why: a machine that stops in the middle of a job is what people expect when they
 a freed worker gives the brain something to solve.
 Rejected: A because it looks wrong on screen; C because it adds nothing to the story.
 Consequences: + realistic / − a paused job is one more state to test · Revisit if: E10 adds breaks.
+
+## D-023 · Broken machines need a mechanic, and the factory runs for days
+Status: accepted · 2026-12-22 · Decided by: Leo (a mechanic the brain must call; repairs from 30 minutes to days), Claude (details)
+Context: Until now a broken machine repaired itself after 40 to 120 minutes. Leo wants a mechanic
+the brain has to call, and breakdowns that last from 30 minutes to several days.
+Decision:
+- A broken machine stays broken until the brain sends a mechanic and the repair is finished.
+- 2 mechanics, one per shift, on top of the 40 workers. When several machines are broken, the
+  brain chooses which one first: that is the real choice.
+- Three sizes, known as soon as the machine breaks: small (30 to 60 min), medium (2 to 6 h),
+  large (1 to 3 days, mostly waiting for a part, during which the mechanic can do other
+  repairs). A repair not finished at shift end is continued by the next mechanic.
+- The simulator can run several days in a row. The factory is closed from midnight to 08:00
+  (a job already started is still finished).
+  Unfinished bikes, broken machines and repairs carry over to the next day.
+- How often each size happens, the durations and the number of mechanics are in the factory file.
+Why: repairs become something the brain manages instead of bad luck it waits out, and a machine
+lost for days is the most interesting surprise to recover from.
+Rejected: a repair that starts by itself (nothing to decide); ending every day at zero (a
+repair of 2 days would mean nothing).
+Consequences: + a second kind of choice, more realistic / − a run is longer, so training is
+slower; how many days a run lasts is open (Q20) · Revisit if: with one mechanic per shift
+the order of repairs hardly changes the result.

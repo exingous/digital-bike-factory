@@ -8,8 +8,8 @@ made of 3 numbers) is in git history.
 ## The problem
 30 machines, 40 workers in two shifts, 12 bike models and 200 orders a day. Only 20 workers
 are present at a time, so machines wait for people. One central brain runs the floor: it
-decides which worker does which bike on which machine. That happens more than a thousand
-times a day, and each choice changes all the later ones.
+decides which worker does which bike on which machine, and where to send the mechanic. That
+happens more than a thousand times a day, and each choice changes all the later ones.
 
 Nobody can test every plan: 200 jobs on a single machine can be ordered in about 10³⁷⁵ ways.
 Factories use simple rules instead, such as "closest deadline first". On our busy days that
@@ -23,8 +23,9 @@ Ten steps. Each bike model has its own route and skips some of them.
 | Machines | 3 | 2 | 5 | 3 | 3 | 2 | 3 | 3 | 4 | 2 |
 
 What makes it hard: each worker knows only some steps, at their own speed; changing paint
-colour costs time; machines break in the middle of a job; steps take a little more or less time than planned; and
-orders arrive during the day, some of them rush orders.
+colour costs time; machines break in the middle of a job and need a mechanic, for 30 minutes or
+for days; steps take a little more or less time than planned; and orders arrive during the day,
+some of them rush orders.
 
 The tiny factory (4 machines, 3 workers) stays as a test case that can be checked by hand.
 
@@ -38,6 +39,9 @@ The tiny factory (4 machines, 3 workers) stays as a test case that can be checke
    several choices, plays each one to the end of the day in the simulator, and moves towards
    what worked. Again and again, over new days.
 
+The network evolves: several versions practise, the best survive and are changed again. It can
+always continue learning from its last version.
+
 When running the factory, the trained network chooses at once, without simulating the future.
 
 ## What a visitor sees
@@ -46,7 +50,7 @@ One web page, nothing to install:
 - **The brain:** click any choice and see the network score the possible trios
   (worker, bike, machine), and why.
 - **The learning:** slide from the untrained network to the trained one, on the same day.
-- **What if:** break a machine, send workers home, add rush orders; compare before and after.
+- **What if:** break a machine for an hour or for days, send workers home, add rush orders; compare before and after.
 
 ## Proving it, honestly
 - Every method plays the same days, and no AI has seen the test days.
@@ -70,6 +74,7 @@ Beating the genetic algorithm with the network is a goal, not a promise.
 | M3 The show | The public page, the README, v1.0 |
 | M4 Live twin | Optional, after v1.0: follow and steer an emulated real factory |
 | M5 The people | After v1.0: workers with stats, shifts and breaks, assigned to a place and a time |
+| M6 The money | After v1.0: everything the factory earns and spends, and whether it is profitable |
 
 Until M4 this is a simulation-based twin: no real factory feeds it.
 

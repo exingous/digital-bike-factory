@@ -49,6 +49,11 @@ window.BACKLOG = {
     "id": "M5",
     "title": "The people",
     "description": "After v1.0: workers with stats, shifts and breaks, who can be assigned to a place and a time."
+   },
+   {
+    "id": "M6",
+    "title": "The money",
+    "description": "After v1.0: everything the factory earns and spends, and whether it is profitable."
    }
   ],
   "version": "2026-12-22",
@@ -1224,7 +1229,7 @@ window.BACKLOG = {
    "id": "E02",
    "phase": "M1",
    "title": "The large factory and its simulator",
-   "goal": "One command simulates a full day of the large factory (30 machines, 40 workers in 2 shifts, 200 orders) and the result obeys every rule of the floor.",
+   "goal": "One command simulates the large factory (30 machines, 40 workers in 2 shifts, 2 mechanics, 200 orders a day) for one or several days, and the result obeys every rule of the floor.",
    "showcase_value": "Everything else stands on this: a fast, checked simulator is what lets an AI play thousands of days.",
    "kb_refs": [
     "kb/01"
@@ -1422,7 +1427,8 @@ window.BACKLOG = {
       "A model may skip steps, and a step may have several machines",
       "The tiny factory still loads and is kept for checks by hand",
       "A factory that could not build one of its bikes is refused with the reason",
-      "Shifts, the paint change time and how much step times vary are in the file, not in code"
+      "Shifts, the paint change time and how much step times vary are in the file, not in code",
+      "The 2 mechanics with their shifts, and how often small, medium and large breakdowns happen and how long they last, are in the file (D-023)"
      ],
      "subtasks": [],
      "decision": null,
@@ -1475,14 +1481,13 @@ window.BACKLOG = {
     },
     {
      "id": "E02-S05",
-     "title": "Simulate a full day",
+     "title": "Simulate a normal day",
      "type": "feature",
      "user_story": "As Leo, I want a day played from first order to last delivery, so that I can see when each order finishes.",
-     "description": "Written in Rust (D-020), following D-021 and D-022. Reference: research_notes/prototype-large-factory/ (throwaway code: copy ideas, not the code): eng.py is the prototype simulator, check.py the independent rule check. The prototype let a free worker pick and let broken machines finish their job: both changed.",
+     "description": "Written in Rust (D-020), following D-021 and D-022, without breakdowns: they come in E02-S08, together with days in a row, so keep room for a job that stops and for a second kind of choice. Reference: research_notes/prototype-large-factory/ (throwaway code: copy ideas, not the code): eng.py is the prototype simulator, check.py the independent rule check. The prototype let a free worker pick and let broken machines finish their job: both changed.",
      "acceptance_criteria": [
       "A one-order day finishes exactly when worked out by hand",
-      "A job stopped by a breakdown resumes with the right minutes left: the 09:50 weld of D-022 ends at 11:10",
-      "Rules checked over many random days in one test: steps stay in order; no worker, bike or machine is in two places; only skilled, present workers run a machine; a broken machine does no work",
+      "Rules checked over many random days in one test: steps stay in order; no worker, bike or machine is in two places; only skilled, present workers run a machine",
       "The same day and seed always give the same result",
       "At each choice the simulator lists the possible trios (worker, bike, machine), and what picks among them can be swapped without changing the simulator",
       "A day can be stopped at any choice, copied, and continued differently",
@@ -1512,6 +1517,38 @@ window.BACKLOG = {
      "status": "todo"
     },
     {
+     "id": "E02-S08",
+     "title": "Break machines and send the mechanic",
+     "type": "feature",
+     "user_story": "As Leo, I want machines to break for 30 minutes or for days and to need a mechanic, so that the brain has real problems to solve.",
+     "description": "D-023. The breakdowns of a run are drawn from the seed before it starts, never inside the simulator (D-020).",
+     "acceptance_criteria": [
+      "The weld example of D-022 ends at 11:10",
+      "A machine stays broken until a mechanic has been sent and has finished; no mechanic is in two places",
+      "When several machines are broken, whatever makes the choices picks which one is repaired first",
+      "During the wait for a part the mechanic can repair something else",
+      "Several days run in a row: nobody starts a job or a repair between midnight and 08:00; unfinished bikes, broken machines and repairs carry over",
+      "The one test over many random days now also covers breakdowns, mechanics and nights"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E02-S05"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 200000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "Run 3 days with a large breakdown on day 1 and follow that machine in the log",
+     "status": "todo"
+    },
+    {
      "id": "E02-S06",
      "title": "See a day in the terminal",
      "type": "feature",
@@ -1519,13 +1556,15 @@ window.BACKLOG = {
      "description": "No extra notes.",
      "acceptance_criteria": [
       "It prints orders on time, how late the others were, and the busiest steps",
-      "It can print the journey of one order, step by step with times and workers"
+      "It can print the journey of one order, step by step with times and workers",
+      "It lists the breakdowns: when, how long until the mechanic came, and how long the repair took"
      ],
      "subtasks": [],
      "decision": null,
      "resolves": [],
      "depends_on": [
-      "E02-S05"
+      "E02-S05",
+      "E02-S08"
      ],
      "priority": "must",
      "size": "S",
@@ -1553,17 +1592,17 @@ window.BACKLOG = {
    "stories": [
     {
      "id": "E03-S01",
-     "title": "Decide how hard a day is",
+     "title": "Decide how hard a day is and how long a run lasts",
      "type": "decision",
-     "user_story": "As Leo, I want to choose this with its consequences in front of me: How many orders, when do they arrive and how tight are their deadlines?",
-     "description": "The prototype's numbers came from other rules (a free worker picked its job, machines finished their job when broken). Measure the options again with the real simulator before showing them to Leo.",
+     "user_story": "As Leo, I want to choose this with its consequences in front of me: How many orders, when do they arrive, how tight are their deadlines, and how many days in a row does one run last?",
+     "description": "The prototype's numbers came from other rules (a free worker picked its job, machines finished their job when broken). Measure the options again with the real simulator before showing them to Leo. For Q20, a proposal to measure: train on single days that may start with unfinished bikes and machines already broken, and test and show full weeks of 5 days. The prototype's last bikes were finished after midnight; the factory now closes at midnight, so 200 orders may be too many.",
      "acceptance_criteria": [
       "Leo sees each option with a concrete consequence, and chooses",
       "kb/04 records the choice and its Why; answered questions leave kb/03"
      ],
      "subtasks": [],
      "decision": {
-      "question": "How many orders, when do they arrive and how tight are their deadlines?",
+      "question": "How many orders, when do they arrive, how tight are their deadlines, and how many days in a row does one run last?",
       "options": [
        {
         "label": "A) The prototype's tight days",
@@ -1588,9 +1627,12 @@ window.BACKLOG = {
      },
      "resolves": [
       "Q5",
-      "Q8"
+      "Q8",
+      "Q20"
      ],
-     "depends_on": [],
+     "depends_on": [
+      "E02-S08"
+     ],
      "priority": "must",
      "size": "S",
      "estimate": {
@@ -1661,7 +1703,8 @@ window.BACKLOG = {
      "description": "No extra notes.",
      "acceptance_criteria": [
       "The same seed always gives the same day",
-      "Training, tuning and test days can never overlap, and asking for a test day during training fails"
+      "Training, tuning and test days can never overlap, and asking for a test day during training fails",
+      "Breakdowns come from the same seed: every method meets the same ones"
      ],
      "subtasks": [],
      "decision": null,
@@ -1690,7 +1733,8 @@ window.BACKLOG = {
      "description": "No extra notes.",
      "acceptance_criteria": [
       "A small day scored by hand gets the same score",
-      "It reports orders on time, average lateness, and how busy machines and workers were"
+      "It reports orders on time, average lateness, and how busy machines and workers were",
+      "It also reports how long machines were broken and how long they waited for a mechanic"
      ],
      "subtasks": [],
      "decision": null,
@@ -1720,7 +1764,8 @@ window.BACKLOG = {
      "acceptance_criteria": [
       "Oldest first, closest deadline first, quickest first, and the expert rule from the literature (ATCS: weighs urgency, speed and paint changes) all run on the same days",
       "Every rule chooses a trio (worker, bike, machine), and all use the same simple way to choose among workers, so that the comparison is fair",
-      "The expert rule's settings are tuned on tuning days only"
+      "The expert rule's settings are tuned on tuning days only",
+      "Every rule also sends the mechanic in a sensible way: the machine with the most work waiting first"
      ],
      "subtasks": [],
      "decision": null,
@@ -1798,7 +1843,7 @@ window.BACKLOG = {
       "options": [
        {
         "label": "A) The prototype's 18 facts, plus facts about the worker",
-        "pros": "Time left, work left, paint change, rush, queues, worker's speed; new: how rare the worker's skills are, and who else could do it. The 18 are proven to work",
+        "pros": "Time left, work left, paint change, rush, queues, worker's speed; new: how rare the worker's skills are, and who else could do it. The 18 are proven to work. Also facts about each broken machine: size of the repair, work waiting for it, other machines that can do the same step",
         "cons": "Someone had to think of them"
        },
        {
@@ -1938,7 +1983,7 @@ window.BACKLOG = {
       "question": "Which reinforcement learning method follows the copying stage?",
       "options": [
        {
-        "label": "A) Try the network's favourite options, play each to the end of the day, move towards what worked",
+        "label": "A) One network practises: it tries its favourite options, plays each to the end, and moves towards what worked",
         "pros": "Fits a simulator we can copy at any moment; clear signal; what the prototype did",
         "cons": "Needs the simulator to restart from any moment"
        },
@@ -1946,9 +1991,14 @@ window.BACKLOG = {
         "label": "B) PPO, the standard method, from a library",
         "pros": "Well known to recruiters",
         "cons": "One choice among 1,100 barely moves the day's score, so the signal is very noisy"
+       },
+       {
+        "label": "C) A, with a family of networks: several practise at once, the weakest are replaced by changed copies of the best",
+        "pros": "The network really evolves, generation after generation, and visitors can watch it; less dependent on luck (three small runs of the prototype gained +2, +6 and +7)",
+        "cons": "Training costs as many times more as there are networks (4 to 8)"
        }
       ],
-      "recommendation": "A, explained as 'the AI replays the same moment with different choices'. PPO only as a comparison if there is time.",
+      "recommendation": "C with 4 to 6 networks: it is what 'evolutive' means, and it treats the luck problem seen in the prototype. If it is too slow on the laptop, fall back to A with several restarts.",
       "blocks": [
        "E05-S05"
       ]
@@ -2025,12 +2075,13 @@ window.BACKLOG = {
      "id": "E05-S03",
      "title": "Let a network run the factory",
      "type": "feature",
-     "user_story": "As Leo, I want the simulator to ask a neural network at every choice, so that it can be trained and shown.",
+     "user_story": "As Leo, I want the neural network to be the central brain, for bikes and for the mechanic, so that it can be trained and shown.",
      "description": "Training happens in Python, running the network in Rust (D-020). The prototype took 4 ms a day, with fewer options per choice.",
      "acceptance_criteria": [
       "The order in which trios are listed never changes the choice",
       "The network gives the same choices in training (Python) and in the simulator (Rust)",
-      "A whole day takes under 50 ms"
+      "A whole day takes under 50 ms",
+      "The same network also chooses which broken machine the mechanic repairs first"
      ],
      "subtasks": [],
      "decision": null,
@@ -2081,15 +2132,16 @@ window.BACKLOG = {
     },
     {
      "id": "E05-S05",
-     "title": "Stage 2: get better by practice",
+     "title": "Stage 2: evolve by practice",
      "type": "feature",
      "user_story": "As Leo, I want the network to try other choices and keep what works, so that it can pass its teacher.",
-     "description": "Reference: research_notes/prototype-large-factory/show.py. One replay carries about 3.1 points of luck for a real difference of about 0.4, so use many replays per round; with little data, results depended on the seed. The best round came early, so keep the best on tuning days.",
+     "description": "Reference: research_notes/prototype-large-factory/show.py. One replay carries about 3.1 points of luck for a real difference of about 0.4, so use many replays per round; with little data, results depended on the seed. The best round came early, so keep the best on tuning days. If E05-S02 chose the family of networks, every generation is saved with who came from whom.",
      "acceptance_criteria": [
       "The score on tuning days rises from the end of stage 1",
       "A round that makes the network worse is undone",
       "Training can be stopped and resumed",
-      "Every round saves the network and its scores, so the website can replay the learning"
+      "Every round saves the network and its scores, so the website can replay the learning",
+      "Training can continue later from the best network, for example with new kinds of days, without starting again"
      ],
      "subtasks": [],
      "decision": null,
@@ -2371,7 +2423,7 @@ window.BACKLOG = {
      "user_story": "As a visitor, I want to see every machine, worker and order move through the day, so that I understand the job at a glance.",
      "description": "No extra notes.",
      "acceptance_criteria": [
-      "All 30 machines and the workers on shift are visible with their state: working, idle, broken, changing colour",
+      "All 30 machines, the workers on shift and the mechanic are visible with their state: working, idle, changing colour, broken and waiting, being repaired",
       "Bikes move from step to step; late and rush orders stand out without relying on colour alone",
       "Play, pause, speed and drag to any time",
       "What is on screen always matches the event log"
@@ -2434,7 +2486,8 @@ window.BACKLOG = {
      "acceptance_criteria": [
       "A curve shows the score per training round, with the expert rule and the genetic algorithm as lines",
       "Choosing a round replays the same day with that round's network",
-      "Untrained and trained can run side by side"
+      "Untrained and trained can run side by side",
+      "If a family of networks was trained, the page shows the generations and which network survived"
      ],
      "subtasks": [],
      "decision": null,
@@ -2462,8 +2515,8 @@ window.BACKLOG = {
      "user_story": "As a visitor, I want to stop a machine, send workers home or add rush orders, so that I see how the AI reacts.",
      "description": "No extra notes.",
      "acceptance_criteria": [
-      "Click a machine to break it at the current time and for a chosen duration",
-      "Remove a worker, or add rush orders",
+      "Click a machine to break it now, with a small, medium or large breakdown, and see the brain send the mechanic",
+      "Remove a worker or the mechanic, or add rush orders",
       "It shows before and after, for the AI and for the expert rule, on the same day",
       "Changes can be combined and undone"
      ],
@@ -2618,6 +2671,7 @@ window.BACKLOG = {
      "acceptance_criteria": [
       "The three changes work alone and together",
       "Breaking a machine in the middle of a job pauses that job, as in D-022",
+      "A breakdown of several days and a missing mechanic can be tried too",
       "Before and after use exactly the same day apart from the change",
       "The effect is given over many days with its margin of error, for the AI and the expert rule"
      ],
@@ -2626,7 +2680,8 @@ window.BACKLOG = {
      "resolves": [],
      "depends_on": [
       "E07-S01",
-      "E02-S05"
+      "E02-S05",
+      "E02-S08"
      ],
      "priority": "must",
      "size": "M",
@@ -3144,6 +3199,269 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Ask for a plan and compare it with the usual one",
+     "status": "todo"
+    }
+   ]
+  },
+  {
+   "id": "E11",
+   "phase": "M6",
+   "title": "The money: is the factory profitable?",
+   "goal": "Everything the factory earns and spends is counted, so that Leo and visitors see whether it is profitable, why, and what would make it more so.",
+   "showcase_value": "Turns 'more bikes on time' into the number every company cares about: profit.",
+   "kb_refs": [
+    "kb/01"
+   ],
+   "stories": [
+    {
+     "id": "E11-S01",
+     "title": "Decide what money is counted and how",
+     "type": "decision",
+     "user_story": "As Leo, I want to choose this with its consequences in front of me: Which money goes in and out, and how detailed is it?",
+     "description": "No extra notes.",
+     "acceptance_criteria": [
+      "Leo sees each option with a concrete consequence, and chooses",
+      "kb/04 records the choice and its Why; answered questions leave kb/03"
+     ],
+     "subtasks": [],
+     "decision": {
+      "question": "Which money goes in and out, and how detailed is it?",
+      "options": [
+       {
+        "label": "A) Money that changes with the day: sales, late penalties, materials, wages, energy, repairs",
+        "pros": "Shows directly what the brain's choices earn or cost",
+        "cons": "Not the whole factory: it can look profitable when it isn't"
+       },
+       {
+        "label": "B) Everything: A, plus rent, wear of the machines, insurance, storage, delivery, office costs, loan interest and taxes, spread per day",
+        "pros": "The true answer to 'are we profitable?'",
+        "cons": "About 15 numbers to find and defend, all invented or taken from public averages"
+       },
+       {
+        "label": "C) B, plus cash over time: invoices paid late, loans, buying machines",
+        "pros": "A small business simulator",
+        "cons": "A project of its own"
+       }
+      ],
+      "recommendation": "B: Leo asked for all the money. Show the costs that choices can change apart from the fixed ones, so that it stays easy to read.",
+      "blocks": [
+       "E11-S02"
+      ]
+     },
+     "resolves": [],
+     "depends_on": [
+      "E08-S04"
+     ],
+     "priority": "should",
+     "size": "S",
+     "estimate": {
+      "tokens": 60000,
+      "model": "opus",
+      "why": "needs judgement with Leo",
+      "effort": "high"
+     },
+     "tags": [
+      "decision"
+     ],
+     "check": "kb/04 has the entry",
+     "status": "todo"
+    },
+    {
+     "id": "E11-S02",
+     "title": "Describe all the money in one file",
+     "type": "feature",
+     "user_story": "As Leo, I want every price and cost in one readable file with where it comes from, so that I can check and change them.",
+     "description": "No extra notes.",
+     "acceptance_criteria": [
+      "In: the sale price of each bike model, and extra for rush orders",
+      "Out: materials per model, wages of workers and mechanics, evening and overtime pay, energy per machine, paint, repairs and parts, late penalties, storage, delivery, and the fixed costs (rent, machine wear, insurance, office, interest, taxes)",
+      "Each number says whether it is invented or where it was found; the currency is in the file",
+      "A missing or impossible number is refused with the reason"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E11-S01"
+     ],
+     "priority": "should",
+     "size": "M",
+     "estimate": {
+      "tokens": 110000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "`bikefactory show money`",
+     "status": "todo"
+    },
+    {
+     "id": "E11-S03",
+     "title": "Work out the profit of a run",
+     "type": "feature",
+     "user_story": "As Leo, I want to see what the factory earned and spent, so that I know if it is profitable.",
+     "description": "No extra notes.",
+     "acceptance_criteria": [
+      "A small day worked out by hand gives the same profit",
+      "The report shows sales, each kind of cost, and the profit per day, per bike and per model",
+      "Every amount can be traced to what happened in the event log, and nothing is counted twice",
+      "It says how many bikes a day are needed to stop losing money"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E11-S02"
+     ],
+     "priority": "should",
+     "size": "L",
+     "estimate": {
+      "tokens": 200000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "`bikefactory money` on a week",
+     "status": "todo"
+    },
+    {
+     "id": "E11-S04",
+     "title": "Decide what the brain aims for",
+     "type": "decision",
+     "user_story": "As Leo, I want to choose this with its consequences in front of me: Does the network aim for bikes on time, or for profit?",
+     "description": "No extra notes.",
+     "acceptance_criteria": [
+      "Leo sees each option with a concrete consequence, and chooses",
+      "kb/04 records the choice and its Why; answered questions leave kb/03"
+     ],
+     "subtasks": [],
+     "decision": {
+      "question": "Does the network aim for bikes on time, or for profit?",
+      "options": [
+       {
+        "label": "A) Keep bikes on time, and report the profit",
+        "pros": "Nothing to train again",
+        "cons": "The brain may choose something expensive without knowing"
+       },
+       {
+        "label": "B) Aim for profit; late penalties make lateness cost money",
+        "pros": "The real goal of a factory, in one number",
+        "cons": "It may let a cheap bike be late to earn more; must be trained again"
+       },
+       {
+        "label": "C) Train both and compare them",
+        "pros": "Shows a real dilemma: happy customers or more money",
+        "cons": "Two trainings and one more thing to explain"
+       }
+      ],
+      "recommendation": "C: the difference between the two brains is the most interesting result of this epic.",
+      "blocks": [
+       "E11-S05"
+      ]
+     },
+     "resolves": [],
+     "depends_on": [
+      "E11-S03"
+     ],
+     "priority": "should",
+     "size": "S",
+     "estimate": {
+      "tokens": 60000,
+      "model": "opus",
+      "why": "needs judgement with Leo",
+      "effort": "high"
+     },
+     "tags": [
+      "decision"
+     ],
+     "check": "kb/04 has the entry",
+     "status": "todo"
+    },
+    {
+     "id": "E11-S05",
+     "title": "Train and judge a brain that knows money",
+     "type": "feature",
+     "user_story": "As Leo, I want to know what a brain that thinks about money earns, so that its value is an amount of money.",
+     "description": "No extra notes.",
+     "acceptance_criteria": [
+      "It is compared with the other methods on runs it never saw, in profit and in bikes on time, with the margin of error",
+      "A tie is called a tie"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E11-S04"
+     ],
+     "priority": "should",
+     "size": "L",
+     "estimate": {
+      "tokens": 200000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "Read the new comparison table",
+     "status": "todo"
+    },
+    {
+     "id": "E11-S06",
+     "title": "Show the money on the website",
+     "type": "feature",
+     "user_story": "As a visitor, I want to watch the money during the day, so that I understand what a choice costs.",
+     "description": "No extra notes.",
+     "acceptance_criteria": [
+      "The profit so far moves with the day, with what came in and what went out",
+      "Clicking an amount shows what it is made of",
+      "A what-if shows its cost in money, for example a machine broken for two days"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E11-S03"
+     ],
+     "priority": "should",
+     "size": "L",
+     "estimate": {
+      "tokens": 200000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "Break a machine for two days and read what it costs",
+     "status": "todo"
+    },
+    {
+     "id": "E11-S07",
+     "title": "Ask if an investment pays off",
+     "type": "feature",
+     "user_story": "As Leo, I want to try a second mechanic, another machine or more workers, so that I know if it earns more than it costs.",
+     "description": "No extra notes.",
+     "acceptance_criteria": [
+      "The change is run over many weeks and gives the extra profit with its margin of error",
+      "For a purchase, it says after how many weeks it is paid back, or that it never is"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E11-S03"
+     ],
+     "priority": "could",
+     "size": "M",
+     "estimate": {
+      "tokens": 110000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "Try a sixth welding machine and a second mechanic per shift",
      "status": "todo"
     }
    ]
