@@ -714,7 +714,7 @@ window.BACKLOG = {
       "data"
      ],
      "check": "kb/04 has the speed D-entry and Q1 is gone from kb/03",
-     "status": "todo"
+     "status": "done"
     },
     {
      "id": "E01-S03",

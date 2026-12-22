@@ -94,3 +94,18 @@ Rejected: A because the schema would be a second source of truth; C because typo
 surface deep in the engine.
 Consequences: + one definition for data, checks and schema / − first runtime dependency
 · Revisit if: loading shows up in a profile, or a Rust/WASM port needs a dependency-free core.
+
+## D-009 · Worker speed and rounding
+Status: accepted · Step 1 · 2026-12-21 · Decided by: Claude (coordinator) · Resolves: Q1
+Context: kb/01 says 1.2 = 20% faster. Dividing gives fractions (35 / 0.8 = 43.75 min).
+Options: A) base / speed as float (+ exact / − fractional logs, float equality)
+B) ceil(base / speed) in whole minutes (+ exact tests / − small rounding bias)
+C) base × (2 − speed) (+ symmetric / − non-standard, breaks at speed ≥ 2)
+Decision: B, computed without float error (e.g. 30 / 1.2 is exactly 25).
+Why: whole minutes keep logs and golden tests exact under either time model (Q14 stays
+open), with the standard meaning of speed as throughput.
+Rejected: A because float times make every later equality test fragile; C because it
+surprises readers.
+Consequences: + integer times everywhere; the Step 3 "one bike alone" test uses these
+adjusted times / − up to 1 min pessimistic per bike and step (Ana Cut City 16.67 → 17)
+· Revisit if: the rounding changes which policy wins, or steps get as short as a few minutes.

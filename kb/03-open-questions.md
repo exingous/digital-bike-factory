@@ -2,7 +2,6 @@
 
 Each needs a decision before or during the step noted. Once decided, delete the question here; its entry in kb/04-decisions.md records it (`Resolves: Q#`). Numbers are never reused.
 
-1. **Speed semantics (Step 1/2/3).** "1.2 = 20% faster" implies duration = base / speed. Ana's Assemble 0.8 is then 25% slower (35 → 43.75 min). Confirm. Also the Step 3 test "one bike alone takes exactly its step times" is only true if workers' speeds are applied, so the test must use the speed-adjusted times.
 2. **Two decisions, one policy (Step 4/5).** The AI picks the order *and* the worker, but only 3 weights score orders. Paint (Ben/Chloé) and Assemble (Ana/Chloé) have two eligible workers. Need a worker rule (e.g. fastest, least loaded) or a 4th/5th learned weight.
 3. **What is being scheduled: order or operation?** An order passes 4 steps; the queue at each machine holds different orders. "Quick jobs" and "urgency" should be computed on remaining work / slack, not the whole order.
 4. **Quantity 2: batch or two bikes?** Does the pair move together, or can bike 1 move on to Weld while bike 2 is still being cut? Pipelining changes completion times a lot.
