@@ -1057,7 +1057,7 @@ window.BACKLOG = {
       "docs"
      ],
      "check": "`pytest tests/test_schema.py` passes",
-     "status": "todo"
+     "status": "done"
     }
    ]
   },
