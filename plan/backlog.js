@@ -957,7 +957,7 @@ window.BACKLOG = {
       "sim"
      ],
      "check": "`pytest tests/test_durations.py` passes and matches the D-entry table",
-     "status": "todo"
+     "status": "done"
     },
     {
      "id": "E01-S07",
