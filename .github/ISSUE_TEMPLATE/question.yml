@@ -1,0 +1,11 @@
+name: Question
+description: Ask how something works or why it was decided
+labels: ["question"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: Point to the file or kb/ entry you already read, if any.
+    validations:
+      required: true

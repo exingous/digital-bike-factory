@@ -430,7 +430,7 @@ window.BACKLOG = {
       "infra"
      ],
      "check": "files exist, YAML parses (`python -c 'import yaml,glob;[yaml.safe_load(open(f)) for f in glob.glob(\".github/**/*.yml\",recursive=True)]'`)",
-     "status": "todo"
+     "status": "done"
     },
     {
      "id": "E00-S07",

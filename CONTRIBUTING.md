@@ -1,0 +1,25 @@
+# Contributing
+
+Thanks for looking. The project is built one story at a time; the backlog is in
+[plan/ROADMAP.md](plan/ROADMAP.md) (source: `plan/backlog.json`).
+
+## Setup
+
+Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync                  # install dependencies
+uv run pytest -q         # run the tests
+uv run ruff check .      # lint
+uv run ruff format --check .
+```
+
+## Workflow
+
+- One story per pull request. Branch as `dbf-<N>-<slug>`.
+- PR title: `[DBF-N] <type>: <title>`. Commits: `<type>: <summary> [DBF-N]`.
+- Types: `chore`, `feat`, `fix`, `style`.
+- Architecture choices are recorded in [kb/04-decisions.md](kb/04-decisions.md), each with a Why.
+- Before a PR is ready: tests pass, and `kb/04` and `kb/05` are updated if the change needs it.
+- Factory numbers live in the data file, never hard-coded in logic.
+- Same input and same seed must give the same result: no unseeded randomness.
