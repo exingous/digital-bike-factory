@@ -4,8 +4,8 @@ Now: new direction since 2026-12-22 (D-017 to D-019): a large factory and a neur
 E00 and E01 are done and still useful: files load, are checked and print; CI guards main.
 The rules are decided: Rust simulator (D-020), one brain that gives out all the work (D-021),
 a breakdown pauses the job (D-022) and needs a mechanic, for 30 minutes to days (D-023). The large factory is described in data/factory.json and prints;
-nothing runs in it yet. Next to build: E02-S07 (Rust set up; Rust must first be installed on
-Leo's Mac), then E02-S05 (simulate a day).
+nothing runs in it yet. The Rust core is set up (D-024): one small rule gives the same answer
+in Python and in a web page (`make rust-page`). Next to build: E02-S05 (simulate a day).
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 

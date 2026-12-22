@@ -1484,7 +1484,14 @@
           },
           "tags": [],
           "check": "`make check` passes, and a test page shows the same number as Python",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              25
+            ],
+            "model": "opus",
+            "tokens": 150419
+          }
         },
         {
           "id": "E02-S05",

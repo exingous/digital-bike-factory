@@ -41,7 +41,10 @@ def main() -> int:
 
     # 1. Tests, only once tests/ exists and code or deps changed.
     code_changed = any(
-        p.endswith(".py") or p in ("pyproject.toml", "uv.lock") for p in work
+        p.endswith((".py", ".rs"))
+        or p in ("pyproject.toml", "uv.lock")
+        or (p.startswith("rust/") and p.endswith((".toml", ".lock")))
+        for p in work
     )
     if code_changed and os.path.isdir(os.path.join(root, "tests")):
         use_uv = shutil.which("uv") and os.path.exists(os.path.join(root, "pyproject.toml"))

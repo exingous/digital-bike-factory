@@ -50,11 +50,12 @@ beats big (D-019).
   Don't load unless I ask.
 
 ## Commands
-- Setup: `make setup` (runs `uv sync`)
-- Test: `make test` (runs `uv run pytest -q`)
+- Setup: `make setup` (installs the Rust tools, then `uv sync`; needs uv, rustup and Node)
+- Test: `make test` (runs `cargo test`, then `uv run pytest -q`)
+- See the Rust code in a browser: `make rust-page`
 - Check (lint, typecheck, test; non-zero exit on any failure): `make check`
 Run `make check` before saying something is done, and show me the result line.
-Hooks already run: tests on stop (once tests/ exists), ruff format on edited .py files.
+Hooks already run: tests on stop (after a Python or Rust change), ruff format on edited .py files.
 
 ## Code rules
 - Same input and same seed give the same result. No unseeded randomness.
