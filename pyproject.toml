@@ -21,10 +21,12 @@ packages = ["src/bikefactory"]
 
 [dependency-groups]
 dev = [
+    "jsonschema>=4.26.0",
     "mypy",
     "pre-commit>=4.7.0",
     "pytest",
     "ruff",
+    "types-jsonschema>=4.26.0.20261220",
 ]
 
 [tool.ruff]
