@@ -1,5 +1,6 @@
 """What `bikefactory` shows when run from the repository root."""
 
+import json
 import shutil
 from pathlib import Path
 
@@ -81,24 +82,40 @@ def test_show_day_compares_the_work_ordered_with_the_minutes_available(capsys: O
     assert "1440 available" in load  # 3 workers x 480
 
 
+def test_show_day_takes_its_numbers_from_the_factory_file_given(
+    tmp_path: Path, capsys: Output
+) -> None:
+    factory = json.loads(Path("data/factory.json").read_text(encoding="utf-8"))
+    factory["workers"]["Dan"] = {"Cut": 1.0}  # 4 workers
+    factory["day"]["length_minutes"] = 420
+    edited = tmp_path / "factory.json"
+    edited.write_text(json.dumps(factory), encoding="utf-8")
+
+    assert main(["show", "day", "data/days/sample-day.json", "--factory", str(edited)]) == 0
+
+    assert "1680 available" in capsys.readouterr().out  # 4 workers x 420
+
+
 @pytest.mark.parametrize(
     ("content", "clue"),
     [
         pytest.param(None, "my-day.json", id="no such file"),
         pytest.param('{\n  "id" "d"\n}', "line 2", id="not JSON"),
-        pytest.param('{"id": "d", "orders": []}', "orders", id="not a day"),
+        pytest.param('{"id": "d", "orders": []}', "list is empty", id="no orders"),
+        pytest.param("[" * 100_000, "too deeply", id="too deep"),
     ],
 )
-def test_a_bad_file_is_explained_and_exits_with_2(
+def test_a_bad_file_is_named_once_and_explained_and_exits_with_2(
     tmp_path: Path, capsys: Output, content: str | None, clue: str
 ) -> None:
-    file = tmp_path / "my-day.json"
+    typed = f"{tmp_path}/./my-day.json"  # must be repeated as typed, not tidied up
     if content is not None:
-        file.write_text(content, encoding="utf-8")
+        Path(typed).write_text(content, encoding="utf-8")
 
-    assert main(["show", "day", str(file)]) == 2
+    assert main(["show", "day", typed]) == 2
 
     printed = capsys.readouterr()
+    assert printed.err.count(typed) == 1
     assert clue in printed.err
     assert printed.out == ""
 

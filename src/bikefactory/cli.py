@@ -132,7 +132,6 @@ def _schema(args: argparse.Namespace) -> str:
 def _add_factory_option(command: argparse.ArgumentParser) -> None:
     command.add_argument(
         "--factory",
-        type=Path,
         default=DEFAULT_FACTORY,
         metavar="PATH",
         help="factory file (default: data/factory.json)",
@@ -153,7 +152,7 @@ def build_parser() -> argparse.ArgumentParser:
     factory.set_defaults(handler=_show_factory)
 
     day = what.add_parser("day", help="print a day's orders and raw load")
-    day.add_argument("file", type=Path, metavar="FILE", help="day file, e.g. data/days/*.json")
+    day.add_argument("file", metavar="FILE", help="day file, e.g. data/days/*.json")
     _add_factory_option(day)
     day.set_defaults(handler=_show_day)
 
