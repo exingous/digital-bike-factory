@@ -903,7 +903,7 @@
             "data"
           ],
           "check": "`pytest tests/test_orders.py` passes",
-          "status": "todo"
+          "status": "done"
         },
         {
           "id": "E01-S06",
