@@ -1,0 +1,72 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from bikefactory.cli import _clock, _table, main
+
+ROOT = Path(__file__).parents[1]
+DATA = ROOT / "data"
+SNAPSHOTS = Path(__file__).parent / "snapshots"
+
+
+def snapshot(name: str) -> str:
+    return (SNAPSHOTS / name).read_text(encoding="utf-8")
+
+
+def test_show_factory_matches_snapshot(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["show", "factory", "--factory", str(DATA / "factory.json")]) == 0
+    assert capsys.readouterr().out == snapshot("show-factory.txt")
+
+
+def test_factory_option_defaults_to_data_factory_json(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(ROOT)
+    assert main(["show", "factory"]) == 0
+    assert capsys.readouterr().out == snapshot("show-factory.txt")
+
+
+def test_missing_factory_exits_2_with_message(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = tmp_path / "nope.json"
+    assert main(["show", "factory", "--factory", str(missing)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "nope.json" in captured.err
+    assert "Traceback" not in captured.err
+
+
+def test_invalid_factory_exits_2_with_validation_errors(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bad = tmp_path / "factory.json"
+    bad.write_text(json.dumps({"steps": ["Cut"]}), encoding="utf-8")
+    assert main(["show", "factory", "--factory", str(bad)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("bikefactory: error: ")
+    assert "Traceback" not in captured.err
+
+
+def test_no_command_exits_2(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as caught:
+        main([])
+    assert caught.value.code == 2
+
+
+def test_table_aligns_accents_written_as_combining_marks() -> None:
+    composed = _table(["Worker", "Speed"], [["Chloé", "1.2"], ["Ana", "0.8"]])
+    decomposed = _table(["Worker", "Speed"], [["Chloe\u0301", "1.2"], ["Ana", "0.8"]])
+    assert decomposed == composed
+    lines = composed.splitlines()
+    assert lines[1].index("1.2") == lines[2].index("0.8") == lines[0].index("Speed")
+
+
+@pytest.mark.parametrize(
+    ("minutes", "text"),
+    [(0, "08:00"), (480, "16:00"), (960, "+1d 00:00"), (990, "+1d 00:30")],
+)
+def test_clock_shows_past_midnight_as_plus_days(minutes: int, text: str) -> None:
+    assert _clock(minutes, "08:00") == text
