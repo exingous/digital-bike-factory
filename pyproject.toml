@@ -22,3 +22,18 @@ dev = [
     "ruff",
 ]
 
+[tool.ruff]
+line-length = 100
+# .claude/ (owner's hooks) and plan/ (owner's build script) are tooling, not package code.
+extend-exclude = [".claude", "plan"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.mypy]
+files = ["src", "tests"]
+
+# src/ is strict. tests/ uses the default (looser) settings.
+[[tool.mypy.overrides]]
+module = ["bikefactory", "bikefactory.*"]
+strict = true
