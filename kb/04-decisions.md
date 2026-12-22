@@ -120,6 +120,7 @@ Options: A) batch, step time = quantity × duration (+ one job per order and ste
 − pessimistic)  B) each bike is a job (+ realistic flow / − twice the jobs, sibling
 handling)  C) lot streaming (+ early transfer / − most complex rules)
 Decision: A. Step time = quantity × the rounded per-bike duration of D-009.
+A lone City × 2 from 08:00, best workers: A 194 min (11:14), B 127 (10:07), C 152 (10:32).
 Why: one job per order and step keeps the M1 engine and the 3 weights small and easy to
 explain; every policy is compared under the same rule, so the comparison stays fair.
 Rejected: B and C because their extra rules do not help answer whether the GA beats
