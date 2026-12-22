@@ -1,10 +1,10 @@
 # Progress
 
-Now: Step 0 · Set up the project · language chosen (D-005); next Q16 (roadmap vs kb/01, E22-S02)
+Now: coordinator run (D-006): finish E00 + E01 (Steps 0-1) with parallel story agents; Q16 still open
 
 | Step | Title | Status | Decisions | Tag |
 |---|---|---|---|---|
-| 0 | Set up the project | in progress | D-001, D-002, D-003, D-004, D-005 | |
+| 0 | Set up the project | in progress | D-001 … D-007 | |
 | 1 | Describe the factory as data | todo | | |
 | 2 | Simulate one day with a simple rule | todo | | |
 | 3 | Score and tests | todo | | |
@@ -28,6 +28,14 @@ Decisions: D-00N (Q#)
 Open / next: <what the next session starts with>
 Learned: <one thing that surprised me>
 -->
+
+### Step 0-1 · 2026-12-21 (coordinator run)
+Done: D-006 (tickets DBF-N, one PR per story, conventional commits), D-007 MIT
+(E00-S05). Merged PRs: (filled in as they land)
+Check: `python3 plan/build.py` → built: 23 epics, 194 stories, 938 subtasks, 18,550,000 tokens
+Decisions: D-006, D-007
+Open / next: E00-S02 scaffold running; then E00-S03/S04/S06/S08 and E01.
+Learned: (end of run)
 
 ### Step 0 · 2026-12-21 (language)
 Done: D-005: Python 3.12+ with uv, ruff, mypy, pytest; Rust kept as an option for

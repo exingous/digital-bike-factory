@@ -62,3 +62,20 @@ unproven at this size; C because the ML/OR ecosystem is weak and the hooks expec
 Consequences: + one toolchain, hooks work as is / − a Rust port later is a rewrite
 · Revisit if: a profile shows the simulator dominates run time (E19-S04), or the web demo
 must run in the browser without a backend.
+
+## D-006 · Coordinator run, tickets and PR workflow
+Status: accepted · Step 0 · 2026-12-21 · Decided by: Leo (workflow), Claude (numbering)
+Context: Leo asked one coordinator session to finish E00 and E01: start story agents in
+parallel, approve their decisions, and merge one PR per working story.
+Decision: for this run Claude decides the E00/E01 decision stories (marked "Decided by:
+Claude (coordinator)"; Leo can reopen any). Ticket = `DBF-<epic×100+story>` (E00-S02 →
+DBF-2, E01-S04 → DBF-104). One PR per story, title `[DBF-N] <type>: <title>`; several
+commits `<type>: <summary> [DBF-N]`, type ∈ chore|feat|fix|style; merged with a merge
+commit (commits kept). Agents never touch kb/ or plan/; the coordinator adds that commit.
+Why: no issue tracker exists yet (E22-S05), so a number derived from the story id is
+stable, readable and needs nothing published; kb-only commits by one owner keep parallel
+PRs free of conflicts.
+Revisit if: E22-S05 creates GitHub issues (then use issue numbers), or Leo takes back
+decision stories.
+
+## D-007 · License · accepted · Step 0 · 2026-12-21 · Decided by: Claude (coordinator) — MIT. Why: a portfolio repo wants maximum reuse and the shortest, best-known terms; no planned dependency needs copyleft or a patent grant yet. Rejected: Apache-2.0 (longer, NOTICE handling, patent grant not needed); GPL-3.0 (deters reuse). Revisit if: a GPL-only library becomes essential (e.g. a Gantt lib in E11).

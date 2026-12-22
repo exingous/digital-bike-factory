@@ -372,7 +372,7 @@ window.BACKLOG = {
       "docs"
      ],
      "check": "kb/04 has the license D-entry with a Why",
-     "status": "todo"
+     "status": "done"
     },
     {
      "id": "E00-S06",

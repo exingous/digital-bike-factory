@@ -62,5 +62,7 @@ Hooks already run: tests on stop (once tests/ exists), ruff format on edited .py
 <!-- Add a line only when Claude makes the same mistake twice. -->
 
 ## Git
-Don't commit unless I ask. At the end of a step: `Step N: <what>` and tag `step-N`.
+Don't commit unless I ask. One PR per story: `[DBF-N] <type>: <title>`, commits
+`<type>: <summary> [DBF-N]`, type chore|feat|fix|style, merge commit (D-006).
+At the end of a step: tag `step-N`.
 No Claude trailer in commits: no `Co-Authored-By: Claude` or other attribution lines.
