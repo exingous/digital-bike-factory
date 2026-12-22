@@ -8,10 +8,9 @@ Thanks for looking. The project is built one story at a time; the backlog is in
 Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-uv sync                  # install dependencies
-uv run pytest -q         # run the tests
-uv run ruff check .      # lint
-uv run ruff format --check .
+make setup               # install dependencies (uv sync)
+make test                # run the tests
+make check               # lint, type check and tests; run before opening a PR
 ```
 
 ## Workflow

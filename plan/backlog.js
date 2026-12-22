@@ -303,7 +303,7 @@ window.BACKLOG = {
       "docs"
      ],
      "check": "`make check` passes and CLAUDE.md shows the commands",
-     "status": "todo"
+     "status": "done"
     },
     {
      "id": "E00-S05",
