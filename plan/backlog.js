@@ -589,7 +589,14 @@ window.BACKLOG = {
       "test"
      ],
      "check": "`gh run list --limit 1` shows the latest CI run as success",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       15
+      ],
+      "model": "sonnet",
+      "tokens": 66378
+     }
     }
    ]
   },
