@@ -1,6 +1,7 @@
 """Load data/factory.json into validated, immutable objects (D-008)."""
 
 import json
+import textwrap
 import unicodedata
 from collections.abc import Iterator, Mapping
 from pathlib import Path
@@ -199,17 +200,26 @@ def _load[R: _Record](
     error_type: type[DataError],
     context: dict[str, Any] | None = None,
 ) -> R:
-    """Read a JSON file into a record, raising error_type if it is invalid."""
+    """Read a JSON file into a record, raising error_type if it is invalid.
+
+    The message names the file as `path` was given; so does the OSError of a missing one.
+    """
+
+    def invalid(problems: str) -> DataError:
+        return error_type(f"{path}:\n{textwrap.indent(problems, '  ')}")
+
     try:
-        text = Path(path).read_text(encoding="utf-8")
+        # Not Path(path): that would rewrite "./x.json" to "x.json" in an OSError.
+        with open(path, encoding="utf-8") as file:
+            text = file.read()
         data = json.loads(text, object_pairs_hook=_reject_duplicate_keys)
         return record.model_validate(data, context=context)
     except ValidationError as error:
-        raise error_type(_describe(error)) from error
+        raise invalid(_describe(error)) from error
     except ValueError as error:  # not UTF-8, not JSON, or a duplicate key
-        raise error_type(str(error)) from error
+        raise invalid(str(error)) from error
     except RecursionError as error:
-        raise error_type("JSON is nested too deeply") from error
+        raise invalid("JSON is nested too deeply") from error
 
 
 def load_factory(path: str | Path) -> Factory:
