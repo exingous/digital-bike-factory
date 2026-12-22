@@ -1,0 +1,22 @@
+[project]
+name = "digital-bike-factory"
+version = "0.0.1"
+description = "Digital twin of a tiny bike factory: a genetic algorithm learns dispatch weights."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bikefactory"]
+
+[dependency-groups]
+dev = [
+    "mypy",
+    "pytest",
+    "ruff",
+]
