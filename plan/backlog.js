@@ -198,7 +198,7 @@ window.BACKLOG = {
       "infra"
      ],
      "check": "`uv run pytest -q` prints `1 passed` on a clean clone",
-     "status": "todo"
+     "status": "done"
     },
     {
      "id": "E00-S03",

@@ -31,7 +31,7 @@ Learned: <one thing that surprised me>
 
 ### Step 0-1 · 2026-12-21 (coordinator run)
 Done: D-006 (tickets DBF-N, one PR per story, conventional commits), D-007 MIT
-(E00-S05). Merged PRs: (filled in as they land)
+(E00-S05). Merged PRs: DBF-5 (#1), DBF-2 (#2)
 Check: `python3 plan/build.py` → built: 23 epics, 194 stories, 938 subtasks, 18,550,000 tokens
 Decisions: D-006, D-007
 Open / next: E00-S02 scaffold running; then E00-S03/S04/S06/S08 and E01.
