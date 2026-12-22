@@ -15,8 +15,8 @@ window.BACKLOG = {
    },
    {
     "key": "opus",
-    "id": "claude-opus-5-5",
-    "label": "Opus 5.5"
+    "id": "claude-opus-5-6",
+    "label": "Opus 5.6"
    },
    {
     "key": "fable",
@@ -135,7 +135,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "architecture decision that shapes every later story"
+      "why": "architecture decision that shapes every later story",
+      "effort": "high"
      },
      "tags": [
       "infra"
@@ -192,13 +193,21 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "haiku",
-      "why": "mechanical boilerplate once the toolchain is chosen"
+      "why": "mechanical boilerplate once the toolchain is chosen",
+      "effort": "low"
      },
      "tags": [
       "infra"
      ],
      "check": "`uv run pytest -q` prints `1 passed` on a clean clone",
-     "status": "done"
+     "status": "done",
+     "result": {
+      "prs": [
+       2
+      ],
+      "model": "haiku",
+      "tokens": 46889
+     }
     },
     {
      "id": "E00-S03",
@@ -244,13 +253,21 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "haiku",
-      "why": "configuration with well-known tools"
+      "why": "configuration with well-known tools",
+      "effort": "low"
      },
      "tags": [
       "infra"
      ],
      "check": "`pre-commit run --all-files` prints all hooks Passed",
-     "status": "done"
+     "status": "done",
+     "result": {
+      "prs": [
+       6
+      ],
+      "model": "haiku",
+      "tokens": 55022
+     }
     },
     {
      "id": "E00-S04",
@@ -296,14 +313,22 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "haiku",
-      "why": "small config plus a doc edit"
+      "why": "small config plus a doc edit",
+      "effort": "low"
      },
      "tags": [
       "infra",
       "docs"
      ],
      "check": "`make check` passes and CLAUDE.md shows the commands",
-     "status": "done"
+     "status": "done",
+     "result": {
+      "prs": [
+       8
+      ],
+      "model": "haiku",
+      "tokens": 58478
+     }
     },
     {
      "id": "E00-S05",
@@ -365,14 +390,20 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "decision story with legal trade-offs"
+      "why": "decision story with legal trade-offs",
+      "effort": "high"
      },
      "tags": [
       "infra",
       "docs"
      ],
      "check": "kb/04 has the license D-entry with a Why",
-     "status": "done"
+     "status": "done",
+     "result": {
+      "prs": [
+       1
+      ]
+     }
     },
     {
      "id": "E00-S06",
@@ -423,14 +454,22 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "haiku",
-      "why": "standard documents and templates"
+      "why": "standard documents and templates",
+      "effort": "low"
      },
      "tags": [
       "docs",
       "infra"
      ],
      "check": "files exist, YAML parses (`python -c 'import yaml,glob;[yaml.safe_load(open(f)) for f in glob.glob(\".github/**/*.yml\",recursive=True)]'`)",
-     "status": "done"
+     "status": "done",
+     "result": {
+      "prs": [
+       4
+      ],
+      "model": "haiku",
+      "tokens": 50479
+     }
     },
     {
      "id": "E00-S07",
@@ -481,7 +520,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "sonnet",
-      "why": "careful search-replace and a public-facing action"
+      "why": "careful search-replace and a public-facing action",
+      "effort": "medium"
      },
      "tags": [
       "infra",
@@ -541,7 +581,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "workflow YAML needs a few debug iterations"
+      "why": "workflow YAML needs a few debug iterations",
+      "effort": "medium"
      },
      "tags": [
       "infra",
@@ -630,13 +671,19 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "architecture decision used by every module"
+      "why": "architecture decision used by every module",
+      "effort": "high"
      },
      "tags": [
       "data"
      ],
      "check": "kb/04 has the representation D-entry with a Why",
-     "status": "done"
+     "status": "done",
+     "result": {
+      "prs": [
+       3
+      ]
+     }
     },
     {
      "id": "E01-S02",
@@ -707,14 +754,21 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "decision story that every duration depends on"
+      "why": "decision story that every duration depends on",
+      "effort": "high"
      },
      "tags": [
       "sim",
       "data"
      ],
      "check": "kb/04 has the speed D-entry and Q1 is gone from kb/03",
-     "status": "done"
+     "status": "done",
+     "result": {
+      "prs": [
+       3,
+       13
+      ]
+     }
     },
     {
      "id": "E01-S03",
@@ -784,14 +838,21 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "decision with knock-on effects on the engine"
+      "why": "decision with knock-on effects on the engine",
+      "effort": "high"
      },
      "tags": [
       "sim",
       "data"
      ],
      "check": "kb/04 has the quantity D-entry and Q4 is gone from kb/03",
-     "status": "done"
+     "status": "done",
+     "result": {
+      "prs": [
+       3,
+       13
+      ]
+     }
     },
     {
      "id": "E01-S04",
@@ -843,14 +904,23 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "normal implementation with many small tests"
+      "why": "normal implementation with many small tests",
+      "effort": "medium"
      },
      "tags": [
       "data",
       "test"
      ],
      "check": "`pytest tests/test_factory.py` passes with ≥ 8 tests",
-     "status": "done"
+     "status": "done",
+     "result": {
+      "prs": [
+       5,
+       14
+      ],
+      "model": "sonnet",
+      "tokens": 63571
+     }
     },
     {
      "id": "E01-S05",
@@ -897,13 +967,21 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "sonnet",
-      "why": "small typed model with tests"
+      "why": "small typed model with tests",
+      "effort": "medium"
      },
      "tags": [
       "data"
      ],
      "check": "`pytest tests/test_orders.py` passes",
-     "status": "done"
+     "status": "done",
+     "result": {
+      "prs": [
+       9
+      ],
+      "model": "sonnet",
+      "tokens": 56402
+     }
     },
     {
      "id": "E01-S06",
@@ -950,14 +1028,22 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "sonnet",
-      "why": "small pure functions with table tests"
+      "why": "small pure functions with table tests",
+      "effort": "medium"
      },
      "tags": [
       "data",
       "sim"
      ],
      "check": "`pytest tests/test_durations.py` passes and matches the D-entry table",
-     "status": "done"
+     "status": "done",
+     "result": {
+      "prs": [
+       7
+      ],
+      "model": "sonnet",
+      "tokens": 50294
+     }
     },
     {
      "id": "E01-S07",
@@ -1004,13 +1090,21 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "haiku",
-      "why": "CLI formatting on top of finished loaders"
+      "why": "CLI formatting on top of finished loaders",
+      "effort": "low"
      },
      "tags": [
       "data"
      ],
      "check": "`bikefactory show factory` output pasted in the kb/05 Step 1 log",
-     "status": "done"
+     "status": "done",
+     "result": {
+      "prs": [
+       11
+      ],
+      "model": "haiku",
+      "tokens": 68224
+     }
     },
     {
      "id": "E01-S08",
@@ -1050,14 +1144,22 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "haiku",
-      "why": "generation and docs, no new logic"
+      "why": "generation and docs, no new logic",
+      "effort": "low"
      },
      "tags": [
       "data",
       "docs"
      ],
      "check": "`pytest tests/test_schema.py` passes",
-     "status": "done"
+     "status": "done",
+     "result": {
+      "prs": [
+       12
+      ],
+      "model": "sonnet",
+      "tokens": 67870
+     }
     }
    ]
   },
@@ -1143,7 +1245,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "core architecture decision"
+      "why": "core architecture decision",
+      "effort": "high"
      },
      "tags": [
       "sim"
@@ -1213,13 +1316,16 @@ window.BACKLOG = {
      "resolves": [
       "Q3"
      ],
-     "depends_on": [],
+     "depends_on": [
+      "E01-S03"
+     ],
      "priority": "must",
      "size": "S",
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "modelling decision shared by engine, policies, GA and RL"
+      "why": "modelling decision shared by engine, policies, GA and RL",
+      "effort": "high"
      },
      "tags": [
       "sim"
@@ -1295,7 +1401,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "decision that shapes the policy interface and the GA's search space"
+      "why": "decision that shapes the policy interface and the GA's search space",
+      "effort": "high"
      },
      "tags": [
       "sim",
@@ -1354,7 +1461,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "data modelling with clear specs from the decisions"
+      "why": "data modelling with clear specs from the decisions",
+      "effort": "medium"
      },
      "tags": [
       "sim",
@@ -1421,7 +1529,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "opus",
-      "why": "algorithm core with subtle same-time and precedence rules"
+      "why": "algorithm core with subtle same-time and precedence rules",
+      "effort": "high"
      },
      "tags": [
       "sim",
@@ -1474,7 +1583,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "haiku",
-      "why": "presentation over a finished engine"
+      "why": "presentation over a finished engine",
+      "effort": "low"
      },
      "tags": [
       "sim"
@@ -1531,7 +1641,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "opus",
-      "why": "touches the engine core and must not change existing results"
+      "why": "touches the engine core and must not change existing results",
+      "effort": "high"
      },
      "tags": [
       "sim"
@@ -1577,7 +1688,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "sonnet",
-      "why": "small measurement script"
+      "why": "small measurement script",
+      "effort": "medium"
      },
      "tags": [
       "perf",
@@ -1667,7 +1779,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "decision that defines the optimisation target"
+      "why": "decision that defines the optimisation target",
+      "effort": "high"
      },
      "tags": [
       "sim",
@@ -1721,7 +1834,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "sonnet",
-      "why": "small pure function with edge tests"
+      "why": "small pure function with edge tests",
+      "effort": "medium"
      },
      "tags": [
       "sim",
@@ -1774,7 +1888,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "several formulas with careful tests"
+      "why": "several formulas with careful tests",
+      "effort": "medium"
      },
      "tags": [
       "sim",
@@ -1785,41 +1900,36 @@ window.BACKLOG = {
     },
     {
      "id": "E03-S04",
-     "title": "Write the three kb/01 correctness tests",
+     "title": "Prove the basic promises of the simulator",
      "type": "test",
      "user_story": "As Leo, I want the three tests named in kb/01 Step 3, so that the basic promises of the simulator are proven.",
-     "description": "Tests: (1) one bike alone takes exactly its speed-adjusted step times per the E01-S02 decision, for City and Kids; (2) a worker is never on two machines at once, over the sample day and generated variants; (3) the same input and seed give the same result. Add (4) a machine never runs without a worker and (5) steps follow Cut→Weld→Paint→Assemble.",
+     "description": "The promises named in kb/01 Step 3, each as one test through the public simulate function. The single-bike values are in D-009 and were worked out outside the engine. Rules that must hold on every day are checked over many seeded days in one test.",
      "acceptance_criteria": [
-      "test_single_bike asserts the end time equals the sum of the effective durations from E01-S06 for both models",
-      "test_worker_never_double_booked checks all worker intervals pairwise on ≥ 50 days",
-      "test_deterministic compares the JSON of two runs byte for byte",
-      "All five tests pass and fail when a bug is injected (shown once, then reverted)"
+      "One City bike alone finishes 97 minutes after the start and one Kids bike after 59 (D-009), written as numbers in the test",
+      "On 50 seeded days, no worker and no machine is ever in two places, every running machine has a worker, and each order goes Cut, Weld, Paint, Assemble",
+      "The same day simulated twice, in separate processes, gives the same result",
+      "Each test was seen failing with a bug injected on purpose, named in the PR"
      ],
      "subtasks": [
       {
        "id": "E03-S04-T01",
-       "title": "Single-bike test",
-       "detail": "Parametrise over City and Kids, quantity 1, expected values from the D-entry table."
+       "title": "Hand-checked example",
+       "detail": "City and Kids, quantity 1, values from D-009."
       },
       {
        "id": "E03-S04-T02",
-       "title": "No double booking",
-       "detail": "Build per-worker interval lists from the event log and check for overlap."
+       "title": "Rules that always hold",
+       "detail": "One property test over seeded days, reading the event log only."
       },
       {
        "id": "E03-S04-T03",
        "title": "Determinism",
-       "detail": "Run twice in fresh processes (subprocess) to catch hash-order effects."
+       "detail": "Two processes, to catch hash-order effects."
       },
       {
        "id": "E03-S04-T04",
-       "title": "Worker presence and precedence",
-       "detail": "Every start has a worker; each order's step starts after the previous step finishes."
-      },
-      {
-       "id": "E03-S04-T05",
-       "title": "Mutation check",
-       "detail": "Temporarily break the worker rule to prove the tests catch it."
+       "title": "Break it on purpose",
+       "detail": "Double-book a worker, swap two steps, use an unseeded choice."
       }
      ],
      "decision": null,
@@ -1833,13 +1943,14 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "sonnet",
-      "why": "focused tests with clear expectations"
+      "why": "focused tests with clear expectations",
+      "effort": "medium"
      },
      "tags": [
       "test",
       "sim"
      ],
-     "check": "`pytest tests/test_correctness.py` prints `5 passed`",
+     "check": "`pytest tests/test_correctness.py` passes, and fails when a worker is double-booked on purpose",
      "status": "todo"
     },
     {
@@ -1891,7 +2002,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "opus",
-      "why": "property design and shrinking failures need careful reasoning"
+      "why": "property design and shrinking failures need careful reasoning",
+      "effort": "high"
      },
      "tags": [
       "test",
@@ -1945,7 +2057,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "sonnet",
-      "why": "straightforward test infrastructure"
+      "why": "straightforward test infrastructure",
+      "effort": "medium"
      },
      "tags": [
       "test"
@@ -1958,7 +2071,7 @@ window.BACKLOG = {
      "title": "Report a day's score and KPIs and close Step 3",
      "type": "chore",
      "user_story": "As Leo, I want Step 3 closed with a clear printout and a reviewed diff, so that the score and tests are trusted before policies are compared.",
-     "description": "Polish `bikefactory run --kpis` output (score breakdown + KPI table), make sure all tests pass, run the reviewer agent, and close the step with /end-step: kb/05 log with the pytest result line, decisions D-entries checked, tag step-3 prepared.",
+     "description": "Polish `bikefactory run --kpis` output (score breakdown + KPI table), make sure all tests pass, run the reviewer agent, and close the epic through /work: kb/05 updated, decisions D-entries checked, tag step-3 prepared.",
      "acceptance_criteria": [
       "`pytest -q` shows all tests passing and the line is pasted in kb/05",
       "The reviewer agent's findings are shown and each is fixed or noted as rejected with a reason",
@@ -1982,8 +2095,8 @@ window.BACKLOG = {
       },
       {
        "id": "E03-S07-T04",
-       "title": "Run /end-step",
-       "detail": "Update kb/05 and prepare `Step 3: score and tests` plus tag step-3."
+       "title": "Close the epic",
+       "detail": "Run the reviewer on the epic, update kb/05 and tag step-3."
       }
      ],
      "decision": null,
@@ -1997,7 +2110,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "haiku",
-      "why": "close-out chore driven by existing skill"
+      "why": "close-out chore driven by existing skill",
+      "effort": "low"
      },
      "tags": [
       "test",
@@ -2029,7 +2143,6 @@ window.BACKLOG = {
      "acceptance_criteria": [
       "2-3 options are presented with pros, cons and a recommendation, and the session stops for Leo's choice",
       "Leo's choice is written in kb/04-decisions.md with Context, Options, Decision, Why and Revisit if",
-      "kb/05-progress.md lists the new D-number on the current step's board row",
       "The decision includes a 10-line code sketch of EDD and the GA weighted sum under the chosen shape"
      ],
      "subtasks": [
@@ -2079,13 +2192,16 @@ window.BACKLOG = {
       ]
      },
      "resolves": [],
-     "depends_on": [],
+     "depends_on": [
+      "E02-S03"
+     ],
      "priority": "must",
      "size": "S",
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "interface decision reused by every optimiser"
+      "why": "interface decision reused by every optimiser",
+      "effort": "high"
      },
      "tags": [
       "sim",
@@ -2144,7 +2260,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "opus",
-      "why": "refactor of the engine seam with no behaviour change"
+      "why": "refactor of the engine seam with no behaviour change",
+      "effort": "high"
      },
      "tags": [
       "sim",
@@ -2198,7 +2315,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "sonnet",
-      "why": "clean extraction with targeted tests"
+      "why": "clean extraction with targeted tests",
+      "effort": "medium"
      },
      "tags": [
       "sim"
@@ -2250,7 +2368,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "sonnet",
-      "why": "small rules with tests"
+      "why": "small rules with tests",
+      "effort": "medium"
      },
      "tags": [
       "sim"
@@ -2307,7 +2426,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "known formulas, careful edge cases"
+      "why": "known formulas, careful edge cases",
+      "effort": "medium"
      },
      "tags": [
       "sim",
@@ -2361,7 +2481,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "sonnet",
-      "why": "CLI wiring with a snapshot test"
+      "why": "CLI wiring with a snapshot test",
+      "effort": "medium"
      },
      "tags": [
       "sim"
@@ -2374,7 +2495,7 @@ window.BACKLOG = {
      "title": "Add policy contract tests and close Step 4",
      "type": "test",
      "user_story": "As a developer adding a policy later (GA, RL, GP), I want a shared test suite every policy must pass, so that a new policy cannot break the engine's assumptions.",
-     "description": "Write a parametrised contract suite run over every registered policy: returns one of the given candidates, never mutates the view, is deterministic given seed, handles a single candidate, works on property-based days from E03-S05. Then run the reviewer agent and /end-step for Step 4.",
+     "description": "Write a parametrised contract suite run over every registered policy: returns one of the given candidates, never mutates the view, is deterministic given seed, handles a single candidate, works on property-based days from E03-S05. Then close the epic through /work.",
      "acceptance_criteria": [
       "The contract suite runs automatically for every name in the registry",
       "A deliberately bad policy (returns a non-candidate) fails the suite",
@@ -2400,7 +2521,7 @@ window.BACKLOG = {
       {
        "id": "E04-S07-T04",
        "title": "Close the step",
-       "detail": "Run the reviewer and /end-step; prepare `Step 4: pluggable policies` and tag step-4."
+       "detail": "Run the reviewer on the epic and tag step-4."
       }
      ],
      "decision": null,
@@ -2414,7 +2535,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "sonnet",
-      "why": "test suite plus close-out"
+      "why": "test suite plus close-out",
+      "effort": "medium"
      },
      "tags": [
       "test",
@@ -2516,7 +2638,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "architecture/methodology trade-off that shapes later stories"
+      "why": "architecture/methodology trade-off that shapes later stories",
+      "effort": "high"
      },
      "tags": [
       "data",
@@ -2610,7 +2733,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "architecture/methodology trade-off that shapes later stories"
+      "why": "architecture/methodology trade-off that shapes later stories",
+      "effort": "high"
      },
      "tags": [
       "data",
@@ -2670,7 +2794,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "well-specified implementation once the rules are decided"
+      "why": "well-specified implementation once the rules are decided",
+      "effort": "medium"
      },
      "tags": [
       "data",
@@ -2765,7 +2890,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "statistical power vs compute trade-off; needs judgement"
+      "why": "statistical power vs compute trade-off; needs judgement",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -2824,7 +2950,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "sonnet",
-      "why": "small, mechanical but must be exact"
+      "why": "small, mechanical but must be exact",
+      "effort": "medium"
      },
      "tags": [
       "data",
@@ -2889,7 +3016,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "standard plumbing with a strict schema"
+      "why": "standard plumbing with a strict schema",
+      "effort": "medium"
      },
      "tags": [
       "infra",
@@ -2950,7 +3078,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "integration of existing pieces"
+      "why": "integration of existing pieces",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -3058,7 +3187,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "architecture/methodology trade-off that shapes later stories"
+      "why": "architecture/methodology trade-off that shapes later stories",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -3117,7 +3247,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "clear spec, mostly tests"
+      "why": "clear spec, mostly tests",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -3202,7 +3333,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "architecture/methodology trade-off that shapes later stories"
+      "why": "architecture/methodology trade-off that shapes later stories",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -3293,7 +3425,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "architecture/methodology trade-off that shapes later stories"
+      "why": "architecture/methodology trade-off that shapes later stories",
+      "effort": "high"
      },
      "tags": [
       "ml"
@@ -3352,7 +3485,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "opus",
-      "why": "algorithm core where subtle seeding/elitism bugs hide"
+      "why": "algorithm core where subtle seeding/elitism bugs hide",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -3411,7 +3545,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "CLI and artifact plumbing around the core"
+      "why": "CLI and artifact plumbing around the core",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -3470,7 +3605,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "known patterns, but determinism must be verified carefully"
+      "why": "known patterns, but determinism must be verified carefully",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -3530,7 +3666,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "sonnet",
-      "why": "test authoring with a clear target"
+      "why": "test authoring with a clear target",
+      "effort": "medium"
      },
      "tags": [
       "test",
@@ -3603,7 +3740,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "integration on top of the runner"
+      "why": "integration on top of the runner",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -3662,7 +3800,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "opus",
-      "why": "statistics where small mistakes give false claims"
+      "why": "statistics where small mistakes give false claims",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -3756,7 +3895,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "architecture/methodology trade-off that shapes later stories"
+      "why": "architecture/methodology trade-off that shapes later stories",
+      "effort": "high"
      },
      "tags": [
       "ml"
@@ -3815,7 +3955,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "orchestration plus a small feature addition"
+      "why": "orchestration plus a small feature addition",
+      "effort": "medium"
      },
      "tags": [
       "ml"
@@ -3878,7 +4019,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "sonnet",
-      "why": "adapters over known libraries; stats already exist"
+      "why": "adapters over known libraries; stats already exist",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -3937,7 +4079,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "extensions of existing stats"
+      "why": "extensions of existing stats",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -4002,7 +4145,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "templated generation with a golden test"
+      "why": "templated generation with a golden test",
+      "effort": "medium"
      },
      "tags": [
       "docs",
@@ -4098,7 +4242,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "architecture/methodology trade-off that shapes later stories"
+      "why": "architecture/methodology trade-off that shapes later stories",
+      "effort": "high"
      },
      "tags": [
       "sim",
@@ -4186,7 +4331,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "architecture/methodology trade-off that shapes later stories"
+      "why": "architecture/methodology trade-off that shapes later stories",
+      "effort": "high"
      },
      "tags": [
       "sim"
@@ -4274,7 +4420,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "architecture/methodology trade-off that shapes later stories"
+      "why": "architecture/methodology trade-off that shapes later stories",
+      "effort": "high"
      },
      "tags": [
       "sim",
@@ -4357,7 +4504,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "architecture/methodology trade-off that shapes later stories"
+      "why": "architecture/methodology trade-off that shapes later stories",
+      "effort": "high"
      },
      "tags": [
       "ml"
@@ -4416,7 +4564,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "schema and data transforms"
+      "why": "schema and data transforms",
+      "effort": "medium"
      },
      "tags": [
       "sim",
@@ -4477,7 +4626,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "opus",
-      "why": "engine change with subtle event-ordering edge cases"
+      "why": "engine change with subtle event-ordering edge cases",
+      "effort": "high"
      },
      "tags": [
       "sim",
@@ -4537,7 +4687,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "orchestration reusing stats and engine"
+      "why": "orchestration reusing stats and engine",
+      "effort": "medium"
      },
      "tags": [
       "sim",
@@ -4598,7 +4749,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "extension of existing runner and report"
+      "why": "extension of existing runner and report",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -4695,7 +4847,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "architecture choice that affects M2"
+      "why": "architecture choice that affects M2",
+      "effort": "high"
      },
      "tags": [
       "ui"
@@ -4754,7 +4907,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "standard UI scaffolding plus data functions"
+      "why": "standard UI scaffolding plus data functions",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -4814,7 +4968,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "sonnet",
-      "why": "small, well-defined UI screen"
+      "why": "small, well-defined UI screen",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -4873,7 +5028,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "charting work with a few details to get right"
+      "why": "charting work with a few details to get right",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -4933,7 +5089,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "UI screen reusing built pieces"
+      "why": "UI screen reusing built pieces",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -4992,7 +5149,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "sonnet",
-      "why": "test automation and capture"
+      "why": "test automation and capture",
+      "effort": "medium"
      },
      "tags": [
       "test",
@@ -5053,7 +5211,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "writing quality matters; haiku would be too thin"
+      "why": "writing quality matters; haiku would be too thin",
+      "effort": "medium"
      },
      "tags": [
       "docs"
@@ -5116,7 +5275,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "haiku",
-      "why": "mechanical release chores"
+      "why": "mechanical release chores",
+      "effort": "low"
      },
      "tags": [
       "ops",
@@ -5214,7 +5374,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Architecture decision with long-lived consequences; needs careful trade-off writing."
+      "why": "Architecture decision with long-lived consequences; needs careful trade-off writing.",
+      "effort": "high"
      },
      "tags": [
       "api",
@@ -5277,7 +5438,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Mechanical refactor around existing core code, guided by golden tests."
+      "why": "Mechanical refactor around existing core code, guided by golden tests.",
+      "effort": "medium"
      },
      "tags": [
       "api",
@@ -5336,7 +5498,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Standard endpoint implementation on a decided framework."
+      "why": "Standard endpoint implementation on a decided framework.",
+      "effort": "medium"
      },
      "tags": [
       "api"
@@ -5413,7 +5576,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Data-architecture trade-off that affects CLI, API and the static demo."
+      "why": "Data-architecture trade-off that affects CLI, API and the static demo.",
+      "effort": "high"
      },
      "tags": [
       "api",
@@ -5492,7 +5656,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Concurrency and transport trade-offs need careful reasoning about determinism."
+      "why": "Concurrency and transport trade-offs need careful reasoning about determinism.",
+      "effort": "high"
      },
      "tags": [
       "api",
@@ -5554,7 +5719,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "opus",
-      "why": "Async execution plus determinism and replay are easy to get subtly wrong."
+      "why": "Async execution plus determinism and replay are easy to get subtly wrong.",
+      "effort": "high"
      },
      "tags": [
       "api",
@@ -5614,7 +5780,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Well-specified lifecycle work; the equivalence test catches mistakes."
+      "why": "Well-specified lifecycle work; the equivalence test catches mistakes.",
+      "effort": "medium"
      },
      "tags": [
       "api",
@@ -5675,7 +5842,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "sonnet",
-      "why": "Several endpoints over existing evaluation code; parity tests guide it."
+      "why": "Several endpoints over existing evaluation code; parity tests guide it.",
+      "effort": "medium"
      },
      "tags": [
       "api",
@@ -5735,7 +5903,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Tooling and schema polish with clear checks."
+      "why": "Tooling and schema polish with clear checks.",
+      "effort": "medium"
      },
      "tags": [
       "api",
@@ -5790,7 +5959,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Test writing over a known surface."
+      "why": "Test writing over a known surface.",
+      "effort": "medium"
      },
      "tags": [
       "api",
@@ -5881,7 +6051,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Stack decision shapes all of M2; needs balanced trade-offs."
+      "why": "Stack decision shapes all of M2; needs balanced trade-offs.",
+      "effort": "high"
      },
      "tags": [
       "ui"
@@ -5940,7 +6111,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Boilerplate setup with a few integration points."
+      "why": "Boilerplate setup with a few integration points.",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -5999,7 +6171,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "sonnet",
-      "why": "Design-system build-out with clear, checkable rules."
+      "why": "Design-system build-out with clear, checkable rules.",
+      "effort": "medium"
      },
      "tags": [
       "ui"
@@ -6057,7 +6230,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Normal frontend implementation against a typed API."
+      "why": "Normal frontend implementation against a typed API.",
+      "effort": "medium"
      },
      "tags": [
       "ui"
@@ -6115,7 +6289,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Normal frontend implementation against a typed API."
+      "why": "Normal frontend implementation against a typed API.",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -6174,7 +6349,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Test infrastructure with known tools."
+      "why": "Test infrastructure with known tools.",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -6235,7 +6411,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Normal frontend implementation against a typed API."
+      "why": "Normal frontend implementation against a typed API.",
+      "effort": "medium"
      },
      "tags": [
       "ui"
@@ -6288,7 +6465,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "sonnet",
-      "why": "Small read-only screen."
+      "why": "Small read-only screen.",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -6348,7 +6526,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "sonnet",
-      "why": "Form-heavy feature with a small API addition."
+      "why": "Form-heavy feature with a small API addition.",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -6409,7 +6588,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "sonnet",
-      "why": "Custom SVG component with careful geometry; tests guide it."
+      "why": "Custom SVG component with careful geometry; tests guide it.",
+      "effort": "medium"
      },
      "tags": [
       "ui"
@@ -6467,7 +6647,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "sonnet",
-      "why": "Interaction and accessibility work on an existing component."
+      "why": "Interaction and accessibility work on an existing component.",
+      "effort": "medium"
      },
      "tags": [
       "ui"
@@ -6527,7 +6708,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Normal frontend implementation against a typed API."
+      "why": "Normal frontend implementation against a typed API.",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -6587,7 +6769,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "sonnet",
-      "why": "Streaming UI with charts; well-defined API underneath."
+      "why": "Streaming UI with charts; well-defined API underneath.",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -6648,7 +6831,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Normal frontend implementation against a typed API."
+      "why": "Normal frontend implementation against a typed API.",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -6709,7 +6893,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "sonnet",
-      "why": "Normal frontend implementation against a typed API."
+      "why": "Normal frontend implementation against a typed API.",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -6770,7 +6955,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Normal frontend implementation against a typed API."
+      "why": "Normal frontend implementation against a typed API.",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -6825,7 +7011,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Normal frontend implementation against a typed API."
+      "why": "Normal frontend implementation against a typed API.",
+      "effort": "medium"
      },
      "tags": [
       "ui"
@@ -6878,7 +7065,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Normal frontend implementation against a typed API."
+      "why": "Normal frontend implementation against a typed API.",
+      "effort": "medium"
      },
      "tags": [
       "ui"
@@ -6937,7 +7125,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Test and audit work with known tools."
+      "why": "Test and audit work with known tools.",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -6985,7 +7174,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "sonnet",
-      "why": "Small test addition; determinism details need care."
+      "why": "Small test addition; determinism details need care.",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -7077,7 +7267,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "OR modelling decision; must stay consistent with several earlier decisions."
+      "why": "OR modelling decision; must stay consistent with several earlier decisions.",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -7137,7 +7328,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "opus",
-      "why": "Algorithm core: exact modelling must match the engine's semantics."
+      "why": "Algorithm core: exact modelling must match the engine's semantics.",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -7196,7 +7388,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "opus",
-      "why": "Algorithm core with dual-resource constraints."
+      "why": "Algorithm core with dual-resource constraints.",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -7256,7 +7449,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Plumbing around an existing model; determinism is checked by tests."
+      "why": "Plumbing around an existing model; determinism is checked by tests.",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -7316,7 +7510,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "opus",
-      "why": "Tricky semantics (non-delay vs semi-active schedules) and debugging across two implementations."
+      "why": "Tricky semantics (non-delay vs semi-active schedules) and debugging across two implementations.",
+      "effort": "high"
      },
      "tags": [
       "test",
@@ -7377,7 +7572,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "opus",
-      "why": "Statistics and honest reporting need care."
+      "why": "Statistics and honest reporting need care.",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -7431,7 +7627,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Extends an existing model with known patch types."
+      "why": "Extends an existing model with known patch types.",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -7491,7 +7688,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Integration across existing API and UI pieces."
+      "why": "Integration across existing API and UI pieces.",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -7583,7 +7781,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Scope and library decision with honest cost/benefit."
+      "why": "Scope and library decision with honest cost/benefit.",
+      "effort": "high"
      },
      "tags": [
       "ml"
@@ -7643,7 +7842,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "opus",
-      "why": "Engine inversion of control and exact parity are subtle."
+      "why": "Engine inversion of control and exact parity are subtle.",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -7720,7 +7920,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Reward design determines whether the comparison is fair."
+      "why": "Reward design determines whether the comparison is fair.",
+      "effort": "high"
      },
      "tags": [
       "ml"
@@ -7778,7 +7979,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "opus",
-      "why": "RL core with reproducibility pitfalls."
+      "why": "RL core with reproducibility pitfalls.",
+      "effort": "high"
      },
      "tags": [
       "ml"
@@ -7838,7 +8040,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "opus",
-      "why": "Statistical analysis and honest write-up."
+      "why": "Statistical analysis and honest write-up.",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -7892,7 +8095,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Reuses the pipeline; mostly running and summarising experiments."
+      "why": "Reuses the pipeline; mostly running and summarising experiments.",
+      "effort": "medium"
      },
      "tags": [
       "ml"
@@ -7951,7 +8155,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Integration of an existing model into existing interfaces."
+      "why": "Integration of an existing model into existing interfaces.",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -8027,7 +8232,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Engine hook plus dataclasses and tests; the engine design is already settled."
+      "why": "Engine hook plus dataclasses and tests; the engine design is already settled.",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -8092,7 +8298,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Mostly formatting and exact arithmetic on traces; logic is simple once traces exist."
+      "why": "Mostly formatting and exact arithmetic on traces; logic is simple once traces exist.",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -8160,7 +8367,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "opus",
-      "why": "Sensitivity methods and the scale-invariance argument need careful statistics and honest interpretation."
+      "why": "Sensitivity methods and the scale-invariance argument need careful statistics and honest interpretation.",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -8231,7 +8439,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Architecture choice that must weigh library fit against the existing GA code."
+      "why": "Architecture choice that must weigh library fit against the existing GA code.",
+      "effort": "high"
      },
      "tags": [
       "ml"
@@ -8295,7 +8504,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "opus",
-      "why": "Algorithm core with determinism and a held-out re-evaluation that is easy to get subtly wrong."
+      "why": "Algorithm core with determinism and a held-out re-evaluation that is easy to get subtly wrong.",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -8367,7 +8577,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Library and representation choice with determinism trade-offs."
+      "why": "Library and representation choice with determinism trade-offs.",
+      "effort": "high"
      },
      "tags": [
       "ml"
@@ -8431,7 +8642,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 220000,
       "model": "opus",
-      "why": "Evolutionary algorithm core with leakage guards and determinism."
+      "why": "Evolutionary algorithm core with leakage guards and determinism.",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -8497,7 +8709,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 120000,
       "model": "sonnet",
-      "why": "Simplifier and reporting on top of existing evaluator; statistics already implemented in E07."
+      "why": "Simplifier and reporting on top of existing evaluator; statistics already implemented in E07.",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -8584,7 +8797,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Cross-epic architecture choice affecting E15 and E16."
+      "why": "Cross-epic architecture choice affecting E15 and E16.",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -8655,7 +8869,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Model-family choice with trade-offs in dependencies and uncertainty."
+      "why": "Model-family choice with trade-offs in dependencies and uncertainty.",
+      "effort": "high"
      },
      "tags": [
       "ml"
@@ -8720,7 +8935,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 120000,
       "model": "sonnet",
-      "why": "Pipeline code with clear specs; leakage tests are straightforward."
+      "why": "Pipeline code with clear specs; leakage tests are straightforward.",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -8786,7 +9002,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 120000,
       "model": "sonnet",
-      "why": "Standard supervised training and evaluation on a prepared dataset."
+      "why": "Standard supervised training and evaluation on a prepared dataset.",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -8844,7 +9061,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "opus",
-      "why": "Conformal correctness and honest per-stratum coverage need statistical care."
+      "why": "Conformal correctness and honest per-stratum coverage need statistical care.",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -8910,7 +9128,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 120000,
       "model": "sonnet",
-      "why": "Combines existing surrogate and scenario code; evaluation is mechanical."
+      "why": "Combines existing surrogate and scenario code; evaluation is mechanical.",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -8971,7 +9190,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 180000,
       "model": "sonnet",
-      "why": "Self-contained time-series pipeline with standard baselines."
+      "why": "Self-contained time-series pipeline with standard baselines.",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -9026,7 +9246,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 50000,
       "model": "haiku",
-      "why": "Templated documentation from existing data."
+      "why": "Templated documentation from existing data.",
+      "effort": "low"
      },
      "tags": [
       "docs",
@@ -9111,7 +9332,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Modelling choice that determines whether the ML has a learnable signal."
+      "why": "Modelling choice that determines whether the ML has a learnable signal.",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -9180,7 +9402,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 220000,
       "model": "opus",
-      "why": "Stochastic process core coupled to the engine with strict determinism and no-leakage guarantees."
+      "why": "Stochastic process core coupled to the engine with strict determinism and no-leakage guarantees.",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -9242,7 +9465,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "sonnet",
-      "why": "Standard classification pipelines; the leakage rules are clearly specified."
+      "why": "Standard classification pipelines; the leakage rules are clearly specified.",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -9303,7 +9527,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "sonnet",
-      "why": "Well-known benchmark pipeline; reuses conformal code."
+      "why": "Well-known benchmark pipeline; reuses conformal code.",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -9359,7 +9584,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 90000,
       "model": "sonnet",
-      "why": "KPI arithmetic and payload assembly with clear tests."
+      "why": "KPI arithmetic and payload assembly with clear tests.",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -9419,7 +9645,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 110000,
       "model": "sonnet",
-      "why": "Glue between existing RUL and scenario code with a probabilistic twist."
+      "why": "Glue between existing RUL and scenario code with a probabilistic twist.",
+      "effort": "medium"
      },
      "tags": [
       "ml",
@@ -9491,7 +9718,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Planning-method choice between simulation search and exact optimisation."
+      "why": "Planning-method choice between simulation search and exact optimisation.",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -9558,7 +9786,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "opus",
-      "why": "Planner core plus multi-day paired evaluation with subtle carry-over state."
+      "why": "Planner core plus multi-day paired evaluation with subtle carry-over state.",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -9656,7 +9885,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Architecture decision shaping all of M4; needs trade-off judgement."
+      "why": "Architecture decision shaping all of M4; needs trade-off judgement.",
+      "effort": "high"
      },
      "tags": [
       "infra",
@@ -9722,7 +9952,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Well-specified schema and adapter work once the transport is chosen."
+      "why": "Well-specified schema and adapter work once the transport is chosen.",
+      "effort": "medium"
      },
      "tags": [
       "sim",
@@ -9796,7 +10027,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "opus",
-      "why": "Stochastic simulation core with determinism and statistical validation; easy to get subtly wrong."
+      "why": "Stochastic simulation core with determinism and statistical validation; easy to get subtly wrong.",
+      "effort": "high"
      },
      "tags": [
       "sim",
@@ -9857,7 +10089,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "sonnet",
-      "why": "Clear functional design with strong tests; standard implementation work."
+      "why": "Clear functional design with strong tests; standard implementation work.",
+      "effort": "medium"
      },
      "tags": [
       "sim",
@@ -9917,7 +10150,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Metric and estimator code with clear test cases."
+      "why": "Metric and estimator code with clear test cases.",
+      "effort": "medium"
      },
      "tags": [
       "sim",
@@ -10000,7 +10234,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Control-design trade-off with consequences for evaluation; needs careful reasoning."
+      "why": "Control-design trade-off with consequences for evaluation; needs careful reasoning.",
+      "effort": "high"
      },
      "tags": [
       "sim",
@@ -10066,7 +10301,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 320000,
       "model": "opus",
-      "why": "Engine warm start plus a feedback loop and a fair experiment; the algorithmic core of M4."
+      "why": "Engine warm start plus a feedback loop and a fair experiment; the algorithmic core of M4.",
+      "effort": "high"
      },
      "tags": [
       "sim",
@@ -10133,7 +10369,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "sonnet",
-      "why": "API and streaming plumbing on top of a fixed contract."
+      "why": "API and streaming plumbing on top of a fixed contract.",
+      "effort": "medium"
      },
      "tags": [
       "api",
@@ -10200,7 +10437,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "sonnet",
-      "why": "Frontend feature work on an existing design system and Gantt."
+      "why": "Frontend feature work on an existing design system and Gantt.",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -10273,7 +10511,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Schema and small geometry code."
+      "why": "Schema and small geometry code.",
+      "effort": "medium"
      },
      "tags": [
       "data",
@@ -10352,7 +10591,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Frontend architecture decision with a11y and performance trade-offs."
+      "why": "Frontend architecture decision with a11y and performance trade-offs.",
+      "effort": "high"
      },
      "tags": [
       "ui",
@@ -10412,7 +10652,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Pure, testable TS logic with clear fixtures."
+      "why": "Pure, testable TS logic with clear fixtures.",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -10473,7 +10714,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "sonnet",
-      "why": "Frontend rendering and styling work within a decided stack."
+      "why": "Frontend rendering and styling work within a decided stack.",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -10533,7 +10775,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "State wiring across existing components."
+      "why": "State wiring across existing components.",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -10592,7 +10835,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Accessibility and CI checks with known techniques."
+      "why": "Accessibility and CI checks with known techniques.",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -10669,7 +10913,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Scope and value judgement on a costly optional feature."
+      "why": "Scope and value judgement on a costly optional feature.",
+      "effort": "high"
      },
      "tags": [
       "ui",
@@ -10729,7 +10974,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "sonnet",
-      "why": "Library-driven 3D implementation on an existing data model."
+      "why": "Library-driven 3D implementation on an existing data model.",
+      "effort": "medium"
      },
      "tags": [
       "ui",
@@ -10822,7 +11068,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Schema evolution affects every module; needs careful compatibility reasoning."
+      "why": "Schema evolution affects every module; needs careful compatibility reasoning.",
+      "effort": "high"
      },
      "tags": [
       "data",
@@ -10881,7 +11128,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "opus",
-      "why": "Change to the engine core where determinism and invariants must hold."
+      "why": "Change to the engine core where determinism and invariants must hold.",
+      "effort": "high"
      },
      "tags": [
       "sim",
@@ -10942,7 +11190,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "opus",
-      "why": "Time-calendar logic in the engine is a classic source of off-by-one bugs."
+      "why": "Time-calendar logic in the engine is a classic source of off-by-one bugs.",
+      "effort": "high"
      },
      "tags": [
       "sim",
@@ -11003,7 +11252,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Generator and harness code with clear requirements."
+      "why": "Generator and harness code with clear requirements.",
+      "effort": "medium"
      },
      "tags": [
       "perf",
@@ -11086,7 +11336,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Performance architecture choice informed by measurements."
+      "why": "Performance architecture choice informed by measurements.",
+      "effort": "high"
      },
      "tags": [
       "perf",
@@ -11144,7 +11395,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "opus",
-      "why": "Performance work where correctness of determinism is subtle."
+      "why": "Performance work where correctness of determinism is subtle.",
+      "effort": "high"
      },
      "tags": [
       "perf",
@@ -11205,7 +11457,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "CI scripting with a simple comparison."
+      "why": "CI scripting with a simple comparison.",
+      "effort": "medium"
      },
      "tags": [
       "perf",
@@ -11267,7 +11520,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "opus",
-      "why": "Experimental design and honest statistical interpretation."
+      "why": "Experimental design and honest statistical interpretation.",
+      "effort": "high"
      },
      "tags": [
       "ml",
@@ -11340,7 +11594,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Standard container work with known patterns."
+      "why": "Standard container work with known patterns.",
+      "effort": "medium"
      },
      "tags": [
       "ops",
@@ -11393,7 +11648,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "haiku",
-      "why": "Mechanical configuration and tooling changes."
+      "why": "Mechanical configuration and tooling changes.",
+      "effort": "low"
      },
      "tags": [
       "ops",
@@ -11453,7 +11709,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Routine service hardening."
+      "why": "Routine service hardening.",
+      "effort": "medium"
      },
      "tags": [
       "ops",
@@ -11468,9 +11725,9 @@ window.BACKLOG = {
      "title": "Decide the release and versioning tooling",
      "type": "decision",
      "user_story": "As Leo, I want to pick how versions, changelogs and GitHub Releases are produced, so that releases are automatic and consistent with the step tags.",
-     "description": "The repo already tags steps (step-N). Releases should follow semver (v0.x during M1-M4, v1.0.0 at the end of M5) with a changelog from conventional commits. The kb/CLAUDE.md commit format 'Step N: <what>' must be reconciled with conventional commits.",
+     "description": "The repo already tags steps (step-N). Releases should follow semver (v0.x during M1-M4, v1.0.0 at the end of M5) with a changelog from conventional commits. Commits follow D-013: `<type>: <summary> [DBF-N]`.",
      "acceptance_criteria": [
-      "Options state how they coexist with step-N tags and the 'Step N:' commit message rule in CLAUDE.md",
+      "Options state how they coexist with step-N tags and the commit format of D-013",
       "Each option states how commit messages are enforced (commitlint, commitizen hook) and the cost for a solo developer",
       "A recommendation is given and no release tooling is installed before Leo chooses",
       "The choice is recorded in kb/04 and CLAUDE.md's Git rule is updated only if Leo agrees"
@@ -11507,7 +11764,7 @@ window.BACKLOG = {
        },
        {
         "label": "B) git-cliff for the changelog plus a manual `make release VERSION=x.y.z` that tags and creates the release",
-        "pros": "Simple, transparent, works with any commit style including 'Step N:'",
+        "pros": "Simple, transparent, works with any commit style including ours",
         "cons": "Manual step each release; version bump is a human action"
        },
        {
@@ -11530,7 +11787,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Process decision that touches CLAUDE.md rules and must be weighed carefully."
+      "why": "Process decision that touches CLAUDE.md rules and must be weighed carefully.",
+      "effort": "high"
      },
      "tags": [
       "ops",
@@ -11589,7 +11847,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Configuration of release tools with a few scripts."
+      "why": "Configuration of release tools with a few scripts.",
+      "effort": "medium"
      },
      "tags": [
       "ops",
@@ -11649,7 +11908,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "haiku",
-      "why": "Standard config files from well-known templates."
+      "why": "Standard config files from well-known templates.",
+      "effort": "low"
      },
      "tags": [
       "ops",
@@ -11731,7 +11991,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Needs fresh research and judgement about cost and reliability risk."
+      "why": "Needs fresh research and judgement about cost and reliability risk.",
+      "effort": "high"
      },
      "tags": [
       "ops",
@@ -11792,7 +12053,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 200000,
       "model": "sonnet",
-      "why": "Build and deploy plumbing plus a data adapter on a decided design."
+      "why": "Build and deploy plumbing plus a data adapter on a decided design.",
+      "effort": "medium"
      },
      "tags": [
       "ops",
@@ -11885,7 +12147,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "Tooling decision with an ecosystem-status risk to verify."
+      "why": "Tooling decision with an ecosystem-status risk to verify.",
+      "effort": "high"
      },
      "tags": [
       "docs",
@@ -11944,7 +12207,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Docs setup plus diagrams derived from code."
+      "why": "Docs setup plus diagrams derived from code.",
+      "effort": "medium"
      },
      "tags": [
       "docs",
@@ -12004,7 +12268,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Technical writing from existing code and results."
+      "why": "Technical writing from existing code and results.",
+      "effort": "medium"
      },
      "tags": [
       "docs"
@@ -12063,7 +12328,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Parsing and templating code with clear tests."
+      "why": "Parsing and templating code with clear tests.",
+      "effort": "medium"
      },
      "tags": [
       "docs",
@@ -12124,7 +12390,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "sonnet",
-      "why": "Careful writing from an existing research report; low code."
+      "why": "Careful writing from an existing research report; low code.",
+      "effort": "medium"
      },
      "tags": [
       "docs"
@@ -12177,7 +12444,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Scripting and media tooling, little logic."
+      "why": "Scripting and media tooling, little logic.",
+      "effort": "medium"
      },
      "tags": [
       "docs",
@@ -12238,7 +12506,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "Writing with a small generation script."
+      "why": "Writing with a small generation script.",
+      "effort": "medium"
      },
      "tags": [
       "docs"
@@ -12299,7 +12568,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "opus",
-      "why": "Final cross-cutting review where judgement matters more than code."
+      "why": "Final cross-cutting review where judgement matters more than code.",
+      "effort": "high"
      },
      "tags": [
       "docs",
@@ -12372,7 +12642,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "sonnet",
-      "why": "mostly verification of existing work"
+      "why": "mostly verification of existing work",
+      "effort": "medium"
      },
      "tags": [
       "docs",
@@ -12386,11 +12657,10 @@ window.BACKLOG = {
      "title": "Decide how the roadmap relates to kb/01",
      "type": "decision",
      "user_story": "As Leo, I want to decide whether kb/01 or the backlog is the spec, so that sessions never follow two plans that disagree.",
-     "description": "CLAUDE.md says the spec is kb/01 and not to edit it unless Leo asks; the backlog now extends it with M2-M5 and splits Steps 0-9 into stories. kb/05's Now line and board track steps, not story ids. Per D-002, if kb/01 is superseded the CLAUDE.md lines that point to it must change too.",
+     "description": "Decided in D-015: kb/01 is the objective, plan/backlog.json is the work list.",
      "acceptance_criteria": [
       "2-3 options are presented with pros, cons and a recommendation, and the session stops for Leo's choice",
       "Leo's choice is written in kb/04-decisions.md with Context, Options, Decision, Why and Revisit if",
-      "kb/05-progress.md lists the new D-number on the current step's board row",
       "The decision says what the kb/05 Now line references (step, story id, or both)",
       "If the decision changes CLAUDE.md, the exact new lines are shown before editing"
      ],
@@ -12450,51 +12720,42 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "opus",
-      "why": "process decision affecting every later session"
+      "why": "process decision affecting every later session",
+      "effort": "high"
      },
      "tags": [
       "docs"
      ],
      "check": "kb/04 has the spec-source D-entry and CLAUDE.md matches it",
-     "status": "todo"
+     "status": "done"
     },
     {
      "id": "E22-S03",
-     "title": "Turn a story into a session prompt",
+     "title": "Work loop: ask what to work on, delegate, critique the PR",
      "type": "feature",
-     "user_story": "As Leo, I want one command that prints a self-contained prompt for a story, so that I start each Claude Code session with exactly the context it needs and nothing more.",
-     "description": "Add `python3 plan/session.py E02-S05` (or a build.py subcommand) that prints: story, acceptance criteria, subtasks, check, dependency status, decision ids it depends on, kb refs to read, chosen model and token budget. Add a .claude/skills/story/SKILL.md (`/story E02-S05`) that loads it and reminds of the plan-first rule. /end-step gains a step to mark the story done (per E22-S02).",
+     "user_story": "As Leo, I want to ask an AI what could be worked on, talk it through if needed, and have it start the right agent and critique the result, so that work moves without me writing prompts and I can still trust it.",
+     "description": "Decided in D-013 and D-014. plan/story.py answers from the backlog without loading it; .claude/skills/work is the lead, .claude/agents/story-worker builds, .claude/agents/reviewer is the independent critic, kb/06-quality.md holds the test and review rules. Replaces /end-step.",
      "acceptance_criteria": [
-      "The prompt for E02-S05 lists its 5 acceptance criteria and its 4 dependencies with their status",
-      "The command refuses a story whose dependencies are not done unless --force is given",
-      "/story is listed by Claude Code and prints the prompt without reading the whole backlog into context",
-      "/end-step's SKILL.md includes marking the story done and still passes its existing steps"
+      "`/work` suggests ready stories and `/work E02-S05` starts from that story",
+      "`python3 plan/story.py show E02-S05` prints one story without reading the whole backlog into context",
+      "Each story carries the model and effort its worker is started with",
+      "Every PR says how to see the feature work and which test protects each promise"
      ],
      "subtasks": [
       {
        "id": "E22-S03-T01",
-       "title": "Write the prompt renderer",
-       "detail": "Pure function story -> markdown, using only stdlib."
+       "title": "Backlog command",
+       "detail": "plan/story.py: ready, show, done."
       },
       {
        "id": "E22-S03-T02",
-       "title": "Add dependency checks",
-       "detail": "Read story status (from E22-S04 or a status field) and warn or refuse."
+       "title": "Lead, worker and critic",
+       "detail": "The /work skill and the two agents."
       },
       {
        "id": "E22-S03-T03",
-       "title": "Add the /story skill",
-       "detail": ".claude/skills/story/SKILL.md calling the script with `!` command substitution."
-      },
-      {
-       "id": "E22-S03-T04",
-       "title": "Extend /end-step",
-       "detail": "Add one step: set the story status and link the commit."
-      },
-      {
-       "id": "E22-S03-T05",
-       "title": "Test the renderer",
-       "detail": "Snapshot the prompt for one decision and one feature story."
+       "title": "Quality rules",
+       "detail": "kb/06-quality.md and the PR template."
       }
      ],
      "decision": null,
@@ -12508,52 +12769,37 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "tooling script plus skill edits"
+      "why": "tooling script plus skill edits",
+      "effort": "medium"
      },
      "tags": [
       "infra",
       "docs"
      ],
-     "check": "`python3 plan/session.py E02-S05` prints the prompt; snapshot test passes",
-     "status": "todo"
+     "check": "`/work` in a fresh session lists the ready stories and proposes one",
+     "status": "done"
     },
     {
      "id": "E22-S04",
      "title": "Record actual tokens and compare with estimates",
      "type": "feature",
      "user_story": "As Leo, I want each finished story's real token use recorded next to its estimate, so that my budgets get more honest over time and the showcase shows real numbers.",
-     "description": "Keep actuals separate from the plan (e.g. plan/actuals.json: story id, date, model used, input/output tokens, cost, commit, sessions count) so backlog.json stays a spec. /end-step asks for or reads the session usage and appends a row. build.py reports estimate vs actual per size and per model, and the dashboard shows the ratio and a calibration suggestion.",
+     "description": "`story.py done` already stores the model, tokens and PRs of each story in its `result`. Compare them with the estimates per size and model, and use the ratio to correct the estimates of the stories still to do.",
      "acceptance_criteria": [
-      "After one story is closed, plan/actuals.json has a row with tokens, model and commit",
-      "`python3 plan/build.py --report` prints estimate vs actual ratio per size and per model",
-      "The dashboard shows actual next to estimate for done stories",
-      "Schema of actuals.json is validated by build.py --check"
+      "One command prints estimate vs actual per size and per model from the stories that have a `result`",
+      "The dashboard shows the actual next to the estimate for done stories",
+      "Estimates of stories to do are corrected once, with the ratio written in the PR"
      ],
      "subtasks": [
       {
        "id": "E22-S04-T01",
-       "title": "Define actuals.json",
-       "detail": "Fields and validation in build.py."
+       "title": "Report the ratio",
+       "detail": "Median actual/estimate per size and per model."
       },
       {
        "id": "E22-S04-T02",
-       "title": "Capture usage",
-       "detail": "Document how to read session usage (/cost or the status line) and add it in /end-step."
-      },
-      {
-       "id": "E22-S04-T03",
-       "title": "Compute calibration",
-       "detail": "Median actual/estimate ratio per size and model; suggest new defaults."
-      },
-      {
-       "id": "E22-S04-T04",
-       "title": "Show in dashboard",
-       "detail": "Render actuals and ratios from backlog.js data."
-      },
-      {
-       "id": "E22-S04-T05",
-       "title": "Backfill",
-       "detail": "Add rows for stories already done (E22-S01, Step 0 work) from memory, marked approximate."
+       "title": "Show it in the dashboard",
+       "detail": "Read `result` from backlog.js."
       }
      ],
      "decision": null,
@@ -12562,17 +12808,18 @@ window.BACKLOG = {
       "E22-S01"
      ],
      "priority": "should",
-     "size": "M",
+     "size": "S",
      "estimate": {
-      "tokens": 100000,
+      "tokens": 40000,
       "model": "sonnet",
-      "why": "small data pipeline across script, skill and dashboard"
+      "why": "small data pipeline across script, skill and dashboard",
+      "effort": "medium"
      },
      "tags": [
       "infra",
       "data"
      ],
-     "check": "`python3 plan/build.py --report` prints a calibration table",
+     "check": "`python3 plan/story.py report` prints the calibration table",
      "status": "todo"
     },
     {
@@ -12631,7 +12878,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "API scripting with idempotency logic"
+      "why": "API scripting with idempotency logic",
+      "effort": "medium"
      },
      "tags": [
       "infra",
@@ -12679,7 +12927,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "haiku",
-      "why": "small CI config"
+      "why": "small CI config",
+      "effort": "low"
      },
      "tags": [
       "infra"
@@ -12692,38 +12941,21 @@ window.BACKLOG = {
      "title": "Keep kb discipline as the project grows",
      "type": "chore",
      "user_story": "As Leo, I want the kb checks to scale from 10 steps to 150 stories, so that decisions stay short, true and actually read.",
-     "description": "Extend the existing Stop hook and reviewer rather than adding new tools: stop_check.py also warns when a decision story was worked on but kb/04 has no new D-entry, or when a Q# was resolved in kb/04 but still exists in kb/03. The reviewer agent also checks the current story's acceptance criteria. Add an area index at the top of kb/04 once it passes ~15 entries, and a rule for splitting kb/04 by area (per D-001's Revisit if).",
+     "description": "Keep the kb small and true as it grows. The /work lead and the reviewer already check acceptance criteria and decisions; what is missing is a cheap automatic check of the kb itself, and an index once kb/04 is long.",
      "acceptance_criteria": [
-      "A session that adds `Resolves: Q5` to kb/04 while Q5 is still in kb/03 gets one reminder at stop",
-      "The reviewer prompt includes the current story's acceptance criteria and reports unmet ones",
-      "stop_check.py stays silent on a clean session (existing behaviour kept, tested on a scratch repo)",
-      "kb/04 has an area index or a written trigger for adding one"
+      "`python3 plan/build.py --check` fails when a question resolved in kb/04 is still open in kb/03",
+      "kb/04 has an area index once it passes about 20 entries"
      ],
      "subtasks": [
       {
        "id": "E22-S07-T01",
-       "title": "Add the Q# consistency check",
-       "detail": "Parse 'Resolves:' lines in kb/04 and question numbers in kb/03."
+       "title": "Check resolved questions",
+       "detail": "Compare `Resolves: Q#` in kb/04 with the ids in kb/03."
       },
       {
        "id": "E22-S07-T02",
-       "title": "Add the decision-story check",
-       "detail": "If the session's story (from kb/05 Now) is a decision, require a kb/04 change."
-      },
-      {
-       "id": "E22-S07-T03",
-       "title": "Extend the reviewer",
-       "detail": "Add a step reading the story's acceptance criteria via plan/session.py."
-      },
-      {
-       "id": "E22-S07-T04",
-       "title": "Test on a scratch repo",
-       "detail": "Repeat the Step 0 hook test cases plus the two new ones."
-      },
-      {
-       "id": "E22-S07-T05",
-       "title": "Document the scaling rule",
-       "detail": "One line in kb/04 or CLAUDE.md, with Leo's approval."
+       "title": "Index the decisions",
+       "detail": "Group by area at the top of kb/04."
       }
      ],
      "decision": null,
@@ -12737,13 +12969,14 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 100000,
       "model": "sonnet",
-      "why": "careful edits to existing hooks without breaking them"
+      "why": "careful edits to existing hooks without breaking them",
+      "effort": "medium"
      },
      "tags": [
       "infra",
       "docs"
      ],
-     "check": "scratch-repo hook tests: new checks fire once, clean session silent",
+     "check": "`python3 plan/build.py --check` fails on a scratch copy with a resolved question left open",
      "status": "todo"
     },
     {
@@ -12767,7 +13000,7 @@ window.BACKLOG = {
       {
        "id": "E22-S08-T02",
        "title": "Draw the flow",
-       "detail": "Mermaid: backlog → /story → plan → go → code → hooks → reviewer → /end-step → sync."
+       "detail": "Mermaid: backlog → /work → talk → worker → critique → merge → sync."
       },
       {
        "id": "E22-S08-T03",
@@ -12796,7 +13029,8 @@ window.BACKLOG = {
      "estimate": {
       "tokens": 40000,
       "model": "haiku",
-      "why": "documentation from existing material"
+      "why": "documentation from existing material",
+      "effort": "low"
      },
      "tags": [
       "docs"
