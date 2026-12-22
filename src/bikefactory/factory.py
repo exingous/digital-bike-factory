@@ -81,7 +81,7 @@ Points = Annotated[int, Field(strict=True)]
 Count = Annotated[int, Field(strict=True, gt=0)]
 Minutes = Annotated[int, Field(strict=True, gt=0)]
 Speed = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
-CLOCK_PATTERN = r"^([01]\d|2[0-3]):[0-5]\d$"
+CLOCK_PATTERN = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
 ClockTime = Annotated[str, Field(pattern=CLOCK_PATTERN)]  # "HH:MM"
 
 

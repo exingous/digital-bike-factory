@@ -215,3 +215,8 @@ def test_deeply_nested_json_is_a_data_error(tmp_path: Path) -> None:
     path.write_text("[" * 100_000, encoding="utf-8")
     with pytest.raises(FactoryError, match="nested too deeply"):
         load_factory(path)
+
+
+def test_rejects_non_ascii_digits_in_the_day_start(tmp_path: Path) -> None:
+    message = error_for(tmp_path, lambda data: data["day"].update(start="0\u0668:00"))
+    assert message.startswith("day.start")
