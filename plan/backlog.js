@@ -1209,7 +1209,14 @@ window.BACKLOG = {
       "data"
      ],
      "check": "`bikefactory show day` on a file with broken JSON names that file",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       20
+      ],
+      "model": "sonnet",
+      "tokens": 69849
+     }
     }
    ]
   },
