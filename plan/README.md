@@ -7,6 +7,7 @@ finish the project, plus a local dashboard to choose what to build next.
 |---|---|
 | `backlog.json` | The source of truth: `meta` (project, models, phases M1-M5) and `epics` → `stories` → `subtasks`. Edit this. |
 | `build.py` | Validates `backlog.json` and generates the two files below. Python 3.12, standard library only. |
+| `story.py` | Asks the backlog one question: `ready`, `show <id>`, `done <id> --pr <n>`. |
 | `backlog.js` | Generated. The backlog as `window.BACKLOG = …;` so the dashboard works from `file://`. |
 | `ROADMAP.md` | Generated. Readable roadmap: phases → epics → stories, with criteria, subtasks and decision options. |
 | `dashboard.html` | The control panel. One self-contained file, no network. |
@@ -31,22 +32,23 @@ It reads `./backlog.js`, so rebuild first after editing `backlog.json`.
 - **Backlog**: searchable, filterable, sortable table of stories. Press `/` to search,
   click a row for the full story, `Esc` to close it.
 - **Session planner**: the queue of stories to run next, a model and token budget per
-  story, totals per model, and a ready-to-paste prompt for each.
+  story, totals per model, and a short `/work` prompt for each.
 
 Progress (status, subtasks, queue, optional prices) is kept in the browser's
 localStorage. Use **Settings → Export JSON** to back it up or move it to another browser.
-A story's `status` in `backlog.json` is the committed baseline that everyone sees; the
-browser's own status overrides it. Set `"status": "done"` in the file when a story lands.
+A story marked done in `backlog.json` is done everywhere; the browser only remembers your
+own marks on the others.
 
 ## Workflow
 
-1. **Pick.** Filter the backlog with **Ready** (all dependencies done) and add stories
-   to the queue, or use **Add ready stories** in the planner.
-2. **Tune.** Choose the model and token budget for each queued story. Reorder so a
-   story comes after what it depends on; the planner warns otherwise.
-3. **Copy.** Copy the story's prompt. The first line is the `claude --model …` command
-   to start the session; paste the rest as the first message.
-4. **Run.** Claude reads `CLAUDE.md` and `kb/05-progress.md`, plans, and waits for "go".
-   Decision stories stop after presenting the options.
-5. **Mark done.** Tick subtasks as they land and set the story to Done. The next stories
-   become ready.
+In Claude Code, type `/work` and talk. Or name a story: `/work E02-S05`.
+
+1. **Choose.** It suggests 2 or 3 ready stories and why. Decisions are discussed with you.
+2. **Build.** It starts a `story-worker` agent in its own worktree, on the story's model
+   and effort (`estimate` in `backlog.json`).
+3. **Critique.** It runs the PR, checks the promises and tries to break them
+   (kb/06-quality.md). Risky or large stories also get the independent `reviewer`.
+4. **Check it yourself.** Every PR has "See it work", its tests by promise, and the verdict.
+5. **Merge and record.** `story.py done` stores the PR and the tokens really used.
+
+The dashboard is for looking around and planning a batch; it isn't needed for the loop.

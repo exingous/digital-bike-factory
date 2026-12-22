@@ -19,6 +19,7 @@ make check               # lint, type check and tests; run before opening a PR
 - PR title: `[DBF-N] <type>: <title>`. Commits: `<type>: <summary> [DBF-N]`.
 - Types: `chore`, `feat`, `fix`, `style`.
 - Architecture choices are recorded in [kb/04-decisions.md](kb/04-decisions.md), each with a Why.
-- Before a PR is ready: tests pass, and `kb/04` and `kb/05` are updated if the change needs it.
+- Tests check what the product promises, and there are few of them: [kb/06-quality.md](kb/06-quality.md).
+- Before a PR is ready: `make check` passes and the PR says how to see the change work.
 - Factory numbers live in the data file, never hard-coded in logic.
 - Same input and same seed must give the same result: no unseeded randomness.

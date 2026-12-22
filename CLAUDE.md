@@ -2,24 +2,24 @@
 
 Digital twin of a tiny bike factory (4 machines, 3 workers, 8 orders/day). A genetic
 algorithm learns 3 dispatch weights; we compare it honestly with simple rules and show
-it in a demo. Portfolio project built in 10 steps. The spec is kb/01-objective-and-plan.md.
+it in a demo. Portfolio project: clear and honest beats big.
 
 ## How we work
-- I make every architecture decision. For each step's decision, propose 2-3 options
-  with pros/cons and your recommendation, then stop and wait for my choice.
-- One step per session. The current step is the "Now" line in kb/05-progress.md.
-  Don't start the next step or add features from later steps.
-- Plan first. Write code only after I say "go".
-- A proposal I haven't answered is still open, not declined.
-- Keep each change small enough for me to read line by line.
+- Work goes through `/work`: it says what could be worked on, we talk if needed, a worker
+  agent builds the story, the lead critiques the PR and merges it (D-013).
+- I make every architecture decision. Propose 2-3 options with a concrete consequence of
+  each and your recommendation, then wait for my choice. A proposal I haven't answered is
+  still open, not declined.
+- One story per PR, small enough for me to read line by line. No features from later stories.
+- Say what works, what you checked and what you doubt. A claim needs a run behind it.
 - Don't edit kb/01 unless I ask.
 
-## Keep the kb current (every session, no exceptions)
+## Keep the kb current
 - When I choose something, write its entry in kb/04-decisions.md right away (format at
   the top of that file) and delete the answered question from kb/03-open-questions.md.
 - Every decision has a Why. No Why, no entry: ask me for it.
-- When a change lands (code, config, data, setup), update kb/05-progress.md: Now line,
-  board, and the step's log entry. Factory numbers change only in data/factory.json.
+- When a story lands: `python3 plan/story.py done …` and the Now line of kb/05.
+  Factory numbers change only in data/factory.json.
 - Accepted decisions are binding. Before changing an area, read its decisions:
   - Why still holds: follow it. If a task conflicts with it, stop and ask me.
   - Why no longer holds (facts changed, its "Revisit if" fired): stop and ask me.
@@ -29,16 +29,14 @@ it in a demo. Portfolio project built in 10 steps. The spec is kb/01-objective-a
 - End your reply with one line: `kb: <files updated>` or `kb: nothing to record`.
 
 ## Where things are
-- kb/01-objective-and-plan.md: objective, factory, the 10 steps and "done when".
-  Read the current step's section before proposing anything.
-- data/factory.json: factory numbers (machines, durations, worker speeds), the only source
-  code loads (D-008). kb/02-factory-data.json: remaining plan data (GA settings, scenarios).
-- kb/03-open-questions.md: undecided questions tagged by step. Check this step's.
-- kb/04-decisions.md: accepted decisions with their Why.
-- kb/05-progress.md: Now line, status board, step log. Read at session start.
-- plan/backlog.json: full roadmap beyond kb/01 (epics M1-M5, stories, estimates). Edit
-  it, then run `python3 plan/build.py` (validates, regenerates ROADMAP.md, backlog.js).
-  How it relates to kb/01 is open (Q16). plan/dashboard.html picks stories and models.
+- kb/01-objective-and-plan.md: the objective and the factory, in plain words.
+- plan/backlog.json: the work list (650 kB, don't read it whole). Use
+  `python3 plan/story.py ready` and `show <id>`; after editing, `python3 plan/build.py`.
+- kb/03-open-questions.md: undecided questions. kb/04-decisions.md: decisions and Why.
+- kb/05-progress.md: where we are now and what we learned. Read at session start.
+- kb/06-quality.md: how we test and review. Read before writing tests or judging a PR.
+- data/factory.json: factory numbers, the only source code loads (D-008).
+  kb/02-factory-data.json: remaining plan data (GA settings, scenarios).
 - results/runs.tsv: experiment results, appended by code only (from Step 5).
 - reports/: background research. Don't load unless I ask.
 
@@ -46,21 +44,17 @@ it in a demo. Portfolio project built in 10 steps. The spec is kb/01-objective-a
 - Setup: `make setup` (runs `uv sync`)
 - Test: `make test` (runs `uv run pytest -q`)
 - Check (lint, typecheck, test; non-zero exit on any failure): `make check`
-Run the tests before saying a step is done, and show me the result line.
-Before a step with code is closed, run the `reviewer` agent and show me its findings.
+Run `make check` before saying something is done, and show me the result line.
 Hooks already run: tests on stop (once tests/ exists), ruff format on edited .py files.
 
 ## Code rules
 - Same input and same seed give the same result. No unseeded randomness.
 - Factory numbers come from the data file, never hard-coded in logic.
-<!-- One line per binding decision, with its D-number, e.g.
-- Durations = base_minutes / worker_speed (D-00N). -->
-
-## Gotchas
-<!-- Add a line only when Claude makes the same mistake twice. -->
+- Tests check what the product promises, not how it is written. Few and clear (D-014).
 
 ## Git
-Don't commit unless I ask. One PR per story: `[DBF-N] <type>: <title>`, commits
-`<type>: <summary> [DBF-N]`, type chore|feat|fix|style, merge commit (D-006).
-At the end of a step: tag `step-N`.
+Commit and open PRs only for work I asked for. One PR per story: `[DBF-N] <type>: <title>`, commits
+`<type>: <summary> [DBF-N]`, type chore|feat|fix|style, merge commit (D-013).
+N = epic × 100 + story: E02-S05 is DBF-205.
+When a kb/01 step is complete: tag `step-N`.
 No Claude trailer in commits: no `Co-Authored-By: Claude` or other attribution lines.
