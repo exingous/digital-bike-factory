@@ -31,7 +31,7 @@ Learned: <one thing that surprised me>
 
 ### Step 0-1 · 2026-12-21 (coordinator run)
 Done: D-006 (tickets DBF-N, one PR per story, conventional commits), D-007 MIT
-(E00-S05). Merged PRs: DBF-5 (#1), DBF-2 (#2), DBF-101/102/103 (#3), DBF-6 (#4), DBF-3 (#6), DBF-104 (#5), DBF-106 (#7), DBF-4 (#8), DBF-105 (#9), DBF-107 (#11), DBF-108 (#12)
+(E00-S05). Merged PRs: DBF-5 (#1), DBF-2 (#2), DBF-101/102/103 (#3), DBF-6 (#4), DBF-3 (#6), DBF-104 (#5), DBF-106 (#7), DBF-4 (#8), DBF-105 (#9), DBF-107 (#11), DBF-108 (#12), DBF-104 (#14)
 Check: `python3 plan/build.py` → built: 23 epics, 194 stories, 938 subtasks, 18,550,000 tokens
 Decisions: D-006 … D-012 (Q1, Q4)
 Open / next: the E00/E01 stories not listed above; Leo reviews D-007 … D-012.
