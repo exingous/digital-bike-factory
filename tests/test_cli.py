@@ -107,6 +107,7 @@ def test_schema_writes_then_check_passes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(tmp_path)
+    (tmp_path / "schemas").mkdir()
     assert main(["schema"]) == 0
     for name in ["factory.schema.json", "day.schema.json"]:
         written = (tmp_path / "schemas" / name).read_bytes()
@@ -120,6 +121,7 @@ def test_schema_check_names_the_stale_file_and_exits_1(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(tmp_path)
+    (tmp_path / "schemas").mkdir()
     assert main(["schema"]) == 0
     stale = tmp_path / "schemas" / "day.schema.json"
     stale.write_text("{}\n", encoding="utf-8")
@@ -152,3 +154,18 @@ def test_a_stream_without_reconfigure_is_fine(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(sys, "stdout", stream)
     assert main(["show", "factory", "--factory", str(DATA / "factory.json")]) == 0
     assert "Chloé" in stream.getvalue()
+
+
+@pytest.mark.parametrize("flags", [[], ["--check"]])
+def test_schema_without_a_schemas_folder_exits_2_and_writes_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    flags: list[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert main(["schema", *flags]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "run from the repository root" in captured.err
+    assert list(tmp_path.iterdir()) == []
