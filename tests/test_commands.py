@@ -59,12 +59,25 @@ def test_show_factory_says_who_and_what_does_each_step_and_how_fast(capsys: Outp
     ]
 
 
-def test_the_large_factory_fits_in_a_normal_terminal(capsys: Output) -> None:
+def test_show_factory_prints_the_settled_large_factory_in_a_normal_terminal(
+    capsys: Output,
+) -> None:
     assert main(["show", "factory"]) == 0  # the default
+    shown = capsys.readouterr().out
 
-    lines = capsys.readouterr().out.splitlines()
-    assert "40 workers" in lines[1]
-    assert max(len(line) for line in lines) <= 80
+    assert max(len(line) for line in shown.splitlines()) <= 80
+    assert table(shown, "Shift")[1:] == [  # D-022, D-023: closed from midnight to 08:00
+        "Morning 08:00 to 16:00 20 Victor",
+        "Evening 16:00 to 24:00 20 Wanda",
+    ]
+    assert "Colour change at Paint: 8 minutes" in shown  # D-022
+    assert "variation around these times: 20%" in shown  # D-022
+    assert table(shown, "Size") == [  # D-023; a large one is 1 to 3 days, 2 h of it work
+        "Size Per day Hands-on Waiting Total",
+        "small 5 30 to 60 min - 0.5 to 1 h",
+        "medium 1 120 to 360 min - 2 to 6 h",
+        "large 0.2 120 min 22 to 70 h 24 to 72 h",  # 0.2 a day: one every 5 days
+    ]
 
 
 def test_a_bike_that_skips_a_step_needs_no_work_there(tmp_path: Path, capsys: Output) -> None:
@@ -136,6 +149,15 @@ def test_workers_are_available_only_during_their_shift_up_to_midnight(
     shown = capsys.readouterr().out
     assert "1740 available" in shown  # 3 workers x 420 (08:00-15:00) + 1 x 480 (16:00-24:00)
     assert table(shown, "Order")[1:] == ["O1 City 1 08:00 24:00", "O2 City 1 08:00 +1d 00:30"]
+
+    main(["show", "factory", "--factory", str(edited)])
+    assert table(capsys.readouterr().out, "Step") == [
+        "Step Machines Day Evening",
+        "Cut cut 1 1",  # Ana by day, Dan in the evening
+        "Weld weld 1 0",
+        "Paint paint 2 0",
+        "Assemble assemble 2 0",
+    ]
 
 
 @pytest.mark.parametrize(

@@ -50,11 +50,13 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `mechanics.<mechanic>.shift` | the shift they work in; mechanics are not counted as workers | `"Evening"` |
 | `breakdowns.<size>.average_per_day` | for the whole factory, 0 or more; 0.2 = one every 5 days | `0.2` |
 | `breakdowns.<size>.hands_on_minutes` | `shortest` and `longest` time the mechanic works on the machine, whole minutes | `{"shortest": 30, "longest": 60}` |
-| `breakdowns.<size>.wait_for_part_hours` | optional: `shortest` and `longest` wait for a part, whole hours, on top of the hands-on time; the mechanic is free meanwhile | `{"shortest": 22, "longest": 70}` |
+| `breakdowns.<size>.wait_for_part_hours` | optional: `shortest` and `longest` wait for a part, whole clock hours (nights included), on top of the hands-on time; the mechanic is free meanwhile | `{"shortest": 22, "longest": 70}` |
 | `score_example.on_time_bonus` | integer, points (`score_example` is optional) | `100` |
 | `score_example.late_penalty_per_minute` | integer, points per minute late | `-1` |
 
 A large breakdown lasts 1 to 3 days in total: 22 to 70 hours of waiting plus 2 hours of work.
+The wait runs on the clock, also while the factory is closed: 70 hours from Monday 10:00 end on
+Thursday at 08:00. Only the hands-on work stops for the night.
 `"breakdowns": {}` means that machines never break; only then can `mechanics` be empty too.
 
 How the score is applied is not decided yet.

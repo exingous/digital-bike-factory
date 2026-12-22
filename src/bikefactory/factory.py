@@ -157,7 +157,8 @@ class Breakdown(_Record):
 
     average_per_day: Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
     hands_on_minutes: Range
-    wait_for_part_hours: Range | None = None  # on top of the hands-on time
+    # On top of the hands-on time. Clock hours: the wait goes on while the factory is closed.
+    wait_for_part_hours: Range | None = None
 
 
 class ScoreExample(_Record):
@@ -183,10 +184,6 @@ class Factory(_Record):
     @property
     def opens(self) -> str:
         return min(shift.start for shift in self.shifts.values())
-
-    @property
-    def closes(self) -> str:
-        return max(shift.end for shift in self.shifts.values())
 
     @model_validator(mode="after")
     def _check_references(self) -> "Factory":

@@ -127,7 +127,7 @@ def _worker_minutes(factory: Factory) -> str:
 def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
     models = {name: model.minutes for name, model in factory.models.items()}
     parts = [
-        f"Open {factory.opens} to {factory.closes}, {factory.orders_per_day} orders per day\n"
+        f"{factory.orders_per_day} orders per day\n"
         f"{len(factory.steps)} steps, {len(factory.machines)} machines, "
         f"{len(factory.models)} models, {len(factory.workers)} workers, "
         f"{len(factory.mechanics)} mechanics",
@@ -147,8 +147,9 @@ def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
             )
     if factory.breakdowns:
         parts.append(
-            "Breakdowns in the whole factory, on average. The mechanic is free while waiting\n"
-            "for a part; nights and a busy mechanic come on top of the total.\n"
+            "Breakdowns in the whole factory, on average. The wait for a part runs day and\n"
+            "night, and the mechanic is free meanwhile. Only hands-on work stops for the\n"
+            "night: that, or a busy mechanic, makes a repair longer than the total.\n"
             + _breakdowns(factory)
         )
     else:
