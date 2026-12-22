@@ -1,0 +1,28 @@
+# Local hooks run through `uv run`, so ruff and mypy use the exact versions in uv.lock.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0 # pinned
+    hooks:
+      - id: check-json
+      - id: end-of-file-fixer
+        exclude: ^(kb|plan|reports)/
+      - id: check-added-large-files
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run ruff check --force-exclude
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format --check --force-exclude
+        language: system
+        types: [python]
+      - id: mypy
+        name: mypy
+        entry: uv run mypy
+        language: system
+        types: [python]
+        files: ^(src|tests)/
+        pass_filenames: false
