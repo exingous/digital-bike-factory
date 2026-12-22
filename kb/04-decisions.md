@@ -106,6 +106,9 @@ Why: whole minutes keep logs and golden tests exact under either time model (Q14
 open), with the standard meaning of speed as throughput.
 Rejected: A because float times make every later equality test fragile; C because it
 surprises readers.
+Worked table, minutes per bike (City / Kids): Ana Cut 17 / 9, Assemble 44 / 25 · Ben Weld
+25 / 13, Paint 25 / 20 · Chloé Paint 25 / 20, Assemble 30 / 17. Step 3 "one bike alone",
+fastest workers: City 97, Kids 59 (Ana assembling instead of Chloé: 111 / 67).
 Consequences: + integer times everywhere; the Step 3 "one bike alone" test uses these
 adjusted times / − up to 1 min pessimistic per bike and step (Ana Cut City 16.67 → 17)
 · Revisit if: the rounding changes which policy wins, or steps get as short as a few minutes.
@@ -117,6 +120,7 @@ Options: A) batch, step time = quantity × duration (+ one job per order and ste
 − pessimistic)  B) each bike is a job (+ realistic flow / − twice the jobs, sibling
 handling)  C) lot streaming (+ early transfer / − most complex rules)
 Decision: A. Step time = quantity × the rounded per-bike duration of D-009.
+A lone City × 2 from 08:00, best workers: A 194 min (11:14), B 127 (10:07), C 152 (10:32).
 Why: one job per order and step keeps the M1 engine and the 3 weights small and easy to
 explain; every policy is compared under the same rule, so the comparison stays fair.
 Rejected: B and C because their extra rules do not help answer whether the GA beats
