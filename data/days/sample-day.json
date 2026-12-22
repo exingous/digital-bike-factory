@@ -1,0 +1,14 @@
+{
+  "id": "sample-day",
+  "source": "hand-written",
+  "orders": [
+    { "id": "O1", "model": "City", "quantity": 2, "deadline": "14:00" },
+    { "id": "O2", "model": "Kids", "quantity": 1, "deadline": "10:00" },
+    { "id": "O3", "model": "City", "quantity": 1, "deadline": "11:30" },
+    { "id": "O4", "model": "Kids", "quantity": 2, "deadline": "12:00" },
+    { "id": "O5", "model": "City", "quantity": 1, "deadline": "15:00" },
+    { "id": "O6", "model": "Kids", "quantity": 1, "deadline": "13:00" },
+    { "id": "O7", "model": "City", "quantity": 1, "deadline": "16:00" },
+    { "id": "O8", "model": "Kids", "quantity": 2, "deadline": "15:30" }
+  ]
+}

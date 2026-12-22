@@ -47,6 +47,8 @@ Frozen = Annotated[
 Count = Annotated[int, Field(strict=True, gt=0)]
 Minutes = Annotated[int, Field(strict=True, gt=0)]
 Speed = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
+CLOCK_PATTERN = r"^([01]\d|2[0-3]):[0-5]\d$"
+ClockTime = Annotated[str, Field(pattern=CLOCK_PATTERN)]  # "HH:MM"
 
 
 class _Record(BaseModel):
@@ -54,7 +56,7 @@ class _Record(BaseModel):
 
 
 class WorkDay(_Record):
-    start: Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
+    start: ClockTime
     length_minutes: Minutes
 
 
@@ -131,8 +133,12 @@ def _models_missing_steps(factory: Factory) -> list[str]:
     ]
 
 
-class FactoryError(ValueError):
-    """The factory file is invalid; the message has one line per problem."""
+class DataError(ValueError):
+    """A data file is invalid; the message has one line per problem."""
+
+
+class FactoryError(DataError):
+    """The factory file is invalid."""
 
 
 def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -153,13 +159,23 @@ def _describe(error: ValidationError) -> str:
     return "\n".join(lines)
 
 
-def load_factory(path: str | Path) -> Factory:
-    """Read and validate a factory file, raising FactoryError if it is invalid."""
+def _load[R: _Record](
+    path: str | Path,
+    record: type[R],
+    error_type: type[DataError],
+    context: dict[str, Any] | None = None,
+) -> R:
+    """Read a JSON file into a record, raising error_type if it is invalid."""
     try:
         text = Path(path).read_text(encoding="utf-8")
         data = json.loads(text, object_pairs_hook=_reject_duplicate_keys)
-        return Factory.model_validate(data)
+        return record.model_validate(data, context=context)
     except ValidationError as error:
-        raise FactoryError(_describe(error)) from error
+        raise error_type(_describe(error)) from error
     except ValueError as error:  # not UTF-8, not JSON, or a duplicate key
-        raise FactoryError(str(error)) from error
+        raise error_type(str(error)) from error
+
+
+def load_factory(path: str | Path) -> Factory:
+    """Read and validate a factory file, raising FactoryError if it is invalid."""
+    return _load(path, Factory, FactoryError)
