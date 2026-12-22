@@ -43,12 +43,9 @@ it in a demo. Portfolio project built in 10 steps. The spec is kb/01-objective-a
 - reports/: background research. Don't load unless I ask.
 
 ## Commands
-<!-- Fill in after Step 0/1. Only list commands that actually work. Example:
-- Setup: `uv sync`
-- Tests: `uv run pytest -q`   one file: `uv run pytest tests/test_sim.py -q`
-- Lint: `uv run ruff check .`
-- Demo: `uv run streamlit run app.py`
--->
+- Setup: `make setup` (runs `uv sync`)
+- Test: `make test` (runs `uv run pytest -q`)
+- Check (lint, typecheck, test; non-zero exit on any failure): `make check`
 Run the tests before saying a step is done, and show me the result line.
 Before a step with code is closed, run the `reviewer` agent and show me its findings.
 Hooks already run: tests on stop (once tests/ exists), ruff format on edited .py files.
