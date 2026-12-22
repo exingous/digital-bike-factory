@@ -85,6 +85,19 @@ def print_story(story: dict, stories: dict[str, dict]) -> None:
         print(f"- {d}" + (f" {stories[d]['title']} ({stories[d]['status']})" if d in stories else ""))
 
 
+def refusal(story: dict, args: argparse.Namespace, backlog: dict, stories: dict) -> str | None:
+    """Why this story can't be marked done with these values, if there is a reason."""
+    waiting = [d for d in story["depends_on"] if stories[d]["status"] != "done"]
+    if waiting:
+        return f"{story['id']} still depends on {', '.join(waiting)}"
+    models = [m["key"] for m in backlog["meta"]["models"]]
+    if args.model and args.model not in models:
+        return f"unknown model '{args.model}' (known: {', '.join(models)})"
+    if args.pr < 1 or (args.tokens is not None and args.tokens < 1):
+        return "--pr and --tokens must be positive"
+    return None
+
+
 def mark_done(story: dict, args: argparse.Namespace, backlog: dict) -> None:
     story["status"] = "done"
     result = story.setdefault("result", {"prs": []})
@@ -122,6 +135,10 @@ def main() -> int:
     if args.command == "show":
         print_story(stories[args.id], stories)
     else:
+        reason = refusal(stories[args.id], args, backlog, stories)
+        if reason:
+            print(reason, file=sys.stderr)
+            return 2
         mark_done(stories[args.id], args, backlog)
     return 0
 
