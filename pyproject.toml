@@ -5,7 +5,9 @@ description = "Digital twin of a tiny bike factory: a genetic algorithm learns d
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
-dependencies = []
+dependencies = [
+    "pydantic>=2.14.4",
+]
 
 [build-system]
 requires = ["hatchling"]
