@@ -1,11 +1,17 @@
 # Progress
 
-Now: E00 and E01 are done: the factory loads, validates and prints, CI guards main
-(D-016), and a small test suite states what it promises. Next: the engine decisions with Leo, E02-S01, S02 and S03.
+Now: new direction since 2026-12-22 (D-017 to D-019): a large factory and a neural network.
+E00 and E01 are done and still useful: files load, are checked and print; CI guards main.
+Next, with Leo: E02-S01 (language of the simulator), E02-S02 and E02-S03.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-22 · Replaying one choice has about 8 times more luck than real difference (3.1
+  against 0.4 points). Small training runs look good or bad by chance: use many replays and
+  several seeds before believing a gain.
+- 2026-12-22 · A genetic algorithm with 18 weights matched the network. Always keep the simple
+  method in the table; it was the strongest opponent, not the textbook rules.
 - 2026-12-21 · A generated instruction multiplies: "each with a test that fails first" gave
   174 tests. Ask for promises to protect, not for tests.
 - 2026-12-21 · The lead read every E01 diff and still missed 6 problems; a reviewer told to
@@ -15,16 +21,9 @@ What is done or ready: `python3 plan/story.py ready`. What each story changed: i
 - 2026-12-21 · Small stories used 47k to 68k tokens against a 40k estimate.
 - 2026-12-21 · PyO3 call overhead is tens of ns; what costs is crossing the boundary often,
   so a future Rust core must take a whole day per call.
-- 2026-12-21 · At 8 orders a day a good rule (EDD/ATC) is likely near-optimal: CP-SAT's
-  optimality gap is the honest yardstick, and RL is a study, not a promised win.
 - 2026-12-20 · Context files only change results when they hold facts the model can't infer,
   like our decisions.
 
 ## Add when the trigger appears
-- .claude/rules/demo.md with `paths:`: the Streamlit app gets its own conventions (Step 8).
+- .claude/rules/web.md with `paths:`: the website gets its own conventions (E06-S03).
 - kb/references/<lib>-llms.txt: Claude keeps getting a library API wrong.
-- kb/steps.json with a `passes` flag: Claude marks steps done too early.
-- docs/how-it-works.md + optimizer card (purpose, assumptions, limits): Step 9.
-- results/runs.tsv (one row per run, written by code): Step 5. Columns:
-  date commit run_id policy seed train_days test_days population elite generations
-  mutation scenario train_score test_score_mean test_score_std on_time_rate wall_s status note

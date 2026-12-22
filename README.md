@@ -2,12 +2,15 @@
 
 [![CI](https://github.com/exingous/digital-bike-factory/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/exingous/digital-bike-factory/actions/workflows/ci.yml)
 
-A digital twin of a tiny bike factory. A simulation reproduces the shop floor, a genetic
-algorithm learns how to dispatch work so orders finish on time, and every claim is
-checked against simple rules and the provable optimum on days the AI never saw.
+**Watch a neural network learn to run a busy bike factory, then break the factory and see how it copes.**
 
-> **Status: early.** The factory and a day of orders load from validated files and print
-> from the command line. The simulation is next. Full plan: [plan/ROADMAP.md](plan/ROADMAP.md).
+30 machines, 40 workers in two shifts, 200 orders a day. About 1,100 times a day a worker is
+free and someone must say which bike comes next. There are far too many plans to test them
+all: 200 jobs on one machine can be ordered in about 10³⁷⁵ ways. So a neural network
+learns to choose, first from a teacher, then by practice.
+
+> **Status: early.** A prototype showed that the idea works; the real thing is being built.
+> The code here loads and checks a small test factory. Full plan: [plan/ROADMAP.md](plan/ROADMAP.md).
 
 ```sh
 make setup
@@ -15,34 +18,42 @@ uv run bikefactory show factory
 uv run bikefactory show day data/days/sample-day.json
 ```
 
-## The factory
+## The idea
 
-Small on purpose, so every result can be checked by hand.
+1. **A simulated factory** plays a whole day in milliseconds, with paint colour changes,
+   breakdowns, rush orders and workers who each know only some steps.
+2. **A genetic algorithm** learns how much each fact matters when choosing a job. It is the opponent to beat.
+3. **A neural network learns from a teacher, then practises.** It tries different choices at the same
+   moment, plays each one to the end of the day, and moves towards what worked.
+4. **A web page** shows the factory running, why each choice was made, the network going
+   from beginner to expert, and what happens when you break a machine.
 
-| | |
+## What the prototype showed
+
+Share of orders on time, on 300 simulated days that no method trained on:
+
+| Who chooses the next bike | On time |
 |---|---|
-| Process | Cut → Weld → Paint → Assemble, one machine per step |
-| Workers | Ana, Ben, Chloé: 2 skills each, with different speeds; fewer workers than machines |
-| Products | City and Kids bikes |
-| Demand | 8 orders a day, 1 or 2 bikes each, each with a deadline |
-| Decision | Whenever a machine and a worker are free, which order goes next? |
+| Closest deadline first | 39% |
+| Expert rule from the literature, tuned | 88% |
+| Neural network before training (2 runs) | 56%, 68% |
+| **Neural network after training (2 runs)** | **94%, 95%** |
+| Genetic algorithm (3 runs) | 95% |
 
-Data: [data/factory.json](data/factory.json), explained in [docs/data-format.md](docs/data-format.md).
+The network beats the expert rule on 97% of the days. It is level with the genetic algorithm,
+not clearly better; whether it can pass it is an open question. The factory and
+its days are invented. Details: [the prototype's notes](research_notes/prototype-large-factory/README.md).
+Clickable sketch of the future page: download and open [docs/preview.html](docs/preview.html).
 
 ## Roadmap
 
-Each phase ends with something that runs and is tested.
-
-| Phase | What exists at the end |
+| Stage | What exists at the end |
 |---|---|
-| **M1 Core twin** | Deterministic event simulation, KPIs, dispatch rules (FIFO, EDD, SPT, CR, ATC), a genetic algorithm, honest held-out evaluation with confidence intervals, what-if scenarios (breakdown, sick worker, rush order), a first demo, v0.1 |
-| **M2 Pro app** | Typed HTTP API with live optimizer progress, and a professional web UI: interactive Gantt, KPI overview, scenario builder, compare view, light/dark, keyboard and a11y tested |
-| **M3 ML lab** | CP-SAT optimal schedules and the optimality gap of every policy, an RL dispatcher (expected to tie, reported honestly), NSGA-II and genetic programming, "why this order?" explanations, a KPI surrogate, predictive maintenance |
-| **M4 Live twin** | A shop-floor emulator streaming events, state sync, plan-vs-actual divergence, event-driven rescheduling sent back to the floor (closing the loop), animated 2D floor view |
-| **M5 Showcase** | Bigger factories, performance budget in CI, one-command Docker, hosted demo, docs site, v1.0 |
-
-Open decisions (such as the time model and the scoring rule) are listed
-with their options in the roadmap. Each one waits for my choice.
+| **M1 The factory** | A fast, checked simulator, random days, a score, and strong opponents |
+| **M2 The AI** | The teacher and the network, trained and judged over several seeds |
+| **M3 The show** | The public page, the explanation, v1.0 |
+| **M4 Live twin** | Optional, after v1.0: follow and steer an emulated real factory |
+| **M5 The people** | After v1.0: workers with stats, shifts and breaks, assigned to a place and a time |
 
 ## How it is built
 
@@ -61,6 +72,8 @@ without losing control of the design.
 
 ## Research
 
+Written for the first, smaller version of the project; still useful background.
+
 - [How real digital factories work](reports/digital-twin-industry.md): BMW iFACTORY and
   its Virtual Factory, Siemens, standards (ISO 23247, OPC UA, ISA-95), and what separates a
   twin from a simulation.
@@ -78,6 +91,7 @@ tests/     what the product promises, as examples
 kb/        objective, open questions, decisions, progress, quality rules
 plan/      backlog.json (the work list), story.py, ROADMAP.md, dashboard.html, build.py
 reports/   background research
-research_notes/  raw notes behind reports/
+docs/      data format, and a preview of the website
+research_notes/  raw notes and the prototype
 .claude/   hooks, the /work skill, the worker and reviewer agents
 ```

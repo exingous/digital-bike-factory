@@ -1,17 +1,19 @@
-# Open questions found while analysing the plan
+# Open questions
 
-Each needs a decision before or during the step noted. Once decided, delete the question here; its entry in kb/04-decisions.md records it (`Resolves: Q#`). Numbers are never reused.
+Each needs Leo's choice before the story named. Once decided, delete it here; its entry in kb/04-decisions.md records it (`Resolves: Q#`). Numbers are never reused.
 
-2. **Two decisions, one policy (Step 4/5).** The AI picks the order *and* the worker, but only 3 weights score orders. Paint (Ben/Chloé) and Assemble (Ana/Chloé) have two eligible workers. Need a worker rule (e.g. fastest, least loaded) or a 4th/5th learned weight.
-3. **What is being scheduled: order or operation?** An order passes 4 steps; the queue at each machine holds different orders. "Quick jobs" and "urgency" should be computed on remaining work / slack, not the whole order.
-5. **Release times.** If all 8 orders exist at 08:00, "waiting time" is the same for everyone and "oldest first" is meaningless. Give orders arrival times (random over the morning) so that feature and baseline have content.
-6. **Policy expressiveness vs baselines (Step 6).** "Closest deadline first" is a special case of the AI (urgency weight only). The AI can match it but may barely beat it. Be ready to report a tie honestly; consider extra features (remaining work, slack = deadline − now − remaining work) to give it room.
-7. **Feature scaling (Step 5).** Urgency, duration and waiting are in different units; normalise them or the weights are not comparable.
-8. **Feasibility of random days (Step 6).** Rough load (6 City + 6 Kids bikes) ≈ 975 worker-minutes of 1440 available; 12 City bikes ≈ 1220, near saturation. Day generator must give a mix where deadlines are tight but not impossible, otherwise scores are flat (all late) or trivial (all on time).
-9. **Fitness noise (Step 5).** Fitness should be averaged over the same fixed training days for every individual in a generation; a single day overfits.
-10. **Scoring (Step 3).** Pick +100/on-time and −1/min late (or similar); cap the penalty or the late term dominates.
-11. **Breakdown semantics (Step 7).** Is a job in progress when Weld stops lost, paused, or finished? When does the 2h outage start?
-12. **Rush order timing (Step 7).** "Due in 3 hours" relative to when it arrives; the arrival time must be specified. A single City bike needs ~110 min of raw work, so two in 180 min is only feasible on a light day.
-13. **Scenarios: retrain or reuse?** Reuse the trained AI (answers "what happens to our current plan") vs retrain (answers "best we can do"). Show before/after over several days, not one.
-14. **Time model (Step 2).** Event-to-event is barely harder than minute-by-minute here and faster for 5000 evals × 10 days per run, but both work.
-17. **Keep a Rust port possible (Step 2).** D-005 keeps a Rust/WASM core open for E19-S05. A port is cheap only if the engine is pure: one call simulates a whole day (no per-event Python callbacks across the boundary), all randomness stays outside it (days generated from a seed beforehand), and the policy is plain data (the weights). Decide in Step 2 whether to design for this.
+2. **Who gets the job (E02-S02).** Does a free worker pick a job, a free machine pick a job, or does the AI pick both together?
+3. **What one choice is about (E02-S02).** A job is one step of one order. Can the AI also choose to wait?
+5. **When orders arrive (E03-S01).** The prototype spreads 200 orders over the first 14 hours, with 15 waiting at opening.
+6. **If the network only ties with the genetic algorithm, as in the prototype (E05-S08).** What is then the headline?
+7. **Scale of the facts the AI sees (E04-S01).** Minutes, counts and yes/no must be comparable.
+8. **How tight the days are (E03-S01).** Loose days make every good method look the same; tight days must not look picked to win.
+9. **Noise while training (E04-S01).** Do candidates share the same days, and do the days change each generation?
+10. **Score of a day (E03-S02).** The reward for on time, the cost of late, the weight of rush orders.
+11. **What a breakdown does to the job in progress (E02-S03).** Finished, paused or lost?
+12. **When the AI learns of a what-if (E07-S01).** At the moment it happens, or from the morning?
+13. **Train again for a what-if, or keep the same AI (E07-S01)?**
+14. **How time moves (E02-S01).** From event to event (as in the prototype) or minute by minute.
+17. **Language of the simulator (E02-S01).** Both "Revisit if" conditions of D-005 are met: the simulator takes nearly all the training time, and the website should run it without a server. Rust for both, or Python plus a browser copy?
+18. **Bikes per order (E02-S03).** D-010's "Revisit if" (the factory grows) is met. The prototype uses one bike per order.
+19. **Who teaches the network (E05-S09).** The expert rule (practice visibly improves it, 88% to 95% on time) or the genetic algorithm (a slightly better end result, but almost nothing left to see)?
