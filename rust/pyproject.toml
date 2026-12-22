@@ -23,6 +23,7 @@ cache-keys = [
     { file = "pyproject.toml" },
     { file = "Cargo.toml" },
     { file = "Cargo.lock" },
+    { file = "build.rs" },
     { file = "rust-toolchain.toml" },
     { file = "bikefactory_core.pyi" },
     { file = "src/**/*.rs" },
