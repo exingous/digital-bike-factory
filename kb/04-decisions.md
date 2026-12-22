@@ -106,6 +106,9 @@ Why: whole minutes keep logs and golden tests exact under either time model (Q14
 open), with the standard meaning of speed as throughput.
 Rejected: A because float times make every later equality test fragile; C because it
 surprises readers.
+Worked table, minutes per bike (City / Kids): Ana Cut 17 / 9, Assemble 44 / 25 · Ben Weld
+25 / 13, Paint 25 / 20 · Chloé Paint 25 / 20, Assemble 30 / 17. Step 3 "one bike alone",
+fastest workers: City 97, Kids 59 (Ana assembling instead of Chloé: 111 / 67).
 Consequences: + integer times everywhere; the Step 3 "one bike alone" test uses these
 adjusted times / − up to 1 min pessimistic per bike and step (Ana Cut City 16.67 → 17)
 · Revisit if: the rounding changes which policy wins, or steps get as short as a few minutes.
