@@ -250,7 +250,7 @@
             "infra"
           ],
           "check": "`pre-commit run --all-files` prints all hooks Passed",
-          "status": "todo"
+          "status": "done"
         },
         {
           "id": "E00-S04",
