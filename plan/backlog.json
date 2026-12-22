@@ -3360,7 +3360,13 @@
           },
           "tags": [],
           "check": "`python3 plan/story.py ready` offers the new decisions",
-          "status": "doing"
+          "status": "done",
+          "result": {
+            "prs": [
+              21
+            ],
+            "model": "opus"
+          }
         }
       ]
     }
