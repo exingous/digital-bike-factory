@@ -123,3 +123,7 @@ Rejected: B and C because their extra rules do not help answer whether the GA be
 simple rules.
 Consequences: + simple engine and per-order features / − quantity-2 orders finish later
 than on a real floor · Revisit if: E19 grows the factory, or batches make most days infeasible.
+
+## D-011 · Task runner · accepted · Step 0 · 2026-12-21 · Decided by: Claude (coordinator) — Makefile. Why: make is already on macOS and on the Linux CI runners, so a clone needs nothing beyond uv. Rejected: just (nicer syntax, one more install). Revisit if: recipes need arguments or Windows support.
+
+## D-012 · CLI library · accepted · Step 1 · 2026-12-21 · Decided by: Claude (coordinator) — argparse. Why: `show factory` and `show day` need two subcommands and plain text; the standard library does that with no dependency and stable output for snapshot tests. Rejected: typer (less code per command, but pulls in click and rich). Revisit if: the CLI grows past ~6 commands.
