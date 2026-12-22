@@ -4,8 +4,8 @@ Now: coordinator run (D-006): finish E00 + E01 (Steps 0-1) with parallel story a
 
 | Step | Title | Status | Decisions | Tag |
 |---|---|---|---|---|
-| 0 | Set up the project | in progress | D-001 … D-007 | |
-| 1 | Describe the factory as data | todo | | |
+| 0 | Set up the project | in progress | D-001 … D-007, D-011 | |
+| 1 | Describe the factory as data | in progress | D-008, D-009, D-010, D-012 | |
 | 2 | Simulate one day with a simple rule | todo | | |
 | 3 | Score and tests | todo | | |
 | 4 | Pluggable decision rule | todo | | |
@@ -31,10 +31,10 @@ Learned: <one thing that surprised me>
 
 ### Step 0-1 · 2026-12-21 (coordinator run)
 Done: D-006 (tickets DBF-N, one PR per story, conventional commits), D-007 MIT
-(E00-S05). Merged PRs: DBF-5 (#1), DBF-2 (#2)
+(E00-S05). Merged PRs: DBF-5 (#1), DBF-2 (#2), DBF-101/102/103 (#3)
 Check: `python3 plan/build.py` → built: 23 epics, 194 stories, 938 subtasks, 18,550,000 tokens
-Decisions: D-006, D-007
-Open / next: E00-S02 scaffold running; then E00-S03/S04/S06/S08 and E01.
+Decisions: D-006 … D-012 (Q1, Q4)
+Open / next: the E00/E01 stories not listed above; Leo reviews D-007 … D-012.
 Learned: (end of run)
 
 ### Step 0 · 2026-12-21 (language)

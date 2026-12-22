@@ -636,7 +636,7 @@
             "data"
           ],
           "check": "kb/04 has the representation D-entry with a Why",
-          "status": "todo"
+          "status": "done"
         },
         {
           "id": "E01-S02",
@@ -714,7 +714,7 @@
             "data"
           ],
           "check": "kb/04 has the speed D-entry and Q1 is gone from kb/03",
-          "status": "todo"
+          "status": "done"
         },
         {
           "id": "E01-S03",
@@ -791,7 +791,7 @@
             "data"
           ],
           "check": "kb/04 has the quantity D-entry and Q4 is gone from kb/03",
-          "status": "todo"
+          "status": "done"
         },
         {
           "id": "E01-S04",

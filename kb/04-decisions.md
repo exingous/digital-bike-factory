@@ -79,3 +79,51 @@ Revisit if: E22-S05 creates GitHub issues (then use issue numbers), or Leo takes
 decision stories.
 
 ## D-007 · License · accepted · Step 0 · 2026-12-21 · Decided by: Claude (coordinator) — MIT. Why: a portfolio repo wants maximum reuse and the shortest, best-known terms; no planned dependency needs copyleft or a patent grant yet. Rejected: Apache-2.0 (longer, NOTICE handling, patent grant not needed); GPL-3.0 (deters reuse). Revisit if: a GPL-only library becomes essential (e.g. a Gantt lib in E11).
+
+## D-008 · Factory representation and canonical data file
+Status: accepted · Step 1 · 2026-12-21 · Decided by: Claude (coordinator)
+Context: Every module reads the factory. Bad data must fail early, and the later API (E10)
+and factory editor (E11) need a schema. kb/02 is a note, not something code should load.
+Options: A) JSON + frozen dataclasses, hand-written validator (+ no dependency / − schema
+by hand)  B) JSON + pydantic v2 (+ validation and JSON Schema built in / − a dependency,
+slower objects)  C) TOML/YAML + dicts (+ readable / − no types)
+Decision: B. data/factory.json is canonical; kb/02 points to it. Models are frozen.
+Why: validation errors and the E01-S08 schema come for free from one definition. The
+engine can copy validated data into a compact form, so hot loops never pay for pydantic.
+Rejected: A because the schema would be a second source of truth; C because typos would
+surface deep in the engine.
+Consequences: + one definition for data, checks and schema / − first runtime dependency
+· Revisit if: loading shows up in a profile, or a Rust/WASM port needs a dependency-free core.
+
+## D-009 · Worker speed and rounding
+Status: accepted · Step 1 · 2026-12-21 · Decided by: Claude (coordinator) · Resolves: Q1
+Context: kb/01 says 1.2 = 20% faster. Dividing gives fractions (35 / 0.8 = 43.75 min).
+Options: A) base / speed as float (+ exact / − fractional logs, float equality)
+B) ceil(base / speed) in whole minutes (+ exact tests / − small rounding bias)
+C) base × (2 − speed) (+ symmetric / − non-standard, breaks at speed ≥ 2)
+Decision: B, computed without float error (e.g. 30 / 1.2 is exactly 25).
+Why: whole minutes keep logs and golden tests exact under either time model (Q14 stays
+open), with the standard meaning of speed as throughput.
+Rejected: A because float times make every later equality test fragile; C because it
+surprises readers.
+Consequences: + integer times everywhere; the Step 3 "one bike alone" test uses these
+adjusted times / − up to 1 min pessimistic per bike and step (Ana Cut City 16.67 → 17)
+· Revisit if: the rounding changes which policy wins, or steps get as short as a few minutes.
+
+## D-010 · Quantity 2 moves as one batch
+Status: accepted · Step 1 · 2026-12-21 · Decided by: Claude (coordinator) · Resolves: Q4
+Context: Two bikes of one order could overlap between steps, which changes finish times.
+Options: A) batch, step time = quantity × duration (+ one job per order and step /
+− pessimistic)  B) each bike is a job (+ realistic flow / − twice the jobs, sibling
+handling)  C) lot streaming (+ early transfer / − most complex rules)
+Decision: A. Step time = quantity × the rounded per-bike duration of D-009.
+Why: one job per order and step keeps the M1 engine and the 3 weights small and easy to
+explain; every policy is compared under the same rule, so the comparison stays fair.
+Rejected: B and C because their extra rules do not help answer whether the GA beats
+simple rules.
+Consequences: + simple engine and per-order features / − quantity-2 orders finish later
+than on a real floor · Revisit if: E19 grows the factory, or batches make most days infeasible.
+
+## D-011 · Task runner · accepted · Step 0 · 2026-12-21 · Decided by: Claude (coordinator) — Makefile. Why: make is already on macOS and on the Linux CI runners, so a clone needs nothing beyond uv. Rejected: just (nicer syntax, one more install). Revisit if: recipes need arguments or Windows support.
+
+## D-012 · CLI library · accepted · Step 1 · 2026-12-21 · Decided by: Claude (coordinator) — argparse. Why: `show factory` and `show day` need two subcommands and plain text; the standard library does that with no dependency and stable output for snapshot tests. Rejected: typer (less code per command, but pulls in click and rich). Revisit if: the CLI grows past ~6 commands.
