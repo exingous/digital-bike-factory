@@ -105,28 +105,20 @@ def _unknown_steps(factory: Factory) -> list[str]:
         used += [(f"models.{name}.{step}", step) for step in durations]
     for name, speeds in factory.workers.items():
         used += [(f"workers.{name}.{step}", step) for step in speeds]
-    return [
-        f"{path}: unknown step '{step}'"
-        for path, step in used
-        if step not in factory.steps
-    ]
+    return [f"{path}: unknown step '{step}'" for path, step in used if step not in factory.steps]
 
 
 def _steps_without_machine(factory: Factory) -> list[str]:
     covered = {machine.step for machine in factory.machines}
     return [
-        f"machines: no machine for step '{step}'"
-        for step in factory.steps
-        if step not in covered
+        f"machines: no machine for step '{step}'" for step in factory.steps if step not in covered
     ]
 
 
 def _steps_without_worker(factory: Factory) -> list[str]:
     covered = {step for speeds in factory.workers.values() for step in speeds}
     return [
-        f"workers: no worker can do step '{step}'"
-        for step in factory.steps
-        if step not in covered
+        f"workers: no worker can do step '{step}'" for step in factory.steps if step not in covered
     ]
 
 
