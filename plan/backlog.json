@@ -791,7 +791,7 @@
             "data"
           ],
           "check": "kb/04 has the quantity D-entry and Q4 is gone from kb/03",
-          "status": "todo"
+          "status": "done"
         },
         {
           "id": "E01-S04",

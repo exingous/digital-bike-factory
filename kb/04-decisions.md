@@ -109,3 +109,17 @@ surprises readers.
 Consequences: + integer times everywhere; the Step 3 "one bike alone" test uses these
 adjusted times / − up to 1 min pessimistic per bike and step (Ana Cut City 16.67 → 17)
 · Revisit if: the rounding changes which policy wins, or steps get as short as a few minutes.
+
+## D-010 · Quantity 2 moves as one batch
+Status: accepted · Step 1 · 2026-12-21 · Decided by: Claude (coordinator) · Resolves: Q4
+Context: Two bikes of one order could overlap between steps, which changes finish times.
+Options: A) batch, step time = quantity × duration (+ one job per order and step /
+− pessimistic)  B) each bike is a job (+ realistic flow / − twice the jobs, sibling
+handling)  C) lot streaming (+ early transfer / − most complex rules)
+Decision: A. Step time = quantity × the rounded per-bike duration of D-009.
+Why: one job per order and step keeps the M1 engine and the 3 weights small and easy to
+explain; every policy is compared under the same rule, so the comparison stays fair.
+Rejected: B and C because their extra rules do not help answer whether the GA beats
+simple rules.
+Consequences: + simple engine and per-order features / − quantity-2 orders finish later
+than on a real floor · Revisit if: E19 grows the factory, or batches make most days infeasible.

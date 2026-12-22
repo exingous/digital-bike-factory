@@ -4,7 +4,6 @@ Each needs a decision before or during the step noted. Once decided, delete the 
 
 2. **Two decisions, one policy (Step 4/5).** The AI picks the order *and* the worker, but only 3 weights score orders. Paint (Ben/Chloé) and Assemble (Ana/Chloé) have two eligible workers. Need a worker rule (e.g. fastest, least loaded) or a 4th/5th learned weight.
 3. **What is being scheduled: order or operation?** An order passes 4 steps; the queue at each machine holds different orders. "Quick jobs" and "urgency" should be computed on remaining work / slack, not the whole order.
-4. **Quantity 2: batch or two bikes?** Does the pair move together, or can bike 1 move on to Weld while bike 2 is still being cut? Pipelining changes completion times a lot.
 5. **Release times.** If all 8 orders exist at 08:00, "waiting time" is the same for everyone and "oldest first" is meaningless. Give orders arrival times (random over the morning) so that feature and baseline have content.
 6. **Policy expressiveness vs baselines (Step 6).** "Closest deadline first" is a special case of the AI (urgency weight only). The AI can match it but may barely beat it. Be ready to report a tie honestly; consider extra features (remaining work, slack = deadline − now − remaining work) to give it room.
 7. **Feature scaling (Step 5).** Urgency, duration and waiting are in different units; normalise them or the weights are not comparable.
