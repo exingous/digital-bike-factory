@@ -208,3 +208,10 @@ def test_rejects_blank_and_unencodable_names(
     tmp_path: Path, break_it: Callable[[Data, str], object], name: str
 ) -> None:
     error_for(tmp_path, lambda data: break_it(data, name))
+
+
+def test_deeply_nested_json_is_a_data_error(tmp_path: Path) -> None:
+    path = tmp_path / "factory.json"
+    path.write_text("[" * 100_000, encoding="utf-8")
+    with pytest.raises(FactoryError, match="nested too deeply"):
+        load_factory(path)

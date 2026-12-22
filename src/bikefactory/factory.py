@@ -208,6 +208,8 @@ def _load[R: _Record](
         raise error_type(_describe(error)) from error
     except ValueError as error:  # not UTF-8, not JSON, or a duplicate key
         raise error_type(str(error)) from error
+    except RecursionError as error:
+        raise error_type("JSON is nested too deeply") from error
 
 
 def load_factory(path: str | Path) -> Factory:

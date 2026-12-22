@@ -1,4 +1,6 @@
+import io
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -128,3 +130,25 @@ def test_schema_check_names_the_stale_file_and_exits_1(
     assert "day.schema.json" in captured.err
     assert "factory.schema.json" not in captured.err
     assert stale.read_text(encoding="utf-8") == "{}\n"  # --check writes nothing
+
+
+@pytest.mark.parametrize("stream_name", ["stdout", "stderr"])
+def test_an_ascii_only_stream_escapes_instead_of_crashing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stream_name: str
+) -> None:
+    raw = io.BytesIO()
+    stream = io.TextIOWrapper(raw, encoding="ascii")
+    monkeypatch.setattr(sys, stream_name, stream)
+    if stream_name == "stdout":
+        assert main(["show", "factory", "--factory", str(DATA / "factory.json")]) == 0
+    else:
+        assert main(["show", "factory", "--factory", str(tmp_path / "é.json")]) == 2
+    stream.flush()
+    assert rb"\xe9" in raw.getvalue()
+
+
+def test_a_stream_without_reconfigure_is_fine(monkeypatch: pytest.MonkeyPatch) -> None:
+    stream = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", stream)
+    assert main(["show", "factory", "--factory", str(DATA / "factory.json")]) == 0
+    assert "Chloé" in stream.getvalue()
