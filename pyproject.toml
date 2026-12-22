@@ -1,7 +1,7 @@
 [project]
 name = "digital-bike-factory"
 version = "0.0.1"
-description = "Digital twin of a tiny bike factory: a genetic algorithm learns dispatch weights."
+description = "Watch a neural network learn to run a simulated bike factory."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
@@ -32,8 +32,9 @@ dev = [
 
 [tool.ruff]
 line-length = 100
-# .claude/ (owner's hooks) and plan/ (owner's build script) are tooling, not package code.
-extend-exclude = [".claude", "plan"]
+# .claude/ (owner's hooks) and plan/ (owner's build script) are tooling, research_notes/ is
+# throwaway code: none of it is the package.
+extend-exclude = [".claude", "plan", "research_notes"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
