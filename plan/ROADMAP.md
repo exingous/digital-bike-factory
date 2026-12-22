@@ -748,7 +748,7 @@ Written in Rust (D-020), following D-021 and D-022, without breakdowns: they com
 
 > As Leo, I want machines to break for 30 minutes or for days and to need a mechanic, so that the brain has real problems to solve.
 
-D-023. The breakdowns of a run are drawn from the seed before it starts, never inside the simulator (D-020).
+D-023. The breakdowns of a run are drawn from the seed before it starts, never inside the simulator (D-020). The wait for a part runs on the clock, nights included (docs/data-format.md). Settle first: does the wait come before or after the mechanic's hands-on work? The factory file accepts any name for a size of breakdown: refuse unknown ones if the code looks sizes up by name.
 
 **Acceptance criteria**
 
