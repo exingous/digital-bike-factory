@@ -2,6 +2,11 @@
 
 Two JSON input files, UTF-8. Unknown fields and repeated keys are rejected.
 
+**Names** (steps, machine ids, models, workers, day and order ids, and `source`) must not
+be blank or hold a lone surrogate such as `"\ud800"`. They are normalised to Unicode NFC
+on load, so the two ways of writing "é" are one name; two names that become equal this way
+are duplicates.
+
 | File | Schema | Loader |
 |---|---|---|
 | [`data/factory.json`](../data/factory.json) | [`schemas/factory.schema.json`](../schemas/factory.schema.json) | `load_factory` |
@@ -14,6 +19,8 @@ The schemas are generated from the pydantic models
 uv run bikefactory schema          # write them
 uv run bikefactory schema --check  # exit 1 and name the file if one is stale
 ```
+
+Run both from the repository root: without a `schemas/` folder they exit 2.
 
 ## Factory file
 
@@ -44,11 +51,11 @@ How the score is applied is not decided yet.
 
 | Field | Type and unit | Required |
 |---|---|---|
-| `id` | non-empty text | yes |
+| `id` | name | yes |
 | `seed` | integer, for generated days | `seed` or `source` |
 | `source` | text, for days from elsewhere | `seed` or `source` |
 | `orders` | at least one order, kept in file order | yes |
-| `orders[].id` | non-empty text, unique in the day | yes |
+| `orders[].id` | name, unique in the day | yes |
 | `orders[].model` | a model of the factory file | yes |
 | `orders[].quantity` | 1 or 2 bikes | yes |
 | `orders[].deadline` | time (below) | yes |
@@ -61,8 +68,9 @@ minutes. A deadline may be after the end of the day: the order is then simply la
 ## How long a step takes
 
 - **Rounding** ([D-009](../kb/04-decisions.md)): one bike takes `ceil(base / speed)`
-  whole minutes, computed without float error. A speed of `0.8` is 20% slower: City
-  Assemble (35) takes 35 / 0.8 = 43.75, so 44 minutes.
+  whole minutes, computed without float error. A speed of `0.8` means 80% of the
+  base throughput, so the step takes 25% more time: City Assemble (35) takes
+  35 / 0.8 = 43.75, so 44 minutes.
 - **Batches** ([D-010](../kb/04-decisions.md)): a quantity of 2 moves through the steps
   as one batch and takes `quantity x ceil(base / speed)` (round first, then multiply).
 
@@ -72,6 +80,7 @@ A file can pass its schema and still be refused by the loader.
 
 Factory file:
 
+- names are not only whitespace, and stay unique after NFC normalisation
 - every step named by a machine, model or worker is listed in `steps`
 - `steps` and `machines[].id` have no duplicates
 - every step has at least one machine and one worker
@@ -79,8 +88,9 @@ Factory file:
 
 Day file:
 
+- names are not only whitespace
 - every `model` exists in the factory file
-- order ids are unique
+- order ids are unique (after NFC normalisation)
 - `seed` or `source` is present and not `null`
 - a clock text is not earlier than the day start
 - the deadline is not before the release
