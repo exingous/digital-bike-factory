@@ -79,3 +79,18 @@ Revisit if: E22-S05 creates GitHub issues (then use issue numbers), or Leo takes
 decision stories.
 
 ## D-007 · License · accepted · Step 0 · 2026-12-21 · Decided by: Claude (coordinator) — MIT. Why: a portfolio repo wants maximum reuse and the shortest, best-known terms; no planned dependency needs copyleft or a patent grant yet. Rejected: Apache-2.0 (longer, NOTICE handling, patent grant not needed); GPL-3.0 (deters reuse). Revisit if: a GPL-only library becomes essential (e.g. a Gantt lib in E11).
+
+## D-008 · Factory representation and canonical data file
+Status: accepted · Step 1 · 2026-12-21 · Decided by: Claude (coordinator)
+Context: Every module reads the factory. Bad data must fail early, and the later API (E10)
+and factory editor (E11) need a schema. kb/02 is a note, not something code should load.
+Options: A) JSON + frozen dataclasses, hand-written validator (+ no dependency / − schema
+by hand)  B) JSON + pydantic v2 (+ validation and JSON Schema built in / − a dependency,
+slower objects)  C) TOML/YAML + dicts (+ readable / − no types)
+Decision: B. data/factory.json is canonical; kb/02 points to it. Models are frozen.
+Why: validation errors and the E01-S08 schema come for free from one definition. The
+engine can copy validated data into a compact form, so hot loops never pay for pydantic.
+Rejected: A because the schema would be a second source of truth; C because typos would
+surface deep in the engine.
+Consequences: + one definition for data, checks and schema / − first runtime dependency
+· Revisit if: loading shows up in a profile, or a Rust/WASM port needs a dependency-free core.
