@@ -923,7 +923,8 @@ window.BACKLOG = {
      "result": {
       "prs": [
        5,
-       14
+       14,
+       17
       ],
       "model": "sonnet",
       "tokens": 63571
@@ -1062,7 +1063,7 @@ window.BACKLOG = {
       "`bikefactory show factory` prints steps in order Cut, Weld, Paint, Assemble with machine and capable workers",
       "`bikefactory show day data/days/sample-day.json` prints 8 orders with model, quantity and deadline as HH:MM",
       "A bad file prints the validation errors and exits with code 2",
-      "A snapshot test pins the output of both commands"
+      "Tests check the rows both commands show, with values worked out by hand"
      ],
      "subtasks": [
       {
@@ -1167,6 +1168,48 @@ window.BACKLOG = {
       "model": "sonnet",
       "tokens": 67870
      }
+    },
+    {
+     "id": "E01-S09",
+     "title": "Say which file is wrong, and nothing false",
+     "type": "feature",
+     "user_story": "As Leo, I want an error message to name the file and only real problems, so that I fix the right thing straight away.",
+     "description": "Found while reworking the tests (PR #17). `show day` reads two files, but a JSON syntax error only gives the line. And when every order of a day is invalid, the message ends with a false extra line about needing at least 1 item.",
+     "acceptance_criteria": [
+      "Every message about a bad file names that file",
+      "A day whose orders are all invalid lists each order's problem and nothing else"
+     ],
+     "subtasks": [
+      {
+       "id": "E01-S09-T01",
+       "title": "Name the file",
+       "detail": "In the shared loader, so both files get it."
+      },
+      {
+       "id": "E01-S09-T02",
+       "title": "Drop the false line",
+       "detail": "Only report an empty day when the file has no orders."
+      }
+     ],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E01-S05",
+      "E01-S07"
+     ],
+     "priority": "should",
+     "size": "S",
+     "estimate": {
+      "tokens": 50000,
+      "model": "haiku",
+      "effort": "low",
+      "why": "two small fixes in one function"
+     },
+     "tags": [
+      "data"
+     ],
+     "check": "`bikefactory show day` on a file with broken JSON names that file",
+     "status": "todo"
     }
    ]
   },
