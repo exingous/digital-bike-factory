@@ -1282,7 +1282,13 @@
             "decision"
           ],
           "check": "kb/04 has the entry",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              22
+            ],
+            "model": "opus"
+          }
         },
         {
           "id": "E02-S02",
@@ -1336,7 +1342,13 @@
             "decision"
           ],
           "check": "kb/04 has the entry",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              22
+            ],
+            "model": "opus"
+          }
         },
         {
           "id": "E02-S03",
@@ -1391,7 +1403,13 @@
             "decision"
           ],
           "check": "kb/04 has the entry",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              22
+            ],
+            "model": "opus"
+          }
         },
         {
           "id": "E02-S04",
