@@ -1,6 +1,7 @@
 """Load data/factory.json into validated, immutable objects (D-008)."""
 
 import json
+import unicodedata
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Annotated, Any, TypeVar
@@ -8,6 +9,7 @@ from typing import Annotated, Any, TypeVar
 from pydantic import (
     AfterValidator,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     SerializerFunctionWrapHandler,
@@ -43,10 +45,35 @@ def _thaw(value: Mapping[str, Any], handler: SerializerFunctionWrapHandler) -> A
     return handler(dict(value))
 
 
+def _nfc(text: str) -> str:
+    return unicodedata.normalize("NFC", text)
+
+
+def _check_name(name: str) -> str:
+    if not name.strip():
+        raise ValueError("name is blank")
+    return _nfc(name)
+
+
+# Every name that is a key or a reference. NFC, so that two spellings of "é" are one name;
+# min_length also makes pydantic reject lone surrogates.
+Name = Annotated[str, Field(min_length=1), AfterValidator(_check_name)]
+
+
+def _reject_merged_names(value: Any) -> Any:
+    # Keys that differ only in their Unicode form would silently merge into one.
+    if isinstance(value, Mapping):
+        errors = _duplicates("names", [_nfc(key) for key in value if isinstance(key, str)])
+        if errors:
+            raise ValueError("\n".join(errors))
+    return value
+
+
 # A non-empty mapping in the file, a FrozenMap once loaded.
 Frozen = Annotated[
-    Mapping[str, V],
+    Mapping[Name, V],
     Field(min_length=1),
+    BeforeValidator(_reject_merged_names),
     AfterValidator(FrozenMap),
     WrapSerializer(_thaw),
 ]
@@ -54,7 +81,7 @@ Points = Annotated[int, Field(strict=True)]
 Count = Annotated[int, Field(strict=True, gt=0)]
 Minutes = Annotated[int, Field(strict=True, gt=0)]
 Speed = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
-CLOCK_PATTERN = r"^([01]\d|2[0-3]):[0-5]\d$"
+CLOCK_PATTERN = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
 ClockTime = Annotated[str, Field(pattern=CLOCK_PATTERN)]  # "HH:MM"
 
 
@@ -68,8 +95,8 @@ class WorkDay(_Record):
 
 
 class Machine(_Record):
-    id: str
-    step: str
+    id: Name
+    step: Name
 
 
 class ScoreExample(_Record):
@@ -82,7 +109,7 @@ class ScoreExample(_Record):
 class Factory(_Record):
     day: WorkDay
     orders_per_day: Count
-    steps: Annotated[tuple[str, ...], Field(min_length=1)]  # in production order
+    steps: Annotated[tuple[Name, ...], Field(min_length=1)]  # in production order
     machines: tuple[Machine, ...]
     models: Frozen[Frozen[Minutes]]  # model -> step -> base minutes per bike
     workers: Frozen[Frozen[Speed]]  # worker -> step -> speed factor
@@ -181,6 +208,8 @@ def _load[R: _Record](
         raise error_type(_describe(error)) from error
     except ValueError as error:  # not UTF-8, not JSON, or a duplicate key
         raise error_type(str(error)) from error
+    except RecursionError as error:
+        raise error_type("JSON is nested too deeply") from error
 
 
 def load_factory(path: str | Path) -> Factory:

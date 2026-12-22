@@ -1,4 +1,6 @@
+import io
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -105,6 +107,7 @@ def test_schema_writes_then_check_passes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(tmp_path)
+    (tmp_path / "schemas").mkdir()
     assert main(["schema"]) == 0
     for name in ["factory.schema.json", "day.schema.json"]:
         written = (tmp_path / "schemas" / name).read_bytes()
@@ -118,6 +121,7 @@ def test_schema_check_names_the_stale_file_and_exits_1(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(tmp_path)
+    (tmp_path / "schemas").mkdir()
     assert main(["schema"]) == 0
     stale = tmp_path / "schemas" / "day.schema.json"
     stale.write_text("{}\n", encoding="utf-8")
@@ -128,3 +132,40 @@ def test_schema_check_names_the_stale_file_and_exits_1(
     assert "day.schema.json" in captured.err
     assert "factory.schema.json" not in captured.err
     assert stale.read_text(encoding="utf-8") == "{}\n"  # --check writes nothing
+
+
+@pytest.mark.parametrize("stream_name", ["stdout", "stderr"])
+def test_an_ascii_only_stream_escapes_instead_of_crashing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stream_name: str
+) -> None:
+    raw = io.BytesIO()
+    stream = io.TextIOWrapper(raw, encoding="ascii")
+    monkeypatch.setattr(sys, stream_name, stream)
+    if stream_name == "stdout":
+        assert main(["show", "factory", "--factory", str(DATA / "factory.json")]) == 0
+    else:
+        assert main(["show", "factory", "--factory", str(tmp_path / "é.json")]) == 2
+    stream.flush()
+    assert rb"\xe9" in raw.getvalue()
+
+
+def test_a_stream_without_reconfigure_is_fine(monkeypatch: pytest.MonkeyPatch) -> None:
+    stream = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", stream)
+    assert main(["show", "factory", "--factory", str(DATA / "factory.json")]) == 0
+    assert "Chloé" in stream.getvalue()
+
+
+@pytest.mark.parametrize("flags", [[], ["--check"]])
+def test_schema_without_a_schemas_folder_exits_2_and_writes_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    flags: list[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert main(["schema", *flags]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "run from the repository root" in captured.err
+    assert list(tmp_path.iterdir()) == []

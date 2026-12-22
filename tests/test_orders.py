@@ -133,3 +133,52 @@ def test_validating_without_a_factory_fails() -> None:
 def test_json_schema_accepts_both_time_forms() -> None:
     deadline = Day.model_json_schema()["$defs"]["Order"]["properties"]["deadline"]
     assert {option["type"] for option in deadline["anyOf"]} == {"integer", "string"}
+
+
+def test_order_names_are_normalised_to_nfc(tmp_path: Path, factory: Factory) -> None:
+    data = sample_data()
+    data["id"] = "de\u0301mo"
+    data["orders"][0]["id"] = "n\u00b0e\u0301"
+    accented = json.loads((DATA / "factory.json").read_text(encoding="utf-8"))
+    accented["models"]["V\u00e9lo"] = accented["models"]["City"]
+    factory_file = tmp_path / "factory.json"
+    factory_file.write_text(json.dumps(accented), encoding="utf-8")
+    data["orders"][0]["model"] = "Ve\u0301lo"
+    path = tmp_path / "day.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    day = load_day(path, load_factory(factory_file))
+
+    assert day.id == "d\u00e9mo"
+    assert (day.orders[0].id, day.orders[0].model) == ("n\u00b0\u00e9", "V\u00e9lo")
+
+
+def test_rejects_order_ids_equal_after_normalising(tmp_path: Path, factory: Factory) -> None:
+    data = sample_data()
+    data["orders"][0]["id"] = "\u00e9"
+    data["orders"][1]["id"] = "e\u0301"
+    assert error_for(tmp_path, factory, data) == "orders: duplicate id '\u00e9'"
+
+
+@pytest.mark.parametrize("name", ["", "   ", "\ud800"])
+@pytest.mark.parametrize("field", ["id", "orders.0.id", "orders.0.model"])
+def test_rejects_blank_and_unencodable_day_names(
+    tmp_path: Path, factory: Factory, field: str, name: str
+) -> None:
+    data = sample_data()
+    target = data["orders"][0] if field.startswith("orders") else data
+    target[field.split(".")[-1]] = name
+    assert error_for(tmp_path, factory, data).startswith(f"{field}:")
+
+
+@pytest.mark.parametrize("clock", ["1\u0664:00", "14:0\u0660", "\uff11\uff14:00"])
+def test_rejects_non_ascii_digits_in_a_time(factory: Factory, clock: str) -> None:
+    with pytest.raises(ValidationError, match="expected minutes or 'HH:MM'"):
+        make_order(factory, deadline=clock)
+
+
+@pytest.mark.parametrize("source", ["", "   ", "\ud800"])
+def test_rejects_a_blank_source(tmp_path: Path, factory: Factory, source: str) -> None:
+    data = sample_data()
+    data["source"] = source
+    assert error_for(tmp_path, factory, data).startswith("source:")

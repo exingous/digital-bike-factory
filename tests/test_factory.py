@@ -145,3 +145,78 @@ def test_unreadable_json(tmp_path: Path, text: str, message: str) -> None:
 def test_score_points_are_strict_integers(tmp_path: Path, field: str, value: object) -> None:
     message = error_for(tmp_path, lambda data: data["score_example"].update({field: value}))
     assert f"score_example.{field}" in message
+
+
+NFC_NAME = "Chlo\u00e9"
+NFD_NAME = "Chloe\u0301"
+
+
+def test_names_are_normalised_to_nfc(tmp_path: Path) -> None:
+    data = json.loads(FACTORY_FILE.read_text(encoding="utf-8"))
+    # One step, written composed in `steps` and decomposed everywhere it is referred to.
+    text = json.dumps(data, ensure_ascii=False).replace('"Cut"', '"De\u0301coupe"')
+    text = text.replace('"steps": ["De\u0301coupe"', '"steps": ["D\u00e9coupe"')
+    text = text.replace('"id": "cut"', '"id": "scie\u0301"').replace(NFC_NAME, NFD_NAME)
+    path = tmp_path / "factory.json"
+    path.write_text(text, encoding="utf-8")
+
+    factory = load_factory(path)
+
+    assert factory.steps[0] == "D\u00e9coupe"
+    assert (factory.machines[0].id, factory.machines[0].step) == ("sci\u00e9", "D\u00e9coupe")
+    assert "D\u00e9coupe" in factory.models["City"]
+    assert "D\u00e9coupe" in factory.workers["Ana"]
+    assert NFC_NAME in factory.workers
+
+
+@pytest.mark.parametrize(
+    ("break_it", "path"),
+    [
+        (lambda d: d["workers"].update({NFD_NAME: {"Cut": 1.0}}), "workers"),
+        (lambda d: d["models"].update({"\u00e9": d["models"]["City"], "e\u0301": {}}), "models"),
+        (lambda d: d["workers"]["Ana"].update({"\u00e9": 1.0, "e\u0301": 1.0}), "workers.Ana"),
+        (lambda d: d["steps"].extend(["\u00e9", "e\u0301"]), "steps"),
+        (
+            lambda d: d["machines"].extend(
+                [{"id": "\u00e9", "step": "Cut"}, {"id": "e\u0301", "step": "Cut"}]
+            ),
+            "machines",
+        ),
+    ],
+)
+def test_rejects_names_that_are_equal_after_normalising(
+    tmp_path: Path, break_it: Callable[[Data], object], path: str
+) -> None:
+    message = error_for(tmp_path, break_it)
+    assert path in message
+    assert "duplicate" in message
+
+
+@pytest.mark.parametrize("name", ["", "   ", "\t\n", "\ud800"])
+@pytest.mark.parametrize(
+    "break_it",
+    [
+        lambda d, name: d["steps"].append(name),
+        lambda d, name: d["machines"].append({"id": name, "step": "Cut"}),
+        lambda d, name: d["machines"].append({"id": "spare", "step": name}),
+        lambda d, name: d["models"].update({name: d["models"]["City"]}),
+        lambda d, name: d["workers"].update({name: {"Cut": 1.0}}),
+        lambda d, name: d["workers"]["Ana"].update({name: 1.0}),
+    ],
+)
+def test_rejects_blank_and_unencodable_names(
+    tmp_path: Path, break_it: Callable[[Data, str], object], name: str
+) -> None:
+    error_for(tmp_path, lambda data: break_it(data, name))
+
+
+def test_deeply_nested_json_is_a_data_error(tmp_path: Path) -> None:
+    path = tmp_path / "factory.json"
+    path.write_text("[" * 100_000, encoding="utf-8")
+    with pytest.raises(FactoryError, match="nested too deeply"):
+        load_factory(path)
+
+
+def test_rejects_non_ascii_digits_in_the_day_start(tmp_path: Path) -> None:
+    message = error_for(tmp_path, lambda data: data["day"].update(start="0\u0668:00"))
+    assert message.startswith("day.start")
