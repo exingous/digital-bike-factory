@@ -16,7 +16,7 @@ python = ["dep:pyo3"]
 browser = ["dep:wasm-bindgen"]
 
 [dependencies]
-# abi3: one build works for every Python from 3.12 on.
+# abi3: one build works for every Python from 3.12 on, so 3.13 needs nothing special.
 pyo3 = { version = "0.30.1", features = ["abi3-py312"], optional = true }
 # Exact ("="), because the `wasm-bindgen` command must be the same version. The Makefile
 # reads the version from this line, so it is written only here.

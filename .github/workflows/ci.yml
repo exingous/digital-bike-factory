@@ -37,6 +37,7 @@ jobs:
             ~/.cargo/registry
             rust/target
           key: rust-lint-${{ hashFiles('rust/Cargo.*', 'rust/*.toml') }}
+          restore-keys: rust-lint- # else start from the last one
       - run: rustup toolchain install
         working-directory: rust
       - run: make lint
@@ -90,6 +91,7 @@ jobs:
             ~/.cargo/.crates2.json
             rust/target
           key: rust-test-${{ matrix.python }}-${{ hashFiles('rust/Cargo.*', 'rust/*.toml') }}
+          restore-keys: rust-test-${{ matrix.python }}- # else start from the last one
       - run: make setup-rust
       - run: uv sync --locked
       - run: make test PYTEST_ARGS="--cov=bikefactory --cov-report=term --cov-report=xml"
