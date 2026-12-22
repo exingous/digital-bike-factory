@@ -10,8 +10,9 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    PlainSerializer,
+    SerializerFunctionWrapHandler,
     ValidationError,
+    WrapSerializer,
     model_validator,
 )
 
@@ -37,13 +38,19 @@ class FrozenMap(Mapping[str, V]):
         return repr(self._data)
 
 
+def _thaw(value: Mapping[str, Any], handler: SerializerFunctionWrapHandler) -> Any:
+    # The handler goes on into the values, so nested FrozenMaps are turned into dicts too.
+    return handler(dict(value))
+
+
 # A non-empty mapping in the file, a FrozenMap once loaded.
 Frozen = Annotated[
     Mapping[str, V],
     Field(min_length=1),
     AfterValidator(FrozenMap),
-    PlainSerializer(dict),
+    WrapSerializer(_thaw),
 ]
+Points = Annotated[int, Field(strict=True)]
 Count = Annotated[int, Field(strict=True, gt=0)]
 Minutes = Annotated[int, Field(strict=True, gt=0)]
 Speed = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
@@ -68,8 +75,8 @@ class Machine(_Record):
 class ScoreExample(_Record):
     """Scoring numbers; how they are applied is still open (Q10)."""
 
-    on_time_bonus: int
-    late_penalty_per_minute: int
+    on_time_bonus: Points
+    late_penalty_per_minute: Points
 
 
 class Factory(_Record):

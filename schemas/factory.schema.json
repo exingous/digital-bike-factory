@@ -1,0 +1,131 @@
+{
+  "$defs": {
+    "Machine": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "step": {
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "step"
+      ],
+      "title": "Machine",
+      "type": "object"
+    },
+    "ScoreExample": {
+      "additionalProperties": false,
+      "description": "Scoring numbers; how they are applied is still open (Q10).",
+      "properties": {
+        "late_penalty_per_minute": {
+          "title": "Late Penalty Per Minute",
+          "type": "integer"
+        },
+        "on_time_bonus": {
+          "title": "On Time Bonus",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "on_time_bonus",
+        "late_penalty_per_minute"
+      ],
+      "title": "ScoreExample",
+      "type": "object"
+    },
+    "WorkDay": {
+      "additionalProperties": false,
+      "properties": {
+        "length_minutes": {
+          "exclusiveMinimum": 0,
+          "title": "Length Minutes",
+          "type": "integer"
+        },
+        "start": {
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+          "title": "Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "length_minutes"
+      ],
+      "title": "WorkDay",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "day": {
+      "$ref": "#/$defs/WorkDay"
+    },
+    "machines": {
+      "items": {
+        "$ref": "#/$defs/Machine"
+      },
+      "title": "Machines",
+      "type": "array"
+    },
+    "models": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "minProperties": 1,
+        "type": "object"
+      },
+      "minProperties": 1,
+      "title": "Models",
+      "type": "object"
+    },
+    "orders_per_day": {
+      "exclusiveMinimum": 0,
+      "title": "Orders Per Day",
+      "type": "integer"
+    },
+    "score_example": {
+      "$ref": "#/$defs/ScoreExample"
+    },
+    "steps": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Steps",
+      "type": "array"
+    },
+    "workers": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "minProperties": 1,
+        "type": "object"
+      },
+      "minProperties": 1,
+      "title": "Workers",
+      "type": "object"
+    }
+  },
+  "required": [
+    "day",
+    "orders_per_day",
+    "steps",
+    "machines",
+    "models",
+    "workers",
+    "score_example"
+  ],
+  "title": "Factory",
+  "type": "object"
+}

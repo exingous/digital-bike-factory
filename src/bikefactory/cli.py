@@ -1,4 +1,4 @@
-"""Command line: `bikefactory show factory` and `bikefactory show day FILE` (D-012).
+"""Command line: `bikefactory show factory|day` and `bikefactory schema` (D-012).
 
 Every number comes from the loaders and from durations.py: this module only lays out text.
 """
@@ -12,11 +12,16 @@ from pathlib import Path
 from bikefactory.durations import effective_duration, eligible_workers, raw_load
 from bikefactory.factory import DataError, Factory, load_factory
 from bikefactory.orders import Day, format_time, load_day, parse_time
+from bikefactory.schema import stale_schemas, write_schemas
 
 DEFAULT_FACTORY = Path("data/factory.json")
 MINUTES_PER_DAY = 24 * 60
 
 Handler = Callable[[argparse.Namespace], str]
+
+
+class CheckFailed(Exception):
+    """A check found a problem: exit code 1, with the message on stderr."""
 
 
 def _clock(minutes: int, day_start: str) -> str:
@@ -111,6 +116,17 @@ def _show_day(args: argparse.Namespace) -> str:
     return _render_day(factory, load_day(args.file, factory))
 
 
+def _schema(args: argparse.Namespace) -> str:
+    if not args.check:
+        return "\n".join(f"wrote {path}" for path in write_schemas())
+    stale = stale_schemas()
+    if stale:
+        raise CheckFailed(
+            "\n".join(f"stale schema: {path} (run `bikefactory schema`)" for path in stale)
+        )
+    return "schemas are current"
+
+
 def _add_factory_option(command: argparse.ArgumentParser) -> None:
     command.add_argument(
         "--factory",
@@ -139,6 +155,12 @@ def build_parser() -> argparse.ArgumentParser:
     _add_factory_option(day)
     day.set_defaults(handler=_show_day)
 
+    schema = commands.add_parser("schema", help="write the JSON Schemas of the data files")
+    schema.add_argument(
+        "--check", action="store_true", help="write nothing; exit 1 if a schema file is stale"
+    )
+    schema.set_defaults(handler=_schema)
+
     return parser
 
 
@@ -147,6 +169,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     handler: Handler = args.handler
     try:
         text = handler(args)
+    except CheckFailed as failure:
+        print(failure, file=sys.stderr)
+        return 1
     except (DataError, OSError) as error:  # OSError: a missing or unreadable file
         print(f"bikefactory: error: {error}", file=sys.stderr)
         return 2

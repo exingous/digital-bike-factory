@@ -99,3 +99,32 @@ def test_bad_day_file_exits_2_without_traceback(
     assert captured.out == ""
     assert captured.err.startswith("bikefactory: error: ")
     assert "Traceback" not in captured.err
+
+
+def test_schema_writes_then_check_passes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert main(["schema"]) == 0
+    for name in ["factory.schema.json", "day.schema.json"]:
+        written = (tmp_path / "schemas" / name).read_bytes()
+        assert written == (ROOT / "schemas" / name).read_bytes()
+    capsys.readouterr()
+    assert main(["schema", "--check"]) == 0
+    assert capsys.readouterr().err == ""
+
+
+def test_schema_check_names_the_stale_file_and_exits_1(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert main(["schema"]) == 0
+    stale = tmp_path / "schemas" / "day.schema.json"
+    stale.write_text("{}\n", encoding="utf-8")
+    capsys.readouterr()
+    assert main(["schema", "--check"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "day.schema.json" in captured.err
+    assert "factory.schema.json" not in captured.err
+    assert stale.read_text(encoding="utf-8") == "{}\n"  # --check writes nothing
