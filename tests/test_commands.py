@@ -1,5 +1,6 @@
 """What `bikefactory` shows when run from the repository root."""
 
+import json
 import shutil
 from pathlib import Path
 
@@ -79,6 +80,20 @@ def test_show_day_compares_the_work_ordered_with_the_minutes_available(capsys: O
     assert "Assemble 295" in load  # 5 x 35 + 6 x 20
     assert "needed 940" in load  # 160 + 240 + 245 + 295
     assert "1440 available" in load  # 3 workers x 480
+
+
+def test_show_day_takes_its_numbers_from_the_factory_file_given(
+    tmp_path: Path, capsys: Output
+) -> None:
+    factory = json.loads(Path("data/factory.json").read_text(encoding="utf-8"))
+    factory["workers"]["Dan"] = {"Cut": 1.0}  # 4 workers
+    factory["day"]["length_minutes"] = 420
+    edited = tmp_path / "factory.json"
+    edited.write_text(json.dumps(factory), encoding="utf-8")
+
+    assert main(["show", "day", "data/days/sample-day.json", "--factory", str(edited)]) == 0
+
+    assert "1680 available" in capsys.readouterr().out  # 4 workers x 420
 
 
 @pytest.mark.parametrize(
