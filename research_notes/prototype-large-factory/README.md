@@ -36,7 +36,8 @@ differ. Score: +1 for on time, down to -1 for 2 h late; rush orders count 3 time
 
 ## Different from the real project
 Here a free worker picked a job, and a broken machine finished its job first. The project lets one
-brain choose worker, bike and machine together (D-021) and pauses the job (D-022), so these
+brain choose worker, bike and machine together (D-021), pauses the job (D-022) and needs a mechanic
+for repairs of 30 minutes to days (D-023), so these
 numbers must be measured again.
 
 ## Not known

@@ -21,7 +21,7 @@ uv run bikefactory show day data/days/sample-day.json
 ## The idea
 
 1. **A simulated factory** plays a whole day in milliseconds, with paint colour changes,
-   breakdowns, rush orders and workers who each know only some steps.
+   breakdowns that need a mechanic, rush orders and workers who each know only some steps.
 2. **A genetic algorithm** learns how much each fact matters when choosing a job. It is the opponent to beat.
 3. **A neural network learns from a teacher, then practises.** It tries different choices at the same
    moment, plays each one to the end of the day, and moves towards what worked.
@@ -55,6 +55,7 @@ Clickable sketch of the future page: download and open [docs/preview.html](docs/
 | **M3 The show** | The public page, the explanation, v1.0 |
 | **M4 Live twin** | Optional, after v1.0: follow and steer an emulated real factory |
 | **M5 The people** | After v1.0: workers with stats, shifts and breaks, assigned to a place and a time |
+| **M6 The money** | After v1.0: everything the factory earns and spends, and whether it is profitable |
 
 ## How it is built
 

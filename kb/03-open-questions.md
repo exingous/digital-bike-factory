@@ -11,3 +11,4 @@ Each needs Leo's choice before the story named. Once decided, delete it here; it
 12. **When the AI learns of a what-if (E07-S01).** At the moment it happens, or from the morning?
 13. **Train again for a what-if, or keep the same AI (E07-S01)?**
 19. **Who teaches the network (E05-S09).** The expert rule (practice visibly improves it, 88% to 95% on time) or the genetic algorithm (a slightly better end result, but almost nothing left to see)?
+20. **How many days one run lasts (E03-S01).** Large repairs take days (D-023). One day is fast to train on; a week shows the recovery but costs about 5 times more.
