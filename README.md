@@ -13,10 +13,14 @@ a neural network learns to choose, first from a teacher, then by practice.
 > The code here loads, checks and prints the factory; nothing runs in it yet.
 > Full plan: [plan/ROADMAP.md](plan/ROADMAP.md).
 
+You need [uv](https://docs.astral.sh/uv/), [Rust](https://rustup.rs) (with rustup) and
+[Node](https://nodejs.org). `make setup` says so if Rust or Node is missing.
+
 ```sh
 make setup
 uv run bikefactory show factory
 uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factory.json
+make rust-page    # the first piece of Rust, running in your browser
 ```
 
 ## The idea
@@ -88,7 +92,8 @@ Written for the first, smaller version of the project; still useful background.
 ## Repository layout
 
 ```
-src/       the bikefactory package
+src/       the bikefactory package, in Python
+rust/      the part that runs in Python and in the browser, in Rust
 data/      the large factory, a tiny one to check by hand, and a sample day
 tests/     what the product promises, as examples
 kb/        objective, open questions, decisions, progress, quality rules
