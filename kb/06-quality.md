@@ -24,7 +24,8 @@ protects no promise is an improvement. A bug fix adds a test only if the broken 
 had none and a user could really meet the bug.
 
 **Proof that a test works:** break the behaviour on purpose, see it fail, undo. The PR
-says which breaks were tried.
+says which breaks were tried. Clear `__pycache__` before and after: Python can keep
+running the old version of a file you just changed.
 
 ## Reviewing a PR
 The lead answers these by running the code, in this order, and stops at the first "no":
