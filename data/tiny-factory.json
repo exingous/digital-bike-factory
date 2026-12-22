@@ -1,0 +1,27 @@
+{
+  "shifts": {
+    "Day": { "start": "08:00", "end": "16:00" }
+  },
+  "orders_per_day": 8,
+  "step_time_variation_percent": 0,
+  "paint_change": { "step": "Paint", "minutes": 0 },
+  "steps": ["Cut", "Weld", "Paint", "Assemble"],
+  "machines": [
+    { "id": "cut", "step": "Cut" },
+    { "id": "weld", "step": "Weld" },
+    { "id": "paint", "step": "Paint" },
+    { "id": "assemble", "step": "Assemble" }
+  ],
+  "models": {
+    "City": { "minutes": { "Cut": 20, "Weld": 30, "Paint": 25, "Assemble": 35 } },
+    "Kids": { "minutes": { "Cut": 10, "Weld": 15, "Paint": 20, "Assemble": 20 } }
+  },
+  "workers": {
+    "Ana":   { "shift": "Day", "speed": { "Cut": 1.2, "Assemble": 0.8 } },
+    "Ben":   { "shift": "Day", "speed": { "Weld": 1.2, "Paint": 1.0 } },
+    "Chloé": { "shift": "Day", "speed": { "Paint": 1.0, "Assemble": 1.2 } }
+  },
+  "mechanics": {},
+  "breakdowns": {},
+  "score_example": { "on_time_bonus": 100, "late_penalty_per_minute": -1 }
+}

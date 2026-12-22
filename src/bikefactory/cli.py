@@ -6,7 +6,7 @@ Every number comes from the loaders and from durations.py: this module only lays
 import argparse
 import sys
 import unicodedata
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from bikefactory.durations import effective_duration, eligible_workers, raw_load
@@ -25,15 +25,15 @@ class CheckFailed(Exception):
 
 
 def _clock(minutes: int, day_start: str) -> str:
-    """HH:MM for a time counted from the day start; past midnight it reads "+1d HH:MM"."""
+    """HH:MM for a time counted from the day start; after midnight (24:00), "+1d HH:MM"."""
     after_midnight = parse_time(day_start, "00:00") + minutes
-    days, rest = divmod(after_midnight, MINUTES_PER_DAY)
-    text = format_time(rest, "00:00")
+    days = max(after_midnight - 1, 0) // MINUTES_PER_DAY
+    text = format_time(after_midnight - days * MINUTES_PER_DAY, "00:00")
     return f"+{days}d {text}" if days else text
 
 
-def _table(headers: Sequence[str], rows: Sequence[Sequence[object]]) -> str:
-    """Left-aligned columns, each padded to its widest cell.
+def _table(headers: Sequence[str], rows: Sequence[Sequence[object]], gap: int = 2) -> str:
+    """Left-aligned columns, each padded to its widest cell, `gap` spaces apart.
 
     Text is put in Unicode NFC first, so "Chloé" counts as 5 characters even if the file
     stores the accent as a separate combining character.
@@ -41,7 +41,7 @@ def _table(headers: Sequence[str], rows: Sequence[Sequence[object]]) -> str:
     cells = [[_text(value) for value in row] for row in [headers, *rows]]
     widths = [max(len(row[column]) for row in cells) for column in range(len(headers))]
     lines = [
-        "  ".join(cell.ljust(width) for cell, width in zip(row, widths, strict=True))
+        (" " * gap).join(cell.ljust(width) for cell, width in zip(row, widths, strict=True))
         for row in cells
     ]
     return "\n".join(line.rstrip() for line in lines)
@@ -51,48 +51,121 @@ def _text(value: object) -> str:
     return unicodedata.normalize("NFC", str(value))
 
 
-def _render_factory(factory: Factory) -> str:
-    start = factory.day.start
-    steps = [
-        [
-            step,
-            ", ".join(machine.id for machine in factory.machines if machine.step == step),
-            ", ".join(eligible_workers(factory, step)),
-        ]
-        for step in factory.steps
-    ]
-    base = [
-        [name, *(durations[step] for step in factory.steps)]
-        for name, durations in factory.models.items()
-    ]
-    workers = [
-        [
-            worker,
-            step,
-            speed,
-            *(effective_duration(factory, model, step, worker) for model in factory.models),
-        ]
-        for worker, skills in factory.workers.items()
-        for step, speed in skills.items()
-    ]
-    return "\n\n".join(
-        [
-            f"Day: {start} to {_clock(factory.day.length_minutes, start)} "
-            f"({factory.day.length_minutes} minutes), {factory.orders_per_day} orders per day",
-            "Steps, in order:\n" + _table(["Step", "Machines", "Workers"], steps),
-            "Base minutes per bike:\n" + _table(["Model", *factory.steps], base),
-            "Workers (effective minutes per bike):\n"
-            + _table(["Worker", "Step", "Speed", *factory.models], workers),
-        ]
+def _by_step(factory: Factory, header: str, rows: Mapping[str, Mapping[str, float]]) -> str:
+    """One row per name and one column per step; one space apart, to fit in 80 columns."""
+    return _table(
+        [header, *factory.steps],
+        [[name, *(row.get(step, "-") for step in factory.steps)] for name, row in rows.items()],
+        gap=1,
     )
 
 
+def _shifts(factory: Factory) -> str:
+    rows = [
+        [
+            name,
+            f"{shift.start} to {shift.end}",
+            sum(worker.shift == name for worker in factory.workers.values()),
+            ", ".join(who for who, m in factory.mechanics.items() if m.shift == name) or "-",
+        ]
+        for name, shift in factory.shifts.items()
+    ]
+    return _table(["Shift", "Hours", "Workers", "Mechanics"], rows)
+
+
+def _steps(factory: Factory) -> str:
+    rows = []
+    for step in factory.steps:
+        shifts = [factory.workers[name].shift for name in eligible_workers(factory, step)]
+        machines = ", ".join(machine.id for machine in factory.machines if machine.step == step)
+        rows.append([step, machines, *(shifts.count(shift) for shift in factory.shifts)])
+    return _table(["Step", "Machines", *factory.shifts], rows)
+
+
+def _range(shortest: float, longest: float, unit: str) -> str:
+    ends = dict.fromkeys([f"{shortest:.4g}", f"{longest:.4g}"])  # one number if they are equal
+    return f"{' to '.join(ends)} {unit}"
+
+
+def _breakdowns(factory: Factory) -> str:
+    rows = []
+    for size, breakdown in factory.breakdowns.items():
+        work, wait = breakdown.hands_on_minutes, breakdown.wait_for_part_hours
+        total = (
+            work.shortest / 60 + (wait.shortest if wait else 0),
+            work.longest / 60 + (wait.longest if wait else 0),
+        )
+        rows.append(
+            [
+                size,
+                f"{breakdown.average_per_day:g}",
+                _range(work.shortest, work.longest, "min"),
+                _range(wait.shortest, wait.longest, "h") if wait else "-",
+                _range(*total, "h"),
+            ]
+        )
+    return _table(["Size", "Per day", "Hands-on", "Waiting", "Total"], rows)
+
+
+def _worker_minutes(factory: Factory) -> str:
+    rows = [
+        [
+            name,
+            step,
+            speed,
+            *(
+                effective_duration(factory, bike, step, name) if step in model.minutes else "-"
+                for bike, model in factory.models.items()
+            ),
+        ]
+        for name, worker in factory.workers.items()
+        for step, speed in worker.speed.items()
+    ]
+    return _table(["Worker", "Step", "Speed", *factory.models], rows)
+
+
+def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
+    models = {name: model.minutes for name, model in factory.models.items()}
+    parts = [
+        f"Open {factory.opens} to {factory.closes}, {factory.orders_per_day} orders per day\n"
+        f"{len(factory.steps)} steps, {len(factory.machines)} machines, "
+        f"{len(factory.models)} models, {len(factory.workers)} workers, "
+        f"{len(factory.mechanics)} mechanics",
+        _shifts(factory),
+        "Steps, in order, and how many workers of each shift can do them:\n" + _steps(factory),
+        "Base minutes per bike (- = the bike skips this step):\n"
+        + _by_step(factory, "Model", models),
+        f"Typical variation around these times: {factory.step_time_variation_percent:g}%\n"
+        f"Colour change at {factory.paint_change.step}: {factory.paint_change.minutes} minutes",
+    ]
+    for shift in factory.shifts:
+        speeds = {name: w.speed for name, w in factory.workers.items() if w.shift == shift}
+        if speeds:
+            parts.append(
+                f"{shift} workers, speed at each step (1.2 = 20% faster, - = cannot do it):\n"
+                + _by_step(factory, "Worker", speeds)
+            )
+    if factory.breakdowns:
+        parts.append(
+            "Breakdowns in the whole factory, on average. The mechanic is free while waiting\n"
+            "for a part; nights and a busy mechanic come on top of the total.\n"
+            + _breakdowns(factory)
+        )
+    else:
+        parts.append("Machines never break down.")
+    if with_worker_minutes:
+        parts.append(
+            "Minutes per bike for each worker, speed included:\n" + _worker_minutes(factory)
+        )
+    return "\n\n".join(parts)
+
+
 def _show_factory(args: argparse.Namespace) -> str:
-    return _render_factory(load_factory(args.factory))
+    return _render_factory(load_factory(args.factory), args.minutes)
 
 
-def _render_day(factory: Factory, day: Day) -> str:
-    start = factory.day.start
+def _render_day(factory: Factory, day: Day, factory_file: str | Path) -> str:
+    start = factory.opens
     orders = [
         [
             order.id,
@@ -105,7 +178,8 @@ def _render_day(factory: Factory, day: Day) -> str:
     ]
     return "\n\n".join(
         [
-            f"Day {day.id}:\n" + _table(["Order", "Model", "Qty", "Release", "Deadline"], orders),
+            f"Day {day.id}, in the factory of {factory_file}:\n"
+            + _table(["Order", "Model", "Qty", "Release", "Deadline"], orders),
             f"Raw load: {raw_load(factory, day.orders)}",
         ]
     )
@@ -113,7 +187,7 @@ def _render_day(factory: Factory, day: Day) -> str:
 
 def _show_day(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
-    return _render_day(factory, load_day(args.file, factory))
+    return _render_day(factory, load_day(args.file, factory), args.factory)
 
 
 def _schema(args: argparse.Namespace) -> str:
@@ -147,8 +221,15 @@ def build_parser() -> argparse.ArgumentParser:
     show = commands.add_parser("show", help="print the factory or a day")
     what = show.add_subparsers(dest="what", required=True, metavar="WHAT")
 
-    factory = what.add_parser("factory", help="print the steps, durations and workers")
+    factory = what.add_parser(
+        "factory", help="print the shifts, steps, bikes, workers and breakdowns"
+    )
     _add_factory_option(factory)
+    factory.add_argument(
+        "--minutes",
+        action="store_true",
+        help="add how long each worker takes on each bike (wide for the large factory)",
+    )
     factory.set_defaults(handler=_show_factory)
 
     day = what.add_parser("day", help="print a day's orders and raw load")

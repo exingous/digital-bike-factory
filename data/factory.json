@@ -1,21 +1,117 @@
 {
-  "day": { "start": "08:00", "length_minutes": 480 },
-  "orders_per_day": 8,
-  "steps": ["Cut", "Weld", "Paint", "Assemble"],
+  "shifts": {
+    "Morning": { "start": "08:00", "end": "16:00" },
+    "Evening": { "start": "16:00", "end": "24:00" }
+  },
+  "orders_per_day": 200,
+  "step_time_variation_percent": 20,
+  "paint_change": { "step": "Paint", "minutes": 8 },
+  "steps": ["Cut", "Bend", "Weld", "Sand", "Paint", "Decals", "Wheels", "Drivetrain", "Assemble", "Test"],
   "machines": [
-    { "id": "cut", "step": "Cut" },
-    { "id": "weld", "step": "Weld" },
-    { "id": "paint", "step": "Paint" },
-    { "id": "assemble", "step": "Assemble" }
+    { "id": "cut-1", "step": "Cut" },
+    { "id": "cut-2", "step": "Cut" },
+    { "id": "cut-3", "step": "Cut" },
+    { "id": "bend-1", "step": "Bend" },
+    { "id": "bend-2", "step": "Bend" },
+    { "id": "weld-1", "step": "Weld" },
+    { "id": "weld-2", "step": "Weld" },
+    { "id": "weld-3", "step": "Weld" },
+    { "id": "weld-4", "step": "Weld" },
+    { "id": "weld-5", "step": "Weld" },
+    { "id": "sand-1", "step": "Sand" },
+    { "id": "sand-2", "step": "Sand" },
+    { "id": "sand-3", "step": "Sand" },
+    { "id": "paint-1", "step": "Paint" },
+    { "id": "paint-2", "step": "Paint" },
+    { "id": "paint-3", "step": "Paint" },
+    { "id": "decals-1", "step": "Decals" },
+    { "id": "decals-2", "step": "Decals" },
+    { "id": "wheels-1", "step": "Wheels" },
+    { "id": "wheels-2", "step": "Wheels" },
+    { "id": "wheels-3", "step": "Wheels" },
+    { "id": "drivetrain-1", "step": "Drivetrain" },
+    { "id": "drivetrain-2", "step": "Drivetrain" },
+    { "id": "drivetrain-3", "step": "Drivetrain" },
+    { "id": "assemble-1", "step": "Assemble" },
+    { "id": "assemble-2", "step": "Assemble" },
+    { "id": "assemble-3", "step": "Assemble" },
+    { "id": "assemble-4", "step": "Assemble" },
+    { "id": "test-1", "step": "Test" },
+    { "id": "test-2", "step": "Test" }
   ],
   "models": {
-    "City": { "Cut": 20, "Weld": 30, "Paint": 25, "Assemble": 35 },
-    "Kids": { "Cut": 10, "Weld": 15, "Paint": 20, "Assemble": 20 }
+    "City":       { "minutes": { "Cut": 8, "Bend": 6, "Weld": 14, "Sand": 7, "Paint": 10, "Wheels": 9, "Drivetrain": 9, "Assemble": 14, "Test": 5 } },
+    "Kids":       { "minutes": { "Cut": 5, "Weld": 8, "Paint": 8, "Decals": 5, "Wheels": 6, "Assemble": 9, "Test": 4 } },
+    "Road":       { "minutes": { "Cut": 7, "Weld": 15, "Sand": 10, "Paint": 11, "Decals": 6, "Wheels": 10, "Drivetrain": 12, "Assemble": 13, "Test": 7 } },
+    "Gravel":     { "minutes": { "Cut": 8, "Weld": 15, "Sand": 8, "Paint": 10, "Wheels": 10, "Drivetrain": 12, "Assemble": 14, "Test": 7 } },
+    "Mountain":   { "minutes": { "Cut": 9, "Bend": 8, "Weld": 18, "Sand": 8, "Paint": 10, "Wheels": 11, "Drivetrain": 13, "Assemble": 16, "Test": 8 } },
+    "E-City":     { "minutes": { "Cut": 9, "Bend": 7, "Weld": 16, "Paint": 11, "Wheels": 10, "Drivetrain": 16, "Assemble": 20, "Test": 10 } },
+    "E-Mountain": { "minutes": { "Cut": 10, "Bend": 9, "Weld": 20, "Sand": 9, "Paint": 11, "Wheels": 12, "Drivetrain": 17, "Assemble": 21, "Test": 11 } },
+    "Cargo":      { "minutes": { "Cut": 12, "Bend": 12, "Weld": 24, "Sand": 10, "Paint": 14, "Wheels": 12, "Drivetrain": 12, "Assemble": 20, "Test": 8 } },
+    "Folding":    { "minutes": { "Cut": 9, "Bend": 12, "Weld": 14, "Paint": 9, "Decals": 4, "Wheels": 7, "Assemble": 18, "Test": 7 } },
+    "Tandem":     { "minutes": { "Cut": 11, "Bend": 9, "Weld": 22, "Sand": 9, "Paint": 14, "Wheels": 10, "Drivetrain": 15, "Assemble": 19, "Test": 8 } },
+    "BMX":        { "minutes": { "Cut": 6, "Bend": 7, "Weld": 12, "Paint": 8, "Decals": 6, "Wheels": 7, "Assemble": 9 } },
+    "Race":       { "minutes": { "Cut": 7, "Weld": 13, "Sand": 14, "Paint": 12, "Decals": 8, "Wheels": 12, "Drivetrain": 14, "Assemble": 15, "Test": 10 } }
   },
   "workers": {
-    "Ana":   { "Cut": 1.2, "Assemble": 0.8 },
-    "Ben":   { "Weld": 1.2, "Paint": 1.0 },
-    "Chloé": { "Paint": 1.0, "Assemble": 1.2 }
+    "Adam":    { "shift": "Morning", "speed": { "Cut": 1.3, "Weld": 0.8, "Assemble": 0.7 } },
+    "Alice":   { "shift": "Morning", "speed": { "Cut": 1.0, "Bend": 1.1, "Paint": 0.8, "Assemble": 0.8 } },
+    "Bruno":   { "shift": "Morning", "speed": { "Weld": 1.1, "Paint": 0.8, "Decals": 0.9, "Wheels": 1.0 } },
+    "Camille": { "shift": "Morning", "speed": { "Weld": 1.3, "Wheels": 1.0, "Test": 0.7 } },
+    "Carlos":  { "shift": "Morning", "speed": { "Cut": 1.0, "Weld": 1.3, "Wheels": 0.8 } },
+    "Clara":   { "shift": "Morning", "speed": { "Weld": 1.3, "Decals": 0.7, "Wheels": 1.0 } },
+    "Daniel":  { "shift": "Morning", "speed": { "Sand": 1.0, "Drivetrain": 1.0 } },
+    "Diane":   { "shift": "Morning", "speed": { "Cut": 0.8, "Weld": 0.8, "Paint": 1.0, "Assemble": 0.9 } },
+    "Elena":   { "shift": "Morning", "speed": { "Paint": 1.3, "Decals": 0.7, "Drivetrain": 0.8, "Assemble": 0.9 } },
+    "Emma":    { "shift": "Morning", "speed": { "Bend": 1.0, "Decals": 1.0 } },
+    "Farid":   { "shift": "Morning", "speed": { "Sand": 1.0, "Wheels": 1.2 } },
+    "Gabriel": { "shift": "Morning", "speed": { "Paint": 0.9, "Wheels": 1.0 } },
+    "Hugo":    { "shift": "Morning", "speed": { "Drivetrain": 1.1, "Assemble": 0.7 } },
+    "Ines":    { "shift": "Morning", "speed": { "Wheels": 0.9, "Drivetrain": 1.1, "Test": 0.8 } },
+    "Jonas":   { "shift": "Morning", "speed": { "Weld": 0.8, "Drivetrain": 0.9, "Assemble": 1.1 } },
+    "Julia":   { "shift": "Morning", "speed": { "Paint": 1.0, "Assemble": 1.1 } },
+    "Karim":   { "shift": "Morning", "speed": { "Weld": 1.0, "Drivetrain": 0.7, "Assemble": 1.0 } },
+    "Kevin":   { "shift": "Morning", "speed": { "Weld": 1.0, "Drivetrain": 1.0, "Assemble": 1.1 } },
+    "Laura":   { "shift": "Morning", "speed": { "Wheels": 0.8, "Assemble": 1.0, "Test": 1.3 } },
+    "Lina":    { "shift": "Morning", "speed": { "Paint": 1.0, "Wheels": 0.7, "Test": 0.7 } },
+    "Lucas":   { "shift": "Evening", "speed": { "Cut": 1.0, "Wheels": 0.7, "Drivetrain": 1.0 } },
+    "Maria":   { "shift": "Evening", "speed": { "Cut": 0.9, "Bend": 1.1, "Weld": 0.8, "Assemble": 0.8 } },
+    "Martin":  { "shift": "Evening", "speed": { "Weld": 1.3, "Sand": 0.7, "Assemble": 0.7 } },
+    "Mia":     { "shift": "Evening", "speed": { "Cut": 0.8, "Bend": 1.0, "Weld": 1.2 } },
+    "Milan":   { "shift": "Evening", "speed": { "Weld": 1.0, "Paint": 0.8, "Wheels": 1.0 } },
+    "Nadia":   { "shift": "Evening", "speed": { "Weld": 1.2, "Wheels": 1.0, "Drivetrain": 0.8 } },
+    "Noah":    { "shift": "Evening", "speed": { "Bend": 1.0, "Sand": 1.3, "Assemble": 0.8 } },
+    "Nora":    { "shift": "Evening", "speed": { "Paint": 1.1, "Assemble": 0.9 } },
+    "Olga":    { "shift": "Evening", "speed": { "Paint": 1.3, "Assemble": 0.7 } },
+    "Oscar":   { "shift": "Evening", "speed": { "Decals": 1.3, "Wheels": 0.8 } },
+    "Paul":    { "shift": "Evening", "speed": { "Weld": 0.7, "Paint": 0.7, "Wheels": 1.3, "Drivetrain": 0.9 } },
+    "Petra":   { "shift": "Evening", "speed": { "Wheels": 1.1, "Test": 1.0 } },
+    "Rosa":    { "shift": "Evening", "speed": { "Drivetrain": 1.1, "Test": 0.8 } },
+    "Samir":   { "shift": "Evening", "speed": { "Decals": 0.9, "Drivetrain": 1.0, "Test": 1.0 } },
+    "Sofia":   { "shift": "Evening", "speed": { "Paint": 0.8, "Wheels": 1.0, "Drivetrain": 1.0, "Assemble": 1.3 } },
+    "Theo":    { "shift": "Evening", "speed": { "Cut": 1.0, "Paint": 0.9, "Decals": 1.0, "Assemble": 1.1 } },
+    "Tom":     { "shift": "Evening", "speed": { "Assemble": 1.2 } },
+    "Vera":    { "shift": "Evening", "speed": { "Wheels": 0.8, "Drivetrain": 0.8, "Assemble": 1.2, "Test": 0.9 } },
+    "Yann":    { "shift": "Evening", "speed": { "Cut": 0.7, "Weld": 1.0, "Assemble": 1.0, "Test": 1.1 } },
+    "Zoe":     { "shift": "Evening", "speed": { "Paint": 1.2, "Wheels": 1.0 } }
   },
-  "score_example": { "on_time_bonus": 100, "late_penalty_per_minute": -1 }
+  "mechanics": {
+    "Victor": { "shift": "Morning" },
+    "Wanda":  { "shift": "Evening" }
+  },
+  "breakdowns": {
+    "small": {
+      "average_per_day": 5,
+      "hands_on_minutes": { "shortest": 30, "longest": 60 }
+    },
+    "medium": {
+      "average_per_day": 1,
+      "hands_on_minutes": { "shortest": 120, "longest": 360 }
+    },
+    "large": {
+      "average_per_day": 0.2,
+      "hands_on_minutes": { "shortest": 120, "longest": 120 },
+      "wait_for_part_hours": { "shortest": 22, "longest": 70 }
+    }
+  }
 }

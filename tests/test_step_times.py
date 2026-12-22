@@ -49,9 +49,9 @@ def test_two_bikes_are_one_batch_that_takes_twice_the_time_of_one(factory: Facto
 
 def test_a_time_that_is_already_whole_gets_no_extra_minute(tmp_path: Path) -> None:
     # 21 / 0.7 is exactly 30, but computers' decimal arithmetic gives 30.000000000000004.
-    data = json.loads((ROOT / "data/factory.json").read_text(encoding="utf-8"))
-    data["models"]["City"]["Cut"] = 21
-    data["workers"]["Ana"]["Cut"] = 0.7
+    data = json.loads((ROOT / "data/tiny-factory.json").read_text(encoding="utf-8"))
+    data["models"]["City"]["minutes"]["Cut"] = 21
+    data["workers"]["Ana"]["speed"]["Cut"] = 0.7
     file = tmp_path / "factory.json"
     file.write_text(json.dumps(data), encoding="utf-8")
 

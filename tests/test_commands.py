@@ -9,6 +9,7 @@ import pytest
 from bikefactory.cli import main
 
 ROOT = Path(__file__).parents[1]
+TINY = ["--factory", "data/tiny-factory.json"]
 Output = pytest.CaptureFixture[str]
 
 
@@ -25,23 +26,29 @@ def table(text: str, first_header: str) -> list[str]:
 
 
 def test_show_factory_says_who_and_what_does_each_step_and_how_fast(capsys: Output) -> None:
-    assert main(["show", "factory"]) == 0
+    assert main(["show", "factory", "--minutes", *TINY]) == 0
     shown = capsys.readouterr().out
 
     assert "08:00 to 16:00" in shown
-    assert table(shown, "Step") == [
-        "Step Machines Workers",
-        "Cut cut Ana",
-        "Weld weld Ben",
-        "Paint paint Ben, Chloé",
-        "Assemble assemble Ana, Chloé",
+    assert table(shown, "Step") == [  # and how many workers of the Day shift can do it
+        "Step Machines Day",
+        "Cut cut 1",
+        "Weld weld 1",
+        "Paint paint 2",
+        "Assemble assemble 2",
     ]
     assert table(shown, "Model") == [  # base minutes for one bike
         "Model Cut Weld Paint Assemble",
         "City 20 30 25 35",
         "Kids 10 15 20 20",
     ]
-    assert table(shown, "Worker") == [  # minutes for one bike: the table of D-009
+    assert table(shown, "Worker") == [
+        "Worker Cut Weld Paint Assemble",
+        "Ana 1.2 - - 0.8",
+        "Ben - 1.2 1.0 -",
+        "Chloé - - 1.0 1.2",
+    ]
+    assert table(shown, "Worker Step") == [  # minutes for one bike: the table of D-009
         "Worker Step Speed City Kids",
         "Ana Cut 1.2 17 9",
         "Ana Assemble 0.8 44 25",
@@ -52,8 +59,33 @@ def test_show_factory_says_who_and_what_does_each_step_and_how_fast(capsys: Outp
     ]
 
 
+def test_the_large_factory_fits_in_a_normal_terminal(capsys: Output) -> None:
+    assert main(["show", "factory"]) == 0  # the default
+
+    lines = capsys.readouterr().out.splitlines()
+    assert "40 workers" in lines[1]
+    assert max(len(line) for line in lines) <= 80
+
+
+def test_a_bike_that_skips_a_step_needs_no_work_there(tmp_path: Path, capsys: Output) -> None:
+    factory = json.loads(Path("data/tiny-factory.json").read_text(encoding="utf-8"))
+    del factory["models"]["Kids"]["minutes"]["Weld"]
+    edited = tmp_path / "factory.json"
+    edited.write_text(json.dumps(factory), encoding="utf-8")
+
+    assert main(["show", "factory", "--minutes", "--factory", str(edited)]) == 0
+    shown = capsys.readouterr().out
+    assert "Kids 10 - 20 20" in table(shown, "Model")
+    assert "Ben Weld 1.2 25 -" in table(shown, "Worker Step")
+
+    assert main(["show", "day", "data/days/sample-day.json", "--factory", str(edited)]) == 0
+    load = capsys.readouterr().out
+    assert "Weld 150" in load  # only the 5 City x 30; the 6 Kids x 15 are gone
+    assert "needed 850" in load  # 940 - 90
+
+
 def test_show_day_lists_the_orders_with_clock_times(capsys: Output) -> None:
-    assert main(["show", "day", "data/days/sample-day.json"]) == 0
+    assert main(["show", "day", "data/days/sample-day.json", *TINY]) == 0
 
     assert table(capsys.readouterr().out, "Order") == [
         "Order Model Qty Release Deadline",
@@ -69,7 +101,7 @@ def test_show_day_lists_the_orders_with_clock_times(capsys: Output) -> None:
 
 
 def test_show_day_compares_the_work_ordered_with_the_minutes_available(capsys: Output) -> None:
-    main(["show", "day", "data/days/sample-day.json"])
+    main(["show", "day", "data/days/sample-day.json", *TINY])
     load = capsys.readouterr().out.splitlines()[-1]
 
     # 5 City (O1 x 2, O3, O5, O7) and 6 Kids (O2, O4 x 2, O6, O8 x 2), in base minutes
@@ -82,18 +114,28 @@ def test_show_day_compares_the_work_ordered_with_the_minutes_available(capsys: O
     assert "1440 available" in load  # 3 workers x 480
 
 
-def test_show_day_takes_its_numbers_from_the_factory_file_given(
+def test_workers_are_available_only_during_their_shift_up_to_midnight(
     tmp_path: Path, capsys: Output
 ) -> None:
-    factory = json.loads(Path("data/factory.json").read_text(encoding="utf-8"))
-    factory["workers"]["Dan"] = {"Cut": 1.0}  # 4 workers
-    factory["day"]["length_minutes"] = 420
+    factory = json.loads(Path("data/tiny-factory.json").read_text(encoding="utf-8"))
+    factory["shifts"]["Day"]["end"] = "15:00"
+    factory["shifts"]["Evening"] = {"start": "16:00", "end": "24:00"}
+    factory["workers"]["Dan"] = {"shift": "Evening", "speed": {"Cut": 1.0}}
     edited = tmp_path / "factory.json"
     edited.write_text(json.dumps(factory), encoding="utf-8")
 
-    assert main(["show", "day", "data/days/sample-day.json", "--factory", str(edited)]) == 0
+    order = {"id": "O1", "model": "City", "quantity": 1, "deadline": "24:00"}
+    late = {"id": "O2", "model": "City", "quantity": 1, "deadline": 990}  # 08:00 + 16 h 30
+    day = tmp_path / "day.json"
+    day.write_text(
+        json.dumps({"id": "d", "source": "test", "orders": [order, late]}), encoding="utf-8"
+    )
 
-    assert "1680 available" in capsys.readouterr().out  # 4 workers x 420
+    assert main(["show", "day", str(day), "--factory", str(edited)]) == 0
+
+    shown = capsys.readouterr().out
+    assert "1740 available" in shown  # 3 workers x 420 (08:00-15:00) + 1 x 480 (16:00-24:00)
+    assert table(shown, "Order")[1:] == ["O1 City 1 08:00 24:00", "O2 City 1 08:00 +1d 00:30"]
 
 
 @pytest.mark.parametrize(
