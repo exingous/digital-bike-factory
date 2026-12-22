@@ -1,0 +1,173 @@
+"""Load data/factory.json into validated, immutable objects (D-008)."""
+
+import json
+from collections.abc import Iterator, Mapping
+from pathlib import Path
+from typing import Annotated, Any, TypeVar
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    ValidationError,
+    model_validator,
+)
+
+V = TypeVar("V")
+
+
+class FrozenMap(Mapping[str, V]):
+    """A read-only dict that can still be copied and pickled."""
+
+    def __init__(self, data: Mapping[str, V]) -> None:
+        self._data = dict(data)
+
+    def __getitem__(self, key: str) -> V:
+        return self._data[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._data)
+
+    def __len__(self) -> int:
+        return len(self._data)
+
+    def __repr__(self) -> str:
+        return repr(self._data)
+
+
+# A non-empty mapping in the file, a FrozenMap once loaded.
+Frozen = Annotated[
+    Mapping[str, V],
+    Field(min_length=1),
+    AfterValidator(FrozenMap),
+    PlainSerializer(dict),
+]
+Count = Annotated[int, Field(strict=True, gt=0)]
+Minutes = Annotated[int, Field(strict=True, gt=0)]
+Speed = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
+
+
+class _Record(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class WorkDay(_Record):
+    start: Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
+    length_minutes: Minutes
+
+
+class Machine(_Record):
+    id: str
+    step: str
+
+
+class ScoreExample(_Record):
+    """Scoring numbers; how they are applied is still open (Q10)."""
+
+    on_time_bonus: int
+    late_penalty_per_minute: int
+
+
+class Factory(_Record):
+    day: WorkDay
+    orders_per_day: Count
+    steps: Annotated[tuple[str, ...], Field(min_length=1)]  # in production order
+    machines: tuple[Machine, ...]
+    models: Frozen[Frozen[Minutes]]  # model -> step -> base minutes per bike
+    workers: Frozen[Frozen[Speed]]  # worker -> step -> speed factor
+    score_example: ScoreExample
+
+    @model_validator(mode="after")
+    def _check_references(self) -> "Factory":
+        errors = [
+            *_duplicates("steps", self.steps),
+            *_duplicates("machines", [machine.id for machine in self.machines]),
+            *_unknown_steps(self),
+            *_steps_without_machine(self),
+            *_steps_without_worker(self),
+            *_models_missing_steps(self),
+        ]
+        if errors:
+            raise ValueError("\n".join(errors))
+        return self
+
+
+def _duplicates(field: str, ids: tuple[str, ...] | list[str]) -> list[str]:
+    repeated = dict.fromkeys(i for i in ids if ids.count(i) > 1)
+    return [f"{field}: duplicate id '{i}'" for i in repeated]
+
+
+def _unknown_steps(factory: Factory) -> list[str]:
+    used = [(f"machines.{n}.step", m.step) for n, m in enumerate(factory.machines)]
+    for name, durations in factory.models.items():
+        used += [(f"models.{name}.{step}", step) for step in durations]
+    for name, speeds in factory.workers.items():
+        used += [(f"workers.{name}.{step}", step) for step in speeds]
+    return [
+        f"{path}: unknown step '{step}'"
+        for path, step in used
+        if step not in factory.steps
+    ]
+
+
+def _steps_without_machine(factory: Factory) -> list[str]:
+    covered = {machine.step for machine in factory.machines}
+    return [
+        f"machines: no machine for step '{step}'"
+        for step in factory.steps
+        if step not in covered
+    ]
+
+
+def _steps_without_worker(factory: Factory) -> list[str]:
+    covered = {step for speeds in factory.workers.values() for step in speeds}
+    return [
+        f"workers: no worker can do step '{step}'"
+        for step in factory.steps
+        if step not in covered
+    ]
+
+
+def _models_missing_steps(factory: Factory) -> list[str]:
+    return [
+        f"models.{name}.{step}: missing duration"
+        for name, durations in factory.models.items()
+        for step in factory.steps
+        if step not in durations
+    ]
+
+
+class FactoryError(ValueError):
+    """The factory file is invalid; the message has one line per problem."""
+
+
+def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    # json.loads would silently keep only the last of two equal keys.
+    errors = _duplicates("json", [key for key, _ in pairs])
+    if errors:
+        raise ValueError("\n".join(errors))
+    return dict(pairs)
+
+
+def _describe(error: ValidationError) -> str:
+    lines = []
+    for problem in error.errors():
+        path = ".".join(str(part) for part in problem["loc"])
+        message = problem["msg"].removeprefix("Value error, ")
+        # Errors from _check_references have no location: they carry their own.
+        lines.append(f"{path}: {message}" if path else message)
+    return "\n".join(lines)
+
+
+def load_factory(path: str | Path) -> Factory:
+    """Read and validate a factory file, raising FactoryError if it is invalid."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+        data = json.loads(text, object_pairs_hook=_reject_duplicate_keys)
+        return Factory.model_validate(data)
+    except ValidationError as error:
+        raise FactoryError(_describe(error)) from error
+    except ValueError as error:  # not UTF-8, not JSON, or a duplicate key
+        raise FactoryError(str(error)) from error
