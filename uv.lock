@@ -89,6 +89,11 @@ wheels = [
 ]
 
 [[package]]
+name = "bikefactory-core"
+version = "0.0.1"
+source = { directory = "rust" }
+
+[[package]]
 name = "cfgv"
 version = "3.5.0"
 source = { registry = "https://pypi.org/simple" }
@@ -222,6 +227,7 @@ name = "digital-bike-factory"
 version = "0.0.1"
 source = { editable = "." }
 dependencies = [
+    { name = "bikefactory-core" },
     { name = "pydantic" },
 ]
 
@@ -237,7 +243,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pydantic", specifier = ">=2.14.4" }]
+requires-dist = [
+    { name = "bikefactory-core", directory = "rust" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+]
 
 [package.metadata.requires-dev]
 dev = [

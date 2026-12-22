@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
 dependencies = [
+    "bikefactory-core",
     "pydantic>=2.14.4",
 ]
 
@@ -30,6 +31,10 @@ dev = [
     "types-jsonschema>=4.26.0.20261220",
 ]
 
+# The Rust code, built from source (D-024).
+[tool.uv.sources]
+bikefactory-core = { path = "rust" }
+
 [tool.ruff]
 line-length = 100
 # .claude/ (owner's hooks) and plan/ (owner's build script) are tooling, research_notes/ is
@@ -41,6 +46,8 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [tool.mypy]
 files = ["src", "tests"]
+# Finds bikefactory_core.pyi there, so checking types needs no Rust build.
+mypy_path = "rust"
 
 # src/ is strict. tests/ uses the default (looser) settings.
 [[tool.mypy.overrides]]
