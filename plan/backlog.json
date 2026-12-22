@@ -850,7 +850,7 @@
             "test"
           ],
           "check": "`pytest tests/test_factory.py` passes with ≥ 8 tests",
-          "status": "todo"
+          "status": "done"
         },
         {
           "id": "E01-S05",
