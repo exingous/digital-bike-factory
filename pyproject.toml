@@ -17,6 +17,8 @@ packages = ["src/bikefactory"]
 [dependency-groups]
 dev = [
     "mypy",
+    "pre-commit>=4.7.0",
     "pytest",
     "ruff",
 ]
+
