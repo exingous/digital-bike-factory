@@ -1,15 +1,18 @@
-## Story
+<!-- Title: [DBF-N] <type>: <title> -->
+**Story:** E00-S00 · **Goal:** <what someone can do now that they couldn't before>
 
-DBF-N: <story title>
+## See it work
+```
+<command>
+```
+<what to expect, 1-3 lines>
 
-## What changed
+## Promises and their tests
+| Acceptance criterion | Test, or how it was checked |
+|---|---|
+| | |
 
--
+Broken on purpose to prove the tests: <what was broken → which test failed>
 
-## Checklist
-
-- [ ] Title and commits follow `[DBF-N] <type>: <title>` and `<type>: <summary> [DBF-N]`
-- [ ] Tests pass: `uv run pytest -q`
-- [ ] Lint and format clean: `uv run ruff check .` and `uv run ruff format --check .`
-- [ ] Decisions recorded in `kb/04-decisions.md` (each with a Why)
-- [ ] `kb/04` and `kb/05` updated
+## For the reviewer
+Choices made, least sure of, left out: <...>

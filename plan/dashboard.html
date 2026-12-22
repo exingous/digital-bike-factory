@@ -638,7 +638,11 @@ function pct(part, whole) { return whole ? Math.round((part / whole) * 100) : 0;
 function clampBudget(n) { return Math.min(BUDGET.max, Math.max(BUDGET.min, Math.round(n))); }
 
 // Browser state wins; otherwise the status committed in backlog.json; otherwise todo.
-function statusOf(id) { return state.status[id] || STORY_BY_ID.get(id)?.status || "todo"; }
+// A story done in backlog.json is done, whatever this browser remembers.
+function statusOf(id) {
+  const committed = STORY_BY_ID.get(id)?.status || "todo";
+  return committed === "done" ? "done" : state.status[id] || committed;
+}
 function isDone(id) { return statusOf(id) === "done"; }
 function isReady(story) { return !isDone(story.id) && story.depends_on.every(isDone); }
 function doneCount(stories) { return stories.filter(s => isDone(s.id)).length; }
@@ -1046,7 +1050,8 @@ function renderDrawer() {
         <div><dt>Priority</dt><dd>${priorityChip(s.priority)}</dd></div>
         <div><dt>Size</dt><dd>${esc(s.size)}</dd></div>
         <div><dt>Estimate</dt><dd class="num">~${fmtTokens(s.estimate.tokens)} tokens</dd></div>
-        <div><dt>Suggested model</dt><dd title="${esc(s.estimate.why)}">${esc(modelLabel(s.estimate.model))}</dd></div>
+        <div><dt>Worker</dt><dd title="${esc(s.estimate.why)}">${esc(modelLabel(s.estimate.model))}, ${esc(s.estimate.effort)} effort</dd></div>
+        ${s.result ? `<div><dt>Pull requests</dt><dd>${s.result.prs.map(n => `<a href="https://github.com/exingous/digital-bike-factory/pull/${Number(n)}" target="_blank" rel="noopener">#${Number(n)}</a>`).join(", ")}</dd></div>` : ""}
       </dl>
       <p class="faint" style="font-size:12.5px;margin-top:calc(-1 * var(--s3))">Model rationale: ${rich(s.estimate.why)}</p>
       <div class="block"><span class="section-title">User story</span><p class="user-story">${rich(s.user_story)}</p></div>
@@ -1144,48 +1149,15 @@ function renderTotals() {
   </table>`;
 }
 
+// The /work skill reads the story itself, so a prompt only carries the choices made here.
 function buildPrompt(item) {
   const s = STORY_BY_ID.get(item.id);
-  const model = MODEL_BY_KEY[item.model];
-  const lines = [
-    `claude --model ${model.id}`,
-    "",
-    `Story ${s.id}: ${s.title}`,
-    `Epic ${s.epic.id} (${s.epic.title}), phase ${s.epic.phase}, type ${s.type}.`,
-    "",
-    "Read CLAUDE.md and kb/05-progress.md first.",
-    "",
-    `User story: ${s.user_story}`,
-    "",
-    s.description,
-    "",
-    "Acceptance criteria:",
-    ...s.acceptance_criteria.map(c => `- ${c}`),
-    "",
-    "Subtasks:",
-    ...s.subtasks.map(t => `- [${state.subtasks[t.id] ? "x" : " "}] ${t.id} ${t.title}: ${t.detail}`),
-    "",
-  ];
-  if (s.depends_on.length) {
-    lines.push("Depends on:", ...s.depends_on.map(d => `- ${d} ${STORY_BY_ID.get(d).title} (${STATUS_LABEL[statusOf(d)].toLowerCase()})`), "");
+  const lines = [`/work ${s.id}`, "", `${s.title}.`];
+  if (s.type === "decision") {
+    lines.push("Show me the options with a concrete consequence of each, and we decide together.");
   } else {
-    lines.push("Depends on: nothing.", "");
+    lines.push(`Worker: ${item.model}, ${s.estimate.effort} effort, about ${fmtTokens(item.tokens)} tokens.`);
   }
-  if (s.decision) {
-    const d = s.decision;
-    lines.push(`Decision to make: ${d.question}`, "Options:");
-    for (const o of d.options) lines.push(`- ${o.label}`, `  Pros: ${o.pros}`, `  Cons: ${o.cons}`);
-    lines.push(`Recommendation (not decided): ${d.recommendation}`);
-    if (s.resolves.length) lines.push(`This resolves ${s.resolves.join(", ")} in kb/03-open-questions.md.`);
-    lines.push("Present these options with pros/cons and your recommendation, then stop and wait for my choice.", "");
-  }
-  lines.push(`Done when: ${s.check}`);
-  if (s.epic.kb_refs.length) lines.push(`References: ${s.epic.kb_refs.join(", ")}.`);
-  lines.push(
-    "",
-    `Token budget: aim to finish within ~${fmtTokens(item.tokens)} tokens; if you will exceed it, stop at a clean point and report.`,
-    'House rule: plan first and wait for my "go" before writing code.',
-  );
   return lines.join("\n");
 }
 

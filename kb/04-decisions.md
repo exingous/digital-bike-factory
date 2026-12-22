@@ -30,7 +30,7 @@ long or generated ones add cost without better results (reports/AI native docs f
 Rejected: B because it loads every decision on every task and drifts; C because it is
 built for teams and produces far more files than 10 small steps need.
 Consequences: + cheap sessions, decisions visible as portfolio / − relies on the
-update discipline (enforced by the Stop hook and /end-step) · Revisit if: Claude often
+update discipline (enforced by the Stop hook and /work) · Revisit if: Claude often
 misses kb content it should have read, or sessions keep re-asking settled questions.
 
 ## D-002 · Decision lifecycle
@@ -62,21 +62,6 @@ unproven at this size; C because the ML/OR ecosystem is weak and the hooks expec
 Consequences: + one toolchain, hooks work as is / − a Rust port later is a rewrite
 · Revisit if: a profile shows the simulator dominates run time (E19-S04), or the web demo
 must run in the browser without a backend.
-
-## D-006 · Coordinator run, tickets and PR workflow
-Status: accepted · Step 0 · 2026-12-21 · Decided by: Leo (workflow), Claude (numbering)
-Context: Leo asked one coordinator session to finish E00 and E01: start story agents in
-parallel, approve their decisions, and merge one PR per working story.
-Decision: for this run Claude decides the E00/E01 decision stories (marked "Decided by:
-Claude (coordinator)"; Leo can reopen any). Ticket = `DBF-<epic×100+story>` (E00-S02 →
-DBF-2, E01-S04 → DBF-104). One PR per story, title `[DBF-N] <type>: <title>`; several
-commits `<type>: <summary> [DBF-N]`, type ∈ chore|feat|fix|style; merged with a merge
-commit (commits kept). Agents never touch kb/ or plan/; the coordinator adds that commit.
-Why: no issue tracker exists yet (E22-S05), so a number derived from the story id is
-stable, readable and needs nothing published; kb-only commits by one owner keep parallel
-PRs free of conflicts.
-Revisit if: E22-S05 creates GitHub issues (then use issue numbers), or Leo takes back
-decision stories.
 
 ## D-007 · License · accepted · Step 0 · 2026-12-21 · Decided by: Claude (coordinator) — MIT. Why: a portfolio repo wants maximum reuse and the shortest, best-known terms; no planned dependency needs copyleft or a patent grant yet. Rejected: Apache-2.0 (longer, NOTICE handling, patent grant not needed); GPL-3.0 (deters reuse). Revisit if: a GPL-only library becomes essential (e.g. a Gantt lib in E11).
 
@@ -131,3 +116,32 @@ than on a real floor · Revisit if: E19 grows the factory, or batches make most 
 ## D-011 · Task runner · accepted · Step 0 · 2026-12-21 · Decided by: Claude (coordinator) — Makefile. Why: make is already on macOS and on the Linux CI runners, so a clone needs nothing beyond uv. Rejected: just (nicer syntax, one more install). Revisit if: recipes need arguments or Windows support.
 
 ## D-012 · CLI library · accepted · Step 1 · 2026-12-21 · Decided by: Claude (coordinator) — argparse. Why: `show factory` and `show day` need two subcommands and plain text; the standard library does that with no dependency and stable output for snapshot tests. Rejected: typer (less code per command, but pulls in click and rich). Revisit if: the CLI grows past ~6 commands.
+
+## D-013 · The work loop: talk, delegate, critique
+Status: accepted · Step 1 · 2026-12-21 · Decided by: Leo (loop), Claude (details)
+Context: Leo wants to ask an AI what could be worked on, talk if needed, and have it start
+the right agent and judge the result. Pasting prompts by hand and /end-step were too slow.
+Options: A) one session per story, prompts copied from the dashboard  B) a lead session
+that delegates to a worker agent and critiques its PR  C) B plus a second critic always
+Decision: B, with the independent `reviewer` only for risky or large stories and at the end
+of an epic. Decision stories are a conversation with Leo, never an agent. One PR per story,
+`[DBF-<epic×100+story>] <type>: <title>`, types chore|feat|fix|style, merge commits.
+Why: whoever wrote the code is the worst judge of it. In the E01 run the lead missed 6
+problems that a fresh reviewer found, but paying for that on every small story is waste.
+Rejected: A because Leo becomes the messenger; C because of its cost on simple stories.
+Consequences: + Leo talks to one session / − the lead's judgement is the main gate
+· Revisit if: bugs reach main that a second critic would have caught.
+
+## D-014 · Tests check promises, and few of them
+Status: accepted · Step 1 · 2026-12-21 · Decided by: Leo
+Context: E01 ended with 174 tests, many of them spellings of a bad input or library behaviour.
+Options: A) broad coverage of the code  B) a few tests, each on a behaviour someone wants
+Decision: B. Rules in kb/06-quality.md: named by promise, through public entry points,
+expected values worked out outside the code, each proven by breaking the behaviour.
+Why: Leo wants tests that document the objective. A long list hides what matters, and tests
+tied to the code break on every rewrite while missing real mistakes.
+Rejected: A because the number of tests says nothing about what is protected.
+Consequences: + the test list reads like the product's promises / − odd inputs may slip
+through · Revisit if: a real bug reaches Leo that a cheap test would have caught.
+
+## D-015 · Backlog is the work list, kb/01 the objective · accepted · Step 1 · 2026-12-21 · Decided by: Claude, on Leo's request to rework the method · Resolves: Q16 — plan/backlog.json says what to build and what is done, by story id; kb/01 stays unedited as the objective and the meaning of each step tag. kb/05 keeps only the Now line and what we learned. Why: status lived in three places (backlog, kb/05 board, browser) and drifted. Rejected: keeping kb/01 as the spec for M1 until v0.1 (two sources for the same stories). Revisit if: a story contradicts kb/01's objective.

@@ -22,6 +22,7 @@ ROADMAP_MD = PLAN_DIR / "ROADMAP.md"
 STORY_TYPES = {"decision", "feature", "test", "research", "chore", "docs"}
 PRIORITIES = {"must", "should", "could"}
 SIZES = {"S", "M", "L", "XL"}
+EFFORTS = {"low", "medium", "high", "xhigh", "max"}
 QUESTION_ID = re.compile(r"^Q\d+$")
 OPEN_QUESTIONS_MD = PLAN_DIR.parent / "kb" / "03-open-questions.md"
 
@@ -59,7 +60,7 @@ STORY_FIELDS = [
     "check",
 ]
 SUBTASK_FIELDS = ["id", "title", "detail"]
-ESTIMATE_FIELDS = ["tokens", "model", "why"]
+ESTIMATE_FIELDS = ["tokens", "model", "effort", "why"]
 DECISION_FIELDS = ["question", "options", "recommendation", "blocks"]
 OPTION_FIELDS = ["label", "pros", "cons"]
 
@@ -138,6 +139,8 @@ def validate_story(
             errors.append(
                 f"{where}: estimate.model '{estimate['model']}' not in {sorted(models)}"
             )
+        if "effort" in estimate and estimate["effort"] not in EFFORTS:
+            errors.append(f"{where}: estimate.effort '{estimate['effort']}' not in {sorted(EFFORTS)}")
         tokens = estimate.get("tokens")
         if "tokens" in estimate and (not isinstance(tokens, int) or tokens <= 0):
             errors.append(f"{where}: estimate.tokens must be a positive integer")
