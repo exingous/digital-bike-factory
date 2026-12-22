@@ -4,10 +4,12 @@
       "additionalProperties": false,
       "properties": {
         "id": {
+          "minLength": 1,
           "title": "Id",
           "type": "string"
         },
         "step": {
+          "minLength": 1,
           "title": "Step",
           "type": "string"
         }
@@ -81,9 +83,15 @@
           "type": "integer"
         },
         "minProperties": 1,
+        "propertyNames": {
+          "minLength": 1
+        },
         "type": "object"
       },
       "minProperties": 1,
+      "propertyNames": {
+        "minLength": 1
+      },
       "title": "Models",
       "type": "object"
     },
@@ -97,6 +105,7 @@
     },
     "steps": {
       "items": {
+        "minLength": 1,
         "type": "string"
       },
       "minItems": 1,
@@ -110,9 +119,15 @@
           "type": "number"
         },
         "minProperties": 1,
+        "propertyNames": {
+          "minLength": 1
+        },
         "type": "object"
       },
       "minProperties": 1,
+      "propertyNames": {
+        "minLength": 1
+      },
       "title": "Workers",
       "type": "object"
     }

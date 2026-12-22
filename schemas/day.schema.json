@@ -23,6 +23,7 @@
           "type": "string"
         },
         "model": {
+          "minLength": 1,
           "title": "Model",
           "type": "string"
         },

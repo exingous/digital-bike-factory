@@ -16,6 +16,7 @@ from bikefactory.factory import (
     ClockTime,
     DataError,
     Factory,
+    Name,
     _duplicates,
     _load,
     _Record,
@@ -70,7 +71,6 @@ def _known_model(model: str, info: ValidationInfo) -> str:
     return model
 
 
-Id = Annotated[str, Field(min_length=1)]
 _FromStart = Annotated[int, Field(strict=True, ge=0)]
 Time = Annotated[
     _FromStart,
@@ -81,8 +81,8 @@ Time = Annotated[
 class Order(_Record):
     """One job: a quantity of 2 is one batch that moves through the steps together (D-010)."""
 
-    id: Id
-    model: Annotated[str, AfterValidator(_known_model)]
+    id: Name
+    model: Annotated[Name, AfterValidator(_known_model)]
     quantity: Annotated[int, Field(strict=True, ge=1, le=2)]
     deadline: Time  # may be after the end of the day: the order can simply be late
     release: Time = 0  # earliest start; the day start until Q5 is decided
@@ -100,7 +100,7 @@ class Order(_Record):
 class Day(_Record):
     """A named set of orders, kept in file order."""
 
-    id: Id
+    id: Name
     seed: Annotated[int, Field(strict=True)] | None = None  # for generated days
     source: str | None = None  # for days from elsewhere, e.g. written by hand
     orders: Annotated[tuple[Order, ...], Field(min_length=1)]
