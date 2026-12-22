@@ -22,6 +22,7 @@ ROADMAP_MD = PLAN_DIR / "ROADMAP.md"
 STORY_TYPES = {"decision", "feature", "test", "research", "chore", "docs"}
 PRIORITIES = {"must", "should", "could"}
 SIZES = {"S", "M", "L", "XL"}
+STATUSES = {"todo", "doing", "done"}
 EFFORTS = {"low", "medium", "high", "xhigh", "max"}
 QUESTION_ID = re.compile(r"^Q\d+$")
 OPEN_QUESTIONS_MD = PLAN_DIR.parent / "kb" / "03-open-questions.md"
@@ -58,6 +59,7 @@ STORY_FIELDS = [
     "estimate",
     "tags",
     "check",
+    "status",
 ]
 SUBTASK_FIELDS = ["id", "title", "detail"]
 ESTIMATE_FIELDS = ["tokens", "model", "effort", "why"]
@@ -127,6 +129,7 @@ def validate_story(
         ("type", STORY_TYPES),
         ("priority", PRIORITIES),
         ("size", SIZES),
+        ("status", STATUSES),
     ):
         value = story.get(field)
         if field in story and value not in allowed:

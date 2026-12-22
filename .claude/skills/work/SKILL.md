@@ -57,13 +57,16 @@ Post the verdict as a PR comment: what you ran, what you saw, what you tried to 
 what remains weak.
 
 ## 5. Merge and record
-When the verdict is good and CI is green:
+When the verdict is good:
 1. On the PR branch, rebased on main: `python3 plan/story.py done <id> --pr <n> --model
    <m> --tokens <used>`, update kb/05 (Now line; a Learned line only if it would change
    how the next story is done), commit `chore: record <id> as done [DBF-<n>]`, push.
-2. `gh pr merge <n> --merge --subject "<PR title>"`, delete the remote branch, remove
+2. That push restarts CI, and GitHub refuses the merge until its 5 checks pass on the new
+   commit. Wait in the background with `gh pr checks <n> --watch`. If one fails, read its
+   log and fix the cause; never weaken the rule or the check.
+3. `gh pr merge <n> --merge --subject "<PR title>"`, delete the remote branch, remove
    the worker's worktree if it is clean.
-3. Tell Leo: what works now, the command to see it, what you doubted, what is ready next.
+4. Tell Leo: what works now, the command to see it, what you doubted, what is ready next.
 
 Workers never touch kb/ or plan/; only the lead does, so parallel PRs don't collide.
 
