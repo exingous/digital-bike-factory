@@ -9,9 +9,9 @@ import unicodedata
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from bikefactory.durations import eligible_workers, effective_duration
+from bikefactory.durations import effective_duration, eligible_workers, raw_load
 from bikefactory.factory import DataError, Factory, load_factory
-from bikefactory.orders import format_time, parse_time
+from bikefactory.orders import Day, format_time, load_day, parse_time
 
 DEFAULT_FACTORY = Path("data/factory.json")
 MINUTES_PER_DAY = 24 * 60
@@ -86,6 +86,31 @@ def _show_factory(args: argparse.Namespace) -> str:
     return _render_factory(load_factory(args.factory))
 
 
+def _render_day(factory: Factory, day: Day) -> str:
+    start = factory.day.start
+    orders = [
+        [
+            order.id,
+            order.model,
+            order.quantity,
+            _clock(order.release, start),
+            _clock(order.deadline, start),
+        ]
+        for order in day.orders
+    ]
+    return "\n\n".join(
+        [
+            f"Day {day.id}:\n" + _table(["Order", "Model", "Qty", "Release", "Deadline"], orders),
+            f"Raw load: {raw_load(factory, day.orders)}",
+        ]
+    )
+
+
+def _show_day(args: argparse.Namespace) -> str:
+    factory = load_factory(args.factory)
+    return _render_day(factory, load_day(args.file, factory))
+
+
 def _add_factory_option(command: argparse.ArgumentParser) -> None:
     command.add_argument(
         "--factory",
@@ -109,6 +134,11 @@ def build_parser() -> argparse.ArgumentParser:
     _add_factory_option(factory)
     factory.set_defaults(handler=_show_factory)
 
+    day = what.add_parser("day", help="print a day's orders and raw load")
+    day.add_argument("file", type=Path, metavar="FILE", help="day file, e.g. data/days/*.json")
+    _add_factory_option(day)
+    day.set_defaults(handler=_show_day)
+
     return parser
 
 
@@ -117,10 +147,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     handler: Handler = args.handler
     try:
         text = handler(args)
-    except DataError as error:
-        print(f"bikefactory: error: {error}", file=sys.stderr)
-        return 2
-    except OSError as error:  # missing or unreadable file; str() names the file
+    except (DataError, OSError) as error:  # OSError: a missing or unreadable file
         print(f"bikefactory: error: {error}", file=sys.stderr)
         return 2
     print(text)

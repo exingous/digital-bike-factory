@@ -70,3 +70,32 @@ def test_table_aligns_accents_written_as_combining_marks() -> None:
 )
 def test_clock_shows_past_midnight_as_plus_days(minutes: int, text: str) -> None:
     assert _clock(minutes, "08:00") == text
+
+
+def test_show_day_matches_snapshot(capsys: pytest.CaptureFixture[str]) -> None:
+    day = DATA / "days" / "sample-day.json"
+    assert main(["show", "day", str(day), "--factory", str(DATA / "factory.json")]) == 0
+    assert capsys.readouterr().out == snapshot("show-day-sample.txt")
+
+
+def test_show_day_prints_a_deadline_after_midnight(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # 990 minutes after the 08:00 start is 00:30 the next day; deadlines may be past midnight.
+    day = tmp_path / "late.json"
+    order = {"id": "L1", "model": "City", "quantity": 1, "deadline": 990}
+    day.write_text(json.dumps({"id": "late", "source": "test", "orders": [order]}))
+    assert main(["show", "day", str(day), "--factory", str(DATA / "factory.json")]) == 0
+    assert "+1d 00:30" in capsys.readouterr().out
+
+
+def test_bad_day_file_exits_2_without_traceback(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    day = tmp_path / "bad.json"
+    day.write_text(json.dumps({"id": "bad", "orders": []}), encoding="utf-8")
+    assert main(["show", "day", str(day), "--factory", str(DATA / "factory.json")]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("bikefactory: error: ")
+    assert "Traceback" not in captured.err
