@@ -5,14 +5,12 @@ Every time is stored as whole minutes from the day start. A file may also write 
 ``context={"factory": factory}``, or use load_day.
 """
 
-import re
 from pathlib import Path
 from typing import Annotated, Any
 
 from pydantic import AfterValidator, BeforeValidator, Field, ValidationInfo, model_validator
 
 from bikefactory.factory import (
-    CLOCK_PATTERN,
     ClockTime,
     DataError,
     Factory,
@@ -20,6 +18,7 @@ from bikefactory.factory import (
     _duplicates,
     _load,
     _Record,
+    minute_of_day,
 )
 
 
@@ -27,25 +26,18 @@ class DayError(DataError):
     """The day file is invalid."""
 
 
-def _minute_of_day(clock: str) -> int:
-    if not re.fullmatch(CLOCK_PATTERN, clock):
-        raise ValueError(f"expected minutes or 'HH:MM', got '{clock}'")
-    hours, minutes = clock.split(":")
-    return int(hours) * 60 + int(minutes)
-
-
 def parse_time(clock: str, day_start: str) -> int:
-    """Turn "HH:MM" into minutes from the day start."""
-    minutes = _minute_of_day(clock) - _minute_of_day(day_start)
+    """Turn "HH:MM" into minutes from the day start (when the factory opens)."""
+    minutes = minute_of_day(clock) - minute_of_day(day_start)
     if minutes < 0:
         raise ValueError(f"'{clock}' is before the day starts at {day_start}")
     return minutes
 
 
 def format_time(minutes: int, day_start: str) -> str:
-    """Turn minutes from the day start back into "HH:MM" (same day only)."""
-    total = _minute_of_day(day_start) + minutes
-    if minutes < 0 or total >= 24 * 60:
+    """Turn minutes from the day start back into "HH:MM", up to midnight (24:00)."""
+    total = minute_of_day(day_start) + minutes
+    if minutes < 0 or total > 24 * 60:
         raise ValueError(f"minute {minutes} is not between {day_start} and midnight")
     return f"{total // 60:02d}:{total % 60:02d}"
 
@@ -60,7 +52,7 @@ def _factory(info: ValidationInfo) -> Factory:
 def _to_minutes(value: Any, info: ValidationInfo) -> Any:
     # Anything but a string goes on to the strict int check, which rejects bools and floats.
     if isinstance(value, str):
-        return parse_time(value, _factory(info).day.start)
+        return parse_time(value, _factory(info).opens)
     return value
 
 

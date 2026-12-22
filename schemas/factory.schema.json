@@ -1,5 +1,36 @@
 {
   "$defs": {
+    "Breakdown": {
+      "additionalProperties": false,
+      "description": "One size of breakdown (D-023). The mechanic is free during the wait for a part.",
+      "properties": {
+        "average_per_day": {
+          "minimum": 0,
+          "title": "Average Per Day",
+          "type": "number"
+        },
+        "hands_on_minutes": {
+          "$ref": "#/$defs/Range"
+        },
+        "wait_for_part_hours": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Range"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "average_per_day",
+        "hands_on_minutes"
+      ],
+      "title": "Breakdown",
+      "type": "object"
+    },
     "Machine": {
       "additionalProperties": false,
       "properties": {
@@ -19,6 +50,86 @@
         "step"
       ],
       "title": "Machine",
+      "type": "object"
+    },
+    "Mechanic": {
+      "additionalProperties": false,
+      "properties": {
+        "shift": {
+          "minLength": 1,
+          "title": "Shift",
+          "type": "string"
+        }
+      },
+      "required": [
+        "shift"
+      ],
+      "title": "Mechanic",
+      "type": "object"
+    },
+    "Model": {
+      "additionalProperties": false,
+      "properties": {
+        "minutes": {
+          "additionalProperties": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Minutes",
+          "type": "object"
+        }
+      },
+      "required": [
+        "minutes"
+      ],
+      "title": "Model",
+      "type": "object"
+    },
+    "PaintChange": {
+      "additionalProperties": false,
+      "description": "Time a machine of this step loses when the next bike has another colour.",
+      "properties": {
+        "minutes": {
+          "minimum": 0,
+          "title": "Minutes",
+          "type": "integer"
+        },
+        "step": {
+          "minLength": 1,
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step",
+        "minutes"
+      ],
+      "title": "PaintChange",
+      "type": "object"
+    },
+    "Range": {
+      "additionalProperties": false,
+      "properties": {
+        "longest": {
+          "exclusiveMinimum": 0,
+          "title": "Longest",
+          "type": "integer"
+        },
+        "shortest": {
+          "exclusiveMinimum": 0,
+          "title": "Shortest",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "shortest",
+        "longest"
+      ],
+      "title": "Range",
       "type": "object"
     },
     "ScoreExample": {
@@ -41,33 +152,68 @@
       "title": "ScoreExample",
       "type": "object"
     },
-    "WorkDay": {
+    "Shift": {
       "additionalProperties": false,
       "properties": {
-        "length_minutes": {
-          "exclusiveMinimum": 0,
-          "title": "Length Minutes",
-          "type": "integer"
+        "end": {
+          "pattern": "^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$",
+          "title": "End",
+          "type": "string"
         },
         "start": {
-          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "pattern": "^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$",
           "title": "Start",
           "type": "string"
         }
       },
       "required": [
         "start",
-        "length_minutes"
+        "end"
       ],
-      "title": "WorkDay",
+      "title": "Shift",
+      "type": "object"
+    },
+    "Worker": {
+      "additionalProperties": false,
+      "properties": {
+        "shift": {
+          "minLength": 1,
+          "title": "Shift",
+          "type": "string"
+        },
+        "speed": {
+          "additionalProperties": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Speed",
+          "type": "object"
+        }
+      },
+      "required": [
+        "shift",
+        "speed"
+      ],
+      "title": "Worker",
       "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
-    "day": {
-      "$ref": "#/$defs/WorkDay"
+    "breakdowns": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Breakdown"
+      },
+      "propertyNames": {
+        "minLength": 1
+      },
+      "title": "Breakdowns",
+      "type": "object"
     },
     "machines": {
       "items": {
@@ -76,17 +222,19 @@
       "title": "Machines",
       "type": "array"
     },
+    "mechanics": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Mechanic"
+      },
+      "propertyNames": {
+        "minLength": 1
+      },
+      "title": "Mechanics",
+      "type": "object"
+    },
     "models": {
       "additionalProperties": {
-        "additionalProperties": {
-          "exclusiveMinimum": 0,
-          "type": "integer"
-        },
-        "minProperties": 1,
-        "propertyNames": {
-          "minLength": 1
-        },
-        "type": "object"
+        "$ref": "#/$defs/Model"
       },
       "minProperties": 1,
       "propertyNames": {
@@ -100,8 +248,36 @@
       "title": "Orders Per Day",
       "type": "integer"
     },
+    "paint_change": {
+      "$ref": "#/$defs/PaintChange"
+    },
     "score_example": {
-      "$ref": "#/$defs/ScoreExample"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ScoreExample"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "shifts": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Shift"
+      },
+      "minProperties": 1,
+      "propertyNames": {
+        "minLength": 1
+      },
+      "title": "Shifts",
+      "type": "object"
+    },
+    "step_time_variation_percent": {
+      "maximum": 100,
+      "minimum": 0,
+      "title": "Step Time Variation Percent",
+      "type": "number"
     },
     "steps": {
       "items": {
@@ -114,15 +290,7 @@
     },
     "workers": {
       "additionalProperties": {
-        "additionalProperties": {
-          "exclusiveMinimum": 0,
-          "type": "number"
-        },
-        "minProperties": 1,
-        "propertyNames": {
-          "minLength": 1
-        },
-        "type": "object"
+        "$ref": "#/$defs/Worker"
       },
       "minProperties": 1,
       "propertyNames": {
@@ -133,13 +301,16 @@
     }
   },
   "required": [
-    "day",
+    "shifts",
     "orders_per_day",
+    "step_time_variation_percent",
+    "paint_change",
     "steps",
     "machines",
     "models",
     "workers",
-    "score_example"
+    "mechanics",
+    "breakdowns"
   ],
   "title": "Factory",
   "type": "object"

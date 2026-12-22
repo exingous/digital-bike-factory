@@ -1,12 +1,14 @@
 """The files Leo edits: what they mean, and which mistakes are caught (D-008, D-010)."""
 
 import json
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
 import pytest
 from jsonschema import Draft202012Validator
 
+from bikefactory.durations import eligible_workers
 from bikefactory.factory import Factory, FactoryError, load_factory
 from bikefactory.orders import Day, DayError, load_day
 
@@ -39,14 +41,38 @@ def assert_each_is_explained(message: str, problems: list[tuple[str, ...]]) -> N
         )
 
 
+def test_the_large_factory_has_the_size_decided_and_spare_skills_in_each_shift() -> None:
+    factory = load_factory(ROOT / "data/factory.json")
+
+    machines = Counter(machine.step for machine in factory.machines)
+    assert dict(machines) == {  # the table of kb/01: 10 steps, 30 machines
+        **{"Cut": 3, "Bend": 2, "Weld": 5, "Sand": 3, "Paint": 3},
+        **{"Decals": 2, "Wheels": 3, "Drivetrain": 3, "Assemble": 4, "Test": 2},
+    }
+    assert len(factory.models) == 12
+    assert all(len(model.minutes) < 10 for model in factory.models.values())  # each skips some
+    # D-022 and D-023: two shifts of 20 workers, with one mechanic each.
+    assert Counter(w.shift for w in factory.workers.values()) == {"Morning": 20, "Evening": 20}
+    assert Counter(m.shift for m in factory.mechanics.values()) == {"Morning": 1, "Evening": 1}
+    # One person at home never stops a step for a whole shift.
+    for step in factory.steps:
+        able = Counter(factory.workers[name].shift for name in eligible_workers(factory, step))
+        assert min(able["Morning"], able["Evening"]) >= 2, step
+
+
 def test_a_factory_that_could_not_build_its_bikes_is_refused_with_every_reason(
     tmp_path: Path,
 ) -> None:
-    data = read_json("data/factory.json")
-    data["workers"]["Ana"] = {"Cutt": 1.2, "Assemble": 0.8}  # a typo: now nobody can cut
+    data = read_json("data/tiny-factory.json")
+    data["workers"]["Ana"]["speed"] = {"Cutt": 1.2, "Assemble": 0.8}  # a typo: nobody can cut
+    data["workers"]["Ben"]["shift"] = "Night"
     data["machines"][2]["step"] = "Weld"  # the paint machine is gone
     data["machines"][3]["id"] = "cut"  # two machines with one name
-    del data["models"]["Kids"]["Weld"]
+    del data["models"]["Kids"]["minutes"]["Paint"]  # allowed: Kids just skips it
+    data["breakdowns"]["small"] = {  # and nobody to repair anything
+        "average_per_day": 5,
+        "hands_on_minutes": {"shortest": 30, "longest": 60},
+    }
 
     with pytest.raises(FactoryError) as refused:
         load_factory(save(tmp_path, data))
@@ -54,32 +80,46 @@ def test_a_factory_that_could_not_build_its_bikes_is_refused_with_every_reason(
     assert_each_is_explained(
         str(refused.value),
         [
-            ("workers.Ana.Cutt", "unknown step"),
-            ("no worker", "Cut"),
-            ("no machine", "Paint"),
+            ("workers.Ana.speed.Cutt", "unknown step"),
+            ("workers.Ben", "unknown shift", "Night"),
+            ("no worker", "Cut", "City, Kids"),
+            ("no machine", "Paint", "City"),
             ("duplicate", "cut"),
-            ("models.Kids.Weld", "missing"),
+            ("no mechanic",),
         ],
     )
+    paint = next(line for line in str(refused.value).splitlines() if "no machine" in line)
+    assert "Kids" not in paint  # it needs no paint, so it could still be built
 
 
-def test_a_speed_or_duration_of_zero_is_refused(tmp_path: Path) -> None:
-    data = read_json("data/factory.json")
-    data["workers"]["Ana"]["Cut"] = 0  # the step would never end
-    data["models"]["City"]["Paint"] = 0  # the step would be free
+def test_a_time_or_speed_that_makes_no_sense_is_refused(tmp_path: Path) -> None:
+    data = read_json("data/tiny-factory.json")
+    data["workers"]["Ana"]["speed"]["Cut"] = 0  # the step would never end
+    data["models"]["City"]["minutes"]["Paint"] = 0  # the step would be free
+    data["shifts"]["Night"] = {"start": "22:00", "end": "06:00"}  # past midnight: -16 hours
 
     with pytest.raises(FactoryError) as refused:
         load_factory(save(tmp_path, data))
 
-    assert_each_is_explained(str(refused.value), [("workers.Ana.Cut",), ("models.City.Paint",)])
+    assert_each_is_explained(
+        str(refused.value),
+        [
+            ("workers.Ana.speed.Cut",),
+            ("models.City.minutes.Paint",),
+            ("shifts.Night", "22:00", "06:00"),
+        ],
+    )
 
 
 def test_a_worker_written_twice_is_refused_instead_of_losing_skills(tmp_path: Path) -> None:
     # Plain JSON reading keeps only the last "Chloé", without a word.
-    text = (ROOT / "data/factory.json").read_text(encoding="utf-8")
+    text = (ROOT / "data/tiny-factory.json").read_text(encoding="utf-8")
     file = tmp_path / "factory.json"
     file.write_text(
-        text.replace('"workers": {', '"workers": { "Chloé": { "Weld": 1.1 },'), encoding="utf-8"
+        text.replace(
+            '"workers": {', '"workers": { "Chloé": { "shift": "Day", "speed": { "Weld": 1.1 } },'
+        ),
+        encoding="utf-8",
     )
 
     with pytest.raises(FactoryError, match="duplicate.*Chloé"):
@@ -120,8 +160,8 @@ def test_two_orders_cannot_share_an_id(tmp_path: Path, factory: Factory) -> None
 
 
 def test_a_clock_time_means_minutes_since_the_factory_opened(tmp_path: Path) -> None:
-    data = read_json("data/factory.json")
-    data["day"]["start"] = "06:30"
+    data = read_json("data/tiny-factory.json")
+    data["shifts"]["Day"]["start"] = "06:30"
     early_factory = load_factory(save(tmp_path, data))
 
     day = load_orders(
@@ -145,7 +185,7 @@ def test_nothing_can_change_the_factory_or_a_day_once_loaded(factory: Factory) -
     day = load_day(ROOT / "data/days/sample-day.json", factory)
 
     with pytest.raises((TypeError, ValueError)):
-        factory.workers["Ana"]["Cut"] = 2.0  # type: ignore[index]
+        factory.workers["Ana"].speed["Cut"] = 2.0  # type: ignore[index]
     with pytest.raises((TypeError, ValueError)):
         day.orders[0].deadline = 0
 
@@ -153,11 +193,12 @@ def test_nothing_can_change_the_factory_or_a_day_once_loaded(factory: Factory) -
 def test_the_published_schemas_tell_good_files_from_bad_ones() -> None:
     factory_schema = Draft202012Validator(read_json("schemas/factory.schema.json"))
     day_schema = Draft202012Validator(read_json("schemas/day.schema.json"))
-    factory, day = read_json("data/factory.json"), read_json("data/days/sample-day.json")
+    factory, day = read_json("data/tiny-factory.json"), read_json("data/days/sample-day.json")
+    assert factory_schema.is_valid(read_json("data/factory.json"))
     assert factory_schema.is_valid(factory)
     assert day_schema.is_valid(day)
 
-    factory["workers"]["Ana"]["Cut"] = 0
+    factory["workers"]["Ana"]["speed"]["Cut"] = 0
     day["orders"][0]["quantity"] = 3
     assert not factory_schema.is_valid(factory)
     assert not day_schema.is_valid(day)

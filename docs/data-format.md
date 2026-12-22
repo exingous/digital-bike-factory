@@ -1,15 +1,15 @@
 # Data format
 
-Two JSON input files, UTF-8. Unknown fields and repeated keys are rejected.
+Two kinds of JSON input files, UTF-8. Unknown fields and repeated keys are rejected.
 
-**Names** (steps, machine ids, models, workers, day and order ids, and `source`) must not
+**Names** (shifts, steps, machine ids, models, people, breakdown sizes, day and order ids, and `source`) must not
 be blank or hold a lone surrogate such as `"\ud800"`. They are normalised to Unicode NFC
 on load, so the two ways of writing "é" are one name; two names that become equal this way
 are duplicates.
 
 | File | Schema | Loader |
 |---|---|---|
-| [`data/factory.json`](../data/factory.json) | [`schemas/factory.schema.json`](../schemas/factory.schema.json) | `load_factory` |
+| [`data/factory.json`](../data/factory.json), [`data/tiny-factory.json`](../data/tiny-factory.json) | [`schemas/factory.schema.json`](../schemas/factory.schema.json) | `load_factory` |
 | [`data/days/*.json`](../data/days/sample-day.json) | [`schemas/day.schema.json`](../schemas/day.schema.json) | `load_day` (needs the factory) |
 
 The schemas are generated from the pydantic models
@@ -24,18 +24,40 @@ Run both from the repository root: without a `schemas/` folder they exit 2.
 
 ## Factory file
 
+`data/factory.json` is the large factory, used unless `--factory` says otherwise.
+`data/tiny-factory.json` is small enough to check by hand; `sample-day.json` is a day of
+that one:
+
+```sh
+uv run bikefactory show factory
+uv run bikefactory show factory --factory data/tiny-factory.json --minutes
+uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factory.json
+```
+
 | Field | Type and unit | Example |
 |---|---|---|
-| `day.start` | `"HH:MM"`, 24-hour clock | `"08:00"` |
-| `day.length_minutes` | whole minutes, > 0 | `480` |
-| `orders_per_day` | integer, > 0 | `8` |
-| `steps` | step names in production order | `["Cut", "Weld", "Paint", "Assemble"]` |
-| `machines[].id` | machine name, unique | `"cut"` |
-| `machines[].step` | the step it performs | `"Cut"` |
-| `models.<model>.<step>` | base time for one bike, whole minutes, > 0 | `"City": {"Cut": 20, ...}` |
-| `workers.<worker>.<step>` | speed factor, > 0, no unit; a missing step means the worker cannot do it | `"Ana": {"Cut": 1.2, ...}` |
-| `score_example.on_time_bonus` | integer, points | `100` |
+| `shifts.<shift>.start`, `.end` | `"HH:MM"`, 24-hour clock; midnight at closing is `"24:00"` | `"16:00"`, `"24:00"` |
+| `orders_per_day` | integer, > 0 | `200` |
+| `step_time_variation_percent` | typical gap between a real step time and its average, 0 to 100 | `20` |
+| `paint_change.step` | the step where changing colour takes time | `"Paint"` |
+| `paint_change.minutes` | whole minutes, 0 or more | `8` |
+| `steps` | step names in production order | `["Cut", "Bend", ...]` |
+| `machines[].id` | machine name, unique | `"cut-1"` |
+| `machines[].step` | the step it performs; a step may have several machines | `"Cut"` |
+| `models.<model>.minutes.<step>` | base time for one bike, whole minutes, > 0; a step left out is skipped | `{"Cut": 5, "Weld": 8, ...}` |
+| `workers.<worker>.shift` | the shift they work in | `"Morning"` |
+| `workers.<worker>.speed.<step>` | speed factor, > 0 (1.2 = 20% faster); a step left out is one they cannot do | `{"Cut": 1.3, ...}` |
+| `mechanics.<mechanic>.shift` | the shift they work in; mechanics are not counted as workers | `"Evening"` |
+| `breakdowns.<size>.average_per_day` | for the whole factory, 0 or more; 0.2 = one every 5 days | `0.2` |
+| `breakdowns.<size>.hands_on_minutes` | `shortest` and `longest` time the mechanic works on the machine, whole minutes | `{"shortest": 30, "longest": 60}` |
+| `breakdowns.<size>.wait_for_part_hours` | optional: `shortest` and `longest` wait for a part, whole clock hours (nights included), on top of the hands-on time; the mechanic is free meanwhile | `{"shortest": 22, "longest": 70}` |
+| `score_example.on_time_bonus` | integer, points (`score_example` is optional) | `100` |
 | `score_example.late_penalty_per_minute` | integer, points per minute late | `-1` |
+
+A large breakdown lasts 1 to 3 days in total: 22 to 70 hours of waiting plus 2 hours of work.
+The wait runs on the clock, also while the factory is closed: 70 hours from Monday 10:00 end on
+Thursday at 08:00. Only the hands-on work stops for the night.
+`"breakdowns": {}` means that machines never break; only then can `mechanics` be empty too.
 
 How the score is applied is not decided yet.
 
@@ -62,7 +84,7 @@ How the score is applied is not decided yet.
 | `orders[].release` | time (below), earliest start | no, default `0` |
 
 A time is either whole minutes from the day start (`360`) or a clock text (`"14:00"`).
-With a day starting at `"08:00"` both examples mean the same moment. The loader stores
+The day starts when the factory opens: with `"08:00"`, both examples mean the same moment. The loader stores
 minutes. A deadline may be after the end of the day: the order is then simply late.
 
 ## How long a step takes
@@ -70,7 +92,7 @@ minutes. A deadline may be after the end of the day: the order is then simply la
 - **Rounding** ([D-009](../kb/04-decisions.md)): one bike takes `ceil(base / speed)`
   whole minutes, computed without float error. A speed of `0.8` means 80% of the
   base throughput, so the step takes 25% more time: City Assemble (35) takes
-  35 / 0.8 = 43.75, so 44 minutes.
+  35 / 0.8 = 43.75, so 44 minutes (tiny factory).
 - **Batches** ([D-010](../kb/04-decisions.md)): a quantity of 2 moves through the steps
   as one batch and takes `quantity x ceil(base / speed)` (round first, then multiply).
 
@@ -81,10 +103,14 @@ A file can pass its schema and still be refused by the loader.
 Factory file:
 
 - names are not only whitespace, and stay unique after NFC normalisation
-- every step named by a machine, model or worker is listed in `steps`
+- a shift ends after it starts, and does not go past midnight
+- every step named by a machine, model, worker or `paint_change` is listed in `steps`
+- every shift named by a worker or a mechanic is listed in `shifts`
 - `steps` and `machines[].id` have no duplicates
-- every step has at least one machine and one worker
-- every model has a duration for every step
+- every step that a bike needs has at least one machine and one worker
+- there is a mechanic if machines can break down
+- a worker and a mechanic do not have the same name
+- `shortest` is not above `longest`
 
 Day file:
 

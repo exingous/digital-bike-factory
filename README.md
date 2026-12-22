@@ -10,12 +10,13 @@ many plans to test them all: 200 jobs on one machine can be ordered in about 10Â
 a neural network learns to choose, first from a teacher, then by practice.
 
 > **Status: early.** A prototype showed that the idea works; the real thing is being built.
-> The code here loads and checks a small test factory. Full plan: [plan/ROADMAP.md](plan/ROADMAP.md).
+> The code here loads, checks and prints the factory; nothing runs in it yet.
+> Full plan: [plan/ROADMAP.md](plan/ROADMAP.md).
 
 ```sh
 make setup
 uv run bikefactory show factory
-uv run bikefactory show day data/days/sample-day.json
+uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factory.json
 ```
 
 ## The idea
@@ -88,7 +89,7 @@ Written for the first, smaller version of the project; still useful background.
 
 ```
 src/       the bikefactory package
-data/      the factory and sample days
+data/      the large factory, a tiny one to check by hand, and a sample day
 tests/     what the product promises, as examples
 kb/        objective, open questions, decisions, progress, quality rules
 plan/      backlog.json (the work list), story.py, ROADMAP.md, dashboard.html, build.py

@@ -253,6 +253,10 @@ Decision:
   (a job already started is still finished).
   Unfinished bikes, broken machines and repairs carry over to the next day.
 - How often each size happens, the durations and the number of mechanics are in the factory file.
+- How often, chosen by Leo from calm / busy / rough: busy, on average 5 small and 1 medium a day,
+  and 1 large every 5 days. Why: the mechanic is busy about half the time (estimate), so
+  repairs sometimes queue and their order matters, without drowning the other choices.
+  Rejected: calm (3, 0.5, 0.1 a day; almost never a queue); rough (8, 2, 0.33; always one).
 Why: repairs become something the brain manages instead of bad luck it waits out, and a machine
 lost for days is the most interesting surprise to recover from.
 Rejected: a repair that starts by itself (nothing to decide); ending every day at zero (a

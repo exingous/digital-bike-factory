@@ -1,6 +1,7 @@
-"""Load data/factory.json into validated, immutable objects (D-008)."""
+"""Load a factory file (data/*.json) into validated, immutable objects (D-008)."""
 
 import json
+import re
 import textwrap
 import unicodedata
 from collections.abc import Iterator, Mapping
@@ -70,34 +71,94 @@ def _reject_merged_names(value: Any) -> Any:
     return value
 
 
-# A non-empty mapping in the file, a FrozenMap once loaded.
-Frozen = Annotated[
-    Mapping[Name, V],
-    Field(min_length=1),
+# A mapping in the file, a FrozenMap once loaded.
+_AS_FROZEN_MAP = (
     BeforeValidator(_reject_merged_names),
     AfterValidator(FrozenMap),
     WrapSerializer(_thaw),
-]
+)
+FrozenOrEmpty = Annotated[Mapping[Name, V], *_AS_FROZEN_MAP]
+Frozen = Annotated[Mapping[Name, V], Field(min_length=1), *_AS_FROZEN_MAP]
 Points = Annotated[int, Field(strict=True)]
 Count = Annotated[int, Field(strict=True, gt=0)]
 Minutes = Annotated[int, Field(strict=True, gt=0)]
 Speed = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
-CLOCK_PATTERN = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
-ClockTime = Annotated[str, Field(pattern=CLOCK_PATTERN)]  # "HH:MM"
+CLOCK_PATTERN = r"^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$"
+ClockTime = Annotated[str, Field(pattern=CLOCK_PATTERN)]  # "HH:MM"; midnight at closing is 24:00
+
+
+def minute_of_day(clock: str) -> int:
+    if not re.fullmatch(CLOCK_PATTERN, clock):
+        raise ValueError(f"expected minutes or 'HH:MM', got '{clock}'")
+    hours, minutes = clock.split(":")
+    return int(hours) * 60 + int(minutes)
 
 
 class _Record(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
 
-class WorkDay(_Record):
+class Shift(_Record):
     start: ClockTime
-    length_minutes: Minutes
+    end: ClockTime
+
+    @property
+    def minutes(self) -> int:
+        return minute_of_day(self.end) - minute_of_day(self.start)
+
+    @model_validator(mode="after")
+    def _check_order(self) -> "Shift":
+        if self.minutes <= 0:
+            raise ValueError(
+                f"ends at {self.end}, not after its start at {self.start} "
+                "(a shift cannot go past midnight, written 24:00)"
+            )
+        return self
 
 
 class Machine(_Record):
     id: Name
     step: Name
+
+
+class Model(_Record):
+    minutes: Frozen[Minutes]  # step -> base minutes for one bike; a step left out is skipped
+
+
+class Worker(_Record):
+    shift: Name
+    speed: Frozen[Speed]  # step -> speed factor; a step left out is one they cannot do
+
+
+class Mechanic(_Record):
+    shift: Name
+
+
+class PaintChange(_Record):
+    """Time a machine of this step loses when the next bike has another colour."""
+
+    step: Name
+    minutes: Annotated[int, Field(strict=True, ge=0)]
+
+
+class Range(_Record):
+    shortest: Count
+    longest: Count
+
+    @model_validator(mode="after")
+    def _check_order(self) -> "Range":
+        if self.longest < self.shortest:
+            raise ValueError(f"longest ({self.longest}) is below shortest ({self.shortest})")
+        return self
+
+
+class Breakdown(_Record):
+    """One size of breakdown (D-023). The mechanic is free during the wait for a part."""
+
+    average_per_day: Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
+    hands_on_minutes: Range
+    # On top of the hands-on time. Clock hours: the wait goes on while the factory is closed.
+    wait_for_part_hours: Range | None = None
 
 
 class ScoreExample(_Record):
@@ -108,23 +169,32 @@ class ScoreExample(_Record):
 
 
 class Factory(_Record):
-    day: WorkDay
+    shifts: Frozen[Shift]
     orders_per_day: Count
+    step_time_variation_percent: Annotated[float, Field(strict=True, ge=0, le=100)]
+    paint_change: PaintChange
     steps: Annotated[tuple[Name, ...], Field(min_length=1)]  # in production order
     machines: tuple[Machine, ...]
-    models: Frozen[Frozen[Minutes]]  # model -> step -> base minutes per bike
-    workers: Frozen[Frozen[Speed]]  # worker -> step -> speed factor
-    score_example: ScoreExample
+    models: Frozen[Model]
+    workers: Frozen[Worker]
+    mechanics: FrozenOrEmpty[Mechanic]
+    breakdowns: FrozenOrEmpty[Breakdown]  # size -> how often in the whole factory, how long
+    score_example: ScoreExample | None = None
+
+    @property
+    def opens(self) -> str:
+        return min(shift.start for shift in self.shifts.values())
 
     @model_validator(mode="after")
     def _check_references(self) -> "Factory":
         errors = [
             *_duplicates("steps", self.steps),
             *_duplicates("machines", [machine.id for machine in self.machines]),
+            *_people_sharing_a_name(self),
             *_unknown_steps(self),
-            *_steps_without_machine(self),
-            *_steps_without_worker(self),
-            *_models_missing_steps(self),
+            *_unknown_shifts(self),
+            *_bikes_that_cannot_be_built(self),
+            *_repairs_without_mechanic(self),
         ]
         if errors:
             raise ValueError("\n".join(errors))
@@ -136,36 +206,52 @@ def _duplicates(field: str, ids: tuple[str, ...] | list[str]) -> list[str]:
     return [f"{field}: duplicate id '{i}'" for i in repeated]
 
 
+def _people_sharing_a_name(factory: Factory) -> list[str]:
+    return [
+        f"mechanics.{name}: a worker is already called '{name}'"
+        for name in factory.mechanics
+        if name in factory.workers
+    ]
+
+
 def _unknown_steps(factory: Factory) -> list[str]:
-    used = [(f"machines.{n}.step", m.step) for n, m in enumerate(factory.machines)]
-    for name, durations in factory.models.items():
-        used += [(f"models.{name}.{step}", step) for step in durations]
-    for name, speeds in factory.workers.items():
-        used += [(f"workers.{name}.{step}", step) for step in speeds]
+    used = [("paint_change.step", factory.paint_change.step)]
+    used += [(f"machines.{n}.step", m.step) for n, m in enumerate(factory.machines)]
+    for name, model in factory.models.items():
+        used += [(f"models.{name}.minutes.{step}", step) for step in model.minutes]
+    for name, worker in factory.workers.items():
+        used += [(f"workers.{name}.speed.{step}", step) for step in worker.speed]
     return [f"{path}: unknown step '{step}'" for path, step in used if step not in factory.steps]
 
 
-def _steps_without_machine(factory: Factory) -> list[str]:
-    covered = {machine.step for machine in factory.machines}
+def _unknown_shifts(factory: Factory) -> list[str]:
+    used = [(f"workers.{name}", worker.shift) for name, worker in factory.workers.items()]
+    used += [(f"mechanics.{name}", mechanic.shift) for name, mechanic in factory.mechanics.items()]
+    known = ", ".join(factory.shifts)
     return [
-        f"machines: no machine for step '{step}'" for step in factory.steps if step not in covered
+        f"{path}.shift: unknown shift '{shift}' (known: {known})"
+        for path, shift in used
+        if shift not in factory.shifts
     ]
 
 
-def _steps_without_worker(factory: Factory) -> list[str]:
-    covered = {step for speeds in factory.workers.values() for step in speeds}
-    return [
-        f"workers: no worker can do step '{step}'" for step in factory.steps if step not in covered
-    ]
+def _bikes_that_cannot_be_built(factory: Factory) -> list[str]:
+    with_machine = {machine.step for machine in factory.machines}
+    with_worker = {step for worker in factory.workers.values() for step in worker.speed}
+    errors = []
+    for step in factory.steps:
+        bikes = ", ".join(name for name, model in factory.models.items() if step in model.minutes)
+        if bikes and step not in with_machine:
+            errors.append(f"machines: no machine for step '{step}', needed to build {bikes}")
+        if bikes and step not in with_worker:
+            errors.append(f"workers: no worker can do step '{step}', needed to build {bikes}")
+    return errors
 
 
-def _models_missing_steps(factory: Factory) -> list[str]:
-    return [
-        f"models.{name}.{step}: missing duration"
-        for name, durations in factory.models.items()
-        for step in factory.steps
-        if step not in durations
-    ]
+def _repairs_without_mechanic(factory: Factory) -> list[str]:
+    if factory.mechanics or not any(b.average_per_day for b in factory.breakdowns.values()):
+        return []
+    return ["mechanics: machines break down but there is no mechanic to repair them"]
 
 
 class DataError(ValueError):

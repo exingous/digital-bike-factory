@@ -9,5 +9,5 @@ ROOT = Path(__file__).parents[1]
 
 @pytest.fixture
 def factory() -> Factory:
-    """The real factory, the one every decision and result is about."""
-    return load_factory(ROOT / "data/factory.json")
+    """The factory small enough to check by hand; the examples of kb/04 are about it."""
+    return load_factory(ROOT / "data/tiny-factory.json")
