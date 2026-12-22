@@ -138,3 +138,10 @@ def test_unreadable_json(tmp_path: Path, text: str, message: str) -> None:
     broken.write_text(text, encoding="utf-8")
     with pytest.raises(FactoryError, match=message):
         load_factory(broken)
+
+
+@pytest.mark.parametrize("field", ["on_time_bonus", "late_penalty_per_minute"])
+@pytest.mark.parametrize("value", ["100", 100.0, True])
+def test_score_points_are_strict_integers(tmp_path: Path, field: str, value: object) -> None:
+    message = error_for(tmp_path, lambda data: data["score_example"].update({field: value}))
+    assert f"score_example.{field}" in message

@@ -50,6 +50,7 @@ Frozen = Annotated[
     AfterValidator(FrozenMap),
     WrapSerializer(_thaw),
 ]
+Points = Annotated[int, Field(strict=True)]
 Count = Annotated[int, Field(strict=True, gt=0)]
 Minutes = Annotated[int, Field(strict=True, gt=0)]
 Speed = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
@@ -74,8 +75,8 @@ class Machine(_Record):
 class ScoreExample(_Record):
     """Scoring numbers; how they are applied is still open (Q10)."""
 
-    on_time_bonus: int
-    late_penalty_per_minute: int
+    on_time_bonus: Points
+    late_penalty_per_minute: Points
 
 
 class Factory(_Record):
