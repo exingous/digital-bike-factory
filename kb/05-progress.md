@@ -1,7 +1,7 @@
 # Progress
 
-Now: E01 is done (the factory loads, validates and prints). Finishing: CI (E00-S08) and
-trimming the tests to D-014. Next: the engine decisions with Leo, E02-S01, S02 and S03.
+Now: E00 and E01 are built (factory loads, validates, prints; CI runs on every PR).
+Finishing: trimming the tests to D-014. Next: the engine decisions with Leo, E02-S01, S02 and S03.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 

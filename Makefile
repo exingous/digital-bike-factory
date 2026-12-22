@@ -5,7 +5,7 @@ setup:
 	uv sync
 
 test:
-	uv run pytest -q
+	uv run pytest -q $(PYTEST_ARGS)
 
 lint:
 	uv run ruff check .

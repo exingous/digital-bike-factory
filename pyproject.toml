@@ -25,6 +25,7 @@ dev = [
     "mypy",
     "pre-commit>=4.7.0",
     "pytest",
+    "pytest-cov>=7.1.0",
     "ruff",
     "types-jsonschema>=4.26.0.20261220",
 ]

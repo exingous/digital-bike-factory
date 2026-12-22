@@ -1,5 +1,7 @@
 # digital-bike-factory
 
+[![CI](https://github.com/exingous/digital-bike-factory/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/exingous/digital-bike-factory/actions/workflows/ci.yml)
+
 A digital twin of a tiny bike factory. A simulation reproduces the shop floor, a genetic
 algorithm learns how to dispatch work so orders finish on time, and every claim is
 checked against simple rules and the provable optimum on days the AI never saw.
