@@ -1282,7 +1282,13 @@ window.BACKLOG = {
       "decision"
      ],
      "check": "kb/04 has the entry",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       22
+      ],
+      "model": "opus"
+     }
     },
     {
      "id": "E02-S02",
@@ -1309,7 +1315,7 @@ window.BACKLOG = {
         "cons": "Needs a second rule that affects the result"
        },
        {
-        "label": "C) The AI picks worker and job together, and may choose to wait",
+        "label": "C) One central brain picks worker, bike and machine together",
         "pros": "Most freedom",
         "cons": "Many more options per choice, harder to learn and to explain"
        }
@@ -1336,7 +1342,13 @@ window.BACKLOG = {
       "decision"
      ],
      "check": "kb/04 has the entry",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       22
+      ],
+      "model": "opus"
+     }
     },
     {
      "id": "E02-S03",
@@ -1391,7 +1403,13 @@ window.BACKLOG = {
       "decision"
      ],
      "check": "kb/04 has the entry",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       22
+      ],
+      "model": "opus"
+     }
     },
     {
      "id": "E02-S04",
@@ -1403,7 +1421,8 @@ window.BACKLOG = {
       "The large factory loads: 10 steps, 30 machines, 40 workers in 2 shifts, 12 models that each skip some steps",
       "A model may skip steps, and a step may have several machines",
       "The tiny factory still loads and is kept for checks by hand",
-      "A factory that could not build one of its bikes is refused with the reason"
+      "A factory that could not build one of its bikes is refused with the reason",
+      "Shifts, the paint change time and how much step times vary are in the file, not in code"
      ],
      "subtasks": [],
      "decision": null,
@@ -1425,17 +1444,49 @@ window.BACKLOG = {
      "status": "todo"
     },
     {
+     "id": "E02-S07",
+     "title": "Set up the Rust core",
+     "type": "feature",
+     "user_story": "As Leo, I want a first piece of Rust that runs from Python and in a browser, so that the simulator has a proven place to live.",
+     "description": "Small on purpose: it proves the path before the simulator is written. Usual tools: PyO3 with maturin for Python, wasm-bindgen for the browser; check their current docs. Needs Rust on the Mac (rustup): ask Leo to install it. If a new CI job must block merges, Leo adds its name to the main rule (D-016). D-020 says what belongs in Rust.",
+     "acceptance_criteria": [
+      "One small function written in Rust gives the same answer when called from Python and from a web page",
+      "`make setup` builds it on a fresh clone, and says what to install if Rust is missing",
+      "`make check` also checks the Rust code: format, lint and tests",
+      "CI builds and checks it on Linux, without making pull requests much slower"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E02-S01"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 110000,
+      "model": "opus",
+      "why": "build tools for two targets, easy to get subtly wrong",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "`make check` passes, and a test page shows the same number as Python",
+     "status": "todo"
+    },
+    {
      "id": "E02-S05",
      "title": "Simulate a full day",
      "type": "feature",
      "user_story": "As Leo, I want a day played from first order to last delivery, so that I can see when each order finishes.",
-     "description": "Reference: research_notes/prototype-large-factory/ (throwaway code: copy ideas and numbers, not the code). eng.py is the prototype simulator, check.py the independent rule check.",
+     "description": "Written in Rust (D-020), following D-021 and D-022. Reference: research_notes/prototype-large-factory/ (throwaway code: copy ideas, not the code): eng.py is the prototype simulator, check.py the independent rule check. The prototype let a free worker pick and let broken machines finish their job: both changed.",
      "acceptance_criteria": [
       "A one-order day finishes exactly when worked out by hand",
-      "Steps stay in order; nobody and no machine is in two places; only skilled, present workers run a machine; a broken machine starts nothing: checked over many random days in one test",
+      "A job stopped by a breakdown resumes with the right minutes left: the 09:50 weld of D-022 ends at 11:10",
+      "Rules checked over many random days in one test: steps stay in order; no worker, bike or machine is in two places; only skilled, present workers run a machine; a broken machine does no work",
       "The same day and seed always give the same result",
-      "The way a job is chosen can be swapped without changing the simulator",
-      "Every start, end, worker, machine and choice is in an event log",
+      "At each choice the simulator lists the possible trios (worker, bike, machine), and what picks among them can be swapped without changing the simulator",
+      "A day can be stopped at any choice, copied, and continued differently",
+      "Every start, pause, end and choice is in an event log",
       "A 200-order day with a simple rule takes under 5 ms"
      ],
      "subtasks": [],
@@ -1445,7 +1496,8 @@ window.BACKLOG = {
       "E02-S01",
       "E02-S02",
       "E02-S03",
-      "E02-S04"
+      "E02-S04",
+      "E02-S07"
      ],
      "priority": "must",
      "size": "L",
@@ -1504,7 +1556,7 @@ window.BACKLOG = {
      "title": "Decide how hard a day is",
      "type": "decision",
      "user_story": "As Leo, I want to choose this with its consequences in front of me: How many orders, when do they arrive and how tight are their deadlines?",
-     "description": "No extra notes.",
+     "description": "The prototype's numbers came from other rules (a free worker picked its job, machines finished their job when broken). Measure the options again with the real simulator before showing them to Leo.",
      "acceptance_criteria": [
       "Leo sees each option with a concrete consequence, and chooses",
       "kb/04 records the choice and its Why; answered questions leave kb/03"
@@ -1664,9 +1716,10 @@ window.BACKLOG = {
      "title": "Add simple rules and a tuned expert rule",
      "type": "feature",
      "user_story": "As Leo, I want opponents from naive to expert, so that beating them means something.",
-     "description": "No extra notes.",
+     "description": "Written in Rust, next to the simulator (D-020). The textbook rules only rank bikes; D-021 also needs a worker. Give the expert rule a good way to choose the worker (fastest, and keep rare skills free), or beating it means little.",
      "acceptance_criteria": [
       "Oldest first, closest deadline first, quickest first, and the expert rule from the literature (ATCS: weighs urgency, speed and paint changes) all run on the same days",
+      "Every rule chooses a trio (worker, bike, machine), and all use the same simple way to choose among workers, so that the comparison is fair",
       "The expert rule's settings are tuned on tuning days only"
      ],
      "subtasks": [],
@@ -1733,7 +1786,7 @@ window.BACKLOG = {
      "id": "E04-S01",
      "title": "Decide what the AI sees",
      "type": "decision",
-     "user_story": "As Leo, I want to choose this with its consequences in front of me: Which facts about each waiting job does the AI get, and on what scale?",
+     "user_story": "As Leo, I want to choose this with its consequences in front of me: Which facts about each possible trio (worker, bike, machine) does the AI get, and on what scale?",
      "description": "Also settle Q9: every candidate of one generation plays the same training days, and new days come each generation.",
      "acceptance_criteria": [
       "Leo sees each option with a concrete consequence, and chooses",
@@ -1741,11 +1794,11 @@ window.BACKLOG = {
      ],
      "subtasks": [],
      "decision": {
-      "question": "Which facts about each waiting job does the AI get, and on what scale?",
+      "question": "Which facts about each possible trio (worker, bike, machine) does the AI get, and on what scale?",
       "options": [
        {
-        "label": "A) The prototype's 18 facts",
-        "pros": "Time left, work left, paint change needed, rush, queue here and at the next step, worker's speed…; proven to work",
+        "label": "A) The prototype's 18 facts, plus facts about the worker",
+        "pros": "Time left, work left, paint change, rush, queues, worker's speed; new: how rare the worker's skills are, and who else could do it. The 18 are proven to work",
         "cons": "Someone had to think of them"
        },
        {
@@ -1826,7 +1879,7 @@ window.BACKLOG = {
      "id": "E05-S01",
      "title": "Decide the shape of the network",
      "type": "decision",
-     "user_story": "As Leo, I want to choose this with its consequences in front of me: How does the network look at a queue of any length?",
+     "user_story": "As Leo, I want to choose this with its consequences in front of me: How does the network look at a list of possible trios of any length?",
      "description": "No extra notes.",
      "acceptance_criteria": [
       "Leo sees each option with a concrete consequence, and chooses",
@@ -1834,15 +1887,15 @@ window.BACKLOG = {
      ],
      "subtasks": [],
      "decision": {
-      "question": "How does the network look at a queue of any length?",
+      "question": "How does the network look at a list of possible trios of any length?",
       "options": [
        {
-        "label": "A) Each job is read alone, then compared with the average of the queue (about 2,700 numbers)",
-        "pros": "Fast (about 4 ms a day), proven in the prototype",
-        "cons": "Jobs do not look at each other directly"
+        "label": "A) Each trio is read alone, then compared with the average of the list (about 2,700 numbers)",
+        "pros": "Fast, and worked in the prototype",
+        "cons": "Trios do not look at each other directly"
        },
        {
-        "label": "B) Attention: every job looks at every other job",
+        "label": "B) Attention: every trio looks at every other trio",
         "pros": "Modern (the idea behind language models), and the links between jobs make a beautiful picture of the AI thinking",
         "cons": "Slower to train; its gain is not measured yet"
        }
@@ -1973,11 +2026,11 @@ window.BACKLOG = {
      "title": "Let a network run the factory",
      "type": "feature",
      "user_story": "As Leo, I want the simulator to ask a neural network at every choice, so that it can be trained and shown.",
-     "description": "No extra notes.",
+     "description": "Training happens in Python, running the network in Rust (D-020). The prototype took 4 ms a day, with fewer options per choice.",
      "acceptance_criteria": [
-      "The order in which jobs are listed never changes the choice",
-      "The network gives the same choices in training and in the simulator",
-      "A whole day of about 1,100 choices takes under 20 ms"
+      "The order in which trios are listed never changes the choice",
+      "The network gives the same choices in training (Python) and in the simulator (Rust)",
+      "A whole day takes under 50 ms"
      ],
      "subtasks": [],
      "decision": null,
@@ -2348,7 +2401,7 @@ window.BACKLOG = {
      "user_story": "As a visitor, I want to click a choice and see the network think, so that the AI isn't a black box.",
      "description": "Measure 'what mattered' by changing one fact at a time and watching the score.",
      "acceptance_criteria": [
-      "Each waiting job is shown with its score, and the winner is clear",
+      "The possible trios (worker, bike, machine) are shown with their scores, and the winner is clear",
       "The network is drawn with the real signals of that choice",
       "One plain sentence says what mattered most, and it is measured, not guessed",
       "It shows what the expert rule would have picked"
@@ -2564,6 +2617,7 @@ window.BACKLOG = {
      "description": "No extra notes.",
      "acceptance_criteria": [
       "The three changes work alone and together",
+      "Breaking a machine in the middle of a job pauses that job, as in D-022",
       "Before and after use exactly the same day apart from the change",
       "The effect is given over many days with its margin of error, for the AI and the expert rule"
      ],
@@ -2911,7 +2965,7 @@ window.BACKLOG = {
       "question": "Who chooses each worker's place and hours?",
       "options": [
        {
-        "label": "A) Leo or the visitor sets it; the AI still picks the bikes",
+        "label": "A) Leo or the visitor sets it; the brain gives out work inside it",
         "pros": "Simple and hands-on: move people, see the effect",
         "cons": "The best assignment has to be found by hand"
        },
@@ -2983,6 +3037,7 @@ window.BACKLOG = {
      "acceptance_criteria": [
       "A worker can be given one or more steps for part of the day, for example welding until noon, then painting",
       "An impossible assignment is refused with the reason: a missing skill, outside the shift, or two places at once",
+      "The brain only gives a worker jobs that fit their assignment",
       "A worker without an assignment works as today",
       "The effect is measured over many days with its margin of error"
      ],

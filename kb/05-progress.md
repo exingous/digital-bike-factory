@@ -2,7 +2,9 @@
 
 Now: new direction since 2026-12-22 (D-017 to D-019): a large factory and a neural network.
 E00 and E01 are done and still useful: files load, are checked and print; CI guards main.
-Next, with Leo: E02-S01 (language of the simulator), E02-S02 and E02-S03.
+The rules are decided: Rust simulator (D-020), one brain that gives out all the work (D-021),
+a breakdown pauses the job (D-022). Next to build, in parallel if wanted: E02-S04 (large
+factory file) and E02-S07 (Rust set up; Rust must first be installed on Leo's Mac).
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
