@@ -19,7 +19,7 @@ it in a demo. Portfolio project built in 10 steps. The spec is kb/01-objective-a
   the top of that file) and delete the answered question from kb/03-open-questions.md.
 - Every decision has a Why. No Why, no entry: ask me for it.
 - When a change lands (code, config, data, setup), update kb/05-progress.md: Now line,
-  board, and the step's log entry. Update kb/02 if factory numbers changed.
+  board, and the step's log entry. Factory numbers change only in data/factory.json.
 - Accepted decisions are binding. Before changing an area, read its decisions:
   - Why still holds: follow it. If a task conflicts with it, stop and ask me.
   - Why no longer holds (facts changed, its "Revisit if" fired): stop and ask me.
@@ -31,7 +31,8 @@ it in a demo. Portfolio project built in 10 steps. The spec is kb/01-objective-a
 ## Where things are
 - kb/01-objective-and-plan.md: objective, factory, the 10 steps and "done when".
   Read the current step's section before proposing anything.
-- kb/02-factory-data.json: factory numbers (machines, durations, worker speeds).
+- data/factory.json: factory numbers (machines, durations, worker speeds), the only source
+  code loads (D-008). kb/02-factory-data.json: remaining plan data (GA settings, scenarios).
 - kb/03-open-questions.md: undecided questions tagged by step. Check this step's.
 - kb/04-decisions.md: accepted decisions with their Why.
 - kb/05-progress.md: Now line, status board, step log. Read at session start.

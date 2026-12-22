@@ -1,30 +1,20 @@
 {
-  "_note": "Raw factory data transcribed from the plan. Not final: see kb/03-open-questions.md for ambiguities (speed semantics, order release times, etc.).",
-  "day": { "start": "08:00", "length_minutes": 480 },
-  "steps": ["Cut", "Weld", "Paint", "Assemble"],
-  "machines": [
-    { "id": "cut", "step": "Cut" },
-    { "id": "weld", "step": "Weld" },
-    { "id": "paint", "step": "Paint" },
-    { "id": "assemble", "step": "Assemble" }
-  ],
-  "models": {
-    "City": { "Cut": 20, "Weld": 30, "Paint": 25, "Assemble": 35 },
-    "Kids": { "Cut": 10, "Weld": 15, "Paint": 20, "Assemble": 20 }
-  },
-  "workers": {
-    "Ana":   { "Cut": 1.2, "Assemble": 0.8 },
-    "Ben":   { "Weld": 1.2, "Paint": 1.0 },
-    "Chloé": { "Paint": 1.0, "Assemble": 1.2 }
-  },
-  "orders_per_day": 8,
+  "_note": "Factory numbers (day, orders_per_day, steps, machines, models, workers, score_example) live in data/factory.json (D-008), the only file code loads. Below: plan data not used by code yet; see kb/03-open-questions.md.",
   "order_schema": {
     "model": "City | Kids",
     "quantity": "1 | 2",
     "deadline": "minute of day or HH:MM",
-    "example": { "model": "City", "quantity": 2, "deadline": "14:00" }
+    "example": {
+      "model": "City",
+      "quantity": 2,
+      "deadline": "14:00"
+    }
   },
-  "policy_weights": ["urgency", "quick_jobs", "waiting_time"],
+  "policy_weights": [
+    "urgency",
+    "quick_jobs",
+    "waiting_time"
+  ],
   "genetic_algorithm": {
     "population": 100,
     "elite_kept": 10,
@@ -32,11 +22,22 @@
     "train_days": 10,
     "test_days": 10
   },
-  "baselines": ["oldest_order_first", "closest_deadline_first"],
-  "scenarios": [
-    { "id": "machine_breaks", "change": "Weld machine down for 120 min" },
-    { "id": "worker_sick", "change": "Remove Chloé for the day" },
-    { "id": "rush_order", "change": "Add City x2 order due in 3 hours" }
+  "baselines": [
+    "oldest_order_first",
+    "closest_deadline_first"
   ],
-  "score_example": { "on_time_bonus": 100, "late_penalty_per_minute": -1 }
+  "scenarios": [
+    {
+      "id": "machine_breaks",
+      "change": "Weld machine down for 120 min"
+    },
+    {
+      "id": "worker_sick",
+      "change": "Remove Chloé for the day"
+    },
+    {
+      "id": "rush_order",
+      "change": "Add City x2 order due in 3 hours"
+    }
+  ]
 }
