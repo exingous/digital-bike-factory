@@ -61,8 +61,8 @@ minutes. A deadline may be after the end of the day: the order is then simply la
 ## How long a step takes
 
 - **Rounding** ([D-009](../kb/04-decisions.md)): one bike takes `ceil(base / speed)`
-  whole minutes, computed without float error. A speed of `1.2` is 20% faster: City
-  Assemble (35) takes 44 minutes at speed `0.8`.
+  whole minutes, computed without float error. A speed of `0.8` is 20% slower: City
+  Assemble (35) takes 35 / 0.8 = 43.75, so 44 minutes.
 - **Batches** ([D-010](../kb/04-decisions.md)): a quantity of 2 moves through the steps
   as one batch and takes `quantity x ceil(base / speed)` (round first, then multiply).
 
