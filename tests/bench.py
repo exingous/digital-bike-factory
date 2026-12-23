@@ -10,34 +10,43 @@ from pathlib import Path
 from random_days import large_day
 
 from bikefactory.factory import load_factory
+from bikefactory.orders import Day
 from bikefactory.simulator import Simulation, draw_variation
 
 DAYS = 200
-ROOT = Path(__file__).parents[1]
+FACTORY = load_factory(Path(__file__).parents[1] / "data/factory.json")
 
-factory = load_factory(ROOT / "data/factory.json")
-play_ms, all_ms, choices, options, unfinished = [], [], [], [], []
-for seed in range(DAYS):
-    day = large_day(random.Random(seed), factory)
-    before = time.perf_counter()
-    simulation = Simulation(factory, day, draw_variation(factory, day, seed))
-    ready = time.perf_counter()
-    simulation.play()
-    after = time.perf_counter()
-    play_ms.append((after - ready) * 1000)
-    all_ms.append((after - before) * 1000)
-    listed = [event.options for event in simulation.log() if event.options is not None]
-    choices.append(len(listed))
-    options.append(statistics.mean(listed))
-    unfinished.append(list(simulation.finished().values()).count(None))
+
+def all_at_opening(day: Day) -> Day:
+    orders = tuple(order.model_copy(update={"release": 0}) for order in day.orders)
+    return day.model_copy(update={"orders": orders})
+
+
+def measure(title: str, days: list[Day]) -> None:
+    milliseconds, choices, options, unfinished = [], [], [], []
+    for seed, day in enumerate(days):
+        simulation = Simulation(FACTORY, day, draw_variation(FACTORY, day, seed))
+        start = time.perf_counter()
+        simulation.play()
+        milliseconds.append((time.perf_counter() - start) * 1000)
+        listed = [event.options for event in simulation.log() if event.options is not None]
+        choices.append(len(listed))
+        options.append(statistics.mean(listed))
+        unfinished.append(list(simulation.finished().values()).count(None))
+    print(
+        f"\n{title}\n"
+        f"  {statistics.median(milliseconds):.2f} ms a day (median), "
+        f"{max(milliseconds):.2f} ms (slowest), {sum(ms > 5 for ms in milliseconds)} days "
+        f"over 5 ms\n"
+        f"  on average {statistics.mean(choices):.0f} choices among "
+        f"{statistics.mean(options):.0f} trios, {statistics.mean(unfinished):.0f} orders unfinished"
+    )
+
 
 print(
-    f"{DAYS} days of {factory.orders_per_day} orders, one run each, closest deadline first, "
-    f"on {platform.system()} {platform.machine()}\n"
-    f"Playing a day: {statistics.median(play_ms):.2f} ms (median), "
-    f"{max(play_ms):.2f} ms (slowest); the goal is under 5 ms\n"
-    f"With drawing the variation and handing the day to Rust: "
-    f"{statistics.median(all_ms):.2f} ms (median)\n"
-    f"An average day: {statistics.mean(choices):.0f} choices among "
-    f"{statistics.mean(options):.0f} trios, {statistics.mean(unfinished):.0f} orders unfinished"
+    f"{DAYS} different days of {FACTORY.orders_per_day} orders, each played once with the "
+    f"closest deadline first,\non {platform.system()} {platform.machine()}"
 )
+normal = [large_day(random.Random(seed), FACTORY) for seed in range(DAYS)]
+measure("Normal days, orders arriving over 14 hours (the goal is under 5 ms):", normal)
+measure("Extreme days, every order there at opening:", [all_at_opening(day) for day in normal])
