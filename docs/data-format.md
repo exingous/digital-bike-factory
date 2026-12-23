@@ -152,8 +152,9 @@ plays the same weeks with all four.
 | `expert` | ATCS, apparent tardiness cost with setups | the job with the most marks, see below |
 
 The first three only pick the bike; of equal ones, the one that arrived first. All three then take
-the worker and the machine that need the fewest minutes, change of colour included. Every rule, the expert too, sends the mechanic to
-the machine whose step has the most base minutes waiting.
+the worker and the machine that need the fewest minutes, change of colour included.
+
+Every rule, the expert too, sends the mechanic to the repair with the fewest minutes of work left.
 
 The expert rule gives marks to every possible worker, bike and machine together:
 

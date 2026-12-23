@@ -229,7 +229,7 @@ impl Simulation {
         while stop_at.is_none_or(|stop| self.choices_made < stop) {
             let factory = &self.inputs.factory;
             if !self.repairs.is_empty() {
-                self.send_mechanic(rule.choose_repair(factory, &self.floor, &self.repairs))?;
+                self.send_mechanic(rule.choose_repair(&self.repairs))?;
             } else if !self.trios.is_empty() {
                 self.choose(rule.choose_job(factory, &self.floor, &self.trios))?;
             } else {

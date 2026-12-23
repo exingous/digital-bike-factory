@@ -286,7 +286,7 @@ def _run(args: argparse.Namespace) -> str:
         text = (
             f"{title}\n"
             f"Jobs, {ABOUT[args.rule].title}: {ABOUT[args.rule].how}.\n"
-            "Mechanic: the machine with the most work waiting first.\n\n"
+            "Mechanic: the shortest repair first.\n\n"
         ) + summary(factory, run.days, played)
     return text if args.save is None else f"{text}\n\n{_save(run, Path(args.save))}"
 
