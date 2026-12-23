@@ -87,10 +87,11 @@ Clickable sketch of the future page: download and open [docs/preview.html](docs/
 |---|---|
 | **M1 The factory** | A fast, checked simulator, random days, a score, and strong opponents |
 | **M2 The AI** | The teacher and the network, trained and judged over several seeds |
-| **M3 The show** | The public page, the explanation, v1.0 |
+| **M3 The floor and the show** | A map with limited room, where bikes travel and get stuck; then the public page, the explanation, v1.0 |
 | **M4 Live twin** | Optional, after v1.0: follow and steer an emulated real factory |
 | **M5 The people** | After v1.0: workers with stats, shifts and breaks, assigned to a place and a time |
 | **M6 The money** | After v1.0: everything the factory earns and spends, and whether it is profitable |
+| **M7 The machine market** | After v1.0: the brain buys and places machines with a budget, and visitors try to beat it |
 
 ## How it is built
 

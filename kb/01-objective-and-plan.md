@@ -27,6 +27,11 @@ colour costs time; machines break in the middle of a job and need a mechanic, fo
 for days; steps take a little more or less time than planned; and orders arrive during the day,
 some of them rush orders.
 
+**The floor (built in M3, before the website).** The factory stands on a map, and room is limited. Bikes
+travel from machine to machine, each model by its own route, past the steps it skips. When a waiting
+area is full, the finished bike stays on its machine and blocks it, so one choice can cause a jam three
+machines further.
+
 The tiny factory (4 machines, 3 workers) stays as a test case that can be checked by hand.
 
 ## How the AI learns
@@ -46,7 +51,7 @@ When running the factory, the trained network chooses at once, without simulatin
 
 ## What a visitor sees
 One web page, nothing to install:
-- **The factory:** every machine, worker and bike, moving through the day.
+- **The factory:** a map with every machine, worker and bike, moving through the day; jams are seen growing.
 - **The brain:** click any choice and see the network score the possible trios
   (worker, bike, machine), and why.
 - **The learning:** slide from the untrained network to the trained one, on the same day.
@@ -71,10 +76,11 @@ Beating the genetic algorithm with the network is a goal, not a promise.
 |---|---|
 | M1 The factory | A day of the large factory runs, is checked and scored; rules compete fairly |
 | M2 The AI | The genetic algorithm and the network are trained and judged |
-| M3 The show | The public page, the README, v1.0 |
+| M3 The floor and the show | The factory gets a map with limited room and the AI learns it; then the public page, the README, v1.0 |
 | M4 Live twin | Optional, after v1.0: follow and steer an emulated real factory |
 | M5 The people | After v1.0: workers with stats, shifts and breaks, assigned to a place and a time |
 | M6 The money | After v1.0: everything the factory earns and spends, and whether it is profitable |
+| M7 The machine market | After v1.0: with a budget, the brain buys, moves and sells machines to build a better factory; visitors get the same budget and try to beat it |
 
 Until M4 this is a simulation-based twin: no real factory feeds it.
 
