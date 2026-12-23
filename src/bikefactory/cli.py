@@ -1,7 +1,7 @@
-"""Command line: `bikefactory show factory|day|rules`, `run`, `tune` and `schema` (D-012).
+"""Command line: `bikefactory show factory|day`, `run`, `compare`, `tune` and `schema` (D-012).
 
-Every number comes from the loaders, durations.py and results.py: this module and report.py only
-lay out text.
+Every number comes from the loaders, durations.py, results.py and comparison.py: this module and
+report.py only lay out text.
 """
 
 import argparse
@@ -12,16 +12,24 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import get_args
 
+from bikefactory.comparison import (
+    FEWEST_WEEKS,
+    KINDS,
+    ComparedPool,
+    Comparison,
+    compare,
+)
 from bikefactory.durations import effective_duration, eligible_workers, raw_load
 from bikefactory.factory import DataError, Factory, load_factory
 from bikefactory.orders import Day, day_text, load_day
+from bikefactory.records import RUNS_FILE, add_to_runs, check_runs_file, code_version
 from bikefactory.report import journey, summary
-from bikefactory.rules import ABOUT, EXPERT_FILE, RuleName, rule_called, save_expert
+from bikefactory.rules import ABOUT, EXPERT_FILE, RuleName, method_called, save_expert
 from bikefactory.runs import WEEK, Kind, Pool, PoolError, Run, Runs, training
 from bikefactory.schema import SCHEMA_DIR, stale_schemas, write_schemas
 from bikefactory.simulator import draw_breakdowns, draw_variation
 from bikefactory.text import clock, table
-from bikefactory.tuning import FIRST_WEEK_TO_COMPARE, ROUNDS, WEEKS_A_ROUND, compare, tune
+from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND, tune
 
 DEFAULT_FACTORY = Path("data/factory.json")
 
@@ -181,19 +189,76 @@ def _show_day(args: argparse.Namespace) -> str:
     return _render_day(factory, load_day(args.file, factory), args.factory)
 
 
-def _show_rules(args: argparse.Namespace) -> str:
+def _compare(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
-    results = compare(factory, [rule_called(name) for name in ABOUT], args.weeks)
-    rows = [
-        [name, about.textbook, about.how, f"{result.score:.1f}", f"{result.on_time:.1%}"]
-        for (name, about), result in zip(ABOUT.items(), results, strict=True)
-    ]
+    check_runs_file()
+    version = code_version()  # now: somebody may change a file while the weeks are played
+    # From naive to the one on trial: the last one is compared with all the others.
+    methods = [method_called(name) for name in ABOUT]
+    comparison = compare(
+        factory, methods, args.pool, args.weeks, say=lambda line: print(line, file=sys.stderr)
+    )
+    added = add_to_runs(comparison, str(args.factory), version)
+    commit, uncommitted = version
+    changes = ",\nwith uncommitted changes, so nobody can repeat it exactly from that commit"
     return (
-        table(["Rule", "Textbook", "Which job first", "Score", "On time"], rows)
-        + "\n\nThe first three then take the worker and the machine that need the fewest minutes.\n"
-        "Every rule sends the mechanic to the machine with the most work waiting first.\n"
-        f"Average of {_count(args.weeks, 'normal tuning week')}, from number "
-        f"{FIRST_WEEK_TO_COMPARE} on: weeks that `bikefactory tune` does not play."
+        _render_comparison(comparison, args.all_pairs)
+        + f"\n\nAdded {added} lines to {RUNS_FILE}, for commit {commit[:7]}"
+        + (changes if uncommitted == "yes" else "")
+        + "."
+    )
+
+
+def _render_comparison(comparison: Comparison, all_pairs: bool) -> str:
+    def headline(place: int) -> float:
+        return comparison.average("normal", methods[place]).score
+
+    methods, weeks, pool = comparison.methods, comparison.weeks, comparison.pool
+    best_first = sorted(range(len(methods)), key=headline, reverse=True)
+    averages = []
+    for place in best_first:
+        results = [comparison.average(kind, methods[place]) for kind in KINDS]
+        cells = [cell for r in results for cell in (f"{r.score:.1f}", f"{r.on_time:.1%}")]
+        averages.append([methods[place].name, *cells])
+    # A pair is read from the one that comes later in the list: the one on trial comes last.
+    last = len(methods) - 1
+    pairs = [
+        (place, other)
+        for place in (range(last, 0, -1) if all_pairs else [last])
+        for other in best_first
+        if other < place
+    ]
+    rows = []
+    for kind in KINDS:
+        for place, other in pairs:
+            gap = comparison.difference(kind, methods[place], methods[other])
+            rows.append(
+                [
+                    kind,
+                    methods[place].name,
+                    methods[other].name,
+                    f"{gap.average:+.2f} ± {gap.margin:.2f}",
+                    f"{gap.won:.1%}",
+                    "a tie" if gap.verdict == "tie" else gap.verdict,
+                ]
+            )
+    first = comparison.first_week
+    numbers = f"numbers {first} to {first + weeks - 1}"
+    title = f"{weeks} {pool} weeks of each kind ({numbers}), the same for every method."
+    if pool == "tuning":
+        title = f"TUNING WEEKS, for development: not a result to show.\n{title}"
+    return "\n\n".join(
+        [
+            title,
+            "Average score out of 100, and orders on time. Normal weeks are the headline.\n"
+            + table(["Method", *(h for kind in KINDS for h in (kind, "on time"))], averages),
+            "Two methods, week by week:\n"
+            + table(["Weeks", "Method", "Against", "Difference", "Won", "Verdict"], rows),
+            "Difference: points of score per week, on average, ± its margin of error. Over\n"
+            "endless weeks it would be within that margin, 95 times out of 100.\n"
+            "A tie: the margin includes zero, so these weeks don't say who is better.\n"
+            "Won: share of the weeks with the higher score. Equal scores: nobody wins.",
+        ]
     )
 
 
@@ -214,7 +279,7 @@ def _run(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
     run, title = _made_up_run(factory, args) if args.week is not None else _own_run(factory, args)
     played = run.start()
-    played.play(rule_called(args.rule))
+    played.play(method_called(args.rule).rule)
     if args.order is not None:
         text = journey(factory, run.days, played, args.order)
     else:
@@ -302,6 +367,14 @@ def _one_or_more(text: str) -> int:
     return int(text)
 
 
+def _weeks_to_compare(text: str) -> int:
+    if _one_or_more(text) < FEWEST_WEEKS:
+        raise argparse.ArgumentTypeError(
+            f"{text} weeks say too little about a difference: at least {FEWEST_WEEKS}"
+        )
+    return int(text)
+
+
 def _add_factory_option(command: argparse.ArgumentParser) -> None:
     command.add_argument(
         "--factory",
@@ -336,13 +409,6 @@ def build_parser() -> argparse.ArgumentParser:
     _add_factory_option(day)
     day.set_defaults(handler=_show_day)
 
-    rules = what.add_parser("rules", help="print the rules, and how well each one does")
-    rules.add_argument(
-        "--weeks", type=_one_or_more, default=100, metavar="N", help="to play (default: 100)"
-    )
-    _add_factory_option(rules)
-    rules.set_defaults(handler=_show_rules)
-
     run = commands.add_parser("run", help="play a week, or your own days, and say what happened")
     run.add_argument("files", nargs="*", metavar="FILE", help="day file; several are days in a row")
     run.add_argument(
@@ -376,6 +442,30 @@ def build_parser() -> argparse.ArgumentParser:
         help='print the journey of this order instead, e.g. O3, or "day 2 O3" with several days',
     )
     run.set_defaults(handler=_run)
+
+    compare_ = commands.add_parser(
+        "compare", help="play the same weeks with every method and say which one is better"
+    )
+    compare_.add_argument(
+        "--weeks",
+        type=_weeks_to_compare,
+        default=300,
+        metavar="N",
+        help=f"of each kind, {FEWEST_WEEKS} or more (default: 300)",
+    )
+    compare_.add_argument(
+        "--pool",
+        choices=get_args(ComparedPool),
+        default="test",
+        help="tuning while you develop, test for a result (default: test)",
+    )
+    compare_.add_argument(
+        "--all-pairs",
+        action="store_true",
+        help="also compare the other methods with each other (always written in the file)",
+    )
+    _add_factory_option(compare_)
+    compare_.set_defaults(handler=_compare)
 
     tune_ = commands.add_parser("tune", help="search for the settings of the expert rule")
     tune_.add_argument("--seed", type=int, default=1, help="same seed, same settings (default: 1)")

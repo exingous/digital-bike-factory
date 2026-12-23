@@ -16,7 +16,7 @@ from bikefactory.runs import Run, Runs
 
 DATA = Path(__file__).parents[1] / "data"
 FACTORY = load_factory(DATA / "factory.json")
-EXPERT = load_expert(DATA / "expert-rule.json")
+EXPERT = load_expert(DATA / "expert-rule.json").rule
 POOL = Runs(FACTORY, "tuning")
 
 

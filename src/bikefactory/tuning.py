@@ -1,22 +1,20 @@
-"""Find good settings for the expert rule, and put the rules side by side. Tuning weeks only."""
+"""Find good settings for the expert rule. Tuning weeks only."""
 
 import math
 import random
 import statistics
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
 from functools import partial
 
+from bikefactory.comparison import play_week
 from bikefactory.factory import Factory
-from bikefactory.rules import ExpertSettings, Rule
-from bikefactory.runs import Runs
+from bikefactory.rules import ExpertSettings
 
 ROUNDS = 20
 WEEKS_A_ROUND = 32  # new ones each round
 CANDIDATES = 32
 KEPT = 8
-FIRST_WEEK_TO_COMPARE = 1001  # tuning never gets that far, so nothing was fitted to these
 
 # Where the search starts, and how widely: 1 is about 3 times more or less.
 _START = {
@@ -28,39 +26,6 @@ _START = {
     "paint_change_minute_costs": (0.1, 1.0),
     "speed_wins": (1.0, 1.0),
 }
-
-
-@dataclass(frozen=True)
-class Result:
-    score: float
-    on_time: float  # share of the orders
-
-
-def play_week(factory: Factory, rules: Sequence[Rule], number: int) -> list[Result]:
-    """Every rule plays the same normal tuning week."""
-    start = Runs(factory, "tuning").run(number).start()
-    results = []
-    for rule in rules:
-        played = start.copy()
-        played.play(rule)
-        late, finished = played.minutes_late(), played.finished()
-        on_time = sum(finished[order] is not None and not late[order] for order in finished)
-        results.append(Result(played.score() or 0.0, on_time / max(len(finished), 1)))
-    return results
-
-
-def compare(factory: Factory, rules: Sequence[Rule], weeks: int) -> list[Result]:
-    """The average of each rule over weeks that tuning never sees."""
-    numbers = range(FIRST_WEEK_TO_COMPARE, FIRST_WEEK_TO_COMPARE + weeks)
-    with ProcessPoolExecutor() as processes:
-        by_week = list(processes.map(partial(play_week, factory, rules), numbers))
-    return [
-        Result(
-            statistics.fmean(result.score for result in results),
-            statistics.fmean(result.on_time for result in results),
-        )
-        for results in zip(*by_week, strict=True)
-    ]
 
 
 def tune(
@@ -85,9 +50,8 @@ def tune(
             ]
             rules = [_settings(candidate) for candidate in candidates]
             first = number * weeks + 1
-            by_week = list(
-                processes.map(partial(play_week, factory, rules), range(first, first + weeks))
-            )
+            play = partial(play_week, factory, rules, "tuning")
+            by_week = list(processes.map(play, range(first, first + weeks)))
             scores = [
                 statistics.fmean(result.score for result in results)
                 for results in zip(*by_week, strict=True)
