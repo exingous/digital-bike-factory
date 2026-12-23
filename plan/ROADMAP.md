@@ -869,13 +869,14 @@ No extra notes.
 
 > As Leo, I want endless different days, so that the AI learns the job and not one day by heart.
 
-No extra notes.
+D-028 fixes the numbers. The run ends with a morning without new orders, so the simulator must accept a day without orders. Orders need a rush flag.
 
 **Acceptance criteria**
 
 - The same seed always gives the same day
 - Training, tuning and test days can never overlap, and asking for a test day during training fails
 - Breakdowns come from the same seed: every method meets the same ones
+- The same command can make calm and hard days (D-028), and a run of one or several days
 
 **Subtasks**
 
@@ -890,7 +891,7 @@ No extra notes.
 
 > As Leo, I want one score and a few plain numbers per day, so that two methods can be compared.
 
-No extra notes.
+D-027. Remove score_example from the tiny factory file, its schema and the docs: the decided score replaces it.
 
 **Acceptance criteria**
 
@@ -933,7 +934,7 @@ Written in Rust, next to the simulator (D-020). The textbook rules only rank bik
 
 > As Leo, I want a table of every method on the same unseen days, so that every claim has a run behind it.
 
-No extra notes.
+D-028: the headline is on normal weeks; calm and hard weeks are always reported beside it.
 
 **Acceptance criteria**
 
@@ -1366,7 +1367,7 @@ No extra notes.
 
 > As Leo, I want to know if the network really beats the genetic algorithm, so that the README tells the truth.
 
-No extra notes.
+D-028: the headline is on normal weeks; calm and hard weeks are always reported beside it.
 
 **Acceptance criteria**
 
