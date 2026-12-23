@@ -1604,7 +1604,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory run` on a sample day",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       31
+      ],
+      "model": "sonnet",
+      "tokens": 139321
+     }
     }
    ]
   },

@@ -7,7 +7,9 @@ a breakdown pauses the job (D-022) and needs a mechanic, for 30 minutes to days 
 One or several days of it play to the end in Rust, driven from Python (D-025): machines break,
 jobs pause, mechanics are sent (D-026). It stops at every choice, can be copied, and logs
 everything; a 200-order day takes about 3 ms (`make bench`).
-Not yet: a terminal report, real random days, a score, playing a day in the browser.
+`uv run bikefactory run data/days/sample-day.json` says what happened, and `--order O1` follows one order.
+What a normal week is (D-028) and its score (D-027) are decided, not built yet.
+Not yet: real random days, a score, fair opponents, playing a day in the browser.
 Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 with its Why.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.

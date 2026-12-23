@@ -1,18 +1,21 @@
-"""Command line: `bikefactory show factory|day` and `bikefactory schema` (D-012).
+"""Command line: `bikefactory show factory|day`, `run` and `schema` (D-012).
 
-Every number comes from the loaders and from durations.py: this module only lays out text.
+Every number comes from the loaders, durations.py and results.py: this module and report.py only
+lay out text.
 """
 
 import argparse
 import sys
-import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from bikefactory.durations import effective_duration, eligible_workers, raw_load
 from bikefactory.factory import DataError, Factory, load_factory
-from bikefactory.orders import MINUTES_PER_DAY, Day, format_time, load_day, parse_time
+from bikefactory.orders import Day, load_day
+from bikefactory.report import journey, summary
 from bikefactory.schema import SCHEMA_DIR, stale_schemas, write_schemas
+from bikefactory.simulator import Simulation, draw_breakdowns, draw_variation
+from bikefactory.text import clock, table
 
 DEFAULT_FACTORY = Path("data/factory.json")
 
@@ -23,36 +26,9 @@ class CheckFailed(Exception):
     """A check found a problem: exit code 1, with the message on stderr."""
 
 
-def _clock(minutes: int, day_start: str) -> str:
-    """HH:MM for a time counted from the day start; after midnight (24:00), "+1d HH:MM"."""
-    after_midnight = parse_time(day_start, "00:00") + minutes
-    days = max(after_midnight - 1, 0) // MINUTES_PER_DAY
-    text = format_time(after_midnight - days * MINUTES_PER_DAY, "00:00")
-    return f"+{days}d {text}" if days else text
-
-
-def _table(headers: Sequence[str], rows: Sequence[Sequence[object]], gap: int = 2) -> str:
-    """Left-aligned columns, each padded to its widest cell, `gap` spaces apart.
-
-    Text is put in Unicode NFC first, so "Chloé" counts as 5 characters even if the file
-    stores the accent as a separate combining character.
-    """
-    cells = [[_text(value) for value in row] for row in [headers, *rows]]
-    widths = [max(len(row[column]) for row in cells) for column in range(len(headers))]
-    lines = [
-        (" " * gap).join(cell.ljust(width) for cell, width in zip(row, widths, strict=True))
-        for row in cells
-    ]
-    return "\n".join(line.rstrip() for line in lines)
-
-
-def _text(value: object) -> str:
-    return unicodedata.normalize("NFC", str(value))
-
-
 def _by_step(factory: Factory, header: str, rows: Mapping[str, Mapping[str, float]]) -> str:
     """One row per name and one column per step; one space apart, to fit in 80 columns."""
-    return _table(
+    return table(
         [header, *factory.steps],
         [[name, *(row.get(step, "-") for step in factory.steps)] for name, row in rows.items()],
         gap=1,
@@ -69,7 +45,7 @@ def _shifts(factory: Factory) -> str:
         ]
         for name, shift in factory.shifts.items()
     ]
-    return _table(["Shift", "Hours", "Workers", "Mechanics"], rows)
+    return table(["Shift", "Hours", "Workers", "Mechanics"], rows)
 
 
 def _steps(factory: Factory) -> str:
@@ -78,7 +54,7 @@ def _steps(factory: Factory) -> str:
         shifts = [factory.workers[name].shift for name in eligible_workers(factory, step)]
         machines = ", ".join(machine.id for machine in factory.machines if machine.step == step)
         rows.append([step, machines, *(shifts.count(shift) for shift in factory.shifts)])
-    return _table(["Step", "Machines", *factory.shifts], rows)
+    return table(["Step", "Machines", *factory.shifts], rows)
 
 
 def _range(shortest: float, longest: float, unit: str) -> str:
@@ -103,7 +79,7 @@ def _breakdowns(factory: Factory) -> str:
                 _range(*total, "h"),
             ]
         )
-    return _table(["Size", "Per day", "Hands-on", "Waiting", "Total"], rows)
+    return table(["Size", "Per day", "Hands-on", "Waiting", "Total"], rows)
 
 
 def _worker_minutes(factory: Factory) -> str:
@@ -120,7 +96,7 @@ def _worker_minutes(factory: Factory) -> str:
         for name, worker in factory.workers.items()
         for step, speed in worker.speed.items()
     ]
-    return _table(["Worker", "Step", "Speed", *factory.models], rows)
+    return table(["Worker", "Step", "Speed", *factory.models], rows)
 
 
 def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
@@ -166,20 +142,22 @@ def _show_factory(args: argparse.Namespace) -> str:
 
 def _render_day(factory: Factory, day: Day, factory_file: str | Path) -> str:
     start = factory.opens
+    coloured = any(order.colour for order in day.orders)
     orders = [
         [
             order.id,
             order.model,
             order.quantity,
-            _clock(order.release, start),
-            _clock(order.deadline, start),
+            *([order.colour or "-"] if coloured else []),
+            clock(order.release, start),
+            clock(order.deadline, start),
         ]
         for order in day.orders
     ]
+    headers = ["Order", "Model", "Qty", *(["Colour"] if coloured else []), "Release", "Deadline"]
     return "\n\n".join(
         [
-            f"Day {day.id}, in the factory of {factory_file}:\n"
-            + _table(["Order", "Model", "Qty", "Release", "Deadline"], orders),
+            f"Day {day.id}, in the factory of {factory_file}:\n" + table(headers, orders),
             f"Raw load: {raw_load(factory, day.orders)}",
         ]
     )
@@ -188,6 +166,27 @@ def _render_day(factory: Factory, day: Day, factory_file: str | Path) -> str:
 def _show_day(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
     return _render_day(factory, load_day(args.file, factory), args.factory)
+
+
+def _run(args: argparse.Namespace) -> str:
+    factory = load_factory(args.factory)
+    days = [load_day(file, factory) for file in args.files]
+    run = Simulation(
+        factory,
+        days,
+        draw_variation(factory, days, args.seed),
+        draw_breakdowns(factory, args.seed, len(days)),
+    )
+    run.play()
+    if args.order is not None:
+        return journey(factory, days, run, args.order)
+    what = f"Day {days[0].id}" if len(days) == 1 else f"{len(days)} days in a row"
+    head = (
+        f"{what}, in the factory of {args.factory}, seed {args.seed}.\n"
+        "Jobs: closest deadline first, then the fastest worker. "
+        "Mechanic: first broken first."
+    )
+    return f"{head}\n\n{summary(factory, days, run)}"
 
 
 def _schema(args: argparse.Namespace) -> str:
@@ -236,6 +235,19 @@ def build_parser() -> argparse.ArgumentParser:
     day.add_argument("file", metavar="FILE", help="day file, e.g. data/days/*.json")
     _add_factory_option(day)
     day.set_defaults(handler=_show_day)
+
+    run = commands.add_parser("run", help="play a day, or several, and say what happened")
+    run.add_argument("files", nargs="+", metavar="FILE", help="day file; several are days in a row")
+    _add_factory_option(run)
+    run.add_argument(
+        "--seed", type=int, default=1, help="draws the step times and breakdowns (default: 1)"
+    )
+    run.add_argument(
+        "--order",
+        metavar="ID",
+        help='print the journey of this order instead, e.g. O3, or "day 2 O3" with several days',
+    )
+    run.set_defaults(handler=_run)
 
     schema = commands.add_parser("schema", help="write the JSON Schemas of the data files")
     schema.add_argument(

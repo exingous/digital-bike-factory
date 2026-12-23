@@ -10,8 +10,8 @@ many plans to test them all: 200 jobs on one machine can be ordered in about 10Â
 a neural network learns to choose, first from a teacher, then by practice.
 
 > **Status: early.** A prototype showed that the idea works; the real thing is being built.
-> The code here loads, checks and prints the factory, and plays one or several days of it,
-> with machines that break and mechanics to send.
+> The code here loads, checks and prints the factory, plays one or several days of it,
+> with machines that break and mechanics to send, and reports what happened.
 > Full plan: [plan/ROADMAP.md](plan/ROADMAP.md).
 
 You need [uv](https://docs.astral.sh/uv/), [Rust](https://rustup.rs) (with rustup) and
@@ -21,6 +21,8 @@ You need [uv](https://docs.astral.sh/uv/), [Rust](https://rustup.rs) (with rustu
 make setup
 uv run bikefactory show factory
 uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factory.json
+uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.json
+uv run bikefactory run data/days/sample-day.json --order O1   # one order, step by step
 make rust-page    # the first piece of Rust, running in your browser
 make bench        # how long a simulated day of 200 orders takes
 ```
