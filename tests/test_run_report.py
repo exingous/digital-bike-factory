@@ -74,7 +74,7 @@ def test_it_says_who_was_on_time_how_late_the_others_were_and_which_steps_were_b
     day = write(
         tmp_path / "day.json",
         a_day(
-            {"deadline": "09:00"},
+            {"deadline": "09:00", "rush": True},
             {"model": "Kids", "release": "12:00", "deadline": "14:00"},
             {"release": "15:00", "deadline": "15:30"},
         ),
@@ -83,13 +83,15 @@ def test_it_says_who_was_on_time_how_late_the_others_were_and_which_steps_were_b
     assert main(["run", day, "--factory", str(TINY)]) == 0
     shown = words(capsys.readouterr().out)
 
-    assert "Orders on time: 1 of 3" in shown
-    assert "Finished late: 1, by 37 min on average, 37 min at most" in shown
+    assert "On time: 1 of 3 orders, 33.3%" in shown
+    assert "Finished late: 1" in shown
     assert "O1 09:00 09:37 37 min" in shown
     assert "Not finished: 1, 1 of them past their deadline" in shown
     assert "O3 15:30 waiting for Assemble" in shown
     # Of the 480 minutes of the shift: weld 25 + 13 + 25 = 63. Paint 25 + 20 + the 18 before
     # 16:00 = 63. Assemble 30 + 17 = 47. Cut 17 + 9 + 17 = 43.
+    # In all 216 minutes, of 4 x 480 for the machines and 3 x 480 for the workers.
+    assert "Busy: machines 11%, workers 15% of their shift hours" in shown
     for row in ["Weld 1 13%", "Paint 1 13%", "Assemble 1 10%", "Cut 1 9%"]:
         assert row in shown
 
@@ -109,6 +111,9 @@ def test_the_three_parts_of_a_breakdown_add_up_to_the_time_the_machine_was_out()
 
     shown = words(summary(factory, days, run(factory, days, breakdowns)))
 
+    # In all: the part 30h; the mechanic 16h + 20 min + 8h; the work 2h + 3 x 30 min.
+    assert "Breakdowns: 4. Machines were broken 57h50 in all, nights included:" in shown
+    assert "30h00 waiting for a part, 24h20 waiting for a mechanic, 3h30 of hands-on work." in shown
     # Came after, waiting for the part, waiting for a mechanic, hands-on work.
     assert (
         "weld large day 1 09:00 30h00 30h00 16h00 2h00 in 2 visits day 3 09:00" in shown
@@ -131,7 +136,7 @@ def test_the_journey_of_a_paused_job_shows_the_pause_the_wait_and_the_rest() -> 
 
     assert "Weld weld Ben 0 min 09:50 10:00 10 min machine broke" in shown
     assert "Weld weld Ben 1h00 11:00 11:10 10 min the rest" in shown
-    assert "Finished 11:10: 10 min late." in shown
+    assert "Finished 11:10: 10 min late, counting opening hours only." in shown
     assert "Jobs stopped by a breakdown: O1 (weld)" in words(summary(welding, days, played))
 
 
@@ -143,12 +148,12 @@ def test_several_days_say_the_day_also_for_a_bike_finished_after_midnight(
         models={"City": {"minutes": {"Cut": 20}}},  # Ana takes 17
     )
     path = write(tmp_path / "factory.json", factory)
-    day = write(tmp_path / "day.json", a_day({"release": "23:50", "deadline": "24:00"}))
+    day = write(tmp_path / "day.json", a_day({"release": "23:50", "deadline": "23:55"}))
     two_days = ["run", day, day, "--factory", path]
 
     assert main(two_days) == 0
     shown = words(capsys.readouterr().out)
-    assert "day 1 O1 day 1 24:00 day 2 00:07 7 min" in shown
+    assert "day 1 O1 day 1 23:55 day 2 00:07 5 min" in shown  # late until midnight only
     assert "Cut 1 1%" in shown  # only the 10 minutes before midnight, of 960 a day
 
     assert main([*two_days, "--order", "day 2 O1"]) == 0
