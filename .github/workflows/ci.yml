@@ -108,4 +108,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: python3 plan/build.py --check
+      - name: Backlog is valid
+        run: python3 plan/build.py --check
+      - name: Generated plan files match backlog.json
+        run: |
+          python3 plan/build.py
+          # --untracked-files=all also catches a generated file that is missing from git.
+          changed="$(git status --porcelain --untracked-files=all -- plan/)"
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            echo "plan/ is stale: run python3 plan/build.py and commit the result." >&2
+            exit 1
+          fi

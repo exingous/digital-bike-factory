@@ -3728,7 +3728,14 @@ window.BACKLOG = {
       "infra"
      ],
      "check": "CI shows the plan job green on main",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       27
+      ],
+      "model": "haiku",
+      "tokens": 46456
+     }
     },
     {
      "id": "E22-S09",

@@ -26,3 +26,10 @@ repos:
         types: [python]
         files: ^(src|tests)/
         pass_filenames: false
+      - id: backlog
+        name: backlog and plan files
+        # Rewrites backlog.js and ROADMAP.md; pre-commit stops the commit if they changed.
+        entry: python3 plan/build.py
+        language: system
+        files: ^plan/
+        pass_filenames: false
