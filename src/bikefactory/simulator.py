@@ -177,6 +177,11 @@ class Simulation:
                 "open_minutes": open_minutes(factory),
                 "paint_step": factory.steps.index(factory.paint_change.step),
                 "paint_change_minutes": factory.paint_change.minutes,
+                "score": {
+                    "rush_order_counts": factory.score.rush_order_counts,
+                    "late_order_wins": factory.score.late_order_wins,
+                    "hours_late_to_win_nothing": factory.score.hours_late_to_win_nothing,
+                },
             },
             [
                 {
@@ -259,6 +264,16 @@ class Simulation:
     def finished(self) -> dict[str, int | None]:
         """The minute each order was finished, or None for one that is not."""
         return dict(zip(self._orders, self._core.finish_minutes(), strict=True))
+
+    def minutes_late(self) -> dict[str, int]:
+        """How late each order is, counting opening hours only (D-027); 0 if it is on time. An
+        order that is not finished is late until the last closing time of the run."""
+        return dict(zip(self._orders, self._core.minutes_late(), strict=True))
+
+    def score(self) -> float | None:
+        """Points won out of 100 (D-027), or None for a run without orders. An order that is not
+        finished wins nothing, so before the end this is the score if nobody worked on."""
+        return self._core.score()
 
     def _named_trio(self, trio: tuple[int, int, int, int, int]) -> Trio:
         order, worker, place, planned_minutes, paint_change_minutes = trio

@@ -23,5 +23,5 @@
   },
   "mechanics": {},
   "breakdowns": {},
-  "score_example": { "on_time_bonus": 100, "late_penalty_per_minute": -1 }
+  "score": { "rush_order_counts": 3, "late_order_wins": 0.5, "hours_late_to_win_nothing": 8 }
 }

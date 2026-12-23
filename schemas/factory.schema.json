@@ -201,24 +201,33 @@
       "title": "Range",
       "type": "object"
     },
-    "ScoreExample": {
+    "Score": {
       "additionalProperties": false,
-      "description": "Scoring numbers; how they are applied is still open (Q10).",
+      "description": "An order on time wins all its points, a late one less, a very late one none (D-027).",
       "properties": {
-        "late_penalty_per_minute": {
-          "title": "Late Penalty Per Minute",
+        "hours_late_to_win_nothing": {
+          "exclusiveMinimum": 0,
+          "title": "Hours Late To Win Nothing",
           "type": "integer"
         },
-        "on_time_bonus": {
-          "title": "On Time Bonus",
+        "late_order_wins": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Late Order Wins",
+          "type": "number"
+        },
+        "rush_order_counts": {
+          "exclusiveMinimum": 0,
+          "title": "Rush Order Counts",
           "type": "integer"
         }
       },
       "required": [
-        "on_time_bonus",
-        "late_penalty_per_minute"
+        "rush_order_counts",
+        "late_order_wins",
+        "hours_late_to_win_nothing"
       ],
-      "title": "ScoreExample",
+      "title": "Score",
       "type": "object"
     },
     "Shift": {
@@ -353,16 +362,8 @@
     "paint_change": {
       "$ref": "#/$defs/PaintChange"
     },
-    "score_example": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/ScoreExample"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null
+    "score": {
+      "$ref": "#/$defs/Score"
     },
     "shifts": {
       "additionalProperties": {
@@ -412,7 +413,8 @@
     "models",
     "workers",
     "mechanics",
-    "breakdowns"
+    "breakdowns",
+    "score"
   ],
   "title": "Factory",
   "type": "object"

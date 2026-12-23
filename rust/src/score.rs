@@ -1,0 +1,62 @@
+//! The score of a run (D-027). Its three numbers come from the factory file.
+
+use crate::factory::MINUTES_PER_DAY;
+
+#[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
+pub struct ScoreRules {
+    /// Points for a rush order; any other order counts 1.
+    pub rush_order_counts: u64,
+    /// The share of its points that a late order can still win at most: 0.5 is half.
+    pub late_order_wins: f64,
+    /// That share melts away evenly until this many hours late, then it is 0.
+    pub hours_late_to_win_nothing: u64,
+}
+
+/// How one order ended.
+pub struct Outcome {
+    pub rush: bool,
+    pub finished: bool,
+    pub minutes_late: u64,
+}
+
+/// How late something done at `minute` is, in minutes that the factory was open. Due at 23:50
+/// and done at 08:10 the next day is 20 minutes: the night doesn't count.
+pub fn minutes_late(deadline: u64, minute: u64, open_each_day: u64) -> u64 {
+    let open_until = |minute: u64| {
+        let today = (minute % MINUTES_PER_DAY).min(open_each_day);
+        minute / MINUTES_PER_DAY * open_each_day + today
+    };
+    // `saturating_sub` stops at 0 instead of going below: early is not late.
+    open_until(minute).saturating_sub(open_until(deadline))
+}
+
+/// Points won out of 100 possible ones, or `None` without any order.
+pub fn score(rules: &ScoreRules, outcomes: &[Outcome]) -> Option<f64> {
+    let melts_over = rules.hours_late_to_win_nothing * 60;
+    // Whole numbers until the last lines: adding decimals gives a slightly different sum in
+    // another order, and the score must not depend on the order of the file.
+    let mut possible = 0;
+    let mut on_time = 0;
+    let mut late = 0; // points x minutes that were left before winning nothing
+    for outcome in outcomes {
+        let points = if outcome.rush {
+            rules.rush_order_counts
+        } else {
+            1
+        };
+        possible += points;
+        if !outcome.finished {
+            continue; // wins nothing, even if it is not due yet
+        }
+        if outcome.minutes_late == 0 {
+            on_time += points;
+        } else {
+            late += points * melts_over.saturating_sub(outcome.minutes_late);
+        }
+    }
+    if possible == 0 {
+        return None;
+    }
+    let won = on_time as f64 + rules.late_order_wins * late as f64 / melts_over as f64;
+    Some(100.0 * won / possible as f64)
+}

@@ -8,6 +8,7 @@
 use crate::choices::{Repair, Trio, broken_machines, possible_repairs, possible_trios};
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
 use crate::floor::{Bike, BikeState, Broken, Floor, Machine, MachineState, MechanicAtWork};
+use crate::score::{self, Outcome};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -160,6 +161,34 @@ impl Simulation {
             }
         }
         minutes
+    }
+
+    /// How late each order is, in the order of the day file, counting opening hours only
+    /// (D-027). An unfinished one is late until the last closing time of the run.
+    pub fn minutes_late(&self) -> Vec<u64> {
+        let finished = self.finish_minutes();
+        let open_each_day = self.inputs.factory.numbers.open_minutes;
+        let mut late = vec![0; finished.len()];
+        for bike in &self.inputs.coming {
+            let done = finished[bike.number].unwrap_or(self.inputs.closes);
+            late[bike.number] = score::minutes_late(bike.order.deadline, done, open_each_day);
+        }
+        late
+    }
+
+    /// Points won out of 100 (D-027), or `None` for a run without orders. Before the end of
+    /// the run: the score if nothing more were finished.
+    pub fn score(&self) -> Option<f64> {
+        let finished = self.finish_minutes();
+        let late = self.minutes_late();
+        let outcomes: Vec<Outcome> = (self.inputs.coming.iter())
+            .map(|bike| Outcome {
+                rush: bike.order.rush,
+                finished: finished[bike.number].is_some(),
+                minutes_late: late[bike.number],
+            })
+            .collect();
+        score::score(&self.inputs.factory.numbers.score, &outcomes)
     }
 
     /// Starts the trio at this place in the list, then runs to the next choice.
@@ -463,6 +492,7 @@ fn real_minutes(planned: u64, percent: u64) -> u64 {
 mod tests {
     use super::*;
     use crate::factory::{FactoryNumbers, Shift, Worker};
+    use crate::score::ScoreRules;
 
     #[test]
     fn whoever_chooses_sees_neither_real_times_nor_orders_and_breakdowns_to_come() {
@@ -484,6 +514,11 @@ mod tests {
                 open_minutes: 960,
                 paint_step: 0,
                 paint_change_minutes: 8,
+                score: ScoreRules {
+                    rush_order_counts: 3,
+                    late_order_wins: 0.5,
+                    hours_late_to_win_nothing: 8,
+                },
             };
             let order = |release: u64| Order {
                 model: 0,

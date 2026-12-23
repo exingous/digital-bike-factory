@@ -93,6 +93,14 @@ mod bikefactory_core {
             self.0.finish_minutes()
         }
 
+        fn minutes_late(&self) -> Vec<u64> {
+            self.0.minutes_late()
+        }
+
+        fn score(&self) -> Option<f64> {
+            self.0.score()
+        }
+
         /// Minute, what happened, to what, and for a choice the number of options.
         fn log(&self) -> Vec<(u64, &str, Subject, Option<usize>)> {
             let job = |trio: &Trio| Subject::Job(self.trio_numbers(trio));
