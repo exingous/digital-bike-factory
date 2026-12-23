@@ -4,14 +4,17 @@ Now: new direction since 2026-12-22 (D-017 to D-019): a large factory and a neur
 E00 and E01 are done and still useful: files load, are checked and print; CI guards main.
 The rules are decided: Rust simulator (D-020), one brain that gives out all the work (D-021),
 a breakdown pauses the job (D-022) and needs a mechanic, for 30 minutes to days (D-023). The large factory is described in data/factory.json.
-A normal day of it now plays to the end in Rust, driven from Python (D-025): it stops at every
-choice, can be copied, and logs everything; a 200-order day takes about 3 ms (`make bench`).
-Not yet: breakdowns, a terminal report, playing a day in the browser. Next to build: E02-S08
-(breakdowns and the mechanic).
+One or several days of it play to the end in Rust, driven from Python (D-025): machines break,
+jobs pause, mechanics are sent (D-026). It stops at every choice, can be copied, and logs
+everything; a 200-order day takes about 3 ms (`make bench`).
+Not yet: a terminal report, real random days, a score, playing a day in the browser.
+Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 with its Why.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-22 · One seed for two kinds of luck hid that a test never checked the second kind.
+  Change one source of luck at a time.
 - 2026-12-22 · The first tests of the simulator counted the possible trios but never looked at
   them: a list with the wrong trios passed. Compare the whole answer, not its size.
 - 2026-12-22 · Replaying one choice has about 8 times more luck than real difference (3.1

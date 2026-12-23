@@ -1567,7 +1567,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Run 3 days with a large breakdown on day 1 and follow that machine in the log",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       28
+      ],
+      "model": "opus",
+      "tokens": 221885
+     }
     },
     {
      "id": "E02-S06",
