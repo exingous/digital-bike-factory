@@ -376,3 +376,42 @@ kinds (hard to read); single days only (large breakdowns would be pointless).
 Consequences: + a clear difference between bad and good, honestly surrounded / − a week takes 5 times
 longer to play than a day; the good methods are only 1 to 2 points apart · Revisit if: the real
 generator and rules give clearly different numbers (E03-S06).
+
+## D-029 · What the AI sees
+Status: accepted · 2026-12-23 · Decided by: Claude (Leo handed over the choices of M1 and M2) · Resolves: Q7, Q9
+Context: The genetic algorithm and the network choose from the same facts about each option. Measured
+in throwaway code on 200 unseen weeks, two genetic algorithms for each list (the trial's expert rule: 94.0):
+
+| The AI does not see | Score |
+|---|---|
+| nothing left out: 28 facts per job, 8 per repair | 95.6, 95.6 |
+| 9 facts that looked weak | 95.5, 95.3 |
+| 17 facts that looked weak | 94.8, 95.1 |
+| queues, free and broken machines | 95.2, 95.0 |
+| the repairs | 94.7, 94.7 |
+| the worker | 94.2, 94.2 |
+| the deadline | 88.3, 88.2 |
+| the colours | 87.9, 87.9 |
+
+Options: A) named facts, the full list  B) named facts, a short list  C) the raw state, the network finds its own facts
+Decision: A, the same list for both. In five groups, so that a choice can be explained in five words:
+- Bike: time to spare, too late already, hours past the deadline, rush, work and steps left, length of
+  this job, paused, and one "points per minute, more if pressing" like the expert rule.
+- Worker: speed here, slower than the best free one, number of skills, work waiting at the other steps
+  they know, time left in the shift.
+- Colour: change needed, bikes waiting in the new and in the old colour, machines already in it.
+- Floor: work waiting, pressing work, free workers and free machines at this step; the same for the next
+  step, and its broken machines; all the work and all the late bikes.
+- Repair: minutes of work, how long it has been broken, and the work waiting, pressing or still to come,
+  free and broken machines at its step.
+- Each fact is divided by a fixed, round number (hours, tens of minutes, shares) and limited, so that most
+  lie between -3 and 3. Time counts opening hours. The numbers stand beside the names, in one place.
+- While training, all candidates of a generation play the same weeks, and the next one gets new weeks.
+Why: every group is worth 0.5 to 8 points, and the 17 weakest facts together still 0.6. Names let the
+website say why a choice was made. The same weeks for all: otherwise luck picks the winner; new weeks:
+otherwise the AI learns those weeks by heart. Fixed scales: a trained network stays valid.
+Rejected: B because it costs 0.2 to 0.6 points, and groups already make the list readable; C because it
+needs far more training, cannot be explained and leaves no genetic algorithm to compare with.
+Consequences: + one list, one code for both / − someone had to think of the facts; those that are equal
+for all options (all the work, late bikes) can only help the network · Revisit if: the network no longer
+gains anything over the genetic algorithm, or a what-if (E07) needs something that is not in the list.
