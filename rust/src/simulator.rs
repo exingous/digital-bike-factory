@@ -8,6 +8,7 @@
 use crate::choices::{Repair, Trio, broken_machines, possible_repairs, possible_trios};
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
 use crate::floor::{Bike, BikeState, Broken, Floor, Machine, MachineState, MechanicAtWork};
+use crate::rules::Rule;
 use crate::score::{self, Outcome};
 use std::sync::Arc;
 
@@ -222,21 +223,15 @@ impl Simulation {
         Ok(())
     }
 
-    /// Lets two rules choose, one for the jobs and one for the repairs, until the run is over
-    /// or until `stop_at` choices have been made since the start. `impl Fn(...)` accepts any
-    /// function of that shape.
-    pub fn play(
-        &mut self,
-        job_rule: impl Fn(&Factory, &Floor, &[Trio]) -> usize,
-        repair_rule: impl Fn(&Factory, &Floor, &[Repair]) -> usize,
-        stop_at: Option<usize>,
-    ) -> Result<(), String> {
+    /// Lets a rule choose the jobs and the repairs, until the run is over or until `stop_at`
+    /// choices have been made since the start.
+    pub fn play(&mut self, rule: &Rule, stop_at: Option<usize>) -> Result<(), String> {
         while stop_at.is_none_or(|stop| self.choices_made < stop) {
             let factory = &self.inputs.factory;
             if !self.repairs.is_empty() {
-                self.send_mechanic(repair_rule(factory, &self.floor, &self.repairs))?;
+                self.send_mechanic(rule.choose_repair(factory, &self.floor, &self.repairs))?;
             } else if !self.trios.is_empty() {
-                self.choose(job_rule(factory, &self.floor, &self.trios))?;
+                self.choose(rule.choose_job(factory, &self.floor, &self.trios))?;
             } else {
                 break;
             }

@@ -6,9 +6,11 @@ use pyo3::prelude::*;
 #[pymodule]
 mod bikefactory_core {
     use crate::choices::{Repair, Trio};
+    use crate::durations;
+    use crate::expert::ExpertSettings;
     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
+    use crate::rules::Rule;
     use crate::simulator::{self, What};
-    use crate::{durations, rules};
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
 
@@ -36,6 +38,30 @@ mod bikefactory_core {
         Repair(RepairNumbers),
         #[pyo3(transparent)]
         Breakdown(BreakdownNumbers),
+    }
+
+    /// How Python says who chooses: a name, or the settings of a rule that has some.
+    #[derive(FromPyObject)]
+    enum PythonRule {
+        #[pyo3(transparent)]
+        Simple(String),
+        #[pyo3(transparent)]
+        Expert(ExpertSettings),
+    }
+
+    impl PythonRule {
+        fn into_rule(self) -> Result<Rule, String> {
+            let name = match self {
+                PythonRule::Expert(settings) => return Ok(Rule::Expert(settings)),
+                PythonRule::Simple(name) => name,
+            };
+            match name.as_str() {
+                "oldest-first" => Ok(Rule::OldestFirst),
+                "closest-deadline" => Ok(Rule::ClosestDeadline),
+                "quickest-first" => Ok(Rule::QuickestFirst),
+                _ => Err(format!("unknown rule '{name}'")),
+            }
+        }
     }
 
     /// A Python class around the simulator.
@@ -83,10 +109,9 @@ mod bikefactory_core {
             self.0.send_mechanic(place).map_err(PyValueError::new_err)
         }
 
-        fn play(&mut self, rule: &str, stop_at: Option<usize>) -> PyResult<()> {
-            let rule = rules::by_name(rule).map_err(PyValueError::new_err)?;
-            let played = self.0.play(rule, rules::broken_first, stop_at);
-            played.map_err(PyValueError::new_err)
+        fn play(&mut self, rule: PythonRule, stop_at: Option<usize>) -> PyResult<()> {
+            let rule = rule.into_rule().map_err(PyValueError::new_err)?;
+            self.0.play(&rule, stop_at).map_err(PyValueError::new_err)
         }
 
         fn finish_minutes(&self) -> Vec<Option<u64>> {

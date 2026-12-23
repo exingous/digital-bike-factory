@@ -13,6 +13,7 @@ import bikefactory_core
 
 from bikefactory.factory import Factory
 from bikefactory.orders import MINUTES_PER_DAY, Day, open_minutes, orders_in_a_row, parse_time
+from bikefactory.rules import Rule
 
 # Real time in percent of the planned time: order id -> step -> percent.
 Variation = Mapping[str, Mapping[str, int]]
@@ -229,11 +230,11 @@ class Simulation:
         """Start the trio at this place in `trios()`."""
         self._core.choose(place)
 
-    def play(self, rule: str = "closest-deadline", stop_at: int | None = None) -> None:
-        """Let a rule of rust/src/rules.rs choose the jobs, and send the mechanic to the machine
-        that broke first. Goes on to the end of the run, or until `stop_at` choices of both
-        kinds have been made since the start."""
-        self._core.play(rule, stop_at)
+    def play(self, rule: Rule = "closest-deadline", stop_at: int | None = None) -> None:
+        """Let a rule choose the jobs, and send the mechanic to the machine with the most work
+        waiting (rust/src/rules.rs). Goes on to the end of the run, or until `stop_at` choices of
+        both kinds have been made since the start."""
+        self._core.play(rule if isinstance(rule, str) else rule.model_dump(), stop_at)
 
     def copy(self) -> "Simulation":
         """The same run at the same moment; what happens to one doesn't change the other.
