@@ -64,7 +64,7 @@ Consequences: + one definition for data, checks and schema / − first runtime d
 
 ## D-009 · Worker speed and rounding
 Status: accepted · Step 1 · 2026-12-21 · Decided by: Claude (coordinator) · Resolves: Q1
-Context: kb/01 says 1.2 = 20% faster. Dividing gives fractions (35 / 0.8 = 43.75 min).
+Context: A worker of speed 1.2 is 20% faster. Dividing gives fractions (35 / 0.8 = 43.75 min).
 Options: A) base / speed as float (+ exact / − fractional logs, float equality)
 B) ceil(base / speed) in whole minutes (+ exact tests / − small rounding bias)
 C) base × (2 − speed) (+ symmetric / − non-standard, breaks at speed ≥ 2)
@@ -78,7 +78,9 @@ Worked table, minutes per bike (City / Kids): Ana Cut 17 / 9, Assemble 44 / 25 �
 fastest workers: City 97, Kids 59 (Ana assembling instead of Chloé: 111 / 67).
 Consequences: + integer times everywhere; the Step 3 "one bike alone" test uses these
 adjusted times / − up to 1 min pessimistic per bike and step (Ana Cut City 16.67 → 17)
-· Revisit if: the rounding changes which policy wins, or steps get as short as a few minutes.
+· Revisit if: the rounding changes which method wins.
+Checked 2026-12-23: the large factory has steps of 4 to 10 minutes; rounding adds 2.2% on average, the
+same for every method, against gaps of 29 points between the rules.
 
 ## D-010 · Quantity 2 moves as one batch
 Status: accepted · Step 1 · 2026-12-21 · Decided by: Claude (coordinator) · Resolves: Q4
@@ -88,7 +90,7 @@ Options: A) batch, step time = quantity × duration (+ one job per order and ste
 handling)  C) lot streaming (+ early transfer / − most complex rules)
 Decision: A. Step time = quantity × the rounded per-bike duration of D-009.
 A lone City × 2 from 08:00, best workers: A 194 min (11:14), B 127 (10:07), C 152 (10:32).
-Why: one job per order and step keeps the M1 engine and the 3 weights small and easy to
+Why: one job per order and step keeps the simulator small and easy to
 explain; every policy is compared under the same rule, so the comparison stays fair.
 Rejected: B and C because their extra rules do not help answer whether the GA beats
 simple rules.
@@ -320,6 +322,9 @@ Rejected: a first visit by the mechanic to order the part (one more state, nothi
 the next mechanic always continuing the same repair (a long one would block the short ones).
 Consequences: + two clear kinds of choice / − the size of a breakdown is known at once, which is
 kinder than reality · Revisit if: repairs hardly change the results (see D-023).
+Which repair first, for the rules (2026-12-23, E03-S07): the shortest. Why: on 400 new tuning weeks the
+expert rule scores 94.98 with it, 94.79 with "most work waiting" (+0.19 ± 0.13), and it is simpler to
+explain. The order still matters: longest first costs 1.6 points (200 weeks), so D-023 holds.
 
 ## D-027 · The score
 Status: accepted · 2026-12-22 · Decided by: Claude (Leo handed over the choices of M1 and M2) · Resolves: Q10
