@@ -2,11 +2,11 @@
 
 use crate::factory::Order;
 
-/// Everything that whoever chooses may see. The real length of a job and the orders still to
-/// come are not in here, so no rule can use them by accident.
+/// Everything that whoever chooses may see. The real length of a job, the orders still to come
+/// and the breakdowns still to come are not in here, so no rule can use them by accident.
 #[derive(Clone, Debug)]
 pub struct Floor {
-    /// Minutes since the factory opened.
+    /// Minutes since the first morning of the run.
     pub now: u64,
     /// In order of arrival.
     pub bikes: Vec<Bike>,
@@ -26,14 +26,53 @@ pub struct Bike {
 /// A bike is in exactly one of these states; each one carries its own detail.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum BikeState {
-    WaitingFor { step: usize },
-    InWork { step: usize },
-    Finished { minute: u64 },
+    WaitingFor {
+        step: usize,
+    },
+    InWork {
+        step: usize,
+    },
+    /// Its machine broke in the middle of a job. Everybody can see how much is left:
+    /// `minutes_left` for a worker as fast as `worker`, who had started it.
+    Paused {
+        step: usize,
+        minutes_left: u64,
+        worker: usize,
+    },
+    Finished {
+        minute: u64,
+    },
 }
 
 #[derive(Clone, Debug)]
 pub struct Machine {
-    pub is_busy: bool,
+    pub state: MachineState,
     /// The last colour painted. Always `None` for a machine that doesn't paint.
     pub colour: Option<usize>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MachineState {
+    Free,
+    InWork,
+    Broken(Broken),
+}
+
+/// What everybody knows as soon as a machine breaks (D-023).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Broken {
+    pub since: u64,
+    /// Small, medium or large, as its place in the factory file.
+    pub size: usize,
+    /// Nobody can repair it before this minute. Without a part to wait for, it is `since`.
+    pub part_arrives: u64,
+    /// The mechanic's work that is left. While a mechanic is there: what was left on arrival.
+    pub minutes_left: u64,
+    pub mechanic: Option<MechanicAtWork>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MechanicAtWork {
+    pub mechanic: usize,
+    pub since: u64,
 }

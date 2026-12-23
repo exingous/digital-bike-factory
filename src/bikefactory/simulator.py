@@ -1,17 +1,18 @@
-"""Play a day. The simulator is in Rust and only knows numbers (rust/src/simulator.rs); this
-module gives it the factory and the orders, and puts the names back on what it answers.
+"""Play one or several days. The simulator is in Rust and only knows numbers
+(rust/src/simulator.rs); this module gives it the factory, the orders and the luck, and puts
+the names back on what it answers.
 """
 
 import copy
 import random
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 import bikefactory_core
 
-from bikefactory.factory import Factory
-from bikefactory.orders import Day, parse_time
+from bikefactory.factory import Factory, minute_of_day
+from bikefactory.orders import MINUTES_PER_DAY, Day, orders_in_a_row, parse_time
 
 # Real time in percent of the planned time: order id -> step -> percent.
 Variation = Mapping[str, Mapping[str, int]]
@@ -30,14 +31,54 @@ class Trio:
 
 
 @dataclass(frozen=True)
-class Event:
-    minute: int  # since the factory opened
-    what: Literal["choice", "start", "end"]
+class Breakdown:
+    """A machine that breaks, and what everybody then knows about it (D-023)."""
+
+    minute: int  # since the first morning
+    machine: str
+    size: str  # a size of the factory file, like "small"
+    hands_on_minutes: int
+    wait_for_part_minutes: int = 0
+
+
+@dataclass(frozen=True)
+class Repair:
+    """A broken machine that this mechanic can go to."""
+
+    machine: str
+    mechanic: str
+    size: str
+    broken_since: int
+    minutes_left: int  # hands-on work
+
+
+@dataclass(frozen=True)
+class JobEvent:
+    minute: int  # since the first morning
+    what: Literal["choice", "start", "pause", "end"]  # pause: the machine broke
     trio: Trio
     options: int | None  # for a choice: the trio was picked among this many
 
 
-def draw_variation(factory: Factory, day: Day, seed: int) -> Variation:
+@dataclass(frozen=True)
+class RepairEvent:
+    minute: int
+    what: Literal["sent", "stopped", "repaired"]  # stopped: the mechanic's shift ended
+    repair: Repair
+    options: int | None  # for "sent": the repair was picked among this many
+
+
+@dataclass(frozen=True)
+class BreakdownEvent:
+    minute: int
+    what: Literal["breakdown"]
+    breakdown: Breakdown
+
+
+Event = JobEvent | RepairEvent | BreakdownEvent
+
+
+def draw_variation(factory: Factory, days: Day | Sequence[Day], seed: int) -> Variation:
     """How much longer or shorter than planned each step of each order really takes (D-025).
 
     Drawn before the day starts, so the luck is the same whoever chooses. 100 on average; the
@@ -51,26 +92,73 @@ def draw_variation(factory: Factory, day: Day, seed: int) -> Variation:
         order.id: {
             step: min(max(round(luck.gauss(100, typical_gap)), 1), 199) for step in factory.steps
         }
-        for order in day.orders
+        for order in orders_in_a_row(days)
     }
 
 
-class Simulation:
-    """A day that stops at every choice.
+def draw_breakdowns(factory: Factory, seed: int, days: int = 1) -> tuple[Breakdown, ...]:
+    """What breaks during `days` days in a row, by time (D-023). Drawn before the run starts.
 
-    `trios()` lists what can start now, `choose(place)` starts one of them and runs to the
-    next choice, `play()` lets a built-in rule do it. No trio left means the day is over.
+    Each size comes as often as the factory file says on average, at any minute between the
+    first shift and midnight, on any machine. A longer run begins with the same breakdowns.
+    """
+    open_minutes = MINUTES_PER_DAY - minute_of_day(factory.opens)
+    breakdowns = []
+    for size, numbers in factory.breakdowns.items():
+        luck = random.Random(f"{size} breakdowns {seed}")
+        work, wait = numbers.hands_on_minutes, numbers.wait_for_part_hours
+        # In opening days: 1.5 is the middle of the second day. The time from one breakdown to
+        # the next is drawn so that any moment is as likely as any other.
+        moment = 0.0
+        while numbers.average_per_day > 0:
+            moment += luck.expovariate(numbers.average_per_day)
+            if moment >= days:
+                break
+            day = int(moment)
+            breakdowns.append(
+                Breakdown(
+                    minute=day * MINUTES_PER_DAY + int((moment - day) * open_minutes),
+                    machine=luck.choice(factory.machines).id,
+                    size=size,
+                    hands_on_minutes=luck.randint(work.shortest, work.longest),
+                    wait_for_part_minutes=(
+                        luck.randint(wait.shortest * 60, wait.longest * 60) if wait else 0
+                    ),
+                )
+            )
+    return tuple(sorted(breakdowns, key=lambda breakdown: breakdown.minute))
+
+
+class Simulation:
+    """One day, or several in a row, that stops at every choice.
+
+    `repairs()` lists the broken machines a mechanic can go to now and `send_mechanic(place)`
+    picks one. When there are none, `trios()` lists the jobs that can start and `choose(place)`
+    picks one. Both run on to the next choice; when both lists are empty, the run is over.
+    `play()` lets the built-in rules do it.
     """
 
-    def __init__(self, factory: Factory, day: Day, variation: Variation) -> None:
+    def __init__(
+        self,
+        factory: Factory,
+        days: Day | Sequence[Day],
+        variation: Variation,
+        breakdowns: Sequence[Breakdown] = (),
+    ) -> None:
+        orders = orders_in_a_row(days)
         self._factory = factory
-        self._orders = [order.id for order in day.orders]
+        self._orders = [order.id for order in orders]
         self._workers = list(factory.workers)
+        self._mechanics = list(factory.mechanics)
+        self._sizes = list(factory.breakdowns)
+        machines = [machine.id for machine in factory.machines]
         opens = factory.opens
-        starts = {name: parse_time(shift.start, opens) for name, shift in factory.shifts.items()}
-        ends = {name: parse_time(shift.end, opens) for name, shift in factory.shifts.items()}
+        shifts: dict[str, bikefactory_core._Shift] = {
+            name: {"start": parse_time(shift.start, opens), "end": parse_time(shift.end, opens)}
+            for name, shift in factory.shifts.items()
+        }
         models = list(factory.models)
-        colours = list(dict.fromkeys(order.colour for order in day.orders))
+        colours = list(dict.fromkeys(order.colour for order in orders))
         self._core = bikefactory_core.Simulation(
             {
                 "machine_steps": [factory.steps.index(m.step) for m in factory.machines],
@@ -80,12 +168,13 @@ class Simulation:
                 ],
                 "workers": [
                     {
-                        "shift_start": starts[worker.shift],
-                        "shift_end": ends[worker.shift],
+                        "shift": shifts[worker.shift],
                         "speeds": [worker.speed.get(step) for step in factory.steps],
                     }
                     for worker in factory.workers.values()
                 ],
+                "mechanics": [shifts[mechanic.shift] for mechanic in factory.mechanics.values()],
+                "open_minutes": MINUTES_PER_DAY - minute_of_day(opens),
                 "paint_step": factory.steps.index(factory.paint_change.step),
                 "paint_change_minutes": factory.paint_change.minutes,
             },
@@ -97,51 +186,80 @@ class Simulation:
                     "deadline": order.deadline,
                     "colour": None if order.colour is None else colours.index(order.colour),
                 }
-                for order in day.orders
+                for order in orders
             ],
-            [[variation[order.id][step] for step in factory.steps] for order in day.orders],
+            [[variation[order.id][step] for step in factory.steps] for order in orders],
+            [
+                {
+                    "minute": breakdown.minute,
+                    "machine": machines.index(breakdown.machine),
+                    "size": self._sizes.index(breakdown.size),
+                    "hands_on_minutes": breakdown.hands_on_minutes,
+                    "wait_for_part_minutes": breakdown.wait_for_part_minutes,
+                }
+                for breakdown in breakdowns
+            ],
+            days=1 if isinstance(days, Day) else len(days),
         )
 
     @property
     def now(self) -> int:
-        """Minutes since the factory opened."""
+        """Minutes since the first morning."""
         return self._core.now()
 
+    def repairs(self) -> list[Repair]:
+        """Where a mechanic can go now. These choices come before the jobs of the same minute."""
+        return [self._named_repair(repair) for repair in self._core.repairs()]
+
+    def send_mechanic(self, place: int) -> None:
+        """Start the repair at this place in `repairs()`."""
+        self._core.send_mechanic(place)
+
     def trios(self) -> list[Trio]:
-        """What can start now; empty when the day is over."""
-        return [self._named(trio) for trio in self._core.trios()]
+        """The jobs that can start now; empty while there is a repair to choose."""
+        return [self._named_trio(trio) for trio in self._core.trios()]
 
     def choose(self, place: int) -> None:
         """Start the trio at this place in `trios()`."""
         self._core.choose(place)
 
     def play(self, rule: str = "closest-deadline", stop_at: int | None = None) -> None:
-        """Let a rule of rust/src/rules.rs choose, to the end of the day or until `stop_at`
-        choices have been made since the morning."""
+        """Let a rule of rust/src/rules.rs choose the jobs, and send the mechanic to the machine
+        that broke first. Goes on to the end of the run, or until `stop_at` choices of both
+        kinds have been made since the start."""
         self._core.play(rule, stop_at)
 
     def copy(self) -> "Simulation":
-        """The same day at the same moment; what happens to one doesn't change the other.
+        """The same run at the same moment; what happens to one doesn't change the other.
 
-        The copy has the same luck: playing it on shows how long the jobs really take. That is
-        for practice; a method that is judged must choose without looking ahead like this.
+        The copy has the same luck: playing it on shows how long the jobs really take and what
+        breaks later. That is for practice; a method that is judged must choose without looking
+        ahead like this.
         """
         twin = copy.copy(self)
         twin._core = self._core.copy()
         return twin
 
     def log(self) -> list[Event]:
-        """Every choice, start and end so far, in the order they happened."""
-        return [
-            Event(minute, what, self._named(trio), options)
-            for minute, what, trio, options in self._core.log()
-        ]
+        """Everything that happened so far, in order."""
+        events: list[Event] = []
+        for event in self._core.log():
+            if event[1] == "breakdown":
+                minute, what, breakdown, _ = event
+                events.append(BreakdownEvent(minute, what, self._named_breakdown(breakdown)))
+            elif event[1] in ("sent", "stopped", "repaired"):
+                events.append(
+                    RepairEvent(event[0], event[1], self._named_repair(event[2]), event[3])
+                )
+            else:
+                events.append(JobEvent(event[0], event[1], self._named_trio(event[2]), event[3]))
+        return events
 
     def finished(self) -> dict[str, int | None]:
         """The minute each order was finished, or None for one that is not."""
         return dict(zip(self._orders, self._core.finish_minutes(), strict=True))
 
-    def _named(self, trio: tuple[int, int, int, int, int]) -> Trio:
+    def _named_trio(self, trio: tuple[int, int, int, int, int]) -> Trio:
         order, worker, place, planned_minutes, paint_change_minutes = trio
         machine = self._factory.machines[place]
         return Trio(
@@ -151,4 +269,24 @@ class Simulation:
             machine.id,
             planned_minutes,
             paint_change_minutes,
+        )
+
+    def _named_repair(self, repair: tuple[int, int, int, int, int]) -> Repair:
+        machine, mechanic, size, broken_since, minutes_left = repair
+        return Repair(
+            self._factory.machines[machine].id,
+            self._mechanics[mechanic],
+            self._sizes[size],
+            broken_since,
+            minutes_left,
+        )
+
+    def _named_breakdown(self, breakdown: tuple[int, int, int, int, int]) -> Breakdown:
+        minute, machine, size, hands_on_minutes, wait_for_part_minutes = breakdown
+        return Breakdown(
+            minute,
+            self._factory.machines[machine].id,
+            self._sizes[size],
+            hands_on_minutes,
+            wait_for_part_minutes,
         )
