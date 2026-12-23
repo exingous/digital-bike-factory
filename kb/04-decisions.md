@@ -320,3 +320,24 @@ Rejected: a first visit by the mechanic to order the part (one more state, nothi
 the next mechanic always continuing the same repair (a long one would block the short ones).
 Consequences: + two clear kinds of choice / − the size of a breakdown is known at once, which is
 kinder than reality · Revisit if: repairs hardly change the results (see D-023).
+
+## D-027 · The score
+Status: accepted · 2026-12-22 · Decided by: Claude (Leo handed over the choices of M1 and M2) · Resolves: Q10
+Context: One number must say how well a day or a week went, and teach the AI what to aim for.
+Options: A) +1 on time, falling to −1 at 2 h late, rush orders count 3 times  B) share of orders
+on time  C) A without negative numbers: the share of the points that could be won
+Decision: C.
+- An order on time wins 1 point. A late one wins half a point, which melts away evenly over the
+  8 hours of one shift: 0.375 at 2 h late, 0 from 8 h on, and 0 if it is never finished.
+- A rush order counts 3 times. Lateness counts opening hours only: the night doesn't count.
+- Score = points won / points possible × 100. The plain share of orders on time is always
+  shown next to it.
+Example: 180 normal and 20 rush orders can win 240 points. If 10 normal ones are 2 h late, they
+lose 10 × 0.625 = 6.25, so the score is 97.4 and 95% are on time.
+Why: "93 of the 100 points that could be won" needs no explaining. How fast a late order loses its
+points hardly matters: the genetic algorithm trained with 2, 4, 8 or 16 h scored 92.5 to 94.1
+on the same 60 weeks, in no order. So one shift, which is easy to say and still rewards finishing late bikes.
+Rejected: A because a score below zero puzzles visitors, for the same ranking; B because an order
+1 minute late would count like one never finished, so late orders would be abandoned.
+Consequences: + bounded, one disaster can't hide a good week / − two numbers to choose (3 times, 8 h)
+· Revisit if: E11 gives late orders a real cost in money.

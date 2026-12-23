@@ -1721,18 +1721,25 @@
             "decision"
           ],
           "check": "kb/04 has the entry",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              29
+            ],
+            "model": "opus"
+          }
         },
         {
           "id": "E03-S03",
           "title": "Generate days from a seed",
           "type": "feature",
           "user_story": "As Leo, I want endless different days, so that the AI learns the job and not one day by heart.",
-          "description": "No extra notes.",
+          "description": "D-028 fixes the numbers. The run ends with a morning without new orders, so the simulator must accept a day without orders. Orders need a rush flag.",
           "acceptance_criteria": [
             "The same seed always gives the same day",
             "Training, tuning and test days can never overlap, and asking for a test day during training fails",
-            "Breakdowns come from the same seed: every method meets the same ones"
+            "Breakdowns come from the same seed: every method meets the same ones",
+            "The same command can make calm and hard days (D-028), and a run of one or several days"
           ],
           "subtasks": [],
           "decision": null,
@@ -1758,7 +1765,7 @@
           "title": "Score a day",
           "type": "feature",
           "user_story": "As Leo, I want one score and a few plain numbers per day, so that two methods can be compared.",
-          "description": "No extra notes.",
+          "description": "D-027. Remove score_example from the tiny factory file, its schema and the docs: the decided score replaces it.",
           "acceptance_criteria": [
             "A small day scored by hand gets the same score",
             "It reports orders on time, average lateness, and how busy machines and workers were",
@@ -1819,7 +1826,7 @@
           "title": "Compare methods fairly in one command",
           "type": "feature",
           "user_story": "As Leo, I want a table of every method on the same unseen days, so that every claim has a run behind it.",
-          "description": "No extra notes.",
+          "description": "D-028: the headline is on normal weeks; calm and hard weeks are always reported beside it.",
           "acceptance_criteria": [
             "For each pair it gives the average difference, its margin of error and the share of days won",
             "Each run is added to results/runs.tsv with its seed, settings and commit",
@@ -2223,7 +2230,7 @@
           "title": "Judge the network honestly",
           "type": "test",
           "user_story": "As Leo, I want to know if the network really beats the genetic algorithm, so that the README tells the truth.",
-          "description": "No extra notes.",
+          "description": "D-028: the headline is on normal weeks; calm and hard weeks are always reported beside it.",
           "acceptance_criteria": [
             "At least 5 training seeds, reported as middle result and spread, never the best one",
             "300 or more unseen days, including easier days, harder days and breakdowns",
