@@ -31,6 +31,32 @@
       "title": "Breakdown",
       "type": "object"
     },
+    "Deadlines": {
+      "additionalProperties": false,
+      "description": "When orders are due, on a calm, normal or hard day. Rush orders are the same on all.",
+      "properties": {
+        "calm": {
+          "$ref": "#/$defs/TimesTheWork"
+        },
+        "hard": {
+          "$ref": "#/$defs/TimesTheWork"
+        },
+        "normal": {
+          "$ref": "#/$defs/TimesTheWork"
+        },
+        "rush": {
+          "$ref": "#/$defs/TimesTheWork"
+        }
+      },
+      "required": [
+        "calm",
+        "normal",
+        "hard",
+        "rush"
+      ],
+      "title": "Deadlines",
+      "type": "object"
+    },
     "Machine": {
       "additionalProperties": false,
       "properties": {
@@ -87,6 +113,49 @@
         "minutes"
       ],
       "title": "Model",
+      "type": "object"
+    },
+    "NewOrders": {
+      "additionalProperties": false,
+      "description": "What the orders of a generated day look like (D-028).",
+      "properties": {
+        "colours": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Colours",
+          "type": "array"
+        },
+        "deadline_times_the_work": {
+          "$ref": "#/$defs/Deadlines"
+        },
+        "last_arrival": {
+          "pattern": "^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$",
+          "title": "Last Arrival",
+          "type": "string"
+        },
+        "rush_percent": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Rush Percent",
+          "type": "number"
+        },
+        "waiting_at_opening": {
+          "minimum": 0,
+          "title": "Waiting At Opening",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "waiting_at_opening",
+        "last_arrival",
+        "colours",
+        "rush_percent",
+        "deadline_times_the_work"
+      ],
+      "title": "NewOrders",
       "type": "object"
     },
     "PaintChange": {
@@ -173,6 +242,28 @@
       "title": "Shift",
       "type": "object"
     },
+    "TimesTheWork": {
+      "additionalProperties": false,
+      "description": "How long a customer waits, as a multiple of the work: 2 means twice the base minutes.",
+      "properties": {
+        "longest": {
+          "exclusiveMinimum": 0,
+          "title": "Longest",
+          "type": "number"
+        },
+        "shortest": {
+          "exclusiveMinimum": 0,
+          "title": "Shortest",
+          "type": "number"
+        }
+      },
+      "required": [
+        "shortest",
+        "longest"
+      ],
+      "title": "TimesTheWork",
+      "type": "object"
+    },
     "Worker": {
       "additionalProperties": false,
       "properties": {
@@ -242,6 +333,17 @@
       },
       "title": "Models",
       "type": "object"
+    },
+    "new_orders": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NewOrders"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "orders_per_day": {
       "exclusiveMinimum": 0,

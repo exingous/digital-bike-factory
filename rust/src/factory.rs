@@ -73,6 +73,8 @@ pub struct Order {
     pub release: u64,
     pub deadline: u64,
     pub colour: Option<usize>,
+    /// Seen by whoever chooses, like the rest of the order. Counts 3 times (D-027).
+    pub rush: bool,
 }
 
 /// One breakdown to come, drawn before the run starts (D-023).

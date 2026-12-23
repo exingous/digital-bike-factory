@@ -491,6 +491,7 @@ mod tests {
                 release,
                 deadline: 100,
                 colour: None,
+                rush: false,
             };
             let orders = vec![order(0), order(5), order(50)];
             let factory = Factory::new(numbers).unwrap();

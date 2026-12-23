@@ -4,6 +4,18 @@
     "Evening": { "start": "16:00", "end": "24:00" }
   },
   "orders_per_day": 200,
+  "new_orders": {
+    "waiting_at_opening": 15,
+    "last_arrival": "22:00",
+    "colours": ["red", "blue", "green", "black", "white"],
+    "rush_percent": 10,
+    "deadline_times_the_work": {
+      "calm":   { "shortest": 2.0, "longest": 6.0 },
+      "normal": { "shortest": 1.5, "longest": 4.0 },
+      "hard":   { "shortest": 1.5, "longest": 3.0 },
+      "rush":   { "shortest": 1.2, "longest": 1.8 }
+    }
+  },
   "step_time_variation_percent": 20,
   "paint_change": { "step": "Paint", "minutes": 8 },
   "steps": ["Cut", "Bend", "Weld", "Sand", "Paint", "Decals", "Wheels", "Drivetrain", "Assemble", "Test"],
