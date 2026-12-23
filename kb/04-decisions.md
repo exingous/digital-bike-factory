@@ -341,3 +341,33 @@ Rejected: A because a score below zero puzzles visitors, for the same ranking; B
 1 minute late would count like one never finished, so late orders would be abandoned.
 Consequences: + bounded, one disaster can't hide a good week / − two numbers to choose (3 times, 8 h)
 · Revisit if: E11 gives late orders a real cost in money.
+
+## D-028 · What a normal week looks like
+Status: accepted · 2026-12-22 · Decided by: Claude (Leo handed over the choices of M1 and M2) · Resolves: Q5, Q8, Q20
+Context: Loose days make every good method look the same; tight ones may look picked to win.
+Large breakdowns last days, so one day alone does not show how the factory recovers.
+Measured on 60 unseen weeks (40 for closest deadline first), 200 orders a day, with breakdowns;
+throwaway code, same choice of repairs for all; first number: % on time, then the score (2 h version):
+
+| Deadline = arrival + … the work | Closest deadline first | Expert rule | Genetic algorithm |
+|---|---|---|---|
+| 2 to 6 times (calm) | 19%, 23.5 | 96.0%, 96.1 | 95.8%, 96.3 |
+| 1.5 to 4 times (normal) | 8%, 11.4 | 92.2%, 92.8 | 92.1%, 93.8 |
+| 1.5 to 3 times (hard) | 5%, 7.7 | 85.1%, 87.4 | 85.5%, 88.7 |
+
+Decision:
+- Normal days for training and the headline; calm and hard ones always reported beside them.
+- 200 orders a day: 15 wait at opening, the others arrive at any minute until 22:00. Every model and
+  colour is as likely. 10% are rush orders, due after 1.2 to 1.8 times the work.
+- Deadlines count opening hours: 60 min of work, twice, asked at 23:00 is due at 09:00 the next day.
+- Results are measured on weeks of 5 days in a row, followed by one day without new orders
+  to finish what is left. Training may use shorter runs: a genetic algorithm trained on single days
+  scored 91.9 to 93.6 on weeks, against 93.2 to 93.7 when trained on weeks.
+Why: 200 orders use about 96% of the workers' time, so bad choices pile up: a simple rule goes
+from 42% on time on one day to 8% over a week. A week is also what a planner lives with, and
+the only length where a repair of 3 days means something.
+Rejected: calm days as the headline (the good methods are equal: nothing to learn); an average of all
+kinds (hard to read); single days only (large breakdowns would be pointless).
+Consequences: + a clear difference between bad and good, honestly surrounded / − a week takes 5 times
+longer to play than a day; the good methods are only 1 to 2 points apart · Revisit if: the real
+generator and rules give clearly different numbers (E03-S06).
