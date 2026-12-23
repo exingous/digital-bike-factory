@@ -113,6 +113,20 @@ def test_show_day_lists_the_orders_with_clock_times(capsys: Output) -> None:
     ]
 
 
+def test_show_day_lists_the_colours_of_a_day_that_has_some(tmp_path: Path, capsys: Output) -> None:
+    order = {"model": "City", "quantity": 1, "deadline": "12:00"}
+    orders = [order | {"id": "O1", "colour": "red"}, order | {"id": "O2"}]
+    day = tmp_path / "day.json"
+    day.write_text(json.dumps({"id": "d", "source": "test", "orders": orders}), encoding="utf-8")
+
+    assert main(["show", "day", str(day), *TINY]) == 0
+
+    assert table(capsys.readouterr().out, "Order")[1:] == [
+        "O1 City 1 red 08:00 12:00",
+        "O2 City 1 - 08:00 12:00",
+    ]
+
+
 def test_show_day_compares_the_work_ordered_with_the_minutes_available(capsys: Output) -> None:
     main(["show", "day", "data/days/sample-day.json", *TINY])
     load = capsys.readouterr().out.splitlines()[-1]
