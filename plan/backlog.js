@@ -2038,7 +2038,7 @@ window.BACKLOG = {
    "id": "E05",
    "phase": "M2",
    "title": "The brain: a neural network that learns by reinforcement",
-   "goal": "A neural network starts from a teacher, then improves by trying its own choices in the simulator, and is judged honestly against the expert rule and the genetic algorithm over several training seeds.",
+   "goal": "A neural network learns to run the factory from nothing, only by playing, with several goals, and is judged honestly against the expert rule and the genetic algorithm over several training seeds.",
    "showcase_value": "The heart of the project: a real learning system, trained from scratch on a laptop, with its progress recorded.",
    "kb_refs": [
     "kb/01"
@@ -2096,7 +2096,7 @@ window.BACKLOG = {
      "id": "E05-S02",
      "title": "Decide how the network improves by itself",
      "type": "decision",
-     "user_story": "As Leo, I want to choose this with its consequences in front of me: Which reinforcement learning method follows the copying stage?",
+     "user_story": "As Leo, I want to choose this with its consequences in front of me: Which reinforcement learning method trains the network?",
      "description": "No extra notes.",
      "acceptance_criteria": [
       "Leo sees each option with a concrete consequence, and chooses",
@@ -2104,32 +2104,34 @@ window.BACKLOG = {
      ],
      "subtasks": [],
      "decision": {
-      "question": "Which reinforcement learning method follows the copying stage?",
+      "question": "Which reinforcement learning method trains the network?",
       "options": [
        {
-        "label": "A) One network practises: it tries its favourite options, plays each to the end, and moves towards what worked",
-        "pros": "Fits a simulator we can copy at any moment; clear signal; what the prototype did",
-        "cons": "Needs the simulator to restart from any moment"
+        "label": "A) Evolution strategies: changed copies play whole weeks, the weights move towards what scored better",
+        "pros": "Measured: from nothing it beats the trial's expert rule by 1.8 points in about 10 minutes; easy to show",
+        "cons": "Needs about 50,000 weeks of play; says nothing about single choices"
        },
        {
-        "label": "B) PPO, the standard method, from a library",
+        "label": "B) Practice on single choices, each played to the end",
+        "pros": "A clear signal per choice",
+        "cons": "Measured: no gain after 2 rounds"
+       },
+       {
+        "label": "C) PPO, the standard method, from a library",
         "pros": "Well known to recruiters",
-        "cons": "One choice among 1,100 barely moves the day's score, so the signal is very noisy"
-       },
-       {
-        "label": "C) A, with a family of networks: several practise at once, the weakest are replaced by changed copies of the best",
-        "pros": "The network really evolves, generation after generation, and visitors can watch it; less dependent on luck (three small runs of the prototype gained +2, +6 and +7)",
-        "cons": "Training costs as many times more as there are networks (4 to 8)"
+        "cons": "Not measured; one choice among 8,400 barely moves the score of a week"
        }
       ],
-      "recommendation": "C with 4 to 6 networks: it is what 'evolutive' means, and it treats the luck problem seen in the prototype. If it is too slow on the laptop, fall back to A with several restarts.",
+      "recommendation": "A, from nothing (D-018).",
       "blocks": [
        "E05-S05"
       ]
      },
-     "resolves": [],
+     "resolves": [
+      "Q19"
+     ],
      "depends_on": [
-      "E04-S02"
+      "E04-S01"
      ],
      "priority": "must",
      "size": "S",
@@ -2147,39 +2149,42 @@ window.BACKLOG = {
     },
     {
      "id": "E05-S09",
-     "title": "Decide who teaches the network",
+     "title": "Decide the goals of the network",
      "type": "decision",
-     "user_story": "As Leo, I want to choose what the network starts from, so that learning is both visible and strong.",
-     "description": "No extra notes.",
+     "user_story": "As Leo, I want to choose this with its consequences in front of me: Which goals does the network balance, and how?",
+     "description": "Goals that can be measured today: points won (D-027), days a bike spends in the factory, minutes and paint lost to colour changes, how evenly the work is shared. With the floor (E12): way travelled and jams; with E11: money. Measure in throwaway code what each goal costs the others.",
      "acceptance_criteria": [
       "Leo sees each option with a concrete consequence, and chooses",
       "kb/04 records the choice and its Why; answered questions leave kb/03"
      ],
      "subtasks": [],
      "decision": {
-      "question": "Does the network start from the expert rule or from the genetic algorithm?",
+      "question": "Which goals does the network balance, and how?",
       "options": [
        {
-        "label": "A) The expert rule",
-        "pros": "Learning is visible: 88% to 94-95% on time in the prototype; the genetic algorithm stays an independent opponent",
-        "cons": "Ended level with the genetic algorithm, not above"
+        "label": "A) One mix, fixed before training",
+        "pros": "Simple; training stays as it is",
+        "cons": "Another mix needs another training, and nobody sees the goals pull against each other"
        },
        {
-        "label": "B) The genetic algorithm",
-        "pros": "Slightly better end result in the prototype (+0.3 and +0.6 points over its teacher)",
-        "cons": "The curve is almost flat: nothing to watch; the network's strength is mostly borrowed"
+        "label": "B) One network that is told what matters today",
+        "pros": "The priorities are an input: a visitor moves a slider and the same network runs the factory differently",
+        "cons": "Harder to learn; it may lose a little on the headline score, to be measured"
+       },
+       {
+        "label": "C) A family of networks, each the best at another balance",
+        "pros": "Shows the whole choice as one curve",
+        "cons": "Several trainings, several files to load"
        }
       ],
-      "recommendation": "A: watching it pass its teacher is the point of the project, and the comparison with the genetic algorithm stays clean.",
+      "recommendation": "B if it costs at most a tie on the headline score, otherwise A.",
       "blocks": [
-       "E05-S04"
+       "E05-S05"
       ]
      },
-     "resolves": [
-      "Q19"
-     ],
+     "resolves": [],
      "depends_on": [
-      "E04-S02"
+      "E05-S01"
      ],
      "priority": "must",
      "size": "S",
@@ -2226,53 +2231,26 @@ window.BACKLOG = {
      "status": "todo"
     },
     {
-     "id": "E05-S04",
-     "title": "Stage 1: learn from the teacher",
-     "type": "feature",
-     "user_story": "As Leo, I want the network to start from what the teacher knows, so that it doesn't begin by playing randomly for hours.",
-     "description": "No extra notes.",
-     "acceptance_criteria": [
-      "After stage 1 the network scores close to its teacher on tuning days",
-      "Same seed, same network"
-     ],
-     "subtasks": [],
-     "decision": null,
-     "resolves": [],
-     "depends_on": [
-      "E05-S03",
-      "E05-S09"
-     ],
-     "priority": "must",
-     "size": "M",
-     "estimate": {
-      "tokens": 110000,
-      "model": "opus",
-      "why": "well-defined feature",
-      "effort": "high"
-     },
-     "tags": [],
-     "check": "Train stage 1 and compare with the teacher",
-     "status": "todo"
-    },
-    {
      "id": "E05-S05",
-     "title": "Stage 2: evolve by practice",
+     "title": "Learn from nothing",
      "type": "feature",
-     "user_story": "As Leo, I want the network to try other choices and keep what works, so that it can pass its teacher.",
-     "description": "Reference: research_notes/prototype-large-factory/show.py. One replay carries about 3.1 points of luck for a real difference of about 0.4, so use many replays per round; with little data, results depended on the seed. The best round came early, so keep the best on tuning days. If E05-S02 chose the family of networks, every generation is saved with who came from whom. Replays with other luck are not possible yet: a copy of a run keeps its step times and breakdowns (Simulation in rust/src/simulator.rs); only needed if E05-S02 keeps practice on single choices.",
+     "user_story": "As Leo, I want the network to learn only by running the factory, so that everything it knows is its own.",
+     "description": "Evolution strategies (D-018). In the trial: 16 units, 60 pairs of changed copies, 3 weeks each, 150 to 300 generations. It uses the fast play of many weeks built in E04-S02. Keep the best generation on tuning weeks. Every generation is saved, for the website.",
      "acceptance_criteria": [
-      "The score on tuning days rises from the end of stage 1",
-      "A round that makes the network worse is undone",
+      "The score on tuning weeks rises from that of a random network to above the expert rule, or the result says it doesn't",
+      "Every goal of E05-S09 is shown at each step, not only the headline score",
       "Training can be stopped and resumed",
       "Every round saves the network and its scores, so the website can replay the learning",
-      "Training can continue later from the best network, for example with new kinds of days, without starting again"
+      "Training can continue later from the best network, for example with new kinds of days, without starting again",
+      "Same seed, same network, whatever the number of cores"
      ],
      "subtasks": [],
      "decision": null,
      "resolves": [],
      "depends_on": [
       "E05-S02",
-      "E05-S04"
+      "E05-S03",
+      "E05-S09"
      ],
      "priority": "must",
      "size": "L",

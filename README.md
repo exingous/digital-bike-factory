@@ -7,7 +7,7 @@
 30 machines, 40 workers in two shifts, 200 orders a day. More than a thousand times a day, one
 central brain must decide which worker does which bike on which machine. There are far too
 many plans to test them all: 200 jobs on one machine can be ordered in about 10³⁷⁵ ways. So
-a neural network learns to choose, first from a teacher, then by practice.
+a neural network learns to choose, from nothing, only by running the factory again and again.
 
 > **Status: early.** A prototype showed that the idea works; the real thing is being built.
 > The code here loads, checks and prints the factory, makes up weeks of orders, plays them,
@@ -40,8 +40,8 @@ make rust-page
 1. **A simulated factory** plays a whole day in milliseconds, with paint colour changes,
    breakdowns that need a mechanic, rush orders and workers who each know only some steps.
 2. **A genetic algorithm** learns how much each fact matters when choosing a job. It is the opponent to beat.
-3. **A neural network learns from a teacher, then practises.** It tries different choices at the same
-   moment, plays each one to the end of the day, and moves towards what worked.
+3. **A neural network learns from nothing, by reinforcement.** Many slightly changed copies run the same
+   weeks, and the network moves towards the changes that did better. It has several goals to balance.
 4. **A web page** shows the factory running, why each choice was made, the network going
    from beginner to expert, and what happens when you break a machine.
 
@@ -86,7 +86,7 @@ Clickable sketch of the future page: download and open [docs/preview.html](docs/
 | Stage | What exists at the end |
 |---|---|
 | **M1 The factory** | A fast, checked simulator, random days, a score, and strong opponents |
-| **M2 The AI** | The teacher and the network, trained and judged over several seeds |
+| **M2 The AI** | The genetic algorithm and the network, trained and judged over several seeds |
 | **M3 The floor and the show** | A map with limited room, where bikes travel and get stuck; then the public page, the explanation, v1.0 |
 | **M4 Live twin** | Optional, after v1.0: follow and steer an emulated real factory |
 | **M5 The people** | After v1.0: workers with stats, shifts and breaks, assigned to a place and a time |
