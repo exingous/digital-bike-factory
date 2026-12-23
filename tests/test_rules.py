@@ -9,7 +9,7 @@ from bikefactory.orders import Day
 from bikefactory.rules import ExpertSettings, Rule, load_expert
 from bikefactory.runs import training
 from bikefactory.simulator import Breakdown, JobEvent, Simulation
-from bikefactory.tuning import compare, tune
+from bikefactory.tuning import tune
 
 ROOT = Path(__file__).parents[1]
 
@@ -216,5 +216,7 @@ def test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_w
     assert quick(2) != settings
 
     # Without any round, tuning gives the settings it starts from.
-    before, after = compare(large, [quick(1, rounds=0), settings], weeks=4)
-    assert after.score > before.score
+    rules = [quick(1, rounds=0), settings]
+    weeks = [play_week(large, rules, "tuning", number) for number in range(1001, 1005)]
+    before, after = (sum(week[place].score for week in weeks) for place in (0, 1))
+    assert after > before

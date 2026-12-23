@@ -1882,7 +1882,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory compare` prints the table",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       35
+      ],
+      "model": "opus",
+      "tokens": 149729
+     }
     }
    ]
   },
