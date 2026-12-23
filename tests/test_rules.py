@@ -9,7 +9,7 @@ from bikefactory.orders import Day
 from bikefactory.rules import ExpertSettings, Rule, load_expert
 from bikefactory.runs import training
 from bikefactory.simulator import Breakdown, JobEvent, Simulation
-from bikefactory.tuning import tune
+from bikefactory.tuning import compare, tune
 
 ROOT = Path(__file__).parents[1]
 
@@ -66,7 +66,12 @@ def started(
 
 
 def test_each_simple_rule_starts_the_bike_its_name_says(factory: Factory) -> None:
-    cutting = workshop(factory, {"City": {"Cut": 40}, "Kids": {"Cut": 10}, "Cargo": {"Cut": 60}})
+    # Kids is the quickest to cut but the longest in all. Quickest first looks at the next step.
+    cutting = workshop(
+        factory,
+        {"City": {"Cut": 40}, "Kids": {"Cut": 10, "Paint": 100}, "Cargo": {"Cut": 60}},
+        mechanics={"Max": {"shift": "Evening"}},
+    )
     orders: list[dict[str, object]] = [
         {"id": "A", "model": "Cargo", "release": 10, "deadline": 900},
         {"id": "B", "model": "Cargo", "release": 0, "deadline": 950},
@@ -75,11 +80,20 @@ def test_each_simple_rule_starts_the_bike_its_name_says(factory: Factory) -> Non
     ]
 
     def order_of(rule: Rule) -> str:
-        return "".join(order for order, _ in started(cutting, rule, *orders))
+        # The order in which the bikes are first worked on.
+        return "".join(dict.fromkeys(order for order, _ in started(cutting, rule, *orders)))
 
     assert order_of("oldest-first") == "BACD"
     assert order_of("closest-deadline") == "DABC"
     assert order_of("quickest-first") == "CDBA"  # A and B are as long: the older one first
+
+    # Cutting the City starts at 480 and stops at 515, with 5 of its 40 minutes left. The machine
+    # is back at 545: the 5 minutes go before the 10 of the Kids that arrived meanwhile.
+    city: dict[str, object] = {"id": "city", "deadline": 900}
+    kids: dict[str, object] = {"id": "kids", "model": "Kids", "release": 500, "deadline": 900}
+    broken = (Breakdown(515, "cut", "small", 30),)
+    starts = started(cutting, "quickest-first", city, kids, breakdowns=broken)
+    assert [order for order, _ in starts] == ["city", "city", "kids", "kids"]
 
 
 def test_the_simple_rules_choose_the_worker_in_the_same_way(factory: Factory) -> None:
@@ -127,6 +141,12 @@ def test_the_expert_rule_starts_the_job_with_the_most_marks(factory: Factory) ->
     tomorrow: dict[str, object] = {"id": "rush", "rush": True, "deadline": 1441}
     assert first({"id": "today", "deadline": 960}, tomorrow) == "rush"
 
+    # The later steps count in the time to spare. Both are cut in 20 minutes and due in 8 h, but
+    # 120 minutes of work leave the City 4 h to spare (-4) and 20 leave the Kids 7.33 h.
+    cutting = workshop(factory, {"City": {"Cut": 20, "Paint": 100}, "Kids": {"Cut": 20}})
+    kids: dict[str, object] = {"id": "kids", "model": "Kids", "deadline": 960}
+    assert first(kids, {"id": "city", "deadline": 960}) == "city"
+
 
 def test_the_expert_rule_prefers_fast_people_and_saves_colour_changes(factory: Factory) -> None:
     painting = workshop(
@@ -152,9 +172,10 @@ def test_the_expert_rule_prefers_fast_people_and_saves_colour_changes(factory: F
 
 def test_every_rule_sends_the_mechanic_where_the_most_work_waits(factory: Factory) -> None:
     three_steps = workshop(
-        factory, {"City": {"Weld": 40}, "Kids": {"Cut": 10}, "Cargo": {"Paint": 5}}
+        factory, {"City": {"Weld": 40}, "Kids": {"Cut": 10, "Assemble": 50}, "Cargo": {"Paint": 5}}
     )
-    # Cut has the most bikes and broke first, but weld has 40 minutes waiting against 30.
+    # Cut has the most bikes and broke first, but weld has 40 minutes waiting against 30. What
+    # the bikes at cut still need at a later step doesn't wait for cut.
     orders = [{"id": f"{n}", "model": "Kids", "deadline": 900} for n in range(3)]
     orders.append({"id": "3", "deadline": 900})
     day = Day.model_validate(
@@ -183,13 +204,17 @@ def test_the_expert_rule_is_far_ahead_of_the_others() -> None:
         assert expert.score > max(other.score for other in others) + 10
 
 
-def test_tuning_gives_the_same_settings_from_the_same_seed_and_plays_no_test_week() -> None:
+def test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_weeks() -> None:
     large = load_factory(ROOT / "data/factory.json")
 
-    def quick(seed: int) -> ExpertSettings:
-        return tune(large, seed, rounds=2, weeks=1, say=lambda line: None)
+    def quick(seed: int, rounds: int = 2) -> ExpertSettings:
+        return tune(large, seed, rounds, weeks=1, say=lambda line: None)
 
     settings = quick(1)
     with training(large):  # a test week would be refused in here
         assert quick(1) == settings
     assert quick(2) != settings
+
+    # Without any round, tuning gives the settings it starts from.
+    before, after = compare(large, [quick(1, rounds=0), settings], weeks=4)
+    assert after.score > before.score

@@ -26,7 +26,8 @@ pub struct ExpertSettings {
     pub hour_to_spare_costs: f64,
     /// Won by a bike that has no time to spare, but can still be on time.
     pub must_go_now_wins: f64,
-    /// Lost by a bike that cannot be on time any more, and once more if it can't win a point.
+    /// Lost by a bike that a worker of speed 1.0 cannot finish on time any more, and once more if
+    /// it would then win no point. Faster workers still save a few of these bikes.
     pub too_late_costs: f64,
     /// Lost for each minute of changing the colour.
     pub paint_change_minute_costs: f64,
@@ -73,11 +74,12 @@ fn marks_of_bike(settings: &ExpertSettings, factory: &Factory, floor: &Floor, bi
     let open_until = |minute| open_minutes_until(minute, numbers.open_minutes) as f64;
     let time_left = open_until(bike.order.deadline) - open_until(floor.now);
     let to_spare = time_left - settings.work_takes_times * work.in_all;
-    let late_at_best = work.in_all - time_left;
+    // Without any waiting, at speed 1.0. A few faster workers can still do better.
+    let late_at_speed_1 = work.in_all - time_left;
 
-    let pressing = if late_at_best >= (numbers.score.hours_late_to_win_nothing * 60) as f64 {
+    let pressing = if late_at_speed_1 >= (numbers.score.hours_late_to_win_nothing * 60) as f64 {
         -2.0 * settings.too_late_costs
-    } else if late_at_best > 0.0 {
+    } else if late_at_speed_1 > 0.0 {
         -settings.too_late_costs
     } else if to_spare <= 0.0 {
         settings.must_go_now_wins

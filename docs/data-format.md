@@ -164,7 +164,8 @@ The expert rule gives marks to every possible worker, bike and machine together:
 
 The textbook rule has the points, the length, the time to spare and the colour change. Added here:
 the worker, "must go now" and "already too late", because our score gives a late order half of
-its points at most.
+its points at most. "Already too late" is judged for a worker of speed 1.0: a few faster ones
+could still make it.
 
 `data/expert-rule.json` holds how much each thing counts. `bikefactory tune` writes it: it tries
 many settings on tuning weeks, keeps the best ones, tries others close to them, and so on. The
@@ -177,7 +178,7 @@ same seed gives the same file.
 | `work_takes_times` | not marks: the work left is counted this many times, because bikes wait between steps. Time to spare = opening hours to the deadline minus that |
 | `hour_to_spare_costs` | lost per hour to spare |
 | `must_go_now_wins` | won if there is none, but the bike can still be on time |
-| `too_late_costs` | lost if the work left, counted once, no longer fits before the deadline; twice this if the order can't win a point any more |
+| `too_late_costs` | lost if a worker of speed 1.0 can't finish the bike on time any more, even without waiting; twice this if it would then win no point. A few faster workers can still make it: the rule does not look at that |
 | `paint_change_minute_costs` | lost per minute of changing the colour |
 | `speed_wins` | won per 0.1 of the worker's speed at the step |
 
