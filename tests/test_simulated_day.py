@@ -138,6 +138,38 @@ def test_the_built_in_rule_takes_the_closest_deadline_then_the_fastest_worker(
         ("O1", "Weld", "Fast"),
     ]
 
+    alone = edited(
+        factory,
+        paint_change={"step": "Paint", "minutes": 8},
+        machines=[
+            {"id": id, "step": step}
+            for id, step in {"cut": "Cut", "weld": "Weld", "paint": "Paint", "new": "Paint"}.items()
+        ],
+        models={
+            "Cargo": {"minutes": {"Paint": 25}},
+            "City": {"minutes": {"Weld": 30}},
+            "Kids": {"minutes": {"Cut": 10}},
+        },
+        workers={"Ana": {"shift": "Day", "speed": {"Cut": 1.0, "Weld": 1.0, "Paint": 1.0}}},
+    )
+    day = orders(
+        alone,
+        {"model": "Cargo", "colour": "red", "deadline": 100},
+        {"model": "Kids", "release": 20},
+        {"model": "City", "release": 10},
+        {"model": "Cargo", "colour": "blue", "deadline": 200},
+    )
+
+    # Ana does everything. Blue goes to the new machine, because "paint" is red. O2 and O3 are
+    # equal and O3 arrived first.
+    starts = [event.trio for event in play(alone, day).log() if event.what == "start"]
+    assert [(trio.order, trio.machine) for trio in starts] == [
+        ("O1", "paint"),
+        ("O4", "new"),
+        ("O3", "weld"),
+        ("O2", "cut"),
+    ]
+
 
 def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
     unfinished = across_shifts = 0
@@ -148,12 +180,19 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
         day = large_day(luck, factory) if seed < 4 else small_day(luck, factory)
         variation = draw_variation(factory, day, seed)
         played = Simulation(factory, day, variation)
-        if seed % 2:
-            while trios := played.trios():  # any choice at all must respect the rules
-                played.choose(luck.randrange(len(trios)))
-        played.play()
+        offers, picks = [], []
+        while trios := played.trios():
+            offers.append((played.now, trios))
+            if seed % 2:  # any choice at all must respect the rules
+                picks.append(luck.choice(trios))
+                played.choose(trios.index(picks[-1]))
+            else:
+                played.play(stop_at=len(offers))
+        log = played.log()
 
-        check_day(factory, day, variation, played.log(), played.finished())
+        check_day(factory, day, variation, offers, log, played.finished())
+        if seed % 2:
+            assert [event.trio for event in log if event.what == "choice"] == picks
 
         unfinished += None in played.finished().values()
         late = min(m for m in (240, 480) if factory is not large or m == 480)
@@ -176,34 +215,41 @@ def test_the_same_day_and_seed_give_the_same_log_and_another_seed_does_not() -> 
 def test_a_day_stopped_at_a_choice_and_copied_can_go_on_differently() -> None:
     factory = load_factory(ROOT / "data/factory.json")
     day = large_day(random.Random(1), factory)
-    original = Simulation(factory, day, draw_variation(factory, day, 7))
-    original.play(stop_at=500)
+    variation = draw_variation(factory, day, 7)
+    whole_day = play(factory, day, variation).log()
+    # Stop at 16:00: a whole shift is free, so there is a lot to choose from.
+    choices = sum(event.what == "choice" and event.minute < 480 for event in whole_day)
+    original = Simulation(factory, day, variation)
+    original.play(stop_at=choices)
     before = original.log()
-    assert sum(event.what == "choice" for event in before) == 500
-    assert len(original.trios()) > 1  # a real choice
 
     same, different = original.copy(), original.copy()
-    different.choose(len(different.trios()) - 1)
+    pick_of_the_rule = whole_day[len(before)].trio
+    different.choose(next(n for n, t in enumerate(different.trios()) if t != pick_of_the_rule))
     different.play()
     same.play()
     assert original.log() == before  # untouched by its copies
 
     original.play()
-    assert original.log() == same.log()
-    assert original.log() != different.log()
+    assert original.log() == same.log() == whole_day
+    assert different.log() != whole_day
     assert original.log()[: len(before)] == different.log()[: len(before)] == before
 
 
 def test_real_times_are_right_on_average_and_vary_as_the_factory_file_says() -> None:
     factory = load_factory(ROOT / "data/factory.json")  # 20%
     day = large_day(random.Random(1), factory)
-    percents = [
-        percent
+    by_order = [
+        list(steps.values())
         for seed in range(10)
         for steps in draw_variation(factory, day, seed).values()
-        for percent in steps.values()
     ]
+    percents = [percent for steps in by_order for percent in steps]
 
     # 20,000 draws: chance moves the average by about 0.14 and the gap by about 0.1.
     assert statistics.mean(percents) == pytest.approx(100, abs=0.6)
     assert statistics.stdev(percents) == pytest.approx(20, abs=0.6)
+    # Each step has its own luck, so over the 10 steps of an order it partly cancels out:
+    # 20 / square root of 10 is 6.3.
+    order_averages = [statistics.mean(steps) for steps in by_order]
+    assert statistics.stdev(order_averages) == pytest.approx(6.3, abs=0.6)
