@@ -15,7 +15,7 @@ from bikefactory.durations import effective_duration, eligible_workers, raw_load
 from bikefactory.factory import DataError, Factory, load_factory
 from bikefactory.orders import Day, day_text, load_day
 from bikefactory.report import journey, summary
-from bikefactory.runs import WEEK, Kind, Pool, Run, Runs, training
+from bikefactory.runs import WEEK, Kind, Pool, PoolError, Run, Runs, training
 from bikefactory.schema import SCHEMA_DIR, stale_schemas, write_schemas
 from bikefactory.simulator import draw_breakdowns, draw_variation
 from bikefactory.text import clock, table
@@ -184,13 +184,24 @@ def _run(args: argparse.Namespace) -> str:
     played = run.start()
     played.play()
     if args.order is not None:
-        return journey(factory, run.days, played, args.order)
-    head = (
-        f"{title}\n"
-        "Jobs: closest deadline first, then the fastest worker. "
-        "Mechanic: first broken first."
+        text = journey(factory, run.days, played, args.order)
+    else:
+        text = (
+            f"{title}\n"
+            "Jobs: closest deadline first, then the fastest worker. "
+            "Mechanic: first broken first.\n\n"
+        ) + summary(factory, run.days, played)
+    return text if args.save is None else f"{text}\n\n{_save(run, Path(args.save))}"
+
+
+def _save(run: Run, folder: Path) -> str:
+    folder.mkdir(parents=True, exist_ok=True)
+    for day in run.days:
+        (folder / f"{day.id}.json").write_text(day_text(day), encoding="utf-8")
+    return (
+        f"Wrote the {len(run.days)} days to {folder}/: the orders only,\n"
+        "not the step times and breakdowns."
     )
-    return f"{head}\n\n{summary(factory, run.days, played)}"
 
 
 def _own_run(factory: Factory, args: argparse.Namespace) -> tuple[Run, str]:
@@ -226,15 +237,6 @@ def _made_up_run(factory: Factory, args: argparse.Namespace) -> tuple[Run, str]:
         f"{len(orders)} orders in {_count(days, 'day')}, "
         f"{sum(order.rush for order in orders)} of them rush orders, then a day without new ones."
     )
-    if args.save is not None:
-        folder = Path(args.save)
-        folder.mkdir(parents=True, exist_ok=True)
-        for day in run.days:
-            (folder / f"{day.id}.json").write_text(day_text(day), encoding="utf-8")
-        title += (
-            f"\nWrote its {len(run.days)} days to {folder}/: the orders only,\n"
-            "not the step times and breakdowns."
-        )
     return run, title
 
 
@@ -356,7 +358,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     except CheckFailed as failure:
         print(failure, file=sys.stderr)
         return 1
-    except (DataError, UsageError, OSError) as error:  # OSError: a missing or unreadable file
+    except (
+        DataError,
+        UsageError,
+        PoolError,
+        OSError,
+    ) as error:  # OSError: a missing or unreadable file
         print(f"bikefactory: error: {error}", file=sys.stderr)
         return 2
     print(text)

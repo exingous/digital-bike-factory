@@ -2,6 +2,9 @@
 
 import statistics
 from collections import Counter
+from collections.abc import Callable
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
 from typing import get_args
 
@@ -21,6 +24,15 @@ def large() -> Factory:
     return load_factory(ROOT / "data/factory.json")
 
 
+def in_a_new_process[T](work: Callable[..., T], *given: object) -> T:
+    with ProcessPoolExecutor(1, mp_context=get_context("spawn")) as processes:
+        return processes.submit(work, *given).result()
+
+
+def make_run(factory: Factory, pool: Pool, number: int) -> Run:
+    return Runs(factory, pool).run(number)
+
+
 def open_minutes_to_deadline(order: Order) -> int:
     """Counted one by one: the factory is open for the first 960 minutes of every 1440."""
     return sum(minute % 1440 < 960 for minute in range(order.release, order.deadline))
@@ -31,6 +43,7 @@ def test_the_same_number_is_always_the_same_run_and_a_shorter_run_is_its_beginni
 ) -> None:
     week = Runs(large, "test").run(3)
     assert Runs(large, "test").run(3) == week
+    assert in_a_new_process(make_run, large, "test", 3) == week  # another launch
 
     one_day = Runs(large, "test").run(3, days=1)
     monday = [order.id for order in week.days[0].orders]
@@ -39,8 +52,9 @@ def test_the_same_number_is_always_the_same_run_and_a_shorter_run_is_its_beginni
     assert one_day.breakdowns == tuple(b for b in week.breakdowns if b.minute < 1440)
 
 
-def test_no_luck_comes_back_in_another_pool_another_number_or_another_day(large: Factory) -> None:
+def test_no_luck_comes_back_in_another_pool_number_day_or_size_of_breakdown(large: Factory) -> None:
     orders, times, breakdowns = [], [], []
+    same_machine_first = 0
     with training(large) as training_runs:
         runs = [training_runs.run(number) for number in range(1, 21)]
     others: tuple[Pool, ...] = ("tuning", "test")
@@ -51,10 +65,16 @@ def test_no_luck_comes_back_in_another_pool_another_number_or_another_day(large:
             times.append(
                 tuple(tuple(run.variation[f"day {number} {o.id}"].values()) for o in day.orders)
             )
-        breakdowns.append(tuple((b.minute, b.machine) for b in run.breakdowns))
+            today = [b for b in run.breakdowns if b.minute // 1440 == number - 1]
+            if today:
+                breakdowns.append(tuple((b.minute % 1440, b.machine) for b in today))
+        first = {b.size: b.machine for b in reversed(run.breakdowns)}
+        same_machine_first += first["small"] == first.get("medium")
 
     assert len(set(orders)) == len(set(times)) == 3 * 20 * 5
-    assert len(set(breakdowns)) == 3 * 20
+    assert len(set(breakdowns)) == len(breakdowns) > 280  # some days have none
+    # The first small and the first medium one of a run meet on 1 of 30 machines by chance.
+    assert same_machine_first < 10  # of 60 runs
 
 
 def test_training_gets_training_runs_and_nothing_can_make_a_test_run_meanwhile(
@@ -66,6 +86,13 @@ def test_training_gets_training_runs_and_nothing_can_make_a_test_run_meanwhile(
         for test_runs in (opened_before, Runs(large, "test")):
             with pytest.raises(PoolError, match="test run 1 .* during training"):
                 test_runs.run(1)
+        with pytest.raises(PoolError):  # a helper process of the training can't either
+            in_a_new_process(make_run, large, "test", 1)
+        assert in_a_new_process(make_run, large, "training", 1) == runs.run(1)
+        with training(large):
+            pass
+        with pytest.raises(PoolError):  # the inner block ended, this one did not
+            opened_before.run(1)
         Runs(large, "tuning").run(1)  # settings are compared while training
     assert opened_before.run(1).days[0].id == "test-1-normal-day-1"
 
@@ -83,7 +110,9 @@ def test_a_week_has_the_orders_decided(large: Factory) -> None:
     assert sum(order.release == 0 for order in orders) == 100 * 15
     later = [order.release for order in orders if order.release > 0]
     assert max(later) == 14 * 60  # 22:00
-    assert statistics.mean(later) == pytest.approx(420, abs=7)
+    by_hour = Counter((minute - 1) // 60 for minute in later)
+    assert set(by_hour) == set(range(14))
+    assert all(count == pytest.approx(18_500 / 14, abs=150) for count in by_hour.values())
     assert sum(order.rush for order in orders) / 20_000 == pytest.approx(0.10, abs=0.01)
     colours = Counter(order.colour for order in orders)
     assert set(colours) == {"red", "blue", "green", "black", "white"}
@@ -156,8 +185,11 @@ def test_a_made_up_week_can_be_watched_and_kept_as_day_files(
     monkeypatch.chdir(ROOT)
     week = ["run", "--week", "3", "--pool", "test", "--kind", "hard", "--days", "2"]
 
-    assert main([*week, "--save", str(tmp_path)]) == 0
+    assert main(week) == 0
     assert "Test week 3, hard" in capsys.readouterr().out
+
+    assert main([*week, "--order", "day 1 O1", "--save", str(tmp_path)]) == 0
+    assert str(tmp_path) in capsys.readouterr().out  # says what it wrote, also here
     files = [tmp_path / f"test-3-hard-day-{day}.json" for day in (1, 2, 3)]
     saved = tuple(load_day(file, large) for file in files)
     assert saved == Runs(large, "test").run(3, "hard", days=2).days

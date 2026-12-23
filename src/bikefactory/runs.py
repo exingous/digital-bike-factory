@@ -5,6 +5,7 @@ the results. Number 3 of a pool is always the same run. The name of the pool is 
 seed, so no number of one pool can give a run of another.
 """
 
+import os
 import random
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -25,8 +26,13 @@ Pool = Literal["training", "tuning", "test"]
 Kind = Literal["calm", "normal", "hard"]
 WEEK = 5  # days with new orders
 
-# How many `training` blocks are open in this program.
-_open_trainings = 0
+# How many `training` blocks are open. An environment variable, because the processes started
+# inside a block get a copy of it: their test runs are closed too.
+_OPEN_TRAININGS = "BIKEFACTORY_OPEN_TRAININGS"
+
+
+def _open_trainings() -> int:
+    return int(os.environ.get(_OPEN_TRAININGS, "0"))
 
 
 class PoolError(RuntimeError):
@@ -64,19 +70,20 @@ class Runs:
         """
         if days < 1:
             raise ValueError(f"a run needs at least 1 day of orders, not {days}")
-        if self.pool == "test" and _open_trainings:
+        if self.pool == "test" and _open_trainings():
             raise PoolError(
                 f"test run {number} was asked for during training. Test runs are only for the "
                 'results: train on what `training` gives, compare settings on the "tuning" pool'
             )
-        if self.pool == "training" and not _open_trainings:
+        if self.pool == "training" and not _open_trainings():
             raise PoolError(
                 "training runs are only made inside `with training(factory) as runs:`, "
                 "which keeps the test runs closed meanwhile"
             )
         seed = f"{self.pool} {number}"
         name = f"{self.pool}-{number}-{kind}-day"
-        # Each day and each kind of luck has a seed of its own.
+        # Each day of orders has a seed of its own. The step times have one for the whole run, and
+        # so has each size of breakdown.
         with_orders = [
             _day(self.factory, f"{name}-{day}", number, kind, random.Random(f"orders {seed} {day}"))
             for day in range(1, days + 1)
@@ -129,14 +136,14 @@ def _day(factory: Factory, day_id: str, number: int, kind: Kind, luck: random.Ra
 
 @contextmanager
 def training(factory: Factory) -> Iterator[Runs]:
-    """Gives the training runs. Until the block ends, this program can make no test run:
+    """Gives the training runs. Until the block ends, this program and the processes it
+    starts meanwhile can make no test run:
 
     with training(factory) as runs:
         learn_from(runs.run(1))
     """
-    global _open_trainings
-    _open_trainings += 1
+    os.environ[_OPEN_TRAININGS] = str(_open_trainings() + 1)
     try:
         yield Runs(factory, "training")
     finally:
-        _open_trainings -= 1
+        os.environ[_OPEN_TRAININGS] = str(_open_trainings() - 1)

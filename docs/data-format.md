@@ -112,7 +112,9 @@ A deadline counts the hours the factory is open: 60 minutes of work, twice, aske
 due at 09:00 the next day.
 
 Weeks come from three pools that share nothing: `training`, `tuning` to compare settings, and
-`test` for the results. While something trains, asking for a test week is an error.
+`test` for the results. While something trains, asking for a test week is an error,
+also in the processes that the training starts. Not covered: a test week made before the training
+began, and a process that was already running by then.
 
 A saved day holds the orders only. Played from its file, the step times and breakdowns come from
 `--seed`, so the result is not that of the week.
