@@ -11,12 +11,16 @@ everything; a 200-order day takes about 3 ms (`make bench`).
 `uv run bikefactory run --week 3` plays a made-up normal week (D-028); trainers can only get training weeks.
 The report starts with the score (D-027): the share of the points that could be won.
 Four rules can play it (`--rule expert`); the expert rule, tuned on tuning weeks, is the one to beat.
-Not yet: the fair comparison, the AI, playing a day in the browser.
+`uv run bikefactory compare` plays 300 test weeks with all of them and says who is better, with margins
+of error; results/runs.tsv keeps every comparison. The bar for the AI: the expert rule, 94.8 (92.9% on time).
+Not yet: the AI, playing a day in the browser. Next: E04-S01 (what the AI sees).
 Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 with its Why.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-23 · The first result file names a commit, so its branch can't be rebased. Build a story that
+  records results on merged work, or merge main into it.
 - 2026-12-23 · Hand-worked examples with bikes of one step let the expert rule lose 7 points
   unseen. An example must contain the thing the rule reasons about, here the later steps.
 - 2026-12-22 · "Same seed, same result" passed inside one process with a seed that changed at

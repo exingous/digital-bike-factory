@@ -141,8 +141,8 @@ possible x 100.
 
 ## The rules
 
-`bikefactory run --rule <name>` says who chooses, and `bikefactory show rules` plays the same
-weeks with all four.
+`bikefactory run --rule <name>` says who chooses, and [`bikefactory compare`](#comparing-methods)
+plays the same weeks with all four.
 
 | Rule | Textbook name | Which job first |
 |---|---|---|
@@ -181,6 +181,42 @@ same seed gives the same file.
 | `too_late_costs` | lost if a worker of speed 1.0 can't finish the bike on time any more, even without waiting; twice this if it would then win no point. A few faster workers can still make it: the rule does not look at that |
 | `paint_change_minute_costs` | lost per minute of changing the colour |
 | `speed_wins` | won per 0.1 of the worker's speed at the step |
+
+## Comparing methods
+
+```sh
+uv run bikefactory compare                 # 300 test weeks of each kind: a result
+uv run bikefactory compare --pool tuning   # while developing, so that test weeks stay unseen
+```
+
+Every method plays exactly the same normal, calm and hard weeks. Normal ones are the headline
+([D-028](../kb/04-decisions.md)). `--weeks 50` plays fewer (20 at least).
+
+- **Difference**: the two scores are subtracted week by week, then averaged. A week that is hard for
+  one is mostly hard for the other, so this says much more than two separate averages.
+- **Margin of error** (95%): the long-run difference lies within it 95 times out of 100, so about 1
+  statement in 20 misses it. With many pairs, expect a few such accidents.
+- **Better, worse or a tie** is about the score. A tie: the margin includes zero. It means "these
+  weeks can't tell", not "they are equal": more weeks give a smaller margin.
+- **Won**: share of the weeks with the higher score. A week with equal scores is won by nobody.
+
+The screen shows the last method of the list, the one on trial, against all others; `--all-pairs`
+shows every pair. Which one that is does not depend on the results.
+
+Every comparison adds lines to `results/runs.tsv`, also on tuning weeks. No one writes in it by hand.
+Per kind of week there is one line per method, with `against` empty, then one per pair:
+
+| Column | Meaning |
+|---|---|
+| `date_utc` | when it was written; the same on all lines of one comparison |
+| `pool`, `kind`, `first_week`, `weeks` | which weeks: `test`, `hard`, `1`, `300` is hard test weeks 1 to 300 |
+| `method`, `score`, `on_time` | averages per week; `on_time` is a share, 0 to 1 |
+| `against`, `difference`, `margin_95` | the other method, and by how much `method` scores more (less, if negative) |
+| `weeks_won`, `weeks_lost` | shares, 0 to 1; what is missing are equal weeks |
+| `verdict` | `better`, `worse` or `tie`, for `method` |
+| `seed`, `settings` | of `method`, if it has any |
+| `factory`, `commit` | what it was played with |
+| `uncommitted_changes` | `yes`: a file other than this one had changed since `commit`, so don't publish it |
 
 ## How long a step takes
 

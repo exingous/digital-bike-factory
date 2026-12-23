@@ -346,7 +346,7 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
     met: Counter[str] = Counter()
     large = load_factory(ROOT / "data/factory.json")
     rules: list[Rule] = ["oldest-first", "closest-deadline", "quickest-first"]
-    rules.append(load_expert(ROOT / "data/expert-rule.json"))
+    rules.append(load_expert(ROOT / "data/expert-rule.json").rule)
     for seed in range(400):
         luck = random.Random(seed)
         factory = large if seed < 4 else small_factory(luck)

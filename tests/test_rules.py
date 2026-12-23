@@ -3,15 +3,13 @@
 import json
 from pathlib import Path
 
-import pytest
-
-from bikefactory.cli import main
+from bikefactory.comparison import play_week
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
-from bikefactory.rules import ExpertSettings, Rule
+from bikefactory.rules import ExpertSettings, Rule, load_expert
 from bikefactory.runs import training
 from bikefactory.simulator import Breakdown, JobEvent, Simulation
-from bikefactory.tuning import compare, tune
+from bikefactory.tuning import tune
 
 ROOT = Path(__file__).parents[1]
 
@@ -198,15 +196,12 @@ def test_every_rule_sends_the_mechanic_where_the_most_work_waits(factory: Factor
         assert sent == ["paint", "weld", "cut"]  # only paint is broken when Max is sent to it
 
 
-def test_the_expert_rule_is_far_ahead_and_the_others_play_the_same_weeks(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.chdir(ROOT)
-    assert main(["show", "rules", "--weeks", "4"]) == 0
-    rows = [line.split() for line in capsys.readouterr().out.splitlines()[1:5]]
-    score = {row[0]: float(row[-2]) for row in rows}
-
-    assert score["expert"] > max(score[str(rule)] for rule in SIMPLE) + 10
+def test_the_expert_rule_is_far_ahead_of_the_others() -> None:
+    large = load_factory(ROOT / "data/factory.json")
+    rules = [load_expert(ROOT / "data/expert-rule.json").rule, *SIMPLE]
+    for number in range(1001, 1005):  # weeks it was not tuned on
+        expert, *others = play_week(large, rules, "tuning", number)
+        assert expert.score > max(other.score for other in others) + 10
 
 
 def test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_weeks() -> None:
@@ -221,5 +216,7 @@ def test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_w
     assert quick(2) != settings
 
     # Without any round, tuning gives the settings it starts from.
-    before, after = compare(large, [quick(1, rounds=0), settings], weeks=4)
-    assert after.score > before.score
+    rules = [quick(1, rounds=0), settings]
+    weeks = [play_week(large, rules, "tuning", number) for number in range(1001, 1005)]
+    before, after = (sum(week[place].score for week in weeks) for place in (0, 1))
+    assert after > before

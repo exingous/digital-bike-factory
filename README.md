@@ -11,7 +11,8 @@ a neural network learns to choose, first from a teacher, then by practice.
 
 > **Status: early.** A prototype showed that the idea works; the real thing is being built.
 > The code here loads, checks and prints the factory, makes up weeks of orders, plays them,
-> with machines that break and mechanics to send, and reports what happened. Four rules can run it, from naive to expert.
+> with machines that break and mechanics to send, and reports what happened. Four rules can run it,
+> from naive to expert, and one command compares them on the same weeks.
 > Full plan: [plan/ROADMAP.md](plan/ROADMAP.md).
 
 You need [uv](https://docs.astral.sh/uv/), [Rust](https://rustup.rs) (with rustup) and
@@ -24,7 +25,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.json
 uv run bikefactory run data/days/sample-day.json --order O1   # one order, step by step
 uv run bikefactory run --week 3 --rule expert                 # a made-up week of 1000 orders
-uv run bikefactory show rules                                 # four ways to choose, side by side
+uv run bikefactory compare --pool tuning --weeks 50           # four ways to choose, side by side
 make rust-page    # the first piece of Rust, running in your browser
 make bench        # how long a day and a week take to make up and to play
 ```
@@ -101,6 +102,7 @@ Written for the first, smaller version of the project; still useful background.
 src/       the bikefactory package, in Python
 rust/      the part that runs in Python and in the browser, in Rust
 data/      the large factory, a tiny one to check by hand, and a sample day
+results/   every comparison made, with its commit; written by code only
 tests/     what the product promises, as examples
 kb/        objective, open questions, decisions, progress, quality rules
 plan/      backlog.json (the work list), story.py, ROADMAP.md, dashboard.html, build.py

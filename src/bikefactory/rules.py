@@ -36,16 +36,26 @@ Rule = Literal["oldest-first", "closest-deadline", "quickest-first"] | ExpertSet
 @dataclass(frozen=True)
 class About:
     title: str
-    textbook: str
     how: str
 
 
 ABOUT: Mapping[RuleName, About] = {
-    "oldest-first": About("oldest first", "FIFO", "the bike that arrived first"),
-    "closest-deadline": About("closest deadline first", "EDD", "the bike due first"),
-    "quickest-first": About("quickest first", "SPT", "the bike whose next step is the shortest"),
-    "expert": About("expert rule", "ATCS", "points, urgency, speed and colour weighed"),
+    "oldest-first": About("oldest first", "the bike that arrived first"),
+    "closest-deadline": About("closest deadline first", "the bike due first"),
+    "quickest-first": About("quickest first", "the bike whose next step is the shortest"),
+    "expert": About("expert rule", "points, urgency, speed and colour weighed"),
 }
+
+
+@dataclass(frozen=True)
+class Method:
+    """Who chooses, with what is needed to know it again later: `bikefactory compare` prints the
+    name and writes the rest in results/runs.tsv."""
+
+    name: str
+    rule: Rule
+    settings: str = ""  # in full, or a fingerprint when there are too many to read
+    seed: str | int = ""  # of the training or tuning; most rules have none
 
 
 class _ExpertFile(_Record):
@@ -53,9 +63,11 @@ class _ExpertFile(_Record):
     settings: ExpertSettings
 
 
-def load_expert(path: Path = EXPERT_FILE) -> ExpertSettings:
-    """The settings that `bikefactory tune` wrote."""
-    return _load(path, _ExpertFile, DataError).settings
+def load_expert(path: Path = EXPERT_FILE) -> Method:
+    """The expert rule with the settings that `bikefactory tune` wrote."""
+    file = _load(path, _ExpertFile, DataError)
+    settings = ", ".join(f"{name}={value}" for name, value in file.settings)
+    return Method(ABOUT["expert"].title, file.settings, settings, file.tuned.get("seed", ""))
 
 
 def save_expert(settings: ExpertSettings, path: Path, tuned: Mapping[str, str | int]) -> None:
@@ -63,5 +75,5 @@ def save_expert(settings: ExpertSettings, path: Path, tuned: Mapping[str, str | 
     path.write_text(json.dumps(content, indent=2) + "\n", encoding="utf-8")
 
 
-def rule_called(name: RuleName) -> Rule:
-    return load_expert() if name == "expert" else name
+def method_called(name: RuleName) -> Method:
+    return load_expert() if name == "expert" else Method(ABOUT[name].title, name)
