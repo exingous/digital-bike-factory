@@ -2109,7 +2109,7 @@
               {
                 "label": "A) Evolution strategies: changed copies play whole weeks, the weights move towards what scored better",
                 "pros": "Measured: from nothing it beats the trial's expert rule by 1.8 points in about 10 minutes; easy to show",
-                "cons": "Needs about 50,000 weeks of play; says nothing about single choices"
+                "cons": "Needs about 100,000 weeks of play; says nothing about single choices"
               },
               {
                 "label": "B) Practice on single choices, each played to the end",
@@ -2145,7 +2145,13 @@
             "decision"
           ],
           "check": "kb/04 has the entry",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              39
+            ],
+            "model": "opus"
+          }
         },
         {
           "id": "E05-S09",
@@ -3145,7 +3151,7 @@
           "user_story": "As an engineer, I want the method in plain words and pictures, so that I can judge it.",
           "description": "No extra notes.",
           "acceptance_criteria": [
-            "Covers the choice, the teacher, the two training stages, and what went wrong on the way",
+            "Covers the choice, learning from nothing, the goals that pull against each other, and what went wrong on the way",
             "Includes that the genetic algorithm beat the first network"
           ],
           "subtasks": [],

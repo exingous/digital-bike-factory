@@ -1271,7 +1271,7 @@ No extra notes.
 
 | Option | Pros | Cons |
 |---|---|---|
-| A) Evolution strategies: changed copies play whole weeks, the weights move towards what scored better | Measured: from nothing it beats the trial's expert rule by 1.8 points in about 10 minutes; easy to show | Needs about 50,000 weeks of play; says nothing about single choices |
+| A) Evolution strategies: changed copies play whole weeks, the weights move towards what scored better | Measured: from nothing it beats the trial's expert rule by 1.8 points in about 10 minutes; easy to show | Needs about 100,000 weeks of play; says nothing about single choices |
 | B) Practice on single choices, each played to the end | A clear signal per choice | Measured: no gain after 2 rounds |
 | C) PPO, the standard method, from a library | Well known to recruiters | Not measured; one choice among 8,400 barely moves the score of a week |
 
@@ -1980,7 +1980,7 @@ No extra notes.
 
 **Acceptance criteria**
 
-- Covers the choice, the teacher, the two training stages, and what went wrong on the way
+- Covers the choice, learning from nothing, the goals that pull against each other, and what went wrong on the way
 - Includes that the genetic algorithm beat the first network
 
 **Subtasks**

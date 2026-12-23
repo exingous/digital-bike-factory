@@ -165,7 +165,7 @@ Rejected: A for that reason; C because the AI would only advise; trying single c
 the end, the first plan, because it did not beat the expert rule in 2 rounds (93.73 and 93.63, on 100
 weeks); PPO, the best-known method, not tried: one choice among 8,400 barely moves the score of a week.
 Consequences: + learning is visible from the very first bad day / − it needs very many weeks of play
-(about 50,000), so the simulator must stay fast · Revisit if: E05-S07 shows a loss against the expert rule
+(about 100,000), so the simulator must stay fast · Revisit if: E05-S07 shows a loss against the expert rule
 or the genetic algorithm, or the floor map (E12) makes weeks too slow to play.
 
 ## D-019 · Small project, one great page
