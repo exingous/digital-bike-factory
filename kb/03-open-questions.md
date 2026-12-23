@@ -7,7 +7,6 @@ Each needs Leo's choice before the story named. Once decided, delete it here; it
 7. **Scale of the facts the AI sees (E04-S01).** Minutes, counts and yes/no must be comparable.
 8. **How tight the days are (E03-S01).** Loose days make every good method look the same; tight days must not look picked to win.
 9. **Noise while training (E04-S01).** Do candidates share the same days, and do the days change each generation?
-10. **Score of a day (E03-S02).** The reward for on time, the cost of late, the weight of rush orders.
 12. **When the AI learns of a what-if (E07-S01).** At the moment it happens, or from the morning?
 13. **Train again for a what-if, or keep the same AI (E07-S01)?**
 19. **Who teaches the network (E05-S09).** The expert rule (practice visibly improves it, 88% to 95% on time) or the genetic algorithm (a slightly better end result, but almost nothing left to see)?
