@@ -185,6 +185,7 @@ mod tests {
         Floor {
             now: 2 * 1440,
             bikes: bikes.collect(),
+            unfinished: (0..15).collect(),
             machines: vec![
                 machine(MachineState::Free, Some(0)),
                 machine(MachineState::Free, Some(1)),

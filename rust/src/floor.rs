@@ -10,6 +10,9 @@ pub struct Floor {
     pub now: u64,
     /// In order of arrival.
     pub bikes: Vec<Bike>,
+    /// The places in `bikes` of those that are not finished, also in order of arrival. Late in a
+    /// week most bikes are finished, and looking at all of them at every choice takes long.
+    pub unfinished: Vec<usize>,
     pub machines: Vec<Machine>,
     pub worker_is_busy: Vec<bool>,
 }
