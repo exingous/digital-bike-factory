@@ -78,6 +78,7 @@ class Order(_Record):
     quantity: Annotated[int, Field(strict=True, ge=1, le=2)]
     deadline: Time  # may be after the end of the day: the order can simply be late
     release: Time = 0  # earliest start; the day start until Q5 is decided
+    colour: Name | None = None  # without one, painting it never costs a colour change (D-025)
 
     @model_validator(mode="after")
     def _check_deadline(self) -> "Order":

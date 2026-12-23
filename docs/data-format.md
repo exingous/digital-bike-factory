@@ -2,8 +2,8 @@
 
 Two kinds of JSON input files, UTF-8. Unknown fields and repeated keys are rejected.
 
-**Names** (shifts, steps, machine ids, models, people, breakdown sizes, day and order ids, and `source`) must not
-be blank or hold a lone surrogate such as `"\ud800"`. They are normalised to Unicode NFC
+**Names** (shifts, steps, machine ids, models, people, breakdown sizes, day and order ids, colours, and
+`source`) must not be blank or hold a lone surrogate such as `"\ud800"`. They are normalised to Unicode NFC
 on load, so the two ways of writing "é" are one name; two names that become equal this way
 are duplicates.
 
@@ -82,6 +82,7 @@ How the score is applied is not decided yet.
 | `orders[].quantity` | 1 or 2 bikes | yes |
 | `orders[].deadline` | time (below) | yes |
 | `orders[].release` | time (below), earliest start | no, default `0` |
+| `orders[].colour` | name of the paint colour | no; without one, painting the order never costs a colour change and leaves the machine's colour as it was |
 
 A time is either whole minutes from the day start (`360`) or a clock text (`"14:00"`).
 The day starts when the factory opens: with `"08:00"`, both examples mean the same moment. The loader stores
@@ -95,6 +96,12 @@ minutes. A deadline may be after the end of the day: the order is then simply la
   35 / 0.8 = 43.75, so 44 minutes (tiny factory).
 - **Batches** ([D-010](../kb/04-decisions.md)): a quantity of 2 moves through the steps
   as one batch and takes `quantity x ceil(base / speed)` (round first, then multiply).
+- **Variation** ([D-025](../kb/04-decisions.md)): that is the planned time. The real one is
+  drawn from a seed before the day starts: a whole percentage of the planned time, 100 on
+  average, rounded to the nearest minute (half a minute goes up). 17 planned at 110% is 18.7,
+  so 19. A job takes at least 1 minute.
+- **Paint** ([D-025](../kb/04-decisions.md)): when the last colour on the machine is another
+  one, `paint_change.minutes` come on top. They don't vary. The first colour of the day is free.
 
 ## What the schemas cannot check
 
