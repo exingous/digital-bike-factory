@@ -204,8 +204,9 @@ Every method plays exactly the same normal, calm and hard weeks. Normal ones are
 The screen shows the last method of the list, the one on trial, against all others; `--all-pairs`
 shows every pair. Which one that is does not depend on the results.
 
-Every comparison adds lines to `results/runs.tsv`, also on tuning weeks. No one writes in it by hand.
-Per kind of week there is one line per method, with `against` empty, then one per pair:
+A comparison on test weeks adds lines to `results/runs.tsv`, which git keeps: these are the results of
+the project. One on tuning weeks adds the same lines to `results/tuning.tsv`, which git ignores: it is
+only for whoever develops. No one writes in them by hand. Per kind of week there is one line per method, with `against` empty, then one per pair:
 
 | Column | Meaning |
 |---|---|
@@ -217,7 +218,7 @@ Per kind of week there is one line per method, with `against` empty, then one pe
 | `verdict` | `better`, `worse` or `tie`, for `method` |
 | `seed`, `settings` | of `method`, if it has any |
 | `factory`, `commit` | what it was played with |
-| `uncommitted_changes` | `yes`: a file other than this one had changed since `commit`, so don't publish it |
+| `uncommitted_changes` | `yes`: something that can change a result was not in `commit`, so don't publish it. That is any changed file that git keeps, except `results/runs.tsv`; a new file in `src/`, `rust/` or `data/`; or a `--factory` file that git doesn't keep |
 
 ## How long a step takes
 

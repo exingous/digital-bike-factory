@@ -10,6 +10,7 @@ import pytest
 from bikefactory.cli import main
 from bikefactory.comparison import compare, difference
 from bikefactory.factory import Factory, load_factory
+from bikefactory.records import code_version
 from bikefactory.rules import Method, load_expert
 
 ROOT = Path(__file__).parents[1]
@@ -47,8 +48,8 @@ def test_a_difference_is_a_win_only_if_its_margin_of_error_leaves_out_zero() -> 
 def test_all_methods_play_the_same_weeks_and_a_result_can_be_seen_again_with_run(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    twins = [Method("one", "quickest-first"), Method("other", "quickest-first")]
     factory_file = ROOT / "data/factory.json"
+    twins = [Method("one", "quickest-first"), Method("other", "quickest-first")]
     comparison = compare(load_factory(factory_file), twins, "test", 20, say=lambda line: None)
 
     for kind in ("normal", "calm", "hard"):
@@ -66,44 +67,50 @@ def test_all_methods_play_the_same_weeks_and_a_result_can_be_seen_again_with_run
             assert "Finished late: " in shown  # a late order is not on time, though finished
 
 
-def test_every_comparison_is_added_to_the_file_with_its_commit_settings_and_seed(
-    quiet: Factory,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    def git(*arguments: str) -> str:
-        me = ["-c", "user.name=a", "-c", "user.email=a@b.c", "-c", "commit.gpgsign=false"]
-        done = subprocess.run(["git", *me, *arguments], capture_output=True, text=True, check=True)
-        return done.stdout.strip()
+def git(*arguments: str) -> str:
+    me = ["-c", "user.name=a", "-c", "user.email=a@b.c", "-c", "commit.gpgsign=false"]
+    done = subprocess.run(["git", *me, *arguments], capture_output=True, text=True, check=True)
+    return done.stdout.strip()
 
+
+@pytest.fixture
+def clone(quiet: Factory, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A clean clone to run commands in, with one comparison already in results/runs.tsv."""
     monkeypatch.chdir(tmp_path)
     Path("data").mkdir()
     shutil.copy(ROOT / "data/expert-rule.json", "data")
+    shutil.copy(ROOT / ".gitignore", ".")
     Path("data/factory.json").write_text(quiet.model_dump_json(exclude_none=True), "utf-8")
     git("init")
     git("add", ".")
     git("commit", "-m", "first")
-    commit = git("rev-parse", "HEAD")
-
     assert main(["compare", "--weeks", "20"]) == 0
-    assert "not a result" not in capsys.readouterr().out
-    first = Path("results/runs.tsv").read_text("utf-8")
-    assert main(["compare", "--weeks", "20", "--pool", "tuning"]) == 0
-    assert "not a result" in capsys.readouterr().out
-    Path("data/new.json").touch()
-    assert main(["compare", "--weeks", "20", "--pool", "tuning"]) == 0
-    everything = Path("results/runs.tsv").read_text("utf-8")
-    assert everything.startswith(first)
+    git("add", ".")
+    git("commit", "-m", "results")
+    return tmp_path
 
-    lines = list(csv.DictReader(everything.splitlines(), delimiter="\t"))
+
+def lines_of(file: str) -> list[dict[str, str]]:
+    return list(csv.DictReader(Path(file).read_text("utf-8").splitlines(), delimiter="\t"))
+
+
+def test_every_comparison_on_test_weeks_is_kept_with_its_commit_settings_and_seed(
+    clone: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    first = Path("results/runs.tsv").read_text("utf-8")
+    capsys.readouterr()
+    assert main(["compare", "--weeks", "20"]) == 0
+    shown = capsys.readouterr().out
+    assert "not a result" not in shown
+    assert "results/runs.tsv" in shown
+    assert Path("results/runs.tsv").read_text("utf-8").startswith(first)
+
+    lines = lines_of("results/runs.tsv")
     # 3 kinds of weeks, each with 4 methods and 4 x 3 / 2 pairs.
-    assert [line["pool"] for line in lines] == ["test"] * 30 + ["tuning"] * 60
-    # The file itself changed since the commit, but it changes no result.
-    assert [line["uncommitted_changes"] for line in lines] == ["no"] * 60 + ["yes"] * 30
-    assert {line["commit"] for line in lines} == {commit}
-    # `bikefactory tune` plays tuning weeks 1 to 640: they would flatter the expert rule.
-    assert {int(line["first_week"]) > 640 for line in lines[30:]} == {True}
+    assert [line["pool"] for line in lines] == ["test"] * 60
+    commits = [git("rev-parse", "HEAD~1"), git("rev-parse", "HEAD")]
+    assert [line["commit"] for line in lines] == [commits[0]] * 30 + [commits[1]] * 30
+    assert {line["uncommitted_changes"] for line in lines} == {"no"}
 
     pairs = {(line["kind"], line["method"], line["against"]) for line in lines[:30]}
     assert ("hard", "expert rule", "quickest first") in pairs
@@ -113,3 +120,42 @@ def test_every_comparison_is_added_to_the_file_with_its_commit_settings_and_seed
     assert not isinstance(tuned, str)
     assert f"speed_wins={tuned.speed_wins}" in expert["settings"]
     assert expert["seed"] == "1"
+
+
+def test_a_comparison_on_tuning_weeks_is_kept_apart_and_leaves_the_clone_clean(
+    clone: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["compare", "--weeks", "20", "--pool", "tuning"]) == 0
+    shown = capsys.readouterr().out
+    assert "not a result" in shown
+    assert "results/tuning.tsv" in shown
+    assert git("status", "--porcelain") == ""
+
+    lines = lines_of("results/tuning.tsv")
+    assert lines[0].keys() == lines_of("results/runs.tsv")[0].keys()
+    assert [line["pool"] for line in lines] == ["tuning"] * 30
+    # `bikefactory tune` plays tuning weeks 1 to 640: they would flatter the expert rule.
+    assert {int(line["first_week"]) > 640 for line in lines} == {True}
+
+
+def test_only_a_change_that_can_change_a_result_marks_a_comparison(clone: Path) -> None:
+    def uncommitted(factory_file: str = "data/factory.json") -> str:
+        return code_version(factory_file)[1]
+
+    # The results of the comparison before, and what `run --week 3 --save my-days` leaves.
+    with Path("results/runs.tsv").open("a") as file:
+        file.write("one more line\n")
+    Path("my-days").mkdir()
+    shutil.copy("data/factory.json", "my-days/other.json")
+    assert uncommitted() == "no"
+
+    assert uncommitted("my-days/other.json") == "yes"  # --factory with a file git doesn't have
+    for new in ("src/new.py", "rust/src/new.rs", "data/new.json"):
+        Path(new).parent.mkdir(parents=True, exist_ok=True)
+        Path(new).touch()
+        assert uncommitted() == "yes", new
+        Path(new).unlink()
+    assert uncommitted() == "no"
+    with Path("data/factory.json").open("a") as file:
+        file.write("\n")
+    assert uncommitted() == "yes"

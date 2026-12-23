@@ -23,7 +23,7 @@ from bikefactory.comparison import (
 )
 from bikefactory.factory import DataError, Factory, load_factory
 from bikefactory.orders import Day, day_text, load_day
-from bikefactory.records import RUNS_FILE, add_to_runs, check_runs_file, code_version
+from bikefactory.records import RUNS_FILES, add_to_runs, check_runs_file, code_version
 from bikefactory.report import journey, summary
 from bikefactory.rules import ABOUT, EXPERT_FILE, RuleName, method_called, save_expert
 from bikefactory.runs import WEEK, Kind, Pool, PoolError, Run, Runs, training
@@ -193,8 +193,11 @@ def _show_day(args: argparse.Namespace) -> str:
 
 def _compare(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
-    check_runs_file()
-    version = code_version()  # now: somebody may change a file while the weeks are played
+    runs_file = RUNS_FILES[args.pool]
+    check_runs_file(runs_file)
+    version = code_version(
+        str(args.factory)
+    )  # now: somebody may change a file while the weeks are played
     # From naive to the one on trial: the last one is compared with all the others.
     methods = [method_called(name) for name in ABOUT]
     comparison = compare(
@@ -205,7 +208,7 @@ def _compare(args: argparse.Namespace) -> str:
     changes = ",\nwith uncommitted changes, so nobody can repeat it exactly from that commit"
     return (
         _render_comparison(comparison, args.all_pairs)
-        + f"\n\nAdded {added} lines to {RUNS_FILE}, for commit {commit[:7]}"
+        + f"\n\nAdded {added} lines to {runs_file}, for commit {commit[:7]}"
         + (changes if uncommitted == "yes" else "")
         + "."
     )
