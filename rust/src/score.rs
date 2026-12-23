@@ -19,13 +19,22 @@ pub struct Outcome {
     pub minutes_late: u64,
 }
 
+impl ScoreRules {
+    pub fn points(&self, rush: bool) -> u64 {
+        if rush { self.rush_order_counts } else { 1 }
+    }
+}
+
+/// How long the factory has been open, from the first morning of the run until `minute`.
+pub fn open_minutes_until(minute: u64, open_each_day: u64) -> u64 {
+    let today = (minute % MINUTES_PER_DAY).min(open_each_day);
+    minute / MINUTES_PER_DAY * open_each_day + today
+}
+
 /// How late something done at `minute` is, in minutes that the factory was open. Due at 23:50
 /// and done at 08:10 the next day is 20 minutes: the night doesn't count.
 pub fn minutes_late(deadline: u64, minute: u64, open_each_day: u64) -> u64 {
-    let open_until = |minute: u64| {
-        let today = (minute % MINUTES_PER_DAY).min(open_each_day);
-        minute / MINUTES_PER_DAY * open_each_day + today
-    };
+    let open_until = |minute| open_minutes_until(minute, open_each_day);
     // `saturating_sub` stops at 0 instead of going below: early is not late.
     open_until(minute).saturating_sub(open_until(deadline))
 }
@@ -39,11 +48,7 @@ pub fn score(rules: &ScoreRules, outcomes: &[Outcome]) -> Option<f64> {
     let mut on_time = 0;
     let mut late = 0; // points x minutes that were left before winning nothing
     for outcome in outcomes {
-        let points = if outcome.rush {
-            rules.rush_order_counts
-        } else {
-            1
-        };
+        let points = rules.points(outcome.rush);
         possible += points;
         if !outcome.finished {
             continue; // wins nothing, even if it is not due yet

@@ -5,7 +5,9 @@
 
 pub mod choices;
 pub mod durations;
+pub mod expert;
 pub mod factory;
+pub mod facts;
 pub mod floor;
 pub mod rules;
 pub mod score;

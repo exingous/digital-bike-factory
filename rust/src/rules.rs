@@ -1,55 +1,200 @@
-//! Simple ways to choose. A rule gets what can be seen and the possible trios (or repairs), and
-//! answers with the place of its favourite in that list.
+//! The ways to choose. Whoever chooses gets what can be seen and the possible trios (or
+//! repairs), and answers with the place of its favourite in that list.
 
 use crate::choices::{Repair, Trio};
+use crate::expert::{self, ExpertSettings};
 use crate::factory::Factory;
+use crate::facts::{work_left, work_waiting};
 use crate::floor::Floor;
+use std::cmp::Ordering;
 
-/// Any function of this shape can give out the jobs.
-pub type Rule = fn(&Factory, &Floor, &[Trio]) -> usize;
+/// Someone who chooses, with the settings it needs. A new way to choose is one more line here
+/// and one more in `choose_job`.
+pub enum Rule {
+    /// First in, first out (FIFO): the bike that arrived first.
+    OldestFirst,
+    /// Earliest due date (EDD).
+    ClosestDeadline,
+    /// Shortest processing time (SPT): the bike whose next step is the shortest.
+    QuickestFirst,
+    /// Apparent tardiness cost with setups (ATCS), see `expert.rs`.
+    Expert(ExpertSettings),
+}
 
-pub fn by_name(name: &str) -> Result<Rule, String> {
-    match name {
-        "closest-deadline" => Ok(closest_deadline),
-        _ => Err(format!("unknown rule '{name}' (known: closest-deadline)")),
+impl Rule {
+    /// The place of the job to start. `trios` is never empty.
+    pub fn choose_job(&self, factory: &Factory, floor: &Floor, trios: &[Trio]) -> usize {
+        let bikes = &floor.bikes;
+        match self {
+            // `|trio| ...` is a small function: it gives the number that has to be the lowest.
+            Rule::OldestFirst => lowest_bike(trios, |trio| bikes[trio.bike].order.release as f64),
+            Rule::ClosestDeadline => {
+                lowest_bike(trios, |trio| bikes[trio.bike].order.deadline as f64)
+            }
+            Rule::QuickestFirst => lowest_bike(trios, |trio| {
+                work_left(factory, &bikes[trio.bike]).map_or(0.0, |left| left.here)
+            }),
+            Rule::Expert(settings) => expert::choose_job(settings, factory, floor, trios),
+        }
+    }
+
+    /// The place of the repair to start. The same for every rule, so that they only differ by
+    /// the jobs. `repairs` is never empty.
+    pub fn choose_repair(&self, factory: &Factory, floor: &Floor, repairs: &[Repair]) -> usize {
+        most_work_waiting(factory, floor, repairs)
     }
 }
 
-/// Closest deadline first, then the fastest worker at that step. Remaining ties go to: no
-/// change of paint colour, the bike that arrived first, then the worker and the machine that
-/// come first in the factory file.
-pub fn closest_deadline(factory: &Factory, floor: &Floor, trios: &[Trio]) -> usize {
-    let deadline = |trio: &Trio| floor.bikes[trio.bike].order.deadline;
-    let speed = |trio: &Trio| {
-        let step = factory.numbers.machine_steps[trio.machine];
-        factory.numbers.workers[trio.worker].speeds[step].unwrap_or(0.0)
-    };
-    let mut best = 0;
-    for place in 1..trios.len() {
-        let (new, old) = (&trios[place], &trios[best]);
+/// The bike with the lowest number; of equal ones, the one that arrived first. Then, for all the
+/// simple rules, the worker and the machine that need the fewest minutes, change of colour
+/// included; of equal ones, those that come first in the factory file.
+fn lowest_bike(trios: &[Trio], number: impl Fn(&Trio) -> f64) -> usize {
+    let minutes = |trio: &Trio| trio.planned_minutes + trio.paint_change_minutes;
+    first_by(trios, |a, b| {
         // Each `then` only counts if everything before it is equal.
-        let order = deadline(new)
-            .cmp(&deadline(old))
-            .then(speed(old).total_cmp(&speed(new))) // old and new swapped: high speed first
-            .then(new.paint_change_minutes.cmp(&old.paint_change_minutes))
-            .then(new.bike.cmp(&old.bike))
-            .then(new.worker.cmp(&old.worker))
-            .then(new.machine.cmp(&old.machine));
-        if order.is_lt() {
+        number(a)
+            .total_cmp(&number(b))
+            .then(a.bike.cmp(&b.bike))
+            .then(minutes(a).cmp(&minutes(b)))
+            .then(a.worker.cmp(&b.worker))
+            .then(a.machine.cmp(&b.machine))
+    })
+}
+
+/// The broken machine whose step has the most work waiting; of equal ones, the one that broke
+/// first, then the machine and the mechanic that come first in the factory file.
+fn most_work_waiting(factory: &Factory, floor: &Floor, repairs: &[Repair]) -> usize {
+    let waiting = work_waiting(factory, floor);
+    let waiting_for = |repair: &Repair| waiting[factory.numbers.machine_steps[repair.machine]];
+    first_by(repairs, |a, b| {
+        waiting_for(b) // b before a: the most work comes first
+            .total_cmp(&waiting_for(a))
+            .then(a.broken_since.cmp(&b.broken_since))
+            .then(a.machine.cmp(&b.machine))
+            .then(a.mechanic.cmp(&b.mechanic))
+    })
+}
+
+/// The place of the one that comes before all the others. `compare` never calls two of them
+/// equal, so the order of the list changes nothing.
+fn first_by<T>(list: &[T], compare: impl Fn(&T, &T) -> Ordering) -> usize {
+    let mut best = 0;
+    for place in 1..list.len() {
+        if compare(&list[place], &list[best]).is_lt() {
             best = place;
         }
     }
     best
 }
 
-/// The machine that broke first is repaired first, also when its repair was already begun.
-/// Ties go to the machine, then the mechanic, that comes first in the factory file.
-pub fn broken_first(_factory: &Factory, _floor: &Floor, repairs: &[Repair]) -> usize {
-    let mut best = 0;
-    for place in 1..repairs.len() {
-        if repairs[place].broken_since < repairs[best].broken_since {
-            best = place;
+// Only compiled by `cargo test`: Python cannot hand a rule the same jobs in another order.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::choices::{possible_repairs, possible_trios};
+    use crate::factory::{FactoryNumbers, Order, Shift, Worker};
+    use crate::floor::{Bike, BikeState, Broken, Machine, MachineState};
+    use crate::score::ScoreRules;
+
+    #[test]
+    fn the_order_in_which_the_choices_are_listed_changes_nothing() {
+        let factory = factory();
+        let floor = floor();
+        let expert = ExpertSettings {
+            work_takes_times: 2.0,
+            long_job_costs: 1.0,
+            hour_to_spare_costs: 1.0,
+            must_go_now_wins: 1.0,
+            too_late_costs: 1.0,
+            paint_change_minute_costs: 0.1,
+            speed_wins: 1.0,
+        };
+        let rules = [
+            Rule::OldestFirst,
+            Rule::ClosestDeadline,
+            Rule::QuickestFirst,
+            Rule::Expert(expert),
+        ];
+        let mut trios = possible_trios(&factory, &floor);
+        let mut repairs = possible_repairs(&factory, &floor);
+        for rule in &rules {
+            let job = trios[rule.choose_job(&factory, &floor, &trios)];
+            for _ in 0..trios.len() {
+                trios.rotate_left(1);
+                assert_eq!(trios[rule.choose_job(&factory, &floor, &trios)], job);
+                trios.reverse();
+                assert_eq!(trios[rule.choose_job(&factory, &floor, &trios)], job);
+            }
+            let repair = repairs[rule.choose_repair(&factory, &floor, &repairs)];
+            repairs.reverse();
+            let same = repairs[rule.choose_repair(&factory, &floor, &repairs)];
+            assert_eq!(same, repair);
         }
     }
-    best
+
+    /// Everything twice: machines, workers and mechanics.
+    fn factory() -> Factory {
+        let shift = |end| Shift { start: 0, end };
+        let worker = || Worker {
+            shift: shift(960),
+            speeds: vec![Some(1.0), Some(0.7)],
+        };
+        let numbers = FactoryNumbers {
+            machine_steps: vec![0, 0, 1, 1],
+            base_minutes: vec![vec![Some(10.0), Some(10.0)]],
+            workers: vec![worker(), worker()],
+            mechanics: vec![shift(960), shift(900)],
+            open_minutes: 960,
+            paint_step: 0,
+            paint_change_minutes: 8,
+            score: ScoreRules {
+                rush_order_counts: 3,
+                late_order_wins: 0.5,
+                hours_late_to_win_nothing: 8,
+            },
+        };
+        Factory::new(numbers).unwrap()
+    }
+
+    /// The third morning. Equal bikes, some due two days ago, and a stopped job of 1 minute.
+    fn floor() -> Floor {
+        let paused = BikeState::Paused {
+            step: 0,
+            minutes_left: 1,
+            worker: 0,
+        };
+        let waiting = |step| BikeState::WaitingFor { step };
+        let states = [waiting(0), waiting(0), paused, paused, waiting(1)];
+        let bikes = (states.into_iter().cycle().take(15).enumerate()).map(|(number, state)| Bike {
+            number,
+            order: Order {
+                model: 0,
+                quantity: 1,
+                release: 0,
+                deadline: [0, 2900, 9000][number / 5],
+                colour: [None, Some(0), Some(1)][number % 3],
+                rush: false,
+            },
+            state,
+        });
+        let machine = |state, colour| Machine { state, colour };
+        let broken = MachineState::Broken(Broken {
+            since: 5,
+            size: 0,
+            part_arrives: 5,
+            minutes_left: 60,
+            mechanic: None,
+        });
+        Floor {
+            now: 2 * 1440,
+            bikes: bikes.collect(),
+            machines: vec![
+                machine(MachineState::Free, Some(0)),
+                machine(MachineState::Free, Some(1)),
+                machine(broken, None),
+                machine(broken, None),
+            ],
+            worker_is_busy: vec![false; 2],
+        }
+    }
 }

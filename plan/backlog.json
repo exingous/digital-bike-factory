@@ -1846,7 +1846,14 @@
           },
           "tags": [],
           "check": "The comparison table shows the expert rule well ahead of the others",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              34
+            ],
+            "model": "opus",
+            "tokens": 264161
+          }
         },
         {
           "id": "E03-S06",

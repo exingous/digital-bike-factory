@@ -11,7 +11,7 @@ a neural network learns to choose, first from a teacher, then by practice.
 
 > **Status: early.** A prototype showed that the idea works; the real thing is being built.
 > The code here loads, checks and prints the factory, makes up weeks of orders, plays them,
-> with machines that break and mechanics to send, and reports what happened.
+> with machines that break and mechanics to send, and reports what happened. Four rules can run it, from naive to expert.
 > Full plan: [plan/ROADMAP.md](plan/ROADMAP.md).
 
 You need [uv](https://docs.astral.sh/uv/), [Rust](https://rustup.rs) (with rustup) and
@@ -23,7 +23,8 @@ uv run bikefactory show factory
 uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factory.json
 uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.json
 uv run bikefactory run data/days/sample-day.json --order O1   # one order, step by step
-uv run bikefactory run --week 3                               # a made-up week of 1000 orders
+uv run bikefactory run --week 3 --rule expert                 # a made-up week of 1000 orders
+uv run bikefactory show rules                                 # four ways to choose, side by side
 make rust-page    # the first piece of Rust, running in your browser
 make bench        # how long a day and a week take to make up and to play
 ```

@@ -1,4 +1,4 @@
-"""Command line: `bikefactory show factory|day`, `run` and `schema` (D-012).
+"""Command line: `bikefactory show factory|day|rules`, `run`, `tune` and `schema` (D-012).
 
 Every number comes from the loaders, durations.py and results.py: this module and report.py only
 lay out text.
@@ -6,6 +6,7 @@ lay out text.
 
 import argparse
 import sys
+import time
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import nullcontext
 from pathlib import Path
@@ -15,10 +16,12 @@ from bikefactory.durations import effective_duration, eligible_workers, raw_load
 from bikefactory.factory import DataError, Factory, load_factory
 from bikefactory.orders import Day, day_text, load_day
 from bikefactory.report import journey, summary
+from bikefactory.rules import ABOUT, EXPERT_FILE, RuleName, rule_called, save_expert
 from bikefactory.runs import WEEK, Kind, Pool, PoolError, Run, Runs, training
 from bikefactory.schema import SCHEMA_DIR, stale_schemas, write_schemas
 from bikefactory.simulator import draw_breakdowns, draw_variation
 from bikefactory.text import clock, table
+from bikefactory.tuning import FIRST_WEEK_TO_COMPARE, ROUNDS, WEEKS_A_ROUND, compare, tune
 
 DEFAULT_FACTORY = Path("data/factory.json")
 
@@ -178,18 +181,47 @@ def _show_day(args: argparse.Namespace) -> str:
     return _render_day(factory, load_day(args.file, factory), args.factory)
 
 
+def _show_rules(args: argparse.Namespace) -> str:
+    factory = load_factory(args.factory)
+    results = compare(factory, [rule_called(name) for name in ABOUT], args.weeks)
+    rows = [
+        [name, about.textbook, about.how, f"{result.score:.1f}", f"{result.on_time:.1%}"]
+        for (name, about), result in zip(ABOUT.items(), results, strict=True)
+    ]
+    return (
+        table(["Rule", "Textbook", "Which job first", "Score", "On time"], rows)
+        + "\n\nThe first three then take the worker and the machine that need the fewest minutes.\n"
+        "Every rule sends the mechanic to the machine with the most work waiting first.\n"
+        f"Average of {_count(args.weeks, 'normal tuning week')}, from number "
+        f"{FIRST_WEEK_TO_COMPARE} on: weeks that `bikefactory tune` does not play."
+    )
+
+
+def _tune(args: argparse.Namespace) -> str:
+    factory = load_factory(args.factory)
+    if not args.save.parent.is_dir():  # better now than after the search
+        raise FileNotFoundError(f"no folder {args.save.parent}/ to write {args.save.name} in")
+    began = time.perf_counter()
+    settings = tune(factory, args.seed, say=lambda line: print(line, file=sys.stderr))
+    took = time.perf_counter() - began
+    weeks = f"tuning weeks 1 to {ROUNDS * WEEKS_A_ROUND}"
+    tuned = {"factory": str(args.factory), "on": weeks, "seed": args.seed}
+    save_expert(settings, args.save, tuned)
+    return f"Tuned on {weeks} in {took:.0f} s. Wrote {args.save}."
+
+
 def _run(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
     run, title = _made_up_run(factory, args) if args.week is not None else _own_run(factory, args)
     played = run.start()
-    played.play()
+    played.play(rule_called(args.rule))
     if args.order is not None:
         text = journey(factory, run.days, played, args.order)
     else:
         text = (
             f"{title}\n"
-            "Jobs: closest deadline first, then the fastest worker. "
-            "Mechanic: first broken first.\n\n"
+            f"Jobs, {ABOUT[args.rule].title}: {ABOUT[args.rule].how}.\n"
+            "Mechanic: the machine with the most work waiting first.\n\n"
         ) + summary(factory, run.days, played)
     return text if args.save is None else f"{text}\n\n{_save(run, Path(args.save))}"
 
@@ -304,6 +336,13 @@ def build_parser() -> argparse.ArgumentParser:
     _add_factory_option(day)
     day.set_defaults(handler=_show_day)
 
+    rules = what.add_parser("rules", help="print the rules, and how well each one does")
+    rules.add_argument(
+        "--weeks", type=_one_or_more, default=100, metavar="N", help="to play (default: 100)"
+    )
+    _add_factory_option(rules)
+    rules.set_defaults(handler=_show_rules)
+
     run = commands.add_parser("run", help="play a week, or your own days, and say what happened")
     run.add_argument("files", nargs="*", metavar="FILE", help="day file; several are days in a row")
     run.add_argument(
@@ -320,6 +359,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="D",
         help=f"only the first D days of it (default: {WEEK})",
     )
+    run.add_argument(
+        "--rule",
+        choices=get_args(RuleName),
+        default="closest-deadline",
+        help="who chooses the jobs (default: closest-deadline)",
+    )
     run.add_argument("--save", metavar="FOLDER", help="also write the days of the week as files")
     _add_factory_option(run)
     run.add_argument(
@@ -331,6 +376,18 @@ def build_parser() -> argparse.ArgumentParser:
         help='print the journey of this order instead, e.g. O3, or "day 2 O3" with several days',
     )
     run.set_defaults(handler=_run)
+
+    tune_ = commands.add_parser("tune", help="search for the settings of the expert rule")
+    tune_.add_argument("--seed", type=int, default=1, help="same seed, same settings (default: 1)")
+    tune_.add_argument(
+        "--save",
+        type=Path,
+        default=EXPERT_FILE,
+        metavar="FILE",
+        help=f"where the settings go (default: {EXPERT_FILE})",
+    )
+    _add_factory_option(tune_)
+    tune_.set_defaults(handler=_tune)
 
     schema = commands.add_parser("schema", help="write the JSON Schemas of the data files")
     schema.add_argument(
