@@ -12,6 +12,7 @@ from rule_check import Offer, check_run
 
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
+from bikefactory.rules import Rule, load_expert
 from bikefactory.runs import Runs
 from bikefactory.simulator import (
     Breakdown,
@@ -294,7 +295,7 @@ def test_whoever_chooses_decides_which_broken_machine_is_repaired_first(factory:
 
     run.send_mechanic(0)
     assert (run.now, [repair.machine for repair in run.repairs()]) == (100, ["paint"])
-    other.play()  # the built-in rule: the one that broke first
+    other.play()  # the built-in rule: no work waits for either, so the one that broke first
     assert story_of("paint", other)[1:3] == [(70, "sent"), (100, "repaired")]
     assert story_of("cut", other)[1:3] == [(100, "sent"), (130, "repaired")]
 
@@ -344,6 +345,8 @@ def test_a_large_breakdown_waits_for_its_part_then_for_the_mechanic_over_three_d
 def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
     met: Counter[str] = Counter()
     large = load_factory(ROOT / "data/factory.json")
+    rules: list[Rule] = ["oldest-first", "closest-deadline", "quickest-first"]
+    rules.append(load_expert(ROOT / "data/expert-rule.json"))
     for seed in range(400):
         luck = random.Random(seed)
         factory = large if seed < 4 else small_factory(luck)
@@ -363,7 +366,7 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
                 picks.append(options[place])
                 (played.send_mechanic if played.repairs() else played.choose)(place)
             else:
-                played.play(stop_at=len(offers))
+                played.play(rules[seed // 2 % 4], stop_at=len(offers))
         log = played.log()
 
         replay = check_run(factory, days, variation, breakdowns, offers, log, played.finished())

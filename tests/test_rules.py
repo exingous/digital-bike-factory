@@ -1,0 +1,200 @@
+"""The rules that the AI has to beat: which job each one starts, and how the expert is tuned."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from bikefactory.cli import main
+from bikefactory.factory import Factory, load_factory
+from bikefactory.orders import Day
+from bikefactory.rules import ExpertSettings, Rule
+from bikefactory.runs import training
+from bikefactory.simulator import Breakdown, JobEvent, Simulation
+from bikefactory.tuning import tune
+
+ROOT = Path(__file__).parents[1]
+
+# Round numbers, to work the marks out by hand.
+EXPERT = ExpertSettings(
+    work_takes_times=2,
+    long_job_costs=1,
+    hour_to_spare_costs=1,
+    must_go_now_wins=1,
+    too_late_costs=3,
+    paint_change_minute_costs=0.1,
+    speed_wins=1,
+)
+SIMPLE: list[Rule] = ["oldest-first", "closest-deadline", "quickest-first"]
+
+
+def workshop(tiny: Factory, minutes: dict[str, dict[str, int]], **changes: object) -> Factory:
+    """The tiny factory with other bikes. Its workers start at 16:00 and stay until midnight, so
+    every order is there when they choose first; the mechanic comes at 08:00."""
+    data = json.loads(tiny.model_dump_json()) | {
+        "shifts": {
+            "Day": {"start": "08:00", "end": "16:00"},
+            "Evening": {"start": "16:00", "end": "24:00"},
+        },
+        "models": {name: {"minutes": steps} for name, steps in minutes.items()},
+        "workers": {"Ana": {"shift": "Evening", "speed": dict.fromkeys(tiny.steps, 1.0)}},
+        "mechanics": {"Max": {"shift": "Day"}},
+        "breakdowns": {
+            "small": {"average_per_day": 1, "hands_on_minutes": {"shortest": 30, "longest": 60}}
+        },
+    }
+    return Factory.model_validate(data | changes)
+
+
+def started(
+    factory: Factory, rule: Rule, *orders: dict[str, object], breakdowns: tuple[Breakdown, ...] = ()
+) -> list[tuple[str, str]]:
+    """Every job in the order they start, as (order, worker), when all goes as planned."""
+    data = {
+        "id": "d",
+        "source": "test",
+        "orders": [{"model": "City", "quantity": 1, "release": 0} | order for order in orders],
+    }
+    day = Day.model_validate(data, context={"factory": factory})
+    as_planned = {order.id: dict.fromkeys(factory.steps, 100) for order in day.orders}
+    played = Simulation(factory, day, as_planned, breakdowns)
+    played.play(rule)
+    log = played.log()
+    return [
+        (event.trio.order, event.trio.worker)
+        for event in log
+        if isinstance(event, JobEvent) and event.what == "start"
+    ]
+
+
+def test_each_simple_rule_starts_the_bike_its_name_says(factory: Factory) -> None:
+    cutting = workshop(factory, {"City": {"Cut": 40}, "Kids": {"Cut": 10}, "Cargo": {"Cut": 60}})
+    orders: list[dict[str, object]] = [
+        {"id": "A", "model": "Cargo", "release": 10, "deadline": 900},
+        {"id": "B", "model": "Cargo", "release": 0, "deadline": 950},
+        {"id": "C", "model": "Kids", "release": 20, "deadline": 990},
+        {"id": "D", "model": "City", "release": 30, "deadline": 800},
+    ]
+
+    def order_of(rule: Rule) -> str:
+        return "".join(order for order, _ in started(cutting, rule, *orders))
+
+    assert order_of("oldest-first") == "BACD"
+    assert order_of("closest-deadline") == "DABC"
+    assert order_of("quickest-first") == "CDBA"  # A and B are as long: the older one first
+
+
+def test_the_simple_rules_choose_the_worker_in_the_same_way(factory: Factory) -> None:
+    def worker(**speed: float) -> dict[str, object]:
+        return {"shift": "Evening", "speed": speed}
+
+    welding = workshop(
+        factory,
+        {"City": {"Weld": 30}},
+        workers={
+            "Slow": worker(Weld=0.8),
+            "Fast": worker(Weld=1.2),
+            "Best at cutting": worker(Weld=1.0, Cut=1.3),
+        },
+    )
+    for rule in SIMPLE:
+        assert started(welding, rule, {"id": "A", "deadline": 900}) == [("A", "Fast")]
+
+
+def test_the_expert_rule_starts_the_job_with_the_most_marks(factory: Factory) -> None:
+    cutting = workshop(factory, {"City": {"Cut": 60}, "Kids": {"Cut": 20}})
+
+    def first(*orders: dict[str, object]) -> str:
+        return started(cutting, EXPERT, *orders)[0][0]
+
+    # Ana chooses at 16:00, minute 480. An hour of work is counted as two, so with a deadline of
+    # 720 an order has 2 h to spare, which costs 2 marks. Both are City, unless it says Kids.
+    # A rush order counts 3 times: ln(3) = 1.10 marks more, worth 1.1 h and no more.
+    normal: dict[str, object] = {"id": "normal", "deadline": 720}
+    assert first(normal, {"id": "rush", "rush": True, "deadline": 780}) == "rush"  # -1.90 > -2
+    assert first(normal, {"id": "rush", "rush": True, "deadline": 790}) == "normal"  # -2.07
+    # Kids: a third of the work, 1.10 marks more; 40 minutes counted instead of 120.
+    assert first(normal, {"id": "short", "model": "Kids", "deadline": 700}) == "short"
+    assert first(normal, {"id": "short", "model": "Kids", "deadline": 710}) == "normal"
+    # 540 is just possible: +1, more than a rush order with half an hour to spare, 1.10 - 0.5.
+    # 539 is too late: -3, so it goes after 2 h to spare and before 4 h.
+    soon: dict[str, object] = {"id": "soon", "rush": True, "deadline": 630}
+    assert first(soon, {"id": "now", "deadline": 540}) == "now"
+    assert first(normal, {"id": "late", "deadline": 539}) == "normal"
+    assert first({"id": "calm", "deadline": 840}, {"id": "late", "deadline": 539}) == "late"
+    # 540 minutes late at best: it can win no point any more, so -6. That is less than -4.
+    assert first({"id": "calm", "deadline": 840}, {"id": "lost", "deadline": 0}) == "calm"
+    # The night doesn't count. Due at 08:01 tomorrow is 6.02 h to spare, less 1.10 for the rush:
+    # before -6, due at midnight today.
+    tomorrow: dict[str, object] = {"id": "rush", "rush": True, "deadline": 1441}
+    assert first({"id": "today", "deadline": 960}, tomorrow) == "rush"
+
+
+def test_the_expert_rule_prefers_fast_people_and_saves_colour_changes(factory: Factory) -> None:
+    painting = workshop(
+        factory,
+        {"City": {"Paint": 60}},
+        machines=[{"id": "paint", "step": "Paint"}],
+        paint_change={"step": "Paint", "minutes": 8},
+        workers={
+            "Slow": {"shift": "Evening", "speed": {"Paint": 0.8}},
+            "Fast": {"shift": "Evening", "speed": {"Paint": 1.0}},
+        },
+    )
+    red: dict[str, object] = {"id": "red", "colour": "red", "deadline": 600}  # must go now
+    calm_red: dict[str, object] = {"id": "calm red", "colour": "red", "deadline": 960}
+    blue: dict[str, object] = {"id": "blue", "colour": "blue", "deadline": 960}
+
+    # Changing from red to blue costs 0.8 marks. A rush order wins 1.10 marks more.
+    normal = started(painting, EXPERT, red, blue, calm_red)
+    assert normal == [("red", "Fast"), ("calm red", "Fast"), ("blue", "Fast")]
+    rush = started(painting, EXPERT, red, blue | {"rush": True}, calm_red)
+    assert rush == [("red", "Fast"), ("blue", "Fast"), ("calm red", "Fast")]
+
+
+def test_every_rule_sends_the_mechanic_where_the_most_work_waits(factory: Factory) -> None:
+    three_steps = workshop(
+        factory, {"City": {"Weld": 40}, "Kids": {"Cut": 10}, "Cargo": {"Paint": 5}}
+    )
+    # Cut has the most bikes and broke first, but weld has 40 minutes waiting against 30.
+    orders = [{"id": f"{n}", "model": "Kids", "deadline": 900} for n in range(3)]
+    orders.append({"id": "3", "deadline": 900})
+    day = Day.model_validate(
+        {
+            "id": "d",
+            "source": "test",
+            "orders": [{"quantity": 1, "model": "City"} | o for o in orders],
+        },
+        context={"factory": three_steps},
+    )
+    broken = [Breakdown(n, m, "small", 30) for n, m in enumerate(["paint", "cut", "weld"])]
+    for rule in [*SIMPLE, EXPERT]:
+        played = Simulation(
+            three_steps, day, {str(n): dict.fromkeys(factory.steps, 100) for n in range(4)}, broken
+        )
+        played.play(rule)
+        sent = [event.repair.machine for event in played.log() if event.what == "sent"]
+        assert sent == ["paint", "weld", "cut"]  # only paint is broken when Max is sent to it
+
+
+def test_the_expert_rule_is_far_ahead_and_the_others_play_the_same_weeks(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(ROOT)
+    assert main(["show", "rules", "--weeks", "4"]) == 0
+    rows = [line.split() for line in capsys.readouterr().out.splitlines()[1:5]]
+    score = {row[0]: float(row[-2]) for row in rows}
+
+    assert score["expert"] > max(score[str(rule)] for rule in SIMPLE) + 10
+
+
+def test_tuning_gives_the_same_settings_from_the_same_seed_and_plays_no_test_week() -> None:
+    large = load_factory(ROOT / "data/factory.json")
+
+    def quick(seed: int) -> ExpertSettings:
+        return tune(large, seed, rounds=2, weeks=1, say=lambda line: None)
+
+    settings = quick(1)
+    with training(large):  # a test week would be refused in here
+        assert quick(1) == settings
+    assert quick(2) != settings

@@ -1,0 +1,16 @@
+{
+  "tuned": {
+    "factory": "data/factory.json",
+    "on": "tuning weeks 1 to 640",
+    "seed": 1
+  },
+  "settings": {
+    "work_takes_times": 1.84,
+    "long_job_costs": 1.31,
+    "hour_to_spare_costs": 0.659,
+    "must_go_now_wins": 0.616,
+    "too_late_costs": 1.02,
+    "paint_change_minute_costs": 0.178,
+    "speed_wins": 0.598
+  }
+}
