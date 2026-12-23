@@ -7,14 +7,17 @@ lay out text.
 import argparse
 import sys
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import nullcontext
 from pathlib import Path
+from typing import get_args
 
 from bikefactory.durations import effective_duration, eligible_workers, raw_load
 from bikefactory.factory import DataError, Factory, load_factory
-from bikefactory.orders import Day, load_day
+from bikefactory.orders import Day, day_text, load_day
 from bikefactory.report import journey, summary
+from bikefactory.runs import WEEK, Kind, Pool, Run, Runs, training
 from bikefactory.schema import SCHEMA_DIR, stale_schemas, write_schemas
-from bikefactory.simulator import Simulation, draw_breakdowns, draw_variation
+from bikefactory.simulator import draw_breakdowns, draw_variation
 from bikefactory.text import clock, table
 
 DEFAULT_FACTORY = Path("data/factory.json")
@@ -24,6 +27,10 @@ Handler = Callable[[argparse.Namespace], str]
 
 class CheckFailed(Exception):
     """A check found a problem: exit code 1, with the message on stderr."""
+
+
+class UsageError(Exception):
+    """Options that don't go together: exit code 2, like the mistakes argparse finds."""
 
 
 def _by_step(factory: Factory, header: str, rows: Mapping[str, Mapping[str, float]]) -> str:
@@ -143,6 +150,7 @@ def _show_factory(args: argparse.Namespace) -> str:
 def _render_day(factory: Factory, day: Day, factory_file: str | Path) -> str:
     start = factory.opens
     coloured = any(order.colour for order in day.orders)
+    some_rush = any(order.rush for order in day.orders)
     orders = [
         [
             order.id,
@@ -151,10 +159,12 @@ def _render_day(factory: Factory, day: Day, factory_file: str | Path) -> str:
             *([order.colour or "-"] if coloured else []),
             clock(order.release, start),
             clock(order.deadline, start),
+            *(["rush" if order.rush else ""] if some_rush else []),
         ]
         for order in day.orders
     ]
     headers = ["Order", "Model", "Qty", *(["Colour"] if coloured else []), "Release", "Deadline"]
+    headers += [""] if some_rush else []
     return "\n\n".join(
         [
             f"Day {day.id}, in the factory of {factory_file}:\n" + table(headers, orders),
@@ -170,23 +180,73 @@ def _show_day(args: argparse.Namespace) -> str:
 
 def _run(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
-    days = [load_day(file, factory) for file in args.files]
-    run = Simulation(
-        factory,
-        days,
-        draw_variation(factory, days, args.seed),
-        draw_breakdowns(factory, args.seed, len(days)),
-    )
-    run.play()
+    run, title = _made_up_run(factory, args) if args.week is not None else _own_run(factory, args)
+    played = run.start()
+    played.play()
     if args.order is not None:
-        return journey(factory, days, run, args.order)
-    what = f"Day {days[0].id}" if len(days) == 1 else f"{len(days)} days in a row"
+        return journey(factory, run.days, played, args.order)
     head = (
-        f"{what}, in the factory of {args.factory}, seed {args.seed}.\n"
+        f"{title}\n"
         "Jobs: closest deadline first, then the fastest worker. "
         "Mechanic: first broken first."
     )
-    return f"{head}\n\n{summary(factory, days, run)}"
+    return f"{head}\n\n{summary(factory, run.days, played)}"
+
+
+def _own_run(factory: Factory, args: argparse.Namespace) -> tuple[Run, str]:
+    """The days of the files, in a row."""
+    if not args.files:
+        raise UsageError("nothing to run: give day files, or --week 3 for a made-up week")
+    _refuse(args, ["pool", "kind", "days", "save"], "goes with --week, not with day files")
+    seed = 1 if args.seed is None else args.seed
+    days = tuple(load_day(file, factory) for file in args.files)
+    run = Run(
+        factory,
+        days,
+        draw_variation(factory, days, seed),
+        draw_breakdowns(factory, seed, len(days)),
+    )
+    what = f"Day {days[0].id}" if len(days) == 1 else f"{len(days)} days in a row"
+    return run, f"{what}, in the factory of {args.factory}, seed {seed}."
+
+
+def _made_up_run(factory: Factory, args: argparse.Namespace) -> tuple[Run, str]:
+    if args.files:
+        raise UsageError("give day files or --week, not both")
+    _refuse(args, ["seed"], "goes with day files: --week 3 already says which luck")
+    pool: Pool = args.pool or "training"
+    kind: Kind = args.kind or "normal"
+    days = WEEK if args.days is None else args.days
+    # Looking at a training run is not training, but they are only made in there.
+    with training(factory) if pool == "training" else nullcontext(Runs(factory, pool)) as runs:
+        run = runs.run(args.week, kind, days)
+    orders = [order for day in run.days for order in day.orders]
+    title = (
+        f"{pool.capitalize()} week {args.week}, {kind}, in the factory of {args.factory}:\n"
+        f"{len(orders)} orders in {_count(days, 'day')}, "
+        f"{sum(order.rush for order in orders)} of them rush orders, then a day without new ones."
+    )
+    if args.save is not None:
+        folder = Path(args.save)
+        folder.mkdir(parents=True, exist_ok=True)
+        for day in run.days:
+            (folder / f"{day.id}.json").write_text(day_text(day), encoding="utf-8")
+        title += (
+            f"\nWrote its {len(run.days)} days to {folder}/: the orders only,\n"
+            "not the step times and breakdowns."
+        )
+    return run, title
+
+
+def _count(number: int, what: str) -> str:
+    return f"{number} {what}" if number == 1 else f"{number} {what}s"
+
+
+def _refuse(args: argparse.Namespace, options: Sequence[str], why: str) -> None:
+    """An option that would change nothing is a mistake to point out."""
+    for option in options:
+        if getattr(args, option) is not None:
+            raise UsageError(f"--{option} {why}")
 
 
 def _schema(args: argparse.Namespace) -> str:
@@ -200,6 +260,12 @@ def _schema(args: argparse.Namespace) -> str:
             "\n".join(f"stale schema: {path} (run `bikefactory schema`)" for path in stale)
         )
     return "schemas are current"
+
+
+def _one_or_more(text: str) -> int:
+    if not text.isdecimal() or int(text) < 1:
+        raise argparse.ArgumentTypeError(f"expected 1 or more, got {text}")
+    return int(text)
 
 
 def _add_factory_option(command: argparse.ArgumentParser) -> None:
@@ -236,11 +302,26 @@ def build_parser() -> argparse.ArgumentParser:
     _add_factory_option(day)
     day.set_defaults(handler=_show_day)
 
-    run = commands.add_parser("run", help="play a day, or several, and say what happened")
-    run.add_argument("files", nargs="+", metavar="FILE", help="day file; several are days in a row")
+    run = commands.add_parser("run", help="play a week, or your own days, and say what happened")
+    run.add_argument("files", nargs="*", metavar="FILE", help="day file; several are days in a row")
+    run.add_argument(
+        "--week",
+        type=_one_or_more,
+        metavar="N",
+        help="play made-up week N instead of files; the same N is always the same week",
+    )
+    run.add_argument("--kind", choices=get_args(Kind), help="of the week (default: normal)")
+    run.add_argument("--pool", choices=get_args(Pool), help="of the week (default: training)")
+    run.add_argument(
+        "--days",
+        type=_one_or_more,
+        metavar="D",
+        help=f"only the first D days of it (default: {WEEK})",
+    )
+    run.add_argument("--save", metavar="FOLDER", help="also write the days of the week as files")
     _add_factory_option(run)
     run.add_argument(
-        "--seed", type=int, default=1, help="draws the step times and breakdowns (default: 1)"
+        "--seed", type=int, help="for files: draws the step times and breakdowns (default: 1)"
     )
     run.add_argument(
         "--order",
@@ -275,7 +356,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except CheckFailed as failure:
         print(failure, file=sys.stderr)
         return 1
-    except (DataError, OSError) as error:  # OSError: a missing or unreadable file
+    except (DataError, UsageError, OSError) as error:  # OSError: a missing or unreadable file
         print(f"bikefactory: error: {error}", file=sys.stderr)
         return 2
     print(text)
