@@ -4,6 +4,19 @@
       "additionalProperties": false,
       "description": "One job: a quantity of 2 is one batch that moves through the steps together (D-010).",
       "properties": {
+        "colour": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Colour"
+        },
         "deadline": {
           "anyOf": [
             {

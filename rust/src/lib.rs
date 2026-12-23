@@ -1,9 +1,12 @@
 //! The part of the factory that runs both in Python and in the browser (D-020).
 //!
-//! The rules are in plain Rust files such as `durations.rs`. `python.rs` and `browser.rs`
-//! only pass numbers in and answers out: no rule is ever written there.
+//! The rules are in plain Rust files such as `durations.rs` and `simulator.rs`. `python.rs`
+//! and `browser.rs` only pass numbers in and answers out: no rule is ever written there.
 
 pub mod durations;
+pub mod factory;
+pub mod rules;
+pub mod simulator;
 
 // `cfg` leaves a file out of the build unless its feature (see Cargo.toml) is switched on.
 #[cfg(feature = "browser")]

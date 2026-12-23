@@ -58,9 +58,9 @@ demo:
 	@echo "make demo: not built yet, E06-S03 (Put a first page online) adds it" >&2
 	@exit 1
 
+# How long a day of 200 orders takes. Close heavy programs first.
 bench:
-	@echo "make bench: not built yet, E02-S05 (Simulate a full day) adds it" >&2
-	@exit 1
+	uv run python tests/bench.py
 
 docs:
 	@echo "make docs: not built yet, E08-S02 (Explain how the AI works) adds it" >&2
