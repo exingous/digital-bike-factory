@@ -6,6 +6,7 @@ use crate::expert::{self, ExpertSettings};
 use crate::factory::Factory;
 use crate::facts::work_left;
 use crate::floor::Floor;
+use crate::weighted_sum::{self, Weights};
 use std::cmp::Ordering;
 
 /// Someone who chooses, with the settings it needs. A new way to choose is one more line here
@@ -19,6 +20,8 @@ pub enum Rule {
     QuickestFirst,
     /// Apparent tardiness cost with setups (ATCS), see `expert.rs`.
     Expert(ExpertSettings),
+    /// The sum of the facts of D-029, each times its weight, see `weighted_sum.rs`.
+    WeightedSum(Weights),
 }
 
 impl Rule {
@@ -35,13 +38,19 @@ impl Rule {
                 work_left(factory, &bikes[trio.bike]).map_or(0.0, |left| left.here)
             }),
             Rule::Expert(settings) => expert::choose_job(settings, factory, floor, trios),
+            Rule::WeightedSum(weights) => weighted_sum::choose_job(weights, factory, floor, trios),
         }
     }
 
-    /// The place of the repair to start. The same for every rule, so that they only differ by
-    /// the jobs. `repairs` is never empty.
-    pub fn choose_repair(&self, repairs: &[Repair]) -> usize {
-        shortest_repair(repairs)
+    /// The place of the repair to start. The simple rules and the expert all take the shortest,
+    /// so that they only differ by the jobs. `repairs` is never empty.
+    pub fn choose_repair(&self, factory: &Factory, floor: &Floor, repairs: &[Repair]) -> usize {
+        match self {
+            Rule::WeightedSum(weights) => {
+                weighted_sum::choose_repair(weights, factory, floor, repairs)
+            }
+            _ => shortest_repair(repairs),
+        }
     }
 }
 
@@ -91,6 +100,7 @@ mod tests {
     use super::*;
     use crate::choices::{possible_repairs, possible_trios};
     use crate::factory::{FactoryNumbers, Order, Shift, Worker};
+    use crate::facts::{JOB_FACTS, REPAIR_FACTS};
     use crate::floor::{Bike, BikeState, Broken, Machine, MachineState};
     use crate::score::ScoreRules;
 
@@ -107,11 +117,15 @@ mod tests {
             paint_change_minute_costs: 0.1,
             speed_wins: 1.0,
         };
+        let facts = JOB_FACTS.len() + REPAIR_FACTS.len();
         let rules = [
             Rule::OldestFirst,
             Rule::ClosestDeadline,
             Rule::QuickestFirst,
             Rule::Expert(expert),
+            // Without weights all options are equal, and with these a few are.
+            Rule::WeightedSum(Weights::new(vec![0.0; facts]).unwrap()),
+            Rule::WeightedSum(Weights::new(vec![0.1; facts]).unwrap()),
         ];
         let mut trios = possible_trios(&factory, &floor);
         let mut repairs = possible_repairs(&factory, &floor);
@@ -123,9 +137,12 @@ mod tests {
                 trios.reverse();
                 assert_eq!(trios[rule.choose_job(&factory, &floor, &trios)], job);
             }
-            let repair = repairs[rule.choose_repair(&repairs)];
+            let repair = repairs[rule.choose_repair(&factory, &floor, &repairs)];
             repairs.reverse();
-            assert_eq!(repairs[rule.choose_repair(&repairs)], repair);
+            assert_eq!(
+                repairs[rule.choose_repair(&factory, &floor, &repairs)],
+                repair
+            );
         }
     }
 

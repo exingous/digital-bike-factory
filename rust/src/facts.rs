@@ -1,7 +1,11 @@
-//! What can be worked out from what whoever chooses may see. For any rule to use.
+//! What can be worked out from what whoever chooses may see. `work_left` is for any rule. The
+//! two lists of facts are what the AI sees (D-029): the genetic algorithm weighs them, and the
+//! network will get the same ones.
 
+use crate::choices::{Repair, Trio};
 use crate::factory::Factory;
-use crate::floor::{Bike, BikeState};
+use crate::floor::{Bike, BikeState, Floor, MachineState};
+use crate::score::open_minutes_until;
 
 /// The work left on a bike that waits, in base minutes: at speed 1.0, whoever does it.
 pub struct WorkLeft {
@@ -13,10 +17,8 @@ pub struct WorkLeft {
 
 /// `None` for a bike that is not waiting: it is in work or finished.
 pub fn work_left(factory: &Factory, bike: &Bike) -> Option<WorkLeft> {
-    let base_minutes = &factory.numbers.base_minutes[bike.order.model];
-    let quantity = bike.order.quantity as f64;
     let (step, here) = match bike.state {
-        BikeState::WaitingFor { step } => (step, base_minutes[step]? * quantity),
+        BikeState::WaitingFor { step } => (step, factory.base_minutes(step, &bike.order)?),
         BikeState::Paused {
             step,
             minutes_left,
@@ -28,10 +30,636 @@ pub fn work_left(factory: &Factory, bike: &Bike) -> Option<WorkLeft> {
         }
         BikeState::InWork { .. } | BikeState::Finished { .. } => return None,
     };
-    // `flatten` skips the steps this model does not need.
-    let later: f64 = base_minutes[step + 1..].iter().flatten().sum();
     Some(WorkLeft {
         here,
-        in_all: here + later * quantity,
+        in_all: here + factory.work_after(step, &bike.order),
     })
+}
+
+/// One thing the AI sees about each option. `Of` stands for what the options are: `Job` for a fact
+/// about jobs, `Mending` for one about repairs.
+pub struct Fact<Of> {
+    pub name: &'static str,
+    pub group: &'static str,
+    /// A small function kept in a list like any other value: it picks one number of the option.
+    number: fn(&Of) -> f64,
+    /// The number is divided by this, always the same: a trained AI must find its facts as it
+    /// learned them.
+    divided_by: f64,
+    /// Then it is kept between these two, so that a rare extreme does not drown the rest.
+    limits: (f64, f64),
+}
+
+impl<Of> Fact<Of> {
+    pub fn of(&self, option: &Of) -> f64 {
+        let (lowest, highest) = self.limits;
+        ((self.number)(option) / self.divided_by).clamp(lowest, highest)
+    }
+}
+
+/// A line of the lists below.
+const fn fact<Of>(
+    group: &'static str,
+    name: &'static str,
+    number: fn(&Of) -> f64,
+    divided_by: f64,
+    limits: (f64, f64),
+) -> Fact<Of> {
+    Fact {
+        name,
+        group,
+        number,
+        divided_by,
+        limits,
+    }
+}
+
+const HOUR: f64 = 60.0;
+const YES_OR_NO: (f64, f64) = (0.0, 1.0);
+
+/// What is known about a job that could start. `|job| job.to_spare` is a small function: it
+/// gets a job and gives its minutes to spare.
+#[rustfmt::skip] // one fact per line
+pub static JOB_FACTS: &[Fact<Job>] = &[
+    fact("bike", "time to spare", |job| job.to_spare, HOUR, (-2.0, 4.0)),
+    fact("bike", "time to spare, compared with the work left", |job| job.to_spare / (job.work_left + 5.0), 1.0, (-3.0, 3.0)),
+    fact("bike", "too late already", |job| yes(job.to_spare < 0.0), 1.0, YES_OR_NO),
+    fact("bike", "time past the deadline", |job| job.past_deadline, 4.0 * HOUR, (0.0, 2.0)),
+    fact("bike", "rush order", |job| yes(job.rush), 1.0, YES_OR_NO),
+    fact("bike", "work left", |job| job.work_left, HOUR, (0.0, 3.0)),
+    fact("bike", "steps left", |job| job.steps_left, 5.0, (0.0, 3.0)),
+    fact("bike", "length of this job", |job| job.minutes, 10.0, (0.0, 4.0)),
+    fact("bike", "half done, its machine broke", |job| yes(job.paused), 1.0, YES_OR_NO),
+    fact("bike", "points won per minute, more if pressing", |job| job.points_per_minute, 0.2, (0.0, 4.0)),
+    fact("worker", "speed at this step", |job| job.speed, 1.0, (0.0, 3.0)),
+    fact("worker", "slower than the best free worker", |job| job.slower_than_best, 1.0, (0.0, 3.0)),
+    fact("worker", "number of steps the worker knows", |job| job.skills, 3.0, (0.0, 3.0)),
+    fact("worker", "work waiting at the worker's other steps", |job| job.needed_elsewhere, 30.0, (0.0, 3.0)),
+    fact("worker", "time left in the shift", |job| job.shift_left, 8.0 * HOUR, (0.0, 3.0)),
+    fact("colour", "colour change needed", |job| yes(job.colour_change), 1.0, YES_OR_NO),
+    fact("colour", "bikes waiting for the new colour", |job| job.wait_for_new_colour, 5.0, (0.0, 3.0)),
+    fact("colour", "bikes waiting for the colour that is lost", |job| job.wait_for_lost_colour, 5.0, (0.0, 3.0)),
+    fact("colour", "machines already in the new colour", |job| job.already_in_new_colour, 1.0, (0.0, 3.0)),
+    fact("floor", "work waiting at this step", |job| job.here.work_waiting, HOUR, (0.0, 3.0)),
+    fact("floor", "pressing work at this step", |job| job.here.pressing, 3.0, (0.0, 3.0)),
+    fact("floor", "free workers at this step", |job| job.here.free_workers, 4.0, (0.0, 3.0)),
+    fact("floor", "free machines at this step", |job| job.here.free_machines, 3.0, (0.0, 3.0)),
+    fact("floor", "work waiting at the next step", |job| job.next.work_waiting, HOUR, (0.0, 3.0)),
+    fact("floor", "free machines at the next step", |job| job.next.free_machines, 3.0, (0.0, 3.0)),
+    fact("floor", "share of broken machines at the next step", |job| job.next.broken_share(), 1.0, YES_OR_NO),
+    fact("floor", "all the work in the factory", |job| job.all_the_work, 100.0 * HOUR, (0.0, 3.0)),
+    fact("floor", "late bikes in the factory", |job| job.late_bikes, 30.0, (0.0, 3.0)),
+];
+
+/// What is known about a repair that could start.
+#[rustfmt::skip]
+pub static REPAIR_FACTS: &[Fact<Mending>] = &[
+    fact("repair", "length of the repair", |repair| repair.minutes, 2.0 * HOUR, (0.0, 3.0)),
+    fact("repair", "time since it broke", |repair| repair.broken_for, 16.0 * HOUR, (0.0, 3.0)),
+    fact("repair", "work waiting at its step", |repair| repair.here.work_waiting, HOUR, (0.0, 3.0)),
+    fact("repair", "pressing work at its step", |repair| repair.here.pressing, 3.0, (0.0, 3.0)),
+    fact("repair", "all the work still to come at its step", |repair| repair.work_to_come, 8.0 * HOUR, (0.0, 3.0)),
+    fact("repair", "share of free machines at its step", |repair| repair.here.free_share(), 1.0, YES_OR_NO),
+    fact("repair", "share of broken machines at its step", |repair| repair.here.broken_share(), 1.0, YES_OR_NO),
+];
+
+fn yes(it_is: bool) -> f64 {
+    if it_is { 1.0 } else { 0.0 }
+}
+
+/// One job that could start, in minutes and in numbers of things. Time counts opening hours, and
+/// work is in base minutes.
+pub struct Job {
+    /// Until the deadline, after all the work left without any waiting. Below 0: too late.
+    to_spare: f64,
+    past_deadline: f64,
+    rush: bool,
+    work_left: f64,
+    steps_left: f64,
+    /// For this worker, change of colour not included.
+    minutes: f64,
+    paused: bool,
+    points_per_minute: f64,
+    speed: f64,
+    slower_than_best: f64,
+    skills: f64,
+    needed_elsewhere: f64,
+    shift_left: f64,
+    colour_change: bool,
+    /// This bike included.
+    wait_for_new_colour: f64,
+    wait_for_lost_colour: f64,
+    already_in_new_colour: f64,
+    here: Step,
+    /// The next step of this bike. After the last one: nothing waits and no machine is needed.
+    next: Step,
+    all_the_work: f64,
+    late_bikes: f64,
+}
+
+/// One repair that could start.
+pub struct Mending {
+    minutes: f64,
+    broken_for: f64,
+    here: Step,
+    /// Per machine of its step: of the bikes that wait there or are still at an earlier step.
+    work_to_come: f64,
+}
+
+/// What goes on at one step. Work is per machine, broken ones included.
+#[derive(Clone, Copy, Default)]
+struct Step {
+    machines: f64,
+    free_machines: f64,
+    broken_machines: f64,
+    /// Those who know the step.
+    free_workers: f64,
+    best_free_speed: f64,
+    work_waiting: f64,
+    /// Per free worker, and 0 without a free machine: then no worker is needed.
+    waiting_per_worker: f64,
+    /// The points of the bikes that wait. All of them if a bike has no time to spare, about a
+    /// third with half an hour, almost none with two hours.
+    pressing: f64,
+}
+
+impl Step {
+    fn free_share(&self) -> f64 {
+        self.free_machines / self.machines.max(1.0)
+    }
+
+    fn broken_share(&self) -> f64 {
+        self.broken_machines / self.machines.max(1.0)
+    }
+}
+
+/// The floor counted once for all the options of one choice.
+///
+/// `'a` says that a `Moment` only borrows the factory and the floor, so Rust will not let it
+/// outlive them: nothing counted at an earlier choice can be used by mistake.
+pub struct Moment<'a> {
+    factory: &'a Factory,
+    floor: &'a Floor,
+    steps: Vec<Step>,
+    /// Bikes that wait to be painted, by colour.
+    wait_for_colour: Vec<f64>,
+    all_the_work: f64,
+    late_bikes: f64,
+}
+
+impl Moment<'_> {
+    pub fn new<'a>(factory: &'a Factory, floor: &'a Floor) -> Moment<'a> {
+        let mut moment = Moment {
+            factory,
+            floor,
+            steps: vec![Step::default(); factory.numbers.base_minutes[0].len()],
+            wait_for_colour: Vec::new(),
+            all_the_work: 0.0,
+            late_bikes: 0.0,
+        };
+        moment.count_machines();
+        moment.count_workers();
+        for &place in &floor.unfinished {
+            moment.count_bike(&floor.bikes[place]);
+        }
+        for step in &mut moment.steps {
+            let machines = step.machines.max(1.0);
+            step.work_waiting /= machines;
+            step.pressing /= machines;
+            if step.free_machines > 0.0 {
+                step.waiting_per_worker = step.work_waiting / step.free_workers.max(1.0);
+            }
+        }
+        moment
+    }
+
+    fn count_machines(&mut self) {
+        let steps = &self.factory.numbers.machine_steps;
+        for (machine, &step) in self.floor.machines.iter().zip(steps) {
+            let step = &mut self.steps[step];
+            step.machines += 1.0;
+            match machine.state {
+                MachineState::Free => step.free_machines += 1.0,
+                MachineState::Broken(_) => step.broken_machines += 1.0,
+                MachineState::InWork => {}
+            }
+        }
+    }
+
+    fn count_workers(&mut self) {
+        let busy = &self.floor.worker_is_busy;
+        for (worker, &is_busy) in self.factory.numbers.workers.iter().zip(busy) {
+            if is_busy || !worker.shift.includes(self.floor.now) {
+                continue;
+            }
+            for (step, speed) in self.steps.iter_mut().zip(&worker.speeds) {
+                if let &Some(speed) = speed {
+                    step.free_workers += 1.0;
+                    step.best_free_speed = step.best_free_speed.max(speed);
+                }
+            }
+        }
+    }
+
+    /// The step that a bike is in work at counts as done.
+    fn count_bike(&mut self, bike: &Bike) {
+        let to_do = match bike.state {
+            BikeState::Finished { .. } => return,
+            BikeState::InWork { step } => self.factory.work_after(step, &bike.order),
+            BikeState::WaitingFor { step } | BikeState::Paused { step, .. } => {
+                self.count_waiting_bike(bike, step)
+            }
+        };
+        self.all_the_work += to_do;
+        if self.minutes_until(bike.order.deadline) < to_do {
+            self.late_bikes += 1.0;
+        }
+    }
+
+    /// Gives the work left on the bike.
+    fn count_waiting_bike(&mut self, bike: &Bike, step: usize) -> f64 {
+        let Some(work) = work_left(self.factory, bike) else {
+            return 0.0; // cannot happen: it waits
+        };
+        let to_spare = self.minutes_until(bike.order.deadline) - work.in_all;
+        let points = self.factory.numbers.score.points(bike.order.rush) as f64;
+        self.steps[step].work_waiting += work.here;
+        self.steps[step].pressing += points * pressing(to_spare, 30.0);
+        if step == self.factory.numbers.paint_step
+            && let Some(colour) = bike.order.colour
+        {
+            if self.wait_for_colour.len() <= colour {
+                self.wait_for_colour.resize(colour + 1, 0.0);
+            }
+            self.wait_for_colour[colour] += 1.0;
+        }
+        work.in_all
+    }
+
+    /// Opening minutes from now; below 0 for a time that is past. The night doesn't count.
+    fn minutes_until(&self, minute: u64) -> f64 {
+        let open_until =
+            |minute| open_minutes_until(minute, self.factory.numbers.open_minutes) as f64;
+        open_until(minute) - open_until(self.floor.now)
+    }
+
+    pub fn job(&self, trio: &Trio) -> Job {
+        let numbers = &self.factory.numbers;
+        let bike = &self.floor.bikes[trio.bike];
+        let step = numbers.machine_steps[trio.machine];
+        let worker = &numbers.workers[trio.worker];
+        let here = self.steps[step];
+        let next = self.factory.next_step(bike.order.model, step + 1);
+
+        let time_left = self.minutes_until(bike.order.deadline);
+        // `map_or` gives 0 if there is none, which cannot happen: a bike in a trio waits.
+        let work_left = work_left(self.factory, bike).map_or(0.0, |work| work.in_all);
+        let to_spare = time_left - work_left;
+        let points = numbers.score.points(bike.order.rush) as f64;
+        let minutes = (trio.planned_minutes + trio.paint_change_minutes) as f64;
+        let speed = worker.speeds[step].unwrap_or(0.0);
+
+        let new_colour = bike.order.colour.filter(|_| step == numbers.paint_step);
+        let colour_change = trio.paint_change_minutes > 0;
+        let lost_colour = self.floor.machines[trio.machine]
+            .colour
+            .filter(|_| colour_change);
+        Job {
+            to_spare,
+            past_deadline: (-time_left).max(0.0),
+            rush: bike.order.rush,
+            work_left,
+            steps_left: numbers.base_minutes[bike.order.model][step..]
+                .iter()
+                .flatten()
+                .count() as f64,
+            minutes: trio.planned_minutes as f64,
+            paused: matches!(bike.state, BikeState::Paused { .. }),
+            points_per_minute: points / minutes * pressing(to_spare, 20.0),
+            speed,
+            slower_than_best: here.best_free_speed - speed,
+            skills: worker.speeds.iter().flatten().count() as f64,
+            needed_elsewhere: self.needed_elsewhere(trio.worker, step),
+            shift_left: (worker.shift.end_after(self.floor.now) - self.floor.now) as f64,
+            colour_change,
+            wait_for_new_colour: self.waiting_for(new_colour),
+            wait_for_lost_colour: self.waiting_for(lost_colour),
+            already_in_new_colour: if colour_change {
+                self.working_machines_in(new_colour)
+            } else {
+                0.0
+            },
+            here,
+            next: next.map_or(Step::default(), |next| self.steps[next]),
+            all_the_work: self.all_the_work,
+            late_bikes: self.late_bikes,
+        }
+    }
+
+    pub fn repair(&self, repair: &Repair) -> Mending {
+        let step = self.factory.numbers.machine_steps[repair.machine];
+        let here = self.steps[step];
+        Mending {
+            minutes: repair.minutes_left as f64,
+            broken_for: -self.minutes_until(repair.broken_since),
+            here,
+            work_to_come: self.work_to_come(step) / here.machines.max(1.0),
+        }
+    }
+
+    fn work_to_come(&self, step: usize) -> f64 {
+        let work_of = |bike: &Bike| match bike.state {
+            BikeState::WaitingFor { step: at } | BikeState::Paused { step: at, .. }
+                if at == step =>
+            {
+                work_left(self.factory, bike).map(|work| work.here)
+            }
+            BikeState::WaitingFor { step: at }
+            | BikeState::Paused { step: at, .. }
+            | BikeState::InWork { step: at }
+                if at < step =>
+            {
+                self.factory.base_minutes(step, &bike.order)
+            }
+            _ => None, // the step is done, or a worker is at it
+        };
+        let unfinished = self.floor.unfinished.iter();
+        let bikes = unfinished.map(|&place| &self.floor.bikes[place]);
+        bikes.filter_map(work_of).sum()
+    }
+
+    /// The most work that waits for one free worker at another step this worker knows.
+    fn needed_elsewhere(&self, worker: usize, here: usize) -> f64 {
+        let speeds = &self.factory.numbers.workers[worker].speeds;
+        let mut most: f64 = 0.0;
+        for (step, speed) in speeds.iter().enumerate() {
+            if speed.is_some() && step != here {
+                most = most.max(self.steps[step].waiting_per_worker);
+            }
+        }
+        most
+    }
+
+    fn waiting_for(&self, colour: Option<usize>) -> f64 {
+        let bikes = colour.and_then(|colour| self.wait_for_colour.get(colour));
+        bikes.copied().unwrap_or(0.0)
+    }
+
+    fn working_machines_in(&self, colour: Option<usize>) -> f64 {
+        let is_one = |state, last| !matches!(state, MachineState::Broken(_)) && last == colour;
+        let machines = self.floor.machines.iter();
+        machines.filter(|m| is_one(m.state, m.colour)).count() as f64
+    }
+}
+
+/// 1 without time to spare, and less and less with more of it: `exp(-1)`, about a third, when
+/// there are `minutes` to spare.
+fn pressing(to_spare: f64, minutes: f64) -> f64 {
+    (-to_spare.max(0.0) / minutes).exp()
+}
+
+// Only compiled by `cargo test`: what the AI sees can only be looked at from here.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::choices::{possible_repairs, possible_trios};
+    use crate::factory::{FactoryNumbers, Order, Shift, Worker};
+    use crate::floor::{Broken, Machine};
+    use crate::score::ScoreRules;
+
+    const RED: Option<usize> = Some(0);
+    const BLUE: Option<usize> = Some(1);
+    const NOW: u64 = 1440 + 60; // 09:00 on the second day: 1020 opening minutes since the start
+
+    /// Three steps: cut (1 machine), paint (3, one broken), assemble (2, one broken).
+    fn factory() -> Factory {
+        let morning = Shift { start: 0, end: 480 };
+        let evening = Shift {
+            start: 480,
+            end: 960,
+        };
+        let worker = |shift, speeds: [Option<f64>; 3]| Worker {
+            shift,
+            speeds: speeds.to_vec(),
+        };
+        let numbers = FactoryNumbers {
+            machine_steps: vec![0, 1, 1, 1, 2, 2],
+            base_minutes: vec![
+                vec![Some(20.0), Some(30.0), Some(40.0)],
+                vec![Some(10.0), None, Some(20.0)],
+            ],
+            workers: vec![
+                worker(morning, [None, Some(1.0), Some(1.25)]),
+                worker(morning, [Some(1.0), Some(0.8), None]),
+                worker(morning, [Some(1.0), Some(1.3), Some(1.0)]), // busy
+                worker(evening, [Some(1.0), Some(1.3), Some(1.0)]), // not there yet
+            ],
+            mechanics: vec![morning],
+            open_minutes: 960,
+            paint_step: 1,
+            paint_change_minutes: 8,
+            score: ScoreRules {
+                rush_order_counts: 3,
+                late_order_wins: 0.5,
+                hours_late_to_win_nothing: 8,
+            },
+        };
+        Factory::new(numbers).unwrap()
+    }
+
+    fn floor() -> Floor {
+        let waiting = |step| BikeState::WaitingFor { step };
+        // Stopped with 10 minutes left at speed 0.8: that is 8 base minutes.
+        let paused = BikeState::Paused {
+            step: 1,
+            minutes_left: 10,
+            worker: 1,
+        };
+        let bikes = [
+            // model, quantity, state, colour, rush, deadline          time left - work left
+            (0, 1, waiting(1), BLUE, true, NOW + 100), //              100 - (30 + 40) = 30
+            (0, 1, paused, RED, false, 900), //    yesterday 23:00:   -120 - (8 + 40) = -168
+            (1, 1, waiting(2), None, false, 2 * 1440 + 30), // day 3:  930 - 20 = 910
+            (0, 1, BikeState::InWork { step: 0 }, RED, false, NOW + 60), // 60 - (30 + 40): late
+            (0, 1, waiting(1), BLUE, false, 1440 + 960), //            900 - (30 + 40) = 830
+            (0, 1, BikeState::Finished { minute: 800 }, RED, true, 700),
+            (1, 2, waiting(0), None, false, NOW + 120), //             120 - 2 x (10 + 20) = 60
+        ];
+        let bikes = bikes.into_iter().enumerate().map(
+            |(number, (model, quantity, state, colour, rush, deadline))| Bike {
+                number,
+                order: Order {
+                    model,
+                    quantity,
+                    release: 0,
+                    deadline,
+                    colour,
+                    rush,
+                },
+                state,
+            },
+        );
+        let machine = |state, colour| Machine { state, colour };
+        let broken = |since, minutes_left| {
+            MachineState::Broken(Broken {
+                since,
+                size: 0,
+                part_arrives: since,
+                minutes_left,
+                mechanic: None,
+            })
+        };
+        Floor {
+            now: NOW,
+            bikes: bikes.collect(),
+            unfinished: vec![0, 1, 2, 3, 4, 6],
+            machines: vec![
+                machine(MachineState::InWork, None),
+                machine(MachineState::Free, RED),
+                machine(MachineState::Free, BLUE),
+                machine(broken(900, 45), BLUE), // yesterday at 23:00
+                machine(MachineState::Free, None),
+                machine(broken(1440 + 30, 90), None),
+            ],
+            worker_is_busy: vec![false, false, true, false],
+        }
+    }
+
+    fn check<Of>(facts: &[Fact<Of>], option: &Of, expected: &[(&str, f64)]) {
+        for (name, value) in expected {
+            let fact = facts.iter().find(|fact| fact.name == *name);
+            let seen = fact.expect(name).of(option);
+            assert!((seen - value).abs() < 1e-5, "{name}: {seen}, not {value}");
+        }
+    }
+
+    #[test]
+    fn what_the_ai_sees_of_a_job_is_what_can_be_counted_on_the_floor() {
+        let (factory, floor) = (factory(), floor());
+        let moment = Moment::new(&factory, &floor);
+        let trios = possible_trios(&factory, &floor);
+        let job = |bike, worker, machine| {
+            let is_it =
+                |trio: &&Trio| (trio.bike, trio.worker, trio.machine) == (bike, worker, machine);
+            moment.job(trios.iter().find(is_it).unwrap())
+        };
+        // The same for both jobs, which are at paint.
+        let floor_facts = [
+            // (30 + 8 + 30) minutes on 3 machines
+            ("work waiting at this step", 68.0 / 3.0 / 60.0),
+            // 3 points x exp(-30 / 30), 1 point too late, 1 point with 830 minutes: almost 0
+            (
+                "pressing work at this step",
+                (3.0 * 0.367879 + 1.0) / 3.0 / 3.0,
+            ),
+            ("free workers at this step", 2.0 / 4.0),
+            ("free machines at this step", 2.0 / 3.0),
+            ("work waiting at the next step", 20.0 / 2.0 / 60.0),
+            ("free machines at the next step", 1.0 / 3.0),
+            ("share of broken machines at the next step", 0.5),
+            // 70 + 48 + 20 + 70 (the job going on at cut is not counted) + 70 + 60
+            ("all the work in the factory", 338.0 / 6000.0),
+            ("late bikes in the factory", 2.0 / 30.0),
+            ("time left in the shift", 420.0 / 480.0),
+            ("number of steps the worker knows", 2.0 / 3.0),
+        ];
+
+        // The slow worker paints the blue rush bike on the red machine.
+        let rush = job(0, 1, 1);
+        check(JOB_FACTS, &rush, &floor_facts);
+        check(
+            JOB_FACTS,
+            &rush,
+            &[
+                ("time to spare", 30.0 / 60.0),
+                ("time to spare, compared with the work left", 30.0 / 75.0),
+                ("too late already", 0.0),
+                ("time past the deadline", 0.0),
+                ("rush order", 1.0),
+                ("work left", 70.0 / 60.0),
+                ("steps left", 2.0 / 5.0),
+                ("length of this job", 38.0 / 10.0), // 30 / 0.8 = 37.5
+                ("half done, its machine broke", 0.0),
+                // 3 points in 38 + 8 minutes, x exp(-30 / 20)
+                (
+                    "points won per minute, more if pressing",
+                    3.0 / 46.0 * 0.22313 / 0.2,
+                ),
+                ("speed at this step", 0.8),
+                ("slower than the best free worker", 0.2), // the 1.3 are busy or not there
+                ("work waiting at the worker's other steps", 0.0), // cut has no free machine
+                ("colour change needed", 1.0),
+                ("bikes waiting for the new colour", 2.0 / 5.0),
+                ("bikes waiting for the colour that is lost", 1.0 / 5.0),
+                ("machines already in the new colour", 1.0), // the other blue one is broken
+            ],
+        );
+
+        // The other one finishes the stopped red bike on the red machine, a day after its start.
+        let stopped = job(1, 0, 1);
+        check(JOB_FACTS, &stopped, &floor_facts);
+        check(
+            JOB_FACTS,
+            &stopped,
+            &[
+                ("time to spare", -2.0), // -2.8 hours: beyond the limit
+                ("time to spare, compared with the work left", -3.0), // -168 / 53, as well
+                ("too late already", 1.0),
+                ("time past the deadline", 120.0 / 240.0), // the night doesn't count
+                ("rush order", 0.0),
+                ("work left", 48.0 / 60.0),
+                ("steps left", 2.0 / 5.0),
+                ("length of this job", 8.0 / 10.0),
+                ("half done, its machine broke", 1.0),
+                ("points won per minute, more if pressing", 1.0 / 8.0 / 0.2),
+                ("speed at this step", 1.0),
+                ("slower than the best free worker", 0.0),
+                // 10 minutes per machine at assemble, for this one free worker who knows it
+                ("work waiting at the worker's other steps", 10.0 / 30.0),
+                ("colour change needed", 0.0),
+                ("bikes waiting for the new colour", 1.0 / 5.0),
+                ("bikes waiting for the colour that is lost", 0.0),
+                ("machines already in the new colour", 0.0),
+            ],
+        );
+    }
+
+    #[test]
+    fn what_the_ai_sees_of_a_repair_is_what_can_be_counted_on_the_floor() {
+        let (factory, floor) = (factory(), floor());
+        let moment = Moment::new(&factory, &floor);
+        let repairs = possible_repairs(&factory, &floor);
+        assert_eq!(repairs.len(), 2);
+        check(
+            REPAIR_FACTS,
+            &moment.repair(&repairs[0]), // paint
+            &[
+                ("length of the repair", 45.0 / 120.0),
+                ("time since it broke", 120.0 / 960.0), // the night doesn't count
+                ("work waiting at its step", 68.0 / 3.0 / 60.0),
+                (
+                    "pressing work at its step",
+                    (3.0 * 0.367879 + 1.0) / 3.0 / 3.0,
+                ),
+                // The 68 that wait, and 30 for the bike that is being cut.
+                ("all the work still to come at its step", 98.0 / 3.0 / 480.0),
+                ("share of free machines at its step", 2.0 / 3.0),
+                ("share of broken machines at its step", 1.0 / 3.0),
+            ],
+        );
+        check(
+            REPAIR_FACTS,
+            &moment.repair(&repairs[1]), // assemble
+            &[
+                ("length of the repair", 90.0 / 120.0),
+                ("time since it broke", 30.0 / 960.0),
+                // 20 that wait, 4 x 40, and 2 x 20 for the order of two
+                (
+                    "all the work still to come at its step",
+                    220.0 / 2.0 / 480.0,
+                ),
+                ("share of broken machines at its step", 0.5),
+            ],
+        );
+    }
 }
