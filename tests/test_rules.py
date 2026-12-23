@@ -170,30 +170,27 @@ def test_the_expert_rule_prefers_fast_people_and_saves_colour_changes(factory: F
     assert rush == [("red", "Fast"), ("blue", "Fast"), ("calm red", "Fast")]
 
 
-def test_every_rule_sends_the_mechanic_where_the_most_work_waits(factory: Factory) -> None:
-    three_steps = workshop(
-        factory, {"City": {"Weld": 40}, "Kids": {"Cut": 10, "Assemble": 50}, "Cargo": {"Paint": 5}}
-    )
-    # Cut has the most bikes and broke first, but weld has 40 minutes waiting against 30. What
-    # the bikes at cut still need at a later step doesn't wait for cut.
-    orders = [{"id": f"{n}", "model": "Kids", "deadline": 900} for n in range(3)]
-    orders.append({"id": "3", "deadline": 900})
-    day = Day.model_validate(
-        {
-            "id": "d",
-            "source": "test",
-            "orders": [{"quantity": 1, "model": "City"} | o for o in orders],
-        },
-        context={"factory": three_steps},
-    )
-    broken = [Breakdown(n, m, "small", 30) for n, m in enumerate(["paint", "cut", "weld"])]
+def test_every_rule_sends_the_mechanic_to_the_shortest_repair(factory: Factory) -> None:
+    # Max works from 08:00 to 16:00. The bikes all wait at weld, which must not matter.
+    welding = workshop(factory, {"City": {"Weld": 40}})
+    orders = [{"id": f"{n}", "model": "City", "quantity": 1, "deadline": 900} for n in range(3)]
+    data = [{"id": "d1", "source": "test", "orders": orders}, {"id": "d2", "seed": 1, "orders": []}]
+    days = [Day.model_validate(day, context={"factory": welding}) for day in data]
+    as_planned = {f"day 1 {n}": dict.fromkeys(factory.steps, 100) for n in range(3)}
+    broken = [
+        Breakdown(0, "paint", "small", 50),  # the only one when Max is sent to it
+        Breakdown(1, "weld", "small", 60),
+        Breakdown(2, "cut", "small", 40),  # shorter than weld, so before it
+        # 15:20: Max does 40 of the 100 minutes before he goes home. In the morning the 60 that
+        # are left go before the 70 of cut.
+        Breakdown(440, "assemble", "small", 100),
+        Breakdown(450, "cut", "small", 70),
+    ]
     for rule in [*SIMPLE, EXPERT]:
-        played = Simulation(
-            three_steps, day, {str(n): dict.fromkeys(factory.steps, 100) for n in range(4)}, broken
-        )
+        played = Simulation(welding, days, as_planned, broken)
         played.play(rule)
         sent = [event.repair.machine for event in played.log() if event.what == "sent"]
-        assert sent == ["paint", "weld", "cut"]  # only paint is broken when Max is sent to it
+        assert sent == ["paint", "cut", "weld", "assemble", "assemble", "cut"]
 
 
 def test_the_expert_rule_is_far_ahead_of_the_others() -> None:

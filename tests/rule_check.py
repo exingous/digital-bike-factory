@@ -11,7 +11,6 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 
-from bikefactory.durations import effective_duration
 from bikefactory.factory import Factory
 from bikefactory.orders import Day, Order, parse_time
 from bikefactory.simulator import (
@@ -288,7 +287,11 @@ class Replay:
             )
             return math.ceil(left * old / new)
         order = self.orders[trio.order]
-        return effective_duration(self.factory, order.model, trio.step, trio.worker, order.quantity)
+        # One bike rounded up, then times the quantity (D-009, D-010). The speed's decimal text,
+        # not its binary float: 21 / 0.7 must be 30, not 30.000...04.
+        speed = Fraction(str(self.factory.workers[trio.worker].speed[trio.step]))
+        minutes = self.factory.models[order.model].minutes[trio.step]
+        return order.quantity * math.ceil(minutes / speed)
 
     def colour_minutes(self, trio: Trio) -> int:
         last, next = self.colours.get(trio.machine), self.orders[trio.order].colour

@@ -19,6 +19,14 @@ pub struct Outcome {
     pub minutes_late: u64,
 }
 
+impl Outcome {
+    /// The only place that says what "on time" means: the score, the reports and the
+    /// comparisons all ask here.
+    pub fn on_time(&self) -> bool {
+        self.finished && self.minutes_late == 0
+    }
+}
+
 impl ScoreRules {
     pub fn points(&self, rush: bool) -> u64 {
         if rush { self.rush_order_counts } else { 1 }
@@ -50,12 +58,10 @@ pub fn score(rules: &ScoreRules, outcomes: &[Outcome]) -> Option<f64> {
     for outcome in outcomes {
         let points = rules.points(outcome.rush);
         possible += points;
-        if !outcome.finished {
-            continue; // wins nothing, even if it is not due yet
-        }
-        if outcome.minutes_late == 0 {
+        if outcome.on_time() {
             on_time += points;
-        } else {
+        } else if outcome.finished {
+            // One that is not finished wins nothing, even if it is not due yet.
             late += points * melts_over.saturating_sub(outcome.minutes_late);
         }
     }

@@ -106,9 +106,7 @@ def play_week(
         played.play(rule)
         score = played.score()
         assert score is not None  # a week always has orders
-        late, finished = played.minutes_late(), played.finished()
-        on_time = sum(finished[order] is not None and not late[order] for order in finished)
-        results.append(Result(score, on_time / len(finished)))
+        results.append(Result(score, statistics.fmean(played.on_time().values())))
     return results
 
 

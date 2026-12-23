@@ -8,9 +8,9 @@ from typing import Any
 import pytest
 from jsonschema import Draft202012Validator
 
-from bikefactory.durations import eligible_workers
 from bikefactory.factory import Factory, FactoryError, load_factory
 from bikefactory.orders import Day, DayError, load_day
+from bikefactory.workload import eligible_workers
 
 ROOT = Path(__file__).parents[1]
 

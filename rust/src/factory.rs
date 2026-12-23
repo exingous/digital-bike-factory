@@ -139,10 +139,6 @@ impl Factory {
         Some(minutes_for_rest(minutes_left, before, after))
     }
 
-    pub fn steps(&self) -> usize {
-        self.numbers.base_minutes[0].len()
-    }
-
     /// The first step a model needs, looking from `step` on. `None`: nothing left to do.
     pub fn next_step(&self, model: usize, step: usize) -> Option<usize> {
         let minutes = &self.numbers.base_minutes[model];

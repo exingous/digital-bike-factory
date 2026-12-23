@@ -49,10 +49,11 @@ def journey(factory: Factory, days: Sequence[Day], run: Simulation, order_id: st
     if finished is None:
         where = _stands_at(factory, order, log)
         end = f"Not finished when the run ended: {where}."
-    elif late := run.minutes_late()[order.id]:
-        end = f"Finished {at(finished)}: {duration(late)} late, counting opening hours only."
-    else:
+    elif run.on_time()[order.id]:
         end = f"Finished {at(finished)}: on time."
+    else:
+        late = duration(run.minutes_late()[order.id])
+        end = f"Finished {at(finished)}: {late} late, counting opening hours only."
     if not seen:
         return f"{head}\n{end}"
 
@@ -136,7 +137,7 @@ def _orders(
     late = [
         (result.minutes_late, result.order, result.finished)
         for result in numbers.orders
-        if result.finished is not None and result.minutes_late
+        if result.finished is not None and not result.on_time
     ]
     if late:
         late.sort(key=lambda line: -line[0])  # the latest first; ties keep the order of the file

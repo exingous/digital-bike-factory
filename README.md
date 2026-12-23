@@ -26,8 +26,13 @@ uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.jso
 uv run bikefactory run data/days/sample-day.json --order O1   # one order, step by step
 uv run bikefactory run --week 3 --rule expert                 # a made-up week of 1000 orders
 uv run bikefactory compare --pool tuning --weeks 50           # four ways to choose, side by side
-make rust-page    # the first piece of Rust, running in your browser
 make bench        # how long a day and a week take to make up and to play
+```
+
+To see the first piece of Rust run in your browser; it goes on until you press Ctrl+C:
+
+```sh
+make rust-page
 ```
 
 ## The idea
@@ -40,22 +45,40 @@ make bench        # how long a day and a week take to make up and to play
 4. **A web page** shows the factory running, why each choice was made, the network going
    from beginner to expert, and what happens when you break a machine.
 
+## Results today
+
+No AI yet: these are the four rules that it will be compared with. Each one played the same 300
+test weeks of 1000 orders, which nothing was tuned on. The score is the share of the points that
+could be won: an on-time order wins all its points, a late one half at most, and rush orders count
+3 times.
+
+| Who chooses the next job | Score out of 100 | Orders on time |
+|---|---|---|
+| Oldest order first | 20.1 | 9.1% |
+| Closest deadline first | 22.2 | 8.4% |
+| Quickest job first | 65.8 | 61.4% |
+| **Expert rule from the literature, adapted and tuned** | **95.1** | **93.3%** |
+
+The expert rule is 29.3 ± 0.3 points ahead of the next one, and had the best score in every one of
+the 300 weeks. With looser deadlines it scores 97.7 (97.6% on time), with tighter ones 90.4 (85.5%). The
+factory and its weeks are invented.
+
+```sh
+uv run bikefactory compare    # plays them all again, and adds its lines to results/runs.tsv
+```
+
+The same code gives the same numbers. `git restore results/runs.tsv` removes the lines you added.
+
 ## What the prototype showed
 
-Share of orders on time, on 300 simulated days that no method trained on:
+Before this code, a throwaway prototype asked whether a network can learn such a job at all. It can:
+with training, its share of orders on time went from 56% and 68% (2 runs) to 94% and 95%. A genetic
+algorithm did as well, 95%, without any network.
 
-| Who chooses the next bike | On time |
-|---|---|
-| Closest deadline first | 39% |
-| Expert rule from the literature, tuned | 88% |
-| Neural network before training (2 runs) | 56%, 68% |
-| **Neural network after training (2 runs)** | **94%, 95%** |
-| Genetic algorithm (3 runs) | 95% |
-
-The network beats the expert rule on 97% of the days. It is level with the genetic algorithm,
-not clearly better; whether it can pass it is an open question. The factory and
-its days are invented, and in this prototype each worker's next bike was chosen on its own; the
-real version decides worker, bike and machine together. Details: [the prototype's notes](research_notes/prototype-large-factory/README.md).
+Don't compare these numbers with the table above: the prototype played single days, in a simpler
+factory. Its expert rule had 88% of the orders on time; today's has 96% on single days (300 made-up
+ones that it was not tuned on). So the AI now has a much harder opponent, and whether it can win is
+an open question. Details: [the prototype's notes](research_notes/prototype-large-factory/README.md).
 Clickable sketch of the future page: download and open [docs/preview.html](docs/preview.html).
 
 ## Roadmap
@@ -102,7 +125,8 @@ Written for the first, smaller version of the project; still useful background.
 src/       the bikefactory package, in Python
 rust/      the part that runs in Python and in the browser, in Rust
 data/      the large factory, a tiny one to check by hand, and a sample day
-results/   every comparison made, with its commit; written by code only
+schemas/   what a factory file and a day file may contain; written by code only
+results/   every comparison made on test weeks, with its commit; written by code only
 tests/     what the product promises, as examples
 kb/        objective, open questions, decisions, progress, quality rules
 plan/      backlog.json (the work list), story.py, ROADMAP.md, dashboard.html, build.py

@@ -50,7 +50,7 @@ ABOUT: Mapping[RuleName, About] = {
 @dataclass(frozen=True)
 class Method:
     """Who chooses, with what is needed to know it again later: `bikefactory compare` prints the
-    name and writes the rest in results/runs.tsv."""
+    name and writes the rest in its results file."""
 
     name: str
     rule: Rule

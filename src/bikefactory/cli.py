@@ -1,7 +1,7 @@
 """Command line: `bikefactory show factory|day`, `run`, `compare`, `tune` and `schema` (D-012).
 
-Every number comes from the loaders, durations.py, results.py and comparison.py: this module and
-report.py only lay out text.
+Every number comes from the loaders, workload.py, the Rust code, results.py and
+comparison.py: this module and report.py only lay out text.
 """
 
 import argparse
@@ -12,6 +12,8 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import get_args
 
+from bikefactory_core import minutes_for_job
+
 from bikefactory.comparison import (
     FEWEST_WEEKS,
     KINDS,
@@ -19,10 +21,9 @@ from bikefactory.comparison import (
     Comparison,
     compare,
 )
-from bikefactory.durations import effective_duration, eligible_workers, raw_load
 from bikefactory.factory import DataError, Factory, load_factory
 from bikefactory.orders import Day, day_text, load_day
-from bikefactory.records import RUNS_FILE, add_to_runs, check_runs_file, code_version
+from bikefactory.records import RUNS_FILES, add_to_runs, check_runs_file, code_version
 from bikefactory.report import journey, summary
 from bikefactory.rules import ABOUT, EXPERT_FILE, RuleName, method_called, save_expert
 from bikefactory.runs import WEEK, Kind, Pool, PoolError, Run, Runs, training
@@ -30,6 +31,7 @@ from bikefactory.schema import SCHEMA_DIR, stale_schemas, write_schemas
 from bikefactory.simulator import draw_breakdowns, draw_variation
 from bikefactory.text import clock, table
 from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND, tune
+from bikefactory.workload import eligible_workers, raw_load
 
 DEFAULT_FACTORY = Path("data/factory.json")
 
@@ -107,8 +109,8 @@ def _worker_minutes(factory: Factory) -> str:
             step,
             speed,
             *(
-                effective_duration(factory, bike, step, name) if step in model.minutes else "-"
-                for bike, model in factory.models.items()
+                minutes_for_job(model.minutes[step], speed) if step in model.minutes else "-"
+                for model in factory.models.values()
             ),
         ]
         for name, worker in factory.workers.items()
@@ -191,8 +193,11 @@ def _show_day(args: argparse.Namespace) -> str:
 
 def _compare(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
-    check_runs_file()
-    version = code_version()  # now: somebody may change a file while the weeks are played
+    runs_file = RUNS_FILES[args.pool]
+    check_runs_file(runs_file)
+    version = code_version(
+        str(args.factory)
+    )  # now: somebody may change a file while the weeks are played
     # From naive to the one on trial: the last one is compared with all the others.
     methods = [method_called(name) for name in ABOUT]
     comparison = compare(
@@ -203,7 +208,7 @@ def _compare(args: argparse.Namespace) -> str:
     changes = ",\nwith uncommitted changes, so nobody can repeat it exactly from that commit"
     return (
         _render_comparison(comparison, args.all_pairs)
-        + f"\n\nAdded {added} lines to {RUNS_FILE}, for commit {commit[:7]}"
+        + f"\n\nAdded {added} lines to {runs_file}, for commit {commit[:7]}"
         + (changes if uncommitted == "yes" else "")
         + "."
     )
@@ -286,7 +291,7 @@ def _run(args: argparse.Namespace) -> str:
         text = (
             f"{title}\n"
             f"Jobs, {ABOUT[args.rule].title}: {ABOUT[args.rule].how}.\n"
-            "Mechanic: the machine with the most work waiting first.\n\n"
+            "Mechanic: the shortest repair first.\n\n"
         ) + summary(factory, run.days, played)
     return text if args.save is None else f"{text}\n\n{_save(run, Path(args.save))}"
 

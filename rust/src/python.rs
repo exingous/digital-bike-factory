@@ -122,6 +122,10 @@ mod bikefactory_core {
             self.0.minutes_late()
         }
 
+        fn on_time(&self) -> Vec<bool> {
+            self.0.on_time()
+        }
+
         fn score(&self) -> Option<f64> {
             self.0.score()
         }

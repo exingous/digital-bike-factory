@@ -231,9 +231,9 @@ class Simulation:
         self._core.choose(place)
 
     def play(self, rule: Rule = "closest-deadline", stop_at: int | None = None) -> None:
-        """Let a rule choose the jobs, and send the mechanic to the machine with the most work
-        waiting (rust/src/rules.rs). Goes on to the end of the run, or until `stop_at` choices of
-        both kinds have been made since the start."""
+        """Let a rule choose the jobs, and send the mechanic to the shortest repair
+        (rust/src/rules.rs). Goes on to the end of the run, or until `stop_at` choices of both
+        kinds have been made since the start."""
         self._core.play(rule if isinstance(rule, str) else rule.model_dump(), stop_at)
 
     def copy(self) -> "Simulation":
@@ -270,6 +270,10 @@ class Simulation:
         """How late each order is, counting opening hours only (D-027); 0 if it is on time. An
         order that is not finished is late until the last closing time of the run."""
         return dict(zip(self._orders, self._core.minutes_late(), strict=True))
+
+    def on_time(self) -> dict[str, bool]:
+        """Which orders were finished, and not late. rust/src/score.rs says it, for everybody."""
+        return dict(zip(self._orders, self._core.on_time(), strict=True))
 
     def score(self) -> float | None:
         """Points won out of 100 (D-027), or None for a run without orders. An order that is not

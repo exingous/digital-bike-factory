@@ -35,11 +35,8 @@ class Visit:
 class OrderResult:
     order: Order
     finished: int | None
+    on_time: bool
     minutes_late: int  # opening hours only; for an unfinished order, until the end of the run
-
-    @property
-    def on_time(self) -> bool:
-        return self.finished is not None and self.minutes_late == 0
 
 
 @dataclass(frozen=True)
@@ -82,13 +79,16 @@ class RunNumbers:
 def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNumbers:
     """Count a run that is over."""
     orders = orders_in_a_row(days)
-    log, finished, late = run.log(), run.finished(), run.minutes_late()
+    log, finished, on_time, late = run.log(), run.finished(), run.on_time(), run.minutes_late()
     end = (len(days) - 1) * MINUTES_PER_DAY + open_minutes(factory)  # last closing time
     last_new_order = max((order.release for order in orders), default=end)
     busy_days = min(last_new_order // MINUTES_PER_DAY + 1, len(days))
     return RunNumbers(
         run.score(),
-        tuple(OrderResult(order, finished[order.id], late[order.id]) for order in orders),
+        tuple(
+            OrderResult(order, finished[order.id], on_time[order.id], late[order.id])
+            for order in orders
+        ),
         sum(late.values()) / max(len(orders), 1),
         _busy_shares(factory, busy_days, log),
         _downtimes(end, log),

@@ -4,7 +4,7 @@
 use crate::choices::{Repair, Trio};
 use crate::expert::{self, ExpertSettings};
 use crate::factory::Factory;
-use crate::facts::{work_left, work_waiting};
+use crate::facts::work_left;
 use crate::floor::Floor;
 use std::cmp::Ordering;
 
@@ -40,8 +40,8 @@ impl Rule {
 
     /// The place of the repair to start. The same for every rule, so that they only differ by
     /// the jobs. `repairs` is never empty.
-    pub fn choose_repair(&self, factory: &Factory, floor: &Floor, repairs: &[Repair]) -> usize {
-        most_work_waiting(factory, floor, repairs)
+    pub fn choose_repair(&self, repairs: &[Repair]) -> usize {
+        shortest_repair(repairs)
     }
 }
 
@@ -61,14 +61,12 @@ fn lowest_bike(trios: &[Trio], number: impl Fn(&Trio) -> f64) -> usize {
     })
 }
 
-/// The broken machine whose step has the most work waiting; of equal ones, the one that broke
-/// first, then the machine and the mechanic that come first in the factory file.
-fn most_work_waiting(factory: &Factory, floor: &Floor, repairs: &[Repair]) -> usize {
-    let waiting = work_waiting(factory, floor);
-    let waiting_for = |repair: &Repair| waiting[factory.numbers.machine_steps[repair.machine]];
+/// The repair with the least mechanic's work left; of equal ones, the machine that broke first,
+/// then the machine and the mechanic that come first in the factory file.
+fn shortest_repair(repairs: &[Repair]) -> usize {
     first_by(repairs, |a, b| {
-        waiting_for(b) // b before a: the most work comes first
-            .total_cmp(&waiting_for(a))
+        a.minutes_left
+            .cmp(&b.minutes_left)
             .then(a.broken_since.cmp(&b.broken_since))
             .then(a.machine.cmp(&b.machine))
             .then(a.mechanic.cmp(&b.mechanic))
@@ -125,10 +123,9 @@ mod tests {
                 trios.reverse();
                 assert_eq!(trios[rule.choose_job(&factory, &floor, &trios)], job);
             }
-            let repair = repairs[rule.choose_repair(&factory, &floor, &repairs)];
+            let repair = repairs[rule.choose_repair(&repairs)];
             repairs.reverse();
-            let same = repairs[rule.choose_repair(&factory, &floor, &repairs)];
-            assert_eq!(same, repair);
+            assert_eq!(repairs[rule.choose_repair(&repairs)], repair);
         }
     }
 

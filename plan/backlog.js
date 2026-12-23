@@ -1827,7 +1827,7 @@ window.BACKLOG = {
       "Oldest first, closest deadline first, quickest first, and the expert rule from the literature (ATCS: weighs urgency, speed and paint changes) all run on the same days",
       "Every rule chooses a trio (worker, bike, machine), and all use the same simple way to choose among workers, so that the comparison is fair",
       "The expert rule's settings are tuned on tuning days only",
-      "Every rule also sends the mechanic in a sensible way: the machine with the most work waiting first"
+      "Every rule also sends the mechanic in a sensible way: the shortest repair first (changed by E03-S07; it was the machine with the most work waiting)"
      ],
      "subtasks": [],
      "decision": null,
@@ -1889,6 +1889,43 @@ window.BACKLOG = {
       ],
       "model": "opus",
       "tokens": 149729
+     }
+    },
+    {
+     "id": "E03-S07",
+     "title": "Fix what the review of stage M1 found",
+     "type": "chore",
+     "user_story": "As a visitor, I want the README, its commands and its numbers to be true today, so that I can trust the rest.",
+     "description": "Found by the review of E02 and E03 as a whole. The opponents also got a better order of repairs.",
+     "acceptance_criteria": [
+      "Every rule sends the mechanic to the shortest repair first, and the expert rule is tuned again",
+      "\"On time\" has one definition, and breaking it fails a test",
+      "Following the README leaves a clean clone",
+      "The README shows the results of today, not those of the prototype"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E03-S06"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 110000,
+      "model": "opus",
+      "why": "touches the published results",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "`bikefactory compare` gives the numbers of the README",
+     "status": "done",
+     "result": {
+      "prs": [
+       36
+      ],
+      "model": "opus",
+      "tokens": 212811
      }
     }
    ]
@@ -2211,7 +2248,7 @@ window.BACKLOG = {
      "title": "Stage 2: evolve by practice",
      "type": "feature",
      "user_story": "As Leo, I want the network to try other choices and keep what works, so that it can pass its teacher.",
-     "description": "Reference: research_notes/prototype-large-factory/show.py. One replay carries about 3.1 points of luck for a real difference of about 0.4, so use many replays per round; with little data, results depended on the seed. The best round came early, so keep the best on tuning days. If E05-S02 chose the family of networks, every generation is saved with who came from whom.",
+     "description": "Reference: research_notes/prototype-large-factory/show.py. One replay carries about 3.1 points of luck for a real difference of about 0.4, so use many replays per round; with little data, results depended on the seed. The best round came early, so keep the best on tuning days. If E05-S02 chose the family of networks, every generation is saved with who came from whom. Replays with other luck are not possible yet: a copy of a run keeps its step times and breakdowns (Simulation in rust/src/simulator.rs); only needed if E05-S02 keeps practice on single choices.",
      "acceptance_criteria": [
       "The score on tuning days rises from the end of stage 1",
       "A round that makes the network worse is undone",
