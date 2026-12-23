@@ -284,3 +284,21 @@ Node is needed to run the tests: it runs the browser version, and without it no 
 would notice the browser and Python disagreeing (Leo accepted it on 2026-12-22).
 Consequences: + Python stays simple / − two packages to configure · Revisit if: keeping the
 two versions of `wasm-bindgen` equal causes trouble, or Rust makes pull requests much slower.
+
+## D-025 · First paint, unfinished bikes, and how step times vary
+Status: accepted · 2026-12-22 · Decided by: Leo (on Claude's proposal)
+Context: D-022 left three details open that change when a bike is finished.
+Decision:
+- Colour: an order may have a colour in the day file. The first bike on a paint machine costs
+  nothing extra; each change of colour after that costs the 8 minutes of D-022.
+- Closing: a bike not finished at midnight stays unfinished and is listed as such. Only a job
+  already started is finished. E02-S08 carries the bikes over to the next day (D-023).
+- Varying times: take the planned minutes (D-009), apply the variation, round to the nearest
+  minute. Example: 17 planned, +10% is 18.7, so 19. The variation is drawn from the seed before
+  the day starts, and whoever chooses never sees it.
+Why: a machine with no colour yet has nothing to change; unfinished bikes follow from the shift
+rule; rounding to the nearest adds no bias.
+Rejected: charging the first bike too, as the prototype did (up to 24 minutes a day on 3
+machines); always rounding up (about half a minute more on every job).
+Consequences: + a day can be worked out by hand / − the day file gets one more field
+· Revisit if: paint machines must be prepared every morning.

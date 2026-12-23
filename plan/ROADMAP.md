@@ -723,7 +723,7 @@ Small on purpose: it proves the path before the simulator is written. Usual tool
 
 > As Leo, I want a day played from first order to last delivery, so that I can see when each order finishes.
 
-Written in Rust (D-020), following D-021 and D-022, without breakdowns: they come in E02-S08, together with days in a row, so keep room for a job that stops and for a second kind of choice. Reference: research_notes/prototype-large-factory/ (throwaway code: copy ideas, not the code): eng.py is the prototype simulator, check.py the independent rule check. The prototype let a free worker pick and let broken machines finish their job: both changed.
+Written in Rust (D-020), following D-021, D-022 and D-025, without breakdowns: they come in E02-S08, together with days in a row, so keep room for a job that stops and for a second kind of choice. Reference: research_notes/prototype-large-factory/ (throwaway code: copy ideas, not the code): eng.py is the prototype simulator, check.py the independent rule check. The prototype let a free worker pick and let broken machines finish their job: both changed.
 
 **Acceptance criteria**
 
@@ -732,7 +732,7 @@ Written in Rust (D-020), following D-021 and D-022, without breakdowns: they com
 - The same day and seed always give the same result
 - At each choice the simulator lists the possible trios (worker, bike, machine), and what picks among them can be swapped without changing the simulator
 - A day can be stopped at any choice, copied, and continued differently
-- Every start, pause, end and choice is in an event log
+- Every start, end and choice is in an event log
 - A 200-order day with a simple rule takes under 5 ms
 
 **Subtasks**
@@ -752,7 +752,7 @@ D-023. The breakdowns of a run are drawn from the seed before it starts, never i
 
 **Acceptance criteria**
 
-- The weld example of D-022 ends at 11:10
+- The weld example of D-022 ends at 11:10, and the pause is in the event log
 - A machine stays broken until a mechanic has been sent and has finished; no mechanic is in two places
 - When several machines are broken, whatever makes the choices picks which one is repaired first
 - During the wait for a part the mechanic can repair something else
