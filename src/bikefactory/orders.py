@@ -5,6 +5,7 @@ Every time is stored as whole minutes from the day start. A file may also write 
 ``context={"factory": factory}``, or use load_day.
 """
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -20,6 +21,8 @@ from bikefactory.factory import (
     _Record,
     minute_of_day,
 )
+
+MINUTES_PER_DAY = 24 * 60
 
 
 class DayError(DataError):
@@ -37,7 +40,7 @@ def parse_time(clock: str, day_start: str) -> int:
 def format_time(minutes: int, day_start: str) -> str:
     """Turn minutes from the day start back into "HH:MM", up to midnight (24:00)."""
     total = minute_of_day(day_start) + minutes
-    if minutes < 0 or total > 24 * 60:
+    if minutes < 0 or total > MINUTES_PER_DAY:
         raise ValueError(f"minute {minutes} is not between {day_start} and midnight")
     return f"{total // 60:02d}:{total % 60:02d}"
 
@@ -111,3 +114,24 @@ class Day(_Record):
 def load_day(path: str | Path, factory: Factory) -> Day:
     """Read and validate a day file, raising DayError if it is invalid."""
     return _load(path, Day, DayError, context={"factory": factory})
+
+
+def orders_in_a_row(days: Day | Sequence[Day]) -> list[Order]:
+    """The orders of one or several days in a row, with times counted from the first morning.
+
+    Two days may both have an "O1", so with several days the ids become "day 1 O1", "day 2 O1".
+    """
+    days = [days] if isinstance(days, Day) else days
+    if len(days) == 1:
+        return list(days[0].orders)
+    return [
+        order.model_copy(
+            update={
+                "id": f"day {number} {order.id}",
+                "release": order.release + (number - 1) * MINUTES_PER_DAY,
+                "deadline": order.deadline + (number - 1) * MINUTES_PER_DAY,
+            }
+        )
+        for number, day in enumerate(days, start=1)
+        for order in day.orders
+    ]

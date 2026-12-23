@@ -11,11 +11,10 @@ from pathlib import Path
 
 from bikefactory.durations import effective_duration, eligible_workers, raw_load
 from bikefactory.factory import DataError, Factory, load_factory
-from bikefactory.orders import Day, format_time, load_day, parse_time
+from bikefactory.orders import MINUTES_PER_DAY, Day, format_time, load_day, parse_time
 from bikefactory.schema import SCHEMA_DIR, stale_schemas, write_schemas
 
 DEFAULT_FACTORY = Path("data/factory.json")
-MINUTES_PER_DAY = 24 * 60
 
 Handler = Callable[[argparse.Namespace], str]
 

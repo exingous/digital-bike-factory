@@ -102,6 +102,24 @@ minutes. A deadline may be after the end of the day: the order is then simply la
   so 19. A job takes at least 1 minute.
 - **Paint** ([D-025](../kb/04-decisions.md)): when the last colour on the machine is another
   one, `paint_change.minutes` come on top. They don't vary. The first colour on each paint machine is free.
+- **Pause** ([D-022](../kb/04-decisions.md)): when a machine breaks, its job stops and the
+  minutes left are known. Another worker needs `ceil(minutes left x old speed / new speed)`:
+  10 minutes left at speed 1.0 take 13 at 0.8. If the colour was still being changed, the work
+  had not begun: the bike and the colour of the machine are as they were before.
+
+## Breakdowns and several days
+
+The breakdowns of a run are drawn from a seed before it starts, from the numbers above: at any
+minute between the first shift and midnight, on any machine. One that falls on a machine that is
+still broken is ignored. ([D-023](../kb/04-decisions.md))
+
+The wait for the part starts when the machine breaks. A mechanic can only be sent once the part
+is there, then does all the hands-on work. A repair stops when the mechanic's shift ends, and is
+offered again to the next one with its minutes left.
+
+A run can be several day files in a row. Its times count from the first morning, so 08:00 on the
+second day is minute 1440, and the ids become `day 1 O1`, `day 2 O1`. What is not finished at
+midnight goes on the next morning; after the last day it stays unfinished.
 
 ## What the schemas cannot check
 

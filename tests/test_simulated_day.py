@@ -1,17 +1,25 @@
-"""A day played by the simulator (D-020 to D-022, D-025)."""
+"""Days played by the simulator (D-020 to D-023, D-025)."""
 
 import json
 import random
 import statistics
+from collections import Counter
 from pathlib import Path
 
 import pytest
-from random_days import large_day, small_day, small_factory
-from rule_check import check_day
+from random_days import large_day, small_breakdowns, small_day, small_factory
+from rule_check import Offer, check_run
 
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
-from bikefactory.simulator import Simulation, Variation, draw_variation
+from bikefactory.simulator import (
+    Breakdown,
+    JobEvent,
+    Simulation,
+    Variation,
+    draw_breakdowns,
+    draw_variation,
+)
 
 ROOT = Path(__file__).parents[1]
 
@@ -36,21 +44,48 @@ def edited(factory: Factory, **changes: object) -> Factory:
     return Factory.model_validate(json.loads(factory.model_dump_json()) | changes)
 
 
-def play(factory: Factory, day: Day, variation: Variation | None = None) -> Simulation:
-    played = Simulation(factory, day, variation or as_planned(factory, day))
+def with_a_mechanic(factory: Factory, **changes: object) -> Factory:
+    """Max works from 08:00 to 16:00."""
+    sizes = {
+        size: {"average_per_day": 1, "hands_on_minutes": {"shortest": 30, "longest": 60}}
+        for size in ("small", "large")
+    }
+    return edited(factory, mechanics={"Max": {"shift": "Day"}}, breakdowns=sizes, **changes)
+
+
+def play(
+    factory: Factory,
+    day: Day,
+    variation: Variation | None = None,
+    breakdowns: tuple[Breakdown, ...] = (),
+) -> Simulation:
+    played = Simulation(factory, day, variation or as_planned(factory, day), breakdowns)
     played.play()
     return played
 
 
 def jobs(played: Simulation) -> list[tuple[str, str, str, int, int]]:
-    """Order, step, worker, start and end of every job, by start."""
-    log = played.log()
+    """Order, step, worker, start and end of every job, by start. For days without breakdowns."""
+    log = [event for event in played.log() if isinstance(event, JobEvent)]
     ends = {(e.trio.order, e.trio.step): e.minute for e in log if e.what == "end"}
     return [
         (e.trio.order, e.trio.step, e.trio.worker, e.minute, ends[e.trio.order, e.trio.step])
         for e in log
         if e.what == "start"
     ]
+
+
+def story_of(machine: str, played: Simulation) -> list[tuple[int, str]]:
+    """What happened to one machine: the minute and the event."""
+    story: list[tuple[int, str]] = []
+    for event in played.log():
+        if isinstance(event, JobEvent):
+            where = event.trio.machine
+        else:
+            where = (event.breakdown if event.what == "breakdown" else event.repair).machine
+        if where == machine and event.what != "choice":
+            story.append((event.minute, event.what))
+    return story
 
 
 def test_an_order_alone_finishes_at_the_minute_worked_out_by_hand(factory: Factory) -> None:
@@ -171,68 +206,231 @@ def test_the_built_in_rule_takes_the_closest_deadline_then_the_fastest_worker(
     ]
 
 
+def test_a_job_whose_machine_breaks_goes_on_after_the_repair_with_the_minutes_it_had_left(
+    factory: Factory,
+) -> None:
+    # The example of D-022: a 20-minute weld starts at 09:50 and the machine breaks at 10:00.
+    # The repair ends at 11:00, so the last 10 minutes end at 11:10 = minute 190.
+    welding = with_a_mechanic(
+        factory,
+        models={"City": {"minutes": {"Weld": 20}}},
+        workers={"Ben": {"shift": "Day", "speed": {"Weld": 1.0}}},
+    )
+    day = orders(welding, {"release": 110})
+    played = play(welding, day, breakdowns=(Breakdown(120, "weld", "small", 60),))
+
+    assert story_of("weld", played) == [
+        (110, "start"),
+        (120, "breakdown"),
+        (120, "pause"),
+        (120, "sent"),
+        (180, "repaired"),
+        (180, "start"),
+        (190, "end"),
+    ]
+    assert played.finished() == {"O1": 190}
+
+
+def test_a_change_of_colour_that_a_breakdown_interrupts_has_to_be_done_again(
+    factory: Factory,
+) -> None:
+    painting = with_a_mechanic(
+        factory,
+        models={"City": {"minutes": {"Paint": 25}}},
+        paint_change={"step": "Paint", "minutes": 8},
+        machines=[{"id": id, "step": "Paint"} for id in ("left", "right")]
+        + [{"id": step, "step": step} for step in ("Cut", "Weld", "Assemble")],
+    )
+    day = orders(
+        painting,
+        {"colour": "red"},  # left, 0 to 25
+        {"colour": "blue"},  # right, from 0; it breaks at 10, so 15 minutes are left
+        {"colour": "red", "release": 60},
+    )
+    breakdowns = (
+        Breakdown(10, "right", "small", 20),  # repaired at 30
+        Breakdown(30, "left", "small", 20),  # changing to blue since 25; repaired at 50
+    )
+
+    # O2 goes back to the right machine, still blue: the 15 minutes from 30 to 45. The left one
+    # never became blue, so O3 needs no change there: 60 to 85.
+    finished = play(painting, day, breakdowns=breakdowns).finished()
+    assert finished == {"O1": 25, "O2": 45, "O3": 85}
+
+
+def test_a_shift_around_the_clock_goes_on_at_midnight(factory: Factory) -> None:
+    always_open = with_a_mechanic(
+        factory,
+        shifts={"Day": {"start": "00:00", "end": "24:00"}},
+        models={"City": {"minutes": {"Weld": 30}}},
+        workers={"Ben": {"shift": "Day", "speed": {"Weld": 1.0}}},
+    )
+    days = [
+        orders(always_open, {"release": 1425, "deadline": 1500}),
+        orders(always_open, {"release": 30}),
+    ]
+    variation = {f"day {n} O1": dict.fromkeys(always_open.steps, 100) for n in (1, 2)}
+    run = Simulation(always_open, days, variation, [Breakdown(1430, "weld", "small", 30)])
+    run.play()
+
+    # The mechanic starts at 23:50. At midnight one shift ends and the next begins at once, so
+    # the repair still ends at 00:20 and the last 25 minutes of the weld at 00:45.
+    assert run.finished() == {"day 1 O1": 1440 + 45, "day 2 O1": 1440 + 75}
+
+
+def test_whoever_chooses_decides_which_broken_machine_is_repaired_first(factory: Factory) -> None:
+    three_broken = with_a_mechanic(factory)
+    day = orders(three_broken, {"release": 400})
+    breakdowns = (
+        Breakdown(10, "weld", "small", 60),  # until 70: then cut and paint are both waiting
+        Breakdown(20, "paint", "small", 30),
+        Breakdown(30, "cut", "small", 30),
+    )
+    run = Simulation(three_broken, day, as_planned(three_broken, day), breakdowns)
+    run.send_mechanic(0)
+    assert (run.now, [repair.machine for repair in run.repairs()]) == (70, ["cut", "paint"])
+    other = run.copy()
+
+    run.send_mechanic(0)
+    assert (run.now, [repair.machine for repair in run.repairs()]) == (100, ["paint"])
+    other.play()  # the built-in rule: the one that broke first
+    assert story_of("paint", other)[1:3] == [(70, "sent"), (100, "repaired")]
+    assert story_of("cut", other)[1:3] == [(100, "sent"), (130, "repaired")]
+
+
+def test_a_large_breakdown_waits_for_its_part_then_for_the_mechanic_over_three_days(
+    factory: Factory,
+) -> None:
+    broken = with_a_mechanic(
+        factory,
+        models={
+            "City": {"minutes": {"Cut": 20, "Weld": 30, "Paint": 25, "Assemble": 35}},
+            "Kids": {"minutes": {"Paint": 20}},
+        },
+    )
+    monday = orders(broken, {"release": 100}, {"release": 480, "model": "Kids"})
+    tuesday = wednesday = orders(broken, {"release": 480, "model": "Kids"})
+    days = [monday, tuesday, wednesday]
+    variation = {
+        f"day {n} {order.id}": dict.fromkeys(broken.steps, 100)
+        for n, day in enumerate(days, start=1)
+        for order in day.orders
+    }
+    # 30 hours from Monday 09:00 is Tuesday 15:00.
+    breakdowns = [Breakdown(60, "weld", "large", 120, 30 * 60), Breakdown(90, "cut", "small", 30)]
+    run = Simulation(broken, days, variation, breakdowns)
+    run.play()
+
+    tuesday_8, wednesday_8 = 1440, 2880
+    assert story_of("cut", run)[:3] == [(90, "breakdown"), (90, "sent"), (120, "repaired")]
+    assert story_of("weld", run) == [
+        (60, "breakdown"),
+        (tuesday_8 + 420, "sent"),  # 15:00, the part is there
+        (tuesday_8 + 480, "stopped"),  # 16:00, one hour done and one to go
+        (wednesday_8, "sent"),
+        (wednesday_8 + 60, "repaired"),
+        (wednesday_8 + 60, "start"),  # the bike of Monday
+        (wednesday_8 + 85, "end"),
+    ]
+    assert run.finished() == {
+        "day 1 O1": wednesday_8 + 85 + 25 + 30,  # welded, then painted and assembled
+        "day 1 O2": tuesday_8 + 20,  # it came at 16:00: nobody works before 08:00
+        "day 2 O1": wednesday_8 + 20,
+        "day 3 O1": None,  # the run is over
+    }
+
+
 def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
-    unfinished = across_shifts = 0
+    met: Counter[str] = Counter()
     large = load_factory(ROOT / "data/factory.json")
     for seed in range(400):
         luck = random.Random(seed)
         factory = large if seed < 4 else small_factory(luck)
-        day = large_day(luck, factory) if seed < 4 else small_day(luck, factory)
-        variation = draw_variation(factory, day, seed)
-        played = Simulation(factory, day, variation)
-        offers, picks = [], []
-        while trios := played.trios():
-            offers.append((played.now, trios))
+        make_day = large_day if seed < 4 else small_day
+        days = [make_day(luck, factory) for _ in range(luck.randint(1, 3))]
+        variation = draw_variation(factory, days, seed)
+        breakdowns = small_breakdowns(luck, factory, days, variation)
+        played = Simulation(factory, days, variation, breakdowns)
+        offers: list[Offer] = []
+        picks = []
+        while options := played.repairs() or played.trios():
+            offers.append((played.now, options))
+            assert not (played.repairs() and played.trios())  # the mechanic is sent first
             if seed % 2:  # any choice at all must respect the rules
-                picks.append(luck.choice(trios))
-                played.choose(trios.index(picks[-1]))
+                place = luck.randrange(len(options))
+                picks.append(options[place])
+                (played.send_mechanic if played.repairs() else played.choose)(place)
             else:
                 played.play(stop_at=len(offers))
         log = played.log()
 
-        check_day(factory, day, variation, offers, log, played.finished())
+        replay = check_run(factory, days, variation, breakdowns, offers, log, played.finished())
         if seed % 2:
-            assert [event.trio for event in log if event.what == "choice"] == picks
+            chosen = [
+                event.trio if event.what == "choice" else event.repair
+                for event in log
+                if event.what == "choice" or event.what == "sent"
+            ]
+            assert chosen == picks
 
-        unfinished += None in played.finished().values()
-        late = min(m for m in (240, 480) if factory is not large or m == 480)
-        across_shifts += any(start < late < end for *_, start, end in jobs(played))
-    assert unfinished > 50 and across_shifts > 50  # or the days are too easy to prove much
+        met += replay.seen
+        met["bike unfinished"] += None in played.finished().values()
+        met["machine broken at the end"] += bool(replay.broken)
+    # All 8 rare situations were met several times, or the days are too easy to prove much.
+    assert len(met) == 8 and min(met.values()) >= 5, met
 
 
-def test_the_same_day_and_seed_give_the_same_log_and_another_seed_does_not() -> None:
+def test_the_same_seeds_give_the_same_log_and_another_seed_changes_times_or_breakdowns() -> None:
+    first, again, other_times, other_breakdowns = (
+        two_large_days(times_seed, breakdowns_seed)
+        for times_seed, breakdowns_seed in ((7, 7), (7, 7), (8, 7), (7, 8))
+    )
+    for run in (first, again, other_times, other_breakdowns):
+        run.play()
+
+    assert first.log() == again.log()
+    assert first.log() != other_times.log()
+    assert first.log() != other_breakdowns.log()
+
+
+def two_large_days(times_seed: int = 7, breakdowns_seed: int = 7) -> Simulation:
+    """Always the same orders; the seeds draw the step times and the breakdowns."""
     factory = load_factory(ROOT / "data/factory.json")
-    day = large_day(random.Random(1), factory)
-
-    first, again, other = (
-        play(factory, day, draw_variation(factory, day, seed)).log() for seed in (7, 7, 8)
+    days = [large_day(random.Random(day), factory) for day in (1, 2)]
+    return Simulation(
+        factory,
+        days,
+        draw_variation(factory, days, times_seed),
+        draw_breakdowns(factory, breakdowns_seed, days=2),
     )
 
-    assert first == again
-    assert first != other
 
-
-def test_a_day_stopped_at_a_choice_and_copied_can_go_on_differently() -> None:
-    factory = load_factory(ROOT / "data/factory.json")
-    day = large_day(random.Random(1), factory)
-    variation = draw_variation(factory, day, 7)
-    whole_day = play(factory, day, variation).log()
+def test_a_run_stopped_at_a_choice_and_copied_can_go_on_differently() -> None:
+    whole_run = two_large_days()
+    whole_run.play()
+    log = whole_run.log()
     # Stop at 16:00: a whole shift is free, so there is a lot to choose from.
-    choices = sum(event.what == "choice" and event.minute < 480 for event in whole_day)
-    original = Simulation(factory, day, variation)
-    original.play(stop_at=choices)
+    choices = [event for event in log if event.what == "choice" or event.what == "sent"]
+    next_choice = next(n for n, event in enumerate(choices) if event.minute >= 480)
+    while choices[next_choice].what == "sent":
+        next_choice += 1
+    original = two_large_days()
+    original.play(stop_at=next_choice)
     before = original.log()
 
     same, different = original.copy(), original.copy()
-    pick_of_the_rule = whole_day[len(before)].trio
-    different.choose(next(n for n, t in enumerate(different.trios()) if t != pick_of_the_rule))
+    pick_of_the_rule = choices[next_choice]
+    assert isinstance(pick_of_the_rule, JobEvent)
+    different.choose(
+        next(n for n, trio in enumerate(different.trios()) if trio != pick_of_the_rule.trio)
+    )
     different.play()
     same.play()
     assert original.log() == before  # untouched by its copies
 
     original.play()
-    assert original.log() == same.log() == whole_day
-    assert different.log() != whole_day
+    assert original.log() == same.log() == log
+    assert different.log() != log
     assert original.log()[: len(before)] == different.log()[: len(before)] == before
 
 
@@ -253,3 +451,33 @@ def test_real_times_are_right_on_average_and_vary_as_the_factory_file_says() -> 
     # 20 / square root of 10 is 6.3.
     order_averages = [statistics.mean(steps) for steps in by_order]
     assert statistics.stdev(order_averages) == pytest.approx(6.3, abs=0.6)
+
+
+def test_machines_break_as_often_and_for_as_long_as_the_factory_file_says() -> None:
+    factory = load_factory(ROOT / "data/factory.json")
+    days = 5000
+    drawn = draw_breakdowns(factory, seed=1, days=days)
+
+    # On average 5 small and 1 medium a day, and 1 large every 5 days. Of the 1000 large ones
+    # expected, chance moves the count by about 32.
+    count = Counter(breakdown.size for breakdown in drawn)
+    assert count["small"] / days == pytest.approx(5, abs=0.1)
+    assert count["medium"] / days == pytest.approx(1, abs=0.05)
+    assert count["large"] / days == pytest.approx(0.2, abs=0.02)
+
+    work_and_wait = {
+        size: (
+            {b.hands_on_minutes for b in drawn if b.size == size},
+            {b.wait_for_part_minutes for b in drawn if b.size == size},
+        )
+        for size in count
+    }
+    assert work_and_wait["small"] == (set(range(30, 61)), {0})
+    assert work_and_wait["medium"] == (set(range(120, 361)), {0})
+    hands_on, waits = work_and_wait["large"]
+    assert hands_on == {120}
+    assert 22 * 60 <= min(waits) < 23 * 60 and 69 * 60 < max(waits) <= 70 * 60
+
+    # From 08:00 to midnight, all day long and on every machine.
+    assert {b.minute % 1440 // 60 for b in drawn} == set(range(16))
+    assert {b.machine for b in drawn} == {machine.id for machine in factory.machines}

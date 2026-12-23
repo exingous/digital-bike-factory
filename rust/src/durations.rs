@@ -17,24 +17,43 @@ pub fn minutes_for_job(base_minutes: f64, speed: f64) -> Result<u32, String> {
     if !speed.is_finite() || speed <= 0.0 {
         return Err(format!("speed must be a number above 0, got {speed}"));
     }
-    divide_rounding_up(base_minutes as u128, speed)
+    ExactSpeed::new(speed)
+        .and_then(|speed| divide_rounding_up(base_minutes as u128, speed))
         .ok_or_else(|| format!("speed {speed} is too extreme to give exact minutes"))
 }
 
-/// `base / speed` in whole numbers only, because decimal arithmetic can be off by a hair:
-/// 21 / 0.7 gives 30.000000000000004, which would round up to 31.
-///
-/// The speed is taken as it is written: 1.2 is 12 / 10, so 30 / 1.2 is 30 x 10 / 12.
-///
-/// The answer is an `Option`: `Some(minutes)`, or `None` if a number gets too big. Each `?`
-/// means "if this failed, stop here and answer None".
-fn divide_rounding_up(base: u128, speed: f64) -> Option<u32> {
-    let written = speed.to_string();
-    let (whole, decimals) = written.split_once('.').unwrap_or((&written, ""));
-    let digits: u128 = format!("{whole}{decimals}").parse().ok()?;
-    let scale = 10_u128.checked_pow(decimals.len() as u32)?;
-    let minutes = base.checked_mul(scale)?.div_ceil(digits);
+/// A speed as it is written, in whole numbers only: 1.2 is 12 / 10. Decimal arithmetic can be
+/// off by a hair: 21 / 0.7 gives 30.000000000000004, which would round up to 31.
+#[derive(Clone, Copy)]
+pub struct ExactSpeed {
+    digits: u128,
+    scale: u128,
+}
+
+impl ExactSpeed {
+    /// The answer is an `Option`: `Some(speed)`, or `None` if a number gets too big. Each `?`
+    /// means "if this failed, stop here and answer None".
+    pub fn new(speed: f64) -> Option<ExactSpeed> {
+        let written = speed.to_string();
+        let (whole, decimals) = written.split_once('.').unwrap_or((&written, ""));
+        let digits = format!("{whole}{decimals}").parse().ok()?;
+        let scale = 10_u128.checked_pow(decimals.len() as u32)?;
+        Some(ExactSpeed { digits, scale })
+    }
+}
+
+/// `base / speed`: 30 / 1.2 is 30 x 10 / 12.
+fn divide_rounding_up(base: u128, speed: ExactSpeed) -> Option<u32> {
+    let minutes = base.checked_mul(speed.scale)?.div_ceil(speed.digits);
     u32::try_from(minutes).ok()
+}
+
+/// The rest of a stopped job, for another worker: `minutes_left` at the speed `before` is
+/// `minutes_left x before / after` at the speed `after`, rounded up. At the same speed that is
+/// exactly `minutes_left`.
+pub fn minutes_for_rest(minutes_left: u64, before: ExactSpeed, after: ExactSpeed) -> u64 {
+    let work = u128::from(minutes_left) * before.digits * after.scale;
+    work.div_ceil(before.scale * after.digits) as u64
 }
 
 // Only compiled by `cargo test`.

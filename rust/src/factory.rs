@@ -1,7 +1,9 @@
 //! The factory and its orders, as numbers. Python turns names into positions in a list
 //! ("Ana" is worker 0) before they get here.
 
-use crate::durations::minutes_for_job;
+use crate::durations::{ExactSpeed, minutes_for_job, minutes_for_rest};
+
+pub const MINUTES_PER_DAY: u64 = 24 * 60;
 
 // The `cfg_attr` lines only count when building for Python: PyO3 then writes the code that
 // fills the struct from a Python dict with the same keys.
@@ -14,17 +16,51 @@ pub struct FactoryNumbers {
     /// Minutes for one bike: `base_minutes[model][step]`, `None` if the model skips the step.
     pub base_minutes: Vec<Vec<Option<f64>>>,
     pub workers: Vec<Worker>,
+    /// Mechanics only differ by their shift.
+    pub mechanics: Vec<Shift>,
+    /// How long the factory is open each day: from the first shift to midnight.
+    pub open_minutes: u64,
     pub paint_step: usize,
     pub paint_change_minutes: u64,
 }
 
-/// Every time is in minutes since the factory opened.
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct Worker {
-    pub shift_start: u64,
-    pub shift_end: u64,
+    pub shift: Shift,
     /// One speed per step, `None` for a step this worker cannot do.
     pub speeds: Vec<Option<f64>>,
+}
+
+/// The same hours every day, in minutes since the factory opened that day.
+#[derive(Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
+pub struct Shift {
+    pub start: u64,
+    pub end: u64,
+}
+
+impl Shift {
+    /// At 16:00 exactly the morning shift has left and the evening shift is there (D-022).
+    /// `minute` counts from the first morning of the run, so `%` leaves the time of the day.
+    pub fn includes(&self, minute: u64) -> bool {
+        let today = minute % MINUTES_PER_DAY;
+        self.start <= today && today < self.end
+    }
+
+    /// When it starts next, later than `minute`: today or tomorrow.
+    pub fn next_start(&self, minute: u64) -> u64 {
+        let today = minute - minute % MINUTES_PER_DAY + self.start;
+        if today > minute {
+            today
+        } else {
+            today + MINUTES_PER_DAY
+        }
+    }
+
+    /// When the shift that is going on at `minute` ends.
+    pub fn end_after(&self, minute: u64) -> u64 {
+        minute - minute % MINUTES_PER_DAY + self.end
+    }
 }
 
 /// One line of the day file. Its bikes move together as one batch (D-010).
@@ -33,14 +69,29 @@ pub struct Worker {
 pub struct Order {
     pub model: usize,
     pub quantity: u64,
+    /// This and the deadline count from the first morning of the run.
     pub release: u64,
     pub deadline: u64,
     pub colour: Option<usize>,
 }
 
+/// One breakdown to come, drawn before the run starts (D-023).
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
+pub struct Breakdown {
+    pub minute: u64,
+    pub machine: usize,
+    /// Small, medium or large, as its place in the factory file.
+    pub size: usize,
+    pub hands_on_minutes: u64,
+    pub wait_for_part_minutes: u64,
+}
+
 /// The factory, ready to be used: the planned minutes are worked out once, at the start.
 pub struct Factory {
     pub numbers: FactoryNumbers,
+    /// `speeds[worker][step]`, exact.
+    speeds: Vec<Vec<Option<ExactSpeed>>>,
     /// Minutes for one bike: `planned[worker][model][step]`.
     planned: Vec<Vec<Vec<Option<u64>>>>,
 }
@@ -48,14 +99,21 @@ pub struct Factory {
 impl Factory {
     pub fn new(numbers: FactoryNumbers) -> Result<Factory, String> {
         let mut planned = Vec::new();
+        let mut speeds = Vec::new();
         for worker in &numbers.workers {
+            let exact = |speed: &Option<f64>| speed.and_then(ExactSpeed::new);
+            speeds.push(worker.speeds.iter().map(exact).collect());
             let mut by_model = Vec::new();
             for base_minutes in &numbers.base_minutes {
                 by_model.push(planned_by_step(base_minutes, &worker.speeds)?);
             }
             planned.push(by_model);
         }
-        Ok(Factory { numbers, planned })
+        Ok(Factory {
+            numbers,
+            speeds,
+            planned,
+        })
     }
 
     /// What anyone expects this job to take, or `None` if the worker cannot do it.
@@ -64,16 +122,23 @@ impl Factory {
         Some(order.quantity * one_bike)
     }
 
+    /// What the rest of a stopped job takes, when `minutes_left` were left to worker `before`.
+    /// `None` if this worker cannot do the step.
+    pub fn minutes_for_rest(
+        &self,
+        worker: usize,
+        step: usize,
+        minutes_left: u64,
+        before: usize,
+    ) -> Option<u64> {
+        let (before, after) = (self.speeds[before][step]?, self.speeds[worker][step]?);
+        Some(minutes_for_rest(minutes_left, before, after))
+    }
+
     /// The first step a model needs, looking from `step` on. `None`: nothing left to do.
     pub fn next_step(&self, model: usize, step: usize) -> Option<usize> {
         let minutes = &self.numbers.base_minutes[model];
         (step..minutes.len()).find(|&later| minutes[later].is_some())
-    }
-
-    /// At 16:00 exactly the morning worker has left and the evening worker is there (D-022).
-    pub fn is_present(&self, worker: usize, minute: u64) -> bool {
-        let worker = &self.numbers.workers[worker];
-        worker.shift_start <= minute && minute < worker.shift_end
     }
 }
 

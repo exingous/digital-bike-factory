@@ -302,3 +302,21 @@ Rejected: charging the first bike too, as the prototype did (up to 24 minutes a 
 machines); always rounding up (about half a minute more on every job).
 Consequences: + a day can be worked out by hand / − the day file gets one more field
 · Revisit if: paint machines must be prepared every morning.
+
+## D-026 · How repairs, pauses and nights work in detail
+Status: accepted · 2026-12-22 · Decided by: Claude (Leo handed over the choices of M1 and M2)
+Context: D-022 and D-023 left open what the simulator must know minute by minute.
+Decision:
+- The part is ordered the moment the machine breaks. The mechanic is only needed once it is there.
+  Example: broken Monday 09:00, 30 h of waiting, so Victor can start on Tuesday at 15:00.
+- Sending the mechanic is a choice of its own, made before the jobs of the same minute.
+- Repair work stops when the mechanic's shift ends. The machine is then offered again with its
+  minutes left, so the brain may send the next mechanic elsewhere.
+- Machines break while working or idle, only when the factory is open; a broken one can't break again.
+- A paused job shows how much of it is left. If only the colour was being changed, it starts again.
+Why: ordering a part needs no thinking, so making it a choice would add a step without a real
+decision; offering a stopped repair again turns the shift change into a real one.
+Rejected: a first visit by the mechanic to order the part (one more state, nothing to decide);
+the next mechanic always continuing the same repair (a long one would block the short ones).
+Consequences: + two clear kinds of choice / − the size of a breakdown is known at once, which is
+kinder than reality · Revisit if: repairs hardly change the results (see D-023).

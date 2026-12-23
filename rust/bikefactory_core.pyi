@@ -6,15 +6,20 @@ The dicts are the structs of src/factory.rs, which explains each key.
 from collections.abc import Sequence
 from typing import Literal, TypedDict
 
+class _Shift(TypedDict):
+    start: int
+    end: int
+
 class _Worker(TypedDict):
-    shift_start: int
-    shift_end: int
+    shift: _Shift
     speeds: Sequence[float | None]
 
 class _Factory(TypedDict):
     machine_steps: Sequence[int]
     base_minutes: Sequence[Sequence[int | None]]
     workers: Sequence[_Worker]
+    mechanics: Sequence[_Shift]
+    open_minutes: int
     paint_step: int
     paint_change_minutes: int
 
@@ -25,8 +30,24 @@ class _Order(TypedDict):
     deadline: int
     colour: int | None
 
+class _BreakdownToCome(TypedDict):
+    minute: int
+    machine: int
+    size: int
+    hands_on_minutes: int
+    wait_for_part_minutes: int
+
 # Order, worker, machine, planned minutes, paint change minutes.
 _Trio = tuple[int, int, int, int, int]
+# Machine, mechanic, size, broken since, minutes left.
+_Repair = tuple[int, int, int, int, int]
+# Minute, machine, size, hands-on minutes, wait for part minutes.
+_Breakdown = tuple[int, int, int, int, int]
+
+# Minute, what happened, to what, and for a choice the number of options.
+_JobEvent = tuple[int, Literal["choice", "start", "pause", "end"], _Trio, int | None]
+_RepairEvent = tuple[int, Literal["sent", "stopped", "repaired"], _Repair, int | None]
+_BreakdownEvent = tuple[int, Literal["breakdown"], _Breakdown, None]
 
 def minutes_for_job(base_minutes: float, speed: float) -> int:
     """Whole minutes for a job: base minutes / worker speed, rounded up (D-009).
@@ -36,15 +57,22 @@ def minutes_for_job(base_minutes: float, speed: float) -> int:
     """
 
 class Simulation:
-    """A day being played, in numbers. `bikefactory.simulator` is the same with names."""
+    """A run being played, in numbers. `bikefactory.simulator` is the same with names."""
 
     def __init__(
-        self, factory: _Factory, orders: Sequence[_Order], percents: Sequence[Sequence[int]]
+        self,
+        factory: _Factory,
+        orders: Sequence[_Order],
+        percents: Sequence[Sequence[int]],
+        breakdowns: Sequence[_BreakdownToCome],
+        days: int,
     ) -> None: ...
     def copy(self) -> Simulation: ...
     def now(self) -> int: ...
+    def repairs(self) -> list[_Repair]: ...
     def trios(self) -> list[_Trio]: ...
     def choose(self, place: int) -> None: ...
+    def send_mechanic(self, place: int) -> None: ...
     def play(self, rule: str, stop_at: int | None) -> None: ...
     def finish_minutes(self) -> list[int | None]: ...
-    def log(self) -> list[tuple[int, Literal["choice", "start", "end"], _Trio, int | None]]: ...
+    def log(self) -> list[_JobEvent | _RepairEvent | _BreakdownEvent]: ...

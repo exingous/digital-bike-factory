@@ -1,0 +1,151 @@
+//! What can be chosen at one moment. Works from the factory and the floor only, so the list
+//! cannot give away anything hidden.
+
+use crate::factory::Factory;
+use crate::floor::{Bike, BikeState, Broken, Floor, Machine, MachineState};
+
+/// A job that could start now: this worker, on this bike, at this machine (D-021).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Trio {
+    pub worker: usize,
+    /// Its place in `Floor::bikes`.
+    pub bike: usize,
+    pub machine: usize,
+    /// Without the change of colour, which comes on top.
+    pub planned_minutes: u64,
+    pub paint_change_minutes: u64,
+}
+
+/// A broken machine that a mechanic could go to now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Repair {
+    pub mechanic: usize,
+    pub machine: usize,
+    /// Small, medium or large, as its place in the factory file.
+    pub size: usize,
+    pub broken_since: u64,
+    /// The mechanic's work that is left.
+    pub minutes_left: u64,
+}
+
+/// Every trio that could start now (D-021).
+pub fn possible_trios(factory: &Factory, floor: &Floor) -> Vec<Trio> {
+    let mut trios = Vec::new();
+    let workers = free_workers(factory, floor);
+    if workers.is_empty() {
+        return trios;
+    }
+    let machines = different_free_machines(factory, floor);
+    for (place, bike) in floor.bikes.iter().enumerate() {
+        let (BikeState::WaitingFor { step } | BikeState::Paused { step, .. }) = bike.state else {
+            continue;
+        };
+        for &machine in &machines {
+            if factory.numbers.machine_steps[machine] != step {
+                continue;
+            }
+            let paint_change_minutes = paint_change(factory, &floor.machines[machine], bike);
+            for &worker in &workers {
+                if let Some(planned_minutes) = planned_minutes(factory, bike, step, worker) {
+                    trios.push(Trio {
+                        worker,
+                        bike: place,
+                        machine,
+                        planned_minutes,
+                        paint_change_minutes,
+                    });
+                }
+            }
+        }
+    }
+    trios
+}
+
+/// A paused job only needs its rest.
+fn planned_minutes(factory: &Factory, bike: &Bike, step: usize, worker: usize) -> Option<u64> {
+    match bike.state {
+        BikeState::Paused {
+            minutes_left,
+            worker: before,
+            ..
+        } => factory.minutes_for_rest(worker, step, minutes_left, before),
+        _ => factory.planned_minutes(worker, step, &bike.order),
+    }
+}
+
+fn free_workers(factory: &Factory, floor: &Floor) -> Vec<usize> {
+    let is_present = |worker: usize| factory.numbers.workers[worker].shift.includes(floor.now);
+    (0..floor.worker_is_busy.len())
+        .filter(|&worker| !floor.worker_is_busy[worker] && is_present(worker))
+        .collect()
+}
+
+/// Free machines, without those that change nothing to the choice: of several with the same
+/// step and the same last colour, only the first one in the factory file.
+fn different_free_machines(factory: &Factory, floor: &Floor) -> Vec<usize> {
+    let steps = &factory.numbers.machine_steps;
+    let mut different: Vec<usize> = Vec::new();
+    for (machine, this) in floor.machines.iter().enumerate() {
+        let is_the_same = |&other: &usize| {
+            steps[other] == steps[machine] && floor.machines[other].colour == this.colour
+        };
+        if this.state == MachineState::Free && !different.iter().any(is_the_same) {
+            different.push(machine);
+        }
+    }
+    different
+}
+
+/// The first colour on a machine is free, and so is a bike without a colour (D-025).
+fn paint_change(factory: &Factory, machine: &Machine, bike: &Bike) -> u64 {
+    match (machine.colour, bike.order.colour) {
+        (Some(last), Some(next)) if last != next => factory.numbers.paint_change_minutes,
+        _ => 0,
+    }
+}
+
+/// Every repair that could start now: each machine that is broken, has its part and has no
+/// mechanic yet, with each free mechanic (D-023).
+pub fn possible_repairs(factory: &Factory, floor: &Floor) -> Vec<Repair> {
+    let mut repairs = Vec::new();
+    for (machine, broken) in broken_machines(floor) {
+        if broken.mechanic.is_none() && broken.part_arrives <= floor.now {
+            for mechanic in different_free_mechanics(factory, floor) {
+                repairs.push(Repair {
+                    mechanic,
+                    machine,
+                    size: broken.size,
+                    broken_since: broken.since,
+                    minutes_left: broken.minutes_left,
+                });
+            }
+        }
+    }
+    repairs
+}
+
+/// The broken machines, each with its place in the factory file.
+pub fn broken_machines(floor: &Floor) -> impl Iterator<Item = (usize, &Broken)> {
+    let machines = floor.machines.iter().enumerate();
+    machines.filter_map(|(place, machine)| match &machine.state {
+        MachineState::Broken(broken) => Some((place, broken)),
+        _ => None,
+    })
+}
+
+/// The free mechanics who are there. Of several who stay until the same time, only the first one
+/// in the factory file: the others change nothing to the choice.
+fn different_free_mechanics(factory: &Factory, floor: &Floor) -> Vec<usize> {
+    let shifts = &factory.numbers.mechanics;
+    let mut different: Vec<usize> = Vec::new();
+    for (mechanic, shift) in shifts.iter().enumerate() {
+        let is_busy = broken_machines(floor)
+            .filter_map(|(_, broken)| broken.mechanic)
+            .any(|at_work| at_work.mechanic == mechanic);
+        let is_the_same = |&other: &usize| shifts[other].end == shift.end;
+        if shift.includes(floor.now) && !is_busy && !different.iter().any(is_the_same) {
+            different.push(mechanic);
+        }
+    }
+    different
+}

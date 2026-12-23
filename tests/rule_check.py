@@ -1,90 +1,253 @@
-"""Checks a finished day against the rules of the floor (D-021, D-022, D-025).
+"""Checks a finished run against the rules of the floor (D-021 to D-023, D-025).
 
 Independent of the simulator: it reads only what was offered at each choice, the log, the
-factory, the orders and the variation, and works everything out again, slowly. It replays the
-log line by line, so `Replay` always holds what the lines before say.
+factory, the orders, the variation and the breakdowns, and works everything out again, slowly.
+It replays the log minute by minute, so `Replay` always holds what the lines before say.
 """
 
-from collections.abc import Mapping
+import math
+from collections import Counter
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from fractions import Fraction
 
 from bikefactory.durations import effective_duration
 from bikefactory.factory import Factory
-from bikefactory.orders import Day, parse_time
-from bikefactory.simulator import Event, Trio, Variation
+from bikefactory.orders import Day, Order, parse_time
+from bikefactory.simulator import (
+    Breakdown,
+    BreakdownEvent,
+    Event,
+    JobEvent,
+    Repair,
+    RepairEvent,
+    Trio,
+    Variation,
+)
 
-# What the simulator said at one choice: the minute, and the trios that could start.
-Offer = tuple[int, list[Trio]]
+DAY = 24 * 60
+
+# What the simulator said at one choice: the minute, and what could start.
+Offer = tuple[int, Sequence[Trio] | Sequence[Repair]]
 
 
-def check_day(
+def check_run(
     factory: Factory,
-    day: Day,
+    days: list[Day],
     variation: Variation,
+    breakdowns: Sequence[Breakdown],
     offers: list[Offer],
     log: list[Event],
     finished: Mapping[str, int | None],
-) -> None:
-    """Fails at the first line of the log that breaks a rule."""
-    replay = Replay(factory, day, variation)
+) -> "Replay":
+    """Fails at the first minute that breaks a rule."""
+    replay = Replay(factory, days, variation, breakdowns)
     offers_left = iter(offers)
     # Every minute when something may have become possible.
-    minutes = {event.minute for event in log} | {order.release for order in day.orders}
-    minutes |= {parse_time(shift.start, factory.opens) for shift in factory.shifts.values()}
+    minutes = {event.minute for event in log} | {b.minute for b in breakdowns}
+    minutes |= {b.minute + b.wait_for_part_minutes for b in breakdowns}
+    minutes |= {order.release for order in replay.orders.values()}
+    for shift in factory.shifts.values():
+        for clock in (shift.start, shift.end):
+            minutes |= {parse_time(clock, factory.opens) + n * DAY for n in range(len(days))}
+    assert [event.minute for event in log] == sorted(event.minute for event in log)
     position = 0
     for minute in sorted(minutes):
+        # What nobody chooses comes first.
+        happened: list[Event] = []
+        while position < len(log) and log[position].minute == minute:
+            if log[position].what in ("choice", "sent"):
+                break
+            happened.append(log[position])
+            position += 1
+        expected = list(replay.without_a_choice(minute))
+        assert Counter(happened) == Counter(expected), f"expected {expected}, got {happened}"
         while position < len(log) and log[position].minute == minute:
             event = log[position]
-            if event.what == "end":
-                replay.end(event)
+            now, options = next(offers_left)
+            assert now == minute, f"the clock said {now}: {event}"
+            if isinstance(event, RepairEvent):
+                assert event.what == "sent", f"after a choice of the same minute: {event}"
+                replay.check_repairs(minute, [o for o in options if isinstance(o, Repair)])
+                assert event.repair in options, f"was not offered: {event}"
+                replay.repairs[event.repair.machine] = (event.repair, minute)
                 position += 1
             else:  # a choice, and the start of what was chosen
-                assert event.what == "choice", f"started without a choice: {event}"
-                start = log[position + 1]
-                assert (start.what, start.minute, start.trio) == ("start", minute, event.trio)
-                now, trios = next(offers_left)
-                assert now == minute, f"the clock said {now}: {event}"
-                replay.check_offer(minute, trios)
-                assert event.options == len(trios), f"{len(trios)} were offered: {event}"
-                assert event.trio in trios, f"was not offered: {event}"
-                replay.start(event)
+                assert isinstance(event, JobEvent) and event.what == "choice", event
+                assert not replay.possible_repairs(minute), f"the mechanic comes first: {event}"
+                assert log[position + 1] == JobEvent(minute, "start", event.trio, None)
+                replay.check_trios(minute, [o for o in options if isinstance(o, Trio)])
+                assert event.trio in options, f"was not offered: {event}"
+                replay.start(minute, event.trio)
                 position += 2
-        # D-021: never wait while a job could start.
-        assert not replay.possible(minute), f"minute {minute}: a job could still start"
-    assert position == len(log), "the log goes back in time"
+            assert event.options == len(options), f"{len(options)} were offered: {event}"
+        # D-021: never wait while a job or a repair could start.
+        assert not replay.possible_repairs(minute), f"minute {minute}: a mechanic is idle"
+        assert not replay.possible_trios(minute), f"minute {minute}: a job could still start"
+    assert position == len(log)
     assert next(offers_left, None) is None, "a choice is missing in the log"
     assert not replay.jobs, "a started job was not finished"
     assert finished == replay.finished
+    return replay
+
+
+@dataclass
+class Job:
+    trio: Trio
+    work_starts: int  # after the change of colour
+    end: int
+    colour_before: str | None
+
+
+@dataclass
+class Broken:
+    breakdown: Breakdown
+    minutes_left: int
 
 
 class Replay:
-    def __init__(self, factory: Factory, day: Day, variation: Variation) -> None:
+    def __init__(
+        self,
+        factory: Factory,
+        days: list[Day],
+        variation: Variation,
+        breakdowns: Sequence[Breakdown],
+    ) -> None:
         self.factory = factory
         self.variation = variation
-        self.orders = {order.id: order for order in day.orders}
+        self.breakdowns = breakdowns
+        self.last_midnight = (len(days) - 1) * DAY + parse_time("24:00", factory.opens)
+        self.orders: dict[str, Order] = {}
+        for n, day in enumerate(days):
+            for order in day.orders:
+                name = order.id if len(days) == 1 else f"day {n + 1} {order.id}"
+                times = {"release": order.release + n * DAY, "deadline": order.deadline + n * DAY}
+                self.orders[name] = order.model_copy(update=times)
         self.steps_left = {
-            order.id: [s for s in factory.steps if s in factory.models[order.model].minutes]
-            for order in day.orders
+            name: [s for s in factory.steps if s in factory.models[order.model].minutes]
+            for name, order in self.orders.items()
         }
         self.step_of = {machine.id: machine.step for machine in factory.machines}
-        self.jobs: dict[str, tuple[Trio, int]] = {}  # order -> what is being done, its end
-        self.colours: dict[str, str] = {}  # machine -> the last colour painted
+        self.jobs: dict[str, Job] = {}  # by order
+        self.rests: dict[str, tuple[int, str]] = {}  # paused order -> minutes left, for whom
+        self.broken: dict[str, Broken] = {}  # by machine
+        self.repairs: dict[str, tuple[Repair, int]] = {}  # machine -> repair going on, its start
+        self.colours: dict[str, str | None] = {}  # machine -> the last colour painted
         self.finished: dict[str, int | None] = dict.fromkeys(self.orders)
+        self.seen: Counter[str] = Counter()  # rare situations, to know that they were met
+
+    def is_present(self, shift_name: str, minute: int) -> bool:
+        """At the same hours every day of the run, and never after the last midnight."""
+        shift, opens = self.factory.shifts[shift_name], self.factory.opens
+        hours = range(parse_time(shift.start, opens), parse_time(shift.end, opens))
+        return minute < self.last_midnight and minute % DAY in hours
+
+    def end_of_shift(self, mechanic: str, minute: int) -> int:
+        """When the shift that is going on at `minute` ends. One until 24:00 ends at midnight,
+        even if the next one starts right then, at 00:00."""
+        shift, opens = (
+            self.factory.shifts[self.factory.mechanics[mechanic].shift],
+            self.factory.opens,
+        )
+        return minute // DAY * DAY + parse_time(shift.end, opens)
+
+    # What happens without a choice.
+
+    def without_a_choice(self, minute: int) -> Iterator[Event]:
+        """Jobs and repairs that end now come before a breakdown of the same minute."""
+        for order, job in list(self.jobs.items()):
+            if job.end == minute:
+                del self.jobs[order]
+                self.steps_left[order].pop(0)
+                self.rests.pop(order, None)
+                if not self.steps_left[order]:
+                    self.finished[order] = minute
+                self.seen["job ends as its machine breaks"] += any(
+                    (b.minute, b.machine) == (minute, job.trio.machine) for b in self.breakdowns
+                )
+                self.seen["job ends after 08:00 of the next day"] += minute // DAY > (
+                    job.work_starts // DAY
+                )
+                yield JobEvent(minute, "end", job.trio, None)
+        for machine, (repair, start) in list(self.repairs.items()):
+            left = repair.minutes_left - (minute - start)
+            stopped = Repair(machine, repair.mechanic, repair.size, repair.broken_since, left)
+            if left == 0:
+                del self.repairs[machine], self.broken[machine]
+                yield RepairEvent(minute, "repaired", stopped, None)
+            elif minute == self.end_of_shift(repair.mechanic, start):
+                del self.repairs[machine]
+                self.broken[machine].minutes_left = left
+                self.seen["repair stops at the end of a shift"] += 1
+                yield RepairEvent(minute, "stopped", stopped, None)
+        for breakdown in self.breakdowns:
+            if breakdown.minute == minute and breakdown.machine not in self.broken:
+                self.broken[breakdown.machine] = Broken(breakdown, breakdown.hands_on_minutes)
+                yield BreakdownEvent(minute, "breakdown", breakdown)
+                yield from self.pause(minute, breakdown.machine)
+
+    def pause(self, minute: int, machine: str) -> Iterator[Event]:
+        for order, job in list(self.jobs.items()):
+            if job.trio.machine == machine:
+                del self.jobs[order]
+                if minute > job.work_starts:
+                    self.seen["job paused again"] += order in self.rests
+                    self.rests[order] = (job.end - minute, job.trio.worker)
+                else:  # nothing painted yet: as if it had never begun
+                    self.seen["paused during the change of colour"] += 1
+                    self.colours[machine] = job.colour_before
+                yield JobEvent(minute, "pause", job.trio, None)
+
+    # What can be chosen.
+
+    def possible_repairs(self, minute: int) -> set[tuple[str, str]]:
+        """Each machine to repair, with each hour at which a free mechanic goes home."""
+        at_work = {repair.mechanic for repair, _ in self.repairs.values()}
+        goes_home = {
+            self.factory.shifts[mechanic.shift].end
+            for name, mechanic in self.factory.mechanics.items()
+            if name not in at_work and self.is_present(mechanic.shift, minute)
+        }
+        return {
+            (machine, end)
+            for machine, broken in self.broken.items()
+            if machine not in self.repairs
+            and broken.breakdown.minute + broken.breakdown.wait_for_part_minutes <= minute
+            for end in goes_home
+        }
+
+    def check_repairs(self, minute: int, repairs: list[Repair]) -> None:
+        """Exactly the repairs that are possible, each one once and with the right minutes."""
+        at_work = {repair.mechanic for repair, _ in self.repairs.values()}
+        offered = []
+        for repair in repairs:
+            assert repair.mechanic not in at_work, f"minute {minute}: in two places: {repair}"
+            shift = self.factory.mechanics[repair.mechanic].shift
+            assert self.is_present(shift, minute), f"minute {minute}: not there: {repair}"
+            offered.append((repair.machine, self.factory.shifts[shift].end))
+            broken = self.broken[repair.machine]
+            assert (repair.size, repair.broken_since, repair.minutes_left) == (
+                broken.breakdown.size,
+                broken.breakdown.minute,
+                broken.minutes_left,
+            ), f"minute {minute}: {broken} but {repair}"
+        assert len(offered) == len(set(offered)), f"minute {minute}: a repair is offered twice"
+        possible = self.possible_repairs(minute)
+        assert set(offered) == possible, f"minute {minute}: {set(offered) ^ possible}"
+        self.seen["choice between broken machines"] += len({machine for machine, _ in offered}) > 1
 
     def busy(self) -> set[str]:
-        return {name for trio, _ in self.jobs.values() for name in (trio.worker, trio.machine)}
+        """Workers and machines in a job, and broken machines."""
+        in_a_job = {n for job in self.jobs.values() for n in (job.trio.worker, job.trio.machine)}
+        return in_a_job | set(self.broken)
 
-    def is_present(self, worker: str, minute: int) -> bool:
-        shift = self.factory.shifts[self.factory.workers[worker].shift]
-        opens = self.factory.opens
-        return parse_time(shift.start, opens) <= minute < parse_time(shift.end, opens)
-
-    def possible(self, minute: int) -> set[tuple[str, str, str | None]]:
+    def possible_trios(self, minute: int) -> set[tuple[str, str, str | None]]:
         """Each order that can go on, with each worker and each last colour of a machine."""
         busy = self.busy()
         workers = [
             (name, worker.speed)
             for name, worker in self.factory.workers.items()
-            if name not in busy and self.is_present(name, minute)
+            if name not in busy and self.is_present(worker.shift, minute)
         ]
         machines = {
             (machine.step, self.colours.get(machine.id))
@@ -101,40 +264,45 @@ class Replay:
             if step in speed
         }
 
-    def check_offer(self, minute: int, trios: list[Trio]) -> None:
+    def check_trios(self, minute: int, trios: list[Trio]) -> None:
         """Exactly the trios that are possible, each one once and with the right minutes."""
         offered = [(trio.order, trio.worker, self.colours.get(trio.machine)) for trio in trios]
         assert len(offered) == len(set(offered)), f"minute {minute}: a trio is offered twice"
-        # Released, not in work, a worker who is there, free and able, a free machine.
-        possible = self.possible(minute)
+        # Released, not in work, a worker who is there, free and able, a free machine that works.
+        possible = self.possible_trios(minute)
         assert set(offered) == possible, f"minute {minute}: {set(offered) ^ possible}"
         busy = self.busy()
         for trio in trios:
-            assert trio.machine not in busy, f"minute {minute}: the machine is busy: {trio}"
+            assert trio.machine not in busy, f"minute {minute}: busy or broken machine: {trio}"
             assert trio.step == self.step_of[trio.machine] == self.steps_left[trio.order][0], trio
-            self.check_planned_minutes(trio)
+            planned, cost = self.planned_minutes(trio), self.colour_minutes(trio)
+            assert trio.planned_minutes == planned, f"{planned} minutes expected: {trio}"
+            assert trio.paint_change_minutes == cost, f"{cost} for the colour expected: {trio}"
 
-    def check_planned_minutes(self, trio: Trio) -> None:
-        order, colour = self.orders[trio.order], self.colours.get(trio.machine)
-        planned = effective_duration(
-            self.factory, order.model, trio.step, trio.worker, order.quantity
-        )
-        assert trio.planned_minutes == planned, f"{planned} minutes expected: {trio}"
-        changes = None not in (colour, order.colour) and colour != order.colour
-        cost = self.factory.paint_change.minutes if changes else 0
-        assert trio.paint_change_minutes == cost, f"{order.colour} after {colour}: {trio}"
+    def planned_minutes(self, trio: Trio) -> int:
+        if trio.order in self.rests:  # the rest, at the speed of the new worker
+            left, before = self.rests[trio.order]
+            old, new = (
+                Fraction(str(self.factory.workers[worker].speed[trio.step]))
+                for worker in (before, trio.worker)
+            )
+            return math.ceil(left * old / new)
+        order = self.orders[trio.order]
+        return effective_duration(self.factory, order.model, trio.step, trio.worker, order.quantity)
 
-    def start(self, choice: Event) -> None:
-        trio, colour = choice.trio, self.orders[choice.trio.order].colour
-        percent = self.variation[trio.order][trio.step]
-        real = max((trio.planned_minutes * percent + 50) // 100, 1)
-        self.jobs[trio.order] = (trio, choice.minute + real + trio.paint_change_minutes)
+    def colour_minutes(self, trio: Trio) -> int:
+        last, next = self.colours.get(trio.machine), self.orders[trio.order].colour
+        changes = None not in (last, next) and last != next
+        return self.factory.paint_change.minutes if changes else 0
+
+    def start(self, minute: int, trio: Trio) -> None:
+        colour = self.orders[trio.order].colour
+        real = trio.planned_minutes
+        if trio.order not in self.rests:
+            percent = self.variation[trio.order][trio.step]
+            real = max((real * percent + 50) // 100, 1)
+        work_starts = minute + trio.paint_change_minutes
+        before = self.colours.get(trio.machine)
+        self.jobs[trio.order] = Job(trio, work_starts, work_starts + real, before)
         if trio.step == self.factory.paint_change.step and colour is not None:
             self.colours[trio.machine] = colour
-
-    def end(self, event: Event) -> None:
-        job = self.jobs.pop(event.trio.order, None)
-        assert job == (event.trio, event.minute), f"expected {job}, got {event}"
-        self.steps_left[event.trio.order].pop(0)
-        if not self.steps_left[event.trio.order]:
-            self.finished[event.trio.order] = event.minute

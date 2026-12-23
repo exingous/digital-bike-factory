@@ -1,10 +1,11 @@
-//! Simple ways to choose. A rule gets what can be seen and the possible trios, and answers
-//! with the place of its favourite in that list.
+//! Simple ways to choose. A rule gets what can be seen and the possible trios (or repairs), and
+//! answers with the place of its favourite in that list.
 
+use crate::choices::{Repair, Trio};
 use crate::factory::Factory;
-use crate::simulator::{Floor, Trio};
+use crate::floor::Floor;
 
-/// Any function of this shape can run the factory.
+/// Any function of this shape can give out the jobs.
 pub type Rule = fn(&Factory, &Floor, &[Trio]) -> usize;
 
 pub fn by_name(name: &str) -> Result<Rule, String> {
@@ -35,6 +36,18 @@ pub fn closest_deadline(factory: &Factory, floor: &Floor, trios: &[Trio]) -> usi
             .then(new.worker.cmp(&old.worker))
             .then(new.machine.cmp(&old.machine));
         if order.is_lt() {
+            best = place;
+        }
+    }
+    best
+}
+
+/// The machine that broke first is repaired first, also when its repair was already begun.
+/// Ties go to the machine, then the mechanic, that comes first in the factory file.
+pub fn broken_first(_factory: &Factory, _floor: &Floor, repairs: &[Repair]) -> usize {
+    let mut best = 0;
+    for place in 1..repairs.len() {
+        if repairs[place].broken_since < repairs[best].broken_since {
             best = place;
         }
     }
