@@ -121,7 +121,11 @@ class Simulation:
         self._core.play(rule, stop_at)
 
     def copy(self) -> "Simulation":
-        """The same day at the same moment; what happens to one doesn't change the other."""
+        """The same day at the same moment; what happens to one doesn't change the other.
+
+        The copy has the same luck: playing it on shows how long the jobs really take. That is
+        for practice; a method that is judged must choose without looking ahead like this.
+        """
         twin = copy.copy(self)
         twin._core = self._core.copy()
         return twin

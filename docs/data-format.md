@@ -101,7 +101,7 @@ minutes. A deadline may be after the end of the day: the order is then simply la
   average, rounded to the nearest minute (half a minute goes up). 17 planned at 110% is 18.7,
   so 19. A job takes at least 1 minute.
 - **Paint** ([D-025](../kb/04-decisions.md)): when the last colour on the machine is another
-  one, `paint_change.minutes` come on top. They don't vary. The first colour of the day is free.
+  one, `paint_change.minutes` come on top. They don't vary. The first colour on each paint machine is free.
 
 ## What the schemas cannot check
 
