@@ -169,7 +169,7 @@ tied with the genetic algorithm in the prototype (E05-S08) · Revisit if: E05-S0
 Status: accepted · 2026-12-22 · Decided by: Leo (direction), Claude (which epics) · Replaces D-003
 Context: The old roadmap had 195 stories in 23 epics. Leo wants a small project that is easy
 to understand, deep underneath and interesting for recruiters.
-Decision: 3 stages to v1.0 (about 40 stories), 2 more after it, one public page: watch the factory, question the
+Decision: 3 stages to v1.0, more after it (D-030 added a floor map and a machine market), one public page: watch the factory, question the
 AI, see it learn, break things. Dropped: API server and database, exact solver, forecasting,
 predictive maintenance, 3D, evolved formulas, bigger-factory studies. The live twin is optional
 after v1.0. Leo added two later epics: E10, workers with stats, shifts and breaks,
@@ -415,3 +415,23 @@ needs far more training, cannot be explained and leaves no genetic algorithm to 
 Consequences: + one list, one code for both / − someone had to think of the facts; those that are equal
 for all options (all the work, late bikes) can only help the network · Revisit if: the network no longer
 gains anything over the genetic algorithm, or a what-if (E07) needs something that is not in the list.
+
+## D-030 · A factory with a map, limited room and a machine market
+Status: accepted · 2026-12-23 · Decided by: Leo (the idea), Claude (how it is cut into stories)
+Context: The expert rule already wins 95.1 of 100 points, so little is left for the network to win. Leo wants
+a factory so complex that the network beats every simple rule, and wants to see the floor being managed.
+Decision:
+- A map where bikes travel and get stuck (E12), a market where the brain buys, moves and sells machines
+  (E13), and a contest against the brain on screen (E14).
+- Order, chosen by Leo: the floor is built in M3, before the website; the market is stage M7, after v1.0.
+  Rejected: all before v1.0 (15 more stories before anyone sees the page); all after it (the factory would be
+  drawn twice and the AI trained again).
+- First step, already being measured in throwaway code: only a few bikes can wait before each step, and a full
+  area blocks the machine before it. It joins the real factory only if the network's lead over the expert rule,
+  tuned again and aware of full areas, clearly grows.
+- How bikes travel, how exact the map is, who buys and with what money are decision stories, still open.
+Why: rules look at one job at a time; with little room, a choice causes a jam three machines further, which is
+where looking at the whole floor should pay. And a factory that rebuilds itself is worth watching.
+Consequences: + a harder, more real problem and a stronger page / − v1.0 waits for about 6 more stories than D-019 planned; every new
+rule of the floor means tuning, training and publishing again · Revisit if: E12-S01 shows that room and
+distance do not change who wins.
