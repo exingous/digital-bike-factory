@@ -415,3 +415,20 @@ needs far more training, cannot be explained and leaves no genetic algorithm to 
 Consequences: + one list, one code for both / − someone had to think of the facts; those that are equal
 for all options (all the work, late bikes) can only help the network · Revisit if: the network no longer
 gains anything over the genetic algorithm, or a what-if (E07) needs something that is not in the list.
+
+## D-030 · A factory with a map, limited room and a machine market
+Status: accepted · 2026-12-23 · Decided by: Leo (the idea), Claude (how it is cut into stories)
+Context: The expert rule already wins 95.1 of 100 points, so little is left for the network to win. Leo wants
+a factory so complex that the network beats every simple rule, and wants to see the floor being managed.
+Decision:
+- New stage M7, "The living floor", 15 stories: a map where bikes travel and get stuck (E12), a market where
+  the brain buys, moves and sells machines (E13), and all of it on screen, with a contest against the brain (E14).
+- First step, already being measured in throwaway code: only a few bikes can wait before each step, and a full
+  area blocks the machine before it. It joins the real factory only if the network's lead over the expert rule,
+  tuned again and aware of full areas, clearly grows.
+- How bikes travel, how exact the map is, who buys and with what money are decision stories, still open.
+Why: rules look at one job at a time; with little room, a choice causes a jam three machines further, which is
+where looking at the whole floor should pay. And a factory that rebuilds itself is worth watching.
+Consequences: + a harder, more real problem and a stronger page / − 15 stories more than D-019 planned; every new
+rule of the floor means tuning, training and publishing again · Revisit if: E12-S01 shows that room and
+distance do not change who wins. Still open: before the website, or after v1.0.
