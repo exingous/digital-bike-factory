@@ -11,7 +11,6 @@ from bikefactory.cli import main
 from bikefactory.comparison import compare, difference
 from bikefactory.factory import Factory, load_factory
 from bikefactory.rules import Method, load_expert
-from bikefactory.runs import Runs
 
 ROOT = Path(__file__).parents[1]
 
@@ -46,19 +45,25 @@ def test_a_difference_is_a_win_only_if_its_margin_of_error_leaves_out_zero() -> 
 
 
 def test_all_methods_play_the_same_weeks_and_a_result_can_be_seen_again_with_run(
-    quiet: Factory,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     twins = [Method("one", "quickest-first"), Method("other", "quickest-first")]
-    comparison = compare(quiet, twins, "test", 20, say=lambda line: None)
+    factory_file = ROOT / "data/factory.json"
+    comparison = compare(load_factory(factory_file), twins, "test", 20, say=lambda line: None)
 
     for kind in ("normal", "calm", "hard"):
         same = comparison.difference(kind, *twins)
         assert (same.average, same.margin, same.won, same.lost) == (0, 0, 0, 0)
         assert same.verdict == "tie"
         for number in (1, 20):
-            played = Runs(quiet, "test").run(number, kind).start()
-            played.play("quickest-first")
-            assert comparison.results[kind][number - 1][0].score == played.score()
+            result = comparison.results[kind][number - 1][0]
+            week = ["--week", str(number), "--kind", kind, "--pool", "test"]
+            rule = ["--rule", "quickest-first", "--factory", str(factory_file)]
+            assert main(["run", *week, *rule]) == 0
+            shown = capsys.readouterr().out
+            assert f"Score: {result.score:.1f} of 100" in shown
+            assert f"of 1000 orders, {result.on_time:.1%}" in shown
+            assert "Finished late: " in shown  # a late order is not on time, though finished
 
 
 def test_every_comparison_is_added_to_the_file_with_its_commit_settings_and_seed(

@@ -177,19 +177,31 @@ impl Simulation {
         late
     }
 
+    /// Which orders were finished on time, in the order of the day file.
+    pub fn on_time(&self) -> Vec<bool> {
+        self.outcomes().iter().map(Outcome::on_time).collect()
+    }
+
     /// Points won out of 100 (D-027), or `None` for a run without orders. Before the end of
     /// the run: the score if nothing more were finished.
     pub fn score(&self) -> Option<f64> {
-        let finished = self.finish_minutes();
-        let late = self.minutes_late();
-        let outcomes: Vec<Outcome> = (self.inputs.coming.iter())
-            .map(|bike| Outcome {
-                rush: bike.order.rush,
-                finished: finished[bike.number].is_some(),
-                minutes_late: late[bike.number],
+        score::score(&self.inputs.factory.numbers.score, &self.outcomes())
+    }
+
+    /// How each order ended, in the order of the day file.
+    fn outcomes(&self) -> Vec<Outcome> {
+        let mut rush = vec![false; self.inputs.coming.len()];
+        for bike in &self.inputs.coming {
+            rush[bike.number] = bike.order.rush;
+        }
+        let ends = self.finish_minutes().into_iter().zip(self.minutes_late());
+        (rush.into_iter().zip(ends))
+            .map(|(rush, (finished, minutes_late))| Outcome {
+                rush,
+                finished: finished.is_some(),
+                minutes_late,
             })
-            .collect();
-        score::score(&self.inputs.factory.numbers.score, &outcomes)
+            .collect()
     }
 
     /// Starts the trio at this place in the list, then runs to the next choice.

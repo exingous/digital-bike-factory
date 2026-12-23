@@ -136,7 +136,7 @@ def _orders(
     late = [
         (result.minutes_late, result.order, result.finished)
         for result in numbers.orders
-        if result.finished is not None and result.minutes_late
+        if result.finished is not None and not result.on_time
     ]
     if late:
         late.sort(key=lambda line: -line[0])  # the latest first; ties keep the order of the file

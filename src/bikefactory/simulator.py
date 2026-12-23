@@ -271,6 +271,10 @@ class Simulation:
         order that is not finished is late until the last closing time of the run."""
         return dict(zip(self._orders, self._core.minutes_late(), strict=True))
 
+    def on_time(self) -> dict[str, bool]:
+        """Which orders were finished, and not late. rust/src/score.rs says it, for everybody."""
+        return dict(zip(self._orders, self._core.on_time(), strict=True))
+
     def score(self) -> float | None:
         """Points won out of 100 (D-027), or None for a run without orders. An order that is not
         finished wins nothing, so before the end this is the score if nobody worked on."""
