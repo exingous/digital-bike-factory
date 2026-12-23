@@ -1,12 +1,19 @@
-"""What happened in a run, counted from its log: orders, busy steps, repairs and the journey of
-one order. Numbers only; report.py writes them out."""
+"""What happened in a run: its score, its orders, who was busy, the repairs and the journey of
+one order. Numbers only; report.py writes them out. Score and lateness come from the simulator."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from bikefactory.factory import Factory
-from bikefactory.orders import MINUTES_PER_DAY, Order, open_minutes, parse_time
-from bikefactory.simulator import BreakdownEvent, Event, JobEvent
+from bikefactory.orders import (
+    MINUTES_PER_DAY,
+    Day,
+    Order,
+    open_minutes,
+    orders_in_a_row,
+    parse_time,
+)
+from bikefactory.simulator import BreakdownEvent, Event, JobEvent, Simulation
 
 
 @dataclass(frozen=True)
@@ -28,6 +35,11 @@ class Visit:
 class OrderResult:
     order: Order
     finished: int | None
+    minutes_late: int  # opening hours only; for an unfinished order, until the end of the run
+
+    @property
+    def on_time(self) -> bool:
+        return self.finished is not None and self.minutes_late == 0
 
 
 @dataclass(frozen=True)
@@ -48,27 +60,38 @@ class Downtime:
 
 
 @dataclass(frozen=True)
+class Busy:
+    """Shares of the shift hours spent on jobs, from the first day to the last one that brought
+    new orders. The days after it only finish what is left, so they would make all look idle."""
+
+    days: int
+    machines: float
+    workers: float
+    steps: Mapping[str, float]  # the machines of each step
+
+
+@dataclass(frozen=True)
 class RunNumbers:
+    score: float | None  # None: no orders
     orders: tuple[OrderResult, ...]
-    busy: Mapping[str, float]  # step -> share of the shift hours of its machines spent on jobs
+    average_minutes_late: float  # over all orders: 0 for one on time
+    busy: Busy
     downtimes: tuple[Downtime, ...]  # by the time of the breakdown
-    end: int  # closing time of the last day
 
 
-def run_numbers(
-    factory: Factory,
-    orders: Sequence[Order],
-    days: int,
-    log: Sequence[Event],
-    finished: Mapping[str, int | None],
-) -> RunNumbers:
+def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNumbers:
     """Count a run that is over."""
-    end = (days - 1) * MINUTES_PER_DAY + open_minutes(factory)
+    orders = orders_in_a_row(days)
+    log, finished, late = run.log(), run.finished(), run.minutes_late()
+    end = (len(days) - 1) * MINUTES_PER_DAY + open_minutes(factory)  # last closing time
+    last_new_order = max((order.release for order in orders), default=end)
+    busy_days = min(last_new_order // MINUTES_PER_DAY + 1, len(days))
     return RunNumbers(
-        tuple(OrderResult(order, finished[order.id]) for order in orders),
-        _busy_shares(factory, days, log),
+        run.score(),
+        tuple(OrderResult(order, finished[order.id], late[order.id]) for order in orders),
+        sum(late.values()) / max(len(orders), 1),
+        _busy_shares(factory, busy_days, log),
         _downtimes(end, log),
-        end,
     )
 
 
@@ -121,32 +144,53 @@ def _shift_hours(factory: Factory) -> list[tuple[int, int]]:
     return hours
 
 
-def _busy_shares(factory: Factory, days: int, log: Sequence[Event]) -> dict[str, float]:
+def _busy_shares(factory: Factory, days: int, log: Sequence[Event]) -> Busy:
     """Colour changes count as busy, and so does a job until its machine breaks. Only shift
-    hours count: a job finished after the last shift has left counts up to then."""
-    hours = [
-        (day * MINUTES_PER_DAY + start, day * MINUTES_PER_DAY + end)
-        for day in range(days)
-        for start, end in _shift_hours(factory)
-    ]
-    busy = dict.fromkeys(factory.steps, 0)
+    hours count: a job finished after the shift has left counts up to then."""
+    somebody_here = _shift_hours(factory)
+    opens = factory.opens
+    own_hours = {
+        name: (parse_time(shift.start, opens), parse_time(shift.end, opens))
+        for name, shift in factory.shifts.items()
+    }
+    workers = 0
+    by_step = dict.fromkeys(factory.steps, 0)
     started: dict[str, int] = {}  # machine -> start of its job
     for event in log:
         if not isinstance(event, JobEvent):
             continue
+        trio = event.trio
         if event.what == "start":
-            started[event.trio.machine] = event.minute
+            started[trio.machine] = event.minute
         elif event.what in ("pause", "end"):
-            start = started.pop(event.trio.machine)
-            for opens, closes in hours:
-                busy[event.trio.step] += max(min(event.minute, closes) - max(start, opens), 0)
+            job = (started.pop(trio.machine), event.minute)
+            by_step[trio.step] += _minutes_within(job, somebody_here, days)
+            workers += _minutes_within(job, [own_hours[factory.workers[trio.worker].shift]], days)
+    on_shift = days * sum(
+        factory.shifts[worker.shift].minutes for worker in factory.workers.values()
+    )
+    each_machine = days * sum(end - start for start, end in somebody_here)
     machines = [machine.step for machine in factory.machines]
-    each_machine = sum(closes - opens for opens, closes in hours)
-    return {
-        step: busy[step] / (machines.count(step) * each_machine)
-        for step in factory.steps
-        if step in machines
-    }
+    return Busy(
+        days,
+        machines=sum(by_step.values()) / (len(machines) * each_machine),
+        workers=workers / on_shift,
+        steps={
+            step: by_step[step] / (machines.count(step) * each_machine)
+            for step in factory.steps
+            if step in machines
+        },
+    )
+
+
+def _minutes_within(job: tuple[int, int], hours: Sequence[tuple[int, int]], days: int) -> int:
+    """How much of the job, from start to end, falls in these hours of the first `days` days."""
+    start, end = job
+    return sum(
+        max(min(end, day * MINUTES_PER_DAY + closes) - max(start, day * MINUTES_PER_DAY + opens), 0)
+        for day in range(days)
+        for opens, closes in hours
+    )
 
 
 def _downtimes(end_of_run: int, log: Sequence[Event]) -> tuple[Downtime, ...]:

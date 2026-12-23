@@ -50,6 +50,11 @@ def small_factory(luck: random.Random) -> Factory:
                 for name in ["City", "Kids", "Cargo"]
             },
             "workers": workers,
+            "score": {
+                "rush_order_counts": 3,
+                "late_order_wins": 0.5,
+                "hours_late_to_win_nothing": 8,
+            },
             "mechanics": {
                 "Max": {"shift": "Early"},
                 "Mona": {"shift": "Late"},

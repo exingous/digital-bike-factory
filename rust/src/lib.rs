@@ -8,6 +8,7 @@ pub mod durations;
 pub mod factory;
 pub mod floor;
 pub mod rules;
+pub mod score;
 pub mod simulator;
 
 // `cfg` leaves a file out of the build unless its feature (see Cargo.toml) is switched on.

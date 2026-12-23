@@ -57,15 +57,16 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `breakdowns.<size>.average_per_day` | for the whole factory, 0 or more; 0.2 = one every 5 days | `0.2` |
 | `breakdowns.<size>.hands_on_minutes` | `shortest` and `longest` time the mechanic works on the machine, whole minutes | `{"shortest": 30, "longest": 60}` |
 | `breakdowns.<size>.wait_for_part_hours` | optional: `shortest` and `longest` wait for a part, whole clock hours (nights included), on top of the hands-on time; the mechanic is free meanwhile | `{"shortest": 22, "longest": 70}` |
-| `score_example.on_time_bonus` | integer, points (`score_example` is optional) | `100` |
-| `score_example.late_penalty_per_minute` | integer, points per minute late | `-1` |
+| `score.rush_order_counts` | points of a rush order, integer, > 0; any other order counts 1 | `3` |
+| `score.late_order_wins` | the most a late order can win, as a share of its points, 0 to 1 | `0.5` |
+| `score.hours_late_to_win_nothing` | integer, > 0; that share melts away evenly until then | `8` |
 
 A large breakdown lasts 1 to 3 days in total: 22 to 70 hours of waiting plus 2 hours of work.
 The wait runs on the clock, also while the factory is closed: 70 hours from Monday 10:00 end on
 Thursday at 08:00. Only the hands-on work stops for the night.
 `"breakdowns": {}` means that machines never break; only then can `mechanics` be empty too.
 
-How the score is applied is not decided yet.
+[How a run is scored](#how-a-run-is-scored) says how the `score` numbers are used.
 
 ## Day file
 
@@ -118,6 +119,25 @@ began, and a process that was already running by then.
 
 A saved day holds the orders only. Played from its file, the step times and breakdowns come from
 `--seed`, so the result is not that of the week.
+
+## How a run is scored
+
+`bikefactory run` starts with the score ([D-027](../kb/04-decisions.md)): points won / points
+possible x 100.
+
+- An order on time wins 1 point. A late one wins half a point at most, and less the later it is:
+  0.375 at 2 h late, 0 from 8 h on. An order that is not finished wins 0, even if it is not due
+  yet. A rush order counts 3 times.
+- **Late** counts the minutes the factory is open, from the first shift to midnight. Due at 23:50
+  and finished at 08:10 the next day is 20 minutes late. Due at 24:00 and finished at 00:07, by a
+  worker who stayed to end the job, is on time.
+- **Average lateness** is over all orders: 0 for one on time, and for one that is not finished
+  the time until the last closing.
+- **Busy** is the share of the shift hours spent on jobs, colour changes included. For machines,
+  the hours when any shift is there; for workers, their own shift. Work after the shift's end
+  doesn't count. The days after the last new order don't count either: they only finish what
+  is left, and would make every method look idle.
+- **Broken** time runs on the clock, nights included, like the wait for a part.
 
 ## How long a step takes
 

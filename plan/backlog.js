@@ -1808,7 +1808,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Score the sample day and compare with the sum in the test",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       33
+      ],
+      "model": "opus",
+      "tokens": 154132
+     }
     },
     {
      "id": "E03-S05",

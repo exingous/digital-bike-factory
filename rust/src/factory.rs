@@ -2,6 +2,7 @@
 //! ("Ana" is worker 0) before they get here.
 
 use crate::durations::{ExactSpeed, minutes_for_job, minutes_for_rest};
+use crate::score::ScoreRules;
 
 pub const MINUTES_PER_DAY: u64 = 24 * 60;
 
@@ -22,6 +23,7 @@ pub struct FactoryNumbers {
     pub open_minutes: u64,
     pub paint_step: usize,
     pub paint_change_minutes: u64,
+    pub score: ScoreRules,
 }
 
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]

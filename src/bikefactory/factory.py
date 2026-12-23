@@ -79,7 +79,6 @@ _AS_FROZEN_MAP = (
 )
 FrozenOrEmpty = Annotated[Mapping[Name, V], *_AS_FROZEN_MAP]
 Frozen = Annotated[Mapping[Name, V], Field(min_length=1), *_AS_FROZEN_MAP]
-Points = Annotated[int, Field(strict=True)]
 Count = Annotated[int, Field(strict=True, gt=0)]
 Minutes = Annotated[int, Field(strict=True, gt=0)]
 Factor = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
@@ -192,11 +191,12 @@ class NewOrders(_Record):
     deadline_times_the_work: Deadlines
 
 
-class ScoreExample(_Record):
-    """Scoring numbers; how they are applied is still open (Q10)."""
+class Score(_Record):
+    """An order on time wins all its points, a late one less, a very late one none (D-027)."""
 
-    on_time_bonus: Points
-    late_penalty_per_minute: Points
+    rush_order_counts: Count  # points for a rush order; any other order counts 1
+    late_order_wins: Annotated[float, Field(strict=True, ge=0, le=1)]  # at most, of its points
+    hours_late_to_win_nothing: Count  # that share melts away evenly until then
 
 
 class Factory(_Record):
@@ -211,7 +211,7 @@ class Factory(_Record):
     workers: Frozen[Worker]
     mechanics: FrozenOrEmpty[Mechanic]
     breakdowns: FrozenOrEmpty[Breakdown]  # size -> how often in the whole factory, how long
-    score_example: ScoreExample | None = None
+    score: Score
 
     @property
     def opens(self) -> str:

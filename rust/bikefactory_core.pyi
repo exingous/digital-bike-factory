@@ -1,6 +1,6 @@
 """What Python can call in the Rust code. Written by hand: keep it equal to src/python.rs.
 
-The dicts are the structs of src/factory.rs, which explains each key.
+The dicts are the structs of src/factory.rs and src/score.rs, which explain each key.
 """
 
 from collections.abc import Sequence
@@ -14,6 +14,11 @@ class _Worker(TypedDict):
     shift: _Shift
     speeds: Sequence[float | None]
 
+class _ScoreRules(TypedDict):
+    rush_order_counts: int
+    late_order_wins: float
+    hours_late_to_win_nothing: int
+
 class _Factory(TypedDict):
     machine_steps: Sequence[int]
     base_minutes: Sequence[Sequence[int | None]]
@@ -22,6 +27,7 @@ class _Factory(TypedDict):
     open_minutes: int
     paint_step: int
     paint_change_minutes: int
+    score: _ScoreRules
 
 class _Order(TypedDict):
     model: int
@@ -76,4 +82,6 @@ class Simulation:
     def send_mechanic(self, place: int) -> None: ...
     def play(self, rule: str, stop_at: int | None) -> None: ...
     def finish_minutes(self) -> list[int | None]: ...
+    def minutes_late(self) -> list[int]: ...
+    def score(self) -> float | None: ...
     def log(self) -> list[_JobEvent | _RepairEvent | _BreakdownEvent]: ...

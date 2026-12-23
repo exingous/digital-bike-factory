@@ -125,5 +125,6 @@
       "hands_on_minutes": { "shortest": 120, "longest": 120 },
       "wait_for_part_hours": { "shortest": 22, "longest": 70 }
     }
-  }
+  },
+  "score": { "rush_order_counts": 3, "late_order_wins": 0.5, "hours_late_to_win_nothing": 8 }
 }
