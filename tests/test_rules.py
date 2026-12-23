@@ -6,7 +6,7 @@ from pathlib import Path
 from bikefactory.comparison import play_week
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
-from bikefactory.rules import ExpertSettings, Rule, load_expert
+from bikefactory.rules import FACTS, ExpertSettings, Rule, Weights, load_expert
 from bikefactory.runs import training
 from bikefactory.simulator import Breakdown, JobEvent, Simulation
 from bikefactory.tuning import tune
@@ -191,6 +191,42 @@ def test_every_rule_sends_the_mechanic_to_the_shortest_repair(factory: Factory) 
         played.play(rule)
         sent = [event.repair.machine for event in played.log() if event.what == "sent"]
         assert sent == ["paint", "cut", "weld", "assemble", "assemble", "cut"]
+
+
+def only(counts: dict[str, float]) -> Weights:
+    """These facts count this much, and the others nothing."""
+    return Weights(dict.fromkeys(FACTS, 0.0) | counts)
+
+
+def test_with_weights_the_highest_sum_of_facts_goes_first(factory: Factory) -> None:
+    cutting = workshop(factory, {"City": {"Cut": 60}, "Kids": {"Cut": 20}})
+
+    def first(weights: dict[str, float], *orders: dict[str, object]) -> str:
+        return started(cutting, only(weights), *orders)[0][0]
+
+    # Ana chooses at 16:00, minute 480. Due at 720, an hour of work leaves 3 h to spare.
+    normal: dict[str, object] = {"id": "normal", "deadline": 720}
+    rush: dict[str, object] = {"id": "rush", "rush": True, "deadline": 780}  # 4 h
+    assert first({"rush order": 1}, normal, rush) == "rush"
+    assert first({"rush order": -1}, rush, normal) == "normal"
+    # An hour to spare costs 0.8: -2.4 for the normal one, and 1 - 3.2 = -2.2 or 0.7 - 3.2 = -2.5.
+    assert first({"time to spare": -0.8, "rush order": 1.0}, normal, rush) == "rush"
+    assert first({"time to spare": -0.8, "rush order": 0.7}, normal, rush) == "normal"
+    # Equal sums: the bike that arrived first.
+    assert first({}, normal, rush) == "normal"
+
+    # Two broken machines: weights can also send the mechanic, here to the longest repair.
+    two_shifts = workshop(factory, {"City": {"Weld": 40}}, mechanics={"Max": {"shift": "Evening"}})
+    order = {"id": "A", "model": "City", "quantity": 1, "deadline": 900}
+    day = Day.model_validate(
+        {"id": "d", "source": "test", "orders": [order]}, context={"factory": two_shifts}
+    )
+    as_planned = {"A": dict.fromkeys(factory.steps, 100)}
+    broken = [Breakdown(1, "cut", "small", 30), Breakdown(2, "paint", "small", 50)]
+    played = Simulation(two_shifts, day, as_planned, broken)
+    played.play(only({"length of the repair": 1}))
+    sent = [event.repair.machine for event in played.log() if event.what == "sent"]
+    assert sent == ["paint", "cut"]
 
 
 def test_the_expert_rule_is_far_ahead_of_the_others() -> None:

@@ -1,11 +1,13 @@
-"""Command line: `bikefactory show factory|day`, `run`, `compare`, `tune` and `schema` (D-012).
+"""Command line: `bikefactory show factory|day|genetic`, `run`, `compare`, `tune`, `train genetic`
+and `schema` (D-012).
 
-Every number comes from the loaders, workload.py, the Rust code, results.py and
-comparison.py: this module and report.py only lay out text.
+Every number comes from the loaders, workload.py, the Rust code, results.py, comparison.py and
+genetic.py: this module and report.py only lay out text.
 """
 
 import argparse
 import sys
+import textwrap
 import time
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import nullcontext
@@ -22,10 +24,23 @@ from bikefactory.comparison import (
     compare,
 )
 from bikefactory.factory import DataError, Factory, load_factory
+from bikefactory.genetic import duel, evolve, points_lost_without, unseen_weeks
 from bikefactory.orders import Day, day_text, load_day
 from bikefactory.records import RUNS_FILES, add_to_runs, check_runs_file, code_version
 from bikefactory.report import journey, summary
-from bikefactory.rules import ABOUT, EXPERT_FILE, RuleName, method_called, save_expert
+from bikefactory.rules import (
+    ABOUT,
+    EXPERT_FILE,
+    FACTS,
+    GENETIC_FILE,
+    RuleName,
+    Weights,
+    load_expert,
+    load_genetic,
+    method_called,
+    save_expert,
+    save_genetic,
+)
 from bikefactory.runs import WEEK, Kind, Pool, PoolError, Run, Runs, training
 from bikefactory.schema import SCHEMA_DIR, stale_schemas, write_schemas
 from bikefactory.simulator import draw_breakdowns, draw_variation
@@ -244,7 +259,7 @@ def _render_comparison(comparison: Comparison, all_pairs: bool) -> str:
                     methods[other].name,
                     f"{gap.average:+.2f} ± {gap.margin:.2f}",
                     f"{gap.won:.1%}",
-                    "a tie" if gap.verdict == "tie" else gap.verdict,
+                    _VERDICTS[gap.verdict],
                 ]
             )
     first = comparison.first_week
@@ -267,10 +282,18 @@ def _render_comparison(comparison: Comparison, all_pairs: bool) -> str:
     )
 
 
+_VERDICTS = {"better": "better", "worse": "worse", "tie": "a tie"}
+
+
+def _check_folder_of(file: Path) -> None:
+    """Better before a long search than after."""
+    if not file.parent.is_dir():
+        raise FileNotFoundError(f"no folder {file.parent}/ to write {file.name} in")
+
+
 def _tune(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
-    if not args.save.parent.is_dir():  # better now than after the search
-        raise FileNotFoundError(f"no folder {args.save.parent}/ to write {args.save.name} in")
+    _check_folder_of(args.save)
     began = time.perf_counter()
     settings = tune(factory, args.seed, say=lambda line: print(line, file=sys.stderr))
     took = time.perf_counter() - began
@@ -278,6 +301,78 @@ def _tune(args: argparse.Namespace) -> str:
     tuned = {"factory": str(args.factory), "on": weeks, "seed": args.seed}
     save_expert(settings, args.save, tuned)
     return f"Tuned on {weeks} in {took:.0f} s. Wrote {args.save}."
+
+
+def _train_genetic(args: argparse.Namespace) -> str:
+    factory = load_factory(args.factory)
+    expert = load_expert()
+    _check_folder_of(args.save)
+    began = time.perf_counter()
+    evolved = evolve(factory, args.seed, say=lambda line: print(line, file=sys.stderr))
+    took = time.perf_counter() - began
+    trained = {
+        "factory": str(args.factory),
+        "seed": args.seed,
+        "generation": evolved.generation,
+    }
+    save_genetic(evolved.weights, args.save, trained)
+    weeks = unseen_weeks(200)
+    result = duel(factory, evolved.weights, expert.rule, weeks)
+    gap = result.difference
+    first, last = evolved.scores[0], evolved.scores[-1]
+    return (
+        f"Trained in {took:.0f} s: from {first:.1f} in the first generation to {last:.1f} in the "
+        f"last.\nKept the best, of generation {evolved.generation}, in {args.save}.\n\n"
+        f"On {len(weeks)} tuning weeks that no training used ({weeks[0]} to {weeks[-1]}):\n"
+        f"genetic algorithm {result.score:.1f}, expert rule {result.other_score:.1f}. "
+        f"Difference {gap.average:+.2f} ± {gap.margin:.2f}: {_VERDICTS[gap.verdict]}.\n\n"
+        "What it learned: `bikefactory show genetic`. The result to show is on test weeks:\n"
+        "`bikefactory compare`."
+    )
+
+
+def _show_genetic(args: argparse.Namespace) -> str:
+    weights = load_genetic(args.weights).rule
+    assert isinstance(weights, Weights)
+    weeks = unseen_weeks(60)
+    lost = points_lost_without(load_factory(args.factory), weights, weeks)
+
+    def points(what: str) -> str:
+        return f"{lost[what].average:.2f} ± {lost[what].margin:.2f}"
+
+    most_first = sorted(lost, key=lambda what: -lost[what].average)
+    groups = [[group, points(group)] for group in most_first if group not in FACTS]
+    facts, too_little, nothing = [], [], []
+    for name in most_first:
+        if name not in FACTS:
+            continue
+        if lost[name].won == lost[name].lost == 0:  # not one week ended differently
+            nothing.append(name)
+        elif lost[name].verdict == "tie":
+            too_little.append(name)
+        else:
+            sign = "a plus" if weights.root[name] > 0 else "a minus"
+            facts.append([name, FACTS[name], sign, points(name)])
+    parts = [
+        "What the genetic algorithm learned. For each job or repair that could start it\n"
+        "adds up the facts, each times its weight, and it starts the highest sum.\n\n"
+        "Lost: points of score per week when it ignores that fact, ± the margin of error,\n"
+        f"on tuning weeks {weeks[0]} to {weeks[-1]}. Facts work together, and one can replace\n"
+        "another, so these numbers don't add up.",
+        table(["Group of facts", "Lost"], groups),
+        table(["Fact", "Group", "More of it is", "Lost"], facts),
+    ]
+    if too_little:
+        parts.append(_listed("Too little to be sure on these weeks", too_little))
+    if nothing:
+        parts.append(
+            _listed("Changed nothing, mostly because they are the same for all jobs", nothing)
+        )
+    return "\n\n".join(parts)
+
+
+def _listed(title: str, names: Sequence[str]) -> str:
+    return textwrap.fill(f"{title}: {'; '.join(names)}.", 80)
 
 
 def _run(args: argparse.Namespace) -> str:
@@ -290,8 +385,8 @@ def _run(args: argparse.Namespace) -> str:
     else:
         text = (
             f"{title}\n"
-            f"Jobs, {ABOUT[args.rule].title}: {ABOUT[args.rule].how}.\n"
-            "Mechanic: the shortest repair first.\n\n"
+            f"Jobs, {ABOUT[args.rule].title}: {ABOUT[args.rule].jobs}.\n"
+            f"Mechanic: {ABOUT[args.rule].repairs}.\n\n"
         ) + summary(factory, run.days, played)
     return text if args.save is None else f"{text}\n\n{_save(run, Path(args.save))}"
 
@@ -395,7 +490,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
-    show = commands.add_parser("show", help="print the factory or a day")
+    show = commands.add_parser("show", help="print the factory, a day or what was learned")
     what = show.add_subparsers(dest="what", required=True, metavar="WHAT")
 
     factory = what.add_parser(
@@ -413,6 +508,19 @@ def build_parser() -> argparse.ArgumentParser:
     day.add_argument("file", metavar="FILE", help="day file, e.g. data/days/*.json")
     _add_factory_option(day)
     day.set_defaults(handler=_show_day)
+
+    genetic = what.add_parser(
+        "genetic", help="print what the genetic algorithm learned: what matters most"
+    )
+    genetic.add_argument(
+        "--weights",
+        type=Path,
+        default=GENETIC_FILE,
+        metavar="FILE",
+        help=f"what `train genetic` wrote (default: {GENETIC_FILE})",
+    )
+    _add_factory_option(genetic)
+    genetic.set_defaults(handler=_show_genetic)
 
     run = commands.add_parser("run", help="play a week, or your own days, and say what happened")
     run.add_argument("files", nargs="*", metavar="FILE", help="day file; several are days in a row")
@@ -483,6 +591,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_factory_option(tune_)
     tune_.set_defaults(handler=_tune)
+
+    train = commands.add_parser("train", help="let a computer find out how to choose")
+    whom = train.add_subparsers(dest="whom", required=True, metavar="WHOM")
+    evolved = whom.add_parser(
+        "genetic", help="the genetic algorithm: candidates compete, the best are mixed"
+    )
+    evolved.add_argument("--seed", type=int, default=1, help="same seed, same weights (default: 1)")
+    evolved.add_argument(
+        "--save",
+        type=Path,
+        default=GENETIC_FILE,
+        metavar="FILE",
+        help=f"where the weights go (default: {GENETIC_FILE})",
+    )
+    _add_factory_option(evolved)
+    evolved.set_defaults(handler=_train_genetic)
 
     schema = commands.add_parser("schema", help="write the JSON Schemas of the data files")
     schema.add_argument(

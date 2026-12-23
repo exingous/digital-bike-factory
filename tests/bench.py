@@ -11,12 +11,18 @@ from pathlib import Path
 
 from bikefactory.factory import load_factory
 from bikefactory.orders import Day
-from bikefactory.rules import ABOUT, RuleName, load_expert
+from bikefactory.rules import Rule, load_expert, load_genetic
 from bikefactory.runs import Run, Runs
 
 DATA = Path(__file__).parents[1] / "data"
 FACTORY = load_factory(DATA / "factory.json")
-EXPERT = load_expert(DATA / "expert-rule.json").rule
+RULES: dict[str, Rule] = {
+    "oldest-first": "oldest-first",
+    "closest-deadline": "closest-deadline",
+    "quickest-first": "quickest-first",
+    "genetic": load_genetic(DATA / "genetic-algorithm.json").rule,
+    "expert": load_expert(DATA / "expert-rule.json").rule,
+}
 POOL = Runs(FACTORY, "tuning")
 
 
@@ -36,7 +42,7 @@ def all_at_opening(run: Run) -> Run:
 
 def measure(title: str, count: int, make: Callable[[int], Run]) -> None:
     making, handing_over, options, repairs, unfinished = [], [], [], [], []
-    playing: dict[RuleName, list[float]] = {name: [] for name in ABOUT}
+    playing: dict[str, list[float]] = {name: [] for name in RULES}
     for number in range(1, count + 1):
         milliseconds, run = timed(partial(make, number))
         making.append(milliseconds)
@@ -44,7 +50,7 @@ def measure(title: str, count: int, make: Callable[[int], Run]) -> None:
         handing_over.append(milliseconds)
         for name, times in playing.items():
             played = simulation.copy()
-            times.append(timed(partial(played.play, EXPERT if name == "expert" else name))[0])
+            times.append(timed(partial(played.play, RULES[name]))[0])
         log = played.log()  # of the last one, the expert rule
         options.append([event.options or 0 for event in log if event.what == "choice"])
         repairs.append(sum(event.what == "sent" for event in log))
