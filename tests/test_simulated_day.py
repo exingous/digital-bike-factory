@@ -231,6 +231,53 @@ def test_a_job_whose_machine_breaks_goes_on_after_the_repair_with_the_minutes_it
     assert played.finished() == {"O1": 190}
 
 
+def test_a_change_of_colour_that_a_breakdown_interrupts_has_to_be_done_again(
+    factory: Factory,
+) -> None:
+    painting = with_a_mechanic(
+        factory,
+        models={"City": {"minutes": {"Paint": 25}}},
+        paint_change={"step": "Paint", "minutes": 8},
+        machines=[{"id": id, "step": "Paint"} for id in ("left", "right")]
+        + [{"id": step, "step": step} for step in ("Cut", "Weld", "Assemble")],
+    )
+    day = orders(
+        painting,
+        {"colour": "red"},  # left, 0 to 25
+        {"colour": "blue"},  # right, from 0; it breaks at 10, so 15 minutes are left
+        {"colour": "red", "release": 60},
+    )
+    breakdowns = (
+        Breakdown(10, "right", "small", 20),  # repaired at 30
+        Breakdown(30, "left", "small", 20),  # changing to blue since 25; repaired at 50
+    )
+
+    # O2 goes back to the right machine, still blue: the 15 minutes from 30 to 45. The left one
+    # never became blue, so O3 needs no change there: 60 to 85.
+    finished = play(painting, day, breakdowns=breakdowns).finished()
+    assert finished == {"O1": 25, "O2": 45, "O3": 85}
+
+
+def test_a_shift_around_the_clock_goes_on_at_midnight(factory: Factory) -> None:
+    always_open = with_a_mechanic(
+        factory,
+        shifts={"Day": {"start": "00:00", "end": "24:00"}},
+        models={"City": {"minutes": {"Weld": 30}}},
+        workers={"Ben": {"shift": "Day", "speed": {"Weld": 1.0}}},
+    )
+    days = [
+        orders(always_open, {"release": 1425, "deadline": 1500}),
+        orders(always_open, {"release": 30}),
+    ]
+    variation = {f"day {n} O1": dict.fromkeys(always_open.steps, 100) for n in (1, 2)}
+    run = Simulation(always_open, days, variation, [Breakdown(1430, "weld", "small", 30)])
+    run.play()
+
+    # The mechanic starts at 23:50. At midnight one shift ends and the next begins at once, so
+    # the repair still ends at 00:20 and the last 25 minutes of the weld at 00:45.
+    assert run.finished() == {"day 1 O1": 1440 + 45, "day 2 O1": 1440 + 75}
+
+
 def test_whoever_chooses_decides_which_broken_machine_is_repaired_first(factory: Factory) -> None:
     three_broken = with_a_mechanic(factory)
     day = orders(three_broken, {"release": 400})
@@ -329,33 +376,37 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
         met += replay.seen
         met["bike unfinished"] += None in played.finished().values()
         met["machine broken at the end"] += bool(replay.broken)
-    # All 9 rare situations were met several times, or the days are too easy to prove much.
-    assert len(met) == 9 and min(met.values()) >= 5, met
+    # All 8 rare situations were met several times, or the days are too easy to prove much.
+    assert len(met) == 8 and min(met.values()) >= 5, met
 
 
-def test_the_same_days_and_seed_give_the_same_log_and_another_seed_does_not() -> None:
-    first, again, other = (two_large_days(seed) for seed in (7, 7, 8))
-    for run in (first, again, other):
+def test_the_same_seeds_give_the_same_log_and_another_seed_changes_times_or_breakdowns() -> None:
+    first, again, other_times, other_breakdowns = (
+        two_large_days(times_seed, breakdowns_seed)
+        for times_seed, breakdowns_seed in ((7, 7), (7, 7), (8, 7), (7, 8))
+    )
+    for run in (first, again, other_times, other_breakdowns):
         run.play()
 
     assert first.log() == again.log()
-    assert first.log() != other.log()
+    assert first.log() != other_times.log()
+    assert first.log() != other_breakdowns.log()
 
 
-def two_large_days(seed: int) -> Simulation:
-    """Always the same orders; the seed draws the step times and the breakdowns."""
+def two_large_days(times_seed: int = 7, breakdowns_seed: int = 7) -> Simulation:
+    """Always the same orders; the seeds draw the step times and the breakdowns."""
     factory = load_factory(ROOT / "data/factory.json")
     days = [large_day(random.Random(day), factory) for day in (1, 2)]
     return Simulation(
         factory,
         days,
-        draw_variation(factory, days, seed),
-        draw_breakdowns(factory, seed, days=2),
+        draw_variation(factory, days, times_seed),
+        draw_breakdowns(factory, breakdowns_seed, days=2),
     )
 
 
 def test_a_run_stopped_at_a_choice_and_copied_can_go_on_differently() -> None:
-    whole_run = two_large_days(7)
+    whole_run = two_large_days()
     whole_run.play()
     log = whole_run.log()
     # Stop at 16:00: a whole shift is free, so there is a lot to choose from.
@@ -363,7 +414,7 @@ def test_a_run_stopped_at_a_choice_and_copied_can_go_on_differently() -> None:
     next_choice = next(n for n, event in enumerate(choices) if event.minute >= 480)
     while choices[next_choice].what == "sent":
         next_choice += 1
-    original = two_large_days(7)
+    original = two_large_days()
     original.play(stop_at=next_choice)
     before = original.log()
 

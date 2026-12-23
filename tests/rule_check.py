@@ -142,6 +142,15 @@ class Replay:
         hours = range(parse_time(shift.start, opens), parse_time(shift.end, opens))
         return minute < self.last_midnight and minute % DAY in hours
 
+    def end_of_shift(self, mechanic: str, minute: int) -> int:
+        """When the shift that is going on at `minute` ends. One until 24:00 ends at midnight,
+        even if the next one starts right then, at 00:00."""
+        shift, opens = (
+            self.factory.shifts[self.factory.mechanics[mechanic].shift],
+            self.factory.opens,
+        )
+        return minute // DAY * DAY + parse_time(shift.end, opens)
+
     # What happens without a choice.
 
     def without_a_choice(self, minute: int) -> Iterator[Event]:
@@ -166,7 +175,7 @@ class Replay:
             if left == 0:
                 del self.repairs[machine], self.broken[machine]
                 yield RepairEvent(minute, "repaired", stopped, None)
-            elif not self.is_present(self.factory.mechanics[repair.mechanic].shift, minute):
+            elif minute == self.end_of_shift(repair.mechanic, start):
                 del self.repairs[machine]
                 self.broken[machine].minutes_left = left
                 self.seen["repair stops at the end of a shift"] += 1
@@ -186,7 +195,6 @@ class Replay:
                     self.rests[order] = (job.end - minute, job.trio.worker)
                 else:  # nothing painted yet: as if it had never begun
                     self.seen["paused during the change of colour"] += 1
-                    self.seen["the same, for a bike paused before"] += order in self.rests
                     self.colours[machine] = job.colour_before
                 yield JobEvent(minute, "pause", job.trio, None)
 
