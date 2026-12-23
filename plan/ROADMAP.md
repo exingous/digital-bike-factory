@@ -772,7 +772,7 @@ D-023. The breakdowns of a run are drawn from the seed before it starts, never i
 
 > As Leo, I want one command that plays a day and says what happened, so that I can trust the simulator before there is a website.
 
-No extra notes.
+On most days a bike or two finishes just after midnight, and format_time in orders.py refuses those times. `show day` does not print the colours of the orders.
 
 **Acceptance criteria**
 
@@ -808,7 +808,7 @@ No extra notes.
 
 > As Leo, I want to choose this with its consequences in front of me: How many orders, when do they arrive, how tight are their deadlines, and how many days in a row does one run last?
 
-The prototype's numbers came from other rules (a free worker picked its job, machines finished their job when broken). Measure the options again with the real simulator before showing them to Leo. For Q20, a proposal to measure: train on single days that may start with unfinished bikes and machines already broken, and test and show full weeks of 5 days. The prototype's last bikes were finished after midnight; the factory now closes at midnight, so 200 orders may be too many.
+The prototype's numbers came from other rules (a free worker picked its job, machines finished their job when broken). Measure the options again with the real simulator before showing them to Leo. For Q20, a proposal to measure: train on single days that may start with unfinished bikes and machines already broken, and test and show full weeks of 5 days. The prototype's last bikes were finished after midnight; the factory now closes at midnight, so 200 orders may be too many. Seen in E02-S05: with the closest deadline first and no breakdowns, about 39 of 200 orders were unfinished at midnight on made-up days like the prototype's.
 
 **Decision:** How many orders, when do they arrive, how tight are their deadlines, and how many days in a row does one run last?
 
