@@ -12,7 +12,8 @@ a neural network learns to choose, from nothing, only by running the factory aga
 > **Status: early.** A prototype showed that the idea works; the real thing is being built.
 > The code here loads, checks and prints the factory, makes up weeks of orders, plays them,
 > with machines that break and mechanics to send, and reports what happened. Four rules can run it,
-> from naive to expert, and one command compares them on the same weeks.
+> from naive to expert, and so can a genetic algorithm that found out by itself how to choose. One
+> command compares them on the same weeks.
 > Full plan: [plan/ROADMAP.md](plan/ROADMAP.md).
 
 You need [uv](https://docs.astral.sh/uv/), [Rust](https://rustup.rs) (with rustup) and
@@ -25,7 +26,8 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.json
 uv run bikefactory run data/days/sample-day.json --order O1   # one order, step by step
 uv run bikefactory run --week 3 --rule expert                 # a made-up week of 1000 orders
-uv run bikefactory compare --pool tuning --weeks 50           # four ways to choose, side by side
+uv run bikefactory compare --pool tuning --weeks 50           # five ways to choose, side by side
+uv run bikefactory show genetic                               # what the genetic algorithm learned
 make bench        # how long a day and a week take to make up and to play
 ```
 
@@ -47,10 +49,10 @@ make rust-page
 
 ## Results today
 
-No AI yet: these are the four rules that it will be compared with. Each one played the same 300
-test weeks of 1000 orders, which nothing was tuned on. The score is the share of the points that
-could be won: an on-time order wins all its points, a late one half at most, and rush orders count
-3 times.
+No neural network yet: these are the four rules that it will be compared with. Each one played the
+same 300 test weeks of 1000 orders, which nothing was tuned on. The score is the share of the points
+that could be won: an on-time order wins all its points, a late one half at most, and rush orders
+count 3 times.
 
 | Who chooses the next job | Score out of 100 | Orders on time |
 |---|---|---|
@@ -68,6 +70,15 @@ uv run bikefactory compare    # plays them all again, and adds its lines to resu
 ```
 
 The same code gives the same numbers. `git restore results/runs.tsv` removes the lines you added.
+
+The genetic algorithm has not played the test weeks yet, so it is not in the table. On 200 tuning
+weeks, which are for use during development and which neither side was trained on, it scored 95.9
+against 94.9 for the expert rule: +0.96 ± 0.13. Two more trainings with other random seeds gave
++1.07 ± 0.18 and +1.02 ± 0.15.
+
+```sh
+uv run bikefactory train genetic    # evolves it again, in a few minutes
+```
 
 ## What the prototype showed
 

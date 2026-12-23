@@ -142,7 +142,7 @@ possible x 100.
 ## The rules
 
 `bikefactory run --rule <name>` says who chooses, and [`bikefactory compare`](#comparing-methods)
-plays the same weeks with all four.
+plays the same weeks with all five.
 
 | Rule | Textbook name | Which job first |
 |---|---|---|
@@ -150,11 +150,12 @@ plays the same weeks with all four.
 | `closest-deadline` | EDD, earliest due date | the bike due first |
 | `quickest-first` | SPT, shortest processing time | the bike whose next step is the shortest |
 | `expert` | ATCS, apparent tardiness cost with setups | the job with the most marks, see below |
+| `genetic` | weighted sum, found by a genetic algorithm | the job with the highest sum of facts, see [below](#the-genetic-algorithm) |
 
 The first three only pick the bike; of equal ones, the one that arrived first. All three then take
 the worker and the machine that need the fewest minutes, change of colour included.
 
-Every rule, the expert too, sends the mechanic to the repair with the fewest minutes of work left.
+Those three and the expert send the mechanic to the repair with the fewest minutes of work left.
 
 The expert rule gives marks to every possible worker, bike and machine together:
 
@@ -182,6 +183,31 @@ same seed gives the same file.
 | `too_late_costs` | lost if a worker of speed 1.0 can't finish the bike on time any more, even without waiting; twice this if it would then win no point. A few faster workers can still make it: the rule does not look at that |
 | `paint_change_minute_costs` | lost per minute of changing the colour |
 | `speed_wins` | won per 0.1 of the worker's speed at the step |
+
+## The genetic algorithm
+
+```sh
+uv run bikefactory train genetic            # writes data/genetic-algorithm.json
+uv run bikefactory show genetic             # what matters most, in words
+```
+
+It chooses by a sum. For every job that could start, 28 facts are worked out, like the time to
+spare or the speed of the worker, and 7 for every repair ([D-029](../kb/04-decisions.md)). Each is multiplied by its
+weight, and the highest sum wins. Of equal ones, the bike that arrived first. The one list of facts, with their
+names, groups and scales, is in [`rust/src/facts.rs`](../rust/src/facts.rs).
+
+Nobody writes the weights. Each of the 60 candidates is a set of weights, at first random:
+
+1. All candidates play the same 6 training weeks. The 12 best become parents.
+2. The 4 best stay. 56 children are made: each weight comes from one of two parents, plus a small
+   random change. The changes get smaller from generation to generation.
+3. The next generation plays 6 new weeks. After 60 generations it stops.
+
+The best candidate of each generation also plays tuning weeks 641 to 740, always the same, and the
+one with the highest score there goes in the file. The expert rule was tuned on weeks 1 to 640, and
+comparisons on tuning weeks start at 1001, so neither side is judged on weeks it has met.
+
+The same seed gives the same weights on the same computer, whatever its number of cores.
 
 ## Comparing methods
 
