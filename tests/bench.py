@@ -11,9 +11,12 @@ from pathlib import Path
 
 from bikefactory.factory import load_factory
 from bikefactory.orders import Day
+from bikefactory.rules import ABOUT, RuleName, load_expert
 from bikefactory.runs import Run, Runs
 
-FACTORY = load_factory(Path(__file__).parents[1] / "data/factory.json")
+DATA = Path(__file__).parents[1] / "data"
+FACTORY = load_factory(DATA / "factory.json")
+EXPERT = load_expert(DATA / "expert-rule.json")
 POOL = Runs(FACTORY, "tuning")
 
 
@@ -32,31 +35,34 @@ def all_at_opening(run: Run) -> Run:
 
 
 def measure(title: str, count: int, make: Callable[[int], Run]) -> None:
-    making, handing_over, playing, options, repairs, unfinished = [], [], [], [], [], []
+    making, handing_over, options, repairs, unfinished = [], [], [], [], []
+    playing: dict[RuleName, list[float]] = {name: [] for name in ABOUT}
     for number in range(1, count + 1):
         milliseconds, run = timed(partial(make, number))
         making.append(milliseconds)
         milliseconds, simulation = timed(run.start)
         handing_over.append(milliseconds)
-        playing.append(timed(simulation.play)[0])
-        log = simulation.log()
+        for name, times in playing.items():
+            played = simulation.copy()
+            times.append(timed(partial(played.play, EXPERT if name == "expert" else name))[0])
+        log = played.log()  # of the last one, the expert rule
         options.append([event.options or 0 for event in log if event.what == "choice"])
         repairs.append(sum(event.what == "sent" for event in log))
-        unfinished.append(list(simulation.finished().values()).count(None))
+        unfinished.append(list(played.finished().values()).count(None))
     print(
         f"\n{title} ({count} runs, median times)\n"
         f"  made in Python {statistics.median(making):.1f} ms, handed to Rust "
-        f"{statistics.median(handing_over):.1f} ms, played {statistics.median(playing):.1f} ms "
-        f"(slowest {max(playing):.1f})\n"
-        f"  on average {statistics.mean(map(len, options)):.0f} choices among "
+        f"{statistics.median(handing_over):.1f} ms\n  played: "
+        + ", ".join(f"{name} {statistics.median(ms):.1f} ms" for name, ms in playing.items())
+        + f"\n  expert rule: on average {statistics.mean(map(len, options)):.0f} choices among "
         f"{statistics.mean(map(statistics.mean, options)):.0f} trios, the mechanic sent "
         f"{statistics.mean(repairs):.0f} times, {statistics.mean(unfinished):.0f} orders unfinished"
     )
 
 
 print(
-    f"{FACTORY.orders_per_day} orders a day, then a day without new ones. Played with the closest "
-    f"deadline first,\non {platform.system()} {platform.machine()}."
+    f"{FACTORY.orders_per_day} orders a day, then a day without new ones,\n"
+    f"on {platform.system()} {platform.machine()}."
 )
 measure("One day of orders", 200, lambda number: POOL.run(number, days=1))
 measure("One day, every order there at opening", 200, lambda n: all_at_opening(POOL.run(n, days=1)))

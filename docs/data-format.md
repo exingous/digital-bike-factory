@@ -139,6 +139,48 @@ possible x 100.
   is left, and would make every method look idle.
 - **Broken** time runs on the clock, nights included, like the wait for a part.
 
+## The rules
+
+`bikefactory run --rule <name>` says who chooses, and `bikefactory show rules` plays the same
+weeks with all four.
+
+| Rule | Textbook name | Which job first |
+|---|---|---|
+| `oldest-first` | FIFO, first in first out | the bike that arrived first |
+| `closest-deadline` | EDD, earliest due date | the bike due first |
+| `quickest-first` | SPT, shortest processing time | the bike whose next step is the shortest |
+| `expert` | ATCS, apparent tardiness cost with setups | the job with the most marks, see below |
+
+The first three only pick the bike; of equal ones, the one that arrived first. All three then take
+the worker and the machine that need the fewest minutes, change of colour included. Every rule, the expert too, sends the mechanic to
+the machine whose step has the most base minutes waiting.
+
+The expert rule gives marks to every possible worker, bike and machine together:
+
+1. Rush bikes and short jobs earn more.
+2. A bike that must move now to be on time comes first, one with time to spare can wait, and one
+   that is already too late lets the others pass.
+3. A fast worker earns more, and a change of colour costs.
+
+The textbook rule has the points, the length, the time to spare and the colour change. Added here:
+the worker, "must go now" and "already too late", because our score gives a late order half of
+its points at most.
+
+`data/expert-rule.json` holds how much each thing counts. `bikefactory tune` writes it: it tries
+many settings on tuning weeks, keeps the best ones, tries others close to them, and so on. The
+same seed gives the same file.
+
+| Setting | In marks |
+|---|---|
+| (fixed) | a rush order wins ln(`score.rush_order_counts`): ln 3 = 1.1 |
+| `long_job_costs` | x ln(base minutes of the step): twice as long costs 0.7 times this |
+| `work_takes_times` | not marks: the work left is counted this many times, because bikes wait between steps. Time to spare = opening hours to the deadline minus that |
+| `hour_to_spare_costs` | lost per hour to spare |
+| `must_go_now_wins` | won if there is none, but the bike can still be on time |
+| `too_late_costs` | lost if the work left, counted once, no longer fits before the deadline; twice this if the order can't win a point any more |
+| `paint_change_minute_costs` | lost per minute of changing the colour |
+| `speed_wins` | won per 0.1 of the worker's speed at the step |
+
 ## How long a step takes
 
 - **Rounding** ([D-009](../kb/04-decisions.md)): one bike takes `ceil(base / speed)`
