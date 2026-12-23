@@ -38,6 +38,12 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 |---|---|---|
 | `shifts.<shift>.start`, `.end` | `"HH:MM"`, 24-hour clock; midnight at closing is `"24:00"` | `"16:00"`, `"24:00"` |
 | `orders_per_day` | integer, > 0 | `200` |
+| `new_orders` | optional: what [made-up weeks](#made-up-weeks) look like; without it none can be made | see below |
+| `new_orders.waiting_at_opening` | how many of the `orders_per_day` wait when the factory opens, 0 or more | `15` |
+| `new_orders.last_arrival` | `"HH:MM"`; the others arrive at any minute until then | `"22:00"` |
+| `new_orders.colours` | paint colours, each as likely | `["red", "blue", ...]` |
+| `new_orders.rush_percent` | how many orders are rush orders, on average, 0 to 100 | `10` |
+| `new_orders.deadline_times_the_work.calm`, `.normal`, `.hard`, `.rush` | `shortest` and `longest` time from arrival to deadline, as a multiple of the base minutes of the bike | `{"shortest": 1.5, "longest": 4.0}` |
 | `step_time_variation_percent` | typical gap between a real step time and its average, 0 to 100 | `20` |
 | `paint_change.step` | the step where changing colour takes time | `"Paint"` |
 | `paint_change.minutes` | whole minutes, 0 or more | `8` |
@@ -76,17 +82,42 @@ How the score is applied is not decided yet.
 | `id` | name | yes |
 | `seed` | integer, for generated days | `seed` or `source` |
 | `source` | text, for days from elsewhere | `seed` or `source` |
-| `orders` | at least one order, kept in file order | yes |
+| `orders` | the orders, kept in file order; `[]` for a day without new ones | yes |
 | `orders[].id` | name, unique in the day | yes |
 | `orders[].model` | a model of the factory file | yes |
 | `orders[].quantity` | 1 or 2 bikes | yes |
 | `orders[].deadline` | time (below) | yes |
 | `orders[].release` | time (below), earliest start | no, default `0` |
 | `orders[].colour` | name of the paint colour | no; without one, painting the order never costs a colour change and leaves the machine's colour as it was |
+| `orders[].rush` | `true` for a rush order, which counts 3 times in the score ([D-027](../kb/04-decisions.md)) | no, default `false` |
 
 A time is either whole minutes from the day start (`360`) or a clock text (`"14:00"`).
 The day starts when the factory opens: with `"08:00"`, both examples mean the same moment. The loader stores
 minutes. A deadline may be after the end of the day: the order is then simply late.
+
+## Made-up weeks
+
+```sh
+uv run bikefactory run --week 3                          # training week 3, played
+uv run bikefactory run --week 3 --kind hard --pool test  # or calm, or tuning
+uv run bikefactory run --week 3 --days 1 --save my-days  # its first day, also as files
+```
+
+A week is 5 days of `orders_per_day` orders, then one day without new orders and without new
+breakdowns, to finish what is left ([D-028](../kb/04-decisions.md)). The same number is always
+the same week. `calm`, `normal` and `hard` have the same orders, step times and breakdowns: only
+the deadlines differ, and those of the rush orders don't.
+
+A deadline counts the hours the factory is open: 60 minutes of work, twice, asked at 23:00, is
+due at 09:00 the next day.
+
+Weeks come from three pools that share nothing: `training`, `tuning` to compare settings, and
+`test` for the results. While something trains, asking for a test week is an error,
+also in the processes that the training starts. Not covered: a test week made before the training
+began, and a process that was already running by then.
+
+A saved day holds the orders only. Played from its file, the step times and breakdowns come from
+`--seed`, so the result is not that of the week.
 
 ## How long a step takes
 
@@ -136,6 +167,8 @@ Factory file:
 - there is a mechanic if machines can break down
 - a worker and a mechanic do not have the same name
 - `shortest` is not above `longest`
+- no more orders wait at opening than there are in a day, and `last_arrival` is after the opening
+- `new_orders.colours` has no duplicates
 
 Day file:
 

@@ -29,6 +29,7 @@ class _Order(TypedDict):
     release: int
     deadline: int
     colour: int | None
+    rush: bool
 
 class _BreakdownToCome(TypedDict):
     minute: int

@@ -11,8 +11,8 @@ from typing import Literal
 
 import bikefactory_core
 
-from bikefactory.factory import Factory, minute_of_day
-from bikefactory.orders import MINUTES_PER_DAY, Day, orders_in_a_row, parse_time
+from bikefactory.factory import Factory
+from bikefactory.orders import MINUTES_PER_DAY, Day, open_minutes, orders_in_a_row, parse_time
 
 # Real time in percent of the planned time: order id -> step -> percent.
 Variation = Mapping[str, Mapping[str, int]]
@@ -78,7 +78,7 @@ class BreakdownEvent:
 Event = JobEvent | RepairEvent | BreakdownEvent
 
 
-def draw_variation(factory: Factory, days: Day | Sequence[Day], seed: int) -> Variation:
+def draw_variation(factory: Factory, days: Day | Sequence[Day], seed: int | str) -> Variation:
     """How much longer or shorter than planned each step of each order really takes (D-025).
 
     Drawn before the day starts, so the luck is the same whoever chooses. 100 on average; the
@@ -96,13 +96,13 @@ def draw_variation(factory: Factory, days: Day | Sequence[Day], seed: int) -> Va
     }
 
 
-def draw_breakdowns(factory: Factory, seed: int, days: int = 1) -> tuple[Breakdown, ...]:
+def draw_breakdowns(factory: Factory, seed: int | str, days: int = 1) -> tuple[Breakdown, ...]:
     """What breaks during `days` days in a row, by time (D-023). Drawn before the run starts.
 
     Each size comes as often as the factory file says on average, at any minute between the
     first shift and midnight, on any machine. A longer run begins with the same breakdowns.
     """
-    open_minutes = MINUTES_PER_DAY - minute_of_day(factory.opens)
+    open_each_day = open_minutes(factory)
     breakdowns = []
     for size, numbers in factory.breakdowns.items():
         luck = random.Random(f"{size} breakdowns {seed}")
@@ -117,7 +117,7 @@ def draw_breakdowns(factory: Factory, seed: int, days: int = 1) -> tuple[Breakdo
             day = int(moment)
             breakdowns.append(
                 Breakdown(
-                    minute=day * MINUTES_PER_DAY + int((moment - day) * open_minutes),
+                    minute=day * MINUTES_PER_DAY + int((moment - day) * open_each_day),
                     machine=luck.choice(factory.machines).id,
                     size=size,
                     hands_on_minutes=luck.randint(work.shortest, work.longest),
@@ -174,7 +174,7 @@ class Simulation:
                     for worker in factory.workers.values()
                 ],
                 "mechanics": [shifts[mechanic.shift] for mechanic in factory.mechanics.values()],
-                "open_minutes": MINUTES_PER_DAY - minute_of_day(opens),
+                "open_minutes": open_minutes(factory),
                 "paint_step": factory.steps.index(factory.paint_change.step),
                 "paint_change_minutes": factory.paint_change.minutes,
             },
@@ -185,6 +185,7 @@ class Simulation:
                     "release": order.release,
                     "deadline": order.deadline,
                     "colour": None if order.colour is None else colours.index(order.colour),
+                    "rush": order.rush,
                 }
                 for order in orders
             ],

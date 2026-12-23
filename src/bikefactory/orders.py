@@ -5,6 +5,7 @@ Every time is stored as whole minutes from the day start. A file may also write 
 ``context={"factory": factory}``, or use load_day.
 """
 
+import json
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, Any
@@ -23,6 +24,23 @@ from bikefactory.factory import (
 )
 
 MINUTES_PER_DAY = 24 * 60
+
+
+def open_minutes(factory: Factory) -> int:
+    """How long the factory is open each day: from the first shift to midnight."""
+    return MINUTES_PER_DAY - minute_of_day(factory.opens)
+
+
+def after_open_minutes(factory: Factory, minute: int, wait: int) -> int:
+    """The minute when the factory has been open for `wait` (1 or more) minutes since `minute`.
+
+    Nights don't count (D-028): 120 minutes from 23:00 is 09:00 the next day. A wait that ends
+    just at closing ends at midnight, not the next morning.
+    """
+    open_each_day = open_minutes(factory)
+    day, today = divmod(minute, MINUTES_PER_DAY)
+    nights, last_minute = divmod(today + wait - 1, open_each_day)
+    return (day + nights) * MINUTES_PER_DAY + last_minute + 1
 
 
 class DayError(DataError):
@@ -80,8 +98,9 @@ class Order(_Record):
     model: Annotated[Name, AfterValidator(_known_model)]
     quantity: Annotated[int, Field(strict=True, ge=1, le=2)]
     deadline: Time  # may be after the end of the day: the order can simply be late
-    release: Time = 0  # earliest start; the day start until Q5 is decided
+    release: Time = 0  # when it arrives: nobody can start it before
     colour: Name | None = None  # without one, painting it never costs a colour change (D-025)
+    rush: bool = Field(default=False, strict=True)  # counts 3 times in the score (D-027)
 
     @model_validator(mode="after")
     def _check_deadline(self) -> "Order":
@@ -99,7 +118,7 @@ class Day(_Record):
     id: Name
     seed: Annotated[int, Field(strict=True)] | None = None  # for generated days
     source: Name | None = None  # for days from elsewhere, e.g. written by hand
-    orders: Annotated[tuple[Order, ...], Field(min_length=1)]
+    orders: tuple[Order, ...]  # may be empty: a run ends with such a day (D-028)
 
     @model_validator(mode="after")
     def _check_day(self) -> "Day":
@@ -114,6 +133,15 @@ class Day(_Record):
 def load_day(path: str | Path, factory: Factory) -> Day:
     """Read and validate a day file, raising DayError if it is invalid."""
     return _load(path, Day, DayError, context={"factory": factory})
+
+
+def day_text(day: Day) -> str:
+    """The day as the content of a day file, one order per line. load_day gives it back."""
+    content = day.model_dump(exclude_defaults=True)
+    orders = [json.dumps(order, ensure_ascii=False) for order in content.pop("orders")]
+    head = json.dumps(content, ensure_ascii=False, indent=2).removesuffix("\n}")
+    listed = "[\n    " + ",\n    ".join(orders) + "\n  ]" if orders else "[]"
+    return f'{head},\n  "orders": {listed}\n}}\n'
 
 
 def orders_in_a_row(days: Day | Sequence[Day]) -> list[Order]:

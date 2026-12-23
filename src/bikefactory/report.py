@@ -41,8 +41,9 @@ def journey(factory: Factory, days: Sequence[Day], run: Simulation, order_id: st
     seen = visits(order, log)
     finished = run.finished()[order.id]
     colour = f", {order.colour}" if order.colour else ""
+    rush = ", rush order" if order.rush else ""
     head = (
-        f"Order {order.id}: {order.model} x {order.quantity}{colour}\n"
+        f"Order {order.id}: {order.model} x {order.quantity}{colour}{rush}\n"
         f"Arrived {at(order.release)}, deadline {at(order.deadline)}."
     )
     if finished is None:

@@ -6,7 +6,7 @@ import textwrap
 import unicodedata
 from collections.abc import Iterator, Mapping
 from pathlib import Path
-from typing import Annotated, Any, TypeVar
+from typing import Annotated, Any, Self, TypeVar
 
 from pydantic import (
     AfterValidator,
@@ -82,7 +82,7 @@ Frozen = Annotated[Mapping[Name, V], Field(min_length=1), *_AS_FROZEN_MAP]
 Points = Annotated[int, Field(strict=True)]
 Count = Annotated[int, Field(strict=True, gt=0)]
 Minutes = Annotated[int, Field(strict=True, gt=0)]
-Speed = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
+Factor = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
 CLOCK_PATTERN = r"^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$"
 ClockTime = Annotated[str, Field(pattern=CLOCK_PATTERN)]  # "HH:MM"; midnight at closing is 24:00
 
@@ -127,7 +127,7 @@ class Model(_Record):
 
 class Worker(_Record):
     shift: Name
-    speed: Frozen[Speed]  # step -> speed factor; a step left out is one they cannot do
+    speed: Frozen[Factor]  # step -> speed factor; a step left out is one they cannot do
 
 
 class Mechanic(_Record):
@@ -141,15 +141,27 @@ class PaintChange(_Record):
     minutes: Annotated[int, Field(strict=True, ge=0)]
 
 
-class Range(_Record):
-    shortest: Count
-    longest: Count
+class _FromShortestToLongest(_Record):
+    shortest: float
+    longest: float
 
     @model_validator(mode="after")
-    def _check_order(self) -> "Range":
+    def _check_order(self) -> Self:
         if self.longest < self.shortest:
             raise ValueError(f"longest ({self.longest}) is below shortest ({self.shortest})")
         return self
+
+
+class Range(_FromShortestToLongest):
+    shortest: Count
+    longest: Count
+
+
+class TimesTheWork(_FromShortestToLongest):
+    """How long a customer waits, as a multiple of the work: 2 means twice the base minutes."""
+
+    shortest: Factor
+    longest: Factor
 
 
 class Breakdown(_Record):
@@ -159,6 +171,25 @@ class Breakdown(_Record):
     hands_on_minutes: Range
     # On top of the hands-on time. Clock hours: the wait goes on while the factory is closed.
     wait_for_part_hours: Range | None = None
+
+
+class Deadlines(_Record):
+    """When orders are due, on a calm, normal or hard day. Rush orders are the same on all."""
+
+    calm: TimesTheWork
+    normal: TimesTheWork
+    hard: TimesTheWork
+    rush: TimesTheWork
+
+
+class NewOrders(_Record):
+    """What the orders of a generated day look like (D-028)."""
+
+    waiting_at_opening: Annotated[int, Field(strict=True, ge=0)]
+    last_arrival: ClockTime  # the others arrive at any minute from the opening until then
+    colours: Annotated[tuple[Name, ...], Field(min_length=1)]
+    rush_percent: Annotated[float, Field(strict=True, ge=0, le=100)]
+    deadline_times_the_work: Deadlines
 
 
 class ScoreExample(_Record):
@@ -171,6 +202,7 @@ class ScoreExample(_Record):
 class Factory(_Record):
     shifts: Frozen[Shift]
     orders_per_day: Count
+    new_orders: NewOrders | None = None  # without it, no days can be generated
     step_time_variation_percent: Annotated[float, Field(strict=True, ge=0, le=100)]
     paint_change: PaintChange
     steps: Annotated[tuple[Name, ...], Field(min_length=1)]  # in production order
@@ -195,6 +227,7 @@ class Factory(_Record):
             *_unknown_shifts(self),
             *_bikes_that_cannot_be_built(self),
             *_repairs_without_mechanic(self),
+            *_impossible_new_orders(self),
         ]
         if errors:
             raise ValueError("\n".join(errors))
@@ -252,6 +285,24 @@ def _repairs_without_mechanic(factory: Factory) -> list[str]:
     if factory.mechanics or not any(b.average_per_day for b in factory.breakdowns.values()):
         return []
     return ["mechanics: machines break down but there is no mechanic to repair them"]
+
+
+def _impossible_new_orders(factory: Factory) -> list[str]:
+    new = factory.new_orders
+    if new is None:
+        return []
+    errors = _duplicates("new_orders.colours", new.colours)
+    if new.waiting_at_opening > factory.orders_per_day:
+        errors.append(
+            f"new_orders.waiting_at_opening: {new.waiting_at_opening} orders wait, but there are "
+            f"only {factory.orders_per_day} orders per day"
+        )
+    if minute_of_day(new.last_arrival) <= minute_of_day(factory.opens):
+        errors.append(
+            f"new_orders.last_arrival: {new.last_arrival} is not after the opening at "
+            f"{factory.opens}"
+        )
+    return errors
 
 
 class DataError(ValueError):

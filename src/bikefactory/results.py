@@ -4,8 +4,8 @@ one order. Numbers only; report.py writes them out."""
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from bikefactory.factory import Factory, minute_of_day
-from bikefactory.orders import MINUTES_PER_DAY, Order, parse_time
+from bikefactory.factory import Factory
+from bikefactory.orders import MINUTES_PER_DAY, Order, open_minutes, parse_time
 from bikefactory.simulator import BreakdownEvent, Event, JobEvent
 
 
@@ -53,11 +53,6 @@ class RunNumbers:
     busy: Mapping[str, float]  # step -> share of the shift hours of its machines spent on jobs
     downtimes: tuple[Downtime, ...]  # by the time of the breakdown
     end: int  # closing time of the last day
-
-
-def open_minutes(factory: Factory) -> int:
-    """How long the factory is open each day: from the first shift to midnight."""
-    return MINUTES_PER_DAY - minute_of_day(factory.opens)
 
 
 def run_numbers(

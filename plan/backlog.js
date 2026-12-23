@@ -1771,7 +1771,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Generate a day twice; try to train on a test day",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       32
+      ],
+      "model": "opus",
+      "tokens": 176275
+     }
     },
     {
      "id": "E03-S04",

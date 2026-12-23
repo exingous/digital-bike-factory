@@ -179,7 +179,7 @@ def test_workers_are_available_only_during_their_shift_up_to_midnight(
     [
         pytest.param(None, "my-day.json", id="no such file"),
         pytest.param('{\n  "id" "d"\n}', "line 2", id="not JSON"),
-        pytest.param('{"id": "d", "orders": []}', "list is empty", id="no orders"),
+        pytest.param('{"id": "d", "orders": []}', "seed or a source", id="from nowhere"),
         pytest.param("[" * 100_000, "too deeply", id="too deep"),
     ],
 )
