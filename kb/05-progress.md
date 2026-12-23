@@ -9,8 +9,8 @@ jobs pause, mechanics are sent (D-026). It stops at every choice, can be copied,
 everything; a 200-order day takes about 3 ms (`make bench`).
 `uv run bikefactory run data/days/sample-day.json` says what happened, and `--order O1` follows one order.
 `uv run bikefactory run --week 3` plays a made-up normal week (D-028); trainers can only get training weeks.
-The score (D-027) is decided, not built yet.
-Not yet: a score, fair opponents, playing a day in the browser.
+The report starts with the score (D-027): the share of the points that could be won.
+Not yet: fair opponents, the AI, playing a day in the browser.
 Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 with its Why.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
