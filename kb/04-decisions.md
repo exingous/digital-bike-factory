@@ -148,22 +148,25 @@ Rejected: A because simple rules may already be good enough; C because it is slo
 and hard to show on one screen.
 Revisit if: training takes hours, or visitors can't follow the screen.
 
-## D-018 · A neural network that learns from a teacher, then by reinforcement
-Status: accepted · 2026-12-22 · Decided by: Leo
-Context: 3 learned weights only tied with simple rules in a test on the tiny factory.
-Options: A) copy a teacher, then improve by reinforcement learning  B) reinforcement
-learning from zero  C) predict delays and let a rule decide
-Decision: A. Who the teacher is stays open (Q19): the look-ahead first proposed failed in the
-prototype at this size, so it is the expert rule or the genetic algorithm.
-The brain is the network (D-021), and it evolves: several versions practise, the best survive
-and are changed again, and training can always continue from the last version. How exactly
-is E05-S02.
-Why: Leo wants real machine learning that visibly improves, "evolutive and smart". Starting from a teacher avoids
-long random play. In the prototype (research_notes/prototype-large-factory/) a network taught
-by the expert rule went from 56-68% to 94-95% of orders on time, against 88% for the rule.
-Rejected: B because it is slower and less stable; C because the AI would only advise.
-Consequences: + the AI answers at once, without simulating the future / − it only
-tied with the genetic algorithm in the prototype (E05-S08) · Revisit if: E05-S07 shows a loss against the expert rule or the genetic algorithm.
+## D-018 · A neural network that learns from nothing, by reinforcement, with several goals
+Status: accepted · 2026-12-23 · Decided by: Leo (from nothing, reinforcement learning, several goals), Claude (the method) · Resolves: Q19
+Context: Until 2026-12-23 the plan was to copy a teacher (expert rule or genetic algorithm), then practise.
+Options: A) copy a teacher, then improve  B) learn from nothing  C) predict delays and let a rule decide
+Decision: B. The network starts with random weights and learns only from the results of its own play.
+- Method: evolution strategies. Each generation, pairs of slightly changed copies play the same weeks,
+  and the weights move towards the changes that scored better. It is reinforcement learning without
+  judging single choices: only the result of whole weeks counts.
+- Several goals, not only the score of D-027. Which ones and how they are weighed: E05-S09. The score of
+  D-027 stays the headline, so that all methods are compared on the same thing.
+Why: Leo wants real machine learning that visibly improves. Measured in throwaway code on 300 unseen
+weeks: from nothing 96.00, from a copy of the expert rule 96.13, the trial's expert rule 94.17; about 10
+minutes on the laptop. So a teacher adds almost nothing, and without one all the skill is its own.
+Rejected: A for that reason; C because the AI would only advise; trying single choices and playing each to
+the end, the first plan, because it did not beat the expert rule in 2 rounds (93.73 and 93.63, on 100
+weeks); PPO, the best-known method, not tried: one choice among 8,400 barely moves the score of a week.
+Consequences: + learning is visible from the very first bad day / − it needs very many weeks of play
+(about 100,000), so the simulator must stay fast · Revisit if: E05-S07 shows a loss against the expert rule
+or the genetic algorithm, or the floor map (E12) makes weeks too slow to play.
 
 ## D-019 · Small project, one great page
 Status: accepted · 2026-12-22 · Decided by: Leo (direction), Claude (which epics) · Replaces D-003

@@ -38,14 +38,15 @@ The tiny factory (4 machines, 3 workers) stays as a test case that can be checke
 1. **The rival.** A genetic algorithm: 60 candidates run the factory, the best are kept,
    mixed and slightly changed. It learns how much each fact matters (time left, work left,
    paint change, queue at the next step…). It is simple and very strong.
-2. **The network starts from a teacher,** so it doesn't begin by playing at random. The
-   teacher is the expert rule or the genetic algorithm (open: Q19).
-3. **The network practises (reinforcement learning).** It stops at a moment of the day, tries
-   several choices, plays each one to the end of the day in the simulator, and moves towards
-   what worked. Again and again, over new days.
+2. **The network starts from nothing.** Its first choices are random and it runs the factory badly.
+   Nobody shows it a good choice, not even the expert rule.
+3. **It learns by reinforcement: only from the results of its own play.** Each generation, many slightly
+   changed copies of the network run the same weeks. The network moves towards the changes that did
+   better, away from those that did worse, and starts again on new weeks.
+4. **It has several goals,** not only bikes on time; for example bikes that leave the factory quickly, or
+   less paint wasted. Goals pull against each other, so what counts most has to be chosen (open: E05-S09).
 
-The network evolves: several versions practise, the best survive and are changed again. It can
-always continue learning from its last version.
+It can always continue learning from its last version, for example on a new factory floor.
 
 When running the factory, the trained network chooses at once, without simulating the future.
 
