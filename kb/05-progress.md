@@ -13,7 +13,8 @@ The report starts with the score (D-027): the share of the points that could be 
 Four rules can play it (`--rule expert`); the expert rule, tuned on tuning weeks, is the one to beat.
 `uv run bikefactory compare` plays 300 test weeks with all of them and says who is better, with margins
 of error; results/runs.tsv keeps those on test weeks. The bar for the AI: the expert rule, 95.1 (93.3% on time).
-Not yet: the AI, playing a day in the browser. Next: E04-S01 (what the AI sees).
+Not yet: the AI, playing a day in the browser. What it will see is decided (D-029).
+Next: E04-S02 (the genetic algorithm).
 Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 with its Why.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
