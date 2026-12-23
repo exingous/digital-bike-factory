@@ -1,8 +1,9 @@
 //! Simple ways to choose. A rule gets what can be seen and the possible trios, and answers
 //! with the place of its favourite in that list.
 
+use crate::choices::Trio;
 use crate::factory::Factory;
-use crate::simulator::{Floor, Trio};
+use crate::floor::Floor;
 
 /// Any function of this shape can run the factory.
 pub type Rule = fn(&Factory, &Floor, &[Trio]) -> usize;

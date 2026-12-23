@@ -5,8 +5,9 @@ use pyo3::prelude::*;
 // `#[...]` lines ask PyO3 to write the code that connects the function to Python.
 #[pymodule]
 mod bikefactory_core {
+    use crate::choices::Trio;
     use crate::factory::{Factory, FactoryNumbers, Order};
-    use crate::simulator::{self, EventKind, Trio};
+    use crate::simulator::{self, EventKind};
     use crate::{durations, rules};
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
