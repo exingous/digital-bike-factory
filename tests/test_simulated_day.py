@@ -7,11 +7,12 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-from random_days import large_day, small_breakdowns, small_day, small_factory
+from random_days import small_breakdowns, small_day, small_factory
 from rule_check import Offer, check_run
 
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
+from bikefactory.runs import Runs
 from bikefactory.simulator import (
     Breakdown,
     JobEvent,
@@ -346,8 +347,9 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
     for seed in range(400):
         luck = random.Random(seed)
         factory = large if seed < 4 else small_factory(luck)
-        make_day = large_day if seed < 4 else small_day
-        days = [make_day(luck, factory) for _ in range(luck.randint(1, 3))]
+        days = [small_day(luck, factory) for _ in range(luck.randint(1, 3))]
+        if seed < 4:  # then a day without new orders
+            days = list(Runs(large, "tuning").run(seed, days=luck.randint(1, 2)).days)
         variation = draw_variation(factory, days, seed)
         breakdowns = small_breakdowns(luck, factory, days, variation)
         played = Simulation(factory, days, variation, breakdowns)
@@ -396,7 +398,7 @@ def test_the_same_seeds_give_the_same_log_and_another_seed_changes_times_or_brea
 def two_large_days(times_seed: int = 7, breakdowns_seed: int = 7) -> Simulation:
     """Always the same orders; the seeds draw the step times and the breakdowns."""
     factory = load_factory(ROOT / "data/factory.json")
-    days = [large_day(random.Random(day), factory) for day in (1, 2)]
+    days = Runs(factory, "tuning").run(1, days=2).days[:2]
     return Simulation(
         factory,
         days,
@@ -436,7 +438,7 @@ def test_a_run_stopped_at_a_choice_and_copied_can_go_on_differently() -> None:
 
 def test_real_times_are_right_on_average_and_vary_as_the_factory_file_says() -> None:
     factory = load_factory(ROOT / "data/factory.json")  # 20%
-    day = large_day(random.Random(1), factory)
+    day = Runs(factory, "tuning").run(1).days[0]
     by_order = [
         list(steps.values())
         for seed in range(10)

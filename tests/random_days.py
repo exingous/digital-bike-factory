@@ -1,13 +1,10 @@
-"""Made-up factories and days for the tests and `make bench`. Not the real day generator:
-that is E03-S03."""
+"""Small, awkward factories and days for the tests. The real days come from bikefactory.runs."""
 
 import random
 
 from bikefactory.factory import Factory
 from bikefactory.orders import Day
 from bikefactory.simulator import Breakdown, Event, JobEvent, Simulation, Variation, draw_breakdowns
-
-COLOURS = ["red", "blue", "green", "black", "white"]
 
 
 def small_factory(luck: random.Random) -> Factory:
@@ -88,7 +85,8 @@ def small_day(luck: random.Random, factory: Factory) -> Day:
                 "colour": luck.choice([None, "red", "blue"]),
             }
         )
-    return _day(orders, factory)
+    data = {"id": "random", "source": "test", "orders": orders}
+    return Day.model_validate(data, context={"factory": factory})
 
 
 def small_breakdowns(
@@ -133,28 +131,3 @@ def _awkward_moments(luck: random.Random, log: list[Event], days: int) -> list[t
         for minute, machine in luck.choice([ends, changes])
         if minute % 1440 < 960 and minute < days * 1440
     ]
-
-
-def large_day(luck: random.Random, factory: Factory) -> Day:
-    """200 orders as in the prototype: 15 at opening, the others over 14 hours."""
-    releases = [0] * 15 + [luck.randrange(14 * 60) for _ in range(factory.orders_per_day - 15)]
-    orders = []
-    for number, release in enumerate(sorted(releases)):
-        model = luck.choice(list(factory.models))
-        work = sum(factory.models[model].minutes.values())
-        orders.append(
-            {
-                "id": f"O{number}",
-                "model": model,
-                "quantity": 1,
-                "release": release,
-                "deadline": release + round(work * luck.uniform(1.5, 4)),
-                "colour": luck.choice(COLOURS),
-            }
-        )
-    return _day(orders, factory)
-
-
-def _day(orders: list[dict[str, object]], factory: Factory) -> Day:
-    data = {"id": "random", "source": "test", "orders": orders}
-    return Day.model_validate(data, context={"factory": factory})
