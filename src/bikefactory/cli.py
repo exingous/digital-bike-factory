@@ -1,4 +1,4 @@
-"""Command line: `bikefactory show factory|day|genetic`, `run`, `compare`, `tune`,
+"""Command line: `bikefactory show factory|day|genetic|training`, `run`, `compare`, `tune`,
 `train genetic|network` and `schema` (D-012).
 
 Every number comes from the loaders, workload.py, the Rust code, results.py, comparison.py,
@@ -11,8 +11,9 @@ import os
 import sys
 import textwrap
 import time
+import webbrowser
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from pathlib import Path
 from typing import get_args
 
@@ -72,6 +73,7 @@ from bikefactory.simulator import (
 )
 from bikefactory.text import clock, table
 from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND, tune
+from bikefactory.watch import Watched, page_server
 from bikefactory.workload import eligible_workers, raw_load
 
 DEFAULT_FACTORY = Path("data/factory.json")
@@ -550,6 +552,20 @@ def _show_genetic(args: argparse.Namespace) -> str:
     return "\n\n".join(parts)
 
 
+def _show_training(args: argparse.Namespace) -> str:
+    """Runs until Ctrl+C."""
+    factory, others = load_factory(args.factory), [load_expert(), load_genetic()]
+    _let_others_go_first()
+    _say("First the expert rule and the genetic algorithm play the weeks that judge the network...")
+    with page_server(Watched(args.training, factory, others)) as server:
+        url = f"http://127.0.0.1:{server.server_port}/"
+        _say(f"Watch it learn: {url}  (Ctrl+C to stop)")
+        webbrowser.open(url)
+        with suppress(KeyboardInterrupt):
+            server.serve_forever()
+    return "\nThe page has stopped. A training that is running goes on."
+
+
 def _listed(title: str, names: Sequence[str]) -> str:
     return textwrap.fill(f"{title}: {'; '.join(names)}.", 80)
 
@@ -723,7 +739,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
-    show = commands.add_parser("show", help="print the factory, a day or what was learned")
+    show = commands.add_parser("show", help="show the factory, a day or what was learned")
     what = show.add_subparsers(dest="what", required=True, metavar="WHAT")
 
     factory = what.add_parser(
@@ -754,6 +770,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_factory_option(genetic)
     genetic.set_defaults(handler=_show_genetic)
+
+    watched = what.add_parser(
+        "training", help="open a page that shows the neural network learning, live or afterwards"
+    )
+    watched.add_argument(
+        "--training",
+        type=Path,
+        default=Path("trainings/network-seed-1.json"),
+        metavar="FILE",
+        help="what `bikefactory train network` writes (default: trainings/network-seed-1.json)",
+    )
+    _add_factory_option(watched)
+    watched.set_defaults(handler=_show_training)
 
     run = commands.add_parser("run", help="play a week, or your own days, and say what happened")
     run.add_argument("files", nargs="*", metavar="FILE", help="day file; several are days in a row")
