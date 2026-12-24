@@ -414,8 +414,9 @@ place is kept at its end, so a cart never waits with a bike on it.
   and add up to 100%, give or take rounding. A machine that is blocked and broken counts as broken.
 - **The worst jams**: a jam is a time when, without a break, at least one bike was blocked before the
   same step. **Lost** adds up what its blocked machines lost, in hours with a shift on. The machines
-  are often those of earlier steps, up to several steps back. **No cart** stands for the bikes that had a
-  place but could not leave because of the bike before them ([the carts](#the-carts)).
+  are often those of earlier steps, up to several steps back. **Waited for** says what was missing: room at
+  the next step, or a cart. With "a cart", the bike had its place, but the one before it still stood beside the
+  machine, where only one can wait to be fetched ([the carts](#the-carts)).
 - **The journey of an order** (`--order`) says until when it was blocked.
 
 ## The map

@@ -18,7 +18,6 @@ MOST_ROWS_LISTED = 4
 MOST_STOPPED_JOBS_NAMED = 3
 MOST_JAMS_LISTED = 3
 MOST_BLOCKED_MACHINES_NAMED = 3
-_NO_CART = "no cart"
 
 
 def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
@@ -247,16 +246,19 @@ def _jams(factory: Factory, numbers: RunNumbers, at: partial[str]) -> list[str]:
         return []
     jams = numbers.jams
     if not jams:
-        return ["Jams: none. No machine lost time because its bike had no place to go."]
-    before = Counter[str]()
+        return ["Jams: none. No machine lost time because its bike could not leave."]
+    waited_for = Counter[str | None]()  # None: a cart
     for jam in jams:
-        before[jam.before or _NO_CART] += jam.all_lost
-    worst = ", ".join(f"{step} {duration(lost)}" for step, lost in before.most_common())
-    late_carts = ""
-    if any(jam.before is None for jam in jams):
-        late_carts = (
-            f"\n({_NO_CART}: there was a place, but the bike before it still waited for a cart, "
-            "beside the machine.)"
+        waited_for[jam.before] += jam.all_lost
+    for_a_cart = waited_for.pop(None, 0)
+    reasons = []
+    if waited_for:
+        most_first = [f"{step} {duration(lost)}" for step, lost in waited_for.most_common()]
+        reasons.append("- room at the next step: " + ", ".join(most_first))
+    if for_a_cart:
+        reasons.append(
+            f"- a cart: {duration(for_a_cart)}. Beside a machine one bike can wait to be fetched, "
+            "and the\n  one before was still there"
         )
     rows = []
     for jam in jams[:MOST_JAMS_LISTED]:
@@ -264,15 +266,14 @@ def _jams(factory: Factory, numbers: RunNumbers, at: partial[str]) -> list[str]:
         named = ", ".join(machines[:MOST_BLOCKED_MACHINES_NAMED])
         if len(machines) > MOST_BLOCKED_MACHINES_NAMED:
             named += f" and {len(machines) - MOST_BLOCKED_MACHINES_NAMED} more"
-        rows.append(
-            [jam.before or _NO_CART, at(jam.start), at(jam.end), duration(jam.all_lost), named]
-        )
+        missing = f"room at {jam.before}" if jam.before else "a cart"
+        rows.append([missing, at(jam.start), at(jam.end), duration(jam.all_lost), named])
     return [
-        f"Blocked machines stood still for {duration(before.total())} in the whole run, also the "
-        "days without\nnew orders, because no place was free before:\n"
-        f"{worst}.{late_carts}\n"
+        f"Blocked machines stood still for {duration(sum(jam.all_lost for jam in jams))} in the "
+        "whole run, also the days without\nnew orders. The job was done, but the bike could not "
+        "leave. It waited for\n" + "\n".join(reasons) + "\n"
         "The worst jams (lost = the hours of all blocked machines added up, with a shift on):\n"
-        + table(["Before", "From", "Until", "Lost", "Blocked machines, longest first"], rows)
+        + table(["Waited for", "From", "Until", "Lost", "Blocked machines, longest first"], rows)
         + (f"\n... and {len(jams) - len(rows)} more jams" if len(jams) > len(rows) else "")
     ]
 
