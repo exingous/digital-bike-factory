@@ -153,23 +153,17 @@ mod bikefactory_core {
 
     impl PythonRule {
         fn into_rule(self) -> Result<Rule, String> {
-            let name = match self {
-                PythonRule::Expert(settings) => return Ok(Rule::Expert(settings)),
-                PythonRule::WeightedSum(all) => return Weights::new(all).map(Rule::WeightedSum),
+            match self {
+                PythonRule::Simple(name) => Rule::simple(&name),
+                PythonRule::Expert(settings) => Ok(Rule::Expert(settings)),
+                PythonRule::WeightedSum(all) => Weights::new(all).map(Rule::WeightedSum),
                 PythonRule::Network {
                     numbers,
                     save_paint,
                 } => {
                     let network = Network::new(&numbers, save_paint)?;
-                    return Ok(Rule::Network(Box::new(network)));
+                    Ok(Rule::Network(Box::new(network)))
                 }
-                PythonRule::Simple(name) => name,
-            };
-            match name.as_str() {
-                "oldest-first" => Ok(Rule::OldestFirst),
-                "closest-deadline" => Ok(Rule::ClosestDeadline),
-                "quickest-first" => Ok(Rule::QuickestFirst),
-                _ => Err(format!("unknown rule '{name}'")),
             }
         }
     }

@@ -14,7 +14,14 @@ from typing import Literal
 import bikefactory_core
 
 from bikefactory.factory import Factory, map_for_rust
-from bikefactory.orders import MINUTES_PER_DAY, Day, open_minutes, orders_in_a_row, parse_time
+from bikefactory.orders import (
+    MINUTES_PER_DAY,
+    Day,
+    Order,
+    open_minutes,
+    orders_in_a_row,
+    parse_time,
+)
 from bikefactory.rules import Network, Rule, Weights
 
 # Real time in percent of the planned time: order id -> step -> percent.
@@ -200,7 +207,7 @@ def play_games(
     uses this. The answer doesn't depend on the number of cores.
     """
     played = bikefactory_core.play_games(
-        [run._core for run, _ in games], [_for_rust(rule) for _, rule in games], cores
+        [run._core for run, _ in games], [rule_for_rust(rule) for _, rule in games], cores
     )
     return [Summary(*numbers) for numbers in played]
 
@@ -213,7 +220,7 @@ def play_many(
     return [[next(played) for _ in runs] for _ in rules]
 
 
-def _for_rust(rule: Rule) -> "bikefactory_core._Rule":
+def rule_for_rust(rule: Rule) -> "bikefactory_core._Rule":
     match rule:
         case str():
             return rule
@@ -233,6 +240,79 @@ def _carts_for_rust(factory: Factory) -> "bikefactory_core._Carts | None":
         "metres_per_minute": factory.map.metres_per_minute,
         "map": map_for_rust(factory, factory.map),
     }
+
+
+def run_for_rust(
+    factory: Factory,
+    days: Day | Sequence[Day],
+    variation: Variation,
+    breakdowns: Sequence[Breakdown],
+) -> "bikefactory_core._Run":
+    """A run as Rust wants it: every name is a place in a list ("Ana" is worker 0). Only here, for
+    Python and for the website, whose files hold what this returns (website_files.py)."""
+    orders = orders_in_a_row(days)
+    machines = [machine.id for machine in factory.machines]
+    models, colours, sizes = list(factory.models), colours_of(orders), list(factory.breakdowns)
+    opens = factory.opens
+    shifts: dict[str, bikefactory_core._Shift] = {
+        name: {"start": parse_time(shift.start, opens), "end": parse_time(shift.end, opens)}
+        for name, shift in factory.shifts.items()
+    }
+    return {
+        "factory": {
+            "machine_steps": [factory.steps.index(m.step) for m in factory.machines],
+            "base_minutes": [
+                [model.minutes.get(step) for step in factory.steps]
+                for model in factory.models.values()
+            ],
+            "workers": [
+                {
+                    "shift": shifts[worker.shift],
+                    "speeds": [worker.speed.get(step) for step in factory.steps],
+                }
+                for worker in factory.workers.values()
+            ],
+            "places": [factory.waiting_places(step) for step in factory.steps],
+            "carts": _carts_for_rust(factory),
+            "mechanics": [shifts[mechanic.shift] for mechanic in factory.mechanics.values()],
+            "open_minutes": open_minutes(factory),
+            "paint_step": factory.steps.index(factory.paint_change.step),
+            "paint_change_minutes": factory.paint_change.minutes,
+            "score": {
+                "rush_order_counts": factory.score.rush_order_counts,
+                "late_order_wins": factory.score.late_order_wins,
+                "hours_late_to_win_nothing": factory.score.hours_late_to_win_nothing,
+            },
+        },
+        "orders": [
+            {
+                "model": models.index(order.model),
+                "quantity": order.quantity,
+                "release": order.release,
+                "deadline": order.deadline,
+                "colour": None if order.colour is None else colours.index(order.colour),
+                "rush": order.rush,
+            }
+            for order in orders
+        ],
+        "percents": [[variation[order.id][step] for step in factory.steps] for order in orders],
+        "breakdowns": [
+            {
+                "minute": breakdown.minute,
+                "machine": machines.index(breakdown.machine),
+                "size": sizes.index(breakdown.size),
+                "hands_on_minutes": breakdown.hands_on_minutes,
+                "wait_for_part_minutes": breakdown.wait_for_part_minutes,
+            }
+            for breakdown in breakdowns
+        ],
+        "days": 1 if isinstance(days, Day) else len(days),
+    }
+
+
+def colours_of(orders: Sequence[Order]) -> list[str | None]:
+    """A colour is its place in this list for Rust."""
+    return list(dict.fromkeys(order.colour for order in orders))
 
 
 class Simulation:
@@ -257,63 +337,8 @@ class Simulation:
         self._workers = list(factory.workers)
         self._mechanics = list(factory.mechanics)
         self._sizes = list(factory.breakdowns)
-        machines = [machine.id for machine in factory.machines]
-        opens = factory.opens
-        shifts: dict[str, bikefactory_core._Shift] = {
-            name: {"start": parse_time(shift.start, opens), "end": parse_time(shift.end, opens)}
-            for name, shift in factory.shifts.items()
-        }
-        models = list(factory.models)
-        colours = list(dict.fromkeys(order.colour for order in orders))
         self._core = bikefactory_core.Simulation(
-            {
-                "machine_steps": [factory.steps.index(m.step) for m in factory.machines],
-                "base_minutes": [
-                    [model.minutes.get(step) for step in factory.steps]
-                    for model in factory.models.values()
-                ],
-                "workers": [
-                    {
-                        "shift": shifts[worker.shift],
-                        "speeds": [worker.speed.get(step) for step in factory.steps],
-                    }
-                    for worker in factory.workers.values()
-                ],
-                "places": [factory.waiting_places(step) for step in factory.steps],
-                "carts": _carts_for_rust(factory),
-                "mechanics": [shifts[mechanic.shift] for mechanic in factory.mechanics.values()],
-                "open_minutes": open_minutes(factory),
-                "paint_step": factory.steps.index(factory.paint_change.step),
-                "paint_change_minutes": factory.paint_change.minutes,
-                "score": {
-                    "rush_order_counts": factory.score.rush_order_counts,
-                    "late_order_wins": factory.score.late_order_wins,
-                    "hours_late_to_win_nothing": factory.score.hours_late_to_win_nothing,
-                },
-            },
-            [
-                {
-                    "model": models.index(order.model),
-                    "quantity": order.quantity,
-                    "release": order.release,
-                    "deadline": order.deadline,
-                    "colour": None if order.colour is None else colours.index(order.colour),
-                    "rush": order.rush,
-                }
-                for order in orders
-            ],
-            [[variation[order.id][step] for step in factory.steps] for order in orders],
-            [
-                {
-                    "minute": breakdown.minute,
-                    "machine": machines.index(breakdown.machine),
-                    "size": self._sizes.index(breakdown.size),
-                    "hands_on_minutes": breakdown.hands_on_minutes,
-                    "wait_for_part_minutes": breakdown.wait_for_part_minutes,
-                }
-                for breakdown in breakdowns
-            ],
-            days=1 if isinstance(days, Day) else len(days),
+            **run_for_rust(factory, days, variation, breakdowns)
         )
 
     @property
@@ -340,7 +365,7 @@ class Simulation:
     def play(self, rule: Rule = "closest-deadline", stop_at: int | None = None) -> None:
         """Let a rule choose the jobs and the repairs (rust/src/rules.rs). Goes on to the end of
         the run, or until `stop_at` choices of both kinds have been made since the start."""
-        self._core.play(_for_rust(rule), stop_at)
+        self._core.play(rule_for_rust(rule), stop_at)
 
     def copy(self) -> "Simulation":
         """The same run at the same moment; what happens to one doesn't change the other.

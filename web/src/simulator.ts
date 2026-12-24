@@ -1,0 +1,214 @@
+// The passage to the simulator, which is written in Rust and is the one that Python uses too (D-020).
+// It only knows numbers: a machine, an order or a worker is its place in a list.
+
+import { Simulation } from "../../rust/web/pkg/bikefactory_core.js";
+
+// Three files, written by src/bikefactory/website_files.py. What Rust gets of them (`numbers`,
+// `rule` and the last four of the week) goes there as it is. rust/src/factory.rs explains it; here
+// is only what the page reads too.
+
+export type Factory = {
+  opens: number; // minutes after midnight
+  ordersPerDay: number;
+  squares: string[][]; // the map: rows of signs
+  machines: { sign: string; name: string }[];
+  areas: { sign: string }[]; // one before each step
+  numbers: {
+    machine_steps: number[];
+    base_minutes: (number | null)[][]; // of each model, for each step; null: skips it
+    workers: unknown[];
+    places: (number | null)[]; // before each step; null: no limit
+    carts: { number: number } | null;
+    open_minutes: number; // each day
+    paint_step: number;
+  };
+};
+
+export type Week = {
+  week: number;
+  weekday: string; // the day that the page shows
+  morning: number; // when it opens on that day. Minutes count from the first morning of the week.
+  colours: string[];
+  orders: { model: number; deadline: number; colour: number; rush: boolean }[];
+  percents: unknown;
+  breakdowns: unknown;
+  days: number;
+};
+
+export type Method = { name: string; title: string; rule: Rule };
+/** A name, a list of weights, or the settings of the expert rule: only Rust looks inside. */
+type Rule = string | number[] | Record<string, number> | NetworkRule;
+type NetworkRule = { numbers: number[]; save_paint: number }; // from 0 to 1
+
+export const canSavePaint = ({ rule }: Method) => typeof rule === "object" && "save_paint" in rule;
+
+/** What happened in one minute. src/bikefactory/simulator.py explains the same events. */
+export type Event = { minute: number } & (JobEvent | BlockedEvent | RideEvent | RepairEvent);
+type JobEvent = {
+  what: "choice" | "start" | "pause" | "end";
+  order: number;
+  worker: number;
+  machine: number;
+  plannedMinutes: number;
+  paintChangeMinutes: number;
+  options: number; // a choice: among how many; else 0
+};
+type BlockedEvent = {
+  what: "blocked" | "spot taken" | "moved on";
+  order: number;
+  machine: number;
+  nextStep: number;
+};
+type RideEvent = {
+  what: "cart sent";
+  order: number;
+  cart: number;
+  machine: number;
+  nextStep: number;
+  emptyMetres: number;
+  loadedMetres: number;
+  fetches: number; // the minute when it takes the bike
+  arrives: number;
+};
+type RepairEvent =
+  | {
+      what: "breakdown";
+      machine: number;
+      size: number;
+      handsOnMinutes: number;
+      waitForPartMinutes: number;
+    }
+  | {
+      what: "sent" | "stopped" | "repaired";
+      machine: number;
+      mechanic: number;
+      size: number;
+      brokenSince: number;
+      minutesLeft: number;
+      options: number; // sent: among how many repairs; else 0
+    };
+
+/** The week on Monday morning, before the first choice. */
+export function openWeek({ numbers }: Pick<Factory, "numbers">, week: Week): Simulation {
+  return new Simulation(numbers, week.orders, week.percents, week.breakdowns, week.days);
+}
+
+export type PlayedWeek = { events: Event[]; score: number; colourChanges: number };
+
+// A phone plays about this many choices in 30 milliseconds. A page that is busy for longer than
+// about 50 milliseconds feels stuck.
+const CHOICES_AT_ONCE = 800;
+
+/** Plays a copy to the end, so `start` can be used again. The page can do other things in between.
+ * Gives up, without an answer, as soon as this week is no longer wanted. */
+export async function playWeek(
+  start: Simulation,
+  method: Method,
+  savePaint: number,
+  isWanted: () => boolean = () => true,
+): Promise<PlayedWeek | undefined> {
+  const rule = canSavePaint(method)
+    ? { ...(method.rule as NetworkRule), save_paint: savePaint }
+    : method.rule;
+  const run = start.copy();
+  try {
+    for (let choices = CHOICES_AT_ONCE; !run.isOver(); choices += CHOICES_AT_ONCE) {
+      run.play(rule, choices);
+      await new Promise((goOn) => setTimeout(goOn));
+      if (!isWanted()) return undefined;
+    }
+    return {
+      events: readEvents(run.log()),
+      score: run.score() ?? 0,
+      colourChanges: run.colourChanges(),
+    };
+  } finally {
+    run.free(); // the browser doesn't clean up Rust's memory by itself
+  }
+}
+
+// In the order of `event_numbers` in rust/src/browser.rs.
+const KINDS = [
+  "choice",
+  "start",
+  "pause",
+  "end",
+  "blocked",
+  "spot taken",
+  "moved on",
+  "cart sent",
+  "breakdown",
+  "sent",
+  "stopped",
+  "repaired",
+] as const;
+const NUMBERS_PER_EVENT = 11;
+
+/** Gives the numbers of `log()` in rust/src/browser.rs their names back. */
+function readEvents(log: Uint32Array): Event[] {
+  const events: Event[] = [];
+  for (let first = 0; first < log.length; first += NUMBERS_PER_EVENT) {
+    const minute = log[first];
+    const what = KINDS[log[first + 1]];
+    const options = log[first + 2];
+    const about = (place: number) => log[first + 3 + place];
+    switch (what) {
+      case "choice":
+      case "start":
+      case "pause":
+      case "end":
+        events.push({
+          minute,
+          what,
+          order: about(0),
+          worker: about(1),
+          machine: about(2),
+          plannedMinutes: about(3),
+          paintChangeMinutes: about(4),
+          options,
+        });
+        break;
+      case "blocked":
+      case "spot taken":
+      case "moved on":
+        events.push({ minute, what, order: about(0), machine: about(1), nextStep: about(2) });
+        break;
+      case "cart sent":
+        events.push({
+          minute,
+          what,
+          order: about(0),
+          cart: about(1),
+          machine: about(2),
+          nextStep: about(3),
+          emptyMetres: about(4),
+          loadedMetres: about(5),
+          fetches: about(6),
+          arrives: about(7),
+        });
+        break;
+      case "breakdown":
+        events.push({
+          minute,
+          what,
+          machine: about(0),
+          size: about(1),
+          handsOnMinutes: about(2),
+          waitForPartMinutes: about(3),
+        });
+        break;
+      default:
+        events.push({
+          minute,
+          what,
+          machine: about(0),
+          mechanic: about(1),
+          size: about(2),
+          brokenSince: about(3),
+          minutesLeft: about(4),
+          options,
+        });
+    }
+  }
+  return events;
+}

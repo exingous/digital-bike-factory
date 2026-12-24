@@ -1,5 +1,5 @@
 # Task runner (D-011). Needs uv, Rust and Node: `make setup` says so if one is missing.
-.PHONY: setup setup-rust test lint format typecheck check rust-browser rust-page recorded-day demo bench docs
+.PHONY: setup setup-rust test lint format typecheck check rust-browser rust-page website-files demo bench docs
 
 # The wasm-bindgen command must be the same version as the library, so read it from there.
 WASM_BINDGEN := $(shell sed -n 's/^wasm-bindgen = .*"=\([0-9.]*\)".*/\1/p' rust/Cargo.toml)
@@ -38,7 +38,8 @@ format:
 	cd rust && cargo fmt
 	npm --prefix web run --silent format
 
-typecheck:
+# The website uses the types that come with the Rust code.
+typecheck: rust-browser
 	uv run mypy
 	npm --prefix web run --silent typecheck
 
@@ -50,20 +51,21 @@ rust-browser:
 	[ "$$found" = "wasm-bindgen $(WASM_BINDGEN)" ] || { \
 	  echo "Needs the wasm-bindgen command, version $(WASM_BINDGEN); found: $$found." >&2; \
 	  echo "Run make setup. If that changes nothing, add ~/.cargo/bin to your PATH." >&2; exit 1; }
-	cd rust && cargo build --locked --quiet --release --features browser --target wasm32-unknown-unknown
-	wasm-bindgen --target web --out-dir rust/web/pkg \
-	  rust/target/wasm32-unknown-unknown/release/bikefactory_core.wasm
+	cd rust && cargo build --locked --quiet --profile browser --features browser --target wasm32-unknown-unknown
+	wasm-bindgen --target web --remove-name-section --out-dir rust/web/pkg \
+	  rust/target/wasm32-unknown-unknown/browser/bikefactory_core.wasm
 
 # Opens a small page that asks the Rust code for a number.
 rust-page: rust-browser
 	uv run python rust/web/serve.py
 
-# Plays the day of the website again: needed after a change of the network, the factory or the rules.
-recorded-day:
-	uv run python -m bikefactory.recorded_day
+# The factory, a week and the methods for the website: needed after a change of one of them, like a
+# newly trained network.
+website-files:
+	uv run python -m bikefactory.website_files
 
 # Builds the website and opens it, as a visitor gets it. Goes on until Ctrl+C.
-demo:
+demo: rust-browser
 	npm --prefix web run build
 	npm --prefix web run preview -- --open
 

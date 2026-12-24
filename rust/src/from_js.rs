@@ -1,0 +1,180 @@
+//! Fills our structs from the objects of a web page. For Python, PyO3 writes this code by itself.
+//! Both look for the same keys, the names of the fields, so what Python hands over can also be
+//! saved as a file and handed over by the page, as it is.
+
+use crate::carts::CartNumbers;
+use crate::expert::ExpertSettings;
+use crate::factory::{Breakdown, FactoryNumbers, Order, Shift, Worker};
+use crate::map::Drawing;
+use crate::score::ScoreRules;
+use wasm_bindgen::convert::TryFromJsValue;
+use wasm_bindgen::prelude::*;
+
+/// What can be made from a JavaScript value. The error says what is wrong with it.
+pub trait FromJs: Sized {
+    fn from_js(value: &JsValue) -> Result<Self, String>;
+}
+
+#[wasm_bindgen]
+unsafe extern "C" {
+    type Object;
+    /// `object[key]` in JavaScript, `undefined` if there is no such key.
+    #[wasm_bindgen(method, structural, indexing_getter)]
+    fn get(this: &Object, key: &str) -> JsValue;
+}
+
+/// What the object has under this name.
+pub fn key<T: FromJs>(object: &JsValue, name: &str) -> Result<T, String> {
+    if !object.is_object() {
+        return Err(format!("no object, so no '{name}' in it"));
+    }
+    let value = object.unchecked_ref::<Object>().get(name);
+    if value.is_undefined() {
+        return Err(format!("'{name}' is missing"));
+    }
+    T::from_js(&value).map_err(|problem| format!("{name}: {problem}"))
+}
+
+// A macro writes code for us. `by_name!(Shift { start, end })` becomes the code that fills a
+// `Shift` from an object with the keys "start" and "end". If a struct gets a new field, this
+// doesn't compile until the field is added here.
+macro_rules! by_name {
+    ($name:ident { $($field:ident),* }) => {
+        impl FromJs for $name {
+            fn from_js(object: &JsValue) -> Result<$name, String> {
+                Ok($name { $($field: key(object, stringify!($field))?),* })
+            }
+        }
+    };
+}
+
+by_name!(FactoryNumbers {
+    machine_steps,
+    base_minutes,
+    workers,
+    places,
+    carts,
+    mechanics,
+    open_minutes,
+    paint_step,
+    paint_change_minutes,
+    score
+});
+by_name!(Worker { shift, speeds });
+by_name!(Shift { start, end });
+by_name!(CartNumbers {
+    number,
+    metres_per_minute,
+    map
+});
+by_name!(Drawing {
+    rows,
+    metres_per_square,
+    steps,
+    machines
+});
+by_name!(ScoreRules {
+    rush_order_counts,
+    late_order_wins,
+    hours_late_to_win_nothing
+});
+by_name!(Order {
+    model,
+    quantity,
+    release,
+    deadline,
+    colour,
+    rush
+});
+by_name!(Breakdown {
+    minute,
+    machine,
+    size,
+    hands_on_minutes,
+    wait_for_part_minutes
+});
+by_name!(ExpertSettings {
+    work_takes_times,
+    long_job_costs,
+    hour_to_spare_costs,
+    must_go_now_wins,
+    too_late_costs,
+    paint_change_minute_costs,
+    speed_wins,
+    next_area_full_costs,
+    blocked_machine_wins
+});
+
+impl FromJs for f64 {
+    fn from_js(value: &JsValue) -> Result<f64, String> {
+        value.as_f64().ok_or_else(|| "not a number".into())
+    }
+}
+
+impl FromJs for f32 {
+    fn from_js(value: &JsValue) -> Result<f32, String> {
+        Ok(f64::from_js(value)? as f32) // the closest one, as for Python
+    }
+}
+
+impl FromJs for u64 {
+    fn from_js(value: &JsValue) -> Result<u64, String> {
+        let number = f64::from_js(value)?; // JavaScript has no other numbers
+        // Up to here, an f64 holds every whole number exactly.
+        if number.fract() != 0.0 || !(0.0..=9_007_199_254_740_991.0).contains(&number) {
+            return Err(format!("{number} is not a whole number from 0 up"));
+        }
+        Ok(number as u64)
+    }
+}
+
+impl FromJs for usize {
+    fn from_js(value: &JsValue) -> Result<usize, String> {
+        usize::try_from(u64::from_js(value)?).map_err(|error| error.to_string())
+    }
+}
+
+impl FromJs for bool {
+    fn from_js(value: &JsValue) -> Result<bool, String> {
+        value.as_bool().ok_or_else(|| "not true or false".into())
+    }
+}
+
+impl FromJs for String {
+    fn from_js(value: &JsValue) -> Result<String, String> {
+        value.as_string().ok_or_else(|| "not a text".into())
+    }
+}
+
+impl<T: FromJs> FromJs for Option<T> {
+    fn from_js(value: &JsValue) -> Result<Option<T>, String> {
+        if value.is_null() {
+            return Ok(None);
+        }
+        T::from_js(value).map(Some)
+    }
+}
+
+impl<T: FromJs> FromJs for Vec<T> {
+    fn from_js(value: &JsValue) -> Result<Vec<T>, String> {
+        let items: Vec<JsValue> =
+            TryFromJsValue::try_from_js_value_ref(value).ok_or("not a list")?;
+        items.iter().map(T::from_js).collect()
+    }
+}
+
+/// A list of exactly two things.
+impl<A: FromJs, B: FromJs> FromJs for (A, B) {
+    fn from_js(value: &JsValue) -> Result<(A, B), String> {
+        match Vec::from_js(value)?.as_slice() {
+            [first, second] => Ok((A::from_js(first)?, B::from_js(second)?)),
+            _ => Err("not a list of two".into()),
+        }
+    }
+}
+
+impl FromJs for JsValue {
+    fn from_js(value: &JsValue) -> Result<JsValue, String> {
+        Ok(value.clone())
+    }
+}

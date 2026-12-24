@@ -29,6 +29,16 @@ pub enum Rule {
 }
 
 impl Rule {
+    /// One of the simple rules, which need no settings, by its name.
+    pub fn simple(name: &str) -> Result<Rule, String> {
+        match name {
+            "oldest-first" => Ok(Rule::OldestFirst),
+            "closest-deadline" => Ok(Rule::ClosestDeadline),
+            "quickest-first" => Ok(Rule::QuickestFirst),
+            _ => Err(format!("unknown rule '{name}'")),
+        }
+    }
+
     /// The place of the job to start. `trios` is never empty.
     pub fn choose_job(&self, factory: &Factory, floor: &Floor, trios: &[Trio]) -> usize {
         let bikes = &floor.bikes;

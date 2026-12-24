@@ -1,2 +1,2 @@
-# Written by `make recorded-day`: do not show its changes.
-web/src/day.json -diff linguist-generated
+# Written by `make website-files`: do not show its changes.
+web/src/files/*.json -diff linguist-generated

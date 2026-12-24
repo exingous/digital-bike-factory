@@ -3002,7 +3002,8 @@ window.BACKLOG = {
      "depends_on": [
       "E06-S03",
       "E06-S10",
-      "E12-S05"
+      "E12-S05",
+      "E06-S11"
      ],
      "priority": "must",
      "size": "L",
@@ -3226,6 +3227,44 @@ window.BACKLOG = {
        56
       ],
       "model": "opus"
+     }
+    },
+    {
+     "id": "E06-S11",
+     "title": "Play the real simulator in the browser",
+     "type": "feature",
+     "user_story": "As a visitor, I want to choose who runs each factory, so that I can compare any two brains on the same day.",
+     "description": "D-020: one simulator, in Rust, also in the browser. Everything after this needs it: the moving floor (S04), the choices (S05), the learning (S06) and the what-ifs (S07). The luck of a week is drawn by Python, so the week itself comes as a file.",
+     "acceptance_criteria": [
+      "Each of the two factories has a menu of who decides: the simple rules, the expert rule, the genetic algorithm and the network, and the slider for saving paint when it is the network",
+      "The browser plays the week itself, and every event is the same as in Python, for every method",
+      "The page is ready to look at within 3 seconds on a phone, and stays usable while a week is played",
+      "The expert rule's result on the same day stays in sight (D-039)"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E06-S03",
+      "E12-S09"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 180000,
+      "model": "opus",
+      "effort": "high",
+      "why": "the browser and Python must agree"
+     },
+     "tags": [],
+     "check": "Choose the expert rule on the left and compare its score with `bikefactory run`",
+     "status": "done",
+     "result": {
+      "prs": [
+       62
+      ],
+      "model": "opus",
+      "tokens": 267767
      }
     }
    ]

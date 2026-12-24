@@ -35,9 +35,10 @@ uv run bikefactory show paint                                 # what the network
 make bench        # how long a day and a week take to make up and to play
 ```
 
-The website, so far one recorded day that you can move through with a slider, is in `web/` and goes online from
-main by itself. `make demo` opens it on your computer. After a change of the network, the factory or the rules,
-`make recorded-day` plays its day again.
+The website is in `web/` and goes online from main by itself: two factories on the same day, a menu for who
+runs each of them, and a slider for the time of day. Your browser plays the week with the same Rust simulator
+that Python uses. `make demo` opens it on your computer. After a change of the network, the factory or the
+rules, `make website-files` writes the files it needs again.
 
 To see the first piece of Rust run in your browser; it goes on until you press Ctrl+C:
 
