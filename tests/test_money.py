@@ -2,7 +2,7 @@
 
 import json
 import random
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -13,6 +13,7 @@ from random_days import small_breakdowns, small_day, small_factory
 from bikefactory.cli import main
 from bikefactory.factory import Factory
 from bikefactory.money import Entry, Reason
+from bikefactory.money_report import earned
 from bikefactory.orders import MINUTES_PER_DAY, Day, open_minutes, orders_in_a_row, parse_time
 from bikefactory.results import visits
 from bikefactory.simulator import Breakdown, BreakdownEvent, Simulation, draw_variation
@@ -46,16 +47,34 @@ TOO_LATE: list[dict[str, object]] = [
 ]
 
 
-def money_of(folder: Path, capsys: Output, *orders: dict[str, object]) -> list[str]:
-    """What `bikefactory money` prints for this day in the tiny factory, without the padding."""
-    file = folder / "day.json"
-    file.write_text(json.dumps(a_day(*orders)), encoding="utf-8")
-    assert main(["money", str(file), "--factory", str(ROOT / "data/tiny-factory.json")]) == 0
+TINY = str(ROOT / "data/tiny-factory.json")
+
+
+def money_of(
+    folder: Path,
+    capsys: Output,
+    *days: Sequence[Mapping[str, object]],
+    factory: str = TINY,
+    order: str | None = None,
+) -> list[str]:
+    """What `bikefactory money` prints for these days in a row, without the padding."""
+    files = []
+    for number, orders in enumerate(days, start=1):
+        files.append(str(folder / f"day-{number}.json"))
+        Path(files[-1]).write_text(json.dumps(a_day(*orders)), encoding="utf-8")
+    one_order = [] if order is None else ["--order", order]
+    assert main(["money", *files, "--factory", factory, *one_order]) == 0
     return [" ".join(line.split()) for line in capsys.readouterr().out.splitlines()]
 
 
+def advice(shown: Sequence[str]) -> str:
+    """What it says about the bikes that are needed: the paragraph after the first table."""
+    first = next(i for i, line in enumerate(shown) if line.startswith(("To stop", "More bikes")))
+    return " ".join(shown[first : shown.index("", first)])
+
+
 def test_a_small_day_has_the_profit_worked_out_by_hand(tmp_path: Path, capsys: Output) -> None:
-    shown = money_of(tmp_path, capsys, *ALONE, *TOO_LATE)
+    shown = money_of(tmp_path, capsys, [*ALONE, *TOO_LATE])
 
     # Wages: 3 workers x 8 h x $10. Four orders for three finished bikes.
     for line in (
@@ -73,20 +92,59 @@ def test_a_small_day_has_the_profit_worked_out_by_hand(tmp_path: Path, capsys: O
         "Profit -$493.25 -$493.25 -$164.42",
     ):
         assert line in shown
-    assert any(line.startswith("More bikes would not help") for line in shown)
+    # What went into the bike that was never finished is lost because it was late, so it doesn't
+    # count here: 440 - 280 - 10.75 = 149.25 for 3 bikes, and 340 a day to pay.
+    assert advice(shown).startswith("To stop losing money: 7 bikes a day, all on time.")
+    assert advice(shown).endswith("here 3 of 4 orders came late or never finished.")
 
 
 def test_it_says_how_many_bikes_a_day_stop_the_loss_and_what_each_model_earns(
     tmp_path: Path, capsys: Output
 ) -> None:
-    shown = money_of(tmp_path, capsys, *ALONE)
+    shown = money_of(tmp_path, capsys, ALONE)
 
-    # 87.75 + 54.10 = 141.85 is left for 3 bikes, 47.28 each. The day costs 340, so 7.2 bikes.
+    # On time, 95.15 + 54.10 = 149.25 would be left for 3 bikes, 49.75 each. The day costs 340, so
+    # it takes 6.8 bikes.
     assert "Profit: -$198.15" in shown
-    assert any(line.startswith("To stop losing money: 8 bikes a day.") for line in shown)
+    assert advice(shown).startswith("To stop losing money: 7 bikes a day, all on time.")
+    assert "a bike on time leaves $49.75 for them. Finished here: 3 a day." in advice(shown)
     # The 340 are shared out by base minutes: 110 for the City bike, 2 x 65 for the Kids bikes.
     assert "City 1 $240.00 -$152.25 -$155.83 -$68.08 -$68.08" in shown
     assert "Kids 2 $200.00 -$145.90 -$184.17 -$130.07 -$65.03" in shown
+
+
+def test_several_days_are_added_up_each_on_its_own_day(tmp_path: Path, capsys: Output) -> None:
+    # The second bike is welded until 16:12 on day 1, and painted and finished on day 2 at 08:55.
+    over_night = {"release": "15:30", "deadline": 2 * MINUTES_PER_DAY}
+    days: list[list[dict[str, object]]] = [[ALONE[0], over_night], [ALONE[1]], []]
+    shown = money_of(tmp_path, capsys, *days)
+
+    # Day 1. In: 240. Out: 7.40 late, 2 x 140, energy 4.85 + 2.10, 3 after the shift, 340.
+    # Day 2. In: 2 x 200. Out: 140, energy 2.75 + 5.90, 340. Day 3 has no new orders: no wages.
+    assert "1 1 $240.00 -$637.35 -$397.35" in shown
+    assert "2 3 $400.00 -$488.65 -$88.65" in shown
+    assert "3 0 $0.00 $0.00 $0.00" in shown
+    # "A day" is one of the two days that have wages.
+    assert "Sales $640.00 $320.00 $160.00 4 bikes" in shown
+    assert "Wages -$480.00 -$240.00 -$120.00" in shown
+    assert "Profit -$486.00 -$243.00 -$121.50" in shown
+    # On time, 640 - 420 - 15.60 - 3 = 201.40 would be left for 4 bikes. 340 / 50.35 = 6.8.
+    assert advice(shown).startswith("To stop losing money: 7 bikes a day, all on time.")
+    assert "cost $340.00 a day, and a bike on time leaves $50.35 for them." in advice(shown)
+    assert "Finished here: 2 a day. That is not enough." in advice(shown)
+
+    # Every amount of the second bike, when it came in or went out.
+    shown = money_of(tmp_path, capsys, *days, order="day 1 O2")
+    assert shown[shown.index("When What Machine Amount") + 1 :] == [
+        "day 1 15:30 Materials cut -$140.00",
+        "day 1 15:47 Energy cut -$0.85",
+        "day 1 16:12 Energy weld -$1.25",
+        "day 1 16:12 Work after the shift weld -$3.00",
+        "day 2 08:25 Energy paint -$1.25",
+        "day 2 08:55 Energy assemble -$1.50",
+        "day 2 08:55 Sales $200.00",
+        "Together $52.15",
+    ]
 
 
 def one_worker(minutes: int, **money: object) -> Factory:
@@ -122,7 +180,8 @@ def one_worker(minutes: int, **money: object) -> Factory:
 
 def played(
     factory: Factory, *orders: Mapping[str, object], breakdowns: tuple[Breakdown, ...] = ()
-) -> list[Entry]:
+) -> tuple[list[Entry], str]:
+    """Every amount of a day with these orders and one without, and what is printed about it."""
     days = [
         Day.model_validate(day, context={"factory": factory}) for day in (a_day(*orders), a_day())
     ]
@@ -131,12 +190,12 @@ def played(
     run.play()
     entries = run.entries()
     assert entries is not None
-    return entries
+    return entries, " ".join(earned(factory, days, run).split())
 
 
 def test_a_late_bike_leaves_less_each_hour_that_the_factory_is_open() -> None:
     def left(minutes: int, **order: object) -> int:
-        return sum(entry.cents for entry in played(one_worker(minutes), order))
+        return sum(entry.cents for entry in played(one_worker(minutes), order)[0])
 
     # The example of D-045, for a bike that is due as soon as it is ordered at 08:00.
     assert left(60, deadline="09:00") == 150_00
@@ -146,6 +205,30 @@ def test_a_late_bike_leaves_less_each_hour_that_the_factory_is_open() -> None:
     assert left(13 * 60, deadline="08:00") == -150_00  # no more than half of the price
     # Ordered at 23:00 and done at 01:00: only the hour before midnight counts.
     assert left(2 * 60, release="23:00", deadline="23:00") == 120_00
+
+
+def test_it_never_advises_more_bikes_when_late_ones_are_the_reason_of_the_loss() -> None:
+    def advice(*deadlines: str, rent: int, **money: object) -> str:
+        each_day = {"rent": rent, "wear_of_the_machines": 0, "insurance_and_office": 0}
+        factory = one_worker(60, each_day=each_day, **money)
+        return played(factory, *({"deadline": deadline} for deadline in deadlines))[1]
+
+    # Done at 09:00, 10:00 and 11:00. On time each leaves 150, so 3 of them pay the rent of 400. But
+    # 1 and 2 hours late cost 30 + 60: it lost 40. With that counted it would ask for 4 bikes.
+    late = advice("09:00", "09:00", "09:00", rent=400)
+    assert "Profit: -$40.00" in late
+    assert "To stop losing money: 3 bikes a day, all on time." in late
+    assert "2 of 3 orders came late, which cost $90.00. So it takes fewer late orders" in late
+    assert "More bikes" not in late
+
+    too_few = advice("09:00", "10:00", rent=400)
+    assert "To stop losing money: 3 bikes a day, all on time." in too_few
+    assert "Finished here: 2 a day. That is not enough. More bikes only help if" in too_few
+    enough = advice("09:00", "10:00", "11:00", rent=400)
+    assert "Finished here: 3 a day. " in enough
+    assert "enough" not in enough
+    dear = advice("09:00", rent=400, bikes={"City": {"price": 600, "materials": 601}})
+    assert "More bikes would not help: even on time, one leaves -$1.00 on average" in dear
 
 
 def test_a_breakdown_makes_nobody_pay_twice_for_the_same_paint_materials_or_minute() -> None:
@@ -161,12 +244,8 @@ def test_a_breakdown_makes_nobody_pay_twice_for_the_same_paint_materials_or_minu
     # Repaired at 09:53, and the 40 minutes that were left end at 10:33.
     breakdowns = Breakdown(65, "paint", "small", 10), Breakdown(103, "paint", "small", 10)
 
-    of_blue = [
-        (entry.minute, entry.reason, entry.cents)
-        for entry in played(factory, red, blue, breakdowns=breakdowns)
-        if entry.order == "day 1 O2"
-    ]
-    assert of_blue == [
+    entries, shown = played(factory, red, blue, breakdowns=breakdowns)
+    assert [(e.minute, e.reason, e.cents) for e in entries if e.order == "day 1 O2"] == [
         (65, "energy", -50),
         (75, "paint", -30_00),  # once: the first time, the machine still had its red paint
         (75, "materials", -450_00),
@@ -174,8 +253,11 @@ def test_a_breakdown_makes_nobody_pay_twice_for_the_same_paint_materials_or_minu
         (153, "energy", -4_00),
         (153, "sale", 600_00),
     ]
-    parts = [e for e in played(factory, red, blue, breakdowns=breakdowns) if e.machine == "paint"]
-    assert sum(entry.cents for entry in parts if entry.order is None) == -200_00
+    assert [(e.minute, e.cents) for e in entries if e.reason == "repair parts"] == [
+        (65, -100_00),
+        (103, -100_00),
+    ]
+    assert " 1 colour change, 1 stopped " in shown
 
 
 def test_every_amount_comes_from_the_log_and_none_is_counted_twice() -> None:

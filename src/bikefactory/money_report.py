@@ -152,10 +152,14 @@ def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
         "repair parts": count(sums.times["repair parts"], "breakdown"),
         "work after the shift": count(sums.times["work after the shift"], "job"),
     }
+    not_on_time = ""
+    if late or never:
+        or_never = " or never finished" if never else ""
+        not_on_time = f"{late + never:,} of {count(len(orders), 'order')} came late{or_never}"
     parts = [
         f"Profit: {shown(sums.profit)}",
         _reason_by_reason(sums, shown, details),
-        _to_stop_losing_money(sums, shown),
+        _to_stop_losing_money(sums, shown, not_on_time),
     ]
     if len(days) > 1:
         parts.append(_day_by_day(sums, shown))
@@ -190,21 +194,34 @@ def _reason_by_reason(sums: Accounts, shown: _Shown, details: Mapping[Reason, st
     return text
 
 
-def _to_stop_losing_money(sums: Accounts, shown: _Shown) -> str:
+def _to_stop_losing_money(sums: Accounts, shown: _Shown, not_on_time: str) -> str:
     if not sums.bikes:
         return "Not one bike was finished, so nobody can say how many are needed to earn money."
-    a_bike = shown.for_one(sums.left, sums.bikes)
+    a_bike = shown.for_one(sums.left_if_on_time, sums.bikes)
     a_day = shown(-sums.every_day / sums.paid_days)
     if sums.bikes_needed is None:
-        return (
-            f"More bikes would not help: one leaves {a_bike} on average, before {a_day} a day for\n"
-            "wages, rent and the rest."
+        text = (
+            f"More bikes would not help: even on time, one leaves {a_bike} on average, before "
+            f"{a_day} a day for wages, rent and the rest."
         )
-    return (
-        f"To stop losing money: {sums.bikes_needed:,} bikes a day. Wages, rent and the rest cost "
-        f"{a_day}\na day, and a bike leaves {a_bike} for them. Finished here: "
-        f"{sums.bikes / sums.paid_days:,.0f} a day."
+        return textwrap.fill(text, 80)
+    text = (
+        f"To stop losing money: {count(sums.bikes_needed, 'bike')} a day, all on time. Wages, "
+        f"rent and the rest cost {a_day} a day, and a bike on time leaves {a_bike} for them. "
+        f"Finished here: {sums.bikes / sums.paid_days:,.0f} a day."
     )
+    if sums.profit < 0 <= sums.profit - sums.lateness_cost:
+        text += (
+            f" That was enough, but {not_on_time}, which cost {shown(-sums.lateness_cost)}. "
+            "So it takes fewer late orders, not more bikes."
+        )
+    elif sums.profit < 0:
+        # Never "more bikes help": this run can't say how many the factory can finish on time.
+        text += (
+            " That is not enough. More bikes only help if the factory can finish them on time too"
+        )
+        text += f": here {not_on_time}." if not_on_time else "."
+    return textwrap.fill(text, 80)
 
 
 def _day_by_day(sums: Accounts, shown: _Shown) -> str:

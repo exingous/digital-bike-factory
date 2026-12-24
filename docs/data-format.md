@@ -203,8 +203,10 @@ rounded to whole cents (a half goes up), so the sums are exact and the same in P
   If the machine broke during the colour change, before the work began, it still has the old colour: the paint
   and the materials count when the job starts again. So `run` can show a few more colour changes than
   `money` has paid for; `money` says how many were stopped.
-- **To stop losing money**: what a day costs anyway, divided by what a bike leaves on average after everything
-  that belongs to a choice. That average is the one of this run: with more late bikes, more are needed.
+- **To stop losing money**: what a day costs anyway, divided by what a bike leaves on average if it is on time.
+  Late orders are left out on purpose: more bikes than the factory can do only get later, so counting them would
+  ask for ever more bikes, and lose more. If the run lost money although it finished enough of them, the
+  report says what the late orders cost.
 - **Each model** gets the amounts of its own orders. Wages, rent, repair parts and the rest belong to no order, so
   the models share them by the base minutes of their orders, finished or not.
 

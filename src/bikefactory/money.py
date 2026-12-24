@@ -61,6 +61,7 @@ class Accounts:
     times: Mapping[Reason, int]  # how many entries
     days: tuple[DayAccounts, ...]
     paid_days: int  # those with wages and rent
+    lost: int  # what went into orders that were never finished, without their penalty
     models: Mapping[str, ModelAccounts]
 
     @property
@@ -82,13 +83,25 @@ class Accounts:
         return sum(self.totals.values())
 
     @property
+    def lateness_cost(self) -> int:
+        """The penalties, and what went into orders that were never finished."""
+        return self.totals["late"] + self.lost
+
+    @property
+    def left_if_on_time(self) -> int:
+        """What the finished bikes would have left, if every order had been on time."""
+        return self.left - self.lateness_cost
+
+    @property
     def bikes_needed(self) -> int | None:
-        """A day, to stop losing money, if each leaves as much as those of this run. None: they
-        leave nothing, so more of them don't help."""
-        if self.left <= 0:
+        """A day, to stop losing money, if all are on time. None: they leave nothing even then.
+
+        Not what a bike left on average: more bikes than the factory can do are only later, so
+        that number runs away, and following it loses money."""
+        if self.left_if_on_time <= 0:
             return None
-        a_bike, a_day = Fraction(self.left, self.bikes), Fraction(-self.every_day, self.paid_days)
-        return math.ceil(a_day / a_bike)
+        a_bike = Fraction(self.left_if_on_time, self.bikes)
+        return math.ceil(Fraction(-self.every_day, self.paid_days) / a_bike)
 
 
 def add_up(
@@ -98,6 +111,7 @@ def add_up(
     entries: Sequence[Entry],
     finished: Mapping[str, int | None],
 ) -> Accounts:
+    lost = 0
     totals, times = Counter[Reason](), Counter[Reason]()
     comes_in, goes_out, by_day = Counter[int](), Counter[int](), Counter[int]()
     sales, own_costs, by_model = Counter[str](), Counter[str](), Counter[str]()
@@ -112,11 +126,12 @@ def add_up(
     for entry in entries:
         totals[entry.reason] += entry.cents
         times[entry.reason] += 1
-        day = entry.minute // MINUTES_PER_DAY
-        (comes_in if entry.cents > 0 else goes_out)[day] += entry.cents
+        (comes_in if entry.cents > 0 else goes_out)[entry.minute // MINUTES_PER_DAY] += entry.cents
         if entry.order is not None:
             model = by_id[entry.order].model
             (sales if entry.cents > 0 else own_costs)[model] += entry.cents
+            if finished[entry.order] is None and entry.reason != "late":
+                lost += entry.cents
     of_no_order = totals.total() - sales.total() - own_costs.total()
     models, shared, so_far = {}, 0, 0
     for model in (name for name in factory.models if minutes[name]):
@@ -130,6 +145,7 @@ def add_up(
         times,
         tuple(DayAccounts(by_day[day], comes_in[day], goes_out[day]) for day in range(days)),
         times["wages"],
+        lost,
         models,
     )
 
