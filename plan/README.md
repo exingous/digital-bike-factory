@@ -5,7 +5,7 @@ finish the project, plus a local dashboard to choose what to build next.
 
 | File | What it is |
 |---|---|
-| `backlog.json` | The source of truth: `meta` (project, models, phases M1-M6) and `epics` → `stories` → `subtasks`. Edit this. |
+| `backlog.json` | The source of truth: `meta` (project, models, phases M1-M7) and `epics` → `stories` → `subtasks`. Edit this. |
 | `build.py` | Validates `backlog.json` and generates the two files below. Python 3.12, standard library only. |
 | `story.py` | Asks the backlog one question: `ready`, `show <id>`, `done <id> --pr <n>`. |
 | `backlog.js` | Generated. The backlog as `window.BACKLOG = …;` so the dashboard works from `file://`. |

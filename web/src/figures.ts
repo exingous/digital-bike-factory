@@ -1,4 +1,4 @@
-// The small pictures that the factory is drawn with: bikes, carts, people, signs (D-038). Each one is
+// The small pictures that the factory is drawn with: bikes, carts, people, signs (the flat view, D-043). Each one is
 // drawn around the point x, y. Plain TypeScript, no React.
 
 import type { Bike } from "./day.ts";

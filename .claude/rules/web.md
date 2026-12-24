@@ -6,7 +6,7 @@ paths:
   - "rust/src/from_js.rs"
 ---
 
-# The website (D-038 to D-040)
+# The website (D-040, D-043)
 - React for texts, menus and panels. The factories are drawn on a canvas by plain TypeScript, without React.
 - Every number on the page comes from the simulator, and a test compares it with Python's.
 - The visitor's browser plays the week with the Rust simulator. Python draws the luck and writes the files:
