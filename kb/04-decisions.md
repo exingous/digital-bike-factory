@@ -595,7 +595,8 @@ Decision:
 - Same practice: both play 54,000 training weeks. For the genetic algorithm that is 150 generations instead of 60; no other
   setting changes. The network: 150 generations, then the step for saving paint (D-033).
 - The one that is published (website, data/): the middle of its 5 on normal tuning weeks 4701 to 5000, chosen before any test week.
-- Then all of them play 300 normal, 300 calm and 300 hard test weeks, once. The headline is on normal weeks (D-028).
+- Then all of them play test weeks 301 to 600, normal, calm and hard, once. The headline is on normal weeks (D-028). Weeks 1 to 300
+  have been played three times by older versions of the expert rule and the genetic algorithm, so fresh ones are cleaner.
 - The claim compares the average of the 5 networks with the average of the 5 genetic algorithms, and with the expert rule. Its margin
   covers the luck of the weeks and of the training: √((1.96 × error of the weeks)² + (2.78 × error of the trainings)²), where
   the error of the trainings is √(spread² / 5) for each method that was trained 5 times, added as squares. 2.78 is Student's t
