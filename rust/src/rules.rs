@@ -108,7 +108,7 @@ mod tests {
     use crate::factory::{FactoryNumbers, Order, Shift, Worker};
     use crate::facts::{Fact, JOB_FACTS, REPAIR_FACTS};
     use crate::floor::{Area, Bike, BikeState, Broken, Machine, MachineState};
-    use crate::network::{Priorities, first_sizes};
+    use crate::network::first_sizes;
     use crate::score::ScoreRules;
 
     #[test]
@@ -164,7 +164,7 @@ mod tests {
     fn farthest_from_average() -> Network {
         let is_paused = |fact: &Fact<_>| fact.name == "half done, its machine broke";
         let paused = JOB_FACTS.iter().position(is_paused).unwrap();
-        let start = JOB_FACTS.len() + REPAIR_FACTS.len() + 3;
+        let start = JOB_FACTS.len() + REPAIR_FACTS.len() + 2;
         let (own, average, last) = (start + 1, start + 17, start + 34);
         network(&[
             (paused, 0, 0.9),
@@ -185,11 +185,7 @@ mod tests {
         for (row, unit, number) in numbers {
             all[row * 16 + unit] = *number;
         }
-        let priorities = Priorities {
-            quick_orders: 0.0,
-            save_paint: 0.0,
-        };
-        Network::new(&all, &priorities).unwrap()
+        Network::new(&all, 0.0).unwrap()
     }
 
     /// Everything twice: machines, workers and mechanics.

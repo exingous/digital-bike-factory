@@ -80,13 +80,12 @@ def test_the_page_follows_the_file_of_a_training_as_it_begins_grows_and_starts_a
 
     first = begun.generations[0]
     learned: dict[str, object] = {"score": 71.5, "on_time": 0.7, "seconds": 9.0}
-    learned |= {"hours_in_factory": (6.5, 5.0), "colour_changes": (400.0, 300.0)}
+    learned |= {"hours_in_factory": 6.5, "colour_changes": 400.0}
     grown = begun.model_copy(update={"generations": (first, first.model_copy(update=learned))})
     save_training(grown, file)
     before, now = ask(page)["generations"]
     assert before["score"] == first.score
-    # Of the pairs, the first one: when only the points count. And no numbers of the network.
-    assert now == {
+    assert now == {  # and no numbers of the network: they are nearly all of the file
         "score": 71.5,
         "on_time": 0.7,
         "hours": 6.5,
@@ -108,11 +107,11 @@ def test_the_lines_of_the_others_come_from_the_same_weeks_as_the_scores(
     for told, played in zip(
         [answer["generations"][0], *answer["others"]], play_many(weeks, rules), strict=True
     ):
-        everywhere, first_20 = average(played), average(played[:20])
-        assert told["score"] == everywhere.score
-        assert told["on_time"] == everywhere.on_time
-        assert told["hours"] == first_20.hours_in_factory
-        assert told["colour_changes"] == first_20.colour_changes
+        week = average(played)
+        assert told["score"] == week.score
+        assert told["on_time"] == week.on_time
+        assert told["hours"] == week.hours_in_factory
+        assert told["colour_changes"] == week.colour_changes
 
 
 def test_a_training_in_another_factory_is_not_compared(
@@ -123,6 +122,19 @@ def test_a_training_in_another_factory_is_not_compared(
     other = begin(large.model_copy(update={"orders_per_day": 150}), seed=1)
     save_training(begun.model_copy(update={"about": other.about}), page[1])
     assert not ask(page)["same_factory"]
+
+
+def test_a_training_from_before_the_priorities_went_is_refused_in_one_sentence(
+    page: tuple[str, Path], begun: Training
+) -> None:
+    old = json.loads(begun.model_dump_json())
+    old["about"] |= {"points_per_hour": 10, "points_per_colour_change": 0.05}
+    old["generations"][0] |= {"hours_in_factory": [6.5, 5.0], "colour_changes": [400, 300]}
+    old["generations"] *= 150
+    page[1].write_text(json.dumps(old), "utf-8")
+    problem = ask(page)["problem"]
+    assert "earlier version of the program" in problem
+    assert len(problem.splitlines()) == 2  # the first one names the file
 
 
 def test_only_this_computer_can_open_the_page(page: tuple[str, Path]) -> None:

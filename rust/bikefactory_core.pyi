@@ -81,7 +81,6 @@ _Summary = tuple[float, float, float, int]
 
 class _Network(TypedDict):
     numbers: Sequence[float]  # in the order of src/network.rs
-    quick_orders: float
     save_paint: float
 
 # A name, the settings of the expert rule (src/expert.rs), one weight for each of `facts()`, or a
@@ -99,9 +98,11 @@ def play_games(runs: Sequence[Simulation], rules: Sequence[_Rule], cores: int) -
 def network_first_sizes() -> list[float]:
     """How large each number of a new network should typically be (src/network.rs)."""
 
+def network_numbers_for_saving_paint() -> tuple[int, int]:
+    """The first and the last of the numbers that belong to saving paint, the last not included."""
+
 def network_scores(
     numbers: Sequence[float],
-    quick_orders: float,
     save_paint: float,
     are_repairs: bool,
     facts: Sequence[float],

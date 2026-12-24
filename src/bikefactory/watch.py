@@ -13,7 +13,7 @@ from typing import Any
 
 from bikefactory.factory import DataError, Factory, _load
 from bikefactory.genetic import JUDGING_WEEKS
-from bikefactory.learning import GENERATIONS, GOAL_WEEKS, NOTHING, Training
+from bikefactory.learning import GENERATIONS, NOTHING, Generation, Training
 from bikefactory.rules import Method, _with_fingerprints
 from bikefactory.runs import Runs
 from bikefactory.simulator import Summary, average, play_many
@@ -31,7 +31,7 @@ class Watched:
         # One core is enough, and leaves the others to the training.
         played = play_many(weeks, [other.rule for other in others], cores=1)
         self.others = [
-            {"name": other.name, "suits": other.is_made_for(factory), **_measured(how)}
+            {"name": other.name, "suits": other.is_made_for(factory), **_measured(average(how))}
             for other, how in zip(others, played, strict=True)
         ]
         self._version: object = None
@@ -65,26 +65,19 @@ class Watched:
             # In another factory, or with other facts, the scores can't be compared.
             "same_factory": self.made_for.items() <= about.items(),
             "generations": [
-                {
-                    "score": generation.score,
-                    "on_time": generation.on_time,
-                    "hours": generation.hours_in_factory[0],
-                    "colour_changes": generation.colour_changes[0],
-                    "seconds": generation.seconds,
-                }
+                {**_measured(generation), "seconds": generation.seconds}
                 for generation in training.generations
             ],
         }
 
 
-def _measured(weeks: Sequence[Summary]) -> Mapping[str, float]:
-    """On the same weeks as a generation: hours and colour changes only on the first ones."""
-    everywhere, first = average(weeks), average(weeks[:GOAL_WEEKS])
+def _measured(weeks: Summary | Generation) -> Mapping[str, float]:
+    """What the page says about whoever played them."""
     return {
-        "score": everywhere.score,
-        "on_time": everywhere.on_time,
-        "hours": first.hours_in_factory,
-        "colour_changes": first.colour_changes,
+        "score": weeks.score,
+        "on_time": weeks.on_time,
+        "hours": weeks.hours_in_factory,
+        "colour_changes": weeks.colour_changes,
     }
 
 

@@ -75,9 +75,7 @@ class Network:
     rust/src/network.rs explains both, runs it, and refuses numbers that it can't count with."""
 
     numbers: Sequence[float]
-    # Each from 0, not at all, to 1 (D-033).
-    quick_orders: float = 0
-    save_paint: float = 0
+    save_paint: float = 0  # how much few colour changes count: from 0, not at all, to 1 (D-033)
 
 
 def new_network(seed: int) -> Network:
@@ -205,7 +203,7 @@ def save_genetic(
 
 
 def load_network(path: Path = NETWORK_FILE) -> Method:
-    """The network of the file, for points only: both priorities are 0."""
+    """The network of the file, for points only: saving paint counts 0."""
     file = _load(path, _NetworkFile, DataError)
     how = file.trained
     if how.get("facts_fingerprint") != _facts_fingerprint():
@@ -213,7 +211,7 @@ def load_network(path: Path = NETWORK_FILE) -> Method:
             f"{path}: made for other facts. {_FACTS_HAVE_CHANGED}: `bikefactory train network`"
         )
     try:  # Rust knows how many numbers it needs, and which are too large to count with
-        bikefactory_core.network_scores(file.numbers, 0, 0, False, [])
+        bikefactory_core.network_scores(file.numbers, 0, False, [])
     except ValueError as error:
         raise DataError(f"{path}: {error}") from error
     numbers = f"numbers with fingerprint {_fingerprint(json.dumps(file.numbers))}"

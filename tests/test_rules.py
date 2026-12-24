@@ -316,56 +316,51 @@ def test_with_weights_the_highest_sum_of_facts_goes_first(factory: Factory) -> N
     assert sent == ["paint", "cut"]
 
 
-def network(numbers: dict[tuple[str, int], float], **priorities: float) -> Network:
+def network(numbers: dict[tuple[str, int], float], save_paint: float = 0) -> Network:
     """The one that has these numbers and 0 everywhere else, to work its scores out by hand. Each
     number says how much something counts for one of the 16 units that read it."""
-    read_first = [*FACTS, "a repair", "quick orders", "save paint", "start"]
+    read_first = [*FACTS, "a repair", "save paint", "start"]
     read_second = [f"{of} {unit}" for of in ("own", "average") for unit in range(16)]
     rows = [*read_first, *read_second, "second start", "last"]  # as in rust/src/network.rs
     all_numbers = [0.0] * len(new_network(1).numbers)
     assert len(all_numbers) == 16 * len(rows)
     for (what, unit), number in numbers.items():
         all_numbers[16 * rows.index(what) + unit] = number
-    return Network(all_numbers, **priorities)
+    return Network(all_numbers, save_paint)
 
 
 def test_the_network_is_told_what_matters_today_and_also_sends_the_mechanic(
     factory: Factory,
 ) -> None:
-    # Three units of the first layer, passed on by the second, each count against the option:
+    # Two units of the first layer, passed on by the second, each count against the option:
     # 0: a colour change (1) + save paint - 1, so nothing at all while save paint is 0;
-    # 1: length of the job (per 10 minutes) + 4 x quick orders - 4, in the same way;
-    # 2: a repair (1) - its length (per 2 hours), so a long repair loses less.
+    # 1: a repair (1) - its length (per 2 hours), so a long repair loses less.
     numbers: dict[tuple[str, int], float] = {
         ("colour change needed", 0): 1,
         ("save paint", 0): 1,
         ("start", 0): -1,
-        ("length of this job", 1): 1,
-        ("quick orders", 1): 4,
-        ("start", 1): -4,
-        ("a repair", 2): 1,
-        ("length of the repair", 2): -1,
+        ("a repair", 1): 1,
+        ("length of the repair", 1): -1,
     }
-    for unit in range(3):
+    for unit in range(2):
         numbers |= {(f"own {unit}", unit): 1, ("last", unit): -1}
 
     painting = workshop(
         factory,
-        {"City": {"Paint": 30}, "Kids": {"Paint": 10}},
+        {"City": {"Paint": 30}},
         machines=[{"id": "paint", "step": "Paint"}],
         paint_change={"step": "Paint", "minutes": 8},
         workers={"Ana": {"shift": "Evening", "speed": {"Paint": 1.0}}},
     )
     red: dict[str, object] = {"id": "red", "colour": "red", "deadline": 900}
     blue: dict[str, object] = {"id": "blue", "colour": "blue", "deadline": 900}
-    orders = [red, blue, blue | {"id": "short", "model": "Kids"}, red | {"id": "red again"}]
+    orders = [red, blue, red | {"id": "red again"}]
 
-    def order_of(**priorities: float) -> list[str]:
-        return [order for order, _ in started(painting, network(numbers, **priorities), *orders)]
+    def order_of(save_paint: float) -> list[str]:
+        return [order for order, _ in started(painting, network(numbers, save_paint), *orders)]
 
-    assert order_of() == ["red", "blue", "short", "red again"]  # all equal: as they arrived
-    assert order_of(save_paint=1) == ["red", "red again", "blue", "short"]
-    assert order_of(quick_orders=1) == ["short", "red", "blue", "red again"]
+    assert order_of(save_paint=0) == ["red", "blue", "red again"]  # all equal: as they arrived
+    assert order_of(save_paint=1) == ["red", "red again", "blue"]
 
     # The same network at a broken saw (30 minutes) and a broken paint machine (50).
     two_shifts = workshop(factory, {"City": {"Weld": 40}}, mechanics={"Max": {"shift": "Evening"}})
