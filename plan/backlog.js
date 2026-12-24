@@ -2345,7 +2345,7 @@ window.BACKLOG = {
      "description": "Evolution strategies (D-018). In the trial: 16 units, 60 pairs of changed copies, 3 weeks each, 150 generations, about 14 minutes. One short training only (D-032): it proves that the network learns; the big one is E12-S07. Uses the fast play of many weeks built in E04-S02. Keep the best generation on tuning weeks. Every generation is saved, for the website. First step: `play_many` takes a number of cores and gives back a few numbers per week (score, share on time, hours in the factory, colour changes), so that `compare` and `tune` can use it too.",
      "acceptance_criteria": [
       "The score on tuning weeks rises from that of a random network to above the expert rule, or the result says it doesn't",
-      "Each goal of D-033 is shown at each step, not only the headline score, and turning a priority up really improves its goal",
+      "Each goal of D-033 is shown at each step, not only the headline score (that a priority improves its goal was asked here first; it failed, and moved to E12-S06)",
       "Training can be stopped and resumed",
       "Every round saves the network and its scores, so the website can replay the learning",
       "Training can continue later from the best network, for example with new kinds of days, without starting again",
@@ -2370,7 +2370,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Train and watch the score per round",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       47
+      ],
+      "model": "opus",
+      "tokens": 362057
+     }
     },
     {
      "id": "E05-S06",
@@ -2594,7 +2601,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory show floor`",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       51
+      ],
+      "model": "opus",
+      "tokens": 190951
+     }
     },
     {
      "id": "E12-S05",
@@ -2638,7 +2652,8 @@ window.BACKLOG = {
      "acceptance_criteria": [
       "The expert rule may use room and distance, sends the mechanic first where most machines are blocked (D-026), and is tuned again",
       "The genetic algorithm and the network see the same new facts, and a short training shows that both still learn",
-      "A factory without a map gives the same results as before"
+      "A factory without a map gives the same results as before",
+      "Saving paint is learned in a second, short step after the main training, with everything else frozen, and then clearly saves paint; quick orders is gone (D-033)"
      ],
      "subtasks": [],
      "decision": null,
@@ -2648,9 +2663,9 @@ window.BACKLOG = {
       "E05-S05"
      ],
      "priority": "must",
-     "size": "M",
+     "size": "L",
      "estimate": {
-      "tokens": 110000,
+      "tokens": 200000,
       "model": "opus",
       "why": "touches training and the published results",
       "effort": "high"

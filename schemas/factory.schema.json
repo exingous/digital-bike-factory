@@ -57,6 +57,52 @@
       "title": "Deadlines",
       "type": "object"
     },
+    "FactoryMap": {
+      "additionalProperties": false,
+      "description": "Where everything stands (D-036), as a drawing. rust/src/map.rs reads and checks it.",
+      "properties": {
+        "metres_per_minute": {
+          "exclusiveMinimum": 0,
+          "maximum": 1000,
+          "title": "Metres Per Minute",
+          "type": "integer"
+        },
+        "metres_per_square": {
+          "exclusiveMinimum": 0,
+          "maximum": 1000,
+          "title": "Metres Per Square",
+          "type": "integer"
+        },
+        "signs": {
+          "additionalProperties": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Signs",
+          "type": "object"
+        },
+        "squares": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Squares",
+          "type": "array"
+        }
+      },
+      "required": [
+        "metres_per_square",
+        "metres_per_minute",
+        "signs",
+        "squares"
+      ],
+      "title": "FactoryMap",
+      "type": "object"
+    },
     "Machine": {
       "additionalProperties": false,
       "properties": {
@@ -321,6 +367,17 @@
       },
       "title": "Machines",
       "type": "array"
+    },
+    "map": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FactoryMap"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "mechanics": {
       "additionalProperties": {
