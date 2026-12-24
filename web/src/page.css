@@ -124,6 +124,12 @@ button.money:hover {
   cursor: grab;
   touch-action: none;
 }
+.in-3d .can-ask canvas {
+  cursor: pointer;
+}
+.flat .can-ask {
+  cursor: pointer;
+}
 .in-3d .stage canvas:active {
   cursor: grabbing;
 }
@@ -241,6 +247,21 @@ button.money:hover {
   color: var(--sky);
   font-weight: 500;
   text-align: left;
+}
+.sign.about small {
+  display: block;
+  opacity: 0.75;
+}
+/* A click made something else stand out. */
+.sign.back {
+  opacity: 0.25;
+}
+.sign.note {
+  z-index: 1;
+}
+.sign.note span {
+  background: var(--ink);
+  color: var(--sky);
 }
 /* An amount that was just earned or lost there. It lives 2 seconds, as NEWS in Stage.tsx. */
 .sign.news span {

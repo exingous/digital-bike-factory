@@ -4,9 +4,11 @@
 import * as THREE from "three";
 import { cartsAt } from "../carts.ts";
 import type { Floor } from "../day.ts";
+import { type Focus, spotOf, thingAt } from "../focus.ts";
 import { MINUTES_PER_DAY, type Moves } from "../moves.ts";
 import type { Factory } from "../simulator.ts";
 import { type Walks, walksOf } from "../walks.ts";
+import { bikeIn } from "../why.ts";
 import { Areas } from "./areas.ts";
 import { Bikes } from "./bikes.ts";
 import { Building, boundsOf, middleOf } from "./building.ts";
@@ -18,6 +20,7 @@ import { MACHINES, plainBench } from "./machines.ts";
 import { type Moment, Places } from "./moment.ts";
 import { People } from "./people.ts";
 import { Crowd, type Materials, Model, placed } from "./shapes.ts";
+import { Spotlight } from "./spotlight.ts";
 
 const HEAD = 0.5; // above a machine: there its sign stands
 
@@ -27,7 +30,8 @@ export type Scene = {
   speed: number;
   moves: Moves;
   floorOf: (minute: number) => Floor;
-  chosen?: string; // the sign of a machine or an area
+  chosen?: string; // the sign of a machine or an area: it gets an edge
+  focus?: Focus;
 };
 
 export class View {
@@ -40,6 +44,7 @@ export class View {
   private readonly carts: Carts;
   private readonly parts: { group: THREE.Group; draw(moment: Moment): void }[];
   private readonly edge: Crowd; // around what is chosen
+  private readonly spotlight: Spotlight;
   private readonly materials: Materials;
   private walks: Walks = { workers: [], mechanics: [] };
   private worked = 3; // seconds that the machines have moved
@@ -50,7 +55,9 @@ export class View {
 
   constructor(factory: Factory, canvas: HTMLCanvasElement) {
     this.factory = factory;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    this.renderer = new THREE.WebGLRenderer({
+      ...{ canvas, antialias: true, alpha: true, stencil: true },
+    });
     const { left, right, back, front } = boundsOf(factory);
     const middle = new THREE.Vector3((left + right) / 2, 0, (back + front) / 2);
     this.light = new Light(this.scene, this.renderer, middle, [9.8, 7.5]);
@@ -75,7 +82,8 @@ export class View {
       new People(factory, models, materials),
     ];
     this.edge = new Crowd(edge(), materials, 1, false);
-    this.scene.add(this.building.group, this.carts.group, this.edge.group);
+    this.spotlight = new Spotlight(factory, materials);
+    this.scene.add(this.building.group, this.carts.group, this.edge.group, this.spotlight.group);
     this.scene.add(...this.parts.map(({ group }) => group));
 
     // At first all machines have to be seen, but not the whole building: so they are larger.
@@ -97,11 +105,14 @@ export class View {
     const { last } = this;
     const hasMoved = this.eye.move(seconds);
     const isSame =
-      last?.now === scene.now && last.moves === scene.moves && last.chosen === scene.chosen;
-    if (isSame && !hasMoved && !this.isMoving) return;
+      last?.now === scene.now &&
+      last.moves === scene.moves &&
+      last.chosen === scene.chosen &&
+      last.focus === scene.focus;
+    if (isSame && !hasMoved && !this.isMoving && !this.spotlight.isMoving) return;
     this.last = scene;
 
-    const { now, moves, floorOf } = scene;
+    const { now, moves, floorOf, chosen, focus } = scene;
     // After a jump, nobody has seen how it was before: whatever turns or sinks has already done so.
     const isJump = last?.moves !== moves || Math.abs(last.now - now) > 1;
     const passed = isJump ? 1 : seconds;
@@ -122,14 +133,16 @@ export class View {
       ...{ now, moves, floor, walks, carts, headings, worked, lamps, camera },
       speed: scene.speed,
       seconds: passed,
+      heat: focus?.heat,
     };
     for (const part of this.parts) part.draw(moment);
     this.edge.empty();
-    if (scene.chosen) {
-      const [x, z] = middleOf(this.factory, scene.chosen);
+    if (chosen && bikeIn(chosen) === undefined) {
+      const [x, z] = middleOf(this.factory, chosen);
       this.edge.add(placed([x, 0, z]));
     }
     this.edge.show();
+    this.spotlight.draw(focus, moves, now, this.light.sky, seconds);
 
     const way = camera.position.clone().sub(target);
     this.isMoving = this.building.look(way, passed);
@@ -156,17 +169,24 @@ export class View {
     this.renderer.setSize(...this.size, false);
   }
 
-  /** Where the sign above this machine or area is on the screen, in pixels. */
-  onScreen(sign: string): [x: number, y: number] {
-    const [x, z] = middleOf(this.factory, sign);
-    const isMachine = this.factory.machines.some((machine) => machine.sign === sign);
-    const point = new THREE.Vector3(x, isMachine ? HEAD : 0.3, z - 0.1).project(this.eye.camera);
+  /** Where the words above this machine, area or bike are on the screen, in pixels. */
+  onScreen(thing: string): [x: number, y: number] | undefined {
+    const { factory, last } = this;
+    const bike = bikeIn(thing);
+    const at =
+      bike === undefined
+        ? middleOf(factory, thing)
+        : last && spotOf(factory, last.moves, bike, last.now);
+    if (at === undefined) return undefined;
+    const isMachine = factory.machines.some(({ sign }) => sign === thing);
+    const high = isMachine || bike !== undefined ? HEAD : 0.3;
+    const point = new THREE.Vector3(at[0], high, at[1] - 0.1).project(this.eye.camera);
     const [width, height] = this.size;
     return [((point.x + 1) / 2) * width, ((1 - point.y) / 2) * height];
   }
 
-  /** The machine or the area at this point of the screen. */
-  signAt(x: number, y: number): string | undefined {
+  /** The machine, the area or the bike at this point of the screen. */
+  thingAt(x: number, y: number): string | undefined {
     const [width, height] = this.size;
     const ray = new THREE.Raycaster();
     const point = new THREE.Vector2((x / width) * 2 - 1, 1 - (y / height) * 2);
@@ -174,9 +194,9 @@ export class View {
     // Where the ray is at half the height of a machine.
     const table = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.16);
     const hit = ray.ray.intersectPlane(table, new THREE.Vector3());
-    if (hit === null) return undefined;
-    const sign = this.factory.squares[Math.floor(hit.z)]?.[Math.floor(hit.x)];
-    return ["#", ".", "IN", "OUT"].includes(sign) ? undefined : sign;
+    if (hit === null || this.last === undefined) return undefined;
+    const { moves, floorOf, now } = this.last;
+    return thingAt(this.factory, moves, floorOf(Math.floor(now)), now, [hit.x, hit.z]);
   }
 
   end(): void {

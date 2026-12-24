@@ -1,0 +1,129 @@
+// What stands out in the picture after a click, while everything else steps back.
+// No drawing and no React here.
+
+import { cartsAt, exitSpot, laneOf, type Point } from "./carts.ts";
+import type { Floor } from "./day.ts";
+import type { Waits } from "./jams.ts";
+import { latest, type Moves } from "./moves.ts";
+import { routeOf } from "./route.ts";
+import type { Factory } from "./simulator.ts";
+import { bikeIn, chainBehind, type Here, isEnd, reasonOf, thingOf } from "./why.ts";
+import { bikeName, capital, duration } from "./words.ts";
+
+export type Focus = {
+  signs: string[]; // of the machines and areas that stand out, first the one that was clicked
+  bike?: number; // it stands out wherever it goes, and so does the way that it has made
+  heat?: Map<string, number>; // of a sign: from 0 to 1
+  notes: Note[];
+};
+/** A few words above a thing. `short` is for a place where they would touch others. */
+export type Note = { of: string; text: string; short: string };
+
+/** The jam behind this machine or area, or the way of this bike. */
+export function focusOn(here: Here, thing: string): Focus | undefined {
+  const { factory, moves, floor } = here;
+  const bike = bikeIn(thing);
+  if (bike !== undefined) {
+    const signs = routeOf(factory, moves, bike, floor.minute).flatMap((stop) => {
+      if (stop.is === "skipped") return [];
+      const isAt = stop.is === "done" || stop.is === "in work";
+      return [isAt ? factory.machines[stop.machine].sign : factory.areas[stop.step].sign];
+    });
+    const text = capital(bikeName(bike));
+    return { signs, bike, notes: [{ of: thing, text, short: text }] };
+  }
+  const machine = factory.machines.findIndex(({ sign }) => sign === thing);
+  const reason = machine < 0 ? undefined : reasonOf(factory, moves, floor, machine);
+  if (reason?.why === "waits for mechanic" && reason.busyAt !== undefined) {
+    return { signs: [thing, factory.machines[reason.busyAt].sign], notes: [] };
+  }
+  const links = chainBehind(here, thing);
+  if (links.length === 0) return undefined;
+  const signs = links.flatMap(({ step, machines }) => [
+    factory.areas[step].sign,
+    ...machines.map(({ machine }) => factory.machines[machine].sign),
+  ]);
+  const steps = links.map(({ step }) => step);
+  const waiting = floor.machines.flatMap(({ stuck }, number) =>
+    stuck?.waitsFor === "room" && steps.includes(stuck.nextStep)
+      ? [factory.machines[number].sign]
+      : [],
+  );
+  const isJam = links.some(({ step }) => floor.areas[step].full);
+  const notes = links.filter(isEnd).map(({ step }) => ({
+    ...{ of: factory.areas[step].sign, text: "The jam begins here", short: "Begins here" },
+  }));
+  return { signs: [thing, ...signs, ...waiting], notes: isJam ? notes : [] };
+}
+
+/** Where bikes waited the most in the whole week, in the same measure for areas and machines. */
+export function heatOf(factory: Factory, waits: Waits): Focus {
+  const minutes = new Map([
+    ...factory.areas.map(({ sign }, step) => [sign, waits.before[step]] as const),
+    ...factory.machines.map(({ sign }, machine) => [sign, waits.machines[machine]] as const),
+  ]);
+  const most = Math.max(...minutes.values(), 1);
+  const notes = [...minutes]
+    .filter(([, waited]) => waited >= Math.max(most / 10, 1)) // the others would only hide these
+    .map(([of, waited]) => ({ of, text: duration(waited), short: `${Math.round(waited / 60)}h` }));
+  return {
+    signs: [],
+    heat: new Map([...minutes].map(([sign, waited]) => [sign, waited / most])),
+    notes,
+  };
+}
+
+/** Where the bike is, in squares. Nowhere: only on paper, or finished. */
+export function spotOf(factory: Factory, moves: Moves, bike: number, now: number) {
+  const cart = cartsAt(factory, moves.rides, now).find(({ carries }) => carries === bike);
+  if (cart) return cart.at;
+  const order = moves.orders[bike];
+  const move = latest(order.moves, now, ({ minute }) => minute);
+  switch (move?.what) {
+    case "works":
+    case "stuck":
+      return middleOf(factory, factory.machines[move.machine].sign);
+    case "beside":
+      return exitSpot(factory, factory.machines[move.machine].sign);
+    case "waits": {
+      const place = latest(order.places, now, ({ from }) => from);
+      return place && middleOf(factory, factory.areas[place.area].sign);
+    }
+    default:
+      return undefined;
+  }
+}
+
+export function middleOf({ squares }: Factory, sign: string): Point {
+  const row = squares.findIndex((signs) => signs.includes(sign));
+  return [squares[row].indexOf(sign) + 0.5, row + 0.5];
+}
+
+/** The rides of this bike until now, each as the line that its cart drove. */
+export const tracksOf = (factory: Factory, moves: Moves, bike: number, now: number): Point[][] =>
+  moves.rides.flatMap((own, cart) =>
+    own
+      .filter(({ order, fetches }) => order === bike && fetches <= now)
+      .map(({ loaded }) => laneOf(factory, loaded, cart)),
+  );
+
+/** The machine, the area or the bike in an aisle at this point of the map. */
+export function thingAt(
+  ...[factory, moves, floor, now, [x, y]]: [Factory, Moves, Floor, number, Point]
+): string | undefined {
+  const sign = factory.squares[Math.floor(y)]?.[Math.floor(x)];
+  if (sign === undefined || sign === "#") return undefined;
+  if (![".", "IN", "OUT"].includes(sign)) return sign;
+  const bikes = [
+    ...cartsAt(factory, moves.rides, now).map(({ carries }) => carries),
+    ...floor.machines.map(({ beside }) => beside?.number),
+  ];
+  let [nearest, distance] = [undefined as string | undefined, 0.45];
+  for (const bike of bikes) {
+    const at = bike === undefined ? undefined : spotOf(factory, moves, bike, now);
+    if (bike === undefined || at === undefined) continue;
+    const far = Math.hypot(at[0] - x, at[1] - y);
+    if (far < distance) [nearest, distance] = [thingOf(bike), far];
+  }
+  return nearest;
+}

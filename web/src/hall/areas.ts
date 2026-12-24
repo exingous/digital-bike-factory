@@ -35,10 +35,10 @@ export class Areas {
     this.crowds.make("desk", desk.done(), 1);
   }
 
-  draw({ floor }: Moment): void {
+  draw({ floor, heat }: Moment): void {
     this.crowds.empty();
     floor.areas.forEach((area, number) => {
-      this.edge(area, number);
+      this.edge(area.full && !heat, number);
       if (this.factory.numbers.places[number] === null) {
         this.desk(area, number);
         return;
@@ -53,7 +53,7 @@ export class Areas {
     this.crowds.show();
   }
 
-  private edge({ full }: Area, number: number): void {
+  private edge(full: boolean, number: number): void {
     const [x, z] = this.places.areas[number];
     for (const [dx, dz, turn] of [
       [0, 0.47, 0],

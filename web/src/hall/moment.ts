@@ -22,6 +22,7 @@ export type Moment = {
   headings: number[]; // which way each cart looks
   walks: Walks;
   camera: Camera;
+  heat?: Map<string, number>; // of the week, by sign: then nothing else is orange
 };
 
 /** Where a thing is, and how it is turned. */

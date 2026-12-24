@@ -7,6 +7,7 @@ import {
   type Moves,
   type Order,
   type Results,
+  type Stuck,
 } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 
@@ -30,7 +31,7 @@ export type Machine = {
   state: State;
   bike?: Bike; // also on a broken machine, if it was done and could not leave
   job?: Job;
-  stuckFor?: number; // minutes since the bike was done
+  stuck?: Stuck; // the bike on it is done
   beside?: Bike; // waits here for a cart
   partArrives?: number;
   repaired?: number; // from 0 to 1
@@ -106,7 +107,7 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
       case "stuck": {
         const machine = floor.machines[move.machine];
         machine.bike = bike;
-        machine.stuckFor = minute - move.since;
+        machine.stuck = move;
         if (machine.state === "idle") machine.state = "blocked"; // else it is broken too
         break;
       }

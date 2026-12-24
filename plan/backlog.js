@@ -3986,7 +3986,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Click a red machine and compare the answer with the jams in `bikefactory run`",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       74
+      ],
+      "model": "opus",
+      "tokens": 162000
+     }
     }
    ]
   },

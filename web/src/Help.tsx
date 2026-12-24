@@ -62,6 +62,10 @@ export function Help(props: { factory: Factory; week: number; isFlat: boolean })
             ))}
           </dl>
         )}
+        <p>
+          Click on a machine, a waiting area or a bike in an aisle: it says what it waits for, where
+          the jam begins, and which way a bike goes.
+        </p>
         <h2>Is this real?</h2>
         <p>
           The factory is made up. This is made-up week {week}: your browser is playing it now, with

@@ -18,7 +18,7 @@ export type Factory = {
   numbers: {
     machine_steps: number[];
     base_minutes: (number | null)[][]; // of each model, for each step; null: skips it
-    workers: { shift: Shift }[];
+    workers: { shift: Shift; speeds: (number | null)[] }[]; // for each step; null: does not know it
     mechanics: Shift[];
     places: (number | null)[]; // before each step; null: no limit
     carts: {
@@ -30,6 +30,7 @@ export type Factory = {
     paint_step: number;
     /** In cents. Rust works with it; the page only says how much something costs. */
     money: {
+      prices: number[]; // of each model
       rush_order_pays_percent_more: number;
       late_order_costs_percent: { each_hour: number; at_most: number };
       paint_for_a_colour_change: number;

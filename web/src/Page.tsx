@@ -2,16 +2,21 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { BRAINS } from "./brains.ts";
 import { clock, type Floor, rememberFloors, type State } from "./day.ts";
 import { Legend } from "./FlatPicture.tsx";
+import { focusOn, heatOf } from "./focus.ts";
 import { Help } from "./Help.tsx";
 import type { View } from "./hall/view.ts";
+import { waitsOf } from "./jams.ts";
 import { MoneyPanel } from "./MoneyPanel.tsx";
 import { MINUTES_PER_DAY } from "./moves.ts";
 import { Results } from "./Results.tsx";
 import { PANEL_WIDTH, SidePanel } from "./SidePanel.tsx";
 import { isCalm, SMALL_SCREEN, Stage } from "./Stage.tsx";
 import type { Factory, Method } from "./simulator.ts";
+import { ThingPanel, titleOf } from "./ThingPanel.tsx";
 import { type Time, useTime } from "./time.ts";
+import { WeekPanel } from "./WeekPanel.tsx";
 import type { Choice, Game, Weeks } from "./weeks.ts";
+import { bikeIn } from "./why.ts";
 
 // Wednesday, far enough from the empty factory of Monday morning. Soon the evening shift comes.
 export const START = 2 * MINUTES_PER_DAY + 7 * 60 + 45;
@@ -22,6 +27,9 @@ const SPEEDS = [
   { speed: 4, name: "16×" },
   { speed: 16, name: "64×" },
 ];
+
+/** What the panel at the side is about. `thing`: a machine, an area or a bike (why.ts). */
+type Open = { what: "money" } | { what: "waits" } | { what: "thing"; thing: string };
 
 export function Page(props: {
   factory: Factory;
@@ -38,18 +46,28 @@ export function Page(props: {
   const { now } = time;
   const day = Math.floor(now / MINUTES_PER_DAY); // 0 is Monday
   const morning = day * MINUTES_PER_DAY;
-  const [isMoneyOpen, setMoneyOpen] = useState(false);
+  const [open, setOpen] = useState<Open>();
+  const isMoneyOpen = open?.what === "money";
+  const close = () => setOpen(undefined);
+  const ask = (thing: string) => setOpen({ what: "thing", thing });
   const { moves } = game.who;
   const floorOf = useMemo(() => rememberFloors(factory, moves), [factory, moves]);
   const [books, rivalBooks] = useMemo(
     () => [game.who, game.rival].map(({ booksAt }) => booksAt(now)),
     [game, now],
   );
+  const waits = useMemo(() => waitsOf(factory, moves), [factory, moves]);
+  const here = { factory, moves, floor: floorOf(now) };
+  const focus = useMemo(() => {
+    if (open?.what === "waits") return heatOf(factory, waits);
+    if (open?.what !== "thing") return undefined;
+    return focusOn({ factory, moves, floor: floorOf(now) }, open.thing);
+  }, [open, factory, moves, waits, floorOf, now]);
   const label = inWords(floorOf(now), clock(factory, now - morning));
 
   return (
     <main
-      className={`${hall === undefined ? "flat" : "in-3d"}${isMoneyOpen ? " has-panel" : ""}`}
+      className={`${hall === undefined ? "flat" : "in-3d"}${open ? " has-panel" : ""}`}
       aria-busy={game.choice !== wanted}
     >
       <header>
@@ -77,11 +95,14 @@ export function Page(props: {
             { ...game.who, title: game.who.method.title, books },
             { ...game.rival, title: game.rival.method.title, books: rivalBooks },
           ]}
-          panel={{ isOpen: isMoneyOpen, press: () => setMoneyOpen(!isMoneyOpen) }}
+          panel={{
+            isOpen: isMoneyOpen,
+            press: () => setOpen(isMoneyOpen ? undefined : { what: "money" }),
+          }}
         />
       </header>
       {isMoneyOpen && (
-        <SidePanel title="The money of this week, so far" onClose={() => setMoneyOpen(false)}>
+        <SidePanel title="The money of this week, so far" onClose={close}>
           <MoneyPanel
             {...{ factory }}
             week={game.week}
@@ -90,12 +111,27 @@ export function Page(props: {
           />
         </SidePanel>
       )}
+      {open?.what === "thing" && (
+        <SidePanel title={titleOf(factory, open.thing)} onClose={close}>
+          <ThingPanel {...{ here }} week={game.week} thing={open.thing} onAsk={ask} />
+          <button type="button" className="ask" onClick={() => setOpen({ what: "waits" })}>
+            Where do bikes wait the most in a whole week?
+          </button>
+        </SidePanel>
+      )}
+      {open?.what === "waits" && (
+        <SidePanel title="Where bikes wait the most" onClose={close}>
+          <WeekPanel {...{ factory, waits }} />
+        </SidePanel>
+      )}
       {hall === null ? (
         <div className="stage" />
       ) : (
         <Stage
-          {...{ factory, moves, floorOf, books, time, label, hall, view }}
-          covered={isMoneyOpen ? PANEL_WIDTH : 0}
+          {...{ factory, moves, floorOf, books, time, label, focus, hall, view }}
+          covered={open ? PANEL_WIDTH : 0}
+          asked={open?.what === "thing" ? open.thing : undefined}
+          onAsk={ask}
           onLost={lose}
         />
       )}
@@ -105,7 +141,11 @@ export function Page(props: {
           type="button"
           className="more"
           title="Another made-up week, with other orders and breakdowns"
-          onClick={() => choose({ ...wanted, week: weeks.after(wanted.week) })}
+          onClick={() => {
+            // Another week has other bikes.
+            if (open?.what === "thing" && bikeIn(open.thing) !== undefined) close();
+            choose({ ...wanted, week: weeks.after(wanted.week) });
+          }}
         >
           New week
         </button>

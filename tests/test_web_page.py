@@ -14,10 +14,20 @@ from typing import Any, get_args
 
 import pytest
 from random_days import small_breakdowns, small_day, small_factory, with_carts
-from what_happened import Played, money_at, numbers_at, play, what_happened
+from what_happened import (
+    Played,
+    late_orders_at,
+    money_at,
+    numbers_at,
+    play,
+    route_at,
+    what_happened,
+    why_at_each_minute,
+)
 
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import MINUTES_PER_DAY, orders_in_a_row
+from bikefactory.results import run_numbers
 from bikefactory.rules import Network, RuleName, method_called
 from bikefactory.runs import Run, Runs
 from bikefactory.simulator import (
@@ -72,8 +82,11 @@ ASK_THE_PAGE = """
 import { booksOf, linesOf } from "./src/money.ts";
 import { cartsAt } from "./src/carts.ts";
 import { floorAt, numbersAt } from "./src/day.ts";
+import { jamAt, lateIn, waitsOf } from "./src/jams.ts";
 import { movesOf, resultsOf } from "./src/moves.ts";
+import { routeOf } from "./src/route.ts";
 import { walkerAt, walksOf } from "./src/walks.ts";
+import { chainFrom, reasonOf } from "./src/why.ts";
 
 const [factory, methods] = ["factory", "methods"].map((name) =>
   JSON.parse(readFileSync(`src/files/${name}.json`, "utf8")),
@@ -104,6 +117,25 @@ function onScreen(floor, carts) {
   return seen;
 }
 
+/** Why each machine does what it does, and since when each jam goes on. */
+function whyAt(moves, floor) {
+  const why = {};
+  factory.areas.forEach((_, step) => {
+    const jam = jamAt(moves, step, floor.minute);
+    if (jam) why[`jam ${step}`] = `${jam.from}: ${jam.machines.sort((a, b) => a - b).join(" ")}`;
+  });
+  factory.machines.forEach((_, machine) => {
+    const { why: what, ...about } = reasonOf(factory, moves, floor, machine);
+    if (about.waitsFor === "room") {
+      const chain = chainFrom(factory, moves, floor, about.nextStep).map(({ step }) => step);
+      about.chain = chain.join(" ");
+    }
+    const known = Object.entries(about).filter(([, value]) => value !== undefined);
+    why[`why ${machine}`] = [what, ...known.map(([name, value]) => `${name} ${value}`)].join(", ");
+  });
+  return why;
+}
+
 const WEEK_IS_OVER = 5 * 24 * 60 + 960;
 async function play(week, method, moments) {
   const minutes = week.days * 24 * 60;
@@ -120,7 +152,9 @@ async function play(week, method, moments) {
   const screen = {};
   let before = {};
   for (let minute = 0; minute < minutes; minute++) {
-    const seen = onScreen(floorAt(factory, moves, minute), cartsAt(factory, moves.rides, minute));
+    const floor = floorAt(factory, moves, minute);
+    const carts = cartsAt(factory, moves.rides, minute);
+    const seen = { ...onScreen(floor, carts), ...whyAt(moves, floor) };
     for (const thing of new Set([...Object.keys(before), ...Object.keys(seen)])) {
       if (before[thing] !== seen[thing]) (screen[thing] ??= []).push([minute, seen[thing] ?? ""]);
     }
@@ -156,7 +190,15 @@ async function play(week, method, moments) {
       }
     }
   }
-  console.log(JSON.stringify({ numbers, money, screen, rides: moves.rides, under, steps }));
+  const routes = moments.map(([, now]) =>
+    moves.orders.map(({ number }) => routeOf(factory, moves, number, now)),
+  );
+  const late = moments.map(([, now]) =>
+    factory.areas.map((_, step) => lateIn(factory, week, floorAt(factory, moves, now), [step])),
+  );
+  const { rides } = moves;
+  const waits = waitsOf(factory, moves);
+  console.log(JSON.stringify({ numbers, money, screen, rides, under, steps, routes, late, waits }));
 }
 
 for (const { week, names, moments } of asked) {
@@ -220,9 +262,10 @@ def website_week(week: int) -> Run:
 
 @pytest.fixture(scope="module")
 def played(browser_version: None) -> list[PlayedTwice]:
-    """The first week of the website by all methods, and one with long breakdowns by one."""
+    """The first week of the website by all methods, and two others by one."""
     games = [
         (website_week(WEEK), get_args(RuleName)),
+        (website_week(WEEKS[-1]), ["network"]),
         (website_week(WEEK_OF_BREAKDOWNS), ["expert"]),
     ]
     asked = []
@@ -392,19 +435,109 @@ def test_the_screen_shows_what_happened_at_every_minute(played: list[PlayedTwice
     for this in played:
         minutes = len(this.run.days) * MINUTES_PER_DAY
         screen = this.page["screen"]
-        assert screen.keys() <= this.happened.keys()
+        assert {thing for thing in screen if not thing.startswith(("why", "jam"))} <= (
+            this.happened.keys()
+        )
         for thing, states in this.happened.items():
-            on_screen = [""] * minutes
-            for minute, state in screen.get(thing, []):
-                on_screen[minute:] = [state] * (minutes - minute)
-            if on_screen != states:
-                wrong = next(m for m in range(minutes) if on_screen[m] != states[m])
-                where = f"{this.name}, {thing}, minute {wrong}"
-                pytest.fail(f"{where}: {on_screen[wrong]!r}, not {states[wrong]!r}")
+            _compare(this, thing, _each_minute(screen.get(thing, []), minutes), states)
             if thing.startswith("machine"):
                 kinds |= {"new colour" if " to " in state else state for state in set(states)}
     broken = {"waits for part", "waits for mechanic", "in repair"}
     assert kinds == {"idle", "works", "new colour", "blocked", *broken}  # all were compared
+
+
+def _each_minute(changes: list[tuple[int, str]], minutes: int) -> list[str]:
+    states = [""] * minutes
+    for minute, state in changes:
+        states[minute:] = [state] * (minutes - minute)
+    return states
+
+
+def _compare(this: Played, thing: str, on_page: list[str], expected: list[str]) -> None:
+    if on_page != expected:
+        wrong = next(m for m in range(len(expected)) if on_page[m] != expected[m])
+        where = f"{this.name}, {thing}, minute {wrong}"
+        pytest.fail(f"{where}: {on_page[wrong]!r}, not {expected[wrong]!r}")
+
+
+def test_the_reason_why_a_machine_stands_still_is_true_at_every_minute(
+    played: list[PlayedTwice],
+) -> None:
+    """Until when it should work as planned, what is broken, who is missing, or which steps the jam
+    goes through. All of it can be known at that minute."""
+    kinds = Counter[str]()
+    longest = 0
+    for this in played:
+        minutes = len(this.run.days) * MINUTES_PER_DAY
+        for thing, reasons in why_at_each_minute(this, this.happened).items():
+            on_page = _each_minute(this.page["screen"].get(thing, []), minutes)
+            _compare(this, thing, on_page, reasons)
+            kinds.update(reason.split(",")[0] for reason in reasons)
+            # From one full area to the next, and at the end are machines that are not blocked.
+            for minute, reason in enumerate(reasons):
+                if "chain" not in reason:
+                    continue
+                chain = [int(step) for step in reason.split("chain ")[1].split()]
+                longest = max(longest, len(chain))
+                assert all(this.happened[f"area {step}"][minute].endswith("true") for step in chain)
+    assert kinds.keys() == {
+        *("works", "changes colour", "blocked", "nobody", "no bike", "closed"),
+        *("waits for part", "waits for mechanic", "in repair"),
+    }
+    assert longest >= 4  # jams that go through several steps were compared too
+
+
+def test_jams_begin_when_and_cost_what_bikefactory_run_says(played: list[PlayedTwice]) -> None:
+    for this in played:
+        factory, minutes = this.run.factory, len(this.run.days) * MINUTES_PER_DAY
+        machines = [machine.id for machine in factory.machines]
+        steps = list(factory.steps)
+        # What `bikefactory run` prints.
+        jams = run_numbers(factory, this.run.days, this.simulation).jams
+        assert len(jams) > 10
+        jams_on_page = [
+            _each_minute(this.page["screen"].get(f"jam {step}", []), minutes)
+            for step in range(len(steps))
+        ]
+        lost_before, lost_by = Counter[str | None](), Counter[str]()
+        for jam in jams:
+            lost_before[jam.before] += jam.all_lost
+            lost_by.update(jam.lost)
+            if jam.before is None:
+                continue
+            on_page = jams_on_page[steps.index(jam.before)][jam.start : min(jam.end, minutes)]
+            said = [state.split(":") for state in on_page]
+            assert {begun for begun, _ in said} == {str(jam.start)}, f"{this.name}, {jam}"
+            named = {machines[int(place)] for _, places in said for place in places.split()}
+            assert named >= jam.lost.keys()
+        waits = this.page["waits"]
+        assert waits["before"] == [lost_before[step] for step in steps]
+        assert waits["cart"] == lost_before[None]
+        assert waits["machines"] == [lost_by[machine] for machine in machines]
+
+
+def test_a_late_order_in_a_jam_costs_each_hour_what_the_customer_takes_off(
+    played: list[PlayedTwice],
+) -> None:
+    seen = 0
+    for this in played:
+        log = this.simulation.log()
+        for (_, now), on_page in zip(MOMENTS, this.page["late"], strict=True):
+            for step, (orders, an_hour) in enumerate(late_orders_at(this, log, this.happened, now)):
+                assert on_page[step]["orders"] == orders
+                assert on_page[step]["anHour"] == pytest.approx(an_hour)
+                seen += an_hour > 0
+    assert seen > 10
+
+
+def test_the_route_of_a_bike_is_its_journey_until_now_with_the_steps_it_skips(
+    played: list[PlayedTwice],
+) -> None:
+    for this in played:
+        for (_, now), routes in zip(MOMENTS, this.page["routes"], strict=True):
+            for order, journey, route in zip(this.orders, this.journeys, routes, strict=True):
+                expected = route_at(this.run.factory, order, journey, now)
+                assert route == expected, f"{this.name}, {order.id}, minute {now}"
 
 
 def test_carts_drive_the_way_and_the_time_that_the_simulator_counted(

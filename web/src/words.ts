@@ -1,8 +1,21 @@
-// What the page says about a machine or a waiting area. No drawing and no React here.
+// What the page says about a machine, a waiting area or a bike, at one minute of the week. Why it is
+// so comes from why.ts. No drawing and no React here.
 
-import type { Bike, Floor, Machine } from "./day.ts";
-import { latest, type Moves } from "./moves.ts";
+import { type Bike, bikeOf, clock, type Floor } from "./day.ts";
+import { latest, MINUTES_PER_DAY } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
+import {
+  bikeIn,
+  chainFrom,
+  type Here,
+  isEnd,
+  type Link,
+  type Reason,
+  reasonOf,
+  ridesAt,
+  stepOf,
+  waitingAt,
+} from "./why.ts";
 
 export type Trouble = "blocked" | "broken";
 /** The sign above a machine: only trouble and a change of colour have one. `short` is for a place where
@@ -16,13 +29,15 @@ const hours = (minutes: number) =>
   minutes < 60 ? `${Math.max(Math.ceil(minutes), 1)} min` : `${(minutes / 60).toFixed(1)} h`;
 
 export function signsOf(factory: Factory, { machines, minute }: Floor): Sign[] {
-  return machines.flatMap(({ state, job, stuckFor = 0, partArrives = minute }, number): Sign[] => {
+  return machines.flatMap(({ state, job, stuck, partArrives = minute }, number): Sign[] => {
     const of = factory.machines[number].sign;
     const broken = (text: string, short = "Broken"): Sign => ({ of, kind: "broken", text, short });
     switch (state) {
-      case "blocked":
+      case "blocked": {
         // The machine is orange, so the minutes alone can be understood.
-        return [{ of, kind: state, text: `Blocked ${hours(stuckFor)}`, short: hours(stuckFor) }];
+        const long = hours(minute - (stuck?.since ?? minute));
+        return [{ of, kind: state, text: `Blocked ${long}`, short: long }];
+      }
       case "waits for part":
         return [broken(`Broken, part in ${hours(partArrives - minute)}`)];
       case "waits for mechanic":
@@ -38,54 +53,303 @@ export function signsOf(factory: Factory, { machines, minute }: Floor): Sign[] {
   });
 }
 
-/** One sentence about the machine or the area with this sign on the map. */
-export function sentence(factory: Factory, moves: Moves, floor: Floor, sign: string): string {
-  const number = factory.machines.findIndex((machine) => machine.sign === sign);
-  if (number >= 0) {
-    return `${factory.machines[number].name} ${does(factory, moves, floor, floor.machines[number])}`;
-  }
-  const area = factory.areas.findIndex((one) => one.sign === sign);
-  const { onPaper, slots, full } = floor.areas[area];
-  const places = factory.numbers.places[area];
-  if (places === null) return `${onPaper} new orders wait on paper: nobody has started them.`;
-  const taken = slots.filter((slot) => slot !== undefined).length;
-  const isFull = full ? ": it is full" : "";
-  return `Before ${factory.areas[area].step}, ${taken} of ${places} places are taken${isFull}.`;
+/** "45 min", or "30h05" from an hour up: as `bikefactory run` writes it. */
+export const duration = (minutes: number) =>
+  minutes < 60
+    ? `${minutes} min`
+    : `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, "0")}`;
+
+export const count = (number: number, what: string) =>
+  `${number} ${what}${number === 1 ? "" : "s"}`;
+export const bikeName = (number: number) => `bike ${number + 1}`;
+export const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+/** "16:10", or "tomorrow at 10:20". Midnight is 24:00, still today. `at`: a word before a time of today. */
+export function when({ factory, floor }: Here, minute: number, at = ""): string {
+  const dayOf = (minute: number) => Math.floor((factory.opens + minute - 1) / MINUTES_PER_DAY);
+  const days = dayOf(minute) - dayOf(floor.minute);
+  const time = clock(factory, minute - days * MINUTES_PER_DAY - morningOf(floor.minute));
+  if (days === 0) return at + time;
+  if (days < 0) return `${days === -1 ? "yesterday" : `${-days} days ago`} at ${time}`;
+  return `${days === 1 ? "tomorrow" : `in ${days} days`} at ${time}`;
+}
+const morningOf = (minute: number) => minute - (minute % MINUTES_PER_DAY);
+
+/** What this machine, area or bike does now, and why it stands still. */
+export function sentence(here: Here, sign: string): string {
+  const bike = bikeIn(sign);
+  if (bike !== undefined) return aboutBike(here, bike);
+  const machine = here.factory.machines.findIndex((one) => one.sign === sign);
+  if (machine >= 0) return aboutMachine(here, machine);
+  const step = here.factory.areas.findIndex((one) => one.sign === sign);
+  return aboutArea(here, step);
 }
 
-function does(factory: Factory, moves: Moves, { minute }: Floor, machine: Machine): string {
-  const { state, job, bike, stuckFor = 0, partArrives = minute } = machine;
-  switch (state) {
-    case "idle":
-      return "is free.";
+function aboutBike(here: Here, number: number): string {
+  const { factory, moves, floor } = here;
+  const order = moves.orders[number];
+  const { minute } = floor;
+  const name = capital(named(bikeOf(order, minute)));
+  const before = (step: number) => factory.areas[step].step;
+  const move = latest(order.moves, minute, (move) => move.minute);
+  const place = latest(order.places, minute, ({ from }) => from);
+  const ride = ridesAt(moves, minute).find((ride) => ride.order === number);
+  switch (move?.what) {
+    case undefined:
+      if (order.arrives > minute) return `${name} is not ordered yet.`;
+      return `${name} is only on paper since ${when(here, order.arrives)}: nobody has started it.`;
     case "works":
-      return `works on ${named(bike)}: ${hours((job?.from ?? 0) + (job?.minutes ?? 0) - minute)} left.`;
-    case "changes colour":
-      return `is cleaned: ${job?.newColour?.from} goes out, ${job?.newColour?.to} comes in.`;
-    case "blocked":
-      return `has finished ${named(bike)}, but can't get rid of it for ${hours(stuckFor)}: ${why(factory, moves, minute, bike)}.`;
-    case "waits for part":
-      return `is broken: the new part comes in ${hours(partArrives - minute)}.`;
-    case "waits for mechanic":
-      return "is broken, and the mechanic is busy with another machine.";
-    case "in repair":
-      return "is broken: the mechanic is at work.";
+      return `${name} is at ${factory.machines[move.machine].name}.`;
+    case "stuck":
+      return `${name} is done at ${factory.machines[move.machine].name}, but can't go on to ${before(move.nextStep)}.`;
+    case "beside": {
+      const cart = ride ? `one fetches it ${when(here, ride.fetches, "at ")}` : "all are busy";
+      return `${name} stands beside ${factory.machines[move.machine].name} and waits for a cart: ${cart}.`;
+    }
+    case "rides":
+      if (ride === undefined) return `${name} is on a cart.`;
+      return `${name} rides to ${before(ride.nextStep)}, and is there ${when(here, ride.arrives, "at ")}.`;
+    case "waits":
+      return `${name} waits before ${before(place?.area ?? order.steps[0])} since ${when(here, move.minute)}.`;
+    case "gone":
+      return `${name} was finished ${when(here, move.minute, "at ")}, ${move.minute > order.deadline ? "too late" : "on time"}.`;
   }
+}
+
+function aboutArea({ factory, floor }: Here, step: number): string {
+  const { onPaper, slots, full } = floor.areas[step];
+  const places = factory.numbers.places[step];
+  if (places === null) {
+    return `${count(onPaper, "new order")} ${onPaper === 1 ? "waits" : "wait"} on paper: nobody has started ${onPaper === 1 ? "it" : "them"}.`;
+  }
+  const here = waitingAt(floor, step).length;
+  const coming = slots.filter((slot) => slot === "kept").length;
+  const kept = coming > 0 ? `, and ${coming} kept for bikes on their way` : "";
+  const taken = `${here} of ${places} places before ${factory.areas[step].step} are taken${kept}`;
+  return `${taken}${full ? ": it is full" : ""}.`;
+}
+
+function aboutMachine(here: Here, machine: number): string {
+  const { factory, moves, floor } = here;
+  const { name } = factory.machines[machine];
+  const { bike, job, stuck } = floor.machines[machine];
+  const reason = reasonOf(factory, moves, floor, machine);
+  const at = (minute: number) => when(here, minute, "at ");
+  const { step } = factory.areas[stepOf(factory, machine)];
+  switch (reason.why) {
+    case "works":
+      return `${name} works on ${named(bike)}${expected(here, reason.until)}.`;
+    case "changes colour":
+      return `${name} is cleaned: ${job?.newColour?.from} goes out, ${job?.newColour?.to} comes in. Then it paints ${named(bike)}${expected(here, reason.until)}.`;
+    case "blocked": {
+      const done = `${name} finished ${named(bike)} ${hours(floor.minute - reason.since)} ago, but`;
+      if (reason.waitsFor === "room") {
+        return `${done} there is no place for it before ${factory.areas[reason.nextStep].step}.`;
+      }
+      return `${done} the bike before it still stands beside the machine. ${aboutCart(here, machine)}`;
+    }
+    case "waits for part":
+      return `${name} is broken. The new part comes ${at(reason.until)}, and only then the mechanic can start.${leftOn(factory, bike, stuck)}`;
+    case "waits for mechanic": {
+      const mechanic =
+        reason.busyAt === undefined
+          ? "No mechanic is here now."
+          : `The mechanic is still busy at ${factory.machines[reason.busyAt].name}.`;
+      return `${name} is broken. ${mechanic}${leftOn(factory, bike, stuck)}`;
+    }
+    case "in repair": {
+      const end = reason.isDone
+        ? `The mechanic repairs it until ${when(here, reason.until)}.`
+        : `The mechanic is at work, but goes home ${at(reason.until)}, before it is done.`;
+      return `${name} is broken. ${end}${leftOn(factory, bike, stuck)}`;
+    }
+    case "nobody": {
+      const who =
+        reason.know === 0
+          ? `nobody on this shift knows ${step}`
+          : reason.know === 1
+            ? `the only worker here who knows ${step} is busy`
+            : `${reason.know === 2 ? "both" : `all ${reason.know}`} workers here who know ${step} are busy`;
+      const { onPaper } = floor.areas[stepOf(factory, machine)];
+      const bikes = onPaper + waitingAt(floor, stepOf(factory, machine)).length;
+      const wait = `${count(bikes, "bike")} ${bikes === 1 ? "waits" : "wait"}`;
+      return `${name} is free and ${wait}, but ${who}.`;
+    }
+    case "no bike": {
+      if (reason.comes !== undefined) {
+        return `${name} is free: no bike is here. A cart brings the next one ${at(reason.comes)}.`;
+      }
+      const more = reason.onTheWay > 0 ? "the next one waits for a cart" : "none is on its way";
+      return `${name} is free: no bike waits before ${step}, and ${more}.`;
+    }
+    case "closed":
+      return `${name} stands still: the factory is closed.`;
+  }
+}
+
+/** The end of a job, as it was planned. */
+function expected(here: Here, until: number): string {
+  return until > here.floor.minute
+    ? `, until about ${when(here, until)}`
+    : ". It takes longer than planned";
+}
+
+function aboutCart({ factory, moves, floor }: Here, machine: number): string {
+  const { beside } = floor.machines[machine];
+  const rides = ridesAt(moves, floor.minute);
+  const coming = rides.find(({ order }) => order === beside?.number);
+  const here = { factory, moves, floor };
+  if (coming) return `A cart comes for it ${when(here, coming.fetches, "at ")}.`;
+  const first = Math.min(...rides.map(({ arrives }) => arrives));
+  return `All ${rides.length} carts are busy, the first until ${when(here, first)}.`;
+}
+
+function leftOn(factory: Factory, bike: Bike | undefined, stuck?: { nextStep: number }): string {
+  if (stuck === undefined) return "";
+  return ` ${capital(named(bike))} is done, but could not leave: it goes to ${factory.areas[stuck.nextStep].step}.`;
 }
 
 function named(bike: Bike | undefined): string {
   if (bike === undefined) return "a bike";
   const what = [bike.rush ? "a rush order" : "", bike.late ? "late" : ""].filter(Boolean);
-  return `bike ${bike.number + 1}${what.length > 0 ? `, ${what.join(", ")}` : ""}`;
+  return bikeName(bike.number) + (what.length > 0 ? ` (${what.join(", ")})` : "");
 }
 
-function why(factory: Factory, moves: Moves, minute: number, bike: Bike | undefined): string {
-  if (bike === undefined) return "there is no room";
-  const { steps, places } = moves.orders[bike.number];
-  const place = latest(places, minute, ({ from }) => from);
-  if (place && minute < place.until) return "another bike still waits for a cart beside it";
-  const next = steps.find((step) => step > (place?.area ?? steps[0]));
-  return next === undefined
-    ? "there is no room"
-    : `the area before ${factory.areas[next].step} is full`;
+const NUMBERS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const inLetters = (number: number) => NUMBERS[number] ?? String(number);
+
+/** Where the bikes before this step are held up: one or two sentences, down to where it begins. */
+export function whereItBegins(here: Here, first: number): string {
+  const { factory, moves, floor } = here;
+  const links = chainFrom(factory, moves, floor, first);
+  const ends = links.filter(isEnd);
+  if (ends.length === links.length) return aboutLink(here, links[0]);
+  const names = ends.map(({ step }) => `before ${factory.areas[step].step}`);
+  const said = [`The jam begins farther on, ${joined(names)}.`];
+  said.push(...ends.map((link) => aboutLink(here, link)));
+  // What else is wrong on the way there.
+  const broken = links
+    .filter((link) => !isEnd(link))
+    .flatMap(({ machines }) => machines.filter(({ reason }) => kindOf(reason) === "broken"))
+    .map(({ machine }) => factory.machines[machine].name);
+  if (broken.length > 0) {
+    said.push(`On the way there, ${joined(broken)} ${broken.length === 1 ? "is" : "are"} broken.`);
+  }
+  return said.join(" ");
+}
+
+type Kind = "broken" | "blocked" | "no cart" | "nobody" | "no bike" | "closed" | "colour" | "busy";
+const ORDER: Kind[] = [
+  ...(["broken", "blocked", "no cart", "nobody", "no bike", "closed"] as const),
+  ...(["colour", "busy"] as const),
+];
+
+function kindOf(reason: Reason): Kind {
+  switch (reason.why) {
+    case "works":
+      return "busy";
+    case "changes colour":
+      return "colour";
+    case "blocked":
+      return reason.waitsFor === "room" ? "blocked" : "no cart";
+    case "waits for part":
+    case "waits for mechanic":
+    case "in repair":
+      return "broken";
+    default:
+      return reason.why;
+  }
+}
+
+/** "Two of the three Sand machines are broken, and the other is busy until about 16:10." */
+function aboutLink(here: Here, { step, machines }: Link): string {
+  const { factory } = here;
+  const name = factory.areas[step].step;
+  const groups = ORDER.map((kind) => ({
+    kind,
+    until: machines.flatMap(({ reason }) =>
+      kindOf(reason) === kind ? ["until" in reason ? reason.until : 0] : [],
+    ),
+  })).filter(({ until }) => until.length > 0);
+  if (groups.length === 0) return `No machine does ${name} now.`;
+  const said = groups.map(({ kind, until }, place) => {
+    const number = until.length;
+    const does = doing(here, name, kind, until);
+    if (number === machines.length) {
+      if (number === 1) return `The only ${name} machine ${does}`;
+      return `${number === 2 ? "Both" : `All ${inLetters(number)}`} ${name} machines ${does}`;
+    }
+    if (place === 0) {
+      return `${capital(inLetters(number))} of the ${inLetters(machines.length)} ${name} machines ${does}`;
+    }
+    if (place < groups.length - 1) return `${inLetters(number)} ${does}`;
+    return `the other${number === 1 ? "" : ` ${inLetters(number)}`} ${does}`;
+  });
+  return `${joined(said, ", ")}.`;
+}
+
+function doing(here: Here, step: string, kind: Kind, until: number[]): string {
+  const isOne = until.length === 1;
+  const are = isOne ? "is" : "are";
+  const first = Math.min(...until);
+  const end = isOne ? "until about" : "the first until about";
+  const busy =
+    first > here.floor.minute
+      ? `busy${isOne ? "" : ","} ${end} ${when(here, first)}`
+      : `busy, ${isOne ? "" : "one of them "}longer than planned`;
+  switch (kind) {
+    case "busy":
+      return `${are} ${busy}`;
+    case "colour":
+      return `${are} changing colour and ${busy}`;
+    case "broken":
+      return `${are} broken`;
+    case "blocked":
+      return `${are} blocked too`;
+    case "no cart":
+      return `can't get rid of ${isOne ? "its bike" : "their bikes"}, because no cart has come yet`;
+    case "nobody":
+      return `${isOne ? "has" : "have"} no free worker who knows ${step}`;
+    case "no bike":
+      return `${isOne ? "waits" : "wait"} for bikes that are still on their way`;
+    case "closed":
+      return `${isOne ? "stands" : "stand"} still, because the factory is closed`;
+  }
+}
+
+/** The same for one machine, in a few words: for a list. */
+export function shortly(here: Here, reason: Reason): string {
+  switch (reason.why) {
+    case "works":
+    case "changes colour": {
+      const isLater = reason.until > here.floor.minute;
+      const colour = reason.why === "works" ? "" : "new colour, ";
+      return (
+        colour +
+        (isLater ? `busy until about ${when(here, reason.until)}` : "busy, any minute done")
+      );
+    }
+    case "blocked":
+      return reason.waitsFor === "room"
+        ? `blocked, no place before ${here.factory.areas[reason.nextStep].step}`
+        : "blocked, waits for a cart";
+    case "waits for part":
+      return `broken, part comes ${when(here, reason.until, "at ")}`;
+    case "waits for mechanic":
+      return "broken, waits for the mechanic";
+    case "in repair":
+      return `in repair ${reason.isDone ? "until" : "after"} ${when(here, reason.until)}`;
+    case "nobody":
+      return "free, but no worker for it is";
+    case "no bike":
+      return reason.onTheWay > 0 ? "free, its bike is on the way" : "free, no bike here";
+    case "closed":
+      return "closed";
+  }
+}
+
+/** "a, b and c" */
+export function joined(words: string[], comma = ""): string {
+  if (words.length < 2) return words.join("");
+  return `${words.slice(0, -1).join(", ")}${comma ? "," : ""} and ${words.at(-1)}`;
 }

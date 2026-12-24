@@ -38,19 +38,27 @@ function fetchedAt({ sent, fetches, arrives, empty, loaded }: Ride): number {
 
 /** This share of a way, from 0 to 1. */
 function along(factory: Factory, way: Square[], share: number, cart: number): Point {
-  const last = way.length - 1;
-  const done = share * last; // squares
-  const before = Math.min(Math.floor(done), last - 1);
+  const done = share * (way.length - 1); // squares
+  const before = Math.min(Math.floor(done), way.length - 2);
   const [one, other] = [corner(factory, way, before, cart), corner(factory, way, before + 1, cart)];
   const part = done - before;
-  const bend =
-    before === 0
-      ? around(factory, way[0], way[1])
-      : before === last - 1
-        ? around(factory, way[last], way[last - 1])
-        : undefined;
+  const bend = bendAfter(factory, way, before);
   if (bend === undefined) return between(one, other, part);
   return part < 0.5 ? between(one, bend, part * 2) : between(bend, other, part * 2 - 1);
+}
+
+/** The line on which this cart drives a way. */
+export const laneOf = (factory: Factory, way: Square[], cart: number): Point[] =>
+  way.flatMap((_, place) => {
+    const bend = place < way.length - 1 ? bendAfter(factory, way, place) : undefined;
+    return [corner(factory, way, place, cart), ...(bend ? [bend] : [])];
+  });
+
+/** Between this square of the way and the next one. */
+function bendAfter(factory: Factory, way: Square[], place: number): Point | undefined {
+  const last = way.length - 1;
+  if (place === 0) return around(factory, way[0], way[1]);
+  return place === last - 1 ? around(factory, way[last], way[last - 1]) : undefined;
 }
 
 const between = ([x1, y1]: Point, [x2, y2]: Point, part: number): Point => [
