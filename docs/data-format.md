@@ -90,7 +90,7 @@ error, and so is a price for a model that the factory does not build.
 | `currency` | the sign before each amount | `"$"` |
 | `bikes.<model>.price`, `.materials` | what a finished bike brings, and what is used as soon as work on it begins; each model needs both | `{"price": 600, "materials": 450}` |
 | `rush_order_pays_percent_more` | on top of the price | `15` |
-| `late_order_costs_percent.each_hour`, `.at_most` | percent of what the customer pays, for each hour that the factory is open; an order that is never finished costs the most | `{"each_hour": 5, "at_most": 50}` |
+| `late_order_costs_percent.each_hour`, `.at_most` | percent of what the customer pays, for each hour that the factory is open; an hour that has begun counts whole; an order that is never finished costs the most | `{"each_hour": 5, "at_most": 50}` |
 | `paint_for_a_colour_change` | the paint that is thrown away; 0 if `paint_change.minutes` is 0 | `30` |
 | `energy_for_a_machine_hour` | of a machine at work | `4.80` |
 | `repair_parts.<size>` | for each size of breakdown; `{}` without breakdowns | `{"small": 100, ...}` |
@@ -189,7 +189,7 @@ rounded to whole cents (a half goes up), so the sums are exact and the same in P
 | Amount | When it counts |
 |---|---|
 | Sales | when the order is finished: its price, and more for a rush order |
-| Late orders | then too: a percent of what the customer pays, for each hour late, up to the highest. **Late** is as in the score, so nights don't count. An order that is not finished at the last closing brings nothing and costs the highest penalty, even if it is not due yet |
+| Late orders | then too: a percent of what the customer pays, for each hour late, up to the highest. An hour that has begun counts whole: 1 minute late costs as much as 60. **Late** is as in the score, so nights don't count. An order that is not finished at the last closing brings nothing and costs the highest penalty, even if it is not due yet |
 | Materials | once for each order, when its first job starts |
 | Paint thrown away | when a job starts with a colour change |
 | Energy | for each minute a machine works, colour changes included. Waiting and being blocked cost nothing |

@@ -55,7 +55,7 @@ def price_list(factory: Factory, factory_file: str | Path) -> str:
     parts = [f"{size} {shown(cost)}" for size, cost in money.repair_parts.items()]
     by_choice = {
         "Materials": "as above, once work on the bike has begun",
-        "Late order": f"{late.each_hour}% of its price for each opening hour, "
+        "Late order": f"{late.each_hour}% of its price for each opening hour begun, "
         f"{late.at_most}% at most",
         "Never finished": f"{late.at_most}% of its price, and it brings nothing",
         "Colour change": f"{shown(money.paint_for_a_colour_change)} of paint thrown away",

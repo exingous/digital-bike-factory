@@ -72,7 +72,7 @@ def test_show_money_says_what_everything_brings_and_costs_and_that_it_is_invente
     assert "Road $600 $450 $150 25% 1h31 $99" in lines
     assert len(table(shown, "Model")[1:]) == 12 + 2  # every model, and two lines of explanation
     assert "A rush order pays 15% more." in lines
-    assert "Late order 5% of its price for each opening hour, 50% at most" in lines  # D-045
+    assert "Late order 5% of its price for each opening hour begun, 50% at most" in lines  # D-045
     # Everybody works 8 hours: 40 x 8 x $30 + 2 x 8 x $36 = $10,176. With 3,000 + 3,800 + 6,000 for
     # the rest, a day costs $22,976 before anybody has built a bike.
     assert "Wages $10,176: 40 workers at $30 an hour, 2 mechanics at $36" in lines
