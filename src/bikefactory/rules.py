@@ -1,9 +1,10 @@
-"""Who can run the factory (rust/src/rules.rs), with the files that hold what the expert rule and
-the genetic algorithm need."""
+"""Who can run the factory (rust/src/rules.rs), with the files that hold what the expert rule, the
+genetic algorithm and the neural network need."""
 
 import hashlib
 import json
-from collections.abc import Mapping
+import random
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Literal
@@ -13,10 +14,13 @@ from pydantic import ConfigDict, Field, RootModel, model_validator
 
 from bikefactory.factory import DataError, Factory, _load, _Record
 
-RuleName = Literal["oldest-first", "closest-deadline", "quickest-first", "expert", "genetic"]
+RuleName = Literal[
+    "oldest-first", "closest-deadline", "quickest-first", "expert", "genetic", "network"
+]
 # Relative to the repository root.
 EXPERT_FILE = Path("data/expert-rule.json")
 GENETIC_FILE = Path("data/genetic-algorithm.json")
+NETWORK_FILE = Path("data/network.json")
 
 _Marks = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
 
@@ -43,9 +47,8 @@ _Weight = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.facts()}
 
 
-_OTHER_FACTS = (
-    "The facts have changed since the training, so train again: `bikefactory train genetic`"
-)
+_FACTS_HAVE_CHANGED = "The facts have changed since the training, so train again"
+_OTHER_FACTS = f"{_FACTS_HAVE_CHANGED}: `bikefactory train genetic`"
 
 
 class Weights(RootModel[Mapping[str, _Weight]]):
@@ -66,8 +69,31 @@ class Weights(RootModel[Mapping[str, _Weight]]):
         return [self.root[name] for name in FACTS]
 
 
+@dataclass(frozen=True)
+class Network:
+    """The neural network, for one game: its numbers, and what matters today besides the points.
+    rust/src/network.rs explains both, runs it, and refuses numbers that it can't count with."""
+
+    numbers: Sequence[float]
+    # Each from 0, not at all, to 1 (D-033).
+    quick_orders: float = 0
+    save_paint: float = 0
+
+
+def new_network(seed: int) -> Network:
+    """Random numbers: it has learned nothing."""
+    luck = random.Random(f"new network {seed}")
+    sizes = bikefactory_core.network_first_sizes()
+    return Network(tuple(round(luck.gauss(0, size), 4) for size in sizes))
+
+
 # Who chooses: the name of a rule without settings, or what the others need.
-Rule = Literal["oldest-first", "closest-deadline", "quickest-first"] | ExpertSettings | Weights
+Rule = (
+    Literal["oldest-first", "closest-deadline", "quickest-first"]
+    | ExpertSettings
+    | Weights
+    | Network
+)
 
 
 @dataclass(frozen=True)
@@ -87,6 +113,11 @@ ABOUT: Mapping[RuleName, About] = {
         "facts weighed (`bikefactory show genetic`)",
         "facts weighed",
     ),
+    "network": About(
+        "neural network",
+        "every possible job compared with all the others",
+        "the same network",
+    ),
 }
 
 
@@ -100,6 +131,7 @@ class Method:
     settings: str = ""  # in full, or a fingerprint when there are too many to read
     seed: str | int = ""  # of the training or tuning; most rules have none
     made_for: str | None = None  # fingerprint of the factory of that training or tuning
+    has_learned: bool = True  # False for a new network. The simple rules have nothing to learn.
 
     def is_made_for(self, factory: Factory) -> bool:
         """False if it learned in another factory: it still plays, but maybe badly. Rules that
@@ -133,6 +165,11 @@ class _GeneticFile(_Record):
     weights: Weights
 
 
+class _NetworkFile(_Record):
+    trained: Mapping[str, str | int]  # how, for the reader
+    numbers: tuple[_Weight, ...]
+
+
 def load_expert(path: Path = EXPERT_FILE) -> Method:
     """The expert rule with the settings that `bikefactory tune` wrote."""
     file = _load(path, _ExpertFile, DataError)
@@ -163,12 +200,40 @@ def load_genetic(path: Path = GENETIC_FILE) -> Method:
 def save_genetic(
     weights: Weights, path: Path, factory: Factory, trained: Mapping[str, str | int]
 ) -> None:
-    how = {
+    how = _with_fingerprints(trained, factory)
+    _save(path, {"trained": how, "weights": weights.model_dump()})
+
+
+def load_network(path: Path = NETWORK_FILE) -> Method:
+    """The network of the file, for points only: both priorities are 0."""
+    file = _load(path, _NetworkFile, DataError)
+    how = file.trained
+    if how.get("facts_fingerprint") != _facts_fingerprint():
+        raise DataError(f"{path}: made for other facts. {_FACTS_HAVE_CHANGED}.")
+    needed = len(bikefactory_core.network_first_sizes())
+    if len(file.numbers) != needed:
+        raise DataError(f"{path}: {len(file.numbers)} numbers for a network of {needed}")
+    numbers = f"numbers with fingerprint {_fingerprint(json.dumps(file.numbers))}"
+    made_for = str(how.get("factory_fingerprint", "unknown"))
+    network = Network(file.numbers)
+    return Method(ABOUT["network"].title, network, numbers, how.get("seed", ""), made_for)
+
+
+def save_network(
+    network: Network, path: Path, factory: Factory, trained: Mapping[str, str | int]
+) -> None:
+    how = _with_fingerprints(trained, factory)
+    _save(path, {"trained": how, "numbers": network.numbers})
+
+
+def _with_fingerprints(
+    trained: Mapping[str, str | int], factory: Factory
+) -> Mapping[str, str | int]:
+    return {
         **trained,
         "factory_fingerprint": _factory_fingerprint(factory),
         "facts_fingerprint": _facts_fingerprint(),
     }
-    _save(path, {"trained": how, "weights": weights.model_dump()})
 
 
 def _save(path: Path, content: Mapping[str, object]) -> None:
@@ -181,4 +246,8 @@ def method_called(name: RuleName) -> Method:
         return load_expert()
     if name == "genetic":
         return load_genetic()
+    if name == "network":
+        if NETWORK_FILE.exists():
+            return load_network()
+        return Method(ABOUT[name].title, new_network(seed=1), seed=1, has_learned=False)
     return Method(ABOUT[name].title, name)

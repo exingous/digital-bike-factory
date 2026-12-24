@@ -6,7 +6,15 @@ from pathlib import Path
 from bikefactory.comparison import play_week
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
-from bikefactory.rules import FACTS, ExpertSettings, Rule, Weights, load_expert
+from bikefactory.rules import (
+    FACTS,
+    ExpertSettings,
+    Network,
+    Rule,
+    Weights,
+    load_expert,
+    new_network,
+)
 from bikefactory.runs import training
 from bikefactory.simulator import Breakdown, JobEvent, Simulation
 from bikefactory.tuning import tune
@@ -294,6 +302,102 @@ def test_with_weights_the_highest_sum_of_facts_goes_first(factory: Factory) -> N
     broken = [Breakdown(1, "cut", "small", 30), Breakdown(2, "paint", "small", 50)]
     played = Simulation(two_shifts, day, as_planned, broken)
     played.play(only({"length of the repair": 1}))
+    sent = [event.repair.machine for event in played.log() if event.what == "sent"]
+    assert sent == ["paint", "cut"]
+
+
+def network(numbers: dict[tuple[str, int], float], **priorities: float) -> Network:
+    """The one that has these numbers and 0 everywhere else, to work its scores out by hand. Each
+    number says how much something counts for one of the 16 units that read it."""
+    read_first = [*FACTS, "a repair", "quick orders", "save paint", "start"]
+    read_second = [f"{of} {unit}" for of in ("own", "average") for unit in range(16)]
+    rows = [*read_first, *read_second, "second start", "last"]  # as in rust/src/network.rs
+    all_numbers = [0.0] * len(new_network(1).numbers)
+    assert len(all_numbers) == 16 * len(rows)
+    for (what, unit), number in numbers.items():
+        all_numbers[16 * rows.index(what) + unit] = number
+    return Network(all_numbers, **priorities)
+
+
+def test_the_network_compares_each_job_with_all_the_others(factory: Factory) -> None:
+    # Its score is minus the distance to the average time to spare. The first unit gives the hours
+    # to spare. In the second layer one unit gives how far that is above the average, and one how
+    # far below: a unit never gives less than 0.
+    nearest_to_average = network(
+        {
+            ("time to spare", 0): 1,
+            ("own 0", 0): 1,
+            ("average 0", 0): -1,
+            ("own 0", 1): -1,
+            ("average 0", 1): 1,
+            ("last", 0): -1,
+            ("last", 1): -1,
+        }
+    )
+    # Ana chooses at 16:00, minute 480, and the work is an hour.
+    cutting = workshop(factory, {"City": {"Cut": 60}})
+
+    def first(*hours_to_spare: float) -> str:
+        orders = [
+            {"id": f"{hours:g} h, {n}", "deadline": 540 + round(60 * hours)}
+            for n, hours in enumerate(hours_to_spare)
+        ]
+        return started(cutting, nearest_to_average, *orders)[0][0].split(",")[0]
+
+    assert first(1, 2, 3.5) == "2 h"  # average 2.17
+    # The same three jobs among others, and another one goes first: no sum of facts can do that.
+    assert first(1, 2, 3.5, 4, 4) == "3.5 h"  # average 2.9
+    # Equal distances: the bike that arrived first.
+    assert first(3, 1) == "3 h"
+
+
+def test_the_network_is_told_what_matters_today_and_also_sends_the_mechanic(
+    factory: Factory,
+) -> None:
+    # Three units of the first layer, passed on by the second, each count against the option:
+    # 0: a colour change (1) + save paint - 1, so nothing at all while save paint is 0;
+    # 1: length of the job (per 10 minutes) + 4 x quick orders - 4, in the same way;
+    # 2: a repair (1) - its length (per 2 hours), so a long repair loses less.
+    numbers: dict[tuple[str, int], float] = {
+        ("colour change needed", 0): 1,
+        ("save paint", 0): 1,
+        ("start", 0): -1,
+        ("length of this job", 1): 1,
+        ("quick orders", 1): 4,
+        ("start", 1): -4,
+        ("a repair", 2): 1,
+        ("length of the repair", 2): -1,
+    }
+    for unit in range(3):
+        numbers |= {(f"own {unit}", unit): 1, ("last", unit): -1}
+
+    painting = workshop(
+        factory,
+        {"City": {"Paint": 30}, "Kids": {"Paint": 10}},
+        machines=[{"id": "paint", "step": "Paint"}],
+        paint_change={"step": "Paint", "minutes": 8},
+        workers={"Ana": {"shift": "Evening", "speed": {"Paint": 1.0}}},
+    )
+    red: dict[str, object] = {"id": "red", "colour": "red", "deadline": 900}
+    blue: dict[str, object] = {"id": "blue", "colour": "blue", "deadline": 900}
+    orders = [red, blue, blue | {"id": "short", "model": "Kids"}, red | {"id": "red again"}]
+
+    def order_of(**priorities: float) -> list[str]:
+        return [order for order, _ in started(painting, network(numbers, **priorities), *orders)]
+
+    assert order_of() == ["red", "blue", "short", "red again"]  # all equal: as they arrived
+    assert order_of(save_paint=1) == ["red", "red again", "blue", "short"]
+    assert order_of(quick_orders=1) == ["short", "red", "blue", "red again"]
+
+    # The same network at a broken saw (30 minutes) and a broken paint machine (50).
+    two_shifts = workshop(factory, {"City": {"Weld": 40}}, mechanics={"Max": {"shift": "Evening"}})
+    order = {"id": "A", "model": "City", "quantity": 1, "deadline": 900}
+    day = Day.model_validate(
+        {"id": "d", "source": "test", "orders": [order]}, context={"factory": two_shifts}
+    )
+    broken = [Breakdown(1, "cut", "small", 30), Breakdown(2, "paint", "small", 50)]
+    played = Simulation(two_shifts, day, {"A": dict.fromkeys(factory.steps, 100)}, broken)
+    played.play(network(numbers))
     sent = [event.repair.machine for event in played.log() if event.what == "sent"]
     assert sent == ["paint", "cut"]
 
