@@ -1564,15 +1564,16 @@ The map lives in the factory file (D-008). The tiny factory gets one too, to che
 
 > As Leo, I want bikes to travel to their next machine and wait where there is room, so that jams happen for real reasons.
 
-Limited waiting areas exist since E04-S03; here they get a place on the map. Each model already has its own route and skips steps: Kids is never bent or sanded, BMX is never tested. On the map, those bikes really drive past the machines they skip. A paused bike and one on a broken machine need a place too.
+D-035 says how: 4 carts, nearest first, a kept place in the next area, the way counts in the deadline. The rules that were tried, and the traps, are in research_notes/floor. Each model already has its own route and skips steps: those bikes really drive past the machines they skip. Check the number of carts again: small changes of pace or distance move the point where the factory collapses.
 
 **Acceptance criteria**
 
 - A bike goes only to the steps its model needs, and the way there takes time that follows the map
 - A waiting area never holds more than its places; when it is full, the finished bike stays on its machine and blocks it, until a place gets free
 - The factory can never lock up for ever, on many random weeks and layouts
-- The report shows the way travelled, the minutes lost to blocked machines, and the three worst jams
+- The report shows the way travelled, how busy the carts were, the minutes lost to blocked machines, and the three worst jams
 - Same input and same seed, same result
+- A factory file without a map or carts gives the same results as before
 
 **Subtasks**
 
@@ -2562,7 +2563,7 @@ After v1.0: with a budget, the brain buys, moves and sells machines to build a b
 
 > As Leo, I want to choose this with its consequences in front of me: How does the brain decide to buy, sell or move a machine?
 
-No extra notes.
+E12-S01 measured one more machine at each step: only Paint (+3.0 points) and Test (+2.5) matter today. No extra notes.
 
 **Decision:** How does the brain decide to buy, sell or move a machine?
 

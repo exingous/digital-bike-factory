@@ -527,3 +527,24 @@ Why: the website must show the AI that was measured, not one that is almost the 
 weeks: 253,712 choices, the same in Python and in the browser version (on one Mac; not on Linux).
 Consequences: + one result everywhere / − one more package; on 3 of 80 weeks the expert rule plays slightly
 differently than before, with the same scores · Revisit if: a test finds a difference between two computers.
+
+## D-035 · A few carts carry the bikes
+Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M3)
+Context: On the map (E12) a bike must get from one machine to the next. Measured in throwaway code with the expert rule
+on 400 tuning weeks (research_notes/floor); today, without travel, it scores 90.3.
+Options: A) the way just takes time: 87.6  B) a few carts carry the bikes: 85.6 with 4  C) the worker pushes: 78.4
+Decision: B, 4 carts.
+- A cart carries one bike and then waits where it unloaded. The nearest idle cart fetches the bike. A fixed rule does this: the
+  brain does not choose for the carts.
+- A bike keeps a place in the next area before it leaves, and its machine is free at once. Without a free place it
+  stays and blocks its machine, as today. Starting an order needs no ride: it is on paper.
+- Whole minutes, rounded up. Carts drive on after closing until no bike with a kept place waits.
+- The deadline counts the way: 1 minute per ride is part of the work that a customer is promised.
+Why: carts can run out, which a visitor sees at once, and they give a place a value: a good floor is worth 2.2 to 2.4
+points more than the worst one, against 0.7 when travel only takes time. A week takes only 4 to 9% longer to play. Without the way in
+the deadlines everybody loses about 5 points for a promise nobody would make; with it 4 carts give 89.8.
+Rejected: A, nothing to see or to run out of; C, workers are already the limit, so it drowns every other choice; the brain choosing for the
+carts, because with enough of them the order is worth 0.2 to 0.3 points.
+Consequences: + jams for real reasons, a reason to place machines well / − it does not make the clever methods win
+by more; with 3 carts the factory suffers, with 2 it collapses, so the number is checked again in E12-S05 · Revisit
+if: that check shows another number, or the market (E13) sells carts.
