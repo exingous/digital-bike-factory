@@ -21,7 +21,7 @@ export type Order = {
   deadline: number;
   painted: number; // Infinity: never
   gone: number; // finished; Infinity: never
-  firstStep: number;
+  steps: number[]; // that its model needs
   moves: Move[];
   places: Place[];
 };
@@ -67,8 +67,8 @@ const NEVER = Number.POSITIVE_INFINITY;
 
 export function movesOf(factory: Factory, week: Week, events: Event[], findWay: FindWay): Moves {
   const { machine_steps, base_minutes, carts, paint_step } = factory.numbers;
-  const nextStep = (order: number, after: number) =>
-    base_minutes[week.orders[order].model].findIndex((mins, step) => step > after && mins !== null);
+  const stepsOf = (model: number) =>
+    base_minutes[model].flatMap((minutes, step) => (minutes === null ? [] : [step]));
   const orders: Order[] = week.orders.map((order, number) => ({
     number,
     colour: week.colours[order.colour],
@@ -77,7 +77,7 @@ export function movesOf(factory: Factory, week: Week, events: Event[], findWay: 
     deadline: order.deadline,
     painted: NEVER,
     gone: NEVER,
-    firstStep: nextStep(number, -1),
+    steps: stepsOf(order.model),
     moves: [],
     places: [],
   }));
@@ -125,8 +125,8 @@ export function movesOf(factory: Factory, week: Week, events: Event[], findWay: 
         const order = orders[event.order];
         const step = machine_steps[machine];
         if (step === paint_step) order.painted = minute;
-        const next = nextStep(event.order, step);
-        if (next === -1) {
+        const next = order.steps.find((other) => other > step);
+        if (next === undefined) {
           order.gone = minute;
           order.moves.push({ minute, what: "gone" });
         } else {

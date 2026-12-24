@@ -36,7 +36,6 @@ type Shift = { start: number; end: number };
 export type Week = {
   week: number;
   weekdays: string[];
-  morning: number; // of the day on which the page opens
   colours: string[];
   orders: { model: number; release: number; deadline: number; colour: number; rush: boolean }[];
   percents: unknown;
