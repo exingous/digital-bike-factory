@@ -1,11 +1,13 @@
 """What the website should show at each minute of a run, worked out from Python's log."""
 
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from bikefactory.factory import Factory
-from bikefactory.orders import MINUTES_PER_DAY, Order, orders_in_a_row, parse_time
-from bikefactory.results import Visit, run_numbers, visits
+from bikefactory.money import EVERY_DAY, Reason, cents
+from bikefactory.orders import MINUTES_PER_DAY, Order, open_minutes, orders_in_a_row, parse_time
+from bikefactory.results import Visit, visits
 from bikefactory.rules import RuleName, method_called
 from bikefactory.runs import Run
 from bikefactory.simulator import (
@@ -45,33 +47,59 @@ def play(run: Run, name: RuleName) -> Played:
     return Played(name, run, orders, simulation, journeys)
 
 
-def numbers_at(this: Played, moments: list[tuple[int, int]]) -> list[dict[str, float]]:
+def numbers_at(this: Played, moments: list[tuple[int, int]]) -> list[dict[str, int]]:
     """What the page should count between each morning and this minute of the same day."""
     finished = this.simulation.finished()
-    days = this.run.days
-    downtimes = run_numbers(this.run.factory, days, this.simulation).downtimes
-    out_of_use = [(down.machine, *down.span) for down in downtimes]
-    # Minute by minute, the machines that are done, can't get rid of the bike and aren't broken.
-    stood_still = [
-        minute
-        for journey in this.journeys
-        for visit in journey
-        for minute in range(visit.end, visit.left or len(days) * MINUTES_PER_DAY)
-        if not any(
-            broken == visit.machine and broke <= minute < repaired
-            for broken, broke, repaired in out_of_use
-        )
-    ]
     numbers = []
     for morning, now in moments:
         here_today = [o for o in this.orders if (finished[o.id] or now + 1) >= morning]
         late = [o for o in here_today if o.deadline < min(now, finished[o.id] or now)]
         done = [end for end in finished.values() if end and morning <= end <= now]
-        minutes = sum(morning <= minute < now for minute in stood_still)
-        numbers.append(
-            {"late": len(late), "blockedHours": minutes / 60, "finished": len(done)},
-        )
+        numbers.append({"late": len(late), "finished": len(done)})
     return numbers
+
+
+def money_at(this: Played, now: int) -> Counter[Reason]:
+    """What the page should have counted until this minute of the week, in cents: from what Python
+    says about the whole week, without anything that comes later."""
+    factory, finished = this.run.factory, this.simulation.finished()
+    entries, money = this.simulation.entries(), factory.money
+    assert entries is not None
+    assert money is not None
+    totals = Counter[Reason]()
+    open_each_day = open_minutes(factory)
+    if now >= (len(this.run.days) - 1) * MINUTES_PER_DAY + open_each_day:  # the week is over
+        for entry in entries:
+            totals[entry.reason] += entry.cents
+        return totals
+
+    def open_until(minute: int) -> int:
+        return minute // MINUTES_PER_DAY * open_each_day + min(
+            minute % MINUTES_PER_DAY, open_each_day
+        )
+
+    for entry in entries:
+        end = None if entry.order is None else finished[entry.order]
+        if entry.reason in EVERY_DAY:  # grows from the opening until the closing
+            passed = min(max(now - entry.minute, 0), open_each_day)
+            totals[entry.reason] -= _nearest(-entry.cents * passed, open_each_day)
+        elif entry.reason == "materials":  # with the sale
+            totals[entry.reason] += entry.cents if end is not None and end <= now else 0
+        elif entry.reason != "late":
+            totals[entry.reason] += entry.cents if entry.minute <= now else 0
+    percent = money.late_order_costs_percent
+    for order in this.orders:  # what its delay costs until now
+        end = finished[order.id]
+        late = open_until(now if end is None else min(end, now)) - open_until(order.deadline)
+        more = money.rush_order_pays_percent_more if order.rush else 0
+        price = _nearest(cents(money.bikes[order.model].price) * order.quantity * (100 + more), 100)
+        penalty = _nearest(price * percent.each_hour * max(late, 0), 60 * 100)
+        totals["late"] -= min(penalty, _nearest(price * percent.at_most, 100))
+    return totals
+
+
+def _nearest(number: int, by: int) -> int:
+    return (2 * number + by) // (2 * by)  # a half goes up
 
 
 def what_happened(

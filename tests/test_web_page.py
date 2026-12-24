@@ -6,6 +6,7 @@ import itertools
 import json
 import random
 import subprocess
+from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -13,7 +14,7 @@ from typing import Any, get_args
 
 import pytest
 from random_days import small_breakdowns, small_day, small_factory, with_carts
-from what_happened import Played, numbers_at, play, what_happened
+from what_happened import Played, money_at, numbers_at, play, what_happened
 
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import MINUTES_PER_DAY, orders_in_a_row
@@ -30,7 +31,7 @@ from bikefactory.simulator import (
     rule_for_rust,
     run_for_rust,
 )
-from bikefactory.website_files import FOLDER, WEEKS, website_files
+from bikefactory.website_files import FOLDER, WEEKDAYS, WEEKS, website_files
 
 ROOT = Path(__file__).parents[1]
 type Square = tuple[int, int]  # row and column
@@ -43,6 +44,7 @@ MOMENTS = [
     for morning in (MONDAY, WEDNESDAY)
     for minutes in (0, 125, 300, 540, 700, 960)  # after 08:00; 960 is midnight
 ]
+WEEK_IS_OVER = 5 * MINUTES_PER_DAY + 960  # Saturday at midnight
 
 START = """
 import { readFileSync } from "node:fs";
@@ -67,6 +69,7 @@ for (const { numbers, games } of asked) {
 # carts, and who walks where. The page is asked at each minute, but only what has changed is written
 # down.
 ASK_THE_PAGE = """
+import { booksOf, linesOf } from "./src/money.ts";
 import { cartsAt } from "./src/carts.ts";
 import { floorAt, numbersAt } from "./src/day.ts";
 import { movesOf, resultsOf } from "./src/moves.ts";
@@ -101,14 +104,19 @@ function onScreen(floor, carts) {
   return seen;
 }
 
+const WEEK_IS_OVER = 5 * 24 * 60 + 960;
 async function play(week, method, moments) {
   const minutes = week.days * 24 * 60;
   const start = openWeek(factory, week);
-  const { events } = await playWeek(start, method, 0);
+  const { events, moneyUntil } = await playWeek(start, method, 0);
   const moves = movesOf(factory, week, events, waysOf(start));
   const numbers = moments.map(([morning, now]) =>
     numbersAt(resultsOf(factory, moves, morning), now),
   );
+  const money = [...moments.map(([, now]) => now), WEEK_IS_OVER].map((now) => {
+    const books = booksOf(moneyUntil(now), now, now >= WEEK_IS_OVER);
+    return { ...books, lines: Object.values(linesOf(factory, week, books)).flat() };
+  });
   const screen = {};
   let before = {};
   for (let minute = 0; minute < minutes; minute++) {
@@ -148,12 +156,39 @@ async function play(week, method, moments) {
       }
     }
   }
-  console.log(JSON.stringify({ numbers, screen, rides: moves.rides, under, steps }));
+  console.log(JSON.stringify({ numbers, money, screen, rides: moves.rides, under, steps }));
 }
 
 for (const { week, names, moments } of asked) {
   for (const name of names) {
     await play(week, methods.find((method) => method.name === name), moments);
+  }
+}
+"""
+
+
+# One line for each hour that the factory is open: the money of the real week, and that of a week in
+# which every machine breaks a minute later.
+BREAK_EVERYTHING_LATER = """
+const read = (name) => JSON.parse(readFileSync(`src/files/${name}.json`, "utf8"));
+const [factory, methods, week] = [read("factory"), read("methods"), read(`week-${asked.week}`)];
+const rule = methods.find(({ name }) => name === "closest-deadline"); // many late orders
+const real = await playWeek(openWeek(factory, week), rule, 0);
+for (let day = 0; day < week.days; day++) {
+  for (let hour = 0; hour < 16; hour++) {
+    const now = day * 24 * 60 + hour * 60 + 30;
+    const breakdowns = factory.machines.map((_, machine) => (
+      { minute: now + 1, machine, size: 0, hands_on_minutes: 1, wait_for_part_minutes: 99999 }
+    ));
+    breakdowns.unshift(...week.breakdowns.filter(({ minute }) => minute <= now));
+    const other = await playWeek(openWeek(factory, { ...week, breakdowns }), rule, 0);
+    console.log(JSON.stringify({
+      now,
+      before: JSON.stringify(real.moneyUntil(now)),
+      same: JSON.stringify(other.moneyUntil(now)),
+      wouldEnd: real.profit,
+      ends: other.profit,
+    }));
   }
 }
 """
@@ -194,7 +229,7 @@ def played(browser_version: None) -> list[PlayedTwice]:
     for run, names in games:
         numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
         colours = colours_of(orders_in_a_row(run.days))
-        week = {**numbers, "factory": None, "colours": colours}
+        week = {**numbers, "factory": None, "colours": colours, "weekdays": WEEKDAYS}
         asked.append({"week": week, "names": names, "moments": MOMENTS})
     answers = iter(ask_node(ASK_THE_PAGE, asked))
     both = []
@@ -312,7 +347,42 @@ def _in_numbers(run: Run, log: list[Event]) -> Iterator[dict[str, Any]]:
 def test_the_numbers_on_the_page_are_those_of_the_simulator(played: list[PlayedTwice]) -> None:
     for this in played:
         for expected, on_page in zip(numbers_at(this, MOMENTS), this.page["numbers"], strict=True):
-            assert on_page == expected | {"blockedHours": pytest.approx(expected["blockedHours"])}
+            assert on_page == expected
+
+
+def test_the_money_on_the_page_is_what_python_counts_and_its_parts_add_up_to_it(
+    played: list[PlayedTwice],
+) -> None:
+    for this in played:
+        moments = [now for _, now in MOMENTS] + [WEEK_IS_OVER]
+        for now, on_page in zip(moments, this.page["money"], strict=True):
+            expected = money_at(this, now)
+            totals = Counter[str]()
+            for entry in on_page["entries"]:
+                totals[entry["reason"]] += entry["cents"]
+            assert totals == expected, f"{this.name}, minute {now}"
+            assert on_page["earned"] == expected.total()
+            # The panel: its lines are the whole, and what a line opens to is the line.
+            assert sum(line["cents"] for line in on_page["lines"]) == expected.total()
+            for line in on_page["lines"]:
+                assert sum(part["cents"] for part in line["parts"]) == line["cents"]
+        summary = this.simulation.summary()
+        assert summary is not None
+        assert summary.profit is not None
+        assert this.page["money"][-1]["earned"] == round(summary.profit * 100)
+
+
+@pytest.mark.usefixtures("browser_version")
+def test_the_money_at_each_hour_knows_nothing_of_what_comes_later() -> None:
+    """The same week once more for each hour, but in the next minute every machine breaks for good.
+    Nobody can know that yet, so the money is the same."""
+    answers = ask_node(BREAK_EVERYTHING_LATER, {"week": WEEK_OF_BREAKDOWNS})
+
+    differences = [json.loads(answer) for answer in answers]
+    assert len(differences) == 6 * 16
+    assert [hour["now"] for hour in differences if hour["before"] != hour["same"]] == []
+    # It did change what came later: the week without it brings more.
+    assert all(hour["ends"] < hour["wouldEnd"] for hour in differences[:-16])
 
 
 def test_the_screen_shows_what_happened_at_every_minute(played: list[PlayedTwice]) -> None:

@@ -4,6 +4,7 @@ import functools
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import threading
@@ -13,12 +14,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from what_happened import numbers_at, play
+from what_happened import money_at, numbers_at, play
 
+from bikefactory.cli import main
 from bikefactory.factory import load_factory
 from bikefactory.orders import MINUTES_PER_DAY
 from bikefactory.rules import RuleName
 from bikefactory.runs import Runs
+from bikefactory.text import amount
 
 ROOT = Path(__file__).parents[1]
 CHROMES = [
@@ -54,12 +57,15 @@ VISITOR = """
     one(menu).value = value;
     one(menu).dispatchEvent(new Event("change", { bubbles: true }));
   }
+  const rowsOf = (part) =>
+    [...document.querySelectorAll(`${part} tr`)].map((row) =>
+      [...row.children].map((cell) => cell.textContent.replace("−", "-")));
   function look() {
     seen.push({
       picture: one("main").className,
       now: `${one(".clock select").selectedOptions[0].text} ${one(".clock strong").textContent}`,
-      rows: [...document.querySelectorAll("tbody tr")].map((row) =>
-        [...row.children].map((cell) => cell.textContent)),
+      rows: rowsOf("header tbody"),
+      panel: rowsOf(".side table"),
       // Where a machine is on the screen: it says where the camera is.
       machine: one(".about").style.transform,
     });
@@ -136,11 +142,13 @@ def rows(week: int, names: dict[RuleName, str], day: int) -> list[list[str]]:
     """The table of the page at 15:45 on this day, from Python's simulator."""
     run = Runs(load_factory(ROOT / "data/factory.json"), "website").run(week)
     morning = day * MINUTES_PER_DAY
+    now = morning + 7 * 60 + 45
     table = []
     for name, title in names.items():
-        [counted] = numbers_at(play(run, name), [(morning, morning + 7 * 60 + 45)])
-        cells = [counted["finished"], counted["late"], f"{counted['blockedHours']:.1f}"]
-        table.append([title, *map(str, cells)])
+        this = play(run, name)
+        [counted] = numbers_at(this, [(morning, now)])
+        earned = amount(money_at(this, now).total(), "$", 0)
+        table.append([title, earned, str(counted["finished"]), str(counted["late"])])
     return table
 
 
@@ -178,6 +186,66 @@ def test_a_visitor_changes_who_runs_the_factory_and_the_week_but_not_the_view(
     assert turned["now"] == weak["now"] == new_week["now"] == "Thursday 15:45"
     assert first["machine"] != turned["machine"] == weak["machine"] == new_week["machine"]
     assert back["machine"] == first["machine"]
+
+
+def test_a_click_on_the_money_shows_what_it_is_made_of(
+    website: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    steps = """
+      await until(isPlayed);
+      choose(".clock select", "5");
+      const time = one(".day input");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(time, time.max);
+      time.dispatchEvent(new Event("input", { bubbles: true }));
+      button("What came in").click();
+      await until(() => one(".side"));
+      const line = (name) =>
+        [...document.querySelectorAll(".side button")].find((one) => one.textContent === name);
+      line("Wages").click();
+      await until(() => one(".part"));
+      look();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await until(() => one(".side") === null);
+      look();
+    """
+
+    opened, closed = visit(website, "?week=4&run=closest-deadline", steps, "--disable-3d-apis")
+
+    assert opened["now"] == "Saturday 24:00"
+    assert closed["panel"] == []
+    # The week is over, so everything is what `bikefactory money` prints.
+    printed = [
+        _printed_money(capsys, "--week=4", "--pool=website", f"--rule={rule}")
+        for rule in ("closest-deadline", "expert")
+    ]
+    profits = [money["Profit"] for money in printed]
+    assert [row[1] for row in opened["rows"]] == profits
+    panel = {row[0]: row[1:] for row in opened["panel"]}
+    assert panel["Earned"] == profits
+    for on_page, in_terminal in {
+        "Bikes sold": "Sales",
+        "Materials": "Materials",
+        "Late orders": "Late orders",
+        "Paint thrown away": "Paint thrown away",
+        "Repair parts": "Repair parts",
+        "Energy": "Energy",
+    }.items():
+        assert panel[on_page] == [money[in_terminal] for money in printed]
+    # What the wages are made of: 5 days with new orders, and the ends of jobs after a shift.
+    parts = [row[0] for row in opened["panel"] if row[2:] == [""] and row[0]]
+    assert parts == [
+        *("Monday", "Tuesday", "Wednesday", "Thursday", "Friday"),
+        "Work after a shift",
+    ]
+    assert panel["Work after a shift"][0] == printed[0]["Work after the shift"]
+
+
+def _printed_money(capsys: pytest.CaptureFixture[str], *asked: str) -> dict[str, str]:
+    """Each line of the first table of `bikefactory money`: its name and the amount of the week."""
+    assert main(["money", *asked, f"--factory={ROOT / 'data/factory.json'}"]) == 0
+    table = capsys.readouterr().out.partition("what went out:\n")[2].partition("\n\n")[0]
+    rows = [re.split(r"\s{2,}", line) for line in table.splitlines()]
+    return {row[0]: row[1] for row in rows if len(row) > 1}
 
 
 def test_without_3d_the_flat_factory_comes_with_the_same_numbers(website: Path) -> None:
