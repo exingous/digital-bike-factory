@@ -3121,7 +3121,13 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory money --week 3 --rule network --order ...` on a late order",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       73
+      ],
+      "model": "opus"
+     }
     }
    ]
   },

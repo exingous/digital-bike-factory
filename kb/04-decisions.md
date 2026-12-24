@@ -686,8 +686,8 @@ Decision: B, in two groups, because only the first one judges the brain.
   nothing, costs the highest penalty, and its materials are lost if work on it had begun.
 - Size of the numbers: the factory sells to shops, so a bike leaves about a quarter of its price after materials. With good choices a week
   earns money, with bad ones it loses. All invented, in dollars, and the file says so.
-- While a week plays on the page (E11-S06, Claude): wages, rent and late penalties grow with every minute, everything else counts when it happens, and
-  the materials of a bike count when it is sold. Why: otherwise a week that ends at +$20,702 says -$13,800 on Wednesday, because the money stands in
+- While a week plays on the page (E11-S06, Claude): wages and rent grow with every minute, a late penalty with each hour that begins, everything else counts when it happens, and
+  the materials of a bike count when it is sold. Why: otherwise a week that ends at +$20,357 says -$14,068 on Wednesday, because the money stands in
   half-made bikes. The panel says how much is not counted yet. `bikefactory money` books materials when a bike is begun; the totals are the same.
 Example: a bike sells for $600, its materials cost $450. On time it leaves $150. 2 h late: 2 x $30 less, so $90. 5 h late: $0. More than 9 h
 late: $300 less, a loss of $150. Refusing it would have been better.
@@ -710,12 +710,12 @@ decides · Revisit if: the brain earns more in a way that nobody would accept, l
 ## D-048 · The brain may refuse an order and convert a machine, but not move one
 Status: accepted · 2026-12-24 · Decided by: Claude (Leo asked for changes of the factory that earn money, and not to be waited for)
 Context: D-042 asks to build only changes that a measurement shows to be worth it. Measured in throwaway code (research_notes/layout), 300
-normal tuning weeks, simple rules by hand on top of the published network, which earns $9,884 a week:
+normal tuning weeks, simple rules by hand on top of the published network, which earns $8,540 a week (with the penalty of D-049; moving was measured before it):
 
 | Change | More profit a week | Decision |
 |---|---|---|
-| Refuse an order when it arrives | +$4,839 ± 1,078 | built first (E15-S03) |
-| Convert a machine to another step | +$2,965 ± 1,111 alone, +$1,192 ± 442 on top of refusing | built small (E15-S02) |
+| Refuse an order when it arrives | +$5,283 ± 1,110 | built first (E15-S03) |
+| Convert a machine to another step | +$3,105 ± 1,159 alone, +$1,255 ± 463 on top of refusing | built small (E15-S02) |
 | Move a machine, even for free | +$86 ± 213, the best of 746 swaps | not built |
 
 Decision:
@@ -724,8 +724,8 @@ Decision:
   Assemble, Test). It is only offered for a step that has fewer machines than usual, because one is broken for 12 opening hours or more or is
   lent away, and only one machine: from the step of its family that will be the least busy without it. A step keeps at least one machine.
 - If the network doesn't learn to convert, a simple rule does it, for every method alike, and the page says who decided.
-Example: week 5457, one of two test benches breaks on Tuesday at 21:23, until Friday. Waiting: the week loses $37,282. A decals table becomes a
-test bench within the hour: it earns $14,452.
+Example: week 5457, one of two test benches breaks on Tuesday at 21:23, until Friday. Waiting: the week loses $40,985. A decals table becomes a
+test bench within the hour: it earns $13,609.
 Why: large breakdowns ruin about 1 week in 11, and this is the cure. Any free choice of a conversion teaches "never": one picked by a throw of
 dice costs $4,400 to $15,300, and neither of two short trainings came back from there.
 Rejected: moving, because a ride takes 1 or 2 minutes wherever a machine stands; converting for good, every pair loses; Weld and Paint, a booth
@@ -738,6 +738,8 @@ Status: accepted · 2026-12-24 · Decided by: Claude (Leo asked for a training t
 Options for the orders: A) 200 a day, as today  B) 220  C) 240
 Options for lateness: A) 5% of the price for each hour, counted by the minute  B) 5% for each hour begun
 Decision: B and B. The penalty changes at once (E11-S08), the orders with the training that needs them (E15-S04).
+
+Measured with the old penalty by the minute (200 orders: $8,540 and $15,079 with the new one):
 
 | Orders a day | Profit a week, nothing refused | With refusing and converting by hand | Refused |
 |---|---|---|---|
