@@ -1,4 +1,4 @@
-"""Command line: `bikefactory show factory|floor|money|day|genetic|paint|training`, `run`,
+"""Command line: `bikefactory show factory|floor|money|day|genetic|paint`, `run`,
 `money`, `compare`, `tune`, `train genetic|network|paint|all`, `studio`, `publish`, `judge` and
 `schema` (D-012).
 
@@ -11,11 +11,9 @@ import argparse
 import dataclasses
 import os
 import shlex
-import signal
 import sys
 import textwrap
 import time
-import webbrowser
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import nullcontext
 from pathlib import Path
@@ -129,7 +127,6 @@ from bikefactory.studio import training_room
 from bikefactory.text import amount, clock, count, table
 from bikefactory.training_file import alone, let_others_go_first, save_training
 from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND, tune
-from bikefactory.watch import Watched, page_server
 from bikefactory.workload import eligible_workers, raw_load
 
 DEFAULT_FACTORY = Path("data/factory.json")
@@ -573,7 +570,8 @@ def _train_network(args: argparse.Namespace) -> str:
     start = load_network(args.start_from).rule if args.start_from else None
     assert start is None or isinstance(start, Network)
     begun = begin(factory, args.seed, start)
-    watch = f"Watch it learn: `bikefactory show training --training {shlex.quote(str(file))}`"
+    folder = "" if file.parts[0] == "trainings" else f" --folder {shlex.quote(str(file.parent))}"
+    watch = f"Watch it learn: `bikefactory studio{folder}`"
     training = _trained(factory, begun, file, args, f"{watch}\n{_LEARNING}")
 
     first, last = training.generations[0], training.generations[-1]
@@ -916,20 +914,6 @@ def _show_genetic(args: argparse.Namespace) -> str:
     return "\n\n".join(parts)
 
 
-def _show_training(args: argparse.Namespace) -> str:
-    # Ctrl+C is the way to end this and nothing has to be saved, so it stops at once, without words.
-    signal.signal(signal.SIGINT, signal.SIG_DFL)
-    factory, others = load_factory(args.factory), [load_expert(), load_genetic()]
-    let_others_go_first()
-    _say("First the expert rule and the genetic algorithm play the weeks that judge the network...")
-    with page_server(Watched(args.training, factory, others)) as server:
-        url = f"http://127.0.0.1:{server.server_port}/"
-        _say(f"Watch it learn: {url}  (Ctrl+C stops the page, not the training)")
-        webbrowser.open(url)
-        server.serve_forever()
-    return ""
-
-
 def _studio(args: argparse.Namespace) -> str:
     try:
         training_room(
@@ -1249,21 +1233,6 @@ def build_parser() -> argparse.ArgumentParser:
     _add_cores_option(paint)
     _add_factory_option(paint)
     paint.set_defaults(handler=_show_paint)
-
-    watched = what.add_parser(
-        "training", help="open a page that shows the neural network learning, live or afterwards"
-    )
-    watched.add_argument(
-        "--training",
-        type=Path,
-        default=COURSE_FILE,
-        metavar="FILE",
-        help="what `bikefactory train network` writes while it learns, like "
-        f"trainings/network-seed-1.json (default: {COURSE_FILE}, how the network learned that "
-        "`run` uses)",
-    )
-    _add_factory_option(watched)
-    watched.set_defaults(handler=_show_training)
 
     studio = commands.add_parser(
         "studio", help="open the training room: a page to train networks, and to train them further"

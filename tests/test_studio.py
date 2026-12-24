@@ -13,18 +13,31 @@ from pathlib import Path
 from threading import Thread
 from typing import Any
 from urllib.error import HTTPError
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 import pytest
+from bikefactory_core import network_numbers_for_saving_paint
 
 from bikefactory.cli import main
-from bikefactory.factory import Factory, load_factory
-from bikefactory.learning import Generation, Training, begin, learn
-from bikefactory.rules import load_expert, load_genetic
+from bikefactory.factory import DataError, Factory, load_factory
+from bikefactory.learning import Generation, Training, begin, course, learn
+from bikefactory.my_networks import MY_NETWORKS
+from bikefactory.rules import (
+    COURSE_FILE,
+    NETWORK_FILE,
+    Network,
+    load_expert,
+    load_genetic,
+    load_network,
+)
+from bikefactory.runs import Runs
+from bikefactory.simulator import average, play_many, run_for_rust
 from bikefactory.studio import Room, room_server
 from bikefactory.training_file import alone, save_training
 
 ROOT = Path(__file__).parents[1]
+Output = pytest.CaptureFixture[str]
 
 # The command in a program of its own, that says who it trains with.
 STUDIO = """
@@ -36,19 +49,6 @@ signal.signal(signal.SIGINT, signal.default_int_handler)  # tests in the backgro
 studio.PAGE = Path(sys.argv[1])
 sys.exit(main(["studio", *sys.argv[2:]]))
 """
-
-
-@pytest.fixture(scope="module")
-def small_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The tiny factory with weeks of 60 orders: a generation takes less than a second."""
-    tiny = json.loads((ROOT / "data/tiny-factory.json").read_text("utf-8"))
-    large = json.loads((ROOT / "data/factory.json").read_text("utf-8"))
-    few = {"waiting_at_opening": 3, "last_arrival": "15:00"}
-    changes = {"orders_per_day": 12, "new_orders": large["new_orders"] | few}
-    changes |= {"paint_change": {"step": "Paint", "minutes": 10}}
-    file = tmp_path_factory.mktemp("small") / "factory.json"
-    file.write_text(json.dumps(tiny | changes), "utf-8")
-    return file
 
 
 @pytest.fixture(scope="module")
@@ -66,6 +66,14 @@ class Page:
         with urlopen(self.address + "state") as answer:
             found: dict[str, Any] = json.loads(answer.read())
         return found
+
+    def ask(self, what: str, **about: object) -> Any:
+        """The answer, or what is wrong."""
+        try:
+            with urlopen(f"{self.address}{what}?{urlencode(about)}") as answer:
+                return json.loads(answer.read())
+        except HTTPError as error:
+            return json.loads(error.read())["problem"]
 
     def send(self, what: str, **content: object) -> str:
         """What is wrong with it, or nothing."""
@@ -100,7 +108,7 @@ def page(small: Factory, folder: Path, tmp_path: Path) -> Iterator[Page]:
         load_genetic(ROOT / "data/genetic-algorithm.json"),
         load_expert(ROOT / "data/expert-rule.json"),
     ]
-    room = Room(small, folder, others)
+    room = Room(small, folder, others, menu=tmp_path / "menu")
     with room_server(room, built) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         yield Page(f"http://127.0.0.1:{server.server_port}/")
@@ -222,6 +230,103 @@ def test_all_trainings_are_listed_and_what_was_judged_or_is_from_another_factory
     assert {file: file.read_bytes() for file in contents} == contents
 
 
+def test_the_page_gets_each_network_as_it_was_judged_and_weeks_that_no_training_uses(
+    page: Page, small: Factory
+) -> None:
+    page.send("start", name="mine", generations=1, cores=1)
+    state = page.wait(lambda state: is_over(state) and state["others"])
+    judging = Runs(small, "tuning").started(range(641, 741))  # so are the lines of the others
+    others = [load_genetic(ROOT / "data/genetic-algorithm.json").rule]
+    others += [load_expert(ROOT / "data/expert-rule.json").rule]
+    for told, played in zip(state["others"], play_many(judging, others), strict=True):
+        assert told["value"] == average(played).score
+    for generation in 0, 1:
+        told = page.ask("network", training="mine", number=generation)
+        [played] = play_many(judging, [Network(told["rule"]["numbers"])])
+        judged = average(played)
+        assert told["value"] == judged.score
+        assert round(told["value"], 3) == state["trainings"][0]["values"][generation]
+        assert told["on_time"] == judged.on_time
+        assert told["hours"] == judged.hours_in_factory
+        assert told["colour_changes"] == judged.colour_changes
+    assert "0 to 1" in page.ask("network", training="mine", number=2)
+    assert "not there" in page.ask("network", training="../small/factory", number=0)
+
+    week = Runs(small, "website").run(4321)
+    for_rust = run_for_rust(small, week.days, week.variation, week.breakdowns)
+    told = page.ask("week", number=4321)
+    assert told["orders"] == for_rust["orders"] and told["breakdowns"] == for_rust["breakdowns"]
+
+
+def test_after_a_clone_one_can_watch_how_the_published_network_learned(
+    folder: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(ROOT)
+    large = load_factory(Path("data/factory.json"))
+    room = Room(large, folder, [], published=COURSE_FILE, menu=tmp_path / "menu")
+    [training] = room.state()["trainings"]
+    assert training["same_factory"] and training["from_nothing"] and training["refused"]
+    assert len(training["values"]) == 151  # with the one from before it learned
+    assert {0, 10, 20, 50, 100, training["best"]} <= {*training["kept"]}
+    assert COURSE_FILE.stat().st_size < 200_000  # git keeps every version of it for ever
+
+    # Its best generation is the network in data/, without what that one knows about saving paint.
+    best = room.network(training["name"], training["best"])["rule"]["numbers"]
+    published = load_network().rule
+    assert isinstance(published, Network)
+    first, end = network_numbers_for_saving_paint()
+    pairs = enumerate(zip(best, published.numbers, strict=True))
+    assert all(old == new for place, (old, new) in pairs if not first <= place < end)
+    with pytest.raises(DataError, match="was not kept"):
+        room.network(training["name"], 101)
+    # This file is what `publish` makes of a whole training, where every generation has its numbers.
+    kept = saved(COURSE_FILE)
+    whole = [
+        each.model_copy(update={"numbers": each.numbers or published.numbers})
+        for each in kept.generations
+    ]
+    assert course(kept.model_copy(update={"generations": tuple(whole)})) == kept
+
+    # Without the other networks it can't go on, and training by accident doesn't harm it.
+    before = COURSE_FILE.read_bytes()
+    assert main(["train", "network", "--training", str(COURSE_FILE), "--generations", "151"]) == 2
+    assert "can't go on" in capsys.readouterr().err
+    assert COURSE_FILE.read_bytes() == before
+
+
+def test_a_network_goes_in_the_menu_of_the_website_here_and_out_again_and_git_sees_nothing(
+    page: Page, folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(ROOT)
+    published = NETWORK_FILE.read_bytes()
+    save_training(saved(COURSE_FILE), folder / "night/mine.json")
+    for generation in 5, 10:  # the second one takes the place of the first
+        assert page.send("menu", training="night/mine", generation=generation) == ""
+    [there] = page.state()["in_menu"]
+    assert there == {"training": "night/mine", "generation": 10, "suits": True}
+    [file] = (tmp_path / "menu").rglob("*.json")
+    method = json.loads(file.read_text("utf-8"))
+    assert method["title"] == "night/mine"
+    assert method["rule"]["numbers"] == list(saved(COURSE_FILE).generations[10].numbers)
+
+    page.send("start", name="small", generations=1, cores=1)
+    page.wait(is_over)
+    assert "another factory" in page.send("menu", training="small", generation=1)
+
+    (folder / "night/mine.json").unlink()  # it can still be taken out
+    assert page.send("menu", training="../trainings/small") == ""
+    assert saved(folder / "small.json")
+    assert page.send("menu", training="night/mine") == ""
+    assert page.state()["in_menu"] == [] and not [*(tmp_path / "menu").rglob("*.json")]
+
+    assert NETWORK_FILE.read_bytes() == published
+    ignored = ["git", "check-ignore", "-q", str(MY_NETWORKS / "mine.json")]
+    assert subprocess.run(ignored, cwd=ROOT, check=False).returncode == 0
+
+
 def test_nobody_else_can_use_it(page: Page, folder: Path) -> None:
     assert page.address.startswith("http://127.0.0.1:")  # nobody on the network can reach it
 
@@ -238,7 +343,7 @@ def test_nobody_else_can_use_it(page: Page, folder: Path) -> None:
     website = {"Origin": "https://example.com"}  # open in another tab of the same browser
     assert answer("start", website, order) == 403
     assert answer("start", content=order) == 403
-    assert answer("state", website) == 403
+    assert answer("state", website) == answer("menu", website, b"{}") == 403
     # A website can also give this computer a name of its own, and then looks like its own page.
     assert answer("state", {"Host": "example.com"}) == 403
     assert answer("start", {"Host": "example.com", "Origin": "http://example.com"}, order) == 403

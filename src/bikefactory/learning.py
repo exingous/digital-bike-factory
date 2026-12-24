@@ -309,8 +309,8 @@ def check_it_goes_on(path: Path, saved: Training, asked: Training) -> None:
     """An error if what the file holds is not the training asked for, or can't go on."""
     if not saved.now.numbers:
         raise DataError(
-            f"{path} only keeps the course of a training, to watch it with `bikefactory show "
-            "training`. It can't go on: give another file with --training FILE"
+            f"{path} only keeps the course of a training, to watch it with `bikefactory studio`. "
+            "It can't go on: give another file with --training FILE"
         )
     was, wanted = dict(saved.about), dict(asked.about)
     started_from = was.get("started_from", NOTHING)

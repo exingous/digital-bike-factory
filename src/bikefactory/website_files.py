@@ -10,14 +10,18 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import get_args
 
+import bikefactory_core
+
 from bikefactory.factory import Factory, load_factory, minute_of_day
 from bikefactory.money import money_of
 from bikefactory.orders import orders_in_a_row
 from bikefactory.rules import ABOUT, RuleName, method_called
-from bikefactory.runs import Runs
+from bikefactory.runs import Run, Runs
 from bikefactory.simulator import colours_of, rule_for_rust, run_for_rust
 
-FOLDER = Path("web/src/files")  # relative to the repository root
+# Relative to the repository root.
+FACTORY = Path("data/factory.json")
+FOLDER = Path("web/src/files")
 # From a pool of their own, so no method learned from them, was tuned on them or was chosen by them.
 # The first twelve, whatever happens in them. A visitor loads one at a time, about 21 kB.
 WEEKS = range(1, 13)
@@ -26,25 +30,9 @@ WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
 
 def website_files() -> Mapping[str, str]:
     """Name of the file -> its content."""
-    factory = load_factory(Path("data/factory.json"))
-    runs = {week: Runs(factory, "website").run(week) for week in WEEKS}
-    numbers = {
-        week: run_for_rust(factory, run.days, run.variation, run.breakdowns)
-        for week, run in runs.items()
-    }
-    assert factory.map is not None
-    signs = {step: letter for letter, step in factory.map.signs.items()}
+    factory = load_factory(FACTORY)
     files: dict[str, object] = {
-        "factory.json": {
-            "opens": minute_of_day(factory.opens),
-            "ordersPerDay": factory.orders_per_day,
-            "squares": [row.split() for row in factory.map.squares],
-            "machines": _machines(factory, signs),
-            "models": list(factory.models),
-            "currency": money_of(factory).currency,
-            "areas": [{"sign": signs[step].lower(), "step": step} for step in factory.steps],
-            "numbers": numbers[WEEKS[0]]["factory"],
-        },
+        "factory.json": factory_for_page(factory),
         "methods.json": [
             {
                 "name": name,
@@ -54,19 +42,46 @@ def website_files() -> Mapping[str, str]:
             for name in get_args(RuleName)
         ],
     }
-    for week, run in runs.items():
-        files[f"week-{week}.json"] = {
-            "week": week,
-            "weekdays": WEEKDAYS[: len(run.days)],
-            "colours": colours_of(orders_in_a_row(run.days)),
-            "orders": numbers[week]["orders"],
-            "percents": numbers[week]["percents"],
-            "breakdowns": numbers[week]["breakdowns"],
-            "days": numbers[week]["days"],
-        }
+    files |= {f"week-{week}.json": week_for_page(factory, week) for week in WEEKS}
     return {
         name: json.dumps(content, separators=(",", ":")) + "\n" for name, content in files.items()
     }
+
+
+def factory_for_page(factory: Factory) -> dict[str, object]:
+    """What a page draws, and `numbers` for the simulator. Only for a factory with a map."""
+    assert factory.map is not None
+    signs = {step: letter for letter, step in factory.map.signs.items()}
+    return {
+        "opens": minute_of_day(factory.opens),
+        "ordersPerDay": factory.orders_per_day,
+        "squares": [row.split() for row in factory.map.squares],
+        "machines": _machines(factory, signs),
+        "models": list(factory.models),
+        "currency": money_of(factory).currency,
+        "areas": [{"sign": signs[step].lower(), "step": step} for step in factory.steps],
+        "numbers": _week(factory, WEEKS[0])[1]["factory"],
+    }
+
+
+def week_for_page(factory: Factory, week: int) -> dict[str, object]:
+    """The same number always gives the same week. There is one for every number, not only for those
+    that the public page has as files."""
+    run, numbers = _week(factory, week)
+    return {
+        "week": week,
+        "weekdays": WEEKDAYS[: len(run.days)],
+        "colours": colours_of(orders_in_a_row(run.days)),
+        "orders": numbers["orders"],
+        "percents": numbers["percents"],
+        "breakdowns": numbers["breakdowns"],
+        "days": numbers["days"],
+    }
+
+
+def _week(factory: Factory, week: int) -> "tuple[Run, bikefactory_core._Run]":
+    run = Runs(factory, "website").run(week)
+    return run, run_for_rust(factory, run.days, run.variation, run.breakdowns)
 
 
 def _machines(factory: Factory, signs: Mapping[str, str]) -> list[dict[str, str]]:
