@@ -34,7 +34,9 @@ Network 3 and genetic algorithm 5, the middle ones, are published.
 The website is online, https://exingous.github.io/digital-bike-factory/, published by CI from main; `make demo` opens it here. React and a
 canvas (D-040), two flat factories, the week played in the browser by the Rust simulator, event for event as in Python.
 New direction since 2026-12-24 (D-042): one large factory in 3D (D-043), money (D-045) and profit as the only goal (D-046), machines that
-can be converted, a training room on the own computer (D-044). Then everybody is trained and judged once more (E11-S05).
+can be converted, a training room on the own computer (D-044). `make studio` opens the training room: start or continue
+a training by generations or hours, and see its curve (the 3D factory comes into it with E17-S02).
+Then everybody is trained and judged once more (E11-S05).
 A sketch in 3D plays a real day (research_notes/floor-3d, open sketch.html): daylight that turns into evening. E16-S02 builds it into web/.
 Leo handed Claude the choices of M1 to M3; each one is in kb/04 with its Why.
 
