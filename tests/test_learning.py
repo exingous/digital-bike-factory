@@ -16,10 +16,10 @@ import pytest
 
 from bikefactory.cli import main
 from bikefactory.factory import DataError, Factory, load_factory
-from bikefactory.learning import Training, begin, learn, load_training, worth
+from bikefactory.learning import Training, begin, learn, load_training, save_training, worth
 from bikefactory.rules import Network, load_network, new_network
 from bikefactory.runs import PoolError, Runs
-from bikefactory.simulator import Simulation, Summary, play_games
+from bikefactory.simulator import Simulation, Summary, average, play_games
 
 ROOT = Path(__file__).parents[1]
 
@@ -172,6 +172,54 @@ def test_a_training_that_was_stopped_goes_on_as_if_it_had_not_been(
     assert without_times(saved) == without_times(straight)
     assert saved.now == straight.now
     assert load_network(stopped.network_file).rule == Network(saved.generations[saved.best].numbers)
+
+
+def test_the_best_network_is_kept_and_what_is_shown_is_how_it_plays(
+    small: Factory, small_file: Path, stopped: Stopped, tmp_path: Path
+) -> None:
+    def plays(numbers: Sequence[float], weeks: range, **priorities: float) -> Summary:
+        network = Network(numbers, **priorities)
+        started = Runs(small, "tuning").started(weeks)
+        return average(play_games([(week, network) for week in started]))
+
+    saved = load_training(stopped.file, begin(small, seed=3))
+    *_, good, last = saved.generations
+    assert last.score == plays(last.numbers, range(641, 741)).score
+    first_20 = range(641, 661)
+    usual = plays(last.numbers, first_20)
+    quick = plays(last.numbers, first_20, quick_orders=1)
+    saving = plays(last.numbers, first_20, save_paint=1)
+    assert last.hours_in_factory == (usual.hours_in_factory, quick.hours_in_factory)
+    assert last.colour_changes == (usual.colour_changes, saving.colour_changes)
+
+    # Here the last generation was the best one. So make it a bad one, and end again.
+    generations = (*saved.generations[:-1], last.model_copy(update={"score": 0.0}))
+    file, network_file = tmp_path / "training.json", tmp_path / "network.json"
+    save_training(saved.model_copy(update={"generations": generations}), file)
+    options = ["--factory", small_file, "--training", file, "--save", network_file]
+    shown = " ".join(shown_by(*options, "--seed", 3, "--generations", 4).split())
+    assert load_network(network_file).rule == Network(good.numbers)
+    # It is compared on weeks that it neither learned from nor was picked on.
+    unseen = range(2001, 2301)
+    for name, week in {
+        "network": plays(good.numbers, unseen),
+        "network, quick orders count": plays(good.numbers, unseen, quick_orders=1),
+        "network, saving paint counts": plays(good.numbers, unseen, save_paint=1),
+    }.items():
+        hours, changes = week.hours_in_factory, week.colour_changes
+        assert f" {name} {week.score:.1f} {week.on_time:.1%} {hours:.2f} {changes:.0f} " in shown
+
+
+def test_a_training_can_be_read_while_it_is_saved_again(
+    small: Factory, stopped: Stopped, tmp_path: Path
+) -> None:
+    saved, file = load_training(stopped.file, begin(small, seed=3)), tmp_path / "training.json"
+    save_training(saved, file)
+    whole = file.read_text("utf-8")
+    with file.open(encoding="utf-8") as reader:
+        save_training(saved.model_copy(update={"generations": saved.generations[:1]}), file)
+        assert reader.read() == whole
+    assert len(load_training(file, saved).generations) == 1
 
 
 def test_a_training_lets_other_programs_go_first(stopped: Stopped) -> None:
