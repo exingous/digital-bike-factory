@@ -1,10 +1,12 @@
 // Which generation runs the factory on the page, and when the next one takes over.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { nearest } from "../learning.ts";
 import { START } from "../Page.tsx";
 import type { Time } from "../time.ts";
+import { useTakeOver } from "../useTakeOver.ts";
 import { type Choice, type Game, type Games, newWeek } from "./games.ts";
-import { nearest, type Training } from "./room.ts";
+import type { Training } from "./room.ts";
 
 const STAYS = 12; // seconds, at least: long enough to see how this generation works
 
@@ -29,12 +31,11 @@ export type Show = {
   changeWeek: () => void;
 };
 
-/** `isOver`: the week has ended, so the next one begins with the next generation. */
+/** When the week has ended, the next one begins with the next generation. */
 export function useShow(
   games: Games | undefined,
   training: Training | undefined,
   time: Time,
-  isOver: boolean,
 ): Show {
   const [wish, setWish] = useState<Wish>(() => ({
     ...{ training: null, generation: 0, week: newWeek() },
@@ -43,7 +44,6 @@ export function useShow(
   const [game, setGame] = useState<Game>();
   const [problem, setProblem] = useState<string>();
   const [keepsWeek, setKeepsWeek] = useState(false);
-  const [seconds, setSeconds] = useState(STAYS);
 
   const name = training?.name ?? null;
   const newest = training ? nearest(training, training.learned) : 0;
@@ -71,30 +71,19 @@ export function useShow(
     };
   }, [games, of, generation, week, rival]);
 
-  // It waits while the time stands still, while nobody looks, and while the mouse holds something.
-  const waited = useRef(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each generation has its time from the start
-  useEffect(() => {
-    waited.current = 0;
-    setSeconds(STAYS);
-  }, [of, generation, week]);
-  const isRunning = time.playing || isOver;
-  const { goTo, playing, toggle } = time;
-  useEffect(() => {
-    if (!isRunning) return;
-    const timer = setInterval(() => {
-      if (document.hidden) return;
-      waited.current += 0.5;
-      setSeconds(Math.max(Math.ceil(STAYS - waited.current), 0));
-      if (next === undefined || waited.current < STAYS) return;
-      if (document.querySelector("main :active")) return;
+  const { goTo, playing, isOver, toggle } = time;
+  const seconds = useTakeOver({
+    now: `${of} ${generation} ${week}`,
+    next,
+    stays: STAYS,
+    isRunning: playing || isOver,
+    takeOver: (next) => {
       setWish((old) => ({ ...old, generation: next, week: keepsWeek ? old.week : newWeek() }));
       if (!isOver) return;
       goTo(START);
       if (!playing) toggle();
-    }, 500);
-    return () => clearInterval(timer);
-  }, [isRunning, next, keepsWeek, isOver, goTo, playing, toggle]);
+    },
+  });
 
   return {
     ...{ game, wish, newest, problem, keepsWeek, setKeepsWeek },

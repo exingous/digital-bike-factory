@@ -1,12 +1,7 @@
 // How the page says numbers and results.
 
-import type { Aim, State, Training } from "./room.ts";
-
-export const amount = (value: number, aim: Aim) =>
-  value.toLocaleString("en", {
-    minimumFractionDigits: aim.decimals,
-    maximumFractionDigits: aim.decimals,
-  });
+import { type Aim, amount } from "../learning.ts";
+import type { State, Training } from "./room.ts";
 
 export const count = (number: number, what: string) =>
   `${number.toLocaleString("en")} ${what}${number === 1 ? "" : "s"}`;
