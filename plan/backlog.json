@@ -2991,9 +2991,7 @@
             "Bikes move from step to step; late and rush orders stand out without relying on colour alone",
             "Play, pause, speed and drag to any time",
             "What is on screen always matches the event log",
-            "Every bike moves along the aisles; following one model shows its own route and the steps it skips",
-            "A jam is seen growing, and clicking it says which machine causes it",
-            "A slider shows where bikes wait the most over a whole week, as heat on the map",
+            "Every bike moves along the aisles, on the ways that the simulator counts",
             "It stays smooth on a phone"
           ],
           "subtasks": [],
@@ -3130,7 +3128,8 @@
           "depends_on": [
             "E06-S05",
             "E06-S06",
-            "E06-S07"
+            "E06-S07",
+            "E06-S12"
           ],
           "priority": "must",
           "size": "M",
@@ -3266,6 +3265,35 @@
             "model": "opus",
             "tokens": 267767
           }
+        },
+        {
+          "id": "E06-S12",
+          "title": "Show why it jams",
+          "type": "feature",
+          "user_story": "As a visitor, I want to ask a jam where it comes from, so that I see why one choice matters three machines further.",
+          "description": "Split from E06-S04. The report of `bikefactory run` already names the worst jams and what blocked machines waited for.",
+          "acceptance_criteria": [
+            "A jam is seen growing, and clicking it says which machine or step causes it",
+            "Following one model shows its own route and the steps it skips",
+            "A slider or button shows where bikes wait the most over a whole week, as heat on the map"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E06-S04"
+          ],
+          "priority": "must",
+          "size": "M",
+          "estimate": {
+            "tokens": 150000,
+            "model": "opus",
+            "effort": "high",
+            "why": "must be true and easy to understand"
+          },
+          "tags": [],
+          "check": "Click a red machine and compare the answer with the jams in `bikefactory run`",
+          "status": "todo"
         }
       ]
     },
