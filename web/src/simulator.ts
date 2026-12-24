@@ -124,7 +124,12 @@ export function waysOf(simulation: Simulation): FindWay {
   };
 }
 
-export type PlayedWeek = { events: Event[]; score: number; colourChanges: number };
+export type PlayedWeek = {
+  events: Event[];
+  score: number;
+  colourChanges: number;
+  profit?: number; // in the currency of the factory file, if it has one
+};
 
 // A phone plays about this many choices in 30 milliseconds. A page that is busy for longer than
 // about 50 milliseconds feels stuck.
@@ -152,6 +157,7 @@ export async function playWeek(
       events: readEvents(run.log()),
       score: run.score() ?? 0,
       colourChanges: run.colourChanges(),
+      profit: run.profit(),
     };
   } finally {
     run.free(); // the browser doesn't clean up Rust's memory by itself
