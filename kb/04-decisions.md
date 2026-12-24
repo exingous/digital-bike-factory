@@ -626,3 +626,14 @@ Why: this is a portfolio, and React is what recruiters ask for most. It costs li
 canvas, is the same with both. Pages is free and has nothing that can fall asleep.
 Rejected: A, a little less code but fewer readers know it; C, it sleeps when nobody visits, can't draw 60 machines smoothly and would hide the Rust.
 Consequences: + always on, free, fast / − a third language to check in CI · Revisit if: the page needs more than 3 seconds to start on a phone.
+
+## D-041 · A what-if is a surprise for the same AI
+Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M3) · Resolves: Q12, Q13
+Options: A) the same AI, which learns of the event when it happens  B) the AI trains again for each what-if
+Decision: A, for every method alike. Nobody knows in the morning that a machine will break at 10:00 or that a worker goes home at noon.
+Example: two of five welding machines break at 10:00. Until 09:59 both runs are the same, event for event; the difference is the cost of the event.
+Why: it is the honest question, how today's brain copes with a surprise, and it answers at once on the website. Breakdowns are part of the
+weeks the AI learned from (D-023), so it has met surprises.
+Rejected: B, minutes of waiting, and it would answer another question, what the best possible brain could do.
+Consequences: + instant, fair to all methods / − the AI may do badly on events it never met, like a missing worker; then the page says so ·
+Revisit if: a factory with more or fewer machines for good is wanted (E13): that is a new factory, not a surprise.

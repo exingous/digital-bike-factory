@@ -3282,7 +3282,13 @@ window.BACKLOG = {
       "decision"
      ],
      "check": "kb/04 has the entry",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       59
+      ],
+      "model": "opus"
+     }
     },
     {
      "id": "E07-S02",
