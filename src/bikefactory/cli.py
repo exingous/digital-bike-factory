@@ -1,5 +1,6 @@
 """Command line: `bikefactory show factory|floor|money|day|genetic|paint|training`, `run`,
-`compare`, `tune`, `train genetic|network|paint|all`, `publish`, `judge` and `schema` (D-012).
+`money`, `compare`, `tune`, `train genetic|network|paint|all`, `publish`, `judge` and `schema`
+(D-012).
 
 Every number comes from the loaders, workload.py, the Rust code, results.py, comparison.py,
 genetic.py, learning.py and final.py: this module, report.py, money_report.py and final_report.py
@@ -70,7 +71,8 @@ from bikefactory.learning import (
     play_unseen_weeks,
 )
 from bikefactory.learning import UNSEEN_WEEKS as UNSEEN_BY_THE_NETWORK
-from bikefactory.money_report import price_list
+from bikefactory.money import money_of
+from bikefactory.money_report import earned, paid_for, price_list
 from bikefactory.orders import Day, day_text, load_day
 from bikefactory.records import (
     REPORT_FILE,
@@ -109,12 +111,13 @@ from bikefactory.runs import WEEK, Kind, Pool, PoolError, Run, Runs, training
 from bikefactory.schema import SCHEMA_DIR, stale_schemas, write_schemas
 from bikefactory.simulator import (
     HALF_OF_THE_CORES,
+    Simulation,
     Summary,
     average,
     draw_breakdowns,
     draw_variation,
 )
-from bikefactory.text import clock, table
+from bikefactory.text import clock, count, table
 from bikefactory.training_file import save_training
 from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND, tune
 from bikefactory.watch import Watched, page_server
@@ -318,7 +321,7 @@ def _legend(factory: Factory, drawn: FactoryMap) -> str:
         ]
         rows.append([step, area, ", ".join(named)])
     if factory.carts:
-        carts = _count(factory.carts.number, "cart")
+        carts = count(factory.carts.number, "cart")
         aisle = f"aisle, for {carts} at {drawn.metres_per_minute} m a minute"
     else:
         aisle = "aisle. No carts: a bike is at its next step at once"
@@ -902,22 +905,37 @@ def _listed(title: str, names: Sequence[str]) -> str:
 
 
 def _run(args: argparse.Namespace) -> str:
+    text, run = _played(args, load_factory(args.factory), summary, journey)
+    return text if args.save is None else f"{text}\n\n{_save(run, Path(args.save))}"
+
+
+def _money(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
+    money_of(factory)  # better before playing than after
+    return _played(args, factory, earned, paid_for)[0]
+
+
+def _played(
+    args: argparse.Namespace,
+    factory: Factory,
+    about_the_run: Callable[[Factory, Sequence[Day], Simulation], str],
+    about_one_order: Callable[[Factory, Sequence[Day], Simulation, str], str],
+) -> tuple[str, Run]:
+    """Plays what `run` and `money` were asked for, and writes one of the two texts about it."""
     run, title = _made_up_run(factory, args) if args.week is not None else _own_run(factory, args)
     played = run.start()
     method = method_called(args.rule)
     rule, priority = _with_priority(method, args)
     played.play(rule)
     if args.order is not None:
-        text = journey(factory, run.days, played, args.order)
+        text = about_one_order(factory, run.days, played, args.order)
     else:
         text = (
             f"{title}\n"
             f"Jobs, {ABOUT[args.rule].title}: {ABOUT[args.rule].jobs}.\n"
             f"Mechanic: {ABOUT[args.rule].repairs}.\n{priority}\n"
-        ) + summary(factory, run.days, played)
-    text = _warning(factory, [method]) + _beginner(method) + text
-    return text if args.save is None else f"{text}\n\n{_save(run, Path(args.save))}"
+        ) + about_the_run(factory, run.days, played)
+    return _warning(factory, [method]) + _beginner(method) + text, run
 
 
 def _with_priority(method: Method, args: argparse.Namespace) -> tuple[Rule, str]:
@@ -987,14 +1005,10 @@ def _made_up_run(factory: Factory, args: argparse.Namespace) -> tuple[Run, str]:
     orders = [order for day in run.days for order in day.orders]
     title = (
         f"{pool.capitalize()} week {args.week}, {kind}, in the factory of {args.factory}:\n"
-        f"{len(orders)} orders in {_count(days, 'day')}, "
+        f"{len(orders)} orders in {count(days, 'day')}, "
         f"{sum(order.rush for order in orders)} of them rush orders, then a day without new ones."
     )
     return run, title
-
-
-def _count(number: int, what: str) -> str:
-    return f"{number} {what}" if number == 1 else f"{number} {what}s"
 
 
 def _refuse(args: argparse.Namespace, options: Sequence[str], why: str) -> None:
@@ -1098,6 +1112,44 @@ def _add_cores_option(command: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_playing_options(command: argparse.ArgumentParser) -> None:
+    """The same for `run` and `money`: what is played, and by whom."""
+    command.add_argument(
+        "files", nargs="*", metavar="FILE", help="day file; several are days in a row"
+    )
+    command.add_argument(
+        "--week",
+        type=_one_or_more,
+        metavar="N",
+        help="play made-up week N instead of files; the same N is always the same week",
+    )
+    command.add_argument("--kind", choices=get_args(Kind), help="of the week (default: normal)")
+    command.add_argument("--pool", choices=get_args(Pool), help="of the week (default: training)")
+    command.add_argument(
+        "--days",
+        type=_one_or_more,
+        metavar="D",
+        help=f"only the first D days of it (default: {WEEK})",
+    )
+    command.add_argument(
+        "--rule",
+        choices=get_args(RuleName),
+        default="closest-deadline",
+        help="who chooses the jobs (default: closest-deadline)",
+    )
+    command.add_argument(
+        "--save-paint",
+        type=_from_0_to_1,
+        metavar="0..1",
+        help="for the network: how much few colour changes count. At 0, the default, only the "
+        "points do; towards 1 it gives up some of them to change the colour less often",
+    )
+    _add_factory_option(command)
+    command.add_argument(
+        "--seed", type=int, help="for files: draws the step times and breakdowns (default: 1)"
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="bikefactory", description="Print the digital bike factory and its days."
@@ -1174,45 +1226,25 @@ def build_parser() -> argparse.ArgumentParser:
     watched.set_defaults(handler=_show_training)
 
     run = commands.add_parser("run", help="play a week, or your own days, and say what happened")
-    run.add_argument("files", nargs="*", metavar="FILE", help="day file; several are days in a row")
-    run.add_argument(
-        "--week",
-        type=_one_or_more,
-        metavar="N",
-        help="play made-up week N instead of files; the same N is always the same week",
-    )
-    run.add_argument("--kind", choices=get_args(Kind), help="of the week (default: normal)")
-    run.add_argument("--pool", choices=get_args(Pool), help="of the week (default: training)")
-    run.add_argument(
-        "--days",
-        type=_one_or_more,
-        metavar="D",
-        help=f"only the first D days of it (default: {WEEK})",
-    )
-    run.add_argument(
-        "--rule",
-        choices=get_args(RuleName),
-        default="closest-deadline",
-        help="who chooses the jobs (default: closest-deadline)",
-    )
-    run.add_argument(
-        "--save-paint",
-        type=_from_0_to_1,
-        metavar="0..1",
-        help="for the network: how much few colour changes count. At 0, the default, only the "
-        "points do; towards 1 it gives up some of them to change the colour less often",
-    )
+    _add_playing_options(run)
     run.add_argument("--save", metavar="FOLDER", help="also write the days of the week as files")
-    _add_factory_option(run)
-    run.add_argument(
-        "--seed", type=int, help="for files: draws the step times and breakdowns (default: 1)"
-    )
     run.add_argument(
         "--order",
         metavar="ID",
         help='print the journey of this order instead, e.g. O3, or "day 2 O3" with several days',
     )
     run.set_defaults(handler=_run)
+
+    money = commands.add_parser(
+        "money", help="play the same, and say what it earned, what it cost, and why"
+    )
+    _add_playing_options(money)
+    money.add_argument(
+        "--order",
+        metavar="ID",
+        help='print every amount of this order instead, e.g. O3, or "day 2 O3" with several days',
+    )
+    money.set_defaults(handler=_money, save=None)
 
     compare_ = commands.add_parser(
         "compare", help="play the same weeks with every method and say which one is better"

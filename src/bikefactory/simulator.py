@@ -436,8 +436,8 @@ class Simulation:
         return None if numbers is None else Summary(*numbers)
 
     def entries(self) -> list[Entry] | None:
-        """Every amount that came in or went out, by time, of a run that is over; None if the factory
-        file has no money. rust/src/money.rs works them out, for everybody."""
+        """Every amount that came in or went out in a run that is over, by time; None if the
+        factory file has no money. rust/src/money.rs works them out, for everybody."""
         entries = self._core.entries()
         if entries is None:
             return None

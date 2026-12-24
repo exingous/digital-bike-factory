@@ -1,7 +1,7 @@
 """How times and tables are written for a reader of the terminal."""
 
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from bikefactory.orders import MINUTES_PER_DAY, format_time, parse_time
 
@@ -26,15 +26,29 @@ def duration(minutes: int) -> str:
     return f"{hours}h{rest:02d}" if hours else f"{rest} min"
 
 
-def amount(cents: int, currency: str) -> str:
-    """ "$1,234", or "-$4.80" when there are cents."""
-    whole, rest = divmod(abs(cents), 100)
-    return f"{'-' if cents < 0 else ''}{currency}{whole:,}{f'.{rest:02d}' if rest else ''}"
+def count(number: int, what: str) -> str:
+    """ "1 bike", or "1,000 bikes"."""
+    return f"{number:,} {what}" if number == 1 else f"{number:,} {what}s"
 
 
-def table(headers: Sequence[str], rows: Sequence[Sequence[object]], gap: int = 2) -> str:
-    """Left-aligned columns, each padded to its widest cell, `gap` spaces apart."""
-    lines = [(" " * gap).join(cells) for cells in _padded([headers, *rows])]
+def amount(cents: float, currency: str, decimals: int | None = None) -> str:
+    """ "$1,234", or "-$4.80". Without `decimals`: 2 when there are cents, and else none."""
+    if decimals is None:
+        decimals = 2 if cents % 100 else 0
+    number = f"{abs(cents) / 100:,.{decimals}f}"
+    is_below_0 = cents < 0 and number.strip("0.,") != ""
+    return f"{'-' if is_below_0 else ''}{currency}{number}"
+
+
+def table(
+    headers: Sequence[str],
+    rows: Sequence[Sequence[object]],
+    gap: int = 2,
+    right: Collection[int] = (),
+) -> str:
+    """Columns `gap` spaces apart, each padded to its widest cell. Left-aligned, except those with
+    these places."""
+    lines = [(" " * gap).join(cells) for cells in _padded([headers, *rows], right)]
     return "\n".join(line.rstrip() for line in lines)
 
 
@@ -45,9 +59,15 @@ def markdown_table(headers: Sequence[str], rows: Sequence[Sequence[object]]) -> 
     return "\n".join([first, line, *others])
 
 
-def _padded(rows: Sequence[Sequence[object]]) -> list[list[str]]:
+def _padded(rows: Sequence[Sequence[object]], right: Collection[int] = ()) -> list[list[str]]:
     """Text is put in Unicode NFC first, so "Chloé" counts as 5 characters even if the file
     stores the accent as a separate combining character."""
     cells = [[unicodedata.normalize("NFC", str(value)) for value in row] for row in rows]
     widths = [max(len(row[column]) for row in cells) for column in range(len(cells[0]))]
-    return [[cell.ljust(width) for cell, width in zip(row, widths, strict=True)] for row in cells]
+    return [
+        [
+            cell.rjust(width) if column in right else cell.ljust(width)
+            for column, (cell, width) in enumerate(zip(row, widths, strict=True))
+        ]
+        for row in cells
+    ]

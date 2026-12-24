@@ -2,17 +2,19 @@
 
 import json
 import random
+from typing import Any
 
 from pydantic import ValidationError
 
-from bikefactory.factory import Factory
+from bikefactory.factory import Factory, Money
 from bikefactory.orders import Day
 from bikefactory.simulator import Breakdown, Event, JobEvent, Simulation, Variation, draw_breakdowns
 
 
 def small_factory(luck: random.Random) -> Factory:
     """4 steps, up to 8 machines, 2 to 8 workers, 2 or 3 mechanics. The two shifts may leave a
-    gap or overlap. Some steps are so long that a job can go on until the next morning."""
+    gap or overlap. Some steps are so long that a job can go on until the next morning. The prices
+    are odd, so that every amount has to be rounded."""
     steps = ["Cut", "Weld", "Paint", "Test"]
     around_the_clock = {"start": "00:00", "end": "24:00"}
     shifts = {
@@ -32,60 +34,78 @@ def small_factory(luck: random.Random) -> Factory:
             workers[f"{shift} {number}"] = {"shift": shift, "speed": speed}
     workers["Early 0"]["speed"] = dict.fromkeys(steps, 1.0)  # so that every bike can be built
     little_room = luck.random() < 0.7  # the others have no limit at all
-    return Factory.model_validate(
-        {
-            "shifts": shifts,
-            "orders_per_day": 10,
-            "step_time_variation_percent": luck.choice([0, 20, 60]),
-            "paint_change": {"step": "Paint", "minutes": luck.choice([0, 8])},
-            "steps": steps,
-            "machines": [
-                {"id": f"{step} {number}", "step": step}
-                for step in steps
-                for number in range(luck.randint(1, 2))
-            ],
-            "waiting_places_per_machine": {
-                step: luck.choice([1, 1, 2])
-                for step in steps[1:]
-                if little_room and luck.random() < 0.8
-            },
-            "models": {
-                name: {
-                    "minutes": {
-                        step: luck.choice([luck.randint(1, 40)] * 15 + [600])
-                        for step in luck.sample(steps, needed)
-                    }
+    data: dict[str, Any] = {
+        "shifts": shifts,
+        "orders_per_day": 10,
+        "step_time_variation_percent": luck.choice([0, 20, 60]),
+        "paint_change": {"step": "Paint", "minutes": luck.choice([0, 8])},
+        "steps": steps,
+        "machines": [
+            {"id": f"{step} {number}", "step": step}
+            for step in steps
+            for number in range(luck.randint(1, 2))
+        ],
+        "waiting_places_per_machine": {
+            step: luck.choice([1, 1, 2])
+            for step in steps[1:]
+            if little_room and luck.random() < 0.8
+        },
+        "models": {
+            name: {
+                "minutes": {
+                    step: luck.choice([luck.randint(1, 40)] * 15 + [600])
+                    for step in luck.sample(steps, needed)
                 }
-                for name, needed in {
-                    "City": 4,
-                    "Kids": luck.randint(1, 4),
-                    "Cargo": luck.randint(1, 4),
-                }.items()
+            }
+            for name, needed in {
+                "City": 4,
+                "Kids": luck.randint(1, 4),
+                "Cargo": luck.randint(1, 4),
+            }.items()
+        },
+        "workers": workers,
+        "score": {
+            "rush_order_counts": 3,
+            "late_order_wins": 0.5,
+            "hours_late_to_win_nothing": 8,
+        },
+        "mechanics": {
+            "Max": {"shift": "Early"},
+            "Mona": {"shift": "Late"},
+            **({"Moe": {"shift": luck.choice(list(shifts))}} if luck.random() < 0.5 else {}),
+        },
+        "breakdowns": {
+            "small": {
+                "average_per_day": luck.choice([0, 2, 6]),
+                "hands_on_minutes": {"shortest": 1, "longest": 60},
             },
-            "workers": workers,
-            "score": {
-                "rush_order_counts": 3,
-                "late_order_wins": 0.5,
-                "hours_late_to_win_nothing": 8,
+            "large": {
+                "average_per_day": luck.choice([0, 0.5, 2]),
+                "hands_on_minutes": {"shortest": 60, "longest": 400},
+                "wait_for_part_hours": {"shortest": 1, "longest": 30},
             },
-            "mechanics": {
-                "Max": {"shift": "Early"},
-                "Mona": {"shift": "Late"},
-                **({"Moe": {"shift": luck.choice(list(shifts))}} if luck.random() < 0.5 else {}),
-            },
-            "breakdowns": {
-                "small": {
-                    "average_per_day": luck.choice([0, 2, 6]),
-                    "hands_on_minutes": {"shortest": 1, "longest": 60},
-                },
-                "large": {
-                    "average_per_day": luck.choice([0, 0.5, 2]),
-                    "hands_on_minutes": {"shortest": 60, "longest": 400},
-                    "wait_for_part_hours": {"shortest": 1, "longest": 30},
-                },
-            },
-        }
-    )
+        },
+    }
+    data["money"] = {
+        "currency": "$",
+        "bikes": {
+            "City": {"price": 99.95, "materials": 74.33},
+            "Kids": {"price": 49.99, "materials": 38.07},
+            "Cargo": {"price": 201.49, "materials": 0},
+        },
+        "rush_order_pays_percent_more": 13,
+        "late_order_costs_percent": {"each_hour": 7, "at_most": 33},
+        "paint_for_a_colour_change": 3.21 if data["paint_change"]["minutes"] else 0,
+        "energy_for_a_machine_hour": 4.87,
+        "repair_parts": {"small": 10.01, "large": 99.99},
+        "hour_of_work_after_the_shift": 31.13,
+        "wages_an_hour": {"worker": 20.57, "mechanic": 23.99},
+        "each_day": {"rent": 11.11, "wear_of_the_machines": 7.77, "insurance_and_office": 5.55},
+        "where_from": dict.fromkeys(
+            Money.model_fields.keys() - {"currency", "where_from"}, "invented"
+        ),
+    }
+    return Factory.model_validate(data)
 
 
 def cramped(luck: random.Random, factory: Factory) -> Factory:

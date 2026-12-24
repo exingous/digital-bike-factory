@@ -1,9 +1,12 @@
 """The money of a factory (D-045). Its file has dollars; we count in whole cents, which add up
-exactly. rust/src/money.rs works out every amount of a run, for everybody; here they are added up."""
+exactly. rust/src/money.rs works out every amount of a run, for everybody; here they are only
+added up."""
 
+import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Literal, get_args
 
 import bikefactory_core
@@ -41,8 +44,8 @@ class ModelAccounts:
     bikes: int  # finished
     sales: int
     own_costs: int  # of its orders
-    # Of what belongs to no order: repair parts, wages, rent and so on. Shared out by the base minutes
-    # of the orders, so that the profits of all models add up to that of the run.
+    # Of what belongs to no order: repair parts, wages, rent and so on. Shared out by the base
+    # minutes of the orders, so the profits of all models add up to that of the run.
     share: int
 
     @property
@@ -70,20 +73,25 @@ class Accounts:
         return sum(self.totals[reason] for reason in EVERY_DAY)
 
     @property
+    def left(self) -> int:
+        """To pay for that."""
+        return self.profit - self.every_day
+
+    @property
     def profit(self) -> int:
         return sum(self.totals.values())
 
     @property
     def bikes_needed(self) -> int | None:
-        """A day, to stop losing money, if each leaves as much as those of this run. None: they leave
-        nothing, so more of them don't help."""
-        left = self.profit - self.every_day
-        if left <= 0:
+        """A day, to stop losing money, if each leaves as much as those of this run. None: they
+        leave nothing, so more of them don't help."""
+        if self.left <= 0:
             return None
-        return -(self.every_day * self.bikes // (left * self.paid_days))  # -(-a // b) rounds up
+        a_bike, a_day = Fraction(self.left, self.bikes), Fraction(-self.every_day, self.paid_days)
+        return math.ceil(a_day / a_bike)
 
 
-def accounts(
+def add_up(
     factory: Factory,
     orders: Sequence[Order],
     days: int,
@@ -91,15 +99,16 @@ def accounts(
     finished: Mapping[str, int | None],
 ) -> Accounts:
     totals, times = Counter[Reason](), Counter[Reason]()
-    comes_in, goes_out, bikes = Counter[int](), Counter[int](), Counter[int | str]()
-    sales, own_costs, minutes = Counter[str](), Counter[str](), Counter[str]()
+    comes_in, goes_out, by_day = Counter[int](), Counter[int](), Counter[int]()
+    sales, own_costs, by_model = Counter[str](), Counter[str](), Counter[str]()
+    minutes = Counter[str]()
     by_id = {order.id: order for order in orders}
     for order in orders:
         minutes[order.model] += order.quantity * sum(factory.models[order.model].minutes.values())
         end = finished[order.id]
         if end is not None:
-            bikes[order.model] += order.quantity
-            bikes[end // MINUTES_PER_DAY] += order.quantity
+            by_model[order.model] += order.quantity
+            by_day[end // MINUTES_PER_DAY] += order.quantity
     for entry in entries:
         totals[entry.reason] += entry.cents
         times[entry.reason] += 1
@@ -115,11 +124,11 @@ def accounts(
         so_far += minutes[model]
         share = round(of_no_order * so_far / minutes.total()) - shared
         shared += share
-        models[model] = ModelAccounts(bikes[model], sales[model], own_costs[model], share)
+        models[model] = ModelAccounts(by_model[model], sales[model], own_costs[model], share)
     return Accounts(
         totals,
         times,
-        tuple(DayAccounts(bikes[day], comes_in[day], goes_out[day]) for day in range(days)),
+        tuple(DayAccounts(by_day[day], comes_in[day], goes_out[day]) for day in range(days)),
         times["wages"],
         models,
     )

@@ -1,11 +1,26 @@
-"""The text of `bikefactory show money`. The numbers come from the factory file and money.py."""
+"""The texts of `bikefactory show money` and `bikefactory money`. The numbers come from the factory
+file and from money.py: this module only lays out text."""
 
 import textwrap
+from collections.abc import Mapping, Sequence
+from functools import partial
 from pathlib import Path
 
 from bikefactory.factory import Factory
-from bikefactory.money import cents, money_of, wages_a_day
-from bikefactory.text import amount, duration, table
+from bikefactory.money import (
+    BY_CHOICE,
+    EVERY_DAY,
+    Accounts,
+    Reason,
+    add_up,
+    cents,
+    money_of,
+    wages_a_day,
+)
+from bikefactory.orders import Day, order_called, orders_in_a_row
+from bikefactory.report import heading
+from bikefactory.simulator import Simulation
+from bikefactory.text import amount, clock, count, duration, table
 
 # The names of the factory file, as a reader says them.
 _TITLES = {
@@ -85,4 +100,162 @@ def _lines(said: dict[str, str]) -> str:
     return "\n".join(
         textwrap.fill(text, 80, initial_indent=name.ljust(_WIDEST), subsequent_indent=" " * _WIDEST)
         for name, text in said.items()
+    )
+
+
+_REASONS: dict[Reason, str] = {
+    "sale": "Sales",
+    "materials": "Materials",
+    "late": "Late orders",
+    "paint": "Paint thrown away",
+    "energy": "Energy",
+    "repair parts": "Repair parts",
+    "work after the shift": "Work after the shift",
+    "wages": "Wages",
+    "rent": "Rent",
+    "wear of the machines": "Wear of the machines",
+    "insurance and office": "Insurance and office",
+}
+
+
+class _Shown:
+    """How amounts are written: a week in whole dollars, a small day to the cent, because it can be
+    checked by hand."""
+
+    def __init__(self, currency: str, sales: int) -> None:
+        self.currency = currency
+        self.decimals = 0 if sales >= cents(10_000) else 2
+
+    def __call__(self, number: float) -> str:
+        return amount(number, self.currency, self.decimals)
+
+    def for_one(self, number: float, bikes: int) -> str:
+        return amount(number / bikes, self.currency, 2) if bikes else "-"
+
+
+def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
+    """What `bikefactory money` prints about a run that is over."""
+    orders, finished = orders_in_a_row(days), run.finished()
+    sums = add_up(factory, orders, len(days), run.entries() or [], finished)
+    shown = _Shown(money_of(factory).currency, sums.totals["sale"])
+    never = sum(end is None for end in finished.values())
+    late = len(orders) - never - sum(run.on_time().values())
+    played = run.summary()
+    stopped = played.colour_changes - sums.times["paint"] if played else 0
+    details: dict[Reason, str] = {
+        "sale": count(sums.bikes, "bike"),
+        "materials": f"{count(sums.times['materials'], 'order')} begun",
+        "late": f"{late:,} late, {never:,} never finished",
+        "paint": count(sums.times["paint"], "colour change")
+        # By a breakdown: the machine still has the old colour, so nothing was thrown away yet.
+        + (f", {stopped:.0f} stopped" if stopped else ""),
+        "repair parts": count(sums.times["repair parts"], "breakdown"),
+        "work after the shift": count(sums.times["work after the shift"], "job"),
+    }
+    parts = [
+        f"Profit: {shown(sums.profit)}",
+        _reason_by_reason(sums, shown, details),
+        _to_stop_losing_money(sums, shown),
+    ]
+    if len(days) > 1:
+        parts.append(_day_by_day(sums, shown))
+    if orders:
+        parts.append(_model_by_model(sums, shown))
+    return "\n\n".join(parts)
+
+
+def _reason_by_reason(sums: Accounts, shown: _Shown, details: Mapping[Reason, str]) -> str:
+    def row(title: str, total: int, detail: str = "") -> list[str]:
+        a_day, a_bike = shown(total / sums.paid_days), shown.for_one(total, sums.bikes)
+        return [title, shown(total), a_day, a_bike, detail]
+
+    def rows(reasons: Sequence[Reason]) -> list[list[str]]:
+        return [row(_REASONS[why], sums.totals[why], details.get(why, "")) for why in reasons]
+
+    lines = [
+        *rows(["sale", *BY_CHOICE]),
+        row("Left", sums.left),
+        *rows(EVERY_DAY),
+        row("Profit", sums.profit),
+    ]
+    text = "What came in, and what went out:\n"
+    text += table(["", "Together", "A day", "A bike", ""], lines, right=(1, 2, 3))
+    if sums.paid_days < len(sums.days):
+        text += "\n" + textwrap.fill(
+            f"Wages, rent and the rest are paid for {count(sums.paid_days, 'day')}, until the last "
+            "new order. What comes after it only finishes what is left: in a real factory new "
+            "orders would come then, and pay for it.",
+            80,
+        )
+    return text
+
+
+def _to_stop_losing_money(sums: Accounts, shown: _Shown) -> str:
+    if not sums.bikes:
+        return "Not one bike was finished, so nobody can say how many are needed to earn money."
+    a_bike = shown.for_one(sums.left, sums.bikes)
+    a_day = shown(-sums.every_day / sums.paid_days)
+    if sums.bikes_needed is None:
+        return (
+            f"More bikes would not help: one leaves {a_bike} on average, before {a_day} a day for\n"
+            "wages, rent and the rest."
+        )
+    return (
+        f"To stop losing money: {sums.bikes_needed:,} bikes a day. Wages, rent and the rest cost "
+        f"{a_day}\na day, and a bike leaves {a_bike} for them. Finished here: "
+        f"{sums.bikes / sums.paid_days:,.0f} a day."
+    )
+
+
+def _day_by_day(sums: Accounts, shown: _Shown) -> str:
+    rows = [
+        [number, day.bikes, *map(shown, (day.comes_in, day.goes_out, day.comes_in + day.goes_out))]
+        for number, day in enumerate(sums.days, start=1)
+    ]
+    headers = ["Day", "Bikes", "Came in", "Went out", "Profit"]
+    return (
+        "Day by day. A bike's materials are paid when it is begun, its price at the end:\n"
+        + table(headers, rows, right=range(1, 5))
+    )
+
+
+def _model_by_model(sums: Accounts, shown: _Shown) -> str:
+    rows = [
+        [
+            name,
+            model.bikes,
+            *map(shown, (model.sales, model.own_costs, model.share, model.profit)),
+            shown.for_one(model.profit, model.bikes),
+        ]
+        for name, model in sorted(sums.models.items(), key=lambda item: -item[1].profit)
+    ]
+    headers = ["Model", "Bikes", "Sales", "Own costs", "Its share", "Profit", "A bike"]
+    return (
+        "Each model, the most profitable first:\n"
+        + table(headers, rows, right=range(1, 7))
+        + "\nIts share: of what belongs to no order, like wages, rent and repair parts, by the\n"
+        "base minutes of the orders."
+    )
+
+
+def paid_for(factory: Factory, days: Sequence[Day], run: Simulation, order_id: str) -> str:
+    """What `bikefactory money --order` prints: every amount of one order."""
+    order, currency = order_called(order_id, days), money_of(factory).currency
+    at = partial(clock, day_start=factory.opens, several_days=len(days) > 1)
+    entries = [entry for entry in run.entries() or [] if entry.order == order.id]
+    together = sum(entry.cents for entry in entries)
+    rows = [
+        *(
+            [
+                at(entry.minute),
+                _REASONS[entry.reason],
+                entry.machine or "",
+                amount(entry.cents, currency, 2),
+            ]
+            for entry in entries
+        ),
+        ["", "Together", "", amount(together, currency, 2)],
+    ]
+    return f"{heading(order, at)}\n\n" + table(
+        ["When", "What", "Machine", "Amount"], rows, right=[3]
     )
