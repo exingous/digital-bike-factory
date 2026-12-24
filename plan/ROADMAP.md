@@ -1640,7 +1640,7 @@ D-032: one session, started once, that trains everybody. D-028: the headline is 
 - The middle result and the spread are reported, never the best one
 - All play 300 or more test weeks of each kind once, after everything is final
 - The report says plainly win, tie or loss against the genetic algorithm and the expert rule
-- It says what each priority of the network costs and brings (D-033)
+- It says what the slider for saving paint costs and brings on the 5 networks (D-033)
 - The report shows the score of all 5 networks before learning, not only of a lucky one, and the course of the middle training is kept in the repository, so that anybody can watch it again
 
 **Subtasks**

@@ -27,13 +27,17 @@ carts were and what blocked machines waited for. All results above are from befo
 Every method is made again for this floor (E12-S06), one short training each. On tuning weeks 2601 to 2900: network 93.3,
 genetic 91.8 (network +1.49 ± 0.26), expert 90.6 (+2.69 ± 0.31), 5 untrained networks 33 to 50. The rides still to go count in the
 time to spare (D-029), the expert rule repairs first where most machines are blocked (D-026), quick orders is gone (D-033).
-These weeks are used up now. Next: the slider for paint (E12-S09), then the one big training (E12-S07).
+These weeks are used up now. The network has a slider for saving paint (D-033, `show paint`, `--save-paint`): at 1 it saves 70 of 392
+colour changes a week for 1.1 points, at 0 it plays as before; weeks 4301 to 4600 are used up too. Next: the one big training (E12-S07).
 Not yet: playing a day in the browser.
 Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 with its Why.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-24 · When a training misses its bar, ask first if the design can reach it at all, without training: a few minutes with a
+  fixed cost per colour change showed that there was room and where, and the next training passed at once.
+- 2026-12-24 · Two texts printed by the same function agree also when both are wrong. Compare a command with numbers made another way.
 - 2026-12-24 · An example with one of something can't show that all of them count: with one ride left, "the next ride" and
   "all rides" are the same, and 126 tests passed with the wrong one. Put at least two in the example.
 - 2026-12-24 · The best of 13 ideas looks good by luck: two facts gave about 0.1 with every seed, and almost nothing on fresh
