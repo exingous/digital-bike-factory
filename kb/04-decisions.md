@@ -686,6 +686,9 @@ Decision: B, in two groups, because only the first one judges the brain.
   nothing, costs the highest penalty, and its materials are lost if work on it had begun.
 - Size of the numbers: the factory sells to shops, so a bike leaves about a quarter of its price after materials. With good choices a week
   earns money, with bad ones it loses. All invented, in dollars, and the file says so.
+- While a week plays on the page (E11-S06, Claude): wages, rent and late penalties grow with every minute, everything else counts when it happens, and
+  the materials of a bike count when it is sold. Why: otherwise a week that ends at +$20,702 says -$13,800 on Wednesday, because the money stands in
+  half-made bikes. The panel says how much is not counted yet. `bikefactory money` books materials when a bike is begun; the totals are the same.
 Example: a bike sells for $600, its materials cost $450. On time it leaves $150. 2 h late: 2 x $30 less, so $90. 5 h late: $0. 10 h late or
 more: $300 less, a loss of $150. Refusing it would have been better.
 Why: a thin margin and a real penalty make a late bike, wasted paint and a refused order real choices.

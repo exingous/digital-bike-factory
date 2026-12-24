@@ -33,7 +33,7 @@ The big training is done and judged (E12-S07, results/final-comparison.md), on 3
 Network 3 and genetic algorithm 5, the middle ones, are published.
 The website is online, https://exingous.github.io/digital-bike-factory/, published by CI from main; `make demo` opens it here. One large factory in
 3D (D-043, Three.js), daylight that turns into evening; phones get the flat view. The title says who runs it and changes it at the same minute;
-the numbers stand next to the expert rule's. "New week" plays another of 12 weeks made for the website, live in the browser, event for event as in Python.
+the numbers, first of all what the week has earned until this minute, stand next to the expert rule's, and a click shows what the money is made of. "New week" plays another of 12 weeks made for the website, live in the browser, event for event as in Python.
 New direction since 2026-12-24 (D-042): one large factory in 3D (D-043), money (D-045) and profit as the only goal (D-046), machines that
 can be converted, a training room on the own computer (D-044). `make studio` opens the training room: start or continue
 a training by generations or hours, and see its curve (the 3D factory comes into it with E17-S02).

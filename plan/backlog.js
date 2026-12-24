@@ -3085,7 +3085,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Break a machine for two days and read what it costs",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       70
+      ],
+      "model": "opus",
+      "tokens": 314000
+     }
     }
    ]
   },
