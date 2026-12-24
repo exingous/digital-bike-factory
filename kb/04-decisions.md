@@ -585,3 +585,16 @@ mouse. Finer squares would change nothing: distances wrong by up to 6 m at rando
 Rejected: A, nothing to draw and no reason why a machine doesn't fit; C, overlaps and turning machines become a project of their own.
 Consequences: + easy to draw, check and rearrange / − all machines look equally large · Revisit if: the market (E13)
 sells machines of different sizes.
+
+## D-038 · The floor looks like a blueprint, with real little bikes
+Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M3)
+Options: A) a plan seen from above, every bike a point of light  B) a small world seen at an angle  C) real 3D
+Decision: A, but with small drawn bikes instead of points: white lines on blueprint blue. A sketch plays a real day (research_notes/floor-look).
+- A bike is bare metal until Paint, then it has its colour. So the paint on the floor, and what the slider for saving paint does, can be seen.
+- Orange is only for trouble with room: a blocked machine glows, more the longer it lasts, and a full waiting area gets an orange border.
+- No meaning by colour alone: rush has a flag, late an exclamation mark, broken a cross, and a blocked machine is filled.
+- Machines have their name; on a phone, below about 45 pixels a square, only the picture.
+Why: in the sketch a jam is seen at once, 12 waiting bikes still look like bikes, and the squares are those of the map (D-036).
+Rejected: B, not sketched: 30 machines to draw by hand, and the front ones hide the back ones; C, left out by D-019 and heavy on a phone; points of
+light, because a bike factory without bikes could be any factory.
+Consequences: + light, one canvas, works on a phone / − flat · Revisit if: visitors don't see what blocks what (E06-S09).
