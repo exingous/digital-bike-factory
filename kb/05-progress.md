@@ -19,6 +19,8 @@ Official results in this factory: expert rule 90.3 (86.3% on time), genetic algo
 Those are the bars for the network. The neural network (D-031: small and simple) can run the factory: `run --week 3 --rule network`. It has learned
 nothing yet: 59.7 there, the expert rule 93.9. Next (E05): one short training from nothing. Then the floor map (E12), and only
 then the one big training and the official comparison (D-032).
+The factory has a map (D-036): `bikefactory show floor` draws it from data/factory.json, with the metres between any two
+things. Nothing uses it yet: carts come with E12-S05 (D-035).
 Not yet: a trained network, playing a day in the browser.
 Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 with its Why.
 

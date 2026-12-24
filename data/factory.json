@@ -54,6 +54,24 @@
     { "id": "test-1", "step": "Test" },
     { "id": "test-2", "step": "Test" }
   ],
+  "map": {
+    "metres_per_square": 6,
+    "metres_per_minute": 60,
+    "signs": {
+      "C": "Cut", "B": "Bend", "W": "Weld", "S": "Sand", "P": "Paint",
+      "D": "Decals", "H": "Wheels", "R": "Drivetrain", "A": "Assemble", "T": "Test"
+    },
+    "squares": [
+      "#   #   #   #   #   #   #   #   #   #   #   #   #   #   #",
+      "#   .   C1  C2  B1  B2  W1  .   W2  W3  S1  S2  P1  .   #",
+      "IN  .   .   .   .   .   .   .   .   .   .   .   .   .   #",
+      "#   .   C3  c   b   W4  w   .   W5  S3  s   p   P2  .   #",
+      "#   .   T1  A1  A2  a   R1  .   R2  H1  H2  D1  P3  .   #",
+      "OUT .   .   .   .   .   .   .   .   .   .   .   .   .   #",
+      "#   .   t   T2  A3  A4  r   .   R3  H3  h   d   D2  .   #",
+      "#   #   #   #   #   #   #   #   #   #   #   #   #   #   #"
+    ]
+  },
   "models": {
     "City":       { "minutes": { "Cut": 8, "Bend": 6, "Weld": 14, "Sand": 7, "Paint": 10, "Wheels": 9, "Drivetrain": 9, "Assemble": 14, "Test": 5 } },
     "Kids":       { "minutes": { "Cut": 5, "Weld": 8, "Paint": 8, "Decals": 5, "Wheels": 6, "Assemble": 9, "Test": 4 } },

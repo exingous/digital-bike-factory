@@ -31,6 +31,7 @@ that one:
 ```sh
 uv run bikefactory show factory
 uv run bikefactory show factory --factory data/tiny-factory.json --minutes
+uv run bikefactory show floor
 uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factory.json
 ```
 
@@ -51,6 +52,10 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `waiting_places_per_machine.<step>` | optional: how many bikes can wait before the step, for each of its machines, integer, > 0; a step left out has no limit ([below](#room-between-the-steps)) | `{"Weld": 2, ...}` |
 | `machines[].id` | machine name, unique | `"cut-1"` |
 | `machines[].step` | the step it performs; a step may have several machines | `"Cut"` |
+| `map` | optional: where everything stands ([below](#the-map)) | see below |
+| `map.metres_per_square`, `map.metres_per_minute` | size of a square and pace of a cart, integers, 1 to 1000 | `6`, `60` |
+| `map.signs.<letter>` | the step that the letter stands for in the drawing; each step has one, A to Z | `{"C": "Cut", ...}` |
+| `map.squares` | the drawing, one text per row | see below |
 | `models.<model>.minutes.<step>` | base time for one bike, whole minutes, > 0; a step left out is skipped | `{"Cut": 5, "Weld": 8, ...}` |
 | `workers.<worker>.shift` | the shift they work in | `"Morning"` |
 | `workers.<worker>.speed.<step>` | speed factor, > 0 (1.2 = 20% faster); a step left out is one they cannot do | `{"Cut": 1.3, ...}` |
@@ -342,6 +347,47 @@ and every step has a worker who can do it.
   same step. **Lost** adds up what its blocked machines lost, in hours with a shift on. The machines
   are often those of earlier steps, up to several steps back.
 - **The journey of an order** (`--order`) says until when it was blocked.
+
+## The map
+
+```sh
+uv run bikefactory show floor             # the drawing, and what each sign means
+uv run bikefactory show floor --from C1   # how far it is from machine C1 to everything else
+```
+
+`map.squares` is a drawing of the hall, seen from above ([D-036](../kb/04-decisions.md)). This is the
+tiny factory:
+
+```
+#   #   #   #   #   #   #
+IN  .   .   .   .   .   #
+#   c   C1  w   W1  .   #
+#   a   A1  p   P1  .   #
+OUT .   .   .   .   .   #
+#   #   #   #   #   #   #
+```
+
+| Sign | What is on the square |
+|---|---|
+| `#` | a wall; the edge of the drawing is walls and the two doors |
+| `.` | an aisle: free floor where carts drive |
+| `W1`, `W2` | the first and the second machine of that step in the list `machines` |
+| `w` | the waiting area of that step. The first step has one too: a bike is put aside there when its machine breaks |
+| `IN`, `OUT` | the doors where frames come in and finished bikes leave |
+
+**To move a machine**, swap its sign with a `.` or with another sign. Nothing else has to change. Signs
+have at least one space between them; more spaces only make it easier to read.
+
+A cart drives up, down, left and right, on aisles only, and gets to a thing from an aisle beside it.
+**The distance** is the number of squares of the shortest way, times 6 m. From C1 to A1, right behind it:
+1 up to the aisle, 3 to the right, 3 down, 3 to the left, 1 up to A1. 11 squares, 66 m.
+
+A map is refused if a square holds two things, if something is missing, there twice, outside the
+walls, or if nobody can get to it from the door IN. The message says what and where; rows and
+columns count from 1, walls included, as in `show floor`.
+
+**The map changes no result yet**: bikes still jump to their next step, until story E12-S05. So a
+rule that was tuned without the map gets no warning about another factory. A file without `map` is valid.
 
 ## Breakdowns and several days
 

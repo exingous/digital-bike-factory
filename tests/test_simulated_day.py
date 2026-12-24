@@ -44,7 +44,9 @@ def as_planned(factory: Factory, day: Day) -> Variation:
 
 
 def edited(factory: Factory, **changes: object) -> Factory:
-    return Factory.model_validate(json.loads(factory.model_dump_json()) | changes)
+    # Without the map: some of these factories have other machines.
+    data = json.loads(factory.model_dump_json()) | {"map": None}
+    return Factory.model_validate(data | changes)
 
 
 def with_a_mechanic(factory: Factory, **changes: object) -> Factory:

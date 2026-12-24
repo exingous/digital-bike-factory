@@ -22,6 +22,7 @@ def one_worker(minutes: int, closes: str = "16:00") -> dict[str, Any]:
         "shifts": {"Day": {"start": "08:00", "end": closes}},
         "steps": ["Cut"],
         "machines": [{"id": "cut-1", "step": "Cut"}, {"id": "cut-2", "step": "Cut"}],
+        "map": None,  # it shows the machines of the tiny factory
         "models": {"City": {"minutes": {"Cut": minutes}}},
         "workers": {"Ana": {"shift": "Day", "speed": {"Cut": 1.0}}},
         "paint_change": {"step": "Cut", "minutes": 0},

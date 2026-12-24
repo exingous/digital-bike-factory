@@ -10,6 +10,7 @@ mod bikefactory_core {
     use crate::expert::ExpertSettings;
     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
     use crate::facts::{Fact, JOB_FACTS, REPAIR_FACTS};
+    use crate::map;
     use crate::network::{self, Network, Priorities};
     use crate::play_many::Game;
     use crate::rules::Rule;
@@ -169,6 +170,34 @@ mod bikefactory_core {
                 "quickest-first" => Ok(Rule::QuickestFirst),
                 _ => Err(format!("unknown rule '{name}'")),
             }
+        }
+    }
+
+    /// A Python class around the map.
+    #[pyclass]
+    struct FloorMap(map::FloorMap);
+
+    #[pymethods]
+    impl FloorMap {
+        #[new]
+        fn new(drawing: map::Drawing) -> PyResult<FloorMap> {
+            let made = map::FloorMap::new(&drawing).map(FloorMap);
+            made.map_err(|mistakes| PyValueError::new_err(mistakes.join("\n")))
+        }
+
+        /// Of the machines as in the factory file, then of the waiting area of each step, then
+        /// IN and OUT.
+        fn signs(&self) -> Vec<String> {
+            self.0.signs.clone()
+        }
+
+        /// Between two signs of the map.
+        fn metres(&self, from: &str, to: &str) -> PyResult<u64> {
+            let place = |sign: &str| {
+                let message = || PyValueError::new_err(format!("nothing has the sign '{sign}'"));
+                self.0.place(sign).ok_or_else(message)
+            };
+            Ok(self.0.metres[place(from)?][place(to)?])
         }
     }
 
