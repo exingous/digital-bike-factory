@@ -247,7 +247,10 @@ shows every pair. Which one that is does not depend on the results.
 
 A comparison on test weeks adds lines to `results/runs.tsv`, which git keeps: these are the results of
 the project. One on tuning weeks adds the same lines to `results/tuning.tsv`, which git ignores: it is
-only for whoever develops. No one writes in them by hand. Per kind of week there is one line per method, with `against` empty, then one per pair:
+only for whoever develops. No one writes in them by hand. The lines of commits `794f948` and `b0003f3` were
+played before the room between the steps was limited, so they can't be compared with later ones.
+
+Per kind of week there is one line per method, with `against` empty, then one per pair:
 
 | Column | Meaning |
 |---|---|

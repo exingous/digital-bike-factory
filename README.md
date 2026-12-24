@@ -50,42 +50,39 @@ make rust-page
 
 ## Results today
 
-**These numbers are from the factory before the room between its steps was limited.** With 2 places
-per machine it is harder, and everybody will be tuned, trained and measured again there. To play it as
-it was, remove `waiting_places_per_machine` from a copy of `data/factory.json` and give it with
-`--factory`.
+No neural network yet: these are the five methods that it will be compared with. Each one played the
+same 300 normal test weeks of 1000 orders, then 300 calm and 300 hard ones, with looser and tighter
+deadlines. Nothing was tuned or trained on them. The score is the share of the points that could be won:
+an on-time order wins all its points, a late one half at most, and rush orders count 3 times.
 
-No neural network yet: these are the four rules that it will be compared with. Each one played the
-same 300 test weeks of 1000 orders, which nothing was tuned on. The score is the share of the points
-that could be won: an on-time order wins all its points, a late one half at most, and rush orders
-count 3 times.
+| Who chooses the next job | **Score, normal** | On time | Score, calm | On time | Score, hard | On time |
+|---|---|---|---|---|---|---|
+| Oldest order first | 20.4 | 9.2% | 29.6 | 20.0% | 16.8 | 5.2% |
+| Closest deadline first | 22.7 | 8.5% | 34.8 | 20.7% | 18.5 | 5.2% |
+| Quickest job first | 54.6 | 44.6% | 63.1 | 60.4% | 49.4 | 34.8% |
+| Expert rule from the literature, adapted and tuned | 90.3 | 86.3% | 94.2 | 93.3% | 85.3 | 77.4% |
+| **Genetic algorithm** | **91.9** | **88.5%** | **95.3** | **94.6%** | **87.5** | **80.5%** |
 
-| Who chooses the next job | Score out of 100 | Orders on time |
-|---|---|---|
-| Oldest order first | 20.1 | 9.1% |
-| Closest deadline first | 22.2 | 8.4% |
-| Quickest job first | 65.8 | 61.4% |
-| **Expert rule from the literature, adapted and tuned** | **95.1** | **93.3%** |
+On normal weeks the genetic algorithm is 1.57 ± 0.28 points ahead of the expert rule, and had the
+better score in 86% of them. It is also ahead on calm weeks (+1.03 ± 0.24) and hard ones (+2.20 ± 0.29).
+The factory and its weeks are invented.
 
-The expert rule is 29.3 ± 0.3 points ahead of the next one, and had the best score in every one of
-the 300 weeks. With looser deadlines it scores 97.7 (97.6% on time), with tighter ones 90.4 (85.5%). The
-factory and its weeks are invented.
+**This is one training of the genetic algorithm**, with random seed 1, chosen beforehand. The margins
+cover the luck of the weeks, not the luck of the training. On 300 weeks kept for development, trainings
+with seeds 1, 2 and 3 scored 92.1, 92.3 and 91.9, against 90.2 for the expert rule. When the neural network
+is judged (story E05-S07), several trainings will play the test weeks.
+
+Both see which waiting areas are full and which machines are blocked. On the same development weeks that
+is worth 0.7 to 0.9 points to the expert rule and 0.4 to 0.7 to the genetic algorithm, over 3 seeds each.
 
 ```sh
-uv run bikefactory compare    # plays them all again, and adds its lines to results/runs.tsv
+uv run bikefactory compare          # plays them all again, and adds its lines to results/runs.tsv
+uv run bikefactory train genetic    # evolves the genetic algorithm again, in a few minutes
 ```
 
 The same code and factory file give the same numbers. `git restore results/runs.tsv` removes the lines
-you added.
-
-The genetic algorithm has not played the test weeks yet, so it is not in the table. On 200 tuning
-weeks, which are for use during development and which neither side was trained on, it scored 95.9
-against 94.9 for the expert rule: +0.96 ± 0.13. Two more trainings with other random seeds gave
-+1.07 ± 0.18 and +1.02 ± 0.15.
-
-```sh
-uv run bikefactory train genetic    # evolves it again, in a few minutes
-```
+you added. The first 60 results in that file are older: they come from the factory before the room between
+its steps was limited, where the expert rule scored 95.1. Don't compare them with the table above.
 
 ## What the prototype showed
 
@@ -94,9 +91,9 @@ with training, its share of orders on time went from 56% and 68% (2 runs) to 94%
 algorithm did as well, 95%, without any network.
 
 Don't compare these numbers with the table above: the prototype played single days, in a simpler
-factory. Its expert rule had 88% of the orders on time; today's has 96% on single days (300 made-up
-ones that it was not tuned on). So the AI now has a much harder opponent, and whether it can win is
-an open question. Details: [the prototype's notes](research_notes/prototype-large-factory/README.md).
+factory where any number of bikes could wait. Its expert rule had 88% of the orders on time; today's,
+with little room, has 94% on single days (300 made-up ones that it was not tuned on). So the network now
+has much harder opponents, and whether it can win is an open question. Details: [the prototype's notes](research_notes/prototype-large-factory/README.md).
 Clickable sketch of the future page: download and open [docs/preview.html](docs/preview.html).
 
 ## Roadmap
