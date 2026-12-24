@@ -2291,7 +2291,13 @@ window.BACKLOG = {
       "decision"
      ],
      "check": "kb/04 has the entry",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       44
+      ],
+      "model": "opus"
+     }
     },
     {
      "id": "E05-S03",
