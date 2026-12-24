@@ -58,6 +58,12 @@ class Watched:
 
     def _read(self) -> dict[str, Any]:
         training = _load(self.file, Training, DataError)
+        if training.price:
+            raise DataError(
+                f"{self.file}: here a trained network learned to save paint. This page only shows "
+                "how a network learns for points. What saving paint brings and costs: "
+                "`bikefactory show paint`"
+            )
         about = training.about
         return {
             "usual_generations": GENERATIONS,

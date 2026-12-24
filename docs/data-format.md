@@ -258,15 +258,16 @@ It gives every possible job a score, and the highest wins; of equal ones, the bi
 The same network chooses the repairs. It is small, 1,232 numbers ([D-031](../kb/04-decisions.md)):
 
 1. A first layer of 16 units reads each job alone: the same facts as the genetic algorithm, whether it
-   is a repair, and how much saving paint counts, see below.
+   is a repair, and, if it needs a colour change, how much saving paint counts, see below.
 2. The average of what the units gave for all the jobs is put beside each job.
 3. A second layer of 16 units reads both, and one last sum gives the score.
 
 [`rust/src/network.rs`](../rust/src/network.rs) runs it, in training, in this command and in the browser.
 
-`run --save-paint`, from 0 (the default) to 1, will say how much few colour changes count besides the
-points. **It does nothing yet**: the 16 numbers of the network that read it are 0, and the training leaves them
-alone. They get a learning step of their own ([D-033](../kb/04-decisions.md), story E12-S09).
+`run --save-paint`, from 0 (the default) to 1, says how much few colour changes count besides the
+points. 16 of the numbers belong to it: slider × number is added to how much "colour change needed" counts for
+each unit of the first layer. So at 0 they count for nothing, and repairs never notice the slider. They get a
+learning step of their own, see [Saving paint](#saving-paint).
 
 ### How it learns
 
@@ -318,6 +319,34 @@ as above: a change of the Rust code. The page only reads, so the training doesn'
 The file grows by about 10 kB per generation, and git ignores its folder. The best network is in
 `data/network.json`, with the same two fingerprints as the genetic algorithm. If that file is
 missing, `--rule network` plays with a new network that has learned nothing, and says so.
+
+### Saving paint
+
+```sh
+uv run bikefactory train paint   # teaches data/network.json, in about 10 minutes
+uv run bikefactory show paint    # what the slider brings and costs, in about 12 seconds
+```
+
+A second, short step for a trained network ([D-033](../kb/04-decisions.md)). It learns in the same way, with these differences:
+
+- Only the 16 numbers for saving paint move, from 0. All the others stay as they are.
+- The slider is at 1, and each colour change of a week costs 0.05 points. The best generation is the one
+  with the most points left after that.
+- It takes 80 generations, and ends with a table for the slider at 0, 0.5 and 1 on tuning weeks 4301 to 4600,
+  which no training used. `show paint` prints the same table.
+
+`--network FILE` teaches another network, and `--save FILE` puts the result somewhere else than in the file it came from.
+The generations go in `trainings/network-paint-seed-1.json`: the name of the network file, then the seed.
+A file that holds the training of another network is refused, not written over. The command can be stopped and goes
+on like the main training. `show training` doesn't show this step.
+
+A network made for another factory is refused at the start. If the file to write in has changed when the step
+ends, for example because another training put its network there, it is left alone and the command says so.
+
+In the network file, `trained` says how the main training went, and `saving_paint` how the 16 numbers were
+made: `seed`, `generation` and `points_per_colour_change`. A file without `saving_paint` is fine: its slider
+changes nothing, and `run` says so. `train network` makes such a file, also when it starts from a network
+that could save paint: the old 16 numbers would not fit the new others.
 
 ## Comparing methods
 

@@ -518,6 +518,7 @@ Decision: B.
   about 20 settings of the genetic algorithm, turned by hand, never saved more than 0.04 hours.
 - Saving paint stays, as a slider from 0 to 1. After the main training only its own 16 numbers learn, with the slider high and
   everything else frozen. At 0 those numbers count for nothing, so the headline can't get worse.
+- The 16 numbers change how much "colour change needed" counts for a job: slider x number is added to it.
 - Built in E12-S09, learned for real in E12-S07. The website shows the slider only if its effect is clear.
 Why: paint is a real second goal: by hand the genetic algorithm goes from 380 to 311 changes for 1.4 points. In the
 common training its signal was about 100 times smaller than luck. Alone, one minute of learning saved 9.2 ± 2.6
@@ -525,6 +526,12 @@ changes for 0.16 ± 0.19 points (one run).
 Rejected: A, because Leo wants several goals; C, because that is trying until it works, and trains much more (D-032).
 Consequences: + the headline is safe / − one slider instead of two · Revisit if: the second step saves too little to
 be seen, or the floor (E12) or the money (E11) bring a goal that pulls harder.
+How it went (E12-S09). The bar, fixed before any training: at least 40 changes saved a week at 1, for at most 2 points.
+- First design: the 16 numbers pushed all options alike. It saved 7.7 ± 1.5, and stronger numbers at most 12. Missed.
+- Check without training: with a fixed cost for each colour change, this network can save 62 for 0.8 points. So there was room, and
+  one second design was allowed, the one above. No third one, no other price, no longer training.
+- Second design, 300 fresh tuning weeks: 0.5 saves 41.2 ± 1.8 for 0.38 ± 0.11 points, 1 saves 70.3 ± 1.9 for 1.13 ± 0.13 (orders on
+  time from 91.6% to 89.9%). Seeds 2 and 3 on the same network: 65 and 72. Calm and hard weeks pass too: 70 for 0.71 and 71 for 1.73.
 
 ## D-034 · The same digits on every computer
 Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M2)

@@ -13,7 +13,7 @@
 
 use crate::choices::{Repair, Trio};
 use crate::factory::Factory;
-use crate::facts::{JOB_FACTS, Moment, REPAIR_FACTS};
+use crate::facts::{COLOUR_CHANGE, JOB_FACTS, Moment, REPAIR_FACTS};
 use crate::floor::Floor;
 use std::ops::Range;
 
@@ -50,12 +50,14 @@ pub struct Network {
 impl Network {
     /// `numbers` are rows of 16, one number per unit, in this order:
     /// - first layer: a row per fact about a job, then per fact about a repair, then for "it is a
-    ///   repair" and for saving paint, and the start of the units;
+    ///   repair" and for "saving paint, and the job needs a colour change", and the start of the
+    ///   units;
     /// - second layer: a row per unit of the first layer, then per average, and the start;
     /// - the last sum.
     ///
     /// `save_paint` says how much few colour changes count besides the points, from 0 (not at all)
-    /// to 1 (D-033).
+    /// to 1 (D-033). It changes how much a needed colour change counts for each unit, and nothing
+    /// else. So at 0 it changes nothing, and a repair doesn't notice it.
     pub fn new(numbers: &[f32], save_paint: f32) -> Result<Network, String> {
         let needed = first_sizes().len();
         if numbers.len() != needed {
@@ -82,15 +84,19 @@ impl Network {
         let mut rows = rows.iter().copied();
         // Each call takes the rows that follow those of the call before.
         let mut take = |count| -> Vec<Units> { rows.by_ref().take(count).collect() };
-        let job_facts = take(JOB_FACTS.len());
+        let mut job_facts = take(JOB_FACTS.len());
         let repair_facts = take(REPAIR_FACTS.len());
         let for_all = take(3);
         let own = take(UNITS);
         let average = take(UNITS);
         let ends = take(2);
 
-        let mut job_start = for_all[2];
-        add(&mut job_start, save_paint, &for_all[1]);
+        for (fact, counts) in JOB_FACTS.iter().zip(&mut job_facts) {
+            if fact.name == COLOUR_CHANGE {
+                add(counts, save_paint, &for_all[1]);
+            }
+        }
+        let job_start = for_all[2];
         let mut repair_start = job_start;
         add(&mut repair_start, 1.0, &for_all[0]); // yes, it is a repair
         Ok(Network {
@@ -204,8 +210,8 @@ fn bend(units: Units) -> Units {
     units.map(|sum| if sum > 0.0 { sum } else { 0.0 })
 }
 
-/// Which of the numbers belong to saving paint: how much its priority counts for each unit of the
-/// first layer.
+/// Which of the numbers belong to saving paint: how much more a needed colour change counts for
+/// each unit of the first layer when the slider is at 1.
 pub fn numbers_for_saving_paint() -> Range<usize> {
     let row = JOB_FACTS.len() + REPAIR_FACTS.len() + 1;
     row * UNITS..(row + 1) * UNITS

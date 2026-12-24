@@ -83,6 +83,9 @@ const fn fact<Of>(
 const HOUR: f64 = 60.0;
 const YES_OR_NO: (f64, f64) = (0.0, 1.0);
 
+/// The fact that the slider for saving paint makes count more or less (D-033).
+pub const COLOUR_CHANGE: &str = "colour change needed";
+
 /// What is known about a job that could start. `|job| job.to_spare` is a small function: it
 /// gets a job and gives its minutes to spare.
 #[rustfmt::skip] // one fact per line
@@ -102,7 +105,7 @@ pub static JOB_FACTS: &[Fact<Job>] = &[
     fact("worker", "number of steps the worker knows", |job| job.skills, 3.0, (0.0, 3.0)),
     fact("worker", "work waiting at the worker's other steps", |job| job.needed_elsewhere, 30.0, (0.0, 3.0)),
     fact("worker", "time left in the shift", |job| job.shift_left, 8.0 * HOUR, (0.0, 3.0)),
-    fact("colour", "colour change needed", |job| yes(job.colour_change), 1.0, YES_OR_NO),
+    fact("colour", COLOUR_CHANGE, |job| yes(job.colour_change), 1.0, YES_OR_NO),
     fact("colour", "bikes waiting for the new colour", |job| job.wait_for_new_colour, 5.0, (0.0, 3.0)),
     fact("colour", "bikes waiting for the colour that is lost", |job| job.wait_for_lost_colour, 5.0, (0.0, 3.0)),
     fact("colour", "machines already in the new colour", |job| job.already_in_new_colour, 1.0, (0.0, 3.0)),
