@@ -26,6 +26,7 @@ export class Eye {
   private covered: Covered = { left: 0, right: 0, top: 0, bottom: 0 };
   private size: [width: number, height: number] = [1, 1];
   private hasMoved = true; // since the last picture
+  private isTouched = false;
   private flight?: { from: View; to: View; done: number };
 
   /** `corners`: what has to be seen in the first view. */
@@ -46,12 +47,14 @@ export class Eye {
       maxTargetRadius: 8, // and not away from the hall
     });
     this.controls.cursor.copy(middle);
+    // Only somebody who moves it leaves the first view, not somebody who clicks on a machine.
+    this.controls.addEventListener("start", () => {
+      this.isTouched = true;
+      if (this.flight) this.leave();
+    });
     this.controls.addEventListener("change", () => {
       this.hasMoved = true;
-    });
-    this.controls.addEventListener("start", () => {
-      this.isHome = false;
-      this.flight = undefined;
+      if (this.isTouched && !this.flight) this.isHome = false;
     });
   }
 
@@ -75,6 +78,7 @@ export class Eye {
   goHome(slowly: boolean): void {
     const to = this.firstView();
     this.isHome = true;
+    this.isTouched = false;
     this.flight = undefined;
     if (slowly) {
       const from = { position: this.camera.position.clone(), target: this.target.clone() };

@@ -83,7 +83,7 @@ export class Machinery {
   }
 
   private machine(machine: Machine, number: number, moment: Moment): void {
-    const { now, worked, lamps, floor, walks } = moment;
+    const { now, worked, lamps, floor, walks, heat } = moment;
     const { state, job, repaired } = machine;
     const { crowds } = this;
     // Asked in each picture, so that a machine can get another step during the week.
@@ -103,7 +103,7 @@ export class Machinery {
       for (const own of places(turned))
         crowds.add(`mover ${step} ${n}`, own.premultiply(place), tint);
     });
-    crowds.add("pad", place, colour.set(state === "blocked" ? TROUBLE : FLOOR.pad));
+    crowds.add("pad", place, colour.set(state === "blocked" && !heat ? TROUBLE : FLOOR.pad));
     if (isBroken) crowds.add("fence", place);
     if (model.colour) this.colour(machine, number, model.colour.at, now);
 

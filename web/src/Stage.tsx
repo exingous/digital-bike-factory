@@ -14,6 +14,7 @@ import {
 import type { Floor } from "./day.ts";
 import { shape } from "./draw.ts";
 import { FlatPicture } from "./FlatPicture.tsx";
+import type { Focus, Note } from "./focus.ts";
 import type { Covered } from "./hall/camera.ts";
 import { paint } from "./hall/colours.ts";
 import type { View } from "./hall/view.ts";
@@ -21,13 +22,14 @@ import { type Books, inMoney, newsOf } from "./money.ts";
 import type { Moves } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 import type { Time } from "./time.ts";
+import { bikeIn } from "./why.ts";
 import { type Sign, sentence, signsOf } from "./words.ts";
 
-/** What the page asks a picture: which machine or area is at this point, and where one is. In pixels
- * from the upper left corner of the picture. */
+/** What the page asks a picture: which machine, area or bike is at this point, and where one is. In
+ * pixels from the upper left corner of the picture. */
 export type Picture = {
-  signAt(x: number, y: number): string | undefined;
-  onScreen(sign: string): [x: number, y: number];
+  thingAt(x: number, y: number): string | undefined;
+  onScreen(thing: string): [x: number, y: number] | undefined;
 };
 
 export type PictureProps = {
@@ -37,6 +39,7 @@ export type PictureProps = {
   time: Time;
   label: string; // the picture in words, for visitors who can't see it
   chosen?: string;
+  focus?: Focus; // what stands out
   picture: RefObject<Picture | null>;
   onDrawn: () => void;
 };
@@ -52,14 +55,17 @@ type StageProps = Omit<PictureProps, "chosen" | "picture" | "onDrawn"> & {
   hall?: typeof View; // no 3D: undefined
   view: RefObject<View | null>; // for the buttons that move the camera
   onLost: () => void; // the browser took the 3D away
+  asked?: string; // the machine, the area or the bike that a panel tells more about
+  onAsk?: (thing: string) => void; // somebody clicked on one. Without it, a click does nothing.
 };
 
 export function Stage(props: StageProps) {
-  const { hall, view, onLost, books, covered, edges = EDGES, ...shown } = props;
-  const { factory, moves, floorOf, time } = shown;
+  const { hall, view, onLost, books, covered, edges = EDGES, asked, onAsk, ...shown } = props;
+  const { factory, moves, floorOf, time, focus } = shown;
   const picture = useRef<Picture>(null);
   const signs = useRef<HTMLDivElement>(null);
   const [chosen, setChosen] = useState<string>();
+  const pressed = useRef<[x: number, y: number]>([0, 0]);
   const floor = floorOf(time.now);
   const { columns, rows } = shape(factory);
 
@@ -68,7 +74,10 @@ export function Stage(props: StageProps) {
     const placed: { sign: HTMLElement; x: number; y: number; width: number }[] = [];
     for (const sign of signs.current?.children ?? []) {
       if (!(sign instanceof HTMLElement) || picture.current === null) continue;
-      const [x, y] = picture.current.onScreen(sign.dataset.of ?? "");
+      const at = picture.current.onScreen(sign.dataset.of ?? "");
+      sign.hidden = at === undefined;
+      if (at === undefined) continue;
+      const [x, y] = at;
       sign.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
       const { width } = sign.dataset;
       if (width !== undefined) placed.push({ sign, x, y, width: Number(width) });
@@ -86,18 +95,34 @@ export function Stage(props: StageProps) {
   }, []);
   useLayoutEffect(placeSigns);
 
-  const point = ({ buttons, clientX, clientY, currentTarget, type }: PointerEvent) => {
-    if (type === "pointermove" && buttons > 0) return; // somebody turns the factory
+  const thingAt = ({ clientX, clientY, currentTarget }: PointerEvent) => {
     const { left, top } = currentTarget.getBoundingClientRect();
-    setChosen(picture.current?.signAt(clientX - left, clientY - top));
+    return picture.current?.thingAt(clientX - left, clientY - top);
   };
-  const drawn = { ...shown, chosen, picture, onDrawn: placeSigns };
+  const point = (event: PointerEvent) => {
+    if (event.type === "pointermove" && event.buttons > 0) return; // somebody turns the factory
+    setChosen(thingAt(event));
+  };
+  const press = (event: PointerEvent) => {
+    pressed.current = [event.clientX, event.clientY];
+    point(event);
+  };
+  const letGo = (event: PointerEvent) => {
+    const [x, y] = pressed.current;
+    if (Math.hypot(event.clientX - x, event.clientY - y) > STILL) return; // it was no click
+    const thing = thingAt(event);
+    if (thing && event.button === 0) onAsk?.(thing);
+  };
+  const isBack = (thing: string) =>
+    focus !== undefined && (focus.bike !== undefined || !focus.signs.includes(thing));
+  const drawn = { ...shown, chosen: chosen ?? asked, picture, onDrawn: placeSigns };
   return (
     <div
-      className="stage"
+      className={`stage${chosen && onAsk ? " can-ask" : ""}`}
       style={{ "--shape": columns / rows } as React.CSSProperties}
       onPointerMove={point}
-      onPointerDown={point}
+      onPointerDown={press}
+      onPointerUp={letGo}
       onPointerLeave={({ pointerType }) => pointerType === "mouse" && setChosen(undefined)}
     >
       {hall ? (
@@ -106,9 +131,16 @@ export function Stage(props: StageProps) {
         <FlatPicture {...drawn} />
       )}
       <div className="signs" ref={signs}>
-        {hall && signsOf(factory, floor).map((sign) => <SignAbove key={sign.of} {...sign} />)}
+        {hall &&
+          !focus?.heat &&
+          signsOf(factory, floor).map((sign) => (
+            <SignAbove key={sign.of} {...sign} isBack={isBack(sign.of)} />
+          ))}
+        {(hall || !focus?.heat) &&
+          focus?.notes.map((note) => <NoteAbove key={note.of} {...note} />)}
         {!isCalm() &&
           time.speed <= FAST &&
+          focus === undefined &&
           newsOf(factory, moves, books, Math.max(NEWS * time.speed, 1)).map(
             ({ key, of, cents }) => (
               <div
@@ -121,8 +153,8 @@ export function Stage(props: StageProps) {
               </div>
             ),
           )}
-        <Chooser {...{ factory, chosen, setChosen }}>
-          {chosen && sentence(factory, moves, floor, chosen)}
+        <Chooser {...{ factory, chosen, setChosen, onAsk }}>
+          {chosen && chosen !== asked ? sentence({ factory, moves, floor }, chosen) : undefined}
         </Chooser>
       </div>
     </div>
@@ -133,14 +165,28 @@ const NEWS = 2; // seconds that an amount rises: as in page.css
 const FAST = 1; // minutes in a second. Faster, too many amounts would rise at once.
 
 const SIGN_HEIGHT = 24; // pixels
+const STILL = 6; // pixels: a finger is never quite still during a click
 
-function SignAbove(sign: Sign) {
-  const { of, kind, text, short } = sign;
-  const isColour = kind === "new colour";
-  // About as wide as its long text, in pixels. To measure it in each picture would be slow.
-  const width = 20 + 7 * text.length + (isColour ? 48 : 0);
+/** About as wide as its long text, in pixels. To measure it in each picture would be slow. */
+const widthOf = (text: string) => 20 + 7 * text.length;
+
+function NoteAbove({ of, text, short }: Note) {
   return (
-    <div className={`sign ${kind}`} data-of={of} data-width={width}>
+    <div className="sign note" data-of={of} data-width={widthOf(text)}>
+      <span>
+        <b className="long">{text}</b>
+        <b className="short">{short}</b>
+      </span>
+    </div>
+  );
+}
+
+function SignAbove(sign: Sign & { isBack: boolean }) {
+  const { of, kind, text, short, isBack } = sign;
+  const isColour = kind === "new colour";
+  const width = widthOf(text) + (isColour ? 48 : 0);
+  return (
+    <div className={`sign ${kind}${isBack ? " back" : ""}`} data-of={of} data-width={width}>
       <span>
         {isColour && (
           <>
@@ -162,18 +208,19 @@ const STEPS: Record<string, [down: number, right: number]> = {
   ArrowRight: [0, 1],
 };
 
-/** The sentence about what is under the mouse. For the keyboard it is a button above the machine, and
- * the arrow keys go to the next one. */
+/** The sentence about what is under the mouse. For the keyboard it is a button above the machine: the
+ * arrow keys go to the next one, and Enter tells more. */
 function Chooser(props: {
   factory: Factory;
   chosen?: string;
-  setChosen: (sign?: string) => void;
+  setChosen: (thing?: string) => void;
+  onAsk?: (thing: string) => void;
   children?: string;
 }) {
-  const { factory, chosen, setChosen, children } = props;
+  const { factory, chosen, setChosen, onAsk, children } = props;
   const { squares, machines } = factory;
   const last = useRef(machines[0].sign);
-  if (chosen) last.current = chosen;
+  if (chosen && bikeIn(chosen) === undefined) last.current = chosen;
   const press = (event: KeyboardEvent) => {
     const step = STEPS[event.key];
     if (step === undefined) return;
@@ -192,14 +239,23 @@ function Chooser(props: {
     <button
       type="button"
       className="sign about"
-      data-of={last.current}
+      data-of={chosen ?? last.current}
       aria-label={children ?? "Machines"}
-      aria-description="The arrow keys go from machine to machine"
+      aria-description={`The arrow keys go from machine to machine${onAsk ? ", Enter tells more" : ""}`}
+      onClick={(event) => {
+        event.stopPropagation(); // it is not a click on the picture
+        onAsk?.(last.current);
+      }}
       onFocus={() => setChosen(last.current)}
       onBlur={() => setChosen(undefined)}
       onKeyDown={press}
     >
-      {children && <span>{children}</span>}
+      {children && (
+        <span>
+          {children}
+          {onAsk && <small>Click for more</small>}
+        </span>
+      )}
     </button>
   );
 }
@@ -209,12 +265,12 @@ function Hall(
   props: PictureProps &
     Required<Pick<StageProps, "hall" | "view" | "onLost" | "covered" | "edges">>,
 ) {
-  const { factory, moves, floorOf, time, label, chosen, picture, onDrawn } = props;
+  const { factory, moves, floorOf, time, label, chosen, focus, picture, onDrawn } = props;
   const { hall, view, onLost, covered, edges } = props;
   const { listen } = time;
   const canvas = useRef<HTMLCanvasElement>(null);
-  const shown = useRef({ moves, floorOf, chosen });
-  shown.current = { moves, floorOf, chosen };
+  const shown = useRef({ moves, floorOf, chosen, focus });
+  shown.current = { moves, floorOf, chosen, focus };
   const right = useRef(covered);
 
   useEffect(() => {

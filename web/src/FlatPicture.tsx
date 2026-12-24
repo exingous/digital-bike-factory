@@ -1,12 +1,14 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import type { Floor } from "./day.ts";
-import { drawFloor, drawMotion, middleOf, penFor, SIGNS, shape, signAt } from "./draw.ts";
+import { drawFloor, drawMotion, penFor, SIGNS, shape, toMap, toPicture } from "./draw.ts";
 import type { Pen } from "./figures.ts";
+import { middleOf, spotOf, thingAt } from "./focus.ts";
 import type { PictureProps } from "./Stage.tsx";
+import { bikeIn } from "./why.ts";
 
 /** The factory from above, moving. */
 export function FlatPicture(props: PictureProps) {
-  const { factory, moves, floorOf, time, label, picture, onDrawn } = props;
+  const { factory, moves, floorOf, time, label, focus, picture, onDrawn } = props;
   const { columns, rows } = shape(factory);
   const still = useRef<HTMLCanvasElement>(null);
   const moving = useRef<HTMLCanvasElement>(null);
@@ -19,13 +21,22 @@ export function FlatPicture(props: PictureProps) {
   useEffect(() => {
     if (width === 0) return;
     const height = (width * rows) / columns;
+    let moment = 0;
     picture.current = {
-      signAt: (x, y) => signAt(factory, width, x, y),
-      onScreen: (sign) => middleOf(factory, width, sign),
+      thingAt: (x, y) => {
+        const point = toMap(factory, width, [x, y]);
+        return thingAt(factory, moves, floorOf(Math.floor(moment)), moment, point);
+      },
+      onScreen: (thing) => {
+        const bike = bikeIn(thing);
+        const at =
+          bike === undefined ? middleOf(factory, thing) : spotOf(factory, moves, bike, moment);
+        return at && toPicture(factory, width, [at[0], at[1] - 0.4]);
+      },
     };
-    onDrawn();
     let drawn: Floor | undefined;
     return listen((now, speed) => {
+      moment = now;
       const floor = floorOf(Math.floor(now));
       if (floor !== drawn) {
         const pen = penFor(still.current, width, height);
@@ -33,9 +44,10 @@ export function FlatPicture(props: PictureProps) {
         drawn = floor;
       }
       const pen = penFor(moving.current, width, height);
-      if (pen) drawMotion(pen, factory, moves, floor, now, speed, width);
+      if (pen) drawMotion(pen, factory, moves, floor, now, speed, width, focus);
+      onDrawn(); // what lies above the picture can go with a bike
     });
-  }, [listen, factory, moves, floorOf, width, rows, columns, picture, onDrawn]);
+  }, [listen, factory, moves, floorOf, width, rows, columns, focus, picture, onDrawn]);
 
   return (
     <div role="img" aria-label={label}>

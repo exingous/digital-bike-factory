@@ -2,7 +2,7 @@
 // changes at a whole minute. `drawMotion` draws what moves in between, up to 60 times a second.
 // Plain TypeScript, no React.
 
-import { cartsAt, exitSpot } from "./carts.ts";
+import { cartsAt, exitSpot, type Point } from "./carts.ts";
 import { type Area, bikeOf, type Floor, type Machine, type Person, type State } from "./day.ts";
 import {
   BUSY,
@@ -28,6 +28,7 @@ import {
   TROUBLE,
   WALL,
 } from "./figures.ts";
+import { type Focus, spotOf, tracksOf } from "./focus.ts";
 import { MINUTES_PER_DAY, type Moves } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 
@@ -67,17 +68,15 @@ function onTheMap(pen: Pen, factory: Factory, width: number): number {
   return size;
 }
 
-/** In a picture of this width: the sign of the machine or the area at this point, */
-export function signAt(factory: Factory, width: number, x: number, y: number): string | undefined {
+/** From a point of a picture of this width to the squares of the map, */
+export function toMap(factory: Factory, width: number, [x, y]: Point): Point {
   const size = width / shape(factory).columns;
-  const sign = factory.squares[Math.floor(y / size + CUT)]?.[Math.floor(x / size + CUT)];
-  return ["#", ".", "IN", "OUT"].includes(sign) ? undefined : sign;
+  return [x / size + CUT, y / size + CUT];
 }
-/** and the middle of the upper edge of the one with this sign. */
-export function middleOf(factory: Factory, width: number, sign: string): [x: number, y: number] {
+/** and back. */
+export function toPicture(factory: Factory, width: number, [x, y]: Point): Point {
   const size = width / shape(factory).columns;
-  const [x, y] = corners(factory).get(sign) ?? [0, 0];
-  return [(x + 0.5 - CUT) * size, (y + 0.1 - CUT) * size];
+  return [(x - CUT) * size, (y - CUT) * size];
 }
 
 /** The upper left corner of each thing on the map, in squares. */
@@ -105,8 +104,9 @@ export function drawFloor(pen: Pen, factory: Factory, floor: Floor, width: numbe
   });
   // The glow first, so that it never covers a neighbour.
   factory.machines.forEach(({ sign }, number) => {
-    const { state, stuckFor } = floor.machines[number];
-    if (state === "blocked") glow(pen, ...corner(sign), size, stuckFor ?? 0);
+    const { state, stuck } = floor.machines[number];
+    if (state !== "blocked" || stuck === undefined) return;
+    glow(pen, ...corner(sign), size, floor.minute - stuck.since);
   });
   factory.machines.forEach(({ sign, name }, number) => {
     const machine = floor.machines[number];
@@ -382,6 +382,7 @@ export function drawMotion(
   now: number,
   speed: number,
   width: number,
+  focus?: Focus,
 ): void {
   const size = onTheMap(pen, factory, width);
   const at = corners(factory);
@@ -416,6 +417,84 @@ export function drawMotion(
   for (const { at, carries } of carts) {
     const bike = carries === undefined ? undefined : bikeOf(moves.orders[carries], floor.minute);
     drawCart(pen, at[0] * size, at[1] * size, size * 0.44, bike);
+  }
+  if (focus?.heat) drawHeat(pen, factory, focus, size);
+  else if (focus) drawFocus(pen, factory, moves, focus, now, size);
+}
+
+/** A veil over everything, with a hole for each thing that stands out. */
+function drawFocus(
+  pen: Pen,
+  factory: Factory,
+  moves: Moves,
+  { signs, bike }: Focus,
+  now: number,
+  size: number,
+): void {
+  const at = corners(factory);
+  const spot = bike === undefined ? undefined : spotOf(factory, moves, bike, now);
+  pen.beginPath();
+  pen.rect(0, 0, factory.squares[0].length * size, (factory.squares.length + 1) * size);
+  for (const sign of new Set(signs)) {
+    const [x, y] = at.get(sign) ?? [0, 0];
+    pen.roundRect(x * size, y * size, size, size, size * 0.1);
+  }
+  pen.globalAlpha = 0.68;
+  pen.fillStyle = PAPER;
+  pen.fill("evenodd");
+  pen.globalAlpha = 1;
+  pen.strokeStyle = DEEP;
+  if (bike === undefined) {
+    const [x, y] = at.get(signs[0]) ?? [0, 0]; // the one that was clicked
+    pen.lineWidth = Math.max(size * 0.05, 2);
+    pen.beginPath();
+    pen.roundRect(x * size, y * size, size, size, size * 0.1);
+    pen.stroke();
+    return;
+  }
+  pen.lineWidth = Math.max(size * 0.07, 2);
+  pen.lineJoin = pen.lineCap = "round";
+  for (const track of tracksOf(factory, moves, bike, now)) {
+    pen.beginPath();
+    for (const [x, y] of track) pen.lineTo(x * size, y * size);
+    pen.stroke();
+  }
+  if (spot === undefined) return;
+  drawBike(pen, spot[0] * size, spot[1] * size, size * 0.5, bikeOf(moves.orders[bike], now));
+  pen.beginPath();
+  pen.arc(spot[0] * size, spot[1] * size, size * 0.42, 0, 7);
+  pen.stroke();
+}
+
+/** Orange squares, the darker the longer, with the time in them. */
+function drawHeat(pen: Pen, factory: Factory, { heat, notes }: Focus, size: number): void {
+  pen.globalAlpha = 0.94;
+  pen.fillStyle = PAPER;
+  pen.fillRect(0, 0, factory.squares[0].length * size, (factory.squares.length + 1) * size);
+  const at = corners(factory);
+  const names = new Map(
+    [...factory.machines, ...factory.areas.map(({ sign, step }) => ({ sign, name: step }))].map(
+      ({ sign, name }) => [sign, name],
+    ),
+  );
+  pen.textAlign = "center";
+  pen.textBaseline = "middle";
+  for (const [sign, share] of heat ?? []) {
+    const [x, y] = at.get(sign) ?? [0, 0];
+    pen.globalAlpha = 0.06 + 0.8 * share;
+    pen.fillStyle = TROUBLE;
+    pen.beginPath();
+    pen.roundRect((x + 0.04) * size, (y + 0.04) * size, size * 0.92, size * 0.92, size * 0.09);
+    pen.fill();
+    pen.globalAlpha = 1;
+    const [middle, isNamed] = [(x + 0.5) * size, size >= NAMED];
+    pen.fillStyle = TEXT;
+    pen.font = font(size * 0.2, 500);
+    if (isNamed) pen.fillText(names.get(sign) ?? "", middle, (y + 0.28) * size, size * 0.84);
+    const note = notes.find(({ of }) => of === sign);
+    if (note === undefined) continue;
+    pen.font = font(isNamed ? size * 0.28 : 10, 700);
+    pen.fillText(isNamed ? note.text : note.short, middle, (y + (isNamed ? 0.62 : 0.5)) * size);
   }
 }
 
@@ -489,7 +568,7 @@ export const SIGNS: { text: string; drawing: (pen: Pen) => void }[] = [
     text: "changing the paint colour",
     drawing: (pen) => {
       const newColour = { from: "red", to: "green", until: 8 };
-      const job = { from: 0, until: 8, minutes: 8, worker: 0, newColour };
+      const job = { from: 0, until: 8, minutes: 8, planned: 8, worker: 0, newColour };
       machine(pen, "changes colour", { job });
     },
   },
