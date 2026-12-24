@@ -327,6 +327,20 @@ not at all. So it can be read while the training runs, and the training can be s
 - `--cores 2` leaves more of the computer free. Without it, half of the cores are used. The number
   changes nothing in the result, and other programs always go first.
 
+**The training room**, `uv run bikefactory studio`, does the same from a page (`make studio` builds that page first).
+It uses the same files: `trainings/NAME.json` goes on in the terminal with `--training trainings/NAME.json` and the
+`--seed` that is in the file, and the other way round.
+
+![The training room after a training](training-room.png)
+
+- A new training gets the first seed that no training there has.
+- With hours, it ends after the generation in which the time runs out. While the computer sleeps, nothing counts.
+- Closing the page doesn't stop a training. Stopping `studio` does, however it ends. Finished generations are kept.
+- A training in a folder inside `trainings/`, like those of `train all`, goes on in a copy.
+- It writes nothing outside `trainings/`: `data/network.json` stays as it is.
+- One training at a time. An empty hidden file beside a training, like `.NAME.json.lock`, keeps two programs from
+  writing the same one. It can stay, or be deleted when nothing trains.
+
 `uv run bikefactory show training` opens a page on this computer that shows how the network in `data/network.json`
 learned, without training anything: `data/network-training.json` is in the repository for that. With
 `--training trainings/network-seed-1.json` it follows a training on this computer, also before it begins and
