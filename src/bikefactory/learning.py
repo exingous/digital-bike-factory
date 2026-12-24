@@ -57,6 +57,10 @@ _FOR_PAINT = range(*bikefactory_core.network_numbers_for_saving_paint())
 # The networks that `course` keeps, by generation: more at the start, where most is learned.
 MOMENTS = (0, 1, 2, 5, 10, 15, 20, 30, 50, 100)
 
+# What the main training raises (D-027), as the training room calls it. If the network learns for
+# something else one day, only this and `aim` change.
+AIM = {"name": "score", "unit": "points", "decimals": 1}
+
 NOTHING = "nothing"  # where a training starts: random numbers
 UNSEEN_WEEKS = range(2601, 2901)  # tuning weeks that nobody learned from or was picked on
 SLIDER_WEEKS = range(4301, 4601)  # others, to see what the slider for saving paint does
@@ -109,7 +113,7 @@ class Training(_Record):
 
     def worth(self, week: Summary | Generation) -> float:
         """What this training raises."""
-        return week.score - self.price * week.colour_changes
+        return aim(week) - self.price * week.colour_changes
 
     @property
     def learned(self) -> int:
@@ -135,6 +139,11 @@ class Training(_Record):
         """How its best network was made, for whoever reads the file of that network."""
         what = "points_per_colour_change" if self.price else "started_from"
         return {"seed": self.about["seed"], "generation": self.best, what: self.about[what]}
+
+
+def aim(week: Summary | Generation) -> float:
+    """What the main training raises, of anybody who played."""
+    return week.score
 
 
 def begin(factory: Factory, seed: int, start: Network | None = None) -> Training:
@@ -292,6 +301,12 @@ def course(training: Training) -> Training:
 def load_training(path: Path, asked: Training) -> Training:
     """What `save_training` wrote, to go on with it. An error if it is not the one asked for."""
     saved = _load(path, Training, DataError)
+    check_it_goes_on(path, saved, asked)
+    return saved
+
+
+def check_it_goes_on(path: Path, saved: Training, asked: Training) -> None:
+    """An error if what the file holds is not the training asked for, or can't go on."""
     if not saved.now.numbers:
         raise DataError(
             f"{path} only keeps the course of a training, to watch it with `bikefactory show "
@@ -305,4 +320,3 @@ def load_training(path: Path, asked: Training) -> Training:
     if wanted["started_from"] == NOTHING or (started_from != NOTHING and its_own):
         wanted["started_from"] = started_from
     refuse_another(path, was, wanted)
-    return saved

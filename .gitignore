@@ -14,3 +14,4 @@ results/tuning.tsv
 trainings/
 web/node_modules/
 web/dist/
+.*.json.lock

@@ -1,8 +1,11 @@
 """The file of a training. It is written after each generation, so the training can be stopped at
 any moment, also with the power button, and go on later as if it had never been stopped."""
 
+import fcntl
 import os
-from collections.abc import Mapping
+import time
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -20,6 +23,44 @@ def save_training(training: BaseModel, path: Path) -> None:
         file.flush()
         os.fsync(file.fileno())  # really on the disk, not only on its way there
     unfinished.replace(path)
+
+
+@contextmanager
+def alone(file: Path) -> Iterator[None]:
+    """Only one program at a time writes this training; the next one gets an error. An empty hidden
+    file beside it is the lock. The system opens it when the program ends, however it ends."""
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with file.with_name(f".{file.name}.lock").open("w") as lock:
+        for tries_left in reversed(range(5)):
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if not tries_left:
+                    raise DataError(
+                        f"{file} is being trained by another program: the training room, or a "
+                        "command in another terminal. Stop that one first"
+                    ) from None
+                time.sleep(0.1)  # maybe `in_training` was only looking
+        yield
+
+
+def in_training(folder: Path) -> set[Path]:
+    """The files in this folder, and in those inside it, that a program is training right now."""
+    busy = set()
+    for lock_file in folder.rglob(".*.json.lock"):
+        with lock_file.open() as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                busy.add(lock_file.with_name(lock_file.name[1 : -len(".lock")]))
+    return busy
+
+
+def let_others_go_first() -> None:
+    """Low priority: this program only gets the time that other programs leave."""
+    with suppress(PermissionError):  # it is already as patient as possible
+        os.nice(10)
 
 
 def refuse_another(
