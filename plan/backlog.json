@@ -2030,7 +2030,14 @@
           },
           "tags": [],
           "check": "Train, then `bikefactory compare`",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              40
+            ],
+            "model": "opus",
+            "tokens": 330768
+          }
         }
       ]
     },

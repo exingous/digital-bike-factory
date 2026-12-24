@@ -13,13 +13,16 @@ The report starts with the score (D-027): the share of the points that could be 
 Four rules can play it (`--rule expert`); the expert rule, tuned on tuning weeks, is the one to beat.
 `uv run bikefactory compare` plays 300 test weeks with all of them and says who is better, with margins
 of error; results/runs.tsv keeps those on test weeks. The bar for the AI: the expert rule, 95.1 (93.3% on time).
-Not yet: the AI, playing a day in the browser. What it will see is decided (D-029).
-Next: E04-S02 (the genetic algorithm).
+The genetic algorithm (`train genetic`, `show genetic`) beats the expert rule by 0.90 ± 0.12 points on 300
+tuning weeks it never met (2001 to 2300), and all 3 seeds win. Not played on test weeks yet: limited waiting space (D-030) comes first.
+Not yet: the neural network, playing a day in the browser.
 Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 with its Why.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-23 · "The score rises" proves little: it also rose with parents drawn at random. A test of
+  learning needs a bar that learning alone can pass, measured with the learning switched off.
 - 2026-12-23 · A review of the whole stage found what the reviews of single PRs could not: a README with
   the prototype's numbers, a published share no test protected. Do it before every tag.
 - 2026-12-23 · The first result file names a commit, so its branch can't be rebased. Build a story that

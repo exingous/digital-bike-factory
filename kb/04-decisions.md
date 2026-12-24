@@ -403,8 +403,8 @@ Decision: A, the same list for both. In five groups, so that a choice can be exp
 - Worker: speed here, slower than the best free one, number of skills, work waiting at the other steps
   they know, time left in the shift.
 - Colour: change needed, bikes waiting in the new and in the old colour, machines already in it.
-- Floor: work waiting, pressing work, free workers and free machines at this step; the same for the next
-  step, and its broken machines; all the work and all the late bikes.
+- Floor: work waiting, pressing work, free workers and free machines at this step; work waiting, free and
+  broken machines at the next one; all the work and all the late bikes.
 - Repair: minutes of work, how long it has been broken, and the work waiting, pressing or still to come,
   free and broken machines at its step.
 - Each fact is divided by a fixed, round number (hours, tens of minutes, shares) and limited, so that most
@@ -416,7 +416,7 @@ otherwise the AI learns those weeks by heart. Fixed scales: a trained network st
 Rejected: B because it costs 0.2 to 0.6 points, and groups already make the list readable; C because it
 needs far more training, cannot be explained and leaves no genetic algorithm to compare with.
 Consequences: + one list, one code for both / − someone had to think of the facts; those that are equal
-for all options (all the work, late bikes) can only help the network · Revisit if: the network no longer
+for all options (all the work, late bikes, time left in the shift) can only help the network · Revisit if: the network no longer
 gains anything over the genetic algorithm, or a what-if (E07) needs something that is not in the list.
 
 ## D-030 · A factory with a map, limited room and a machine market
