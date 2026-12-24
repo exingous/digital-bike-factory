@@ -3258,7 +3258,14 @@
           },
           "tags": [],
           "check": "Choose the expert rule on the left and compare its score with `bikefactory run`",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              62
+            ],
+            "model": "opus",
+            "tokens": 267767
+          }
         }
       ]
     },
