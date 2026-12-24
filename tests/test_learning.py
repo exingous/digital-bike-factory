@@ -12,11 +12,19 @@ from itertools import batched
 from pathlib import Path
 
 import pytest
+from bikefactory_core import network_numbers_for_saving_paint
 
 from bikefactory.cli import main
 from bikefactory.factory import DataError, Factory, load_factory
-from bikefactory.learning import Training, begin, learn, load_training, save_training
-from bikefactory.rules import Network, load_network, new_network
+from bikefactory.learning import (
+    Training,
+    begin,
+    begin_saving_paint,
+    learn,
+    load_training,
+    save_training,
+)
+from bikefactory.rules import Network, can_save_paint, load_network, new_network, save_network
 from bikefactory.runs import PoolError, Runs
 from bikefactory.simulator import Simulation, Summary, average, play_games, play_many
 
@@ -63,7 +71,7 @@ def test_the_network_learns_from_nothing_to_play_well(small: Factory) -> None:
     assert scores[0] < 60
     assert scores[-1] > 82
 
-    # It learned for the points only, so being told to save paint changes nothing yet.
+    # It learned for the points only, so being told to save paint changes nothing.
     numbers = training.generations[-1].numbers
     weeks = Runs(small, "tuning").started(range(641, 651))
     points, paint = play_many(weeks, [Network(numbers), Network(numbers, save_paint=1)])
@@ -254,3 +262,84 @@ def test_learning_can_go_on_from_a_trained_network_in_another_factory(
     for path, asked in (file, begin(other, 1, stranger)), (stopped.file, begin(small, 3, trained)):
         with pytest.raises(DataError, match="started from"):
             load_training(path, asked)
+
+
+def test_a_trained_network_learns_to_save_paint_with_16_numbers_of_its_own(
+    small_file: Path, stopped: Stopped
+) -> None:
+    # All the orders of a day are there in the morning, and there is so much time that each one is
+    # on time in any order. So the score is always 100, and only paint can be learned.
+    content = json.loads(small_file.read_text("utf-8"))
+    ages = {"shortest": 100, "longest": 100}
+    deadlines = dict.fromkeys(("calm", "normal", "hard", "rush"), ages)
+    content["new_orders"] |= {"waiting_at_opening": 12, "deadline_times_the_work": deadlines}
+    calm_file = small_file.with_name("calm-factory.json")
+    calm_file.write_text(json.dumps(content), "utf-8")
+    calm = load_factory(calm_file)
+
+    trained = load_network(stopped.network_file).rule
+    assert isinstance(trained, Network)
+    *_, training = learn(calm, begin_saving_paint(calm, 1, trained), 16, range(641, 681))
+    first, end = network_numbers_for_saving_paint()
+    learned = training.best_network.numbers
+    assert (*learned[:first], *learned[end:]) == (*trained.numbers[:first], *trained.numbers[end:])
+
+    weeks = Runs(calm, "tuning").started(range(3001, 3201))
+    before, after = (
+        average(play_games([(week, Network(learned, slider)) for week in weeks]))
+        for slider in (0, 1)
+    )
+    # Of 53 changes a week it saves 2.8, and 2.5 to 2.8 with the seeds 1 to 6. If changes cost
+    # nothing it saves 0, and with steps that luck decides 0.3 at most in 6 tries.
+    assert before.colour_changes - after.colour_changes > 2
+
+
+def test_saving_paint_can_be_taught_to_any_network_file_and_mixes_up_none(
+    small_file: Path,
+    stopped: Stopped,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def content(file: Path) -> dict[str, object]:
+        found: dict[str, object] = json.loads(file.read_text("utf-8"))
+        return found
+
+    monkeypatch.chdir(tmp_path)
+    ours, theirs = Path("ours/network.json"), Path("theirs/network.json")
+    for file in ours, theirs:
+        file.parent.mkdir()
+    ours.write_text(stopped.network_file.read_text("utf-8"), "utf-8")
+    before = content(ours)
+    save_network(new_network(5), theirs, load_factory(small_file), {"seed": 5})
+    not_taught = content(theirs)
+    assert load_network(theirs).rule == new_network(5)  # a file without the second step is fine
+
+    teach = ["train", "paint", "--factory", str(small_file), "--generations"]
+    assert main([*teach, "1", "--network", str(ours)]) == 0
+    # The same command goes on, though the file now holds a network that took the step before.
+    assert main([*teach, "3", "--network", str(ours)]) == 0
+    table = capsys.readouterr().out.split("The slider for")[-1]
+    after = content(ours)
+    assert after["trained"] == before["trained"]
+    assert isinstance(after["saving_paint"], dict)
+    assert after["saving_paint"].items() >= {"seed": 1, "points_per_colour_change": 0.05}.items()
+    taught = load_network(ours).rule
+    assert isinstance(taught, Network)
+    begun = begin_saving_paint(load_factory(small_file), 1, taught)
+    training = load_training(Path("trainings/network-paint-seed-1.json"), begun)
+    assert len(training.generations) == 4
+    assert training.best_network == taught
+    # What it knows about saving paint fits only its other numbers, so a new training forgets it.
+    forgot = begin(load_factory(small_file), 1, taught).now
+    assert not can_save_paint(Network(forgot.numbers))
+    # What was said at the end can be seen again at any time.
+    assert main(["show", "paint", "--network", str(ours), "--factory", str(small_file)]) == 0
+    assert capsys.readouterr().out.split("The slider for")[-1] == table
+
+    # Another network with the same name: its step would go in the same file, so it is refused.
+    kept = Path("trainings/network-paint-seed-1.json").read_text("utf-8")
+    assert main([*teach, "1", "--network", str(theirs)]) == 2
+    assert "--training" in capsys.readouterr().err
+    assert Path("trainings/network-paint-seed-1.json").read_text("utf-8") == kept
+    assert content(theirs) == not_taught

@@ -5,12 +5,14 @@ numbers. One copy of the network adds a change, another one subtracts it, and bo
 weeks. If the first did better, the change helps; if the second did, its opposite helps. Then the
 network takes one small step towards everything that helped. This is known as evolution strategies.
 
-It learns for the points only. Its numbers for saving paint stay 0: they are for a learning step of
-their own, which is still to be built.
+First it learns for the points only: the main training. Then a second, short one teaches it to save
+paint when asked. It works the same way, but only 16 numbers move, the slider is at 1, and each
+colour change costs a part of a point. At 0 the slider makes those numbers count for nothing, so
+the network plays as the main training left it.
 
 Three kinds of weeks, never the same ones: it learns on training weeks, picks the best generation
 on the tuning weeks that also judge the genetic algorithm, and is compared on tuning weeks 2601 to
-2900. The test weeks are out of reach in here.
+2900, or 4301 to 4600 for the slider. The test weeks are out of reach in here.
 """
 
 import json

@@ -31,6 +31,7 @@ uv run bikefactory run --week 3 --rule expert                 # a made-up week o
 uv run bikefactory run --week 3 --rule network                # a neural network that learned from nothing
 uv run bikefactory compare --pool tuning --weeks 50           # five ways to choose, side by side
 uv run bikefactory show genetic                               # what the genetic algorithm learned
+uv run bikefactory show paint                                 # what the network's slider for saving paint does
 make bench        # how long a day and a week take to make up and to play
 ```
 
@@ -48,8 +49,8 @@ make rust-page
    carts carry the bikes along the aisles of a map.
 2. **A genetic algorithm** learns how much each fact matters when choosing a job. It is the opponent to beat.
 3. **A neural network learns from nothing, by reinforcement.** Many slightly changed copies run the same
-   weeks, and the network moves towards the changes that did better. Points come first; later
-   it will also learn to save paint when asked.
+   weeks, and the network moves towards the changes that did better. Points come first; then a
+   short second step teaches it to save paint when asked.
 4. **A web page** shows the factory running, why each choice was made, the network going
    from beginner to expert, and what happens when you break a machine.
 
@@ -94,13 +95,27 @@ the bikes. There the genetic algorithm scored 91.9 and the expert rule 90.3; the
 The first 60 lines are older still, from before the room between the steps was limited. Don't compare any of them
 with the table above.
 
-What the network can't do yet is save paint when asked. It has an input for that, but still has to learn it.
+**A slider makes the network save paint**, `run --rule network --save-paint 0..1`. At 0 it plays for the points only, as in
+the table above. On 300 other development weeks:
+
+| Slider | Colour changes a week | Score | Changes saved | Points lost |
+|---|---|---|---|---|
+| 0 | 392 | 93.4 | | |
+| 0.5 | 351 | 93.1 | 41.2 ± 1.8 | 0.38 ± 0.11 |
+| 1 | 322 | 92.3 | **70.3 ± 1.9** | 1.13 ± 0.13 |
+
+The margins cover the luck of the weeks. For the luck of this second step: two more, on the same network with random seeds 2
+and 3, saved 65 and 72 changes at 1, for 0.9 and 1.2 points. Seed 1 was chosen beforehand.
+
+This is the second design. In the first one the slider pushed every possible job alike, and it saved only
+7.7 ± 1.5 changes where at least 40 were asked for beforehand. Now it changes how much a needed colour change counts.
 
 ```sh
 uv run bikefactory tune             # tunes the expert rule again, in 2 minutes
 uv run bikefactory train genetic    # evolves the genetic algorithm again, in a few minutes
 uv run bikefactory train network    # the network learns again, from nothing, in about 20 minutes,
                                     # and then meets the two others on the weeks of the table
+uv run bikefactory train paint      # then its second step, saving paint, in about 10 minutes
 uv run bikefactory show training    # in another terminal: a page that shows it learning, live or afterwards
 ```
 

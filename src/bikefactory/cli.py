@@ -33,6 +33,7 @@ from bikefactory.genetic import UNSEEN_WEEKS, duel, evolve, points_lost_without
 from bikefactory.learning import (
     GENERATIONS,
     PAINT_GENERATIONS,
+    POINTS_PER_COLOUR_CHANGE,
     SLIDER_WEEKS,
     Training,
     begin,
@@ -489,7 +490,8 @@ def _train_network(args: argparse.Namespace) -> str:
         f"The best, generation {training.best}, is in\n{args.save}, and all of them in {file}.\n\n"
         + _exam(play_unseen_weeks(factory, best, opponents, args.cores))
         + "\n\nThis was one training. With another seed it can end a little better or worse.\n"
-        "See it work: `bikefactory run --week 3 --rule network`."
+        "See it work: `bikefactory run --week 3 --rule network`. It can't save paint yet: that is\n"
+        f"a second, short step, `bikefactory train paint{_with_network(args.save)}`."
     )
 
 
@@ -535,16 +537,16 @@ def _train_paint(args: argparse.Namespace) -> str:
     return (
         _warning(factory, [method])
         + f"{len(training.generations) - 1} generations in {minutes:.0f} minutes. The best, "
-        f"generation {training.best}, is in {save}, and all\nof them in {file}. Only the "
-        "numbers for saving paint have changed: with\nthe slider at 0 the network plays as "
-        "before.\n\n" + _slider(factory, best, args.cores)
+        f"generation {training.best}, is in\n{save}, and all of them in {file}.\n"
+        "Only its numbers for saving paint are new: with the slider at 0 it plays as before.\n\n"
+        + _slider(factory, best, args.cores)
     )
 
 
-_LEARNING_PAINT = """
+_LEARNING_PAINT = f"""
 After each generation the network plays the same 100 tuning weeks, with saving paint
-at 1. The best generation is the one with the most points after 0.05 are taken off for
-each colour change. Ctrl+C stops, and the same command goes on later.
+at 1. The best generation is the one with the most points after each colour change has
+cost {POINTS_PER_COLOUR_CHANGE}. Ctrl+C stops, and the same command goes on later.
 
             Score out of 100
 Generation     now   of best   On time   Hours   Colour changes a week"""
@@ -554,13 +556,18 @@ def _show_paint(args: argparse.Namespace) -> str:
     factory, method = load_factory(args.factory), load_network(args.network)
     assert isinstance(method.rule, Network)
     if not can_save_paint(method.rule):
-        return f"{_CANNOT_SAVE_PAINT}: `bikefactory train paint --network {args.network}`."
+        return f"{_CANNOT_SAVE_PAINT}: `bikefactory train paint{_with_network(args.network)}`."
     return _warning(factory, [method]) + _slider(factory, method.rule, args.cores)
 
 
 _CANNOT_SAVE_PAINT = (
     "This network has not learned to save paint, so the slider changes nothing. To teach it"
 )
+
+
+def _with_network(file: Path) -> str:
+    """The option, unless it is not needed."""
+    return "" if file == NETWORK_FILE else f" --network {file}"
 
 
 def _slider(factory: Factory, network: Network, cores: int) -> str:
@@ -730,7 +737,8 @@ def _with_priority(method: Method, args: argparse.Namespace) -> tuple[Rule, str]
     if not args.save_paint:
         return method.rule, ""
     what_it_does = (
-        "It gives up some points\nfor fewer colour changes. How many: `bikefactory show paint`."
+        "On average it gives up\nsome points for fewer colour changes. How many: `bikefactory show "
+        "paint`."
         if can_save_paint(method.rule)
         else "It has not learned\nto do that, so this changes nothing."
     )

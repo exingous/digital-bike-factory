@@ -12,7 +12,7 @@ from bikefactory.cli import main
 from bikefactory.factory import DataError, load_factory
 from bikefactory.rules import NETWORK_FILE, Network, load_network, new_network, save_network
 from bikefactory.runs import Runs
-from bikefactory.simulator import play_games
+from bikefactory.simulator import average, play_games
 
 ROOT = Path(__file__).parents[1]
 LARGE = load_factory(ROOT / "data/factory.json")
@@ -32,13 +32,13 @@ RUN = ["run", "--week", "1001", "--pool", "tuning", "--rule", "network"]
 def test_without_a_trained_network_a_new_one_plays_and_says_so(capsys: Output) -> None:
     week = Runs(LARGE, "tuning").run(1001).start()
     score = play_games([(week, new_network(1))])[0].score
-    # Saving paint is for later: the option is there, changes nothing, and says so.
+    # It can't save paint either: asked to, it plays the same, and says so.
     for option in ([], ["--save-paint", "1"]):
         assert main([*RUN, *option]) == 0
         shown = capsys.readouterr().out
         assert "it has learned nothing" in shown
         assert f"Score: {score:.1f} of 100" in shown
-        assert ("changes nothing yet" in shown) == bool(option)
+        assert ("this changes nothing" in shown) == bool(option)
 
 
 def scores_by_hand(
@@ -108,6 +108,28 @@ def test_the_network_of_the_file_plays_and_only_with_the_facts_it_learned(
     monkeypatch.setattr(bikefactory_core, "facts", lambda: [("the weather", *first[1:]), *others])
     assert main(RUN) == 2
     assert "train again" in capsys.readouterr().err
+
+
+def test_the_slider_saves_paint_and_at_0_the_network_plays_as_if_it_had_never_learned_to() -> None:
+    network = load_network(ROOT / NETWORK_FILE).rule
+    assert isinstance(network, Network)
+    first, end = bikefactory_core.network_numbers_for_saving_paint()
+    before = Network((*network.numbers[:first], *[0.0] * (end - first), *network.numbers[end:]))
+    weeks = Runs(LARGE, "tuning").started(range(3001, 3021))
+    for week in weeks[:3]:
+        one, other = week.copy(), week.copy()
+        one.play(network)
+        other.play(before)
+        assert one.log() == other.log()
+
+    points, half, paint = (
+        average(play_games([(week, Network(network.numbers, slider)) for week in weeks]))
+        for slider in (0, 0.5, 1)
+    )
+    # What was asked of the slider before it learned: 40 changes fewer for 2 points at most.
+    assert points.colour_changes - paint.colour_changes > 40
+    assert points.score - paint.score < 2
+    assert points.colour_changes > half.colour_changes > paint.colour_changes
 
 
 def test_each_game_has_its_own_week_network_and_priority() -> None:

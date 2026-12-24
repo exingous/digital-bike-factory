@@ -15,7 +15,7 @@ from urllib.request import urlopen
 import pytest
 
 from bikefactory.factory import Factory, load_factory
-from bikefactory.learning import Training, begin, learn, save_training
+from bikefactory.learning import Training, begin, begin_saving_paint, learn, save_training
 from bikefactory.rules import Method, Network, load_expert, load_genetic
 from bikefactory.runs import Runs
 from bikefactory.simulator import average, play_many
@@ -135,6 +135,14 @@ def test_a_training_from_before_the_priorities_went_is_refused_in_one_sentence(
     problem = ask(page)["problem"]
     assert "earlier version of the program" in problem
     assert len(problem.splitlines()) == 2  # the first one names the file
+
+
+def test_the_step_for_saving_paint_is_not_shown_as_if_it_learned_for_points(
+    page: tuple[str, Path], begun: Training, large: Factory
+) -> None:
+    about = begin_saving_paint(large, 1, begun.best_network).about
+    save_training(begun.model_copy(update={"about": about}), page[1])
+    assert "`bikefactory show paint`" in ask(page)["problem"]
 
 
 def test_only_this_computer_can_open_the_page(page: tuple[str, Path]) -> None:
