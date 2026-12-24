@@ -30,12 +30,15 @@ def drawing(shown: str) -> list[list[str]]:
     return [row[1:] for row in rows[top + 1 : rows.index([], top)]]
 
 
-def with_squares(folder: Path, factory: str, *changes: tuple[int, int, str]) -> str:
+def with_squares(
+    folder: Path, factory: str, *changes: tuple[int, int, str], metres: int = 6
+) -> str:
     """The same factory with other signs on some squares: row, column (from 1), sign."""
     data: Any = json.loads(Path(factory).read_text(encoding="utf-8"))
     rows = [row.split() for row in data["map"]["squares"]]
     for row, column, sign in changes:
         rows[row - 1][column - 1] = sign
+    data["map"]["metres_per_square"] = metres
     data["map"]["squares"] = [" ".join(row) for row in rows]
     file = folder / "edited.json"
     file.write_text(json.dumps(data), encoding="utf-8")
@@ -73,20 +76,27 @@ def test_the_way_from_one_machine_to_another_follows_the_aisles(capsys: Output) 
         ["72", ".", ".", ".", ".", ".", "#"],
         ["#", "#", "#", "#", "#", "#", "#"],
     ]
+    # The large factory has three aisles from its upper half to its lower one. From C1:
+    # to A1 by the left one: 1 down, 1 left, 3 down, 2 right, 1 up = 8 = 48 m, not 14 by the middle.
+    # to R1 by the middle one: 1 down, 5 right, 2 down, 1 left = 9 = 54 m, not 11 by the left.
+    signs, metres = drawing(show_floor(capsys)), drawing(show_floor(capsys, "--from", "C1"))
+    assert (signs[4][3], metres[4][3]) == ("A1", "48")
+    assert (signs[4][6], metres[4][6]) == ("R1", "54")
 
 
 def test_moving_a_machine_in_the_file_is_enough_to_change_its_distances(
     tmp_path: Path, capsys: Output
 ) -> None:
-    # A1 changes places with P1, so it is now the one beside the aisle on the right: 42 m from C1.
-    edited = with_squares(tmp_path, TINY, (4, 3, "P1"), (4, 5, "A1"))
+    # A1 changes places with P1, so it is now the one beside the aisle on the right: 7 squares
+    # from C1. This time a square is 5 m.
+    edited = with_squares(tmp_path, TINY, (4, 3, "P1"), (4, 5, "A1"), metres=5)
 
     assert drawing(show_floor(capsys, "--factory", edited))[3] == [*"#a", "P1", "p", "A1", *".#"]
     metres = drawing(show_floor(capsys, "--factory", edited, "--from", "C1"))
-    assert metres[3] == ["#", "72", "66", "60", "42", ".", "#"]
+    assert metres[3] == ["#", "60", "55", "50", "35", ".", "#"]
     metres = drawing(show_floor(capsys, "--factory", edited, "--from", "A1"))
-    # C1, from the other side. The door OUT: 1 down, 4 left = 5 = 30 m; it was 3 = 18 m.
-    assert (metres[2][2], metres[4][0]) == ("42", "30")
+    # C1, from the other side. The door OUT: 1 down, 4 left = 5 squares; it was 3.
+    assert (metres[2][2], metres[4][0]) == ("35", "25")
 
 
 @pytest.mark.parametrize(

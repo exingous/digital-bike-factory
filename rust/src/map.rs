@@ -35,7 +35,7 @@ struct Thing {
 /// A map without mistakes: everything is there once, and can be reached.
 pub struct FloorMap {
     /// The machines as in the factory file, then the waiting area of each step, then IN and OUT.
-    signs: Vec<String>,
+    pub signs: Vec<String>,
     /// `metres[from][to]` between any two of them, along the aisles.
     pub metres: Vec<Vec<u64>>,
 }
@@ -265,7 +265,7 @@ fn steps_from(rows: &[Vec<&str>], from: Square) -> Vec<Vec<Option<u64>>> {
         for (r, c) in neighbours(rows, here) {
             // Two machines side by side: from one to the other, a cart still takes the aisle.
             let by_aisle = here != from || rows[r][c] == AISLE;
-            if by_aisle && rows[r][c] != WALL && steps[r][c].is_none() {
+            if by_aisle && steps[r][c].is_none() {
                 steps[r][c] = Some(so_far + 1);
                 if rows[r][c] == AISLE {
                     to_visit.push_back(((r, c), so_far + 1));

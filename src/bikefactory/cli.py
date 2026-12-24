@@ -225,11 +225,16 @@ def _drawing(rows: Sequence[Sequence[object]]) -> str:
 
 
 def _legend(factory: Factory, drawn: FactoryMap) -> str:
+    signs = floor_map(factory).signs()  # the machines first, then the area of each step
+    areas = signs[len(factory.machines) :]
     rows = []
-    for letter, step in drawn.signs.items():
-        machines = [machine.id for machine in factory.machines if machine.step == step]
-        named = (f"{letter}{number} {name}" for number, name in enumerate(machines, start=1))
-        rows.append([step, letter.lower(), ", ".join(named)])
+    for step, area in zip(factory.steps, areas, strict=False):  # after them come the doors
+        named = [
+            f"{sign} {machine.id}"
+            for sign, machine in zip(signs, factory.machines, strict=False)
+            if machine.step == step
+        ]
+        rows.append([step, area, ", ".join(named)])
     return (
         "#    wall\n.    aisle: carts drive here, at "
         f"{drawn.metres_per_minute} m a minute\n"

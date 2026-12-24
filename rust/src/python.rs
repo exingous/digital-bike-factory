@@ -185,6 +185,12 @@ mod bikefactory_core {
             made.map_err(|mistakes| PyValueError::new_err(mistakes.join("\n")))
         }
 
+        /// Of the machines as in the factory file, then of the waiting area of each step, then
+        /// IN and OUT.
+        fn signs(&self) -> Vec<String> {
+            self.0.signs.clone()
+        }
+
         /// Between two signs of the map.
         fn metres(&self, from: &str, to: &str) -> PyResult<u64> {
             let place = |sign: &str| {

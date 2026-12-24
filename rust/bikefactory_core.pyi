@@ -110,6 +110,9 @@ class FloorMap:
     """The map of the factory (src/map.rs). Raises ValueError with one line per mistake."""
 
     def __init__(self, drawing: _Drawing) -> None: ...
+    def signs(self) -> list[str]:
+        """Of the machines as in the factory file, then of the area of each step, then IN and OUT.
+        Only Rust works them out."""
     def metres(self, from_: str, to: str, /) -> int:
         """Along the aisles, between two signs of the map, like "C1" and "w"."""
 
