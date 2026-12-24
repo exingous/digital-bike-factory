@@ -2961,7 +2961,14 @@
           },
           "tags": [],
           "check": "`bikefactory money` on a week",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              67
+            ],
+            "model": "opus",
+            "tokens": 189000
+          }
         },
         {
           "id": "E11-S04",

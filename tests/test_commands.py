@@ -92,7 +92,8 @@ def test_a_factory_file_without_money_still_plays(tmp_path: Path, capsys: Output
     assert main(["show", "money", "--factory", str(file)]) == 2
     assert 'no "money"' in capsys.readouterr().err
     assert main(["run", "data/days/sample-day.json", *TINY]) == 0
-    assert capsys.readouterr().out.splitlines()[1:] == without.splitlines()[1:]
+    lines = capsys.readouterr().out.splitlines()[1:]  # the first one names the factory file
+    assert [line for line in lines if not line.startswith("Profit:")] == without.splitlines()[1:]
 
 
 def test_show_factory_prints_the_settled_large_factory_in_a_normal_terminal(

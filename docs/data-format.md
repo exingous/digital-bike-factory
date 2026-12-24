@@ -168,12 +168,48 @@ possible x 100.
   the time until the last closing.
 - **Time in the factory** goes from the arrival of an order until it is finished, counting only the
   minutes the factory is open. An order that is not finished counts until the last closing.
-- **Colour changes** are the jobs that started with one.
+- **Colour changes** are the jobs that started with one, even if a breakdown stopped it.
 - **Busy** is the share of the shift hours spent on jobs, colour changes included. For machines,
   the hours when any shift is there; for workers, their own shift. Work after the shift's end
   doesn't count. The days after the last new order don't count either: they only finish what
   is left, and would make every method look idle.
 - **Broken** time runs on the clock, nights included, like the wait for a part.
+
+## What a run earns
+
+```sh
+uv run bikefactory money --week 3 --rule network                       # a week: every reason, day and model
+uv run bikefactory money --week 3 --rule network --order "day 2 O17"   # every amount of one order
+```
+
+`bikefactory money` plays the same as `bikefactory run` and says what came in and went out. Nobody plays for
+profit yet: all methods still play for points. Each amount belongs to one event of the run and is
+rounded to whole cents (a half goes up), so the sums are exact and the same in Python, in Rust and in the browser.
+
+| Amount | When it counts |
+|---|---|
+| Sales | when the order is finished: its price, and more for a rush order |
+| Late orders | then too: a percent of what the customer pays, for each hour late, up to the highest. **Late** is as in the score, so nights don't count. An order that is not finished at the last closing brings nothing and costs the highest penalty, even if it is not due yet |
+| Materials | once for each order, when its first job starts |
+| Paint thrown away | when a job starts with a colour change |
+| Energy | for each minute a machine works, colour changes included. Waiting and being blocked cost nothing |
+| Repair parts | when the machine breaks |
+| Work after the shift | for the minutes a worker needs to end a job after the shift, on top of the wages |
+| Wages, rent, wear of the machines, insurance and office | each day, until the last one with new orders |
+
+- **The day without new orders** at the end of a week has no wages and no rent. It only finishes what is left, so
+  that a run can be judged; a real factory would have new orders then, to pay for it.
+- **After a breakdown**, the rest of the job is a new stretch with its own minutes, so no energy counts twice.
+  If the machine broke during the colour change, before the work began, it still has the old colour: the paint
+  and the materials count when the job starts again. So `run` can show a few more colour changes than
+  `money` has paid for; `money` says how many were stopped.
+- **To stop losing money**: what a day costs anyway, divided by what a bike leaves on average if it is on time.
+  Late orders are left out on purpose: more bikes than the factory can do only get later, so counting them would
+  ask for ever more bikes, and lose more. If the run lost money although it finished enough of them, the
+  report says what the late orders cost.
+- **A job that ends after the last closing**, even the next morning, counts on the last day.
+- **Each model** gets the amounts of its own orders. Wages, rent, repair parts and the rest belong to no order, so
+  the models share them by the base minutes of their orders, finished or not.
 
 ## The rules
 
@@ -440,6 +476,9 @@ next ones are kept for the final comparison.
 - **Better, worse or a tie** is about the score. A tie: the margin includes zero. It means "these
   weeks can't tell", not "they are equal": more weeks give a smaller margin.
 - **Won**: share of the weeks with the higher score. A week with equal scores is won by nobody.
+
+After that come the average profit per week and its differences, week by week, if the factory file has money.
+They don't change the verdict, and are not written in `results/`.
 
 The screen shows the last method of the list, the one on trial, against all others; `--all-pairs`
 shows every pair. Which one that is does not depend on the results.

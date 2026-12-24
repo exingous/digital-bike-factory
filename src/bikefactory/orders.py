@@ -144,6 +144,16 @@ def day_text(day: Day) -> str:
     return f'{head},\n  "orders": {listed}\n}}\n'
 
 
+def order_called(order_id: str, days: Sequence[Day]) -> Order:
+    """The order with this name in a run of these days."""
+    orders = orders_in_a_row(days)
+    for order in orders:
+        if order.id == order_id:
+            return order
+    example = f'; with several days, write it like "{orders[0].id}"' if len(days) > 1 else ""
+    raise DataError(f"no order '{order_id}' in this run{example}")
+
+
 def orders_in_a_row(days: Day | Sequence[Day]) -> list[Order]:
     """The orders of one or several days in a row, with times counted from the first morning.
 

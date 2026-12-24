@@ -3,6 +3,7 @@
 
 use crate::carts::{CartNumbers, Carts};
 use crate::durations::{ExactSpeed, minutes_for_job, minutes_for_rest};
+use crate::money::MoneyNumbers;
 use crate::score::ScoreRules;
 
 pub const MINUTES_PER_DAY: u64 = 24 * 60;
@@ -30,6 +31,8 @@ pub struct FactoryNumbers {
     pub paint_step: usize,
     pub paint_change_minutes: u64,
     pub score: ScoreRules,
+    /// `None`: the factory file has no money, so nobody can say what a run earns.
+    pub money: Option<MoneyNumbers>,
 }
 
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
@@ -63,6 +66,18 @@ impl Shift {
         } else {
             today + MINUTES_PER_DAY
         }
+    }
+
+    /// How many of the minutes between these two fall in this shift, on any day.
+    pub fn minutes_within(&self, start: u64, end: u64) -> u64 {
+        let on = |day: u64| {
+            let morning = day * MINUTES_PER_DAY;
+            let (comes, goes) = (morning + self.start, morning + self.end);
+            goes.min(end).saturating_sub(comes.max(start))
+        };
+        (start / MINUTES_PER_DAY..=end / MINUTES_PER_DAY)
+            .map(on)
+            .sum()
     }
 
     /// When the shift that is going on at `minute` ends.

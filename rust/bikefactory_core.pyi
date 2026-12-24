@@ -1,7 +1,7 @@
 """What Python can call in the Rust code. Written by hand: keep it equal to src/python.rs.
 
-The dicts are the structs of src/factory.rs, src/carts.rs, src/map.rs and src/score.rs, which
-explain each key.
+The dicts are the structs of src/factory.rs, src/carts.rs, src/map.rs, src/money.rs and
+src/score.rs, which explain each key.
 """
 
 from collections.abc import Mapping, Sequence
@@ -31,6 +31,29 @@ class _Carts(TypedDict):
     metres_per_minute: int
     map: _Drawing
 
+class _LatePenalty(TypedDict):
+    each_hour: int
+    at_most: int
+
+class _EachDay(TypedDict):
+    wages: int
+    rent: int
+    wear_of_the_machines: int
+    insurance_and_office: int
+
+class _Money(TypedDict):
+    """Amounts in cents."""
+
+    prices: Sequence[int]
+    materials: Sequence[int]
+    rush_order_pays_percent_more: int
+    late_order_costs_percent: _LatePenalty
+    paint_for_a_colour_change: int
+    energy_for_a_machine_hour: int
+    repair_parts: Sequence[int]
+    hour_of_work_after_the_shift: int
+    each_day: _EachDay
+
 class _Factory(TypedDict):
     machine_steps: Sequence[int]
     base_minutes: Sequence[Sequence[int | None]]
@@ -42,6 +65,7 @@ class _Factory(TypedDict):
     paint_step: int
     paint_change_minutes: int
     score: _ScoreRules
+    money: _Money | None
 
 class _Order(TypedDict):
     model: int
@@ -83,8 +107,24 @@ _RideEvent = tuple[int, Literal["cart sent"], _Ride, None]
 _RepairEvent = tuple[int, Literal["sent", "stopped", "repaired"], _Repair, int | None]
 _BreakdownEvent = tuple[int, Literal["breakdown"], _Breakdown, None]
 
-# Score, share of the orders on time, hours in the factory, colour changes.
-_Summary = tuple[float, float, float, int]
+# Score, share of the orders on time, hours in the factory, colour changes, profit.
+_Summary = tuple[float, float, float, int, float | None]
+
+_Reason = Literal[
+    "sale",
+    "materials",
+    "late",
+    "paint",
+    "energy",
+    "repair parts",
+    "work after the shift",
+    "wages",
+    "rent",
+    "wear of the machines",
+    "insurance and office",
+]
+# Minute, reason, cents, order, machine.
+_Entry = tuple[int, _Reason, int, int | None, int | None]
 
 class _Network(TypedDict):
     numbers: Sequence[float]  # in the order of src/network.rs
@@ -157,6 +197,7 @@ class Simulation:
     def on_time(self) -> list[bool]: ...
     def score(self) -> float | None: ...
     def summary(self) -> _Summary | None: ...
+    def entries(self) -> list[_Entry] | None: ...
     def log(
         self,
     ) -> list[_JobEvent | _BlockedEvent | _RideEvent | _RepairEvent | _BreakdownEvent]: ...

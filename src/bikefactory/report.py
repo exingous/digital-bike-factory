@@ -7,11 +7,11 @@ from collections import Counter
 from collections.abc import Sequence
 from functools import partial
 
-from bikefactory.factory import DataError, Factory
-from bikefactory.orders import Day, Order, orders_in_a_row
+from bikefactory.factory import Factory
+from bikefactory.orders import Day, Order, order_called
 from bikefactory.results import Downtime, OrderResult, RunNumbers, Visit, run_numbers, visits
 from bikefactory.simulator import BlockedEvent, Event, JobEvent, RideEvent, Simulation
-from bikefactory.text import clock, duration, table
+from bikefactory.text import amount, clock, duration, table
 
 # So that a week of 1000 orders still fits on a screen.
 MOST_ROWS_LISTED = 4
@@ -35,22 +35,12 @@ def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
 
 def journey(factory: Factory, days: Sequence[Day], run: Simulation, order_id: str) -> str:
     """What `bikefactory run --order` prints: where one order went, and what it waited for."""
-    orders = orders_in_a_row(days)
-    order = next((order for order in orders if order.id == order_id), None)
-    if order is None:
-        example = f'; with several days, write it like "{orders[0].id}"' if len(days) > 1 else ""
-        raise DataError(f"no order '{order_id}' in this run{example}")
-
+    order = order_called(order_id, days)
     at = partial(clock, day_start=factory.opens, several_days=len(days) > 1)
     log = run.log()
     seen = visits(order, log)
     finished = run.finished()[order.id]
-    colour = f", {order.colour}" if order.colour else ""
-    rush = ", rush order" if order.rush else ""
-    head = (
-        f"Order {order.id}: {order.model} x {order.quantity}{colour}{rush}\n"
-        f"Arrived {at(order.release)}, deadline {at(order.deadline)}."
-    )
+    head = heading(order, at)
     if finished is None:
         where = _stands_at(factory, order, log)
         end = f"Not finished when the run ended: {where}."
@@ -89,6 +79,15 @@ def journey(factory: Factory, days: Sequence[Day], run: Simulation, order_id: st
     if factory.carts:
         parts.append("The way to a step, and the wait for a cart, are part of the wait before it.")
     return "\n\n".join([*parts, end])
+
+
+def heading(order: Order, at: partial[str]) -> str:
+    colour = f", {order.colour}" if order.colour else ""
+    rush = ", rush order" if order.rush else ""
+    return (
+        f"Order {order.id}: {order.model} x {order.quantity}{colour}{rush}\n"
+        f"Arrived {at(order.release)}, deadline {at(order.deadline)}."
+    )
 
 
 def _note(visit: Visit, at: partial[str]) -> str:
@@ -151,8 +150,14 @@ def _headline(factory: Factory, numbers: RunNumbers, days: int) -> str:
     else:
         first = "day 1" if busy.days == 1 else f"days 1 to {busy.days}"
         busy_days = f"\n      ({first} only: no new orders came after)"
+    profit = ""
+    if factory.money is not None and numbers.summary.profit is not None:
+        cents = round(numbers.summary.profit * 100)
+        whole = 0 if abs(cents) >= 100_000 else None  # nobody needs the cents of $1,000
+        earned = amount(cents, factory.money.currency, whole)
+        profit = f"Profit: {earned} (`bikefactory money` says where it comes from)\n"
     return (
-        f"Score: {numbers.summary.score:.1f} of 100\n"
+        f"{profit}Score: {numbers.summary.score:.1f} of 100\n"
         f"On time: {on_time} of {total} orders, {on_time / total:.1%}\n"
         f"Average lateness: {average} (0 if on time; if not finished, until the run ended)\n"
         f"Time in the factory: {stay} per order on average, from its arrival, nights left out\n"
