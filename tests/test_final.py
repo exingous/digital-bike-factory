@@ -165,6 +165,11 @@ def test_another_training_in_the_folder_is_refused_before_anything_is_trained(
     Path("trainings/try-2/network-1-paint.json").unlink()
     assert main(["train", "all", *TRY]) == 2
     assert "seed is 4, not 5" in capsys.readouterr().err
+    last.unlink()
+    factory = json.loads(Path("data/factory.json").read_text("utf-8"))
+    Path("data/factory.json").write_text(json.dumps(factory | {"orders_per_day": 13}), "utf-8")
+    assert main(["train", "all", *TRY]) == 2
+    assert "factory fingerprint is" in capsys.readouterr().err
     assert not Path("trainings/try-2/network-1.json").exists()
 
 
@@ -194,14 +199,21 @@ def test_the_middle_one_of_each_is_published_and_never_after_a_look_at_the_test_
     assert course["generations"][-1]["score"] == learned[-1].score
     seed = middle([trained.genetic(seed).best_weights for seed in range(1, 6)])
     assert load_genetic().rule == trained.genetic(seed).best_weights
+    for file in ("data/network.json", "data/genetic-algorithm.json"):
+        chosen = json.loads(Path(file).read_text("utf-8"))["trained"]["chosen"]
+        assert chosen == "the middle one of 5 on tuning weeks 4701 to 5000"
     git("add", ".")
     git("commit", "-m", "published")
 
     # Any comparison with one of them on test weeks is a look, also a small one.
     assert main(["compare", "--weeks", "20"]) == 0
-    capsys.readouterr()
-    assert main(["publish", *TRY]) == 1
-    assert "test weeks have been played already" in capsys.readouterr().err
+    headers, *lines = RESULTS.read_text("utf-8").splitlines(keepends=True)
+    for name in ("neural network", "genetic algorithm"):
+        RESULTS.write_text(headers + "".join(x for x in lines if f"\t{name}\t" in x[:60]), "utf-8")
+        for command in ("publish", "judge"):
+            capsys.readouterr()
+            assert main([command, *TRY]) == 1
+            assert f"played already: {name} on" in capsys.readouterr().err
     assert git("status", "--porcelain", "data") == ""
 
 
@@ -212,15 +224,30 @@ def test_the_final_comparison_is_played_once_and_its_report_tells_everything(
         assert main(["judge", *TRY]) == 1
         return capsys.readouterr().err
 
-    assert "bikefactory publish" in refused()  # data/ holds others
+    files = [Path("data", name) for name in ("network.json", "genetic-algorithm.json")]
+    files.append(Path("data/network-training.json"))
+    others = [file.read_bytes() for file in files]
     assert main(["publish", *TRY]) == 0
     capsys.readouterr()
     assert "Commit them first" in refused()  # the results name a commit
-    assert not RESULTS.exists()
     git("add", ".")
     git("commit", "-m", "published")
-    assert main(["judge", *TRY]) == 0
+    for file, other in zip(files, others, strict=True):  # as if `publish` had been stopped
+        published = file.read_bytes()
+        file.write_bytes(other)
+        git("commit", "-am", "not all of it")
+        assert f"{file} is not that of the middle one" in refused()
+        file.write_bytes(published)
+        git("commit", "-am", "all of it")
+    assert not RESULTS.exists()
+
+    REPORT.mkdir(parents=True)  # so the report can't be written
+    assert main(["judge", *TRY]) == 2
     shown = capsys.readouterr().out
+    assert not RESULTS.exists()  # nothing is lost: the report was shown, and it can be done again
+    REPORT.rmdir()
+    assert main(["judge", *TRY]) == 0
+    assert capsys.readouterr().out.startswith(shown)
 
     lines = list(csv.DictReader(RESULTS.read_text("utf-8").splitlines(), delimiter="\t"))
     # For each kind of week: 3 simple rules, the expert rule, 5 genetic algorithms, 5 networks
@@ -265,6 +292,12 @@ def test_the_final_comparison_is_played_once_and_its_report_tells_everything(
     headline = report[: report.index("## Who wins")]
     assert f"The neural network {words[claim['verdict']]}" in headline
     assert f"{difference:+.2f} ± {margin:.2f} points" in headline
+
+    for line in lines:
+        if line["against"]:
+            points = rf"{float(line['difference']):+.2f} ± {line['margin_95']}"
+            row = rf"\| {line['kind']} *\| {line['against']} *\| {re.escape(points)} *\|"
+            assert re.search(row, report)
 
     # One network, played here again: as it began, as it is, and with the slider at 1.
     trained = BigTraining(small(), tried_with=2)

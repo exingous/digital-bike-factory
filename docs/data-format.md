@@ -362,7 +362,7 @@ that could save paint: the old 16 numbers would not fit the new others.
 ```sh
 uv run bikefactory train all    # 5 networks and 5 genetic algorithms, one after the other: hours
 uv run bikefactory publish      # the middle one of each goes in data/
-make recorded-day               # the website shows a day of the published network. Commit all this
+make website-files              # gives the website the published ones. Commit all this
 uv run bikefactory judge        # all of them play the test weeks, once
 ```
 
@@ -372,18 +372,23 @@ How this is judged was fixed before the training ([D-037](../kb/04-decisions.md)
 result. It can be stopped at any moment, also by switching off the computer, and the same command goes on. After each
 generation it says which of the 15 parts it is at, and roughly how long all the rest takes. Each part has a file of its own in
 `trainings/final/`: `network-1.json`, `network-1-paint.json`, `genetic-1.json` and so on. `data/` is not touched. A
-file in there that belongs to another training is refused at the start.
+file in there that belongs to another training is refused at the start: another seed, factory or list of facts, or a longer one.
+
+**After a change of the program that changes how the factory runs or how anybody learns, use a new folder:**
+`--folder trainings/final-2` for all three commands. The files don't say which version of the program made them. So
+`train all` would take the old trainings as finished, and mix two versions in one comparison.
 
 **`publish`** lets the 5 networks play tuning weeks 4701 to 5000, which are used for nothing else, and writes the one
 with the middle score to `data/network.json`, and how it learned to `data/network-training.json`. The same for the genetic
 algorithms and `data/genetic-algorithm.json`. It refuses as soon as `results/runs.tsv` has a result of one of them on
 test weeks, also one of `compare`: these weeks must not have a say in who is published.
 
-**`judge`** lets all 10, the expert rule and the simple rules play 300 normal, 300 calm and 300 hard test weeks, with the networks
-also as they were before learning, and with the slider for saving paint at 0.5 and 1. It writes the report
-`results/final-comparison.md` and adds lines to `results/runs.tsv`. It refuses, before it plays, if
+**`judge`** lets all 10, the expert rule and the simple rules play test weeks 301 to 600: normal, calm and hard ones, with the
+networks also as they were before learning, and with the slider for saving paint at 0.5 and 1. No other command compares
+anybody on these weeks: `compare` stops at 300. It shows the report, writes it to `results/final-comparison.md`, and then adds
+lines to `results/runs.tsv`. It refuses, before it plays, if
 
-- `data/` doesn't hold the middle ones: it chooses them again to know;
+- `data/` doesn't hold the middle ones, or not how that network learned: it chooses them again to know;
 - something is not committed, because the results name a commit;
 - these trainings have played the test weeks before. `--again` plays all the same.
 
@@ -402,7 +407,8 @@ uv run bikefactory compare --pool tuning   # while developing, so that test week
 ```
 
 Every method plays exactly the same normal, calm and hard weeks. Normal ones are the headline
-([D-028](../kb/04-decisions.md)). `--weeks 50` plays fewer (20 at least).
+([D-028](../kb/04-decisions.md)). `--weeks 50` plays fewer (20 at least). More than 300 test weeks are refused: the
+next ones are kept for the final comparison.
 
 - **Difference**: the two scores are subtracted week by week, then averaged. A week that is hard for
   one is mostly hard for the other, so this says much more than two separate averages.

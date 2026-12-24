@@ -31,7 +31,7 @@ from bikefactory.comparison import (
     difference,
     usual_weeks,
 )
-from bikefactory.factory import DataError, Factory, FactoryMap, floor_map, load_factory
+from bikefactory.factory import DataError, Factory, FactoryMap, _load, floor_map, load_factory
 from bikefactory.final import (
     CHOOSING_WEEKS,
     FOLDER,
@@ -610,11 +610,14 @@ def _train_all(args: argparse.Namespace) -> str:
             f"\nStopped. Everything shown above is in {big.folder}/. The same command goes on\n"
             "from there, as if it had never been stopped."
         ) from None
-    options = ", with the same options" if args.folder or args.generations else ""
     return (
         f"All the trainings are done, in {big.folder}/. Next, choose the middle ones, on tuning "
-        f"weeks:\n`bikefactory publish`{options}."
+        f"weeks:\n`bikefactory publish`{_same_options(args)}."
     )
+
+
+def _same_options(args: argparse.Namespace) -> str:
+    return ", with the same options" if args.folder or args.generations else ""
 
 
 _LEARNING_ALL = """
@@ -650,8 +653,8 @@ def _publish(args: argparse.Namespace) -> str:
         f"{choice_table(networks, genetics)}\n\n"
         f"Wrote {network.name} to {NETWORK_FILE}, how it learned to {COURSE_FILE},\n"
         f"and {genetic.name} to {GENETIC_FILE}.\n\n"
-        "Next: `make recorded-day` plays the day of the website with this network. Commit it all.\n"
-        "Then `bikefactory judge` plays the test weeks, once."
+        "Next: `make website-files` gives the website this network and this genetic algorithm.\n"
+        f"Commit it all. Then play the test weeks, once: `bikefactory judge`{_same_options(args)}."
     )
 
 
@@ -662,16 +665,18 @@ _CHOSEN = (
 
 def _judge(args: argparse.Namespace) -> str:
     factory, for_real = load_factory(args.factory), args.pool == "test"
-    who = players(BigTraining(factory, args.folder, args.generations))
+    big = BigTraining(factory, args.folder, args.generations)
+    who = players(big)
     runs_file = RUNS_FILES[args.pool]
     check_runs_file(runs_file)
     version = code_version(str(args.factory))
     before = played_before([*who.networks, *who.genetics]) if for_real else None
     if before and not args.again:
+        where = f"{runs_file} and {REPORT_FILE}" if REPORT_FILE.exists() else runs_file
         raise CheckFailed(
-            f"The test weeks have been played already: {before}.\nThe results are in {runs_file} "
-            f"and {REPORT_FILE}, and playing again would give the same ones.\nTo do it all the "
-            "same, and add the lines a second time: --again"
+            f"The test weeks have been played already: {before}.\nThe results are in {where}, "
+            "and playing\nagain would give the same ones. To do it all the same, and add the lines "
+            "a second time: --again"
         )
     if for_real and version[1] != "no":
         raise CheckFailed(
@@ -683,26 +688,36 @@ def _judge(args: argparse.Namespace) -> str:
         "First once more the tuning weeks that chose who is published, then the final weeks. This\n"
         "takes several minutes."
     )
-    published = [choose(factory, of, args.cores).middle for of in (who.networks, who.genetics)]
-    if [load_network().settings, load_genetic().settings] != [each.settings for each in published]:
-        raise CheckFailed(
-            f"{NETWORK_FILE} and {GENETIC_FILE} don't hold the middle ones of this training.\n"
-            "First choose them, before anybody plays a test week: `bikefactory publish`"
-        )
+    network, genetic = (
+        choose(factory, five, args.cores).middle for five in (who.networks, who.genetics)
+    )
+    how_it_learned = course(big.network(int(network.seed)))
+    for file, is_right in (
+        (NETWORK_FILE, load_network().settings == network.settings),
+        (GENETIC_FILE, load_genetic().settings == genetic.settings),
+        (COURSE_FILE, _load(COURSE_FILE, Training, DataError) == how_it_learned),
+    ):
+        if not is_right:
+            raise CheckFailed(
+                f"{file} is not that of the middle one of this training. First choose the middle "
+                "ones,\nbefore anybody plays a test week: `bikefactory publish`"
+            )
     try:
         final = play_final(factory, who, args.pool, args.cores, say=_say)
     except KeyboardInterrupt:
         raise Stopped("\nStopped before the end. No result was shown or written.") from None
     text = _warning(factory, final.comparison.methods) + report(
-        final, published, f"Played with commit {version[0]}.", args.generations
+        final, [network, genetic], f"Played with commit {version[0]}.", args.generations
     )
+    print(f"{text}\n", flush=True)  # first of all: writing can fail, for example on a full disk
+    if for_real:  # before the lines, because those make the next `judge` refuse
+        REPORT_FILE.write_text(text + "\n", encoding="utf-8")
     claims = {kind: final.claims(kind) for kind in KINDS}
     added = add_to_runs(final.comparison, claims, str(args.factory), version)
     if not for_real:
-        return f"{text}\n\nAdded {added} lines to {runs_file}. The report is only shown here."
-    REPORT_FILE.write_text(text + "\n", encoding="utf-8")
+        return f"Added {added} lines to {runs_file}. The report is only shown here."
     return (
-        f"{text}\n\nThis report is in {REPORT_FILE}. Added {added} lines to {runs_file},\n"
+        f"This report is in {REPORT_FILE}. Added {added} lines to {runs_file},\n"
         f"for commit {version[0][:7]}: don't rebase it away."
     )
 
