@@ -12,6 +12,7 @@ from bikefactory.rules import (
     Rule,
     Weights,
     load_expert,
+    load_network,
     new_network,
 )
 from bikefactory.runs import Runs, training
@@ -369,12 +370,13 @@ def test_the_network_is_told_what_matters_today_and_also_sends_the_mechanic(
     assert sent == ["paint", "cut"]
 
 
-def test_the_expert_rule_is_far_ahead_of_the_others() -> None:
+def test_the_expert_rule_and_the_trained_network_are_far_ahead_of_the_others() -> None:
     large = load_factory(ROOT / "data/factory.json")
-    rules = [load_expert(ROOT / "data/expert-rule.json").rule, *SIMPLE]
-    weeks = Runs(large, "tuning").started(range(1001, 1005))  # it was not tuned on these
-    for expert, *others in zip(*play_many(weeks, rules), strict=True):
-        assert expert.score > max(other.score for other in others) + 10
+    good = [load_expert(ROOT / "data/expert-rule.json"), load_network(ROOT / "data/network.json")]
+    weeks = Runs(large, "tuning").started(range(1001, 1005))  # nobody learned from these
+    played = play_many(weeks, [*(method.rule for method in good), *SIMPLE])
+    for expert, network, *others in zip(*played, strict=True):
+        assert min(expert.score, network.score) > max(other.score for other in others) + 10
 
 
 def test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_weeks() -> None:

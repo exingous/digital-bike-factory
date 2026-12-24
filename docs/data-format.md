@@ -155,7 +155,7 @@ plays the same weeks with the first five.
 | `quickest-first` | SPT, shortest processing time | the bike whose next step is the shortest |
 | `expert` | ATCS, apparent tardiness cost with setups | the job with the most marks, see below |
 | `genetic` | weighted sum, found by a genetic algorithm | the job with the highest sum of facts, see [below](#the-genetic-algorithm) |
-| `network` | neural network, not trained yet | the job with the highest score, see [below](#the-neural-network) |
+| `network` | neural network, after one short training | the job with the highest score, see [below](#the-neural-network) |
 
 The first three only pick the bike; of equal ones, the one that arrived first. All three then take
 the worker and the machine that need the fewest minutes, change of colour included.
@@ -216,7 +216,8 @@ The best candidate of each generation also plays tuning weeks 641 to 740, always
 one with the highest score there goes in the file. The expert rule was tuned on weeks 1 to 640, and
 comparisons on tuning weeks start at 1001, so neither side is judged on weeks it has met.
 
-The same seed gives the same weights on the same computer, whatever its number of cores.
+The same seed gives the same weights on the same computer, whatever the number of cores. Like all
+training here, it uses half of them unless `--cores` says otherwise, and lets other programs go first.
 
 Weights only mean something with the facts and the factory they were trained with, so
 `data/genetic-algorithm.json` keeps a fingerprint of both, and `data/expert-rule.json` one of the factory:
@@ -231,8 +232,9 @@ Not noticed: a change of the Rust code that gives a fact another meaning under t
 ## The neural network
 
 ```sh
-uv run bikefactory run --week 3 --rule network                  # nothing learned yet: it plays badly
+uv run bikefactory run --week 3 --rule network                  # plays data/network.json
 uv run bikefactory run --week 3 --rule network --save-paint 1   # and is told that paint matters
+uv run bikefactory train network                                # learns again, from nothing
 ```
 
 It gives every possible job a score, and the highest wins; of equal ones, the bike that arrived first.
@@ -247,11 +249,57 @@ The same network chooses the repairs. It is small, 1,248 numbers ([D-031](../kb/
 
 Two priorities say what matters besides the points, from 0 (not at all, the default) to 1
 ([D-033](../kb/04-decisions.md)): `--quick-orders` for orders that leave the factory quickly, and
-`--save-paint` for few colour changes. They change its choices, but only training gives them their meaning.
+`--save-paint` for few colour changes. **So far they do nothing useful.** The network in the repository was told
+about them in its one short training, and with a priority at 1 it chooses otherwise a few times in a
+hundred, but on 300 weeks neither the hours nor the colour changes got better.
 
-The trained network will be in `data/network.json`, with the same two fingerprints as the genetic
-algorithm. As long as there is no such file, `--rule network` plays with a new network, always the same
-random numbers, and says so.
+### How it learns
+
+Nobody shows it a good choice. It starts from random numbers and only gets the results of the weeks it
+plays ([D-018](../kb/04-decisions.md)). In each generation:
+
+1. 60 small random changes of all its numbers are drawn. One copy of the network adds the change,
+   another one subtracts it, and both play the same 3 new training weeks with the same priorities.
+2. A week is worth its points. If quick orders count, it loses 10 points x the priority for each hour an
+   order is in the factory on average. If saving paint counts, 5 points x the priority for 100 colour
+   changes. In 4 of 10 pairs only the points count, in 2 also quick orders, in 2 also paint, in 2 all three.
+3. If the copy that added the change did better, the change helps, otherwise its opposite does. All
+   60 together, each counting as much as the difference it made, say in which direction to go. The
+   network takes one small step that way, at most about 0.02 per number.
+
+An order that is not finished has no points, and counts as if it stayed until the last closing: the most
+hours it could have. So leaving a bike unfinished is always worse than finishing it, however late, and the
+last day, without new orders, leaves time for that.
+
+After each generation the network plays tuning weeks 641 to 740, only for points, and the generation
+with the best score goes in the file. That score flatters it a little, because the luckiest of many was
+picked. So it is then compared on tuning weeks 2001 to 2300, which nobody used.
+
+### Stop, go on, watch
+
+`trainings/network-seed-1.json` holds every generation and is written again after each one, in full or
+not at all. So it can be read while the training runs, and the training can be stopped at any moment.
+
+- **The same command goes on** where it stopped, and ends with the same network as without the stop.
+- `--generations 300` goes on with a training that has ended.
+- `--start-from data/network.json --training trainings/more.json` begins a new training with a trained
+  network, for example with `--factory` for another factory.
+- `--cores 2` leaves more of the computer free. Without it, half of the cores are used. The number
+  changes nothing in the result, and other programs always go first.
+
+| In the file | |
+|---|---|
+| `about` | what decides the result: seed, start, fingerprints of the factory and the facts, sizes of the steps, what the goals are worth. A training that differs in one of them needs a file of its own |
+| `generations` | one after the other. The first has learned nothing yet |
+| ... `score`, `on_time` | on the 100 judging weeks, when only the points count |
+| ... `hours_in_factory`, `colour_changes` | two numbers each, on 20 of these weeks: when only the points count, and when the priority of this goal is 1 |
+| ... `seconds` | how long the generation took |
+| ... `numbers` | the network itself, in the order of `rust/src/network.rs` |
+| `now` | only needed to go on: the numbers, and how they moved so far |
+
+The file grows by about 10 kB per generation, and git ignores its folder. The best network is in
+`data/network.json`, with the same two fingerprints as the genetic algorithm. If that file is
+missing, `--rule network` plays with a new network that has learned nothing, and says so.
 
 ## Comparing methods
 

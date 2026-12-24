@@ -13,7 +13,8 @@ a neural network learns to choose, from nothing, only by running the factory aga
 > The code here loads, checks and prints the factory, makes up weeks of orders, plays them,
 > with machines that break, mechanics to send and little room between the steps, and reports what
 > happened and where it jammed. Four rules can run it, from naive to expert, and so can a genetic
-> algorithm that found out by itself how to choose. One command compares them on the same weeks.
+> algorithm that found out by itself how to choose, and a neural network that learned it from nothing
+> in one short training. One command compares the first five on the same weeks.
 > Full plan: [plan/ROADMAP.md](plan/ROADMAP.md).
 
 You need [uv](https://docs.astral.sh/uv/), [Rust](https://rustup.rs) (with rustup) and
@@ -26,7 +27,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.json
 uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.json --order O1   # one order
 uv run bikefactory run --week 3 --rule expert                 # a made-up week of 1000 orders, and its jams
-uv run bikefactory run --week 3 --rule network                # a neural network that has learned nothing yet
+uv run bikefactory run --week 3 --rule network                # a neural network that learned from nothing
 uv run bikefactory compare --pool tuning --weeks 50           # five ways to choose, side by side
 uv run bikefactory show genetic                               # what the genetic algorithm learned
 make bench        # how long a day and a week take to make up and to play
@@ -51,7 +52,7 @@ make rust-page
 
 ## Results today
 
-No neural network yet: these are the five methods that it will be compared with. Each one played the
+These are the five methods that the neural network will be compared with. Each one played the
 same 300 normal test weeks of 1000 orders, then 300 calm and 300 hard ones, with looser and tighter
 deadlines. Nothing was tuned or trained on them. The score is the share of the points that could be won:
 an on-time order wins all its points, a late one half at most, and rush orders count 3 times.
@@ -80,9 +81,28 @@ is worth 0.7 to 0.9 points to the expert rule and 0.4 to 0.7 to the genetic algo
 The expert rule could still be a little better: it sends the mechanic to the shortest repair and does not look at
 blocked machines there. Doing so gave it 0.2 to 0.3 points on development weeks. It will, before the final comparison.
 
+**The neural network learns from nothing.** It has had one short training (23 minutes on 4 cores),
+with random seed 1, chosen beforehand. With the random numbers it starts from, its score is 58.0; after 150
+generations it is 92.5, on the 100 weeks that follow its progress. On 300 other development weeks, which no
+training used:
+
+| Who chooses the next job | Score | On time |
+|---|---|---|
+| Neural network | 93.2 | 91.2% |
+| Genetic algorithm | 92.1 | 88.8% |
+| Expert rule | 90.2 | 86.2% |
+
+That is 3.01 ± 0.26 points ahead of the expert rule and 1.14 ± 0.23 ahead of the genetic algorithm, which
+learned from fewer weeks (21,600 played, against 54,000). It is not a final result: another seed may end better or
+worse. The network joins the table above when it is trained for real.
+
+What did not work yet: the network is also told when quick orders or little paint matter more. That should
+change how it runs the factory, and so far it makes no difference that these weeks can show.
+
 ```sh
 uv run bikefactory compare          # plays them all again, and adds its lines to results/runs.tsv
 uv run bikefactory train genetic    # evolves the genetic algorithm again, in a few minutes
+uv run bikefactory train network    # the network learns again, from nothing, in about half an hour
 ```
 
 The same code and factory file give the same numbers. `git restore results/runs.tsv` removes the lines
