@@ -1150,7 +1150,7 @@ A genetic algorithm as the opponent to beat, then a neural network that visibly 
 
 ### E04 · The rival: a genetic algorithm
 
-**Goal:** A genetic algorithm learns how much each of about 18 facts matters when choosing a job, and beats the expert rule on unseen days.  
+**Goal:** A genetic algorithm learns how much each of 40 facts matters when choosing a job, and beats the expert rule on unseen days.  
 **Why it matters:** The first AI of the project: simple, fast, explainable, and so strong that the neural network has to earn its place.  
 **Stories:** 4 · **Tokens:** 660k · **Refs:** kb/01
 
@@ -1371,12 +1371,12 @@ Goals that can be measured today: points won (D-027), days a bike spends in the 
 
 > As Leo, I want the neural network to be the central brain, for bikes and for the mechanic, so that it can be trained and shown.
 
-Training happens in Python, running the network in Rust (D-020). The prototype took 4 ms a day, with fewer options per choice.
+Python makes and changes the numbers of the network, Rust plays (D-018, D-020). The shape is D-031.
 
 **Acceptance criteria**
 
 - The order in which trios are listed never changes the choice
-- The network gives the same choices in training (Python) and in the simulator (Rust)
+- The network runs in Rust only, in training too, and makes the same choices in Python and in the browser build
 - A whole day takes under 50 ms
 - The same network also chooses which broken machine the mechanic repairs first
 
@@ -1393,7 +1393,7 @@ Training happens in Python, running the network in Rust (D-020). The prototype t
 
 > As Leo, I want the network to learn only by running the factory, so that everything it knows is its own.
 
-Evolution strategies (D-018). In the trial: 16 units, 60 pairs of changed copies, 3 weeks each, 150 generations, about 14 minutes. One short training only (D-032): it proves that the network learns; the big one is E12-S07. Uses the fast play of many weeks built in E04-S02. Keep the best generation on tuning weeks. Every generation is saved, for the website.
+Evolution strategies (D-018). In the trial: 16 units, 60 pairs of changed copies, 3 weeks each, 150 generations, about 14 minutes. One short training only (D-032): it proves that the network learns; the big one is E12-S07. Uses the fast play of many weeks built in E04-S02. Keep the best generation on tuning weeks. Every generation is saved, for the website. First step: `play_many` takes a number of cores and gives back a few numbers per week (score, share on time, hours in the factory, colour changes), so that `compare` and `tune` can use it too.
 
 **Acceptance criteria**
 
@@ -1591,7 +1591,7 @@ The facts of D-029 get a few more. The expert rule gets them too, otherwise the 
 
 **Acceptance criteria**
 
-- The expert rule may use room and distance, and is tuned again
+- The expert rule may use room and distance, sends the mechanic first where most machines are blocked (D-026), and is tuned again
 - The genetic algorithm and the network see the same new facts, and a short training shows that both still learn
 - A factory without a map gives the same results as before
 

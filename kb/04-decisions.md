@@ -79,8 +79,8 @@ fastest workers: City 97, Kids 59 (Ana assembling instead of Chloé: 111 / 67).
 Consequences: + integer times everywhere; the Step 3 "one bike alone" test uses these
 adjusted times / − up to 1 min pessimistic per bike and step (Ana Cut City 16.67 → 17)
 · Revisit if: the rounding changes which method wins.
-Checked 2026-12-23: the large factory has steps of 4 to 10 minutes; rounding adds 2.2% on average, the
-same for every method, against gaps of 29 points between the rules.
+Checked 2026-12-23: the large factory has steps of 4 to 24 minutes; rounding adds 2.2% on average, the
+same for every method, because they all play by the same minutes.
 
 ## D-010 · Quantity 2 moves as one batch
 Status: accepted · Step 1 · 2026-12-21 · Decided by: Claude (coordinator) · Resolves: Q4
@@ -328,6 +328,9 @@ kinder than reality · Revisit if: repairs hardly change the results (see D-023)
 Which repair first, for the rules (2026-12-23, E03-S07): the shortest. Why: on 400 new tuning weeks the
 expert rule scores 94.98 with it, 94.79 with "most work waiting" (+0.19 ± 0.13), and it is simpler to
 explain. The order still matters: longest first costs 1.6 points (200 weeks), so D-023 holds.
+With limited space (D-030) that is no longer the best: "most machines blocked before its step, then the shortest"
+gives the expert rule +0.33 ± 0.16 and +0.23 ± 0.14 (two sets of 400 tuning weeks, not tuned again). It gets this with
+E12-S06, when everybody is tuned again anyway (D-032); until then the README says that the expert rule is a little too weak.
 
 ## D-027 · The score
 Status: accepted · 2026-12-22 · Decided by: Claude (Leo handed over the choices of M1 and M2) · Resolves: Q10
@@ -374,11 +377,14 @@ Decision:
 Why: 200 orders use about 96% of the workers' time, so bad choices pile up: a simple rule goes
 from 42% on time on one day to 8% over a week. A week is also what a planner lives with, and
 the only length where a repair of 3 days means something.
-Rejected: calm days as the headline (the good methods are equal: nothing to learn); an average of all
+Checked again with the real generator and limited space (D-030, test weeks): the expert rule has 93% on time on calm
+weeks, 86% on normal, 77% on hard ones, and the genetic algorithm is ahead on all three. Normal weeks
+stay the headline: neither too easy nor picked to win.
+Rejected: calm days as the headline (the good methods are the closest there); an average of all
 kinds (hard to read); single days only (large breakdowns would be pointless).
 Consequences: + a clear difference between bad and good, honestly surrounded / − a week takes 5 times
-longer to play than a day; the good methods are only 1 to 2 points apart · Revisit if: the real
-generator and rules give clearly different numbers (E03-S06).
+longer to play than a day; the good methods are only 1 to 2 points apart · Revisit if: the
+floor map (E12) makes normal weeks clearly harder or easier.
 
 ## D-029 · What the AI sees
 Status: accepted · 2026-12-23 · Decided by: Claude (Leo handed over the choices of M1 and M2) · Resolves: Q7, Q9
@@ -397,7 +403,7 @@ in throwaway code on 200 unseen weeks, two genetic algorithms for each list (the
 | the colours | 87.9, 87.9 |
 
 Options: A) named facts, the full list  B) named facts, a short list  C) the raw state, the network finds its own facts
-Decision: A, the same list for both. In five groups, so that a choice can be explained in five words:
+Decision: A, the same list for both. In a few groups, so that a choice can be explained in five words:
 - Bike: time to spare, too late already, hours past the deadline, rush, work and steps left, length of
   this job, paused, and one "points per minute, more if pressing" like the expert rule.
 - Worker: speed here, slower than the best free one, number of skills, work waiting at the other steps
@@ -410,7 +416,7 @@ Decision: A, the same list for both. In five groups, so that a choice can be exp
 - Room (added with E04-S04, not in the table): places left before the next step, no place left, how full
   this step's area is, machines blocked until this bike or this repair makes room. Trained again without
   them, over 3 seeds, the genetic algorithm loses 0.4 to 0.7 points, and the expert rule, which got two
-  marks for the same things, 0.7 to 0.9.
+  marks for the same things, 0.7 to 0.9. In the code they stand with the floor and the repairs.
 - Each fact is divided by a fixed, round number (hours, tens of minutes, shares) and limited, so that most
   lie between -3 and 3. Time counts opening hours. The numbers stand beside the names, in one place.
 - While training, all candidates of a generation play the same weeks, and the next one gets new weeks.

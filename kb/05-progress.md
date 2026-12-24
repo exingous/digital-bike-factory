@@ -24,6 +24,8 @@ Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 w
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-24 · A new rule of the factory can make an old choice wrong: "shortest repair first" was the best
+  until space was limited. After such a change, measure the simple rules again, not only the AI.
 - 2026-12-23 · "The score rises" proves little: it also rose with parents drawn at random. A test of
   learning needs a bar that learning alone can pass, measured with the learning switched off.
 - 2026-12-23 · A review of the whole stage found what the reviews of single PRs could not: a README with
