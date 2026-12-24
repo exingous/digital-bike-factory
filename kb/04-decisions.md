@@ -165,7 +165,7 @@ Rejected: A for that reason; C because the AI would only advise; trying single c
 the end, the first plan, because it did not beat the expert rule in 2 rounds (93.73 and 93.63, on 100
 weeks); PPO, the best-known method, not tried: one choice among 8,400 barely moves the score of a week.
 Consequences: + learning is visible from the very first bad day / − it needs very many weeks of play
-(about 100,000), so the simulator must stay fast · Revisit if: E05-S07 shows a loss against the expert rule
+(about 100,000), so the simulator must stay fast · Revisit if: E12-S07 shows a loss against the expert rule
 or the genetic algorithm, or the floor map (E12) makes weeks too slow to play.
 
 ## D-019 · Small project, one great page
@@ -453,3 +453,32 @@ where looking at the whole floor should pay. And a factory that rebuilds itself 
 Consequences: + a harder, more real problem and a stronger page / − v1.0 waits for about 6 more stories than D-019 planned; every new
 rule of the floor means tuning, training and publishing again · Revisit if: E12-S01 shows that room and
 distance do not change who wins.
+
+## D-031 · The shape of the network: small and simple
+Status: accepted · 2026-12-23 · Decided by: Claude (Leo handed over the choices of M1 and M2)
+Context: At each choice the network gets a list of options of any length and must score each one.
+Options: A) each option is read alone, then together with the average of the list  B) attention: every option
+looks at every other one
+Decision: A, with two layers of 16 units: about 1,200 numbers to learn.
+Why: measured in throwaway code with limited space, learned from nothing, on 200 unseen weeks: A scored 92.2
+in both of its trainings, B 92.5 in its only full one (+0.24 ± 0.18), at about twice the computing. One
+training can't prove such a small lead, and less training matters more (D-032).
+Rejected: B, also because it is more code to explain; 32 units, which did no better than 16 without the space limit.
+Consequences: + quick to train, to run in a browser and to explain / − no picture of options that look at each
+other · Revisit if: the network does not beat the genetic algorithm in E12-S07.
+
+## D-032 · Train once, when the factory is final
+Status: accepted · 2026-12-23 · Decided by: Leo
+Context: Trial trainings kept Leo's computer at full load for hours, and each new rule of the floor (E12) makes
+every trained AI worthless.
+Options: A) train and judge in M2, then again after the floor  B) build everything first, train for real once
+Decision: B. M2 ends with one short training that proves that the network learns from nothing. The floor comes
+next (E12). Then one big training: 5 networks and 5 genetic algorithms, started once, then the test weeks,
+then the website shows the result.
+- No trainings to choose between options that are nearly equal: the simpler one wins.
+- A training runs at low priority, and on as many cores as asked.
+Why: the result that counts is the one on the final factory; all earlier ones are thrown away. Still 5 and not 1:
+one network alone could be lucky.
+Rejected: A, twice the work for numbers nobody will read.
+Consequences: + hours saved, a usable computer / − whether the network beats the genetic algorithm is only known
+in M3 · Revisit if: the short training does not beat the expert rule.

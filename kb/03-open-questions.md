@@ -2,6 +2,6 @@
 
 Each needs Leo's choice before the story named. Once decided, delete it here; its entry in kb/04-decisions.md records it (`Resolves: Q#`). Numbers are never reused.
 
-6. **If the network only ties with the genetic algorithm, as in the prototype (E05-S08).** What is then the headline?
+6. **If the network only ties with the genetic algorithm, as in the prototype (E12-S08).** What is then the headline?
 12. **When the AI learns of a what-if (E07-S01).** At the moment it happens, or from the morning?
 13. **Train again for a what-if, or keep the same AI (E07-S01)?**

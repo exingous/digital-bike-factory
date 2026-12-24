@@ -16,7 +16,8 @@ of error; results/runs.tsv keeps those on test weeks.
 Only 2 bikes can wait per machine of a step (D-030): a full area blocks the machine before it, and
 `run` names the worst jams. The expert rule and the genetic algorithm (`train genetic`, `show genetic`) see that.
 Official results in this factory: expert rule 90.3 (86.3% on time), genetic algorithm 91.9 (88.5%), +1.57 ± 0.28.
-Those are the bars for the network. Next: its shape, its goals, then learning from nothing (E05).
+Those are the bars for the network. Next (E05): build the network (D-031: small and simple), with one short training. Then the floor map (E12), and only
+then the one big training and the official comparison (D-032).
 Not yet: the neural network, playing a day in the browser.
 Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 with its Why.
 
