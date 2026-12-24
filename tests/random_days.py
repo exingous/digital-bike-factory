@@ -3,6 +3,8 @@
 import json
 import random
 
+from pydantic import ValidationError
+
 from bikefactory.factory import Factory
 from bikefactory.orders import Day
 from bikefactory.simulator import Breakdown, Event, JobEvent, Simulation, Variation, draw_breakdowns
@@ -95,6 +97,51 @@ def cramped(luck: random.Random, factory: Factory) -> Factory:
     data["workers"] = {name: data["workers"][name] for name in names if name in keep}
     data["waiting_places_per_machine"] = dict.fromkeys(data["steps"][1:], 1)
     return Factory.model_validate(data)
+
+
+def with_carts(luck: random.Random, factory: Factory) -> Factory:
+    """The same factory in a hall drawn at random, with walls in the way, and 1 to 4 carts. A ride
+    takes from 1 minute to several hours."""
+    data = json.loads(factory.model_dump_json())
+    signs = {step[0]: step for step in factory.steps}
+    number = dict.fromkeys(signs, 0)
+    things = [letter.lower() for letter in signs]
+    for machine in factory.machines:
+        number[machine.step[0]] += 1
+        things.append(f"{machine.step[0]}{number[machine.step[0]]}")
+    data["carts"] = {
+        "number": luck.choice([1, 1, 2, 4]),
+        "promised_minutes_per_ride": luck.randint(0, 3),
+    }
+    while True:
+        data["map"] = {
+            "metres_per_square": luck.choice([1, 6, 6, 40, 200]),
+            "metres_per_minute": luck.choice([20, 60, 61]),
+            "signs": signs,
+            "squares": _hall(luck, things),
+        }
+        try:
+            return Factory.model_validate(data)
+        except ValidationError:
+            continue  # something can't be reached: draw another one
+
+
+def _hall(luck: random.Random, things: list[str]) -> list[str]:
+    """One or two rows of things, an aisle, and so on. The aisle on the left leads to them all."""
+    wide = luck.randint(2, 7)
+    left = luck.sample(things, len(things))
+    rows = [["."] * wide]
+    while left:
+        for _ in range(luck.randint(1, 2)):
+            row = [left.pop() if left and luck.random() < 0.8 else "." for _ in range(wide)]
+            rows.append(row)
+        rows.append(["." if luck.random() < 0.9 else "#" for _ in range(wide)])
+    doors = ["#"] * len(rows)
+    entrance, way_out = luck.sample(range(len(rows)), 2)
+    doors[entrance], doors[way_out] = "IN", "OUT"
+    wall = " ".join(["#"] * (wide + 3))
+    inside = [" ".join([door, ".", *row, "#"]) for door, row in zip(doors, rows, strict=True)]
+    return [wall, *inside, wall]
 
 
 def small_day(luck: random.Random, factory: Factory) -> Day:

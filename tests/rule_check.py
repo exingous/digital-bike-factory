@@ -1,7 +1,8 @@
-"""Checks a finished run against the rules of the floor (D-021 to D-023, D-025, D-030).
+"""Checks a finished run against the rules of the floor (D-021 to D-023, D-025, D-030, D-035).
 
 Independent of the simulator: it reads only what was offered at each choice, the log, the
-factory, the orders, the variation and the breakdowns, and works everything out again, slowly.
+factory, the orders, the variation and the breakdowns, and works everything out again, slowly:
+also the metres, from the drawing.
 It replays the log minute by minute, so `Replay` always holds what the lines before say.
 """
 
@@ -21,6 +22,8 @@ from bikefactory.simulator import (
     JobEvent,
     Repair,
     RepairEvent,
+    Ride,
+    RideEvent,
     Trio,
     Variation,
 )
@@ -47,6 +50,9 @@ def check_run(
     minutes = {event.minute for event in log} | {b.minute for b in breakdowns}
     minutes |= {b.minute + b.wait_for_part_minutes for b in breakdowns}
     minutes |= {order.release for order in replay.orders.values()}
+    # `without_a_choice` checks these two, for each ride.
+    rides = [event.ride for event in log if isinstance(event, RideEvent)]
+    minutes |= {ride.fetches for ride in rides} | {ride.arrives for ride in rides}
     for shift in factory.shifts.values():
         for clock in (shift.start, shift.end):
             minutes |= {parse_time(clock, factory.opens) + n * DAY for n in range(len(days))}
@@ -72,13 +78,14 @@ def check_run(
                 assert event.repair in options, f"was not offered: {event}"
                 replay.repairs[event.repair.machine] = (event.repair, minute)
                 position += 1
-            else:  # a choice, the start of what was chosen, and who gets the free place
+            else:  # a choice, the start of what was chosen, who gets the free place, and its cart
                 assert isinstance(event, JobEvent) and event.what == "choice", event
                 assert not replay.possible_repairs(minute), f"the mechanic comes first: {event}"
                 replay.check_trios(minute, [o for o in options if isinstance(o, Trio)])
                 assert event.trio in options, f"was not offered: {event}"
                 follows: list[Event] = [JobEvent(minute, "start", event.trio, None)]
                 follows += replay.start(minute, event.trio)
+                follows += replay.send_carts(minute)
                 position += 1
                 assert log[position : position + len(follows)] == follows
                 position += len(follows)
@@ -90,6 +97,7 @@ def check_run(
     assert position == len(log)
     assert next(offers_left, None) is None, "a choice is missing in the log"
     assert not replay.jobs, "a started job was not finished"
+    assert not replay.on_the_way, "the carts stopped before every bike with a place was there"
     assert finished == replay.finished
     return replay
 
@@ -101,6 +109,12 @@ class Job:
     end: int
     colour_before: str | None
     from_paper: bool  # its first job: until then the order took no place anywhere
+
+
+@dataclass
+class Cart:
+    where: str  # a sign of the map
+    ride: Ride | None = None
 
 
 @dataclass
@@ -141,6 +155,23 @@ class Replay:
         self.waiting: set[str] = set()  # the orders that stand before the first of their steps_left
         self.put_aside: set[str] = set()  # those of them whose machine broke
         self.blocked: dict[str, tuple[int, str]] = {}  # order -> since when, on which machine
+        # With carts (D-035): the orders that have a place before the first of their steps_left, but
+        # are not there yet. Then those of them that are still on their machine or its exit spot.
+        self.on_the_way: set[str] = set()
+        self.behind_the_spot: dict[str, str] = {}  # machine -> order
+        self.on_the_spot: dict[str, tuple[int, str]] = {}  # machine -> since when, order
+        self.carts: list[Cart] = []
+        if factory.carts and factory.map:
+            self.carts = [Cart("IN") for _ in range(factory.carts.number)]
+            self.pace = factory.map.metres_per_minute
+            self.metres = metres_between(factory)
+            self.area_of = {step: sign.lower() for sign, step in factory.map.signs.items()}
+            number = Counter[str]()
+            self.sign_of: dict[str, str] = {}
+            for machine in factory.machines:
+                number[machine.step] += 1
+                letter = self.area_of[machine.step].upper()
+                self.sign_of[machine.id] = f"{letter}{number[machine.step]}"
         self.step_of = {machine.id: machine.step for machine in factory.machines}
         self.jobs: dict[str, Job] = {}  # by order
         self.rests: dict[str, tuple[int, str]] = {}  # paused order -> minutes left, for whom
@@ -168,7 +199,9 @@ class Replay:
     # What happens without a choice.
 
     def without_a_choice(self, minute: int) -> Iterator[Event]:
-        """Jobs and repairs that end now come before a breakdown of the same minute."""
+        """Jobs and repairs that end now come before a breakdown of the same minute. Carts that
+        arrive come first, and they leave again last."""
+        yield from self.move_carts(minute)
         ended = {}
         for order, job in list(self.jobs.items()):
             if job.end == minute:
@@ -193,6 +226,7 @@ class Replay:
             if left == 0:
                 del self.repairs[machine], self.broken[machine]
                 still_blocked = any(on == machine for _, on in self.blocked.values())
+                still_blocked |= machine in self.behind_the_spot
                 self.seen["machine blocked again after its repair"] += still_blocked
                 yield RepairEvent(minute, "repaired", stopped, None)
             elif minute == self.end_of_shift(repair.mechanic, start):
@@ -205,6 +239,7 @@ class Replay:
                 self.broken[breakdown.machine] = Broken(breakdown, breakdown.hands_on_minutes)
                 yield BreakdownEvent(minute, "breakdown", breakdown)
                 yield from self.pause(minute, breakdown.machine)
+        yield from self.send_carts(minute)
 
     def pause(self, minute: int, machine: str) -> Iterator[Event]:
         for order, job in list(self.jobs.items()):
@@ -227,7 +262,8 @@ class Replay:
     # Room to wait (D-030).
 
     def bikes_before(self, step: str) -> int:
-        return sum(self.steps_left[order][0] == step for order in self.waiting)
+        """There, or on their way with a place kept."""
+        return sum(self.steps_left[order][0] == step for order in self.waiting | self.on_the_way)
 
     def is_full(self, step: str) -> bool:
         return step in self.places and self.bikes_before(step) >= self.places[step]
@@ -242,8 +278,10 @@ class Replay:
                 stuck.add(order)
                 self.blocked[order] = (minute, ended[order])
                 yield BlockedEvent(minute, "blocked", order, ended[order], step)
-            else:
+            elif not self.carts:
                 self.waiting.add(order)
+            else:
+                yield from self.set_off(minute, order, ended[order], was_stuck=False)
         # Did it matter that they were sorted? `ended` is in the order in which the jobs started.
         for step in {self.steps_left[order][0] for order in stuck}:
             got_in = [o not in stuck for o in ended if self.steps_left[o][0] == step]
@@ -262,17 +300,103 @@ class Replay:
             if self.is_full(step):
                 break
             del self.blocked[order]
-            self.waiting.add(order)
             self.seen["two blocked since the same minute"] += (
                 sum(other == since for other, *_ in line) > 1
             )
             self.seen["blocked bike leaves a broken machine"] += machine in self.broken
-            yield BlockedEvent(minute, "moved on", order, machine, step)
+            if self.carts:
+                yield from self.set_off(minute, order, machine, was_stuck=True)
+            else:
+                self.waiting.add(order)
+                yield BlockedEvent(minute, "moved on", order, machine, step)
 
     def check_room(self, minute: int) -> None:
         for step, places in self.places.items():
-            in_order = [o for o in self.waiting - self.put_aside if self.steps_left[o][0] == step]
+            in_order = (self.waiting | self.on_the_way) - self.put_aside
+            in_order = {o for o in in_order if self.steps_left[o][0] == step}
             assert len(in_order) <= places, f"minute {minute}: no room before {step}: {in_order}"
+
+    # Carts (D-035).
+
+    def set_off(self, minute: int, order: str, machine: str, was_stuck: bool) -> Iterator[Event]:
+        """It has a place before its next step now. It waits for a cart on the exit spot of its
+        machine, or on the machine if the spot is taken."""
+        step = self.steps_left[order][0]
+        self.on_the_way.add(order)
+        if machine in self.on_the_spot:
+            assert machine not in self.behind_the_spot, f"minute {minute}: two bikes on {machine}"
+            self.behind_the_spot[machine] = order
+            self.seen["exit spot taken"] += 1
+            self.seen["place before the spot is empty"] += was_stuck
+            yield BlockedEvent(minute, "spot taken", order, machine, step)
+        else:
+            self.on_the_spot[machine] = (minute, order)
+            if was_stuck:
+                yield BlockedEvent(minute, "moved on", order, machine, step)
+
+    def send_carts(self, minute: int) -> Iterator[Event]:
+        """The nearest idle cart to each bike, the nearest bike to each cart."""
+        fetched = {cart.ride.order for cart in self.carts if cart.ride}
+        while True:
+            pairs = [
+                # Of equal ones: the longest wait, the order of arrival, the order of the carts.
+                (
+                    self.metres[cart.where][self.sign_of[machine]],
+                    since,
+                    self.arrival[order],
+                    number,
+                    machine,
+                )
+                for number, cart in enumerate(self.carts)
+                if cart.ride is None
+                for machine, (since, order) in self.on_the_spot.items()
+                if order not in fetched
+            ]
+            if not pairs:
+                return
+            empty, since, _, number, machine = min(pairs)
+            for name, place in {"wait": 1, "arrival": 2, "cart": 3}.items():
+                self.seen[f"cart sent by {name}"] += any(
+                    pair[:place] == min(pairs)[:place] and pair[place] != min(pairs)[place]
+                    for pair in pairs
+                )
+            order = self.on_the_spot[machine][1]
+            step = self.steps_left[order][0]
+            loaded = self.metres[self.sign_of[machine]][self.area_of[step]]
+            fetches, arrives = (
+                minute + math.ceil(Fraction(way, self.pace)) for way in (empty, empty + loaded)
+            )
+            assert minute < fetches <= arrives
+            ride = Ride(order, number + 1, machine, step, empty, loaded, fetches, arrives)
+            self.carts[number].ride = ride
+            fetched.add(order)
+            self.seen["cart sent after closing"] += not self.somebody_is_here(minute)
+            self.seen["cart sent after the last closing"] += minute >= self.last_midnight
+            yield RideEvent(minute, "cart sent", ride)
+
+    def move_carts(self, minute: int) -> Iterator[Event]:
+        for cart in self.carts:
+            ride = cart.ride
+            if ride and ride.fetches == minute:
+                _, order = self.on_the_spot.pop(ride.machine)
+                assert order == ride.order
+                self.seen["bike fetched from a broken machine"] += ride.machine in self.broken
+                ends_now = any(
+                    job.trio.machine == ride.machine and job.end == minute
+                    for job in self.jobs.values()
+                )
+                self.seen["spot is emptied as the next job ends"] += ends_now
+                if ride.machine in self.behind_the_spot:
+                    behind = self.behind_the_spot.pop(ride.machine)
+                    self.on_the_way.discard(behind)
+                    yield from self.set_off(minute, behind, ride.machine, was_stuck=True)
+            if ride and ride.arrives == minute:
+                self.on_the_way.remove(ride.order)
+                self.waiting.add(ride.order)
+                cart.where, cart.ride = self.area_of[ride.next_step], None
+
+    def somebody_is_here(self, minute: int) -> bool:
+        return any(self.is_present(shift, minute) for shift in self.factory.shifts)
 
     # What can be chosen.
 
@@ -315,7 +439,8 @@ class Replay:
     def busy(self) -> set[str]:
         """Workers and machines in a job, broken machines, and those that a bike blocks."""
         in_a_job = {n for job in self.jobs.values() for n in (job.trio.worker, job.trio.machine)}
-        return in_a_job | set(self.broken) | {machine for _, machine in self.blocked.values()}
+        in_the_way = {machine for _, machine in self.blocked.values()} | set(self.behind_the_spot)
+        return in_a_job | set(self.broken) | in_the_way
 
     def possible_trios(self, minute: int) -> set[tuple[str, str, str | None]]:
         """Each order that can go on, with each worker and each last colour of a machine."""
@@ -334,6 +459,7 @@ class Replay:
             (order, worker, colour)
             for order, steps in self.steps_left.items()
             if steps and order not in self.jobs and order not in self.blocked
+            if order not in self.on_the_way
             if self.orders[order].release <= minute
             for step, colour in machines
             if step == steps[0]
@@ -392,3 +518,36 @@ class Replay:
         self.waiting.discard(trio.order)
         self.put_aside.discard(trio.order)
         yield from self.give_free_places(minute, trio.step)
+
+
+def metres_between(factory: Factory) -> dict[str, dict[str, int]]:
+    """From each sign of the map to all the others, along the aisles (D-036)."""
+    assert factory.map is not None
+    squares = {
+        (row, column): sign
+        for row, line in enumerate(factory.map.squares)
+        for column, sign in enumerate(line.split())
+    }
+
+    def beside(square: tuple[int, int]) -> Iterator[tuple[int, int]]:
+        row, column = square
+        yield from ((row - 1, column), (row + 1, column), (row, column - 1), (row, column + 1))
+
+    metres: dict[str, dict[str, int]] = {}
+    for start, sign in squares.items():
+        if sign in "#.":
+            continue
+        # The aisles that can be reached with one more square each time, until none is new.
+        metres[sign] = {sign: 0}
+        reached = {square for square in beside(start) if squares.get(square) == "."}
+        seen, squares_away = set(reached), 1
+        while reached:
+            squares_away += 1
+            around = {square for aisle in reached for square in beside(aisle) if square in squares}
+            for square in around:
+                if squares[square] not in "#.":
+                    far = squares_away * factory.map.metres_per_square
+                    metres[sign].setdefault(squares[square], far)
+            reached = {square for square in around - seen if squares[square] == "."}
+            seen |= reached
+    return metres
