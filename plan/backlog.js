@@ -2104,7 +2104,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory compare`",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       42
+      ],
+      "model": "opus",
+      "tokens": 218382
+     }
     }
    ]
   },

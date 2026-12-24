@@ -101,7 +101,7 @@ mod tests {
     use crate::choices::{possible_repairs, possible_trios};
     use crate::factory::{FactoryNumbers, Order, Shift, Worker};
     use crate::facts::{JOB_FACTS, REPAIR_FACTS};
-    use crate::floor::{Bike, BikeState, Broken, Machine, MachineState};
+    use crate::floor::{Area, Bike, BikeState, Broken, Machine, MachineState};
     use crate::score::ScoreRules;
 
     #[test]
@@ -116,6 +116,8 @@ mod tests {
             too_late_costs: 1.0,
             paint_change_minute_costs: 0.1,
             speed_wins: 1.0,
+            next_area_full_costs: 1.0,
+            blocked_machine_wins: 1.0,
         };
         let facts = JOB_FACTS.len() + REPAIR_FACTS.len();
         let rules = [
@@ -193,6 +195,11 @@ mod tests {
             state,
         });
         let machine = |state, colour| Machine { state, colour };
+        let area = |places, blocked| Area {
+            places,
+            taken: 3,
+            blocked,
+        };
         let broken = MachineState::Broken(Broken {
             since: 5,
             size: 0,
@@ -211,7 +218,8 @@ mod tests {
                 machine(broken, None),
             ],
             worker_is_busy: vec![false; 2],
-            areas: Vec::new(), // no rule looks at them yet
+            // No place is free before the second step, and two bikes are blocked because of it.
+            areas: vec![area(None, vec![]), area(Some(3), vec![4, 9])],
         }
     }
 }

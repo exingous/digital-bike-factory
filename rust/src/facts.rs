@@ -109,6 +109,10 @@ pub static JOB_FACTS: &[Fact<Job>] = &[
     fact("floor", "work waiting at the next step", |job| job.next.work_waiting, HOUR, (0.0, 3.0)),
     fact("floor", "free machines at the next step", |job| job.next.free_machines, 3.0, (0.0, 3.0)),
     fact("floor", "share of broken machines at the next step", |job| job.next.broken_share(), 1.0, YES_OR_NO),
+    fact("floor", "share of free places before the next step", |job| 1.0 - job.next.places_taken, 1.0, YES_OR_NO),
+    fact("floor", "no free place before the next step", |job| yes(job.next.places_taken >= 1.0), 1.0, YES_OR_NO),
+    fact("floor", "blocked machines that wait for the place of this bike", |job| job.can_unblock, 3.0, (0.0, 2.0)),
+    fact("floor", "share of places taken before this step", |job| job.here.places_taken, 1.0, (0.0, 1.5)),
     fact("floor", "all the work in the factory", |job| job.all_the_work, 100.0 * HOUR, (0.0, 3.0)),
     fact("floor", "late bikes in the factory", |job| job.late_bikes, 30.0, (0.0, 3.0)),
 ];
@@ -123,6 +127,7 @@ pub static REPAIR_FACTS: &[Fact<Mending>] = &[
     fact("repair", "all the work still to come at its step", |repair| repair.work_to_come, 8.0 * HOUR, (0.0, 3.0)),
     fact("repair", "share of free machines at its step", |repair| repair.here.free_share(), 1.0, YES_OR_NO),
     fact("repair", "share of broken machines at its step", |repair| repair.here.broken_share(), 1.0, YES_OR_NO),
+    fact("repair", "blocked machines that wait for a place before its step", |repair| repair.here.blocked_before, 3.0, (0.0, 2.0)),
 ];
 
 fn yes(it_is: bool) -> f64 {
@@ -153,8 +158,12 @@ pub struct Job {
     wait_for_lost_colour: f64,
     already_in_new_colour: f64,
     here: Step,
-    /// The next step of this bike. After the last one: nothing waits and no machine is needed.
+    /// The next step of this bike. After the last one: nothing waits, no machine is needed and
+    /// there is room.
     next: Step,
+    /// Machines blocked because the area this bike stands in is full. 0 for an order on paper: it
+    /// takes no place, so starting it frees none.
+    can_unblock: f64,
     all_the_work: f64,
     late_bikes: f64,
 }
@@ -183,6 +192,11 @@ struct Step {
     /// The points of the bikes that wait. All of them if a bike has no time to spare, about a
     /// third with half an hour, almost none with two hours.
     pressing: f64,
+    /// Share of the places before the step. 0 without a limit, and more than 1 when bikes were put
+    /// aside there.
+    places_taken: f64,
+    /// Machines of earlier steps that are blocked because no place is free before this one.
+    blocked_before: f64,
 }
 
 impl Step {
@@ -221,6 +235,7 @@ impl Moment<'_> {
         };
         moment.count_machines();
         moment.count_workers();
+        moment.count_places();
         for &place in &floor.unfinished {
             moment.count_bike(&floor.bikes[place]);
         }
@@ -260,6 +275,15 @@ impl Moment<'_> {
                     step.best_free_speed = step.best_free_speed.max(speed);
                 }
             }
+        }
+    }
+
+    fn count_places(&mut self) {
+        for (step, area) in self.steps.iter_mut().zip(&self.floor.areas) {
+            if let Some(places) = area.places {
+                step.places_taken = area.taken as f64 / places as f64;
+            }
+            step.blocked_before = area.blocked.len() as f64;
         }
     }
 
@@ -358,6 +382,11 @@ impl Moment<'_> {
             },
             here,
             next: next.map_or(Step::default(), |next| self.steps[next]),
+            can_unblock: if bike.stands_in_area(self.factory) {
+                here.blocked_before
+            } else {
+                0.0
+            },
             all_the_work: self.all_the_work,
             late_bikes: self.late_bikes,
         }
@@ -465,7 +494,7 @@ mod tests {
                 worker(morning, [None, Some(1.3), Some(1.0), None]),      // busy
                 worker(evening, [Some(1.0), Some(1.3), Some(1.0), None]), // not there yet
             ],
-            places: vec![None, None, Some(1), None],
+            places: vec![None, None, Some(1), Some(4)],
             mechanics: vec![morning],
             open_minutes: 960,
             paint_step: 1,
@@ -487,11 +516,12 @@ mod tests {
             minutes_left: 10,
             worker: 1,
         };
-        // Bike 2 has the only place before assemble, so bike 7 is still on its paint machine.
-        let blocked = BikeState::Blocked {
-            machine: 6,
+        // Bike 2 has the only place before assemble, so bikes 7 and 9 are still on their paint
+        // machines. That of bike 9 broke while it was blocked.
+        let blocked = |machine, since| BikeState::Blocked {
+            machine,
             next_step: 2,
-            since: NOW - 5,
+            since,
         };
         let area = |places, taken, blocked| Area {
             places,
@@ -507,8 +537,9 @@ mod tests {
             (0, 1, waiting(1), BLUE, false, 1440 + 960), //            900 - (30 + 40) = 830
             (0, 1, BikeState::Finished { minute: 800 }, RED, true, 700),
             (1, 2, waiting(0), None, false, NOW + 120), //             120 - 2 x (10 + 20 + 5) = 50
-            (0, 1, blocked, BLUE, false, NOW + 30),     // done at paint: 30 - 40, late too
+            (0, 1, blocked(6, NOW - 5), BLUE, false, NOW + 30), // done at paint: 30 - 40, late too
             (1, 1, waiting(3), None, false, NOW + 100), //             100 - 5 = 95
+            (0, 1, blocked(3, 890), BLUE, false, NOW + 200), // done at paint: 200 - 40 = 160
         ];
         let bikes = bikes.into_iter().enumerate().map(
             |(number, (model, quantity, state, colour, rush, deadline))| Bike {
@@ -537,7 +568,7 @@ mod tests {
         Floor {
             now: NOW,
             bikes: bikes.collect(),
-            unfinished: vec![0, 1, 2, 3, 4, 6, 7, 8],
+            unfinished: vec![0, 1, 2, 3, 4, 6, 7, 8, 9],
             machines: vec![
                 machine(MachineState::InWork, None),
                 machine(MachineState::Free, RED),
@@ -552,8 +583,8 @@ mod tests {
             areas: vec![
                 area(None, 0, vec![]),
                 area(None, 3, vec![]),
-                area(Some(1), 1, vec![7]),
-                area(None, 1, vec![]),
+                area(Some(1), 1, vec![9, 7]),
+                area(Some(4), 1, vec![]),
             ],
         }
     }
@@ -590,11 +621,16 @@ mod tests {
             ("work waiting at the next step", 20.0 / 2.0 / 60.0),
             ("free machines at the next step", 1.0 / 3.0),
             ("share of broken machines at the next step", 0.5),
-            // 70 + 48 + 25 + 70 + 70 + 70 + 40 + 5: without the job going on at cut, and with all
-            // that the blocked bike still needs
-            ("all the work in the factory", 398.0 / 6000.0),
+            // 70 + 48 + 25 + 70 + 70 + 70 + 40 + 5 + 40: without the job going on at cut, and with
+            // all that the blocked bikes still need
+            ("all the work in the factory", 438.0 / 6000.0),
             ("late bikes in the factory", 3.0 / 30.0),
             ("time left in the shift", 420.0 / 480.0),
+            // Bike 2 has the only place before assemble. Paint has no limit.
+            ("share of free places before the next step", 0.0),
+            ("no free place before the next step", 1.0),
+            ("blocked machines that wait for the place of this bike", 0.0),
+            ("share of places taken before this step", 0.0),
         ];
 
         // The slow worker paints the blue rush bike on the red machine.
@@ -659,6 +695,21 @@ mod tests {
             ],
         );
 
+        // Bike 2, and bikes 7 and 9 wait for its place. One of the 4 places before test is taken.
+        check(
+            JOB_FACTS,
+            &job(2, 0, 4),
+            &[
+                ("share of free places before the next step", 0.75),
+                ("no free place before the next step", 0.0),
+                (
+                    "blocked machines that wait for the place of this bike",
+                    2.0 / 3.0,
+                ),
+                ("share of places taken before this step", 1.0),
+            ],
+        );
+
         // The last step of a bike: nothing comes next.
         check(
             JOB_FACTS,
@@ -676,6 +727,9 @@ mod tests {
                 // The larger of 10 at assemble, and at paint 17 for each of 2 free workers
                 ("work waiting at the worker's other steps", 10.0 / 30.0),
                 ("bikes waiting for the new colour", 0.0),
+                ("share of free places before the next step", 1.0),
+                ("no free place before the next step", 0.0),
+                ("share of places taken before this step", 0.25),
             ],
         );
     }
@@ -701,6 +755,10 @@ mod tests {
                 ("all the work still to come at its step", 98.0 / 4.0 / 480.0),
                 ("share of free machines at its step", 2.0 / 4.0),
                 ("share of broken machines at its step", 1.0 / 4.0),
+                (
+                    "blocked machines that wait for a place before its step",
+                    0.0,
+                ),
             ],
         );
         check(
@@ -709,12 +767,16 @@ mod tests {
             &[
                 ("length of the repair", 90.0 / 120.0),
                 ("time since it broke", 30.0 / 960.0),
-                // 20 that wait, 5 x 40, and 2 x 20 for the order of two
+                // 20 that wait, 6 x 40, and 2 x 20 for the order of two
                 (
                     "all the work still to come at its step",
-                    260.0 / 2.0 / 480.0,
+                    300.0 / 2.0 / 480.0,
                 ),
                 ("share of broken machines at its step", 0.5),
+                (
+                    "blocked machines that wait for a place before its step",
+                    2.0 / 3.0,
+                ),
             ],
         );
     }

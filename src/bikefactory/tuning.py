@@ -25,6 +25,8 @@ _START = {
     "too_late_costs": (1.0, 1.0),
     "paint_change_minute_costs": (0.1, 1.0),
     "speed_wins": (1.0, 1.0),
+    "next_area_full_costs": (1.0, 1.0),
+    "blocked_machine_wins": (0.3, 1.0),
 }
 
 

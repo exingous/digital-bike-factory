@@ -27,11 +27,7 @@ from bikefactory.simulator import Simulation, play_many
 from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND
 
 ROOT = Path(__file__).parents[1]
-# The factory that data/genetic-algorithm.json and the numbers below were made for: any number of
-# bikes could wait before a step. E04-S04 trains again in the factory as it is now.
-LARGE = load_factory(ROOT / "data/factory.json").model_copy(
-    update={"waiting_places_per_machine": {}}
-)
+LARGE = load_factory(ROOT / "data/factory.json")
 
 # A training small enough for a test, in a program of its own.
 TRAIN = """
@@ -105,9 +101,9 @@ def test_the_score_rises_because_the_best_candidates_go_on(watched: Watched) -> 
     scores = watched.evolved.scores
     assert len(watched.lines) == len(scores) == GENERATIONS
     assert scores[watched.evolved.generation - 1] == max(scores)
-    # The first generation is random, and its best one scores 72. Always taking the best of 60
-    # random ones never got above 82 (3 seeds), and mixing any candidates instead of the best 85.
-    assert scores[-1] > 88
+    # The first generation is random, and its best one scores 60. Always taking the best of 60
+    # random ones never got above 69 (3 seeds), and mixing any candidates instead of the best 75.
+    assert scores[-1] > 78
 
 
 def test_candidates_meet_the_same_weeks_and_each_generation_new_ones(watched: Watched) -> None:

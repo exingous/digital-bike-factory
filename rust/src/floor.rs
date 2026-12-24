@@ -1,6 +1,6 @@
 //! The factory floor at one moment: all that whoever chooses may see.
 
-use crate::factory::Order;
+use crate::factory::{Factory, Order};
 
 /// Everything that whoever chooses may see. The real length of a job, the orders still to come
 /// and the breakdowns still to come are not in here, so no rule can use them by accident.
@@ -56,6 +56,17 @@ pub struct Bike {
     pub number: usize,
     pub order: Order,
     pub state: BikeState,
+}
+
+impl Bike {
+    /// Does it take a place in a waiting area? An order that nobody has started is only on paper.
+    pub fn stands_in_area(&self, factory: &Factory) -> bool {
+        match self.state {
+            BikeState::WaitingFor { step } => factory.next_step(self.order.model, 0) != Some(step),
+            BikeState::Paused { .. } => true,
+            _ => false,
+        }
+    }
 }
 
 /// A bike is in exactly one of these states; each one carries its own detail.
