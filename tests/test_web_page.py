@@ -137,7 +137,7 @@ function whyAt(moves, floor) {
 }
 
 const WEEK_IS_OVER = 5 * 24 * 60 + 960;
-async function play(week, method, moments) {
+async function play(factory, week, method, moments) {
   const minutes = week.days * 24 * 60;
   const start = openWeek(factory, week);
   const { events, moneyUntil } = await playWeek(start, method, 0);
@@ -201,9 +201,12 @@ async function play(week, method, moments) {
   console.log(JSON.stringify({ numbers, money, screen, rides, under, steps, routes, late, waits }));
 }
 
-for (const { week, names, moments } of asked) {
+for (const { week, names, moments, canRefuse } of asked) {
+  const here = {
+    ...factory, numbers: { ...factory.numbers, orders_can_be_refused: canRefuse },
+  };
   for (const name of names) {
-    await play(week, methods.find((method) => method.name === name), moments);
+    await play(here, week, methods.find((method) => method.name === name), moments);
   }
 }
 """
@@ -256,24 +259,31 @@ class PlayedTwice(Played):
     page: Any
 
 
+def that_can_refuse(run: Run) -> Run:
+    factory = run.factory.model_copy(update={"orders_can_be_refused": True})
+    return replace(run, factory=factory)
+
+
 def website_week(week: int) -> Run:
     return Runs(load_factory(ROOT / "data/factory.json"), "website").run(week)
 
 
 @pytest.fixture(scope="module")
 def played(browser_version: None) -> list[PlayedTwice]:
-    """The first week of the website by all methods, and two others by one."""
+    """The first week of the website by all methods, and two others by one. The last one can refuse
+    orders."""
     games = [
         (website_week(WEEK), get_args(RuleName)),
         (website_week(WEEKS[-1]), ["network"]),
-        (website_week(WEEK_OF_BREAKDOWNS), ["expert"]),
+        (that_can_refuse(website_week(WEEK_OF_BREAKDOWNS)), ["expert"]),
     ]
     asked = []
     for run, names in games:
         numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
         colours = colours_of(orders_in_a_row(run.days))
         week = {**numbers, "factory": None, "colours": colours, "weekdays": WEEKDAYS}
-        asked.append({"week": week, "names": names, "moments": MOMENTS})
+        can_refuse = run.factory.orders_can_be_refused
+        asked.append({"week": week, "names": names, "moments": MOMENTS, "canRefuse": can_refuse})
     answers = iter(ask_node(ASK_THE_PAGE, asked))
     both = []
     for run, names in games:
@@ -307,7 +317,7 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
     assert isinstance(network, Network)
     rules += [replace(network, save_paint=0.5), replace(network, save_paint=1)]
     hard = Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, "hard")
-    runs = [website_week(WEEK), hard, *_awkward_runs()]
+    runs = [website_week(WEEK), hard, that_can_refuse(hard), *_awkward_runs()]
     asked = [
         {
             "numbers": run_for_rust(run.factory, run.days, run.variation, run.breakdowns),
@@ -339,7 +349,7 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
                 summary.colour_changes,
                 summary.profit,
             )
-    assert len(seen) == 12  # every kind of event was compared
+    assert len(seen) == 13  # every kind of event was compared
 
 
 def _awkward_runs() -> list[Run]:
@@ -391,6 +401,7 @@ def test_the_numbers_on_the_page_are_those_of_the_simulator(played: list[PlayedT
     for this in played:
         for expected, on_page in zip(numbers_at(this, MOMENTS), this.page["numbers"], strict=True):
             assert on_page == expected
+    assert this.page["numbers"][-1]["refused"] > 0  # the last week has some
 
 
 def test_the_money_on_the_page_is_what_python_counts_and_its_parts_add_up_to_it(
@@ -534,9 +545,10 @@ def test_the_route_of_a_bike_is_its_journey_until_now_with_the_steps_it_skips(
     played: list[PlayedTwice],
 ) -> None:
     for this in played:
+        refused = this.simulation.refused()
         for (_, now), routes in zip(MOMENTS, this.page["routes"], strict=True):
             for order, journey, route in zip(this.orders, this.journeys, routes, strict=True):
-                expected = route_at(this.run.factory, order, journey, now)
+                expected = route_at(this.run.factory, order, journey, now, refused[order.id])
                 assert route == expected, f"{this.name}, {order.id}, minute {now}"
 
 

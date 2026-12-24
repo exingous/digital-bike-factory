@@ -94,7 +94,7 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
   });
 
   for (const order of moves.orders) {
-    if (order.arrives > minute || order.gone <= minute) continue;
+    if (order.refused || order.arrives > minute || order.gone <= minute) continue;
     const bike = bikeOf(order, minute);
     const move = latest(order.moves, minute, (move) => move.minute);
     switch (move?.what) {
@@ -143,16 +143,20 @@ export function bikeOf(order: Order, minute: number): Bike {
     number: order.number,
     colour: order.painted <= minute ? order.colour : null,
     rush: order.rush,
-    late: order.deadline < minute,
+    late: !order.refused && order.deadline < minute,
   };
 }
 
-export type Numbers = { late: number; finished: number };
+export type Numbers = { late: number; finished: number; refused: number };
 
 /** The results from the opening until this minute. */
 export function numbersAt(results: Results, minute: number): Numbers {
   const until = (minutes: number[]) => minutes.filter((when) => when <= minute).length;
-  return { late: until(results.late), finished: until(results.finished) };
+  return {
+    late: until(results.late),
+    finished: until(results.finished),
+    refused: until(results.refused),
+  };
 }
 
 /** Minute 560 of a day that opens at 08:00 is "17:20". */

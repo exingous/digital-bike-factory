@@ -5,10 +5,15 @@ import { MINUTES_PER_DAY, type Moves, resultsOf } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 
 /** What is counted today, next to the money. */
-const COUNTED: { name: string; value: (numbers: Numbers) => string }[] = [
+type Counted = { name: string; value: (numbers: Numbers) => string };
+const COUNTED: Counted[] = [
   { name: "bikes done today", value: ({ finished }) => String(finished) },
   { name: "orders late today", value: ({ late }) => String(late) },
 ];
+const REFUSED = { name: "orders refused today", value: ({ refused }: Numbers) => String(refused) };
+/** Who refuses many orders has few late ones, so then both are shown. */
+const countedIn = ({ numbers }: Factory): Counted[] =>
+  numbers.orders_can_be_refused ? [...COUNTED, REFUSED] : COUNTED;
 
 /** How the one who runs the factory does until now, large, and a second one, small. With a `panel` the
  * money is a button that opens it. */
@@ -29,7 +34,7 @@ export function Results(props: {
         <tr>
           <td />
           <th scope="col">earned this week</th>
-          {COUNTED.map(({ name }) => (
+          {countedIn(factory).map(({ name }) => (
             <th key={name} scope="col">
               {name}
             </th>
@@ -66,5 +71,7 @@ export function Results(props: {
 function Today({ factory, moves, now }: { factory: Factory; moves: Moves; now: number }) {
   const morning = Math.floor(now / MINUTES_PER_DAY) * MINUTES_PER_DAY;
   const results = useMemo(() => resultsOf(factory, moves, morning), [factory, moves, morning]);
-  return COUNTED.map(({ name, value }) => <td key={name}>{value(numbersAt(results, now))}</td>);
+  return countedIn(factory).map(({ name, value }) => (
+    <td key={name}>{value(numbersAt(results, now))}</td>
+  ));
 }
