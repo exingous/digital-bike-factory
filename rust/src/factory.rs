@@ -98,6 +98,8 @@ pub struct Factory {
     speeds: Vec<Vec<Option<ExactSpeed>>>,
     /// Minutes for one bike: `planned[worker][model][step]`.
     planned: Vec<Vec<Vec<Option<u64>>>>,
+    /// Base minutes of all the steps after this one, for one bike: `later[model][step]`.
+    later: Vec<Vec<f64>>,
 }
 
 impl Factory {
@@ -113,11 +115,28 @@ impl Factory {
             }
             planned.push(by_model);
         }
+        // `flatten` skips the steps this model does not need.
+        let after = |minutes: &[Option<f64>]| minutes.iter().flatten().sum();
+        let later_steps = |minutes: &Vec<Option<f64>>| {
+            let steps = 0..minutes.len();
+            steps.map(|step| after(&minutes[step + 1..])).collect()
+        };
         Ok(Factory {
+            later: numbers.base_minutes.iter().map(later_steps).collect(),
             numbers,
             speeds,
             planned,
         })
+    }
+
+    /// The base minutes of this step for the whole order; `None` if the model skips it.
+    pub fn base_minutes(&self, step: usize, order: &Order) -> Option<f64> {
+        Some(self.numbers.base_minutes[order.model][step]? * order.quantity as f64)
+    }
+
+    /// The base minutes of all the steps after this one, for the whole order.
+    pub fn work_after(&self, step: usize, order: &Order) -> f64 {
+        self.later[order.model][step] * order.quantity as f64
     }
 
     /// What anyone expects this job to take, or `None` if the worker cannot do it.

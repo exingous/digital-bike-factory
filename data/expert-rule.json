@@ -2,7 +2,8 @@
   "tuned": {
     "factory": "data/factory.json",
     "on": "tuning weeks 1 to 640",
-    "seed": 1
+    "seed": 1,
+    "factory_fingerprint": "9fe64fb983bf"
   },
   "settings": {
     "work_takes_times": 1.71,

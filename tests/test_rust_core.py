@@ -4,7 +4,8 @@ import json
 import subprocess
 from pathlib import Path
 
-from bikefactory_core import minutes_for_job
+import pytest
+from bikefactory_core import facts, minutes_for_job, play_many
 
 ROOT = Path(__file__).parents[1]
 
@@ -71,3 +72,10 @@ def test_a_nonsense_job_is_refused_in_python_and_in_the_browser() -> None:
 
     assert all(isinstance(answer, str) for answer in answers), answers
     assert ask_browser(nonsense) == answers
+
+
+def test_weights_that_are_not_numbers_are_refused_instead_of_played() -> None:
+    # A network whose training went wrong ends with these. No sum with them can be the highest.
+    for broken in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ValueError, match="not a number"):
+            play_many([], [[1.0] * (len(facts()) - 1) + [broken]])

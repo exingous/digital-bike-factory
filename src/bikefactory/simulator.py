@@ -13,7 +13,7 @@ import bikefactory_core
 
 from bikefactory.factory import Factory
 from bikefactory.orders import MINUTES_PER_DAY, Day, open_minutes, orders_in_a_row, parse_time
-from bikefactory.rules import Rule
+from bikefactory.rules import Rule, Weights
 
 # Real time in percent of the planned time: order id -> step -> percent.
 Variation = Mapping[str, Mapping[str, int]]
@@ -130,6 +130,23 @@ def draw_breakdowns(factory: Factory, seed: int | str, days: int = 1) -> tuple[B
     return tuple(sorted(breakdowns, key=lambda breakdown: breakdown.minute))
 
 
+def play_many(runs: Sequence["Simulation"], rules: Sequence[Rule]) -> list[list[float]]:
+    """The score of each rule on each run: `scores[rule][run]`. The runs stay as they are.
+
+    One call plays them all in Rust, on every core of the computer, so this is what training
+    uses. The answer doesn't depend on the number of cores.
+    """
+    return bikefactory_core.play_many(
+        [run._core for run in runs], [_for_rust(rule) for rule in rules]
+    )
+
+
+def _for_rust(rule: Rule) -> "bikefactory_core._Rule":
+    if isinstance(rule, str):
+        return rule
+    return rule.in_order() if isinstance(rule, Weights) else rule.model_dump()
+
+
 class Simulation:
     """One day, or several in a row, that stops at every choice.
 
@@ -231,10 +248,9 @@ class Simulation:
         self._core.choose(place)
 
     def play(self, rule: Rule = "closest-deadline", stop_at: int | None = None) -> None:
-        """Let a rule choose the jobs, and send the mechanic to the shortest repair
-        (rust/src/rules.rs). Goes on to the end of the run, or until `stop_at` choices of both
-        kinds have been made since the start."""
-        self._core.play(rule if isinstance(rule, str) else rule.model_dump(), stop_at)
+        """Let a rule choose the jobs and the repairs (rust/src/rules.rs). Goes on to the end of
+        the run, or until `stop_at` choices of both kinds have been made since the start."""
+        self._core.play(_for_rust(rule), stop_at)
 
     def copy(self) -> "Simulation":
         """The same run at the same moment; what happens to one doesn't change the other.

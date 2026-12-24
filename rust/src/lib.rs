@@ -9,9 +9,11 @@ pub mod expert;
 pub mod factory;
 pub mod facts;
 pub mod floor;
+pub mod play_many;
 pub mod rules;
 pub mod score;
 pub mod simulator;
+pub mod weighted_sum;
 
 // `cfg` leaves a file out of the build unless its feature (see Cargo.toml) is switched on.
 #[cfg(feature = "browser")]

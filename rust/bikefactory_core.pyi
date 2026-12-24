@@ -56,6 +56,16 @@ _JobEvent = tuple[int, Literal["choice", "start", "pause", "end"], _Trio, int | 
 _RepairEvent = tuple[int, Literal["sent", "stopped", "repaired"], _Repair, int | None]
 _BreakdownEvent = tuple[int, Literal["breakdown"], _Breakdown, None]
 
+# A name, the settings of the expert rule (src/expert.rs), or one weight for each of `facts()`.
+_Rule = str | Mapping[str, float] | Sequence[float]
+
+def facts() -> list[tuple[str, str, float, float, float]]:
+    """What the AI sees of a job, then of a repair (src/facts.rs): name, group, what the number is
+    divided by, lowest and highest value."""
+
+def play_many(runs: Sequence[Simulation], rules: Sequence[_Rule]) -> list[list[float]]:
+    """`scores[rule][run]`. Plays copies of the runs, on all cores at once."""
+
 def minutes_for_job(base_minutes: float, speed: float) -> int:
     """Whole minutes for a job: base minutes / worker speed, rounded up (D-009).
 
@@ -80,8 +90,7 @@ class Simulation:
     def trios(self) -> list[_Trio]: ...
     def choose(self, place: int) -> None: ...
     def send_mechanic(self, place: int) -> None: ...
-    def play(self, rule: str | Mapping[str, float], stop_at: int | None) -> None:
-        """`rule`: a name, or the settings of the expert rule (src/expert.rs)."""
+    def play(self, rule: _Rule, stop_at: int | None) -> None: ...
     def finish_minutes(self) -> list[int | None]: ...
     def minutes_late(self) -> list[int]: ...
     def on_time(self) -> list[bool]: ...

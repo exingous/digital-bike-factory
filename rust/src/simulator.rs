@@ -110,6 +110,7 @@ impl Simulation {
         let floor = Floor {
             now: 0,
             bikes: Vec::new(),
+            unfinished: Vec::new(),
             machines: vec![machine; factory.numbers.machine_steps.len()],
             worker_is_busy: vec![false; factory.numbers.workers.len()],
         };
@@ -241,7 +242,7 @@ impl Simulation {
         while stop_at.is_none_or(|stop| self.choices_made < stop) {
             let factory = &self.inputs.factory;
             if !self.repairs.is_empty() {
-                self.send_mechanic(rule.choose_repair(&self.repairs))?;
+                self.send_mechanic(rule.choose_repair(factory, &self.floor, &self.repairs))?;
             } else if !self.trios.is_empty() {
                 self.choose(rule.choose_job(factory, &self.floor, &self.trios))?;
             } else {
@@ -319,6 +320,9 @@ impl Simulation {
             if bike.order.release > self.floor.now {
                 break; // they are in order of arrival, so the others come later too
             }
+            if !matches!(bike.state, BikeState::Finished { .. }) {
+                self.floor.unfinished.push(self.floor.bikes.len());
+            }
             self.floor.bikes.push(bike.clone());
         }
     }
@@ -367,6 +371,9 @@ impl Simulation {
             let step = self.inputs.factory.numbers.machine_steps[trio.machine];
             let bike = &mut self.floor.bikes[trio.bike];
             bike.state = state_from(&self.inputs.factory, &bike.order, step + 1, now);
+            if matches!(bike.state, BikeState::Finished { .. }) {
+                self.floor.unfinished.retain(|&place| place != trio.bike);
+            }
             self.floor.machines[trio.machine].state = MachineState::Free;
             self.floor.worker_is_busy[trio.worker] = false;
             self.record(What::End(trio));

@@ -36,10 +36,27 @@ pub fn possible_trios(factory: &Factory, floor: &Floor) -> Vec<Trio> {
         return trios;
     }
     let machines = different_free_machines(factory, floor);
-    for (place, bike) in floor.bikes.iter().enumerate() {
+    // Most bikes wait at a step where nothing can start now. Knowing that once per step saves
+    // looking at every machine and worker for each of them.
+    let steps = factory.numbers.base_minutes[0].len();
+    let can_start: Vec<bool> = (0..steps)
+        .map(|step| {
+            machines
+                .iter()
+                .any(|&machine| factory.numbers.machine_steps[machine] == step)
+                && workers
+                    .iter()
+                    .any(|&worker| factory.numbers.workers[worker].speeds[step].is_some())
+        })
+        .collect();
+    for &place in &floor.unfinished {
+        let bike = &floor.bikes[place];
         let (BikeState::WaitingFor { step } | BikeState::Paused { step, .. }) = bike.state else {
             continue;
         };
+        if !can_start[step] {
+            continue;
+        }
         for &machine in &machines {
             if factory.numbers.machine_steps[machine] != step {
                 continue;
