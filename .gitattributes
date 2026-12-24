@@ -1,0 +1,2 @@
+# Written by `make recorded-day`: do not show its changes.
+web/src/day.json -diff linguist-generated

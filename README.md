@@ -18,7 +18,7 @@ a neural network learns to choose, from nothing, only by running the factory aga
 > Full plan: [plan/ROADMAP.md](plan/ROADMAP.md).
 
 You need [uv](https://docs.astral.sh/uv/), [Rust](https://rustup.rs) (with rustup) and
-[Node](https://nodejs.org). `make setup` says so if Rust or Node is missing.
+[Node](https://nodejs.org) 22.18 or later. `make setup` says so if Rust or Node is missing.
 
 ```sh
 make setup
@@ -34,6 +34,10 @@ uv run bikefactory show genetic                               # what the genetic
 uv run bikefactory show paint                                 # what the network's slider for saving paint does
 make bench        # how long a day and a week take to make up and to play
 ```
+
+The website, so far one recorded day that you can move through with a slider, is in `web/` and goes online from
+main by itself. `make demo` opens it on your computer. After a change of the network, the factory or the rules,
+`make recorded-day` plays its day again.
 
 To see the first piece of Rust run in your browser; it goes on until you press Ctrl+C:
 
@@ -181,6 +185,7 @@ Written for the first, smaller version of the project; still useful background.
 ```
 src/       the bikefactory package, in Python
 rust/      the part that runs in Python and in the browser, in Rust
+web/       the website, in TypeScript and React
 data/      the large factory, a tiny one to check by hand, and a sample day
 schemas/   what a factory file and a day file may contain; written by code only
 results/   every comparison made on test weeks, with its commit; written by code only
