@@ -682,15 +682,15 @@ Decision: B, in two groups, because only the first one judges the brain.
 - Changed by choices: the price of a finished bike, and more for a rush order; materials; a late penalty; paint thrown away at each colour
   change; energy of machines at work; repair parts; work after the end of a shift; later, conversions.
 - Paid whatever happens: wages, rent, wear of the machines, insurance and office.
-- Late penalty: 5% of the price for each opening hour late, at most half of the price. An order that is not finished when the run ends brings
+- Late penalty: 5% of the price for each opening hour late, at most half of the price (each hour begun counts whole: D-049). An order that is not finished when the run ends brings
   nothing, costs the highest penalty, and its materials are lost if work on it had begun.
 - Size of the numbers: the factory sells to shops, so a bike leaves about a quarter of its price after materials. With good choices a week
   earns money, with bad ones it loses. All invented, in dollars, and the file says so.
 - While a week plays on the page (E11-S06, Claude): wages, rent and late penalties grow with every minute, everything else counts when it happens, and
   the materials of a bike count when it is sold. Why: otherwise a week that ends at +$20,702 says -$13,800 on Wednesday, because the money stands in
   half-made bikes. The panel says how much is not counted yet. `bikefactory money` books materials when a bike is begun; the totals are the same.
-Example: a bike sells for $600, its materials cost $450. On time it leaves $150. 2 h late: 2 x $30 less, so $90. 5 h late: $0. 10 h late or
-more: $300 less, a loss of $150. Refusing it would have been better.
+Example: a bike sells for $600, its materials cost $450. On time it leaves $150. 2 h late: 2 x $30 less, so $90. 5 h late: $0. More than 9 h
+late: $300 less, a loss of $150. Refusing it would have been better.
 Why: a thin margin and a real penalty make a late bike, wasted paint and a refused order real choices.
 Rejected: A, can look profitable when it isn't; C, a project of its own. No tax and no loan interest: profit before tax is what is compared.
 Consequences: + every choice has a price / − about 40 invented numbers · Revisit if: one cost decides everything, or changes nobody's choices.
@@ -706,3 +706,49 @@ Consequences: + one goal that anybody understands / − all is trained again; th
 decides · Revisit if: the brain earns more in a way that nobody would accept, like letting cheap orders wait forever.
 
 ## D-047 · The headline: the network wins, by a little · accepted · 2026-12-24 · Decided by: Claude (rule fixed before in D-037) · Resolves: Q6 — "It beats the genetic algorithm by 0.70 ± 0.35 points and the expert rule by 2.40 ± 0.39; in calm weeks it only ties with the genetic algorithm." Why: that is what the test weeks say, and the tie belongs in the same sentence. Rejected: only the win. Revisit if: E11-S05 judges the brain that plays for profit; its result then becomes the headline.
+
+## D-048 · The brain may refuse an order and convert a machine, but not move one
+Status: accepted · 2026-12-24 · Decided by: Claude (Leo asked for changes of the factory that earn money, and not to be waited for)
+Context: D-042 asks to build only changes that a measurement shows to be worth it. Measured in throwaway code (research_notes/layout), 300
+normal tuning weeks, simple rules by hand on top of the published network, which earns $9,884 a week:
+
+| Change | More profit a week | Decision |
+|---|---|---|
+| Refuse an order when it arrives | +$4,839 ± 1,078 | built first (E15-S03) |
+| Convert a machine to another step | +$2,965 ± 1,111 alone, +$1,192 ± 442 on top of refusing | built small (E15-S02) |
+| Move a machine, even for free | +$86 ± 213, the best of 746 swaps | not built |
+
+Decision:
+- Refusing: yes or no when the order arrives. A no costs only the sale. The page shows how many were refused.
+- Converting: 60 minutes of the mechanic and $400, inside two families: tables (Cut, Bend, Sand) and stations (Decals, Wheels, Drivetrain,
+  Assemble, Test). It is only offered for a step that has fewer machines than usual, because one is broken for 12 opening hours or more or is
+  lent away, and only one machine: from the step of its family that will be the least busy without it. A step keeps at least one machine.
+- If the network doesn't learn to convert, a simple rule does it, for every method alike, and the page says who decided.
+Example: week 5457, one of two test benches breaks on Tuesday at 21:23, until Friday. Waiting: the week loses $37,282. A decals table becomes a
+test bench within the hour: it earns $14,452.
+Why: large breakdowns ruin about 1 week in 11, and this is the cure. Any free choice of a conversion teaches "never": one picked by a throw of
+dice costs $4,400 to $15,300, and neither of two short trainings came back from there.
+Rejected: moving, because a ride takes 1 or 2 minutes wherever a machine stands; converting for good, every pair loses; Weld and Paint, a booth
+can't become a bench. Which machine to buy (E13) is the change of the layout with the most to win.
+Consequences: + the brain runs a business, not only a queue / − converting is rare, once in 3 to 7 weeks, so the page must show a week where it
+happens · Revisit if: E15-S04 finds that converting earns nothing on top of refusing.
+
+## D-049 · 220 orders a day, and every hour begun counts as late
+Status: accepted · 2026-12-24 · Decided by: Claude (Leo asked for a training that is worth it, and not to be waited for; tell Leo, both change numbers they chose)
+Options for the orders: A) 200 a day, as today  B) 220  C) 240
+Options for lateness: A) 5% of the price for each hour, counted by the minute  B) 5% for each hour begun
+Decision: B and B. The penalty changes at once (E11-S08), the orders with the training that needs them (E15-S04).
+
+| Orders a day | Profit a week, nothing refused | With refusing and converting by hand | Refused |
+|---|---|---|---|
+| 200 | $9,884 | $15,968 | 32 of 1,000 |
+| **220** | -$1,602 | $24,783 | 140 of 1,100 |
+| 240 | -$29,018 | $30,789 | 266 of 1,200 |
+
+Example: a $600 bike that is 1 minute late costs $30, 61 minutes late $60, and never more than $300.
+Why: with 200 orders refusing is first aid; with 220 it is a choice of every day, which gives the network more to learn. That is what Leo asked
+for: selling less can earn more. And lateness by the minute made a few minutes free: a network trained for profit let 139 bikes a week be late
+instead of 89, half of them by less than 12 minutes.
+Rejected: 240, one order in four refused looks like a factory that is too small; a penalty by the minute for that reason.
+Consequences: + more to learn, and "late" means something / − all results so far belong to the factory with 200 orders · Revisit if: E15-S04 shows
+that more than about 1 accepted order in 10 is still late, or that refusing hardly differs between the methods.
