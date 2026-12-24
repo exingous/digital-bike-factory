@@ -145,6 +145,9 @@ button.money:hover {
 .in-3d h1 {
   pointer-events: auto;
 }
+header .ask {
+  pointer-events: auto;
+}
 /* From near, the words need a calm ground. */
 .in-3d header::before {
   position: absolute;

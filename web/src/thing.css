@@ -1,13 +1,5 @@
-/* Why a machine stands still, the way of a bike, and the hours of a week (ThingPanel, WeekPanel). */
-.side .lead {
-  color: var(--ink);
-  font-size: 15px;
-}
-.side > .ask {
-  margin-top: 14px;
-  font-size: 13px;
-}
-.side .ask {
+/* Words that open a panel. */
+.ask {
   display: inline;
   min-width: 0;
   min-height: 0;
@@ -17,9 +9,19 @@
   font-weight: inherit;
   text-align: left;
 }
-.side .ask:hover {
+.ask:hover {
   background: none;
   color: var(--accent);
+}
+
+/* Why a machine stands still, the way of a bike, and the hours of a week (ThingPanel, WeekPanel). */
+.side .lead {
+  color: var(--ink);
+  font-size: 15px;
+}
+.side > .ask {
+  margin-top: 14px;
+  font-size: 13px;
 }
 .side .bikes .ask {
   margin-left: 6px;

@@ -1,0 +1,32 @@
+/* How the network learned (LearningPanel.tsx). */
+.learning .show {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  margin: 8px 0 6px;
+  font-size: 14px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.learning .show button {
+  flex: none;
+}
+.learning small {
+  display: block;
+  color: var(--quiet);
+  font-size: 12px;
+}
+/* Who the lines are, and at their right how near one looks. */
+.learning .above {
+  gap: 14px;
+}
+.learning .above .choice {
+  order: 1;
+  margin: 0 0 0 auto;
+}
+.learning .names {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+}
