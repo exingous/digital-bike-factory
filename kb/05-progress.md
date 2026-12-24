@@ -12,11 +12,11 @@ everything; a 200-order day takes about 3 ms (`make bench`).
 The report starts with the score (D-027): the share of the points that could be won.
 Four rules can play it (`--rule expert`); the expert rule, tuned on tuning weeks, is the one to beat.
 `uv run bikefactory compare` plays 300 test weeks with all of them and says who is better, with margins
-of error; results/runs.tsv keeps those on test weeks. The bar for the AI: the expert rule, 95.1 (93.3% on time).
-The genetic algorithm (`train genetic`, `show genetic`) beats the expert rule by 0.90 ± 0.12 points on 300
-tuning weeks it never met (2001 to 2300), and all 3 seeds win; that was without a limit on space.
-Now only 2 bikes can wait per machine of a step (D-030): a full area blocks the machine before it, and
-`run` names the worst jams. Every result above is from before that limit. Next: all methods learn to see the space (E04-S04).
+of error; results/runs.tsv keeps those on test weeks.
+Only 2 bikes can wait per machine of a step (D-030): a full area blocks the machine before it, and
+`run` names the worst jams. The expert rule and the genetic algorithm (`train genetic`, `show genetic`) see that.
+Official results in this factory: expert rule 90.3 (86.3% on time), genetic algorithm 91.9 (88.5%), +1.57 ± 0.28.
+Those are the bars for the network. Next: its shape, its goals, then learning from nothing (E05).
 Not yet: the neural network, playing a day in the browser.
 Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 with its Why.
 

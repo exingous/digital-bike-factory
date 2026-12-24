@@ -407,6 +407,10 @@ Decision: A, the same list for both. In five groups, so that a choice can be exp
   broken machines at the next one; all the work and all the late bikes.
 - Repair: minutes of work, how long it has been broken, and the work waiting, pressing or still to come,
   free and broken machines at its step.
+- Room (added with E04-S04, not in the table): places left before the next step, no place left, how full
+  this step's area is, machines blocked until this bike or this repair makes room. Trained again without
+  them, over 3 seeds, the genetic algorithm loses 0.4 to 0.7 points, and the expert rule, which got two
+  marks for the same things, 0.7 to 0.9.
 - Each fact is divided by a fixed, round number (hours, tens of minutes, shares) and limited, so that most
   lie between -3 and 3. Time counts opening hours. The numbers stand beside the names, in one place.
 - While training, all candidates of a generation play the same weeks, and the next one gets new weeks.
@@ -441,6 +445,8 @@ Decision:
 
   Its lead over the genetic algorithm grows too, from 0.48 ± 0.10 to 1.36 ± 0.25. 2 and 3 are about equal for
   the network; 2 is easy to say and its jams are easy to see.
+- In the real factory, on the official test weeks: expert rule 90.3, genetic algorithm 91.9 (+1.57 ± 0.28).
+  Before the limit the expert rule had 95.1. The network's result comes with E05.
 - How bikes travel, how exact the map is, who buys and with what money are decision stories, still open.
 Why: rules look at one job at a time; with little room, a choice causes a jam three machines further, which is
 where looking at the whole floor should pay. And a factory that rebuilds itself is worth watching.
