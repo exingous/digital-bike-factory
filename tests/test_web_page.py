@@ -405,8 +405,8 @@ def test_the_built_website_works_in_a_subfolder(tmp_path: Path) -> None:
     subprocess.run(build, cwd=ROOT / "web", check=True)
 
     index = (tmp_path / "index.html").read_text(encoding="utf-8")
-    [script] = (tmp_path / "assets").glob("*.js")
-    [style] = (tmp_path / "assets").glob("*.css")
+    [style] = (tmp_path / "assets").glob("index-*.css")
+    [script] = (tmp_path / "assets").glob("index-*.js")
     loaded = [*(tmp_path / "assets").glob("*.json"), *(tmp_path / "assets").glob("*.wasm")]
     assert len(loaded) == 4  # three files of ours, and the simulator
     assert f'"./assets/{script.name}"' in index
