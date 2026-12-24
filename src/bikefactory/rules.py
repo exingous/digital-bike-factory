@@ -21,6 +21,7 @@ RuleName = Literal[
 EXPERT_FILE = Path("data/expert-rule.json")
 GENETIC_FILE = Path("data/genetic-algorithm.json")
 NETWORK_FILE = Path("data/network.json")
+COURSE_FILE = Path("data/network-training.json")  # how that network learned, to watch it again
 
 _Marks = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
 

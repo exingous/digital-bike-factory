@@ -304,8 +304,10 @@ not at all. So it can be read while the training runs, and the training can be s
 - `--cores 2` leaves more of the computer free. Without it, half of the cores are used. The number
   changes nothing in the result, and other programs always go first.
 
-`uv run bikefactory show training` opens a page on this computer that follows this file, also before the
-training begins and after it ended; `--training FILE` for another one. It shows the score rise, plays the
+`uv run bikefactory show training` opens a page on this computer that shows how the network in `data/network.json`
+learned, without training anything: `data/network-training.json` is in the repository for that. With
+`--training trainings/network-seed-1.json` it follows a training on this computer, also before it begins and
+after it ended. It shows the score rise, plays the
 whole training again on demand, and says when the network passes the expert rule and the genetic algorithm.
 These two play the same 100 judging weeks when the page starts, for about 5 seconds on one core. If the
 training was made for another factory or other facts, the page doesn't compare. One from an earlier
@@ -321,7 +323,9 @@ as above: a change of the Rust code. The page only reads, so the training doesn'
 | ... `numbers` | the network itself, in the order of `rust/src/network.rs` |
 | `now` | only needed to go on: the numbers, and how they moved so far |
 
-The file grows by about 10 kB per generation, and git ignores its folder. The best network is in
+The file grows by about 10 kB per generation, and git ignores its folder. `data/network-training.json` is the same
+file made small, 120 kB: `numbers` is empty except for the best generation and for generations 0, 1, 2, 5, 10, 15, 20, 30, 50 and 100,
+and so is `now`, so it can be watched but not continued. The best network is in
 `data/network.json`, with the same two fingerprints as the genetic algorithm. If that file is
 missing, `--rule network` plays with a new network that has learned nothing, and says so.
 

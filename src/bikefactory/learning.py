@@ -54,6 +54,9 @@ POINTS_PER_COLOUR_CHANGE = 0.05  # what one costs a week, with the slider at 1 (
 
 _FOR_PAINT = range(*bikefactory_core.network_numbers_for_saving_paint())
 
+# The networks that `course` keeps, by generation: more at the start, where most is learned.
+MOMENTS = (0, 1, 2, 5, 10, 15, 20, 30, 50, 100)
+
 NOTHING = "nothing"  # where a training starts: random numbers
 UNSEEN_WEEKS = range(2601, 2901)  # tuning weeks that nobody learned from or was picked on
 SLIDER_WEEKS = range(4301, 4601)  # others, to see what the slider for saving paint does
@@ -67,7 +70,7 @@ class Generation(_Record):
     hours_in_factory: float
     colour_changes: float
     seconds: float  # that the generation took
-    numbers: tuple[float, ...]
+    numbers: tuple[float, ...]  # empty where `course` left them out
 
 
 class Position(_Record):
@@ -274,9 +277,26 @@ def play_slider_weeks(
     return dict(zip(sliders, play_many(weeks, networks, cores), strict=True))
 
 
+def course(training: Training) -> Training:
+    """Small enough for the repository: how every generation played, but only a few of the networks,
+    with the best one. It can be watched, but it can't go on."""
+    kept = {*MOMENTS, training.best}
+    generations = tuple(
+        generation if number in kept else generation.model_copy(update={"numbers": ()})
+        for number, generation in enumerate(training.generations)
+    )
+    nowhere = Position(numbers=(), direction=(), square=())
+    return Training(about=training.about, now=nowhere, generations=generations)
+
+
 def load_training(path: Path, asked: Training) -> Training:
     """What `save_training` wrote, to go on with it. An error if it is not the one asked for."""
     saved = _load(path, Training, DataError)
+    if not saved.now.numbers:
+        raise DataError(
+            f"{path} only keeps the course of a training, to watch it with `bikefactory show "
+            "training`. It can't go on: give another file with --training FILE"
+        )
     was, wanted = dict(saved.about), dict(asked.about)
     started_from = was.get("started_from", NOTHING)
     # Nobody has to say again where it started. And a training can save its best network over its

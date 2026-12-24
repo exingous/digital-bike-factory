@@ -13,16 +13,19 @@ from typing import Any
 from urllib.request import urlopen
 
 import pytest
+from bikefactory_core import network_numbers_for_saving_paint
 
+from bikefactory.cli import build_parser, main
 from bikefactory.factory import Factory, load_factory
-from bikefactory.learning import Training, begin, begin_saving_paint, learn
-from bikefactory.rules import Method, Network, load_expert, load_genetic
+from bikefactory.learning import Training, begin, begin_saving_paint, course, learn
+from bikefactory.rules import Method, Network, load_expert, load_genetic, load_network
 from bikefactory.runs import Runs
 from bikefactory.simulator import average, play_many
 from bikefactory.training_file import save_training
 from bikefactory.watch import Watched, page_server
 
 ROOT = Path(__file__).parents[1]
+Output = pytest.CaptureFixture[str]
 
 # The command in a program of its own, which is already as patient as possible.
 SHOW = """
@@ -144,6 +147,42 @@ def test_the_step_for_saving_paint_is_not_shown_as_if_it_learned_for_points(
     about = begin_saving_paint(large, 1, begun.best_network).about
     save_training(begun.model_copy(update={"about": about}), page[1])
     assert "`bikefactory show paint`" in ask(page)["problem"]
+
+
+def test_after_a_clone_the_training_of_the_published_network_can_be_watched_without_training(
+    large: Factory, others: list[Method], monkeypatch: pytest.MonkeyPatch, capsys: Output
+) -> None:
+    monkeypatch.chdir(ROOT)
+    file = build_parser().parse_args(["show", "training"]).training
+    answer = Watched(file, large, others).now()
+    assert answer["from_nothing"] and answer["same_factory"]
+    assert len(answer["generations"]) == 151  # with the one from before it learned
+    assert file.stat().st_size < 200_000  # git keeps every version of it for ever
+
+    # It is the training of the network in data/: the best one is that, without saving paint.
+    kept = Training.model_validate_json(file.read_text("utf-8"))
+    published = load_network(ROOT / "data/network.json").rule
+    assert isinstance(published, Network)
+    first, end = network_numbers_for_saving_paint()
+    for numbers in (kept.best_network.numbers, published.numbers):
+        assert len(numbers) == 1232
+    pairs = enumerate(zip(kept.best_network.numbers, published.numbers, strict=True))
+    assert all(old == new for place, (old, new) in pairs if not first <= place < end)
+    # A page can also play with the network as it was at several moments.
+    moments = [place for place, each in enumerate(kept.generations) if each.numbers]
+    assert {0, 10, 20, 50, 100, kept.best} <= {*moments}
+    # And this is what `publish` makes of a whole training, where every generation has its numbers.
+    whole = [
+        each.model_copy(update={"numbers": each.numbers or published.numbers})
+        for each in kept.generations
+    ]
+    assert course(kept.model_copy(update={"generations": tuple(whole)})) == kept
+
+    # Without the other networks it can't go on, and training by accident doesn't harm it.
+    before = file.read_bytes()
+    assert main(["train", "network", "--training", str(file), "--generations", "151"]) == 2
+    assert "can't go on" in capsys.readouterr().err
+    assert file.read_bytes() == before
 
 
 def test_only_this_computer_can_open_the_page(page: tuple[str, Path]) -> None:

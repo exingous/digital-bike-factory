@@ -60,6 +60,7 @@ from bikefactory.records import RUNS_FILES, add_to_runs, check_runs_file, code_v
 from bikefactory.report import journey, summary
 from bikefactory.rules import (
     ABOUT,
+    COURSE_FILE,
     EXPERT_FILE,
     FACTS,
     GENETIC_FILE,
@@ -511,7 +512,8 @@ def _train_network(args: argparse.Namespace) -> str:
     start = load_network(args.start_from).rule if args.start_from else None
     assert start is None or isinstance(start, Network)
     begun = begin(factory, args.seed, start)
-    training = _trained(factory, begun, file, args, _LEARNING)
+    watch = f"Watch it learn: `bikefactory show training --training {shlex.quote(str(file))}`"
+    training = _trained(factory, begun, file, args, f"{watch}\n{_LEARNING}")
 
     first, last = training.generations[0], training.generations[-1]
     best = training.best_network
@@ -984,9 +986,11 @@ def build_parser() -> argparse.ArgumentParser:
     watched.add_argument(
         "--training",
         type=Path,
-        default=Path("trainings/network-seed-1.json"),
+        default=COURSE_FILE,
         metavar="FILE",
-        help="what `bikefactory train network` writes (default: trainings/network-seed-1.json)",
+        help="what `bikefactory train network` writes while it learns, like "
+        f"trainings/network-seed-1.json (default: {COURSE_FILE}, how the network learned that "
+        "`run` uses)",
     )
     _add_factory_option(watched)
     watched.set_defaults(handler=_show_training)
