@@ -229,7 +229,7 @@ def test_the_final_comparison_is_played_once_and_its_report_tells_everything(
     assert {line["commit"] for line in lines} == {git("rev-parse", "HEAD")}
     assert {line["uncommitted_changes"] for line in lines} == {"no"}
     assert {(line["pool"], line["first_week"], line["weeks"]) for line in lines} == {
-        ("test", "1", "300")
+        ("test", "301", "300")
     }
 
     report = REPORT.read_text("utf-8")
@@ -270,7 +270,7 @@ def test_the_final_comparison_is_played_once_and_its_report_tells_everything(
     trained = BigTraining(small(), tried_with=2)
     numbers = trained.painter(2).best_network.numbers
     beginner = Network(trained.network(2).generations[0].numbers)
-    weeks = Runs(small(), "test").started(range(1, 301))
+    weeks = Runs(small(), "test").started(range(301, 601))
     before, now, saving = (
         average(played)
         for played in play_many(weeks, [beginner, Network(numbers), Network(numbers, 1)])

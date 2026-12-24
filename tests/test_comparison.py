@@ -46,11 +46,16 @@ def test_a_difference_is_a_win_only_if_its_margin_of_error_leaves_out_zero() -> 
 
 
 def test_all_methods_play_the_same_weeks_and_a_result_can_be_seen_again_with_run(
-    capsys: pytest.CaptureFixture[str],
+    quiet: Factory, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    factory_file = ROOT / "data/factory.json"
+    # Not with the 200 orders of the real factory: its test weeks are for results only.
+    factory_file = tmp_path / "factory.json"
+    busier = quiet.model_copy(update={"orders_per_day": 90})
+    factory_file.write_text(busier.model_dump_json(exclude_none=True), "utf-8")
     twins = [Method("one", "quickest-first"), Method("other", "quickest-first")]
-    comparison = compare(load_factory(factory_file), twins, "test", 20, say=lambda line: None)
+    comparison = compare(
+        load_factory(factory_file), twins, "test", range(1, 21), say=lambda line: None
+    )
 
     for kind in ("normal", "calm", "hard"):
         same = comparison.difference(kind, *twins)
@@ -63,7 +68,7 @@ def test_all_methods_play_the_same_weeks_and_a_result_can_be_seen_again_with_run
             assert main(["run", *week, *rule]) == 0
             shown = capsys.readouterr().out
             assert f"Score: {result.score:.1f} of 100" in shown
-            assert f"of 1000 orders, {result.on_time:.1%}" in shown
+            assert f"of 450 orders, {result.on_time:.1%}" in shown
             assert "Finished late: " in shown  # a late order is not on time, though finished
 
 
@@ -121,6 +126,16 @@ def test_every_comparison_on_test_weeks_is_kept_with_its_commit_settings_and_see
     assert isinstance(tuned, ExpertSettings)
     assert f"speed_wins={tuned.speed_wins}" in expert["settings"]
     assert expert["seed"] == "1"
+
+
+def test_compare_never_plays_the_weeks_of_the_final_comparison(
+    clone: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = Path("results/runs.tsv").read_text("utf-8")
+    capsys.readouterr()
+    assert main(["compare", "--weeks", "301"]) == 2
+    assert "300 is the most" in capsys.readouterr().err
+    assert Path("results/runs.tsv").read_text("utf-8") == before
 
 
 def test_a_comparison_on_tuning_weeks_is_kept_apart_and_leaves_the_clone_clean(

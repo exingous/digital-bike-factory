@@ -12,7 +12,15 @@ from pathlib import Path
 from typing import Literal
 
 from bikefactory import genetic, learning
-from bikefactory.comparison import Claim, ComparedPool, Comparison, compare, difference_of_averages
+from bikefactory.comparison import (
+    FINAL_WEEKS,
+    Claim,
+    ComparedPool,
+    Comparison,
+    compare,
+    difference_of_averages,
+    usual_weeks,
+)
 from bikefactory.factory import DataError, Factory, _load
 from bikefactory.genetic import Evolution, begin_evolution, evolve
 from bikefactory.learning import Training, begin, begin_saving_paint, learn
@@ -30,7 +38,6 @@ from bikefactory.training_file import refuse_another, save_training
 
 SEEDS = range(1, 6)
 CHOOSING_WEEKS = range(4701, 5001)  # normal tuning weeks, for nothing else than the middle one
-WEEKS = 300  # test weeks of each kind
 SLIDERS = (0.5, 1.0)  # for saving paint, besides 0
 SIMPLE_RULES: tuple[RuleName, ...] = ("oldest-first", "closest-deadline", "quickest-first")
 FOLDER = Path("trainings/final")
@@ -288,9 +295,11 @@ def play_final(
     cores: int = HALF_OF_THE_CORES,
     say: Callable[[str], None] = print,
 ) -> Final:
-    """Everybody plays the same 300 normal, 300 calm and 300 hard weeks."""
+    """Everybody plays the same 300 normal, 300 calm and 300 hard weeks. A rehearsal on tuning weeks
+    has as many."""
+    weeks = FINAL_WEEKS if pool == "test" else usual_weeks(pool, len(FINAL_WEEKS))
     simple = tuple(method_called(name) for name in SIMPLE_RULES)
     expert = load_expert()
     painters = [painter for of_one_slider in who.painters.values() for painter in of_one_slider]
     methods = [*simple, expert, *who.genetics, *who.networks, *who.beginners, *painters]
-    return Final(compare(factory, methods, pool, WEEKS, cores, say), who, expert, simple)
+    return Final(compare(factory, methods, pool, weeks, cores, say), who, expert, simple)

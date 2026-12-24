@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from bikefactory.factory import Factory
+from bikefactory.factory import DataError, Factory
 from bikefactory.rules import Method
 from bikefactory.runs import Kind, Runs
 from bikefactory.simulator import HALF_OF_THE_CORES, Summary, average, play_many
@@ -16,6 +16,7 @@ ComparedPool = Literal["test", "tuning"]  # test for a result, tuning while deve
 KINDS: tuple[Kind, ...] = ("normal", "calm", "hard")  # normal is the headline (D-028)
 # `bikefactory tune` stops long before week 1001, so no setting was fitted to these tuning weeks.
 FIRST_WEEK: Mapping[ComparedPool, int] = {"test": 1, "tuning": 1001}
+FINAL_WEEKS = range(301, 601)  # of each kind: test weeks for `bikefactory judge` alone (D-037)
 FEWEST_WEEKS = 20  # with fewer, the margin of error is itself too uncertain
 
 
@@ -85,27 +86,37 @@ class Comparison:
         return self.results[kind][self.methods.index(method)]
 
 
+def usual_weeks(pool: ComparedPool, how_many: int) -> range:
+    """The weeks of `bikefactory compare`. It can't reach those of the final comparison."""
+    weeks = range(FIRST_WEEK[pool], FIRST_WEEK[pool] + how_many)
+    if pool == "test" and weeks[-1] >= FINAL_WEEKS[0]:
+        raise DataError(
+            f"{how_many} test weeks are too many, {FINAL_WEEKS[0] - 1} is the most: the next ones "
+            "are for the final comparison (D-037), and only `bikefactory judge` plays them"
+        )
+    return weeks
+
+
 def compare(
     factory: Factory,
     methods: Sequence[Method],
     pool: ComparedPool,
-    weeks: int,
+    weeks: range,
     cores: int = HALF_OF_THE_CORES,
     say: Callable[[str], None] = print,
 ) -> Comparison:
-    """Every method plays the same `weeks` normal weeks, and the same calm and hard ones."""
-    if weeks < FEWEST_WEEKS:
-        raise ValueError(f"a comparison needs at least {FEWEST_WEEKS} weeks, not {weeks}")
+    """Every method plays the same normal weeks, and the calm and hard ones with these numbers."""
+    if len(weeks) < FEWEST_WEEKS:
+        raise ValueError(f"a comparison needs at least {FEWEST_WEEKS} weeks, not {len(weeks)}")
     if len({method.name for method in methods}) < len(methods):
         raise ValueError("two methods with the same name could not be told apart later")
-    first = FIRST_WEEK[pool]
     rules = [method.rule for method in methods]
     results: dict[Kind, list[list[Summary]]] = {}
     for kind in KINDS:
-        met = Runs(factory, pool).started(range(first, first + weeks), kind)
+        met = Runs(factory, pool).started(weeks, kind)
         results[kind] = play_many(met, rules, cores)
-        say(f"{weeks} {kind} weeks played")
-    return Comparison(pool, tuple(methods), first, weeks, results)
+        say(f"{len(weeks)} {kind} weeks played")
+    return Comparison(pool, tuple(methods), weeks[0], len(weeks), results)
 
 
 def difference(scores: Sequence[float], others: Sequence[float]) -> Difference:

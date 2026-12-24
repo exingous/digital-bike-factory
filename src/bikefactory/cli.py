@@ -23,11 +23,13 @@ from bikefactory_core import minutes_for_job
 
 from bikefactory.comparison import (
     FEWEST_WEEKS,
+    FINAL_WEEKS,
     KINDS,
     ComparedPool,
     Comparison,
     compare,
     difference,
+    usual_weeks,
 )
 from bikefactory.factory import DataError, Factory, FactoryMap, floor_map, load_factory
 from bikefactory.final import (
@@ -366,7 +368,8 @@ def _compare(args: argparse.Namespace) -> str:
     )  # now: somebody may change a file while the weeks are played
     # From naive to the one on trial: the last one is compared with all the others.
     methods = [method_called(name) for name in ABOUT]
-    comparison = compare(factory, methods, args.pool, args.weeks, args.cores, say=_say)
+    weeks = usual_weeks(args.pool, args.weeks)
+    comparison = compare(factory, methods, args.pool, weeks, args.cores, say=_say)
     pairs = {kind: comparison.pairs(kind) for kind in KINDS}
     added = add_to_runs(comparison, pairs, str(args.factory), version)
     commit, uncommitted = version
@@ -1194,7 +1197,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=_weeks_to_compare,
         default=300,
         metavar="N",
-        help=f"of each kind, {FEWEST_WEEKS} or more (default: 300)",
+        help=f"of each kind, {FEWEST_WEEKS} or more, and at most {FINAL_WEEKS[0] - 1} test weeks "
+        "(default: 300)",
     )
     compare_.add_argument(
         "--pool",

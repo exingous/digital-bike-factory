@@ -187,16 +187,16 @@ def test_a_made_up_week_can_be_watched_and_kept_as_day_files(
     large: Factory,
 ) -> None:
     monkeypatch.chdir(ROOT)
-    week = ["run", "--week", "3", "--pool", "test", "--kind", "hard", "--days", "2"]
+    week = ["run", "--week", "3", "--pool", "tuning", "--kind", "hard", "--days", "2"]
 
     assert main(week) == 0
-    assert "Test week 3, hard" in capsys.readouterr().out
+    assert "Tuning week 3, hard" in capsys.readouterr().out
 
     assert main([*week, "--order", "day 1 O1", "--save", str(tmp_path)]) == 0
     assert str(tmp_path) in capsys.readouterr().out  # says what it wrote, also here
-    files = [tmp_path / f"test-3-hard-day-{day}.json" for day in (1, 2, 3)]
+    files = [tmp_path / f"tuning-3-hard-day-{day}.json" for day in (1, 2, 3)]
     saved = tuple(load_day(file, large) for file in files)
-    assert saved == Runs(large, "test").run(3, "hard", days=2).days
+    assert saved == Runs(large, "tuning").run(3, "hard", days=2).days
 
     # An option that would change nothing is refused instead of ignored.
     assert main(["run", str(files[0]), "--kind", "calm"]) == 2
