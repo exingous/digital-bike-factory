@@ -164,7 +164,7 @@ plays the same weeks with the first five.
 | `quickest-first` | SPT, shortest processing time | the bike whose next step is the shortest |
 | `expert` | ATCS, apparent tardiness cost with setups | the job with the most marks, see below |
 | `genetic` | weighted sum, found by a genetic algorithm | the job with the highest sum of facts, see [below](#the-genetic-algorithm) |
-| `network` | neural network, after one short training | the job with the highest score, see [below](#the-neural-network) |
+| `network` | neural network that learned from nothing | the job with the highest score, see [below](#the-neural-network) |
 
 The first three only pick the bike; of equal ones, the one that arrived first. All three then take
 the worker and the machine that need the fewest minutes, change of colour included.

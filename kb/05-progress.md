@@ -27,8 +27,10 @@ carts were and what blocked machines waited for. All results above are from befo
 Every method is made again for this floor (E12-S06), one short training each. On tuning weeks 2601 to 2900: network 93.3,
 genetic 91.8 (network +1.49 ± 0.26), expert 90.6 (+2.69 ± 0.31), 5 untrained networks 33 to 50. The rides still to go count in the
 time to spare (D-029), the expert rule repairs first where most machines are blocked (D-026), quick orders is gone (D-033).
-These weeks are used up now. The network has a slider for saving paint (D-033, `show paint`, `--save-paint`): at 1 it saves 70 of 392
-colour changes a week for 1.1 points, at 0 it plays as before; weeks 4301 to 4600 are used up too. Next: the one big training (E12-S07).
+These weeks are used up now. The network has a slider for saving paint (D-033, `show paint`, `--save-paint`).
+The big training is done and judged (E12-S07, results/final-comparison.md), on 300 normal test weeks: 5 networks 93.0,
+5 genetic algorithms 92.3 (network +0.70 ± 0.35, a win), expert 90.6 (+2.40 ± 0.39). In calm weeks network and genetic tie.
+Network 3 and genetic algorithm 5, the middle ones, are published.
 The website: a blueprint with little bikes (D-038), two factories side by side (D-039), React and a canvas on GitHub Pages (D-040),
 what-ifs as surprises (D-041). It is online, https://exingous.github.io/digital-bike-factory/, published by CI from main;
 `make demo` opens it here. A visitor chooses who runs each factory, and their browser plays the week with the Rust simulator, event for
@@ -39,6 +41,8 @@ Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 w
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-24 · The training used at first (seed 1) was one of the best of the 5: +1.49 over the genetic algorithm, against +0.70
+  on average. One training flatters or insults; only several tell. And the second half of a training adds under 1 point.
 - 2026-12-24 · When a training misses its bar, ask first if the design can reach it at all, without training: a few minutes with a
   fixed cost per colour change showed that there was room and where, and the next training passed at once.
 - 2026-12-24 · Two texts printed by the same function agree also when both are wrong. Compare a command with numbers made another way.

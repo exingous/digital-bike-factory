@@ -2762,7 +2762,13 @@
           },
           "tags": [],
           "check": "Read the generated report",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              61
+            ],
+            "model": "opus"
+          }
         },
         {
           "id": "E12-S08",
