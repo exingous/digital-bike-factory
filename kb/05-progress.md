@@ -31,8 +31,9 @@ These weeks are used up now. The network has a slider for saving paint (D-033, `
 The big training is done and judged (E12-S07, results/final-comparison.md), on 300 normal test weeks: 5 networks 93.0,
 5 genetic algorithms 92.3 (network +0.70 ± 0.35, a win), expert 90.6 (+2.40 ± 0.39). In calm weeks network and genetic tie.
 Network 3 and genetic algorithm 5, the middle ones, are published.
-The website is online, https://exingous.github.io/digital-bike-factory/, published by CI from main; `make demo` opens it here. React and a
-canvas (D-040), two flat factories, the week played in the browser by the Rust simulator, event for event as in Python.
+The website is online, https://exingous.github.io/digital-bike-factory/, published by CI from main; `make demo` opens it here. One large factory in
+3D (D-043, Three.js), daylight that turns into evening; phones get the flat view. The title says who runs it and changes it at the same minute;
+the numbers stand next to the expert rule's. "New week" plays another of 12 weeks made for the website, live in the browser, event for event as in Python.
 New direction since 2026-12-24 (D-042): one large factory in 3D (D-043), money (D-045) and profit as the only goal (D-046), machines that
 can be converted, a training room on the own computer (D-044). `make studio` opens the training room: start or continue
 a training by generations or hours, and see its curve (the 3D factory comes into it with E17-S02).
@@ -40,12 +41,13 @@ Then everybody is trained and judged once more (E11-S05).
 Every price and cost is in data/factory.json (`show money`), and `money` says what a week earned and why. On tuning weeks 5001 to 5100, a normal week
 earns $11,700 with the network, $11,800 with the genetic algorithm (a tie: both still play for points), $6,500 with the expert rule, and
 loses $158,000 with "closest deadline first".
-A sketch in 3D plays a real day (research_notes/floor-3d, open sketch.html): daylight that turns into evening. E16-S02 builds it into web/.
 Leo handed Claude the choices of M1 to M3; each one is in kb/04 with its Why.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-24 · One network beats one genetic algorithm in about 6 weeks of 10, not in 85%: that number was 5 against 5, on averages. A visitor sees
+  one week, so the page must not promise that the network wins it.
 - 2026-12-24 · Follow the advice a report gives. "240 bikes a day stop the losses" was right arithmetic, and playing it lost five times more.
 - 2026-12-24 · The training used at first (seed 1) was one of the best of the 5: +1.49 over the genetic algorithm, against +0.70
   on average. One training flatters or insults; only several tell. And the second half of a training adds under 1 point.

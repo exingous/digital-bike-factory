@@ -659,6 +659,8 @@ Decision: B, with one factory that fills the screen, and a shape of its own for 
   colour alone. "Closest deadline first" is a weak opponent, so whoever sees it also sees the expert rule's result.
 - It must not feel recorded: a new made-up week with one click, played live in the browser.
 - A phone or a computer without 3D gets the flat view that exists.
+- Twelve made-up weeks from a pool of their own, `website`, drawn by Python as files; the first of a visit is chosen at random, good or bad for the
+  network. Rejected: drawing the luck in Rust, which needs a second copy of Python's random numbers.
 Why: beside each other, a machine was about 50 pixels wide, so it could only be an icon. A factory is a place, and one sees a place in 3D.
 Rejected: A, lighter, but one can't look behind a machine, and drawing 30 machines by hand is no less work.
 Consequences: + the first impression is a real factory / − one more library (Three.js), more to download, two views to keep right ·
