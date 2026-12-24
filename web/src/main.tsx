@@ -11,6 +11,7 @@ import type { Factory, Method } from "./simulator.ts";
 import { read, Weeks } from "./weeks.ts";
 import "./shared.css";
 import "./page.css";
+import "./panel.css";
 
 // The address can ask for something: ?week=3, ?run=expert, ?view=flat, or ?view=3d on a computer
 // without a graphics chip.

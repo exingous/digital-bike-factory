@@ -1,0 +1,109 @@
+/* The panel at the side (SidePanel.tsx). On a phone it is below the factory. */
+.side {
+  z-index: 1;
+  order: 1;
+  margin: 14px var(--edge);
+  padding: 12px 16px 14px;
+  outline: none;
+}
+.side ~ .stage {
+  order: 0;
+}
+.side ~ :is(footer, .legend) {
+  order: 2;
+}
+.side .title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.side table {
+  width: 100%;
+  table-layout: fixed;
+  font-size: 14px;
+}
+.side :is(th, td) {
+  padding: 4px 0 4px 10px;
+}
+.side th:first-child {
+  padding-left: 0;
+  text-align: left;
+  white-space: normal;
+}
+.side thead {
+  font-size: 12px;
+}
+.side td + td {
+  color: var(--quiet);
+}
+.side .group th {
+  padding-top: 12px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--quiet);
+  font-size: 12px;
+}
+.side tfoot :is(th, td) {
+  border-top: 1px solid var(--rule);
+  font-weight: 600;
+}
+.side tbody button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 4px;
+  font-weight: inherit;
+  text-align: left;
+}
+.side tbody button::before {
+  width: 6px;
+  height: 6px;
+  margin-right: 2px;
+  border: solid var(--accent);
+  border-width: 0 1.8px 1.8px 0;
+  content: "";
+  transform: rotate(-45deg);
+}
+.side tbody button[aria-expanded="true"]::before {
+  transform: rotate(45deg);
+}
+.side tbody button:hover {
+  background: none;
+  color: var(--accent);
+}
+.side .part :is(th, td) {
+  padding-block: 2px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.side .part th,
+.side .about td {
+  padding-left: 16px;
+}
+.side .about td {
+  padding-top: 0;
+  color: var(--quiet);
+  font-size: 13px;
+  text-align: left;
+}
+.side p {
+  margin-top: 10px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+@media (min-width: 761px) {
+  .side {
+    position: fixed;
+    top: 128px;
+    right: var(--edge);
+    width: var(--width);
+    max-height: calc(100dvh - 128px - 92px);
+    margin: 0;
+    overflow-y: auto;
+  }
+  .flat.has-panel .stage {
+    width: calc(100% - 372px - 2 * var(--edge));
+    margin: 0;
+  }
+}

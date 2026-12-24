@@ -57,6 +57,20 @@ th[scope="row"] {
 .rival {
   color: var(--quiet);
 }
+/* The number that opens a panel: a line below it, as below the menu in the title. */
+button.money {
+  min-height: 0;
+  padding: 0;
+  border-bottom: 1.5px solid var(--accent);
+  border-radius: 0;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  pointer-events: auto;
+}
+button.money:hover {
+  background: none;
+  color: var(--accent);
+}
 
 /* The flat factory: as wide as the page, but never higher than the screen. */
 .flat .stage {
@@ -215,6 +229,36 @@ th[scope="row"] {
   color: var(--sky);
   font-weight: 500;
   text-align: left;
+}
+/* An amount that was just earned or lost there. It lives 2 seconds, as NEWS in Stage.tsx. */
+.sign.news span {
+  padding: 1px 6px;
+  box-shadow: none;
+  font-size: 13px;
+  animation: rise 2s ease-out forwards;
+}
+/* Above the sign that says what happened. */
+.sign.news.cost span {
+  bottom: 38px;
+}
+.sign.news span::after {
+  content: none;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+  20% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -26px);
+  }
 }
 
 footer {

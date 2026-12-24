@@ -61,10 +61,15 @@ export class Eye {
 
   resize(width: number, height: number, covered: Covered): void {
     this.size = [width, height];
-    this.covered = covered;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    if (this.isHome) this.goHome(false);
+    this.cover(covered, false);
+  }
+
+  /** The first view stays in the middle of what is not covered. */
+  cover(covered: Covered, slowly: boolean): void {
+    this.covered = covered;
+    if (this.isHome) this.goHome(slowly);
   }
 
   goHome(slowly: boolean): void {

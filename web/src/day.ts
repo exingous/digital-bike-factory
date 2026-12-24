@@ -146,17 +146,12 @@ export function bikeOf(order: Order, minute: number): Bike {
   };
 }
 
-export type Numbers = { late: number; blockedHours: number; finished: number };
+export type Numbers = { late: number; finished: number };
 
 /** The results from the opening until this minute. */
 export function numbersAt(results: Results, minute: number): Numbers {
   const until = (minutes: number[]) => minutes.filter((when) => when <= minute).length;
-  const blocked = results.blocked.map(([from, to]) => Math.max(Math.min(to, minute) - from, 0));
-  return {
-    late: until(results.late),
-    blockedHours: blocked.reduce((sum, minutes) => sum + minutes, 0) / 60,
-    finished: until(results.finished),
-  };
+  return { late: until(results.late), finished: until(results.finished) };
 }
 
 /** Minute 560 of a day that opens at 08:00 is "17:20". */
