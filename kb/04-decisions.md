@@ -156,7 +156,7 @@ Decision: B. The network starts with random weights and learns only from the res
 - Method: evolution strategies. Each generation, pairs of slightly changed copies play the same weeks,
   and the weights move towards the changes that scored better. It is reinforcement learning without
   judging single choices: only the result of whole weeks counts.
-- Several goals, not only the score of D-027. Which ones and how they are weighed: E05-S09. The score of
+- Several goals, not only the score of D-027. Which ones and how they are weighed: D-033. The score of
   D-027 stays the headline, so that all methods are compared on the same thing.
 Why: Leo wants real machine learning that visibly improves. Measured in throwaway code on 300 unseen
 weeks: from nothing 96.00, from a copy of the expert rule 96.13, the trial's expert rule 94.17; about 10
@@ -482,3 +482,28 @@ one network alone could be lucky.
 Rejected: A, twice the work for numbers nobody will read.
 Consequences: + hours saved, a usable computer / − whether the network beats the genetic algorithm is only known
 in M3 · Revisit if: the short training does not beat the expert rule.
+
+## D-033 · Three goals, and a network that is told what matters today
+Status: accepted · 2026-12-23 · Decided by: Claude (Leo handed over the choices of M1 and M2)
+Context: Leo wants several goals (D-018). Measured on 60 tuning weeks of the trial, trained only for points:
+
+| | Points (D-027) | Hours an order spends in the factory | Colour changes per week |
+|---|---|---|---|
+| Expert rule | 88.4 | 4.37 | 456 |
+| Genetic algorithm | 89.4 | 4.19 | 385 |
+| Network | 91.1 | 4.13 | 382 |
+
+Options: A) one mix, fixed before training  B) one network that is told the priorities  C) a family of networks
+Decision: B, with three goals. Points always count. Two priorities, each from 0 to 1, are added: orders leave
+the factory quickly, and less paint is wasted (fewer colour changes).
+- The network sees both priorities as two more facts. In training each week gets its own; in 4 of 10 both are 0.
+- At priority 1, an hour less per order is worth 10 points and 100 colour changes less are worth 5, to begin with.
+- With both at 0 only the points count: that is the network which is compared with the others.
+- Rule fixed beforehand, for the short training of E05-S05: with both at 0 it beats the expert rule, and each
+  priority at 1 really improves its goal. Otherwise A, with points only, and Leo is told.
+Why: a visitor can move a slider and see the same brain run the factory differently: that shows several goals
+better than any number. And it needs one training, not one per mix (D-032).
+Rejected: A shows nothing of the goals; C needs many trainings; sharing the work evenly as a goal, because
+workers have no needs yet (E10); the way travelled, because there is no map yet (E12 may add it).
+Consequences: + one network, many behaviours / − harder to learn; what it costs in points is not measured yet
+· Revisit if: the rule above fails, or E12 or E11 bring a goal that matters more.
