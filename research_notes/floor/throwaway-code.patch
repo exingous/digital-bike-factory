@@ -1,0 +1,1198 @@
+diff --git a/lab/checks.py b/lab/checks.py
+new file mode 100644
+index 0000000..528bbbc
+--- /dev/null
++++ b/lab/checks.py
+@@ -0,0 +1,30 @@
++import dataclasses, sys, time
++from lab import *
++from bikefactory.orders import Day
++n = range(1001, 1041)
++base = scores(starts(n), ["quickest-first", TODAY, GENETIC])
++# 1. No distance: exactly today's scores, whatever carries the bikes.
++for mode in ("time", "carts", "worker"):
++    t = travel(mode, scale=0, carts=1)
++    print("no distance,", mode, "same as today:", scores(starts(n, FACTORY, t), ["quickest-first", TODAY, GENETIC]) == base)
++print("empty travel same:", scores(starts(n, FACTORY, travel("")), ["quickest-first", TODAY, GENETIC]) == base)
++# 2. Invariants after every choice, and with 14 more days everything is finished.
++CASES = {
++ "today": travel(), "time": travel("time"), "time x8 worst": travel("time", floor.WORST, 8),
++ "1 cart": travel("carts", carts=1), "3 carts worst x2": travel("carts", floor.WORST, 2, carts=3, handling=1),
++ "8 carts due": travel("carts", carts=8, first="due"), "4 carts near": travel("carts", carts=4, first="near", handling=1),
++ "3 carts no spots": travel("carts", carts=3, spots=False), "4 jam": travel("carts", carts=4, first="jam"), "worker": travel("worker"), "worker back worst x2": travel("worker", floor.WORST, 2, walks_back=True),
++}
++for name, t in CASES.items():
++    t0=time.time(); bad = 0; games = 0
++    for w in range(2001, 2007):
++        run = week(w)
++        more = tuple(Day(id=f"x{i}", seed=1, orders=()) for i in range(14))
++        run = dataclasses.replace(run, days=run.days + more)
++        for rule in ("quickest-first", TODAY, "oldest-first", "closest-deadline"):
++            sim = run.start()._core; sim.set_travel(t)
++            sim.play_checked(rust(rule)); games += 1
++            bad += sim.finish_minutes().count(None)
++            again = run.start()._core; again.set_travel(t); again.play(rust(rule), None)
++            assert again.finish_minutes() == sim.finish_minutes()
++    print(f"{name}: {games} weeks checked, bikes never finished: {bad}", f"{time.time()-t0:.0f}s", flush=True)
+diff --git a/lab/floor.py b/lab/floor.py
+new file mode 100644
+index 0000000..17d4277
+--- /dev/null
++++ b/lab/floor.py
+@@ -0,0 +1,116 @@
++"""Throwaway (DBF-1201): 30 machines in a hall, and the metres between them.
++
++40 cells of 6 x 6 m: two aisles 4 m wide, each with a row of 10 cells on both sides. Three
++cross aisles 3 m wide (left, middle, right). The hall is 69 x 32 m. A cell is a machine with
++its worker, the waiting area of a step, or empty.
++"""
++import random
++from bikefactory.factory import load_factory
++
++FACTORY = load_factory("data/factory.json")
++STEPS = list(FACTORY.steps)
++COUNT = {s: sum(m.step == s for m in FACTORY.machines) for s in STEPS}
++PACE = 60  # metres a minute: 1 m/s, a calm walk with a bike in the hand
++CROSS = (1.5, 34.5, 67.5)
++
++
++def cell(place):
++    """Cells in the order of a walk: along the first aisle, and back along the second one.
++    Two facing cells follow each other. Gives (aisle, x in metres)."""
++    aisle, column = place // 20, place % 20 // 2
++    if aisle:
++        column = 9 - column
++    return aisle, 3 + column * 6 + 3 + (3 if column > 4 else 0)
++
++
++def metres(a, b):
++    (i, x), (j, y) = cell(a), cell(b)
++    if a == b:
++        return 0
++    if i == j:
++        return abs(x - y) + 10  # 5 m from a cell to the middle of its aisle, twice
++    return min(abs(x - c) + abs(c - y) for c in CROSS) + 16 + 10
++
++
++def blocks(order):
++    """The steps one after the other; the area of each in the middle of its machines."""
++    machines, area, place = {}, {}, 0
++    for step in order:
++        size = COUNT[step] + 1
++        middle = place + size // 2
++        area[step] = middle
++        machines[step] = [p for p in range(place, place + size) if p != middle]
++        place += size
++    return machines, area
++
++
++def table(order):
++    machines, area = blocks(order)
++    seen = dict.fromkeys(STEPS, 0)
++    rows = []
++    for m in FACTORY.machines:
++        here = machines[m.step][seen[m.step]]
++        seen[m.step] += 1
++        rows.append([metres(here, area[s]) for s in STEPS])
++    return rows
++
++
++FLOW = {}
++for model in FACTORY.models.values():
++    way = [s for s in STEPS if s in model.minutes]
++    for pair in zip(way, way[1:]):
++        FLOW[pair] = FLOW.get(pair, 0) + 1 / len(FACTORY.models)
++
++
++def way_of_a_bike(rows):
++    """Average metres a bike travels from its first step to its last."""
++    total = 0
++    for (a, b), often in FLOW.items():
++        from_a = [r[STEPS.index(b)] for r, m in zip(rows, FACTORY.machines) if m.step == a]
++        total += often * sum(from_a) / len(from_a)
++    return total
++
++
++def search(sign, seed=1):
++    luck, best = random.Random(seed), None
++    for _ in range(30):
++        order = STEPS[:]
++        luck.shuffle(order)
++        length, better = way_of_a_bike(table(order)), True
++        while better:
++            better = False
++            for i in range(10):
++                for j in range(i):
++                    other = order[:]
++                    other[i], other[j] = other[j], other[i]
++                    n = way_of_a_bike(table(other))
++                    if (n - length) * sign > 1e-9:
++                        order, length, better = other, n, True
++        if best is None or (length - best[0]) * sign > 0:
++            best = length, order
++    return best
++
++
++GOOD = STEPS
++WORST = search(+1)[1]
++_luck = random.Random(1)
++_some = sorted((way_of_a_bike(table(o)), o) for o in (_luck.sample(STEPS, 10) for _ in range(501)))
++MIDDLING = _some[250][1]
++
++
++if __name__ == "__main__":
++    import math
++    print("rides per bike", round(sum(FLOW.values()), 2))
++    for name, order in (("in the order of the work", GOOD), ("best found", search(-1)[1]),
++                        ("drawn at random, median of 501", MIDDLING), ("worst found", WORST)):
++        rows = table(order)
++        legs = []
++        for (a, b), often in FLOW.items():
++            legs += [(r[STEPS.index(b)], often) for r, m in zip(rows, FACTORY.machines) if m.step == a]
++        print(f"{name}: {way_of_a_bike(rows):.0f} m a bike, rides {min(l for l,_ in legs)} to {max(l for l,_ in legs)} m", order)
++        for scale in (1, 2, 4, 8):
++            total = 0
++            for (a, b), often in FLOW.items():
++                r_ = [math.ceil(r[STEPS.index(b)] * scale / PACE) for r, m in zip(rows, FACTORY.machines) if m.step == a]
++                total += often * sum(r_) / len(r_)
++            print(f"   x{scale}: {total:.1f} whole minutes a bike")
+diff --git a/lab/hand.py b/lab/hand.py
+new file mode 100644
+index 0000000..27dd64c
+--- /dev/null
++++ b/lab/hand.py
+@@ -0,0 +1,21 @@
++"""One City bike alone in the factory, every step exactly as planned. Cut 1 → Bend is 1 ride..."""
++import math
++from bikefactory.orders import Day
++from bikefactory.simulator import Simulation
++from lab import *
++day = Day.model_validate({"id":"d","source":"hand","orders":[{"id":"O1","model":"City","quantity":1,"deadline":900}]}, context={"factory":FACTORY})
++var = {"O1": {s:100 for s in FACTORY.steps}}
++for name,t in (("today",travel()),("time",travel("time",floor.WORST,2)),("1 cart",travel("carts",floor.WORST,2,carts=1,handling=1)),("worker back",travel("worker",floor.WORST,2,walks_back=True))):
++    s = Simulation(FACTORY, day, var); s._core.set_travel(t); s.play("quickest-first")
++    ends, starts_ = {}, {}
++    for e in s.log():
++        if e.what=="start": starts_[e.trio.step]=(e.minute,e.trio.machine)
++        if e.what=="end": ends[e.trio.step]=(e.minute,e.trio.machine)
++    steps=[x for x in FACTORY.steps if x in starts_]; out=[]; at="Cut"
++    ids=[m.id for m in FACTORY.machines]
++    for a,b in zip(steps,steps[1:]):
++        m = t["minutes"][ids.index(ends[a][1])]
++        loaded=m[floor.STEPS.index(b)]; empty=m[floor.STEPS.index(at)]
++        exp={"today":0,"time":math.ceil(loaded),"worker back":math.ceil(loaded),"1 cart":math.ceil(empty+loaded+1)}[name]; at=b
++        got=starts_[b][0]-ends[a][0]; out.append(f"{a}>{b} {empty:.2f}/{loaded:.2f}: {got}" + ("" if got==exp else f" WRONG, expected {exp}"))
++    print(name, "finished at", s.finished()["O1"], out)
+diff --git a/lab/lab.py b/lab/lab.py
+new file mode 100644
+index 0000000..2537437
+--- /dev/null
++++ b/lab/lab.py
+@@ -0,0 +1,68 @@
++"""Throwaway (DBF-1201): the weeks, the variants and the scores."""
++import dataclasses, functools, json, statistics, time
++import bikefactory_core as core
++import floor
++from bikefactory.comparison import difference
++from bikefactory.rules import load_expert, load_genetic
++from bikefactory.runs import Runs
++
++FACTORY = floor.FACTORY
++TODAY = load_expert().rule
++GENETIC = load_genetic().rule
++RUNS = Runs(FACTORY, "tuning")
++
++
++@functools.cache
++def week(number):
++    return RUNS.run(number)
++
++
++def factory(extra=(), places=True, room=()):
++    """extra: steps that get one more machine; room: steps that get 2 more places only."""
++    f = FACTORY
++    if not places:
++        f = f.model_copy(update={"waiting_places_per_machine": {}})
++    if extra:
++        new = tuple(type(f.machines[0])(id=f"{s.lower()}-new", step=s) for s in extra)
++        f = f.model_copy(update={"machines": f.machines + new})
++    return f
++
++
++def travel(mode="", order=floor.GOOD, scale=1.0, carts=0, handling=0.0, first="wait",
++           walks_back=False, extra=(), spots=True):
++    rows = [[m * scale / floor.PACE for m in row] for row in floor.table(order)]
++    for step in extra:  # beside the last one of its step
++        last = max(i for i, m in enumerate(FACTORY.machines) if m.step == step)
++        rows.append(rows[last])
++    return dict(mode=mode, minutes=rows, carts=carts, handling=handling, first=first,
++                walks_back=walks_back, exit_spots=spots and mode == "carts")
++
++
++def starts(numbers, f=FACTORY, t=None, change=None):
++    """The same weeks for all: orders, step times and breakdowns are drawn for today's factory."""
++    sims = []
++    for n in numbers:
++        run = change(week(n)) if change else week(n)
++        sim = dataclasses.replace(run, factory=f).start()._core
++        if t:
++            sim.set_travel(t)
++        sims.append(sim)
++    return sims
++
++
++def rust(rule):
++    return rule if isinstance(rule, (str, dict)) else (
++        rule.in_order() if hasattr(rule, "in_order") else rule.model_dump())
++
++
++def scores(sims, rules):
++    return core.play_many(sims, [rust(r) for r in rules])
++
++
++def mean(x):
++    return statistics.fmean(x)
++
++
++def gap(a, b):
++    d = difference(a, b)
++    return f"{d.average:+.2f} ± {d.margin:.2f}"
+diff --git a/lab/measure.py b/lab/measure.py
+new file mode 100644
+index 0000000..279cd12
+--- /dev/null
++++ b/lab/measure.py
+@@ -0,0 +1,88 @@
++"""Plays every variant on tuning weeks 1001 to 1400 and keeps the scores in scores.json."""
++import os, sys
++from lab import *
++WEEKS = range(1001, 1401)
++G, M, W = floor.GOOD, floor.MIDDLING, floor.WORST
++V = {}
++V["today"] = {}
++for f, o in (("good", G), ("middling", M), ("worst", W)):
++    for x in (1, 2, 4, 8):
++        V[f"time {f} x{x}"] = dict(t=travel("time", o, x))
++for f, o in (("good", G), ("worst", W)):
++    for c in (2, 3, 4, 5, 6, 8, 12, 30):
++        V[f"carts {c} {f}"] = dict(t=travel("carts", o, carts=c))
++for c in (4, 5, 6, 8):
++    V[f"carts {c} good, loading 1 min"] = dict(t=travel("carts", G, carts=c, handling=1))
++for first in ("near", "due", "jam"):
++    for c in (3, 4, 5):
++        V[f"carts {c} good, {first} first"] = dict(t=travel("carts", G, carts=c, first=first))
++for f, o in (("good", G), ("worst", W)):
++    V[f"worker stays {f}"] = dict(t=travel("worker", o))
++    V[f"worker back {f}"] = dict(t=travel("worker", o, walks_back=True))
++for c in (4, 30):
++    V[f"carts {c} good, no exit spot"] = dict(t=travel("carts", G, carts=c, spots=False))
++free = factory(places=False)
++V["no place limit: today"] = dict(f=free)
++V["no place limit: time good x1"] = dict(f=free, t=travel("time", G))
++V["no place limit: time worst x1"] = dict(f=free, t=travel("time", W))
++V["no place limit: carts 4 good"] = dict(f=free, t=travel("carts", G, carts=4))
++V["today"] = dict(t=travel())
++PLACES = FACTORY.waiting_places_per_machine
++for s in floor.STEPS:
++    more = factory([s])
++    V[f"+1 {s}: no place limit"] = dict(f=more.model_copy(update={"waiting_places_per_machine": {}}))
++    V[f"+1 {s}: today"] = dict(f=more)
++    V[f"+1 {s}: carts 4 good"] = dict(f=more, t=travel("carts", G, carts=4, extra=[s]))
++    V[f"+1 {s}: carts 4 worst"] = dict(f=more, t=travel("carts", W, carts=4, extra=[s]))
++def one_more_place(step):
++    return FACTORY.model_copy(update={"waiting_places_per_machine": {**PLACES, step: 3}})
++V["3 places per machine at Paint: today"] = dict(f=one_more_place("Paint"))
++V["3 places per machine at Paint: carts 4 good"] = dict(f=one_more_place("Paint"), t=travel("carts", G, carts=4))
++import random
++for name, o, carts in (("good x2", G, (3, 4, 5, 6, 8)), ("worst x2", W, (4, 5, 6, 8))):
++    for c in carts:
++        V[f"carts {c} {name}"] = dict(t=travel("carts", o, 2, carts=c))
++for c in (3, 4):
++    V[f"carts {c} worst, near first"] = dict(t=travel("carts", W, carts=c, first="near"))
++V["carts 4 middling"] = dict(t=travel("carts", M, carts=4))
++def blurred(t, seed, by=6):
++    luck = random.Random(seed)
++    t["minutes"] = [[max(0, m + luck.uniform(-by, by) / floor.PACE) for m in row] for row in t["minutes"]]
++    return t
++for seed in (1, 2, 3):
++    V[f"carts 4 good, every way wrong by up to 6 m, {seed}"] = dict(t=blurred(travel("carts", G, carts=4), seed))
++def later(run):  # the way counts as work in the deadline: 1 minute for each ride
++    days = []
++    for day in run.days:
++        orders = []
++        for o in day.orders:
++            steps = FACTORY.models[o.model].minutes
++            open_wait = o.deadline - o.release - 480 * (o.deadline // 1440 - o.release // 1440)
++            wait = round(open_wait * (1 + (len(steps) - 1) / sum(steps.values())))
++            orders.append(o.model_copy(update={"deadline": after_open_minutes(FACTORY, o.release, wait)}))
++        days.append(day.model_copy(update={"orders": tuple(orders)}))
++    return dataclasses.replace(run, days=tuple(days))
++from bikefactory.orders import after_open_minutes
++V["time good x1, deadlines count the way"] = dict(t=travel("time"), change=later)
++V["carts 4 good, deadlines count the way"] = dict(t=travel("carts", carts=4), change=later)
++FILE = "scores.json"
++RULES = {"quickest": "quickest-first", "expert today": TODAY, "genetic today": GENETIC}
++
++def run(name, f=FACTORY, t=None, rules=None, change=None):
++    done = json.load(open(FILE)) if os.path.exists(FILE) else {}
++    if name in done: return done[name]
++    rules = rules or RULES
++    a = time.time(); sims = starts(WEEKS, f, t, change); b = time.time()
++    got = dict(zip(rules, scores(sims, list(rules.values()))))
++    st = {}
++    if t:
++        for s in sims[:40]:
++            s.play(rust(TODAY), None)
++            for k, v in s.stats().items(): st[k] = st.get(k, 0) + v / 40
++    done[name] = {"scores": got, "stats": st}
++    json.dump(done, open(FILE, "w"))
++    print(f"{name:32s}", {k: round(mean(v), 1) for k, v in got.items()}, {k: round(v) for k, v in st.items()}, f"{b-a:.0f}+{time.time()-b:.0f}s", flush=True)
++    return done[name]
++
++if __name__ == "__main__":
++    for name, v in V.items(): run(name, **v)
+diff --git a/lab/retune.py b/lab/retune.py
+new file mode 100644
+index 0000000..595b371
+--- /dev/null
++++ b/lab/retune.py
+@@ -0,0 +1,19 @@
++"""The search of src/bikefactory/tuning.py, on 3 threads, for one variant. Weeks 1 to 640."""
++import math, os, random, sys
++from bikefactory.tuning import _START, _settings, CANDIDATES, KEPT, ROUNDS, WEEKS_A_ROUND as W
++
++def tune(f, t, seed=1):
++    from lab import starts, scores, mean
++    luck = random.Random(f"expert rule {seed}")
++    middle = {n: math.log(v) for n, (v, _) in _START.items()}
++    spread = {n: w for n, (_, w) in _START.items()}
++    for number in range(ROUNDS):
++        c = [{n: luck.gauss(middle[n], spread[n]) for n in middle} for _ in range(CANDIDATES)]
++        got = scores(starts(range(number * W + 1, number * W + W + 1), f, t), [_settings(x) for x in c])
++        won = [mean(x) for x in got]
++        best = [c[p] for p in sorted(range(CANDIDATES), key=lambda p: -won[p])[:KEPT]]
++        for n in middle:
++            v = [x[n] for x in best]
++            middle[n] = mean(v)
++            spread[n] = (spread[n] + __import__("statistics").stdev(v)) / 2
++    return _settings(middle)
+diff --git a/lab/show.py b/lab/show.py
+new file mode 100644
+index 0000000..1189064
+--- /dev/null
++++ b/lab/show.py
+@@ -0,0 +1,18 @@
++"""Prints the tables of the note from scores.json and tuned.json."""
++import json, sys
++from lab import gap, mean
++S = json.load(open("scores.json")); T = json.load(open("tuned.json"))
++q = lambda n: S[n]["scores"]["quickest"]; e = lambda n: S[n]["scores"]["expert today"]; g = lambda n: S[n]["scores"]["genetic today"]
++def line(n, against="today"):
++    t = T.get(f"{n} | seed 1")
++    print(f"{n:48s} quick {mean(q(n)):.1f} ({gap(q(n), q(against))}) | expert {mean(e(n)):.1f} ({gap(e(n), e(against))}) | tuned "
++          + (f"{mean(t['scores']):.1f} ({gap(t['scores'], T[f'{against} | seed 1']['scores']) if f'{against} | seed 1' in T else ''})" if t else "-")
++          + f" | expert-quick {gap(e(n), q(n))} | genetic-expert {gap(g(n), e(n))}")
++if __name__ == "__main__":
++    for n in S:
++        if not n.startswith("+1"): line(n)
++    for env in ("no place limit", "today", "carts 4 good", "carts 4 worst"):
++        print("\nenvironment", env)
++        for n in S:
++            if n.startswith("+1") and n.endswith(": " + env):
++                line(n, "no place limit: today" if env == "no place limit" else env)
+diff --git a/lab/timing.py b/lab/timing.py
+new file mode 100644
+index 0000000..60b9e49
+--- /dev/null
++++ b/lab/timing.py
+@@ -0,0 +1,17 @@
++"""How long a week takes to play, in processor time, one week at a time. Rules take turns."""
++import time
++from lab import *
++cases = {"today": travel(), "time": travel("time"), "4 carts": travel("carts", carts=4),
++         "4 carts, near first": travel("carts", carts=4, first="near"), "8 carts": travel("carts", carts=8), "worker": travel("worker")}
++spent = {k: [[], [], []] for k in cases}
++made = {k: starts(range(1001, 1061), FACTORY, t) for k, t in cases.items()}
++for i in range(60):
++    for turn in range(3):
++        for k in cases:
++            for j, r in enumerate(("quickest-first", TODAY, GENETIC)):
++                s = made[k][i].copy(); r = rust(r)
++                a = time.process_time(); s.play(r, None); b = time.process_time()
++                if turn == 0: spent[k][j].append(b - a)
++                else: spent[k][j][i] = min(spent[k][j][i], b - a)
++for k, v in spent.items():
++    print(f"{k:22s}", [f"{1000 * mean(x):.1f} ms ({100 * (mean(x) / mean(spent['today'][j]) - 1):+.0f}%)" for j, x in enumerate(v)])
+diff --git a/lab/tuned.py b/lab/tuned.py
+new file mode 100644
+index 0000000..26280cb
+--- /dev/null
++++ b/lab/tuned.py
+@@ -0,0 +1,20 @@
++"""Tunes the expert rule again for some variants, and plays it on weeks 1001 to 1400."""
++import json, sys, time, os
++from lab import *
++from retune import tune
++from measure import V, WEEKS
++def again(name, f=FACTORY, t=None, seeds=(1,)):
++    F = "tuned.json"
++    done = json.load(open(F)) if os.path.exists(F) else {}
++    for seed in seeds:
++        key = f"{name} | seed {seed}"
++        if key in done: continue
++        a = time.time(); s = tune(f, t, seed)
++        got = scores(starts(WEEKS, f, t), [s])[0]
++        done[key] = {"settings": s.model_dump(), "scores": got}
++        json.dump(done, open(F, "w"))
++        old = json.load(open("scores.json")).get(name)
++        print(key, round(mean(got), 2), "against today's settings", gap(got, old["scores"]["expert today"]) if old else "", f"{time.time()-a:.0f}s", s.model_dump(), flush=True)
++if __name__ == "__main__":
++    for name in sys.argv[1:]:
++        again(name, **V[name], seeds=(1, 2) if name == "today" else (1,))
+diff --git a/rust/src/facts.rs b/rust/src/facts.rs
+index 96dc2aa..5a5dafe 100644
+--- a/rust/src/facts.rs
++++ b/rust/src/facts.rs
+@@ -28,7 +28,10 @@ pub fn work_left(factory: &Factory, bike: &Bike) -> Option<WorkLeft> {
+             let speed = factory.numbers.workers[worker].speeds[step]?;
+             (step, minutes_left as f64 * speed)
+         }
+-        BikeState::InWork { .. } | BikeState::Blocked { .. } | BikeState::Finished { .. } => {
++        BikeState::InWork { .. }
++        | BikeState::Blocked { .. }
++        | BikeState::OnTheWay { .. }
++        | BikeState::Finished { .. } => {
+             return None;
+         }
+     };
+@@ -293,6 +296,10 @@ impl Moment<'_> {
+         let to_do = match bike.state {
+             BikeState::Finished { .. } => return,
+             BikeState::InWork { step } => self.factory.work_after(step, &bike.order),
++            BikeState::OnTheWay { step, .. } => {
++                self.factory.base_minutes(step, &bike.order).unwrap_or(0.0)
++                    + self.factory.work_after(step, &bike.order)
++            }
+             BikeState::Blocked { machine, .. } => {
+                 let step = self.factory.numbers.machine_steps[machine];
+                 self.factory.work_after(step, &bike.order)
+@@ -417,6 +424,9 @@ impl Moment<'_> {
+             {
+                 self.factory.base_minutes(step, &bike.order)
+             }
++            BikeState::OnTheWay { step: at, .. } if at <= step => {
++                self.factory.base_minutes(step, &bike.order)
++            }
+             BikeState::Blocked { next_step, .. } if next_step <= step => {
+                 self.factory.base_minutes(step, &bike.order)
+             }
+diff --git a/rust/src/floor.rs b/rust/src/floor.rs
+index 3d669bc..4b4b591 100644
+--- a/rust/src/floor.rs
++++ b/rust/src/floor.rs
+@@ -26,6 +26,8 @@ impl Floor {
+         blocked.any(|&bike| match self.bikes[bike].state {
+             BikeState::Blocked { machine, .. } => machine == here,
+             _ => false,
++        }) || self.unfinished.iter().any(|&bike| {
++            matches!(self.bikes[bike].state, BikeState::OnTheWay { machine: Some(m), .. } if m == here)
+         })
+     }
+ }
+@@ -95,6 +97,11 @@ pub enum BikeState {
+     Finished {
+         minute: u64,
+     },
++    /// A place before `step` is kept for it. Still on `machine` until it is fetched.
++    OnTheWay {
++        step: usize,
++        machine: Option<usize>,
++    },
+ }
+ 
+ #[derive(Clone, Debug)]
+diff --git a/rust/src/lib.rs b/rust/src/lib.rs
+index 6766095..9f09e63 100644
+--- a/rust/src/lib.rs
++++ b/rust/src/lib.rs
+@@ -13,6 +13,7 @@ pub mod play_many;
+ pub mod rules;
+ pub mod score;
+ pub mod simulator;
++mod travel;
+ pub mod weighted_sum;
+ 
+ // `cfg` leaves a file out of the build unless its feature (see Cargo.toml) is switched on.
+diff --git a/rust/src/play_many.rs b/rust/src/play_many.rs
+index 972e017..7db1e15 100644
+--- a/rust/src/play_many.rs
++++ b/rust/src/play_many.rs
+@@ -28,7 +28,7 @@ pub fn play_many(starts: &[&Simulation], rules: &[Rule]) -> Result<Vec<Vec<f64>>
+         }
+     };
+ 
+-    let cores = thread::available_parallelism().map_or(1, |cores| cores.get());
++    let cores = std::env::var("BF_THREADS").ok().and_then(|n| n.parse().ok()).unwrap_or(3);
+     // `scope` ends when all its threads have ended. That is why they may simply borrow the runs
+     // and the rules: Rust knows that both are still there.
+     let played: Vec<_> = thread::scope(|scope| {
+diff --git a/rust/src/python.rs b/rust/src/python.rs
+index 968e221..8263f6b 100644
+--- a/rust/src/python.rs
++++ b/rust/src/python.rs
+@@ -131,6 +131,21 @@ mod bikefactory_core {
+             Simulation(self.0.clone())
+         }
+ 
++        /// Before the first choice only.
++        fn set_travel(&mut self, travel: crate::travel::Travel) {
++            self.0.set_travel(travel);
++        }
++
++        /// Plays, and looks after every choice whether anything is lost, doubled or stuck.
++        fn play_checked(&mut self, rule: PythonRule) -> PyResult<()> {
++            let rule = rule.into_rule().map_err(PyValueError::new_err)?;
++            self.0.play_checked(&rule).map_err(PyValueError::new_err)
++        }
++
++        fn stats(&self) -> std::collections::BTreeMap<&'static str, f64> {
++            self.0.stats()
++        }
++
+         fn now(&self) -> u64 {
+             self.0.floor().now
+         }
+diff --git a/rust/src/simulator.rs b/rust/src/simulator.rs
+index 9596026..896e108 100644
+--- a/rust/src/simulator.rs
++++ b/rust/src/simulator.rs
+@@ -10,6 +10,7 @@ use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
+ use crate::floor::{Area, Bike, BikeState, Broken, Floor, Machine, MachineState, MechanicAtWork};
+ use crate::rules::Rule;
+ use crate::score::{self, Outcome};
++use crate::travel::{Rides, Travel};
+ use std::sync::Arc;
+ 
+ #[derive(Clone, Copy, Debug, PartialEq)]
+@@ -54,8 +55,8 @@ pub struct BlockedBike {
+ 
+ /// A started job. Only the simulator knows `end`, the real one.
+ #[derive(Clone)]
+-struct RunningJob {
+-    trio: Trio,
++pub(crate) struct RunningJob {
++    pub(crate) trio: Trio,
+     /// Later than the start of the job if the paint colour has to be changed first.
+     work_starts: u64,
+     end: u64,
+@@ -66,10 +67,10 @@ struct RunningJob {
+ }
+ 
+ /// What never changes during the run.
+-struct Inputs {
+-    factory: Factory,
++pub(crate) struct Inputs {
++    pub(crate) factory: Factory,
+     /// Every bike of the run, in order of arrival.
+-    coming: Vec<Bike>,
++    pub(crate) coming: Vec<Bike>,
+     /// Every breakdown of the run, in order of time.
+     breakdowns: Vec<Breakdown>,
+     /// Real time in percent of the planned time: `percents[order in the file][step]`.
+@@ -82,9 +83,9 @@ struct Inputs {
+ #[derive(Clone)]
+ pub struct Simulation {
+     /// `Arc` lets all copies of a run share one set of inputs instead of copying it.
+-    inputs: Arc<Inputs>,
+-    floor: Floor,
+-    running: Vec<RunningJob>,
++    pub(crate) inputs: Arc<Inputs>,
++    pub(crate) floor: Floor,
++    pub(crate) running: Vec<RunningJob>,
+     /// How many of `Inputs::breakdowns` have had their moment.
+     breakdowns_past: usize,
+     repairs: Vec<Repair>,
+@@ -92,6 +93,8 @@ pub struct Simulation {
+     trios: Vec<Trio>,
+     choices_made: usize,
+     log: Vec<Event>,
++    pub(crate) travel: Arc<Travel>,
++    pub(crate) rides: Rides,
+ }
+ 
+ impl Simulation {
+@@ -148,6 +151,8 @@ impl Simulation {
+             trios: Vec::new(),
+             choices_made: 0,
+             log: Vec::new(),
++            travel: Arc::new(Travel::default()),
++            rides: Rides::default(),
+         };
+         run.live_through(0);
+         run.run_to_next_choice();
+@@ -283,6 +288,7 @@ impl Simulation {
+     }
+ 
+     fn list_choices(&mut self) {
++        self.send_carriers();
+         self.repairs = Vec::new();
+         self.trios = Vec::new();
+         if self.floor.now >= self.inputs.closes {
+@@ -300,6 +306,7 @@ impl Simulation {
+     fn live_through(&mut self, minute: u64) {
+         self.floor.now = minute;
+         self.end_jobs();
++        self.advance_trips();
+         self.end_repairs();
+         self.break_machines();
+         self.receive_orders();
+@@ -329,7 +336,10 @@ impl Simulation {
+             .filter(|&minute| minute <= self.inputs.closes);
+ 
+         let job_ends = self.running.iter().map(|job| job.end);
+-        job_ends.chain(before_closing).min()
++        job_ends
++            .chain(before_closing)
++            .chain(self.rides.moments())
++            .min()
+     }
+ 
+     fn receive_orders(&mut self) {
+@@ -391,14 +401,11 @@ impl Simulation {
+         let first = area.blocked.remove(0);
+         area.taken += 1;
+         let state = &mut self.floor.bikes[first].state;
+-        let BikeState::Blocked { machine, .. } = *state else {
++        let BikeState::Blocked { machine, since, .. } = *state else {
+             return; // cannot happen: it is in the list of the blocked ones
+         };
+-        *state = BikeState::WaitingFor { step };
+-        let machine_state = &mut self.floor.machines[machine].state;
+-        if *machine_state == MachineState::Blocked {
+-            *machine_state = MachineState::Free; // but one that broke meanwhile stays broken
+-        }
++        self.rides.no_place += self.open_since(since);
++        self.send_off(first, machine, step, since);
+         self.record(What::MovedOn(BlockedBike {
+             bike: first,
+             machine,
+@@ -423,7 +430,9 @@ impl Simulation {
+         // gets it, whichever job was started first.
+         ended.sort_by_key(|trio| trio.bike);
+         for trio in ended {
++            self.rides.finisher = Some(trio.worker);
+             self.leave_machine(trio.bike, trio.machine);
++            self.rides.finisher = None;
+         }
+     }
+ 
+@@ -453,6 +462,8 @@ impl Simulation {
+                 return;
+             }
+             area.taken += 1;
++            self.send_off(place, machine, next_step, now);
++            return;
+         } else {
+             self.floor.unfinished.retain(|&other| other != place);
+         }
+diff --git a/rust/src/travel.rs b/rust/src/travel.rs
+new file mode 100644
+index 0000000..4492927
+--- /dev/null
++++ b/rust/src/travel.rs
+@@ -0,0 +1,495 @@
++//! Throwaway (DBF-1201): bikes that travel from a machine to the area before their next step.
++//! The place there is kept before anything moves, so an area never overflows and a ride always
++//! ends. That is why nothing can lock up.
++
++use crate::floor::{BikeState, MachineState};
++use crate::rules::Rule;
++use crate::score::open_minutes_until;
++use crate::simulator::Simulation;
++use std::collections::BTreeMap;
++use std::sync::Arc;
++
++#[derive(Default, Clone)]
++#[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
++pub struct Travel {
++    /// "" (no travel), "time", "carts" or "worker"
++    pub mode: String,
++    /// Exact minutes, `minutes[machine][step]`: from the machine to the area before the step.
++    pub minutes: Vec<Vec<f64>>,
++    pub carts: usize,
++    /// Loading and unloading together, for a cart.
++    pub handling: f64,
++    /// Which bike a cart fetches first: "wait", "near", "due" or "jam"
++    pub first: String,
++    /// The worker is busy for the way back too.
++    pub walks_back: bool,
++    /// Each machine has one exit spot. A bike with a kept place waits there for its cart, and
++    /// its machine is free. Without: it waits on the machine.
++    pub exit_spots: bool,
++}
++
++/// A bike with a kept place, on its machine until somebody fetches it.
++#[derive(Clone)]
++pub struct Waiting {
++    bike: usize,
++    machine: usize,
++    step: usize,
++    since: u64,
++    /// The worker who has just finished it: he takes it along, even after his shift.
++    finisher: Option<usize>,
++}
++
++#[derive(Clone)]
++pub struct Trip {
++    bike: usize,
++    machine: usize,
++    step: usize,
++    cart: Option<usize>,
++    worker: Option<usize>,
++    leaves: u64,
++    arrives: u64,
++    /// When the worker is free again.
++    back: u64,
++    left: bool,
++    arrived: bool,
++}
++
++#[derive(Default, Clone)]
++pub struct Rides {
++    waiting: Vec<Waiting>,
++    trips: Vec<Trip>,
++    /// The step before which each idle cart stands; `None` while it drives.
++    carts: Vec<Option<usize>>,
++    /// The bike on the exit spot of each machine.
++    spots: Vec<Option<usize>>,
++    pub finisher: Option<usize>,
++    count: f64,
++    way: f64,
++    empty: f64,
++    busy: f64,
++    /// Opening minutes that machines are held by a bike: no place at the next step, or no carrier.
++    pub no_place: f64,
++    /// Opening minutes from the end of a job until the bike leaves, `no_place` included.
++    wait: f64,
++}
++
++impl Rides {
++    pub fn moments(&self) -> impl Iterator<Item = u64> {
++        self.trips.iter().map(|trip| {
++            if !trip.left {
++                trip.leaves
++            } else if !trip.arrived {
++                trip.arrives
++            } else {
++                trip.back
++            }
++        })
++    }
++}
++
++fn up(minutes: f64) -> u64 {
++    (minutes - 1e-9).ceil().max(0.0) as u64
++}
++
++impl Simulation {
++    pub fn set_travel(&mut self, travel: Travel) {
++        assert!(self.floor.now == 0 && self.running.is_empty());
++        self.rides.carts = vec![Some(0); travel.carts];
++        self.rides.spots = vec![None; self.floor.machines.len()];
++        self.travel = Arc::new(travel);
++    }
++
++    pub fn open_since(&self, since: u64) -> f64 {
++        let open = self.inputs.factory.numbers.open_minutes;
++        (open_minutes_until(self.floor.now, open) - open_minutes_until(since, open)) as f64
++    }
++
++    /// The bike has its place before `step`. `since`: when its job ended.
++    pub fn send_off(&mut self, bike: usize, machine: usize, step: usize, since: u64) {
++        let travel = Arc::clone(&self.travel);
++        let now = self.floor.now;
++        match travel.mode.as_str() {
++            "" => {
++                self.floor.bikes[bike].state = BikeState::WaitingFor { step };
++                self.free_machine(machine);
++            }
++            "time" => {
++                self.free_machine(machine);
++                let way = up(travel.minutes[machine][step]);
++                self.rides.count += 1.0;
++                self.rides.way += way as f64;
++                if way == 0 {
++                    self.floor.bikes[bike].state = BikeState::WaitingFor { step };
++                    return;
++                }
++                self.floor.bikes[bike].state = BikeState::OnTheWay {
++                    step,
++                    machine: None,
++                };
++                self.rides.trips.push(Trip {
++                    bike,
++                    machine,
++                    step,
++                    cart: None,
++                    worker: None,
++                    leaves: now,
++                    arrives: now + way,
++                    back: now + way,
++                    left: true,
++                    arrived: false,
++                });
++            }
++            _ => {
++                self.floor.bikes[bike].state = BikeState::OnTheWay {
++                    step,
++                    machine: Some(machine),
++                };
++                if self.floor.machines[machine].state == MachineState::InWork {
++                    self.floor.machines[machine].state = MachineState::Blocked;
++                }
++                self.rides.waiting.push(Waiting {
++                    bike,
++                    machine,
++                    step,
++                    since,
++                    finisher: self.rides.finisher,
++                });
++                self.use_spot(bike, machine, step);
++            }
++        }
++    }
++
++    /// If the exit spot is empty, the bike moves there and the machine is free.
++    fn use_spot(&mut self, bike: usize, machine: usize, step: usize) {
++        if self.travel.exit_spots && self.rides.spots[machine].is_none() {
++            self.rides.spots[machine] = Some(bike);
++            self.floor.bikes[bike].state = BikeState::OnTheWay {
++                step,
++                machine: None,
++            };
++            self.free_machine(machine);
++        }
++    }
++
++    /// The bike leaves with its cart, from the exit spot or from the machine itself.
++    fn pick_up(&mut self, bike: usize, machine: usize) {
++        if self.rides.spots[machine] != Some(bike) {
++            self.free_machine(machine);
++            return;
++        }
++        self.rides.spots[machine] = None;
++        let next = self.floor.unfinished.iter().find_map(|&other| {
++            match self.floor.bikes[other].state {
++                BikeState::OnTheWay { step, machine: Some(m) } if m == machine => Some((other, step)),
++                _ => None,
++            }
++        });
++        if let Some((other, step)) = next {
++            self.use_spot(other, machine, step);
++        }
++    }
++
++    fn free_machine(&mut self, machine: usize) {
++        let state = &mut self.floor.machines[machine].state;
++        if matches!(state, MachineState::Blocked | MachineState::InWork) {
++            *state = MachineState::Free; // but one that broke meanwhile stays broken
++        }
++    }
++
++    pub fn advance_trips(&mut self) {
++        let now = self.floor.now;
++        for mut trip in std::mem::take(&mut self.rides.trips) {
++            if !trip.left && trip.leaves <= now {
++                trip.left = true;
++                self.floor.bikes[trip.bike].state = BikeState::OnTheWay {
++                    step: trip.step,
++                    machine: None,
++                };
++                self.pick_up(trip.bike, trip.machine);
++            }
++            if !trip.arrived && trip.arrives <= now {
++                trip.arrived = true;
++                self.floor.bikes[trip.bike].state = BikeState::WaitingFor { step: trip.step };
++                if let Some(cart) = trip.cart {
++                    self.rides.carts[cart] = Some(trip.step);
++                }
++            }
++            if trip.arrived && trip.back <= now {
++                if let Some(worker) = trip.worker {
++                    self.floor.worker_is_busy[worker] = false;
++                }
++            } else {
++                self.rides.trips.push(trip);
++            }
++        }
++    }
++
++    /// Gives waiting bikes to idle carts or free workers, before the choices of this minute.
++    pub fn send_carriers(&mut self) {
++        while !self.rides.waiting.is_empty() {
++            let sent = if self.travel.mode == "carts" {
++                self.send_cart()
++            } else {
++                self.send_worker()
++            };
++            if !sent {
++                return;
++            }
++            self.advance_trips();
++        }
++    }
++
++    fn send_cart(&mut self) -> bool {
++        let travel = Arc::clone(&self.travel);
++        let minutes = &travel.minutes;
++        let nearest = |machine: usize| {
++            let idle = self.rides.carts.iter().enumerate();
++            idle.filter_map(|(cart, at)| at.map(|step| (minutes[machine][step], cart)))
++                .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
++        };
++        if self.rides.carts.iter().all(Option::is_none) {
++            return false;
++        }
++        let steps = &self.inputs.factory.numbers.machine_steps;
++        let rank = |w: &Waiting| match travel.first.as_str() {
++            "near" => nearest(w.machine).map_or(0.0, |(way, _)| way),
++            "due" => self.floor.bikes[w.bike].order.deadline as f64,
++            "jam" => {
++                let area = &self.floor.areas[steps[w.machine]];
++                -((area.taken + 10 * area.blocked.len()) as f64)
++            }
++            _ => 0.0,
++        };
++        let waiting = &self.rides.waiting;
++        let place = (0..waiting.len())
++            .min_by(|&a, &b| {
++                let (a, b) = (&waiting[a], &waiting[b]);
++                rank(a)
++                    .total_cmp(&rank(b))
++                    .then(a.since.cmp(&b.since))
++                    .then(a.bike.cmp(&b.bike))
++            })
++            .unwrap();
++        let (empty, cart) = nearest(waiting[place].machine).unwrap();
++        let next = self.rides.waiting.remove(place);
++        self.rides.carts[cart] = None;
++        let loaded = minutes[next.machine][next.step];
++        self.set_out(next, empty, loaded, travel.handling, Some(cart), None);
++        true
++    }
++
++    /// The worker who has just finished the bike; otherwise a free one who is there: the one who
++    /// had finished it is not remembered, so the one with the fewest skills.
++    fn send_worker(&mut self) -> bool {
++        let factory = &self.inputs.factory;
++        let busy = &self.floor.worker_is_busy;
++        let waiting = &self.rides.waiting;
++        let mut found = waiting
++            .iter()
++            .enumerate()
++            .find_map(|(place, w)| Some((place, w.finisher.filter(|&f| !busy[f])?)));
++        if found.is_none() {
++            let place = (0..waiting.len())
++                .min_by_key(|&place| (waiting[place].since, waiting[place].bike))
++                .unwrap();
++            found = (0..busy.len())
++                .filter(|&w| !busy[w])
++                .filter(|&w| {
++                    factory.numbers.workers[w].shift.includes(self.floor.now)
++                })
++                .min_by_key(|&w| factory.numbers.workers[w].speeds.iter().flatten().count())
++                .map(|worker| (place, worker));
++        }
++        let Some((place, worker)) = found else {
++            for w in &mut self.rides.waiting {
++                w.finisher = None;
++            }
++            return false;
++        };
++        let next = self.rides.waiting.remove(place);
++        self.floor.worker_is_busy[worker] = true;
++        let loaded = self.travel.minutes[next.machine][next.step];
++        self.set_out(next, 0.0, loaded, 0.0, None, Some(worker));
++        true
++    }
++
++    fn set_out(
++        &mut self,
++        next: Waiting,
++        empty: f64,
++        loaded: f64,
++        handling: f64,
++        cart: Option<usize>,
++        worker: Option<usize>,
++    ) {
++        let now = self.floor.now;
++        let leaves = now + up(empty + handling / 2.0);
++        let arrives = now + up(empty + loaded + handling);
++        let back = match worker {
++            Some(_) if self.travel.walks_back => now + up(2.0 * loaded),
++            _ => arrives,
++        };
++        self.rides.count += 1.0;
++        self.rides.way += (arrives - leaves) as f64;
++        self.rides.empty += (leaves - now) as f64;
++        self.rides.busy += (back - now) as f64;
++        self.rides.wait += (leaves - now) as f64 + self.open_since(next.since);
++        self.rides.trips.push(Trip {
++            bike: next.bike,
++            machine: next.machine,
++            step: next.step,
++            cart,
++            worker,
++            leaves,
++            arrives,
++            back,
++            left: false,
++            arrived: false,
++        });
++    }
++
++    pub fn stats(&self) -> BTreeMap<&'static str, f64> {
++        let r = &self.rides;
++        BTreeMap::from([
++            ("rides", r.count),
++            ("way", r.way),
++            ("empty", r.empty),
++            ("carrier busy", r.busy),
++            ("held: no place", r.no_place),
++            ("wait for a cart", r.wait - if r.wait > 0.0 { r.no_place } else { 0.0 }),
++            ("work", self.log().iter().map(|e| match e.what {
++                crate::simulator::What::End(t) => t.planned_minutes as f64,
++                _ => 0.0,
++            }).sum()),
++        ])
++    }
++
++    pub fn play_checked(&mut self, rule: &Rule) -> Result<(), String> {
++        let mut choices = 0;
++        loop {
++            self.check()?;
++            if self.repairs().is_empty() && self.trios().is_empty() {
++                return self.check_steps();
++            }
++            choices += 1;
++            self.play(rule, Some(choices))?;
++        }
++    }
++
++    /// Nothing lost, nothing doubled, no area too full.
++    fn check(&self) -> Result<(), String> {
++        let numbers = &self.inputs.factory.numbers;
++        let fail = |what: &str| Err(format!("minute {}: {what}", self.floor.now));
++        let mut on_machine = vec![0; self.floor.machines.len()];
++        let mut taken = vec![0; self.floor.areas.len()];
++        let mut paused = vec![0; self.floor.areas.len()];
++        for (place, bike) in self.floor.bikes.iter().enumerate() {
++            let jobs = self.running.iter().filter(|job| job.trio.bike == place);
++            let trips: Vec<_> = (self.rides.trips.iter())
++                .filter(|trip| trip.bike == place && !trip.arrived)
++                .collect();
++            let waits = self.rides.waiting.iter().filter(|w| w.bike == place).count();
++            let blocked: usize = (self.floor.areas.iter())
++                .map(|area| area.blocked.iter().filter(|&&b| b == place).count())
++                .sum();
++            let expected = match bike.state {
++                BikeState::InWork { .. } => (1, 0, 0),
++                BikeState::OnTheWay { .. } => (0, 1, 0),
++                BikeState::Blocked { .. } => (0, 0, 1),
++                _ => (0, 0, 0),
++            };
++            if (jobs.count(), trips.len() + waits, blocked) != expected {
++                return fail("a bike is in two places, or in none");
++            }
++            match bike.state {
++                BikeState::Blocked { machine, .. } => on_machine[machine] += 1,
++                BikeState::OnTheWay { step, machine } => {
++                    taken[step] += 1;
++                    if let Some(machine) = machine {
++                        on_machine[machine] += 1;
++                    }
++                }
++                BikeState::WaitingFor { step } | BikeState::Paused { step, .. }
++                    if bike.stands_in_area(&self.inputs.factory) =>
++                {
++                    taken[step] += 1;
++                    if matches!(bike.state, BikeState::Paused { .. }) {
++                        paused[step] += 1;
++                    }
++                }
++                _ => {}
++            }
++            let listed = self.floor.unfinished.contains(&place);
++            if listed == matches!(bike.state, BikeState::Finished { .. }) {
++                return fail("the list of unfinished bikes is wrong");
++            }
++        }
++        for (step, area) in self.floor.areas.iter().enumerate() {
++            if area.taken != taken[step] {
++                return fail("an area counts wrong");
++            }
++            // A job that stopped before its work began goes back as an ordinary waiting bike, so
++            // a little more than the paused ones is possible: at most one per machine.
++            let machines = numbers.machine_steps.iter().filter(|&&s| s == step).count();
++            if area.places.is_some_and(|p| area.taken > p + paused[step] + machines) {
++                return fail("an area is too full");
++            }
++            if !area.blocked.is_empty() && area.has_room() {
++                return fail("a bike is blocked although there is room");
++            }
++        }
++        for job in &self.running {
++            on_machine[job.trio.machine] += 1;
++        }
++        for (machine, &bikes) in on_machine.iter().enumerate() {
++            let ok = match self.floor.machines[machine].state {
++                MachineState::Free => bikes == 0,
++                MachineState::InWork | MachineState::Blocked => bikes == 1,
++                MachineState::Broken(_) => bikes <= 1,
++            };
++            if !ok {
++                return fail("a machine and its bike disagree");
++            }
++        }
++        for (worker, &busy) in self.floor.worker_is_busy.iter().enumerate() {
++            let jobs = self.running.iter().filter(|job| job.trio.worker == worker);
++            let trips = self.rides.trips.iter().filter(|t| t.worker == Some(worker));
++            if jobs.count() + trips.count() != usize::from(busy) {
++                return fail("a worker is in two places, or idle and busy");
++            }
++        }
++        for (cart, at) in self.rides.carts.iter().enumerate() {
++            let trips = self.rides.trips.iter();
++            let trips = trips.filter(|t| t.cart == Some(cart) && !t.arrived);
++            if trips.count() + usize::from(at.is_some()) != 1 {
++                return fail("a cart is in two places");
++            }
++        }
++        let idle_carts = self.rides.carts.iter().flatten().count();
++        if self.travel.mode == "carts" && idle_carts > 0 && !self.rides.waiting.is_empty() {
++            return fail("a bike waits although a cart is idle");
++        }
++        Ok(())
++    }
++
++    /// Every bike did exactly its steps, in order: from the log.
++    fn check_steps(&self) -> Result<(), String> {
++        use crate::simulator::What;
++        let numbers = &self.inputs.factory.numbers;
++        let mut done = vec![Vec::new(); self.floor.bikes.len()];
++        for event in self.log() {
++            if let What::End(trio) = event.what {
++                done[trio.bike].push(numbers.machine_steps[trio.machine]);
++            }
++        }
++        for (bike, done) in self.floor.bikes.iter().zip(&done) {
++            let minutes = &numbers.base_minutes[bike.order.model];
++            let steps: Vec<_> = (0..minutes.len()).filter(|&s| minutes[s].is_some()).collect();
++            let finished = matches!(bike.state, BikeState::Finished { .. });
++            if !steps.starts_with(done) || finished != (steps.len() == done.len()) {
++                return Err(format!("bike {} skipped or repeated a step", bike.number));
++            }
++        }
++        Ok(())
++    }
++}
