@@ -2925,7 +2925,13 @@
           },
           "tags": [],
           "check": "`bikefactory show money`",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              65
+            ],
+            "model": "opus"
+          }
         },
         {
           "id": "E11-S03",
