@@ -11,7 +11,7 @@ from pathlib import Path
 
 from bikefactory.factory import load_factory
 from bikefactory.orders import Day
-from bikefactory.rules import Rule, load_expert, load_genetic
+from bikefactory.rules import Rule, load_expert, load_genetic, new_network
 from bikefactory.runs import Run, Runs
 
 DATA = Path(__file__).parents[1] / "data"
@@ -20,6 +20,7 @@ RULES: dict[str, Rule] = {
     "oldest-first": "oldest-first",
     "closest-deadline": "closest-deadline",
     "quickest-first": "quickest-first",
+    "untrained network": new_network(seed=1),
     "genetic": load_genetic(DATA / "genetic-algorithm.json").rule,
     "expert": load_expert(DATA / "expert-rule.json").rule,
 }

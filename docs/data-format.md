@@ -143,7 +143,7 @@ possible x 100.
 ## The rules
 
 `bikefactory run --rule <name>` says who chooses, and [`bikefactory compare`](#comparing-methods)
-plays the same weeks with all five.
+plays the same weeks with the first five.
 
 | Rule | Textbook name | Which job first |
 |---|---|---|
@@ -152,6 +152,7 @@ plays the same weeks with all five.
 | `quickest-first` | SPT, shortest processing time | the bike whose next step is the shortest |
 | `expert` | ATCS, apparent tardiness cost with setups | the job with the most marks, see below |
 | `genetic` | weighted sum, found by a genetic algorithm | the job with the highest sum of facts, see [below](#the-genetic-algorithm) |
+| `network` | neural network, not trained yet | the job with the highest score, see [below](#the-neural-network) |
 
 The first three only pick the bike; of equal ones, the one that arrived first. All three then take
 the worker and the machine that need the fewest minutes, change of colour included.
@@ -223,6 +224,31 @@ Weights only mean something with the facts and the factory they were trained wit
   same method is a fair question. `bikefactory tune` and `bikefactory train genetic` adapt them.
 
 Not noticed: a change of the Rust code that gives a fact another meaning under the same name.
+
+## The neural network
+
+```sh
+uv run bikefactory run --week 3 --rule network                  # nothing learned yet: it plays badly
+uv run bikefactory run --week 3 --rule network --save-paint 1   # and is told that paint matters
+```
+
+It gives every possible job a score, and the highest wins; of equal ones, the bike that arrived first.
+The same network chooses the repairs. It is small, 1,248 numbers ([D-031](../kb/04-decisions.md)):
+
+1. A first layer of 16 units reads each job alone: the same facts as the genetic algorithm, whether it
+   is a repair, and the two priorities below.
+2. The average of what the units gave for all the jobs is put beside each job.
+3. A second layer of 16 units reads both, and one last sum gives the score.
+
+[`rust/src/network.rs`](../rust/src/network.rs) runs it, in training, in this command and in the browser.
+
+Two priorities say what matters besides the points, from 0 (not at all, the default) to 1
+([D-033](../kb/04-decisions.md)): `--quick-orders` for orders that leave the factory quickly, and
+`--save-paint` for few colour changes. They change its choices, but only training gives them their meaning.
+
+The trained network will be in `data/network.json`, with the same two fingerprints as the genetic
+algorithm. As long as there is no such file, `--rule network` plays with a new network, always the same
+random numbers, and says so.
 
 ## Comparing methods
 

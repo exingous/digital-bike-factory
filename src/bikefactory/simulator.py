@@ -13,7 +13,7 @@ import bikefactory_core
 
 from bikefactory.factory import Factory
 from bikefactory.orders import MINUTES_PER_DAY, Day, open_minutes, orders_in_a_row, parse_time
-from bikefactory.rules import Rule, Weights
+from bikefactory.rules import Network, Rule, Weights
 
 # Real time in percent of the planned time: order id -> step -> percent.
 Variation = Mapping[str, Mapping[str, int]]
@@ -152,10 +152,28 @@ def play_many(runs: Sequence["Simulation"], rules: Sequence[Rule]) -> list[list[
     )
 
 
+def play_games(games: Sequence[tuple["Simulation", Rule]]) -> list[float]:
+    """The score of each game: a run, and who plays it. Like `play_many`, when not everybody plays
+    everything, as while a network learns."""
+    return bikefactory_core.play_games(
+        [run._core for run, _ in games], [_for_rust(rule) for _, rule in games]
+    )
+
+
 def _for_rust(rule: Rule) -> "bikefactory_core._Rule":
-    if isinstance(rule, str):
-        return rule
-    return rule.in_order() if isinstance(rule, Weights) else rule.model_dump()
+    match rule:
+        case str():
+            return rule
+        case Weights():
+            return rule.in_order()
+        case Network():
+            return {
+                "numbers": rule.numbers,
+                "quick_orders": rule.quick_orders,
+                "save_paint": rule.save_paint,
+            }
+        case _:
+            return rule.model_dump()
 
 
 class Simulation:

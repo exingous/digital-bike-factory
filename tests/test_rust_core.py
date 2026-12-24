@@ -1,29 +1,36 @@
 """The Rust code gives one answer, whoever asks: Python or a web page (D-020, D-024)."""
 
 import json
+import random
 import subprocess
 from pathlib import Path
 
 import pytest
-from bikefactory_core import facts, minutes_for_job, play_many
+from bikefactory_core import facts, minutes_for_job, network_scores, play_many
+
+from bikefactory.rules import new_network
 
 ROOT = Path(__file__).parents[1]
 
-# Runs the files the web page loads. Numbers travel as text because JSON has no NaN.
+# Runs the files the web page loads, and answers one list of questions.
 ASK_THE_BROWSER_VERSION = """
 import { readFileSync } from "node:fs";
-import { initSync, minutesForJob } from "./pkg/bikefactory_core.js";
+import { initSync, minutesForJob, networkScores } from "./pkg/bikefactory_core.js";
 
 initSync({ module: readFileSync("pkg/bikefactory_core_bg.wasm") });
-const answers = JSON.parse(readFileSync(0, "utf8")).map(([base, speed]) => {
+const answers = JSON.parse(readFileSync(0, "utf8")).map((question) => {
   try {
-    return minutesForJob(Number(base), Number(speed));
+    return %s;
   } catch (error) {
     return error.message;
   }
 });
 console.log(JSON.stringify(answers));
 """
+# Numbers travel as text because JSON has no NaN.
+MINUTES_FOR_JOB = "minutesForJob(...question.map(Number))"
+# `Array.from`: JSON knows no Float32Array. Every f32 has an exact text, so no digit gets lost.
+NETWORK_SCORES = "Array.from(networkScores(...question))"
 
 
 def ask_python(jobs: list[tuple[str, str]]) -> list[int | str]:
@@ -36,19 +43,18 @@ def ask_python(jobs: list[tuple[str, str]]) -> list[int | str]:
     return answers
 
 
-def ask_browser(jobs: list[tuple[str, str]]) -> list[int | str]:
+def ask_browser(answer: str, questions: object) -> object:
     # Built here, so that a test never judges an old build.
     subprocess.run(["make", "--silent", "rust-browser"], cwd=ROOT, check=True)
     node = subprocess.run(
-        ["node", "--input-type=module", "--eval", ASK_THE_BROWSER_VERSION],
+        ["node", "--input-type=module", "--eval", ASK_THE_BROWSER_VERSION % answer],
         cwd=ROOT / "rust/web",
-        input=json.dumps(jobs),
+        input=json.dumps(questions),
         stdout=subprocess.PIPE,
         text=True,
         check=True,
     )
-    answers: list[int | str] = json.loads(node.stdout)
-    return answers
+    return json.loads(node.stdout)
 
 
 def test_python_and_the_browser_get_the_same_exact_minutes() -> None:
@@ -60,7 +66,7 @@ def test_python_and_the_browser_get_the_same_exact_minutes() -> None:
 
     assert exact[grid.index((30, 120))] == 25
     assert ask_python(jobs) == exact
-    assert ask_browser(jobs) == exact
+    assert ask_browser(MINUTES_FOR_JOB, jobs) == exact
 
 
 def test_a_nonsense_job_is_refused_in_python_and_in_the_browser() -> None:
@@ -71,7 +77,22 @@ def test_a_nonsense_job_is_refused_in_python_and_in_the_browser() -> None:
     answers = ask_python(nonsense)
 
     assert all(isinstance(answer, str) for answer in answers), answers
-    assert ask_browser(nonsense) == answers
+    assert ask_browser(MINUTES_FOR_JOB, nonsense) == answers
+
+
+def test_the_network_gives_the_same_scores_to_the_last_digit_in_python_and_in_the_browser() -> None:
+    luck = random.Random("facts")
+    jobs = sum(group != "repair" for _, group, *_ in facts())
+    questions = []
+    for seed in range(20):
+        are_repairs = seed % 4 == 0
+        options, seen = (3, len(facts()) - jobs) if are_repairs else (40, jobs)
+        shown = [luck.uniform(-2, 4) for _ in range(options * seen)]
+        numbers = list(new_network(seed).numbers)
+        questions.append((numbers, luck.random(), luck.random(), are_repairs, shown))
+    answers = [network_scores(*question) for question in questions]
+    assert [len(set(scores)) > 1 for scores in answers] == [True] * 20
+    assert ask_browser(NETWORK_SCORES, questions) == answers
 
 
 def test_weights_that_are_not_numbers_are_refused_instead_of_played() -> None:
@@ -79,3 +100,8 @@ def test_weights_that_are_not_numbers_are_refused_instead_of_played() -> None:
     for broken in (float("nan"), float("inf"), float("-inf")):
         with pytest.raises(ValueError, match="not a number"):
             play_many([], [[1.0] * (len(facts()) - 1) + [broken]])
+    # Numbers so large that their sums could be infinite are refused too.
+    for broken in (float("nan"), float("inf"), 1e30, 1e300):
+        numbers = (*new_network(1).numbers[:-1], broken)
+        with pytest.raises(ValueError, match="number 1247 of the network"):
+            play_many([], [{"numbers": numbers, "quick_orders": 0, "save_paint": 0}])

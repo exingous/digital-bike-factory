@@ -6,6 +6,7 @@ genetic.py: this module and report.py only lay out text.
 """
 
 import argparse
+import dataclasses
 import sys
 import textwrap
 import time
@@ -33,7 +34,10 @@ from bikefactory.rules import (
     EXPERT_FILE,
     FACTS,
     GENETIC_FILE,
+    NETWORK_FILE,
     Method,
+    Network,
+    Rule,
     RuleName,
     Weights,
     load_expert,
@@ -229,7 +233,8 @@ def _compare(args: argparse.Namespace) -> str:
         str(args.factory)
     )  # now: somebody may change a file while the weeks are played
     # From naive to the one on trial: the last one is compared with all the others.
-    methods = [method_called(name) for name in ABOUT]
+    # The network joins them when it has been trained for real (D-032).
+    methods = [method_called(name) for name in ABOUT if name != "network"]
     comparison = compare(
         factory, methods, args.pool, args.weeks, say=lambda line: print(line, file=sys.stderr)
     )
@@ -239,6 +244,7 @@ def _compare(args: argparse.Namespace) -> str:
     return (
         _warning(factory, methods)
         + _render_comparison(comparison, args.all_pairs)
+        + "\n\nThe neural network is left out until its real training (story E12-S07)."
         + f"\n\nAdded {added} lines to {runs_file}, for commit {commit[:7]}"
         + (changes if uncommitted == "yes" else "")
         + "."
@@ -411,17 +417,42 @@ def _run(args: argparse.Namespace) -> str:
     run, title = _made_up_run(factory, args) if args.week is not None else _own_run(factory, args)
     played = run.start()
     method = method_called(args.rule)
-    played.play(method.rule)
+    rule, priorities = _with_priorities(method, args)
+    played.play(rule)
     if args.order is not None:
         text = journey(factory, run.days, played, args.order)
     else:
         text = (
             f"{title}\n"
             f"Jobs, {ABOUT[args.rule].title}: {ABOUT[args.rule].jobs}.\n"
-            f"Mechanic: {ABOUT[args.rule].repairs}.\n\n"
+            f"Mechanic: {ABOUT[args.rule].repairs}.\n{priorities}\n"
         ) + summary(factory, run.days, played)
-    text = _warning(factory, [method]) + text
+    text = _warning(factory, [method]) + _beginner(method) + text
     return text if args.save is None else f"{text}\n\n{_save(run, Path(args.save))}"
+
+
+def _with_priorities(method: Method, args: argparse.Namespace) -> tuple[Rule, str]:
+    """Who plays, and a line that says what counts for it."""
+    if not isinstance(method.rule, Network):
+        _refuse(args, ["quick_orders", "save_paint"], "goes with --rule network")
+        return method.rule, ""
+    network = dataclasses.replace(
+        method.rule, quick_orders=args.quick_orders or 0, save_paint=args.save_paint or 0
+    )
+    return network, (
+        f"What counts besides the points, from 0 to 1: quick orders {network.quick_orders:g}, "
+        f"saving paint {network.save_paint:g}.\n"
+    )
+
+
+def _beginner(method: Method) -> str:
+    if method.has_learned:
+        return ""
+    return (
+        f"NOTE: there is no trained network yet (no file {NETWORK_FILE}). This one is new: its\n"
+        f"numbers are random (seed {method.seed}) and it has learned nothing. It chooses badly,\n"
+        "whatever is said to count.\n\n"
+    )
 
 
 def _save(run: Run, folder: Path) -> str:
@@ -478,7 +509,7 @@ def _refuse(args: argparse.Namespace, options: Sequence[str], why: str) -> None:
     """An option that would change nothing is a mistake to point out."""
     for option in options:
         if getattr(args, option) is not None:
-            raise UsageError(f"--{option} {why}")
+            raise UsageError(f"--{option.replace('_', '-')} {why}")
 
 
 def _schema(args: argparse.Namespace) -> str:
@@ -498,6 +529,16 @@ def _one_or_more(text: str) -> int:
     if not text.isdecimal() or int(text) < 1:
         raise argparse.ArgumentTypeError(f"expected 1 or more, got {text}")
     return int(text)
+
+
+def _from_0_to_1(text: str) -> float:
+    try:
+        number = float(text)
+    except ValueError:
+        number = -1
+    if not 0 <= number <= 1:
+        raise argparse.ArgumentTypeError(f"expected a number from 0 to 1, got {text}")
+    return number
 
 
 def _weeks_to_compare(text: str) -> int:
@@ -576,6 +617,18 @@ def build_parser() -> argparse.ArgumentParser:
         choices=get_args(RuleName),
         default="closest-deadline",
         help="who chooses the jobs (default: closest-deadline)",
+    )
+    run.add_argument(
+        "--quick-orders",
+        type=_from_0_to_1,
+        metavar="0..1",
+        help="for the network: how much orders leaving the factory quickly count (default: 0)",
+    )
+    run.add_argument(
+        "--save-paint",
+        type=_from_0_to_1,
+        metavar="0..1",
+        help="for the network: how much few colour changes count (default: 0)",
     )
     run.add_argument("--save", metavar="FOLDER", help="also write the days of the week as files")
     _add_factory_option(run)

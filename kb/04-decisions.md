@@ -513,3 +513,14 @@ Rejected: A shows nothing of the goals; C needs many trainings; sharing the work
 workers have no needs yet (E10); the way travelled, because there is no map yet (E12 may add it).
 Consequences: + one network, many behaviours / − harder to learn; what it costs in points is not measured yet
 · Revisit if: the rule above fails, or E12 or E11 bring a goal that matters more.
+
+## D-034 · The same digits on every computer
+Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M2)
+Context: `exp` and the logarithm came from each computer's own library; in the browser about 1 answer in 10 of
+`exp` had another last digit. A last digit can change a choice, and a choice changes the rest of the week.
+Decision: the Rust code takes them from the `libm` package everywhere, and the linter refuses the standard ones. The
+network itself only adds and multiplies, and reads its options in a fixed order.
+Why: the website must show the AI that was measured, not one that is almost the same. Checked by hand on 32 whole
+weeks: 253,712 choices, the same in Python and in the browser version (on one Mac; not on Linux).
+Consequences: + one result everywhere / − one more package; on 3 of 80 weeks the expert rule plays slightly
+differently than before, with the same scores · Revisit if: a test finds a difference between two computers.

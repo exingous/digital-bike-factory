@@ -6,6 +6,7 @@ use crate::expert::{self, ExpertSettings};
 use crate::factory::Factory;
 use crate::facts::work_left;
 use crate::floor::Floor;
+use crate::network::Network;
 use crate::weighted_sum::{self, Weights};
 use std::cmp::Ordering;
 
@@ -22,6 +23,9 @@ pub enum Rule {
     Expert(ExpertSettings),
     /// The sum of the facts of D-029, each times its weight, see `weighted_sum.rs`.
     WeightedSum(Weights),
+    /// The neural network, see `network.rs`. A `Box` keeps it elsewhere in memory: it is large,
+    /// and every `Rule` would take that much room.
+    Network(Box<Network>),
 }
 
 impl Rule {
@@ -39,6 +43,7 @@ impl Rule {
             }),
             Rule::Expert(settings) => expert::choose_job(settings, factory, floor, trios),
             Rule::WeightedSum(weights) => weighted_sum::choose_job(weights, factory, floor, trios),
+            Rule::Network(network) => network.choose_job(factory, floor, trios),
         }
     }
 
@@ -49,6 +54,7 @@ impl Rule {
             Rule::WeightedSum(weights) => {
                 weighted_sum::choose_repair(weights, factory, floor, repairs)
             }
+            Rule::Network(network) => network.choose_repair(factory, floor, repairs),
             _ => shortest_repair(repairs),
         }
     }
@@ -100,8 +106,9 @@ mod tests {
     use super::*;
     use crate::choices::{possible_repairs, possible_trios};
     use crate::factory::{FactoryNumbers, Order, Shift, Worker};
-    use crate::facts::{JOB_FACTS, REPAIR_FACTS};
+    use crate::facts::{Fact, JOB_FACTS, REPAIR_FACTS};
     use crate::floor::{Area, Bike, BikeState, Broken, Machine, MachineState};
+    use crate::network::{Priorities, first_sizes};
     use crate::score::ScoreRules;
 
     #[test]
@@ -128,6 +135,9 @@ mod tests {
             // Without weights all options are equal, and with these a few are.
             Rule::WeightedSum(Weights::new(vec![0.0; facts]).unwrap()),
             Rule::WeightedSum(Weights::new(vec![0.1; facts]).unwrap()),
+            // Without numbers all options are equal.
+            Rule::Network(Box::new(network(&[]))),
+            Rule::Network(Box::new(farthest_from_average())),
         ];
         let mut trios = possible_trios(&factory, &floor);
         let mut repairs = possible_repairs(&factory, &floor);
@@ -146,6 +156,40 @@ mod tests {
                 repair
             );
         }
+    }
+
+    /// Chooses the option that is the farthest from the average. For half of the jobs below the
+    /// first unit gives 0.3, for the others 1.2, because their machine broke. So all of them are as
+    /// far, and only the last digit of the average decides: this network notices everything.
+    fn farthest_from_average() -> Network {
+        let is_paused = |fact: &Fact<_>| fact.name == "half done, its machine broke";
+        let paused = JOB_FACTS.iter().position(is_paused).unwrap();
+        let start = JOB_FACTS.len() + REPAIR_FACTS.len() + 3;
+        let (own, average, last) = (start + 1, start + 17, start + 34);
+        network(&[
+            (paused, 0, 0.9),
+            (start, 0, 0.3),
+            // Second layer: one unit for how far above the average, one for how far below.
+            (own, 0, 1.0),
+            (average, 0, -1.0),
+            (own, 1, -1.0),
+            (average, 1, 1.0),
+            (last, 0, 1.0),
+            (last, 1, 1.0),
+        ])
+    }
+
+    /// Row, unit, number; see `Network::new`. The others are 0.
+    fn network(numbers: &[(usize, usize, f32)]) -> Network {
+        let mut all = vec![0.0; first_sizes().len()];
+        for (row, unit, number) in numbers {
+            all[row * 16 + unit] = *number;
+        }
+        let priorities = Priorities {
+            quick_orders: 0.0,
+            save_paint: 0.0,
+        };
+        Network::new(&all, &priorities).unwrap()
     }
 
     /// Everything twice: machines, workers and mechanics.

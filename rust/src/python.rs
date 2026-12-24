@@ -10,6 +10,8 @@ mod bikefactory_core {
     use crate::expert::ExpertSettings;
     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
     use crate::facts::{Fact, JOB_FACTS, REPAIR_FACTS};
+    use crate::network::{self, Network, Priorities};
+    use crate::play_many::Game;
     use crate::rules::Rule;
     use crate::simulator::{self, BlockedBike, What};
     use crate::weighted_sum::Weights;
@@ -37,6 +39,29 @@ mod bikefactory_core {
         (fact.name, fact.group, fact.divided_by, lowest, highest)
     }
 
+    /// How large each number of a new network should typically be.
+    #[pyfunction]
+    fn network_first_sizes() -> Vec<f64> {
+        network::first_sizes()
+    }
+
+    /// The score the network gives each option of one choice, see `Network::scores`.
+    #[pyfunction]
+    fn network_scores(
+        numbers: Vec<f32>,
+        quick_orders: f32,
+        save_paint: f32,
+        are_repairs: bool,
+        facts: Vec<f32>,
+    ) -> PyResult<Vec<f32>> {
+        let priorities = Priorities {
+            quick_orders,
+            save_paint,
+        };
+        let network = Network::new(&numbers, &priorities).map_err(PyValueError::new_err)?;
+        Ok(network.scores(are_repairs, &facts))
+    }
+
     /// `scores[rule][run]`, played on all cores. The runs themselves stay as they are.
     #[pyfunction]
     fn play_many(
@@ -44,15 +69,36 @@ mod bikefactory_core {
         runs: Vec<PyRef<'_, Simulation>>,
         rules: Vec<PythonRule>,
     ) -> PyResult<Vec<Vec<f64>>> {
-        let rules: Result<Vec<Rule>, String> =
-            rules.into_iter().map(PythonRule::into_rule).collect();
-        let rules = rules.map_err(PyValueError::new_err)?;
+        let rules = into_rules(rules)?;
         let starts: Vec<&simulator::Simulation> = runs.iter().map(|run| &run.0).collect();
         // Python has one lock, and only the thread that holds it may run Python. We hold it
         // here. `detach` puts it down while we play, because no Python is needed for that, and
         // takes it back at the end. Rust refuses to compile this if a Python object gets in.
         py.detach(|| crate::play_many::play_many(&starts, &rules))
             .map_err(PyValueError::new_err)
+    }
+
+    /// The first run with the first rule, the second with the second, and so on.
+    #[pyfunction]
+    fn play_games(
+        py: Python<'_>,
+        runs: Vec<PyRef<'_, Simulation>>,
+        rules: Vec<PythonRule>,
+    ) -> PyResult<Vec<f64>> {
+        if runs.len() != rules.len() {
+            let message = format!("{} runs for {} rules", runs.len(), rules.len());
+            return Err(PyValueError::new_err(message));
+        }
+        let rules = into_rules(rules)?;
+        let starts = runs.iter().map(|run| &run.0);
+        let games: Vec<Game> = starts.zip(&rules).collect();
+        py.detach(|| crate::play_many::play_games(&games))
+            .map_err(PyValueError::new_err)
+    }
+
+    fn into_rules(rules: Vec<PythonRule>) -> PyResult<Vec<Rule>> {
+        let rules: Result<_, String> = rules.into_iter().map(PythonRule::into_rule).collect();
+        rules.map_err(PyValueError::new_err)
     }
 
     /// Order, worker, machine, planned minutes, paint change minutes.
@@ -80,7 +126,8 @@ mod bikefactory_core {
         Breakdown(BreakdownNumbers),
     }
 
-    /// How Python says who chooses: a name, the settings of the expert rule, or one weight per fact.
+    /// How Python says who chooses: a name, the settings of the expert rule, one weight per fact, or
+    /// a network with its priorities.
     #[derive(FromPyObject)]
     enum PythonRule {
         #[pyo3(transparent)]
@@ -89,6 +136,12 @@ mod bikefactory_core {
         Expert(ExpertSettings),
         #[pyo3(transparent)]
         WeightedSum(Vec<f64>),
+        #[pyo3(from_item_all)]
+        Network {
+            numbers: Vec<f32>,
+            quick_orders: f32,
+            save_paint: f32,
+        },
     }
 
     impl PythonRule {
@@ -96,6 +149,18 @@ mod bikefactory_core {
             let name = match self {
                 PythonRule::Expert(settings) => return Ok(Rule::Expert(settings)),
                 PythonRule::WeightedSum(all) => return Weights::new(all).map(Rule::WeightedSum),
+                PythonRule::Network {
+                    numbers,
+                    quick_orders,
+                    save_paint,
+                } => {
+                    let priorities = Priorities {
+                        quick_orders,
+                        save_paint,
+                    };
+                    let network = Network::new(&numbers, &priorities)?;
+                    return Ok(Rule::Network(Box::new(network)));
+                }
                 PythonRule::Simple(name) => name,
             };
             match name.as_str() {

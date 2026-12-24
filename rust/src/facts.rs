@@ -1,6 +1,6 @@
 //! What can be worked out from what whoever chooses may see. `work_left` is for any rule. The
 //! two lists of facts are what the AI sees (D-029): the genetic algorithm weighs them, and the
-//! network will get the same ones.
+//! network reads the same ones.
 
 use crate::choices::{Repair, Trio};
 use crate::factory::Factory;
@@ -454,7 +454,7 @@ impl Moment<'_> {
 /// 1 without time to spare, and less and less with more of it: `exp(-1)`, about a third, when
 /// there are `minutes` to spare.
 fn pressing(to_spare: f64, minutes: f64) -> f64 {
-    (-to_spare.max(0.0) / minutes).exp()
+    libm::exp(-to_spare.max(0.0) / minutes)
 }
 
 // Only compiled by `cargo test`: what the AI sees can only be looked at from here.

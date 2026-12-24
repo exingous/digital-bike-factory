@@ -26,6 +26,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.json
 uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.json --order O1   # one order
 uv run bikefactory run --week 3 --rule expert                 # a made-up week of 1000 orders, and its jams
+uv run bikefactory run --week 3 --rule network                # a neural network that has learned nothing yet
 uv run bikefactory compare --pool tuning --weeks 50           # five ways to choose, side by side
 uv run bikefactory show genetic                               # what the genetic algorithm learned
 make bench        # how long a day and a week take to make up and to play
