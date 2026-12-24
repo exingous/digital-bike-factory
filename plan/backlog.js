@@ -2439,7 +2439,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "A table with one line per rule tried",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       48
+      ],
+      "model": "opus",
+      "tokens": 225375
+     }
     },
     {
      "id": "E12-S02",
