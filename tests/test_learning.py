@@ -18,7 +18,7 @@ from bikefactory.factory import DataError, Factory, load_factory
 from bikefactory.learning import Training, begin, learn, load_training, save_training
 from bikefactory.rules import Network, load_network, new_network
 from bikefactory.runs import PoolError, Runs
-from bikefactory.simulator import Simulation, Summary, average, play_games
+from bikefactory.simulator import Simulation, Summary, average, play_games, play_many
 
 ROOT = Path(__file__).parents[1]
 
@@ -62,6 +62,12 @@ def test_the_network_learns_from_nothing_to_play_well(small: Factory) -> None:
     # first got to 85 within 16 generations, and that one stayed at 74.
     assert scores[0] < 60
     assert scores[-1] > 82
+
+    # It learned for the points only, so being told to save paint changes nothing yet.
+    numbers = training.generations[-1].numbers
+    weeks = Runs(small, "tuning").started(range(641, 651))
+    points, paint = play_many(weeks, [Network(numbers), Network(numbers, save_paint=1)])
+    assert points == paint
 
 
 def test_each_change_is_added_and_subtracted_on_the_same_weeks_and_all_others_are_new(

@@ -322,11 +322,11 @@ def test_the_ways_still_to_go_count_in_the_time_to_spare(factory: Factory) -> No
     drawn = json.loads(factory.model_dump_json())["map"]
     minutes = {"City": {"Cut": 20, "Weld": 20}, "Kids": {"Cut": 20, "Assemble": 20}}
 
-    def first(rule: Rule, deadline: int, **changes: object) -> str:
-        """Ana chooses at 480 between a City due at 700 and a Kids that arrived later."""
+    def first(rule: Rule, city: int, kids: int, **changes: object) -> str:
+        """Ana chooses at 480 between a City and a Kids that arrived later. These are due when?"""
         orders: list[dict[str, object]] = [
-            {"id": "city", "deadline": 700},
-            {"id": "kids", "model": "Kids", "deadline": deadline},
+            {"id": "city", "deadline": city},
+            {"id": "kids", "model": "Kids", "deadline": kids},
         ]
         return started(workshop(factory, minutes, **changes), rule, *orders)[0][0]
 
@@ -336,9 +336,16 @@ def test_the_ways_still_to_go_count_in_the_time_to_spare(factory: Factory) -> No
     }
     # The work is the same, so the Kids can be due 9 minutes later and be as pressing.
     for rule in (EXPERT, only({"time to spare after work and ways": -1})):
-        assert first(rule, 708, **carts) == "kids"
-        assert first(rule, 710, **carts) == "city"
-        assert first(rule, 701) == "city"  # without carts, a minute later is a minute later
+        assert first(rule, 700, 708, **carts) == "kids"
+        assert first(rule, 700, 710, **carts) == "city"
+        assert first(rule, 700, 701) == "city"  # without carts, a minute later is a minute later
+
+    # The City has 40 minutes of work and 10 of way, so it is too late if it is due before 530. The
+    # Kids can still be on time.
+    for rule in (EXPERT, only({"too late already": -1})):
+        assert first(rule, 530, 650, **carts) == "city"
+        assert first(rule, 529, 650, **carts) == "kids"
+        assert first(rule, 529, 650) == "city"
 
 
 def only(counts: dict[str, float]) -> Weights:
