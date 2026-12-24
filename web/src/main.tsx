@@ -13,6 +13,7 @@ import { read, Weeks } from "./weeks.ts";
 import "./shared.css";
 import "./page.css";
 import "./panel.css";
+import "./thing.css";
 
 // The address can ask for something: ?week=3 or ?run=expert. Stage.tsx knows ?view=flat and ?view=3d.
 const asked = new URLSearchParams(window.location.search);

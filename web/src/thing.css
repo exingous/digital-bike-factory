@@ -1,0 +1,104 @@
+/* Why a machine stands still, the way of a bike, and the hours of a week (ThingPanel, WeekPanel). */
+.side .lead {
+  color: var(--ink);
+  font-size: 15px;
+}
+.side > .ask {
+  margin-top: 14px;
+  font-size: 13px;
+}
+.side .ask {
+  display: inline;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border-bottom: 1.5px solid var(--accent);
+  border-radius: 0;
+  font-weight: inherit;
+  text-align: left;
+}
+.side .ask:hover {
+  background: none;
+  color: var(--accent);
+}
+.side .bikes .ask {
+  margin-left: 6px;
+}
+.side ul,
+.side ol {
+  margin: 10px 0 0;
+  padding: 0;
+  font-size: 14px;
+  list-style: none;
+}
+.side li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 2.5px 0;
+}
+.side li > :last-child {
+  margin-left: auto;
+  color: var(--quiet);
+  font-size: 13px;
+  text-align: right;
+}
+.side .chain li:first-child {
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--rule);
+  font-weight: 600;
+}
+.side .chain li:not(:first-child) {
+  padding-left: 12px;
+}
+.side h3 {
+  margin: 14px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.side .bars {
+  margin-top: 4px;
+}
+.side .bars span:nth-of-type(1) {
+  flex: 0 0 116px;
+}
+.side .bars div {
+  flex: 1;
+}
+.side .bars span:nth-of-type(2) {
+  flex: 0 0 46px;
+}
+.side .bars i {
+  display: block;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--trouble);
+}
+.side .route svg {
+  flex: none;
+  align-self: center;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+.side .route circle {
+  stroke-width: 1;
+}
+.side .route .done circle {
+  fill: var(--accent);
+  stroke: none;
+}
+.side .route .done path {
+  stroke: var(--panel);
+}
+.side .route :is(.in-work, .waits, .on-its-way) {
+  font-weight: 600;
+}
+.side .route .skipped {
+  opacity: 0.6;
+}
+.side .route .skipped span:nth-of-type(1) {
+  text-decoration: line-through;
+}

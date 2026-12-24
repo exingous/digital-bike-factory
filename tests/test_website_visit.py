@@ -59,6 +59,22 @@ VISITOR = """
     one(menu).value = value;
     one(menu).dispatchEvent(new Event("change", { bubbles: true }));
   }
+  function setTime(minute) {
+    const time = one(".day input");
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(time, minute);
+    time.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  // With the mouse, on the machine below this sign of the 3D factory.
+  function click(sign) {
+    const { prototype } = Element; // these two refuse a mouse that is made up
+    prototype.setPointerCapture = prototype.releasePointerCapture = () => {};
+    const { x, y } = one(`[data-of="${sign}"]`).getBoundingClientRect();
+    const at = { clientX: x, clientY: y + 12, bubbles: true, pointerType: "mouse" };
+    for (const type of ["pointermove", "pointerdown", "pointerup"]) {
+      one(".stage canvas").dispatchEvent(new PointerEvent(type, at));
+    }
+  }
+  const pause = (seconds) => new Promise((goOn) => setTimeout(goOn, 1000 * seconds));
   const rowsOf = (part) =>
     [...document.querySelectorAll(`${part} tr`)].map((row) =>
       [...row.children].map((cell) => cell.textContent.replace("−", "-")));
@@ -69,6 +85,7 @@ VISITOR = """
       now: `${one(".clock select").selectedOptions[0].text} ${one(".clock strong").textContent}`,
       rows: rowsOf("header tbody"),
       panel: rowsOf(".side table"),
+      words: one(".side")?.innerText,
       // Where a machine is on the screen: it says where the camera is.
       machine: one(".about").style.transform,
     });
@@ -203,9 +220,7 @@ def test_a_click_on_the_money_shows_what_it_is_made_of(
     steps = """
       await until(isPlayed);
       choose(".clock select", "5");
-      const time = one(".day input");
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(time, time.max);
-      time.dispatchEvent(new Event("input", { bubbles: true }));
+      setTime(960);
       button("What came in").click();
       await until(() => one(".side"));
       const line = (name) =>
@@ -255,6 +270,51 @@ def _printed_money(capsys: pytest.CaptureFixture[str], *asked: str) -> dict[str,
     table = capsys.readouterr().out.partition("what went out:\n")[2].partition("\n\n")[0]
     rows = [re.split(r"\s{2,}", line) for line in table.splitlines()]
     return {row[0]: row[1] for row in rows if len(row) > 1}
+
+
+def test_a_click_on_a_red_machine_says_the_jam_that_bikefactory_run_names(
+    website: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    file = f"--factory={ROOT / 'data/factory.json'}"
+    assert main(["run", "--week=1", "--pool=website", "--rule=expert", file]) == 0
+    printed = capsys.readouterr().out
+    # The worst one, like "room at Paint  day 2 18:51  day 2 20:37  5h22  sand-3, sand-1 ..."
+    worst = re.search(r"room at (\w+) +day (\d) (\S+) +day \2 \S+ +\S+ +([a-z]+)-(\d)", printed)
+    assert worst is not None
+    before, day, begins, step, number = worst.groups()
+    factory = load_factory(ROOT / "data/factory.json")
+    assert factory.map is not None
+    [letter] = [sign for sign, name in factory.map.signs.items() if name == step.capitalize()]
+    hour, minute = map(int, begins.split(":"))
+    steps = f"""
+      await until(() => page.dataset.near === "false");
+      choose(".clock select", "{int(day) - 1}");
+      // The first minute of that jam in which this machine is blocked.
+      let minute = {(hour - 8) * 60 + minute};
+      do {{
+        setTime(minute++);
+        await pause(0.05);
+      }} while (!one('[data-of="{letter}{number}"].blocked'));
+      await pause(0.5);
+      click("{letter}{number}");
+      await until(() => one(".side"));
+      look();
+      [...document.querySelectorAll(".side > .ask")].at(-1).click();
+      await until(() => one(".bars"));
+      look();
+    """
+
+    jam, whole_week = visit(website, "?week=1&view=3d&run=expert", steps)
+
+    assert jam["words"].startswith(f"{step.capitalize()} {number}\n")
+    assert f"no place for it before {before}." in jam["words"]
+    assert f"Since {begins} " in jam["words"]
+    # "- room at the next step: Paint 14h14, Sand 8h34, ..."
+    rooms = re.search(r"room at the next step: (.+)", printed)
+    assert rooms is not None
+    words = " ".join(whole_week["words"].split())
+    for room in rooms[1].split(", "):
+        assert f"before {room}" in words
 
 
 def test_without_3d_the_flat_factory_comes_with_the_same_numbers(website: Path) -> None:

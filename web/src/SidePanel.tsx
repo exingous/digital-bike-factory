@@ -10,10 +10,14 @@ export function SidePanel(props: { title: string; onClose: () => void; children:
   const panel = useRef<HTMLElement>(null);
   const [opener] = useState(() => document.activeElement); // to go back there afterwards
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: with a new title it is about something else
   useEffect(() => {
     const { current } = panel;
     current?.scrollIntoView({ block: "nearest" });
     current?.focus({ preventScroll: true });
+    if (current) current.scrollTop = 0;
+  }, [title]);
+  useEffect(() => {
     return () => {
       const isLost = document.activeElement === document.body || document.activeElement === null;
       if (isLost && opener instanceof HTMLElement) opener.focus({ preventScroll: true });
