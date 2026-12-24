@@ -13,7 +13,7 @@ from bikefactory.orders import (
     orders_in_a_row,
     parse_time,
 )
-from bikefactory.simulator import BreakdownEvent, Event, JobEvent, Simulation
+from bikefactory.simulator import BreakdownEvent, Event, JobEvent, RepairEvent, Simulation
 
 
 @dataclass(frozen=True)
@@ -201,7 +201,7 @@ def _downtimes(end_of_run: int, log: Sequence[Event]) -> tuple[Downtime, ...]:
         if isinstance(event, BreakdownEvent):
             latest[event.breakdown.machine] = [event]
             stories.append(latest[event.breakdown.machine])
-        elif not isinstance(event, JobEvent):
+        elif isinstance(event, RepairEvent):
             latest[event.repair.machine].append(event)
     return tuple(_downtime(story, end_of_run) for story in stories)
 

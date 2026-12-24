@@ -69,6 +69,8 @@ def test_a_factory_that_could_not_build_its_bikes_is_refused_with_every_reason(
     data["machines"][2]["step"] = "Weld"  # the paint machine is gone
     data["machines"][3]["id"] = "cut"  # two machines with one name
     del data["models"]["Kids"]["minutes"]["Paint"]  # allowed: Kids just skips it
+    # Orders wait on paper before their first step, so a limit there would silently do nothing.
+    data["waiting_places_per_machine"] = {"Cut": 2, "Welding": 2, "Assemble": 2}
     data["breakdowns"]["small"] = {  # and nobody to repair anything
         "average_per_day": 5,
         "hands_on_minutes": {"shortest": 30, "longest": 60},
@@ -82,6 +84,8 @@ def test_a_factory_that_could_not_build_its_bikes_is_refused_with_every_reason(
         [
             ("workers.Ana.speed.Cutt", "unknown step"),
             ("workers.Ben", "unknown shift", "Night"),
+            ("waiting_places_per_machine.Cut", "change nothing"),
+            ("waiting_places_per_machine.Welding", "unknown step"),
             ("no worker", "Cut", "City, Kids"),
             ("no machine", "Paint", "City"),
             ("duplicate", "cut"),

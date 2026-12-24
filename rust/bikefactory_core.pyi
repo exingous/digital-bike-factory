@@ -23,6 +23,7 @@ class _Factory(TypedDict):
     machine_steps: Sequence[int]
     base_minutes: Sequence[Sequence[int | None]]
     workers: Sequence[_Worker]
+    places: Sequence[int | None]
     mechanics: Sequence[_Shift]
     open_minutes: int
     paint_step: int
@@ -48,11 +49,14 @@ class _BreakdownToCome(TypedDict):
 _Trio = tuple[int, int, int, int, int]
 # Machine, mechanic, size, broken since, minutes left.
 _Repair = tuple[int, int, int, int, int]
+# Order, the machine it is on, the step it has to go to.
+_Blocked = tuple[int, int, int]
 # Minute, machine, size, hands-on minutes, wait for part minutes.
 _Breakdown = tuple[int, int, int, int, int]
 
 # Minute, what happened, to what, and for a choice the number of options.
 _JobEvent = tuple[int, Literal["choice", "start", "pause", "end"], _Trio, int | None]
+_BlockedEvent = tuple[int, Literal["blocked", "moved on"], _Blocked, None]
 _RepairEvent = tuple[int, Literal["sent", "stopped", "repaired"], _Repair, int | None]
 _BreakdownEvent = tuple[int, Literal["breakdown"], _Breakdown, None]
 
@@ -95,4 +99,4 @@ class Simulation:
     def minutes_late(self) -> list[int]: ...
     def on_time(self) -> list[bool]: ...
     def score(self) -> float | None: ...
-    def log(self) -> list[_JobEvent | _RepairEvent | _BreakdownEvent]: ...
+    def log(self) -> list[_JobEvent | _BlockedEvent | _RepairEvent | _BreakdownEvent]: ...

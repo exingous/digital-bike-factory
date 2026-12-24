@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-from random_days import small_breakdowns, small_day, small_factory
+from random_days import cramped, small_breakdowns, small_day, small_factory
 from rule_check import Offer, check_run
 
 from bikefactory.factory import Factory, load_factory
@@ -15,6 +15,7 @@ from bikefactory.orders import Day
 from bikefactory.rules import Rule, load_expert
 from bikefactory.runs import Runs
 from bikefactory.simulator import (
+    BlockedEvent,
     Breakdown,
     JobEvent,
     Simulation,
@@ -83,6 +84,8 @@ def story_of(machine: str, played: Simulation) -> list[tuple[int, str]]:
     for event in played.log():
         if isinstance(event, JobEvent):
             where = event.trio.machine
+        elif isinstance(event, BlockedEvent):
+            where = event.machine
         else:
             where = (event.breakdown if event.what == "breakdown" else event.repair).machine
         if where == machine and event.what != "choice":
@@ -342,6 +345,87 @@ def test_a_large_breakdown_waits_for_its_part_then_for_the_mechanic_over_three_d
     }
 
 
+def test_a_bike_without_a_place_blocks_its_machine_and_the_longest_blocked_gets_the_next_one(
+    factory: Factory,
+) -> None:
+    # Two machines to cut, one to weld, and one place before it.
+    cramped = edited(
+        factory,
+        machines=[
+            {"id": id, "step": step}
+            for id, step in {
+                "left": "Cut",
+                "right": "Cut",
+                "weld": "Weld",
+                "paint": "Paint",
+            }.items()
+        ],
+        waiting_places_per_machine={"Weld": 1},
+        models={
+            "City": {"minutes": {"Cut": 10, "Weld": 40}},
+            "Slow": {"minutes": {"Cut": 35, "Weld": 40}},
+            "Kids": {"minutes": {"Paint": 15}},
+            "Part": {"minutes": {"Cut": 10}},
+        },
+        workers={
+            "Ana": {"shift": "Day", "speed": {"Cut": 1.0, "Paint": 1.0}},
+            "Bea": {"shift": "Day", "speed": {"Cut": 1.0}},
+            "Ben": {"shift": "Day", "speed": {"Weld": 1.0}},
+        },
+    )
+    day = orders(
+        cramped,
+        {"model": "City", "deadline": 100},
+        {"model": "Slow", "deadline": 400},
+        {"model": "City", "release": 5, "deadline": 200},
+        {"model": "City", "release": 5, "deadline": 300},
+        {"model": "Kids", "release": 30},
+        {"model": "Part", "release": 30},
+    )
+    played = play(cramped, day)
+
+    # O1 is welded from 10 to 50. O3 is cut by 20 and takes the only place. O4 is cut by 30 and
+    # blocks the left machine, O2 is cut by 35 and blocks the right one. Ana is free, so she
+    # paints O5 meanwhile, but O6 finds no machine to be cut on.
+    # At 50 Ben starts O3. O4 has been blocked longer than O2, which arrived before it, so O4 gets
+    # the place, and in the same minute O6 gets the machine. At 90 he starts O4, and O2 moves on.
+    blocked = [
+        (event.minute, event.what, event.order, event.machine)
+        for event in played.log()
+        if isinstance(event, BlockedEvent)
+    ]
+    assert blocked == [
+        (30, "blocked", "O4", "left"),
+        (35, "blocked", "O2", "right"),
+        (50, "moved on", "O4", "left"),
+        (90, "moved on", "O2", "right"),
+    ]
+    assert ("O5", "Paint", "Ana", 30, 45) in jobs(played)
+    assert ("O6", "Cut", "Ana", 50, 60) in jobs(played)
+    assert played.finished() == {"O1": 50, "O2": 170, "O3": 90, "O4": 130, "O5": 45, "O6": 60}
+
+
+def test_the_factory_never_locks_up_for_ever() -> None:
+    """With one place per machine, hardly any workers and many breakdowns, every bike is finished
+    in the end, whoever chooses."""
+    rest = [Day(id="rest", seed=0, orders=())] * 90
+    blocked = 0
+    for seed in range(300):
+        luck = random.Random(f"cramped {seed}")
+        factory = cramped(luck, small_factory(luck))
+        days = [small_day(luck, factory) for _ in range(3)]
+        variation = draw_variation(factory, days, seed)
+        breakdowns = small_breakdowns(luck, factory, days, variation)
+        played = Simulation(factory, [*days, *rest], variation, breakdowns)
+        while options := played.repairs() or played.trios():
+            (played.send_mechanic if played.repairs() else played.choose)(
+                luck.randrange(len(options))
+            )
+        blocked += any(event.what == "blocked" for event in played.log())
+        assert None not in played.finished().values(), seed
+    assert blocked > 250
+
+
 def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
     met: Counter[str] = Counter()
     large = load_factory(ROOT / "data/factory.json")
@@ -381,8 +465,9 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
         met += replay.seen
         met["bike unfinished"] += None in played.finished().values()
         met["machine broken at the end"] += bool(replay.broken)
-    # All 8 rare situations were met several times, or the days are too easy to prove much.
-    assert len(met) == 8 and min(met.values()) >= 5, met
+        met["bike blocked at the end"] += bool(replay.blocked)
+    # All 14 rare situations were met several times, or the days are too easy to prove much.
+    assert len(met) == 14 and min(met.values()) >= 5, met
 
 
 def test_the_same_seeds_give_the_same_log_and_another_seed_changes_times_or_breakdowns() -> None:

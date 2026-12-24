@@ -62,6 +62,17 @@ class JobEvent:
 
 
 @dataclass(frozen=True)
+class BlockedEvent:
+    """A bike that is done at a machine, but finds no place before its next step (D-030)."""
+
+    minute: int
+    what: Literal["blocked", "moved on"]  # moved on: it got a place, and left the machine
+    order: str
+    machine: str  # the one it is on
+    next_step: str
+
+
+@dataclass(frozen=True)
 class RepairEvent:
     minute: int
     what: Literal["sent", "stopped", "repaired"]  # stopped: the mechanic's shift ended
@@ -76,7 +87,7 @@ class BreakdownEvent:
     breakdown: Breakdown
 
 
-Event = JobEvent | RepairEvent | BreakdownEvent
+Event = JobEvent | BlockedEvent | RepairEvent | BreakdownEvent
 
 
 def draw_variation(factory: Factory, days: Day | Sequence[Day], seed: int | str) -> Variation:
@@ -191,6 +202,7 @@ class Simulation:
                     }
                     for worker in factory.workers.values()
                 ],
+                "places": [factory.waiting_places(step) for step in factory.steps],
                 "mechanics": [shifts[mechanic.shift] for mechanic in factory.mechanics.values()],
                 "open_minutes": open_minutes(factory),
                 "paint_step": factory.steps.index(factory.paint_change.step),
@@ -270,6 +282,17 @@ class Simulation:
             if event[1] == "breakdown":
                 minute, what, breakdown, _ = event
                 events.append(BreakdownEvent(minute, what, self._named_breakdown(breakdown)))
+            elif event[1] in ("blocked", "moved on"):
+                order, machine, next_step = event[2]
+                events.append(
+                    BlockedEvent(
+                        event[0],
+                        event[1],
+                        self._orders[order],
+                        self._factory.machines[machine].id,
+                        self._factory.steps[next_step],
+                    )
+                )
             elif event[1] in ("sent", "stopped", "repaired"):
                 events.append(
                     RepairEvent(event[0], event[1], self._named_repair(event[2]), event[3])

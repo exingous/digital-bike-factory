@@ -1,5 +1,6 @@
 """Small, awkward factories and days for the tests. The real days come from bikefactory.runs."""
 
+import json
 import random
 
 from bikefactory.factory import Factory
@@ -28,6 +29,7 @@ def small_factory(luck: random.Random) -> Factory:
             speed = {step: luck.choice([0.7, 0.8, 1.0, 1.2, 1.3]) for step in skills}
             workers[f"{shift} {number}"] = {"shift": shift, "speed": speed}
     workers["Early 0"]["speed"] = dict.fromkeys(steps, 1.0)  # so that every bike can be built
+    little_room = luck.random() < 0.7  # the others have no limit at all
     return Factory.model_validate(
         {
             "shifts": shifts,
@@ -40,14 +42,23 @@ def small_factory(luck: random.Random) -> Factory:
                 for step in steps
                 for number in range(luck.randint(1, 2))
             ],
+            "waiting_places_per_machine": {
+                step: luck.choice([1, 1, 2])
+                for step in steps[1:]
+                if little_room and luck.random() < 0.8
+            },
             "models": {
                 name: {
                     "minutes": {
                         step: luck.choice([luck.randint(1, 40)] * 15 + [600])
-                        for step in luck.sample(steps, luck.randint(1, 4))
+                        for step in luck.sample(steps, needed)
                     }
                 }
-                for name in ["City", "Kids", "Cargo"]
+                for name, needed in {
+                    "City": 4,
+                    "Kids": luck.randint(1, 4),
+                    "Cargo": luck.randint(1, 4),
+                }.items()
             },
             "workers": workers,
             "score": {
@@ -73,6 +84,17 @@ def small_factory(luck: random.Random) -> Factory:
             },
         }
     )
+
+
+def cramped(luck: random.Random, factory: Factory) -> Factory:
+    """The same factory with one place per machine and hardly any workers: one who can do
+    everything, and one more."""
+    data = json.loads(factory.model_dump_json())
+    names = list(data["workers"])
+    keep = {"Early 0", luck.choice(names)}
+    data["workers"] = {name: data["workers"][name] for name in names if name in keep}
+    data["waiting_places_per_machine"] = dict.fromkeys(data["steps"][1:], 1)
+    return Factory.model_validate(data)
 
 
 def small_day(luck: random.Random, factory: Factory) -> Day:

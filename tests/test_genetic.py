@@ -27,7 +27,11 @@ from bikefactory.simulator import Simulation, play_many
 from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND
 
 ROOT = Path(__file__).parents[1]
-LARGE = load_factory(ROOT / "data/factory.json")
+# The factory that data/genetic-algorithm.json and the numbers below were made for: any number of
+# bikes could wait before a step. E04-S04 trains again in the factory as it is now.
+LARGE = load_factory(ROOT / "data/factory.json").model_copy(
+    update={"waiting_places_per_machine": {}}
+)
 
 # A training small enough for a test, in a program of its own.
 TRAIN = """
@@ -195,7 +199,7 @@ def test_a_method_made_for_another_factory_plays_with_a_warning(
         assert "Score: " in shown
         return shown
 
-    content = json.loads(Path("data/factory.json").read_text("utf-8"))
+    content = json.loads(LARGE.model_dump_json(exclude_none=True))
     same = tmp_path / "same.json"  # only the spaces and line breaks differ
     same.write_text(json.dumps(content), "utf-8")
     content["paint_change"]["minutes"] = 9

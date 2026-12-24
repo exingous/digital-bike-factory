@@ -11,7 +11,7 @@ mod bikefactory_core {
     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
     use crate::facts::{Fact, JOB_FACTS, REPAIR_FACTS};
     use crate::rules::Rule;
-    use crate::simulator::{self, What};
+    use crate::simulator::{self, BlockedBike, What};
     use crate::weighted_sum::Weights;
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
@@ -61,6 +61,9 @@ mod bikefactory_core {
     /// Machine, mechanic, size, broken since, minutes left.
     type RepairNumbers = (usize, usize, usize, u64, u64);
 
+    /// Order, the machine it is on, the step it has to go to.
+    type BlockedNumbers = (usize, usize, usize);
+
     /// Minute, machine, size, hands-on minutes, wait for part minutes.
     type BreakdownNumbers = (u64, usize, usize, u64, u64);
 
@@ -69,6 +72,8 @@ mod bikefactory_core {
     enum Subject {
         #[pyo3(transparent)]
         Job(TrioNumbers),
+        #[pyo3(transparent)]
+        Blocked(BlockedNumbers),
         #[pyo3(transparent)]
         Repair(RepairNumbers),
         #[pyo3(transparent)]
@@ -171,6 +176,7 @@ mod bikefactory_core {
         /// Minute, what happened, to what, and for a choice the number of options.
         fn log(&self) -> Vec<(u64, &str, Subject, Option<usize>)> {
             let job = |trio: &Trio| Subject::Job(self.trio_numbers(trio));
+            let blocked = |blocked: &BlockedBike| Subject::Blocked(self.blocked_numbers(blocked));
             let repair = |repair: &Repair| Subject::Repair(repair_numbers(repair));
             let breakdown = |b: &Breakdown| Subject::Breakdown(breakdown_numbers(b));
             let mut events = Vec::new();
@@ -180,6 +186,8 @@ mod bikefactory_core {
                     What::Start(trio) => ("start", job(trio), None),
                     What::Pause(trio) => ("pause", job(trio), None),
                     What::End(trio) => ("end", job(trio), None),
+                    What::Blocked(b) => ("blocked", blocked(b), None),
+                    What::MovedOn(b) => ("moved on", blocked(b), None),
                     What::Breakdown(b) => ("breakdown", breakdown(b), None),
                     What::Sent { repair: r, options } => ("sent", repair(r), Some(*options)),
                     What::Stopped(r) => ("stopped", repair(r), None),
@@ -194,15 +202,22 @@ mod bikefactory_core {
     // Not visible from Python: this block has no `#[pymethods]`.
     impl Simulation {
         /// Python knows an order by its place in the day file, not by its arrival.
+        fn order(&self, bike: usize) -> usize {
+            self.0.floor().bikes[bike].number
+        }
+
         fn trio_numbers(&self, trio: &Trio) -> TrioNumbers {
-            let order = self.0.floor().bikes[trio.bike].number;
             (
-                order,
+                self.order(trio.bike),
                 trio.worker,
                 trio.machine,
                 trio.planned_minutes,
                 trio.paint_change_minutes,
             )
+        }
+
+        fn blocked_numbers(&self, blocked: &BlockedBike) -> BlockedNumbers {
+            (self.order(blocked.bike), blocked.machine, blocked.next_step)
         }
     }
 
