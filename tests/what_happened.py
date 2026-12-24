@@ -3,6 +3,8 @@
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
+from fractions import Fraction
+from typing import Any
 
 from bikefactory.factory import Factory
 from bikefactory.money import EVERY_DAY, Reason, cents
@@ -242,3 +244,201 @@ def _when_a_blocked_bike_got_its_place(simulation: Simulation) -> dict[tuple[str
             elif key in blocked:
                 since.setdefault(key, event.minute)
     return since
+
+
+def why_at_each_minute(this: Played, happened: dict[str, list[str]]) -> dict[str, list[str]]:
+    """Machine, by its place in the factory file -> why it does what it does at each minute, as far
+    as anybody could know it then."""
+    factory, log = this.run.factory, this.simulation.log()
+    minutes = len(this.run.days) * MINUTES_PER_DAY
+    steps = list(factory.steps)
+    machines = {machine.id: n for n, machine in enumerate(factory.machines)}
+    step_of = [steps.index(machine.step) for machine in factory.machines]
+    shifts = {
+        name: [parse_time(time, factory.opens) for time in (shift.start, shift.end)]
+        for name, shift in factory.shifts.items()
+    }
+
+    # What a machine knows of its own, minute by minute. The last thing that is written is true.
+    planned: list[list[str]] = [[""] * minutes for _ in machines]
+    stuck: list[list[str]] = [[""] * minutes for _ in machines]
+    before = [[-1] * minutes for _ in machines]  # the step without a place for its bike
+    broken: list[list[str]] = [[""] * minutes for _ in machines]
+    comes: list[list[int | None]] = [[None] * minutes for _ in steps]  # the next cart with a bike
+    since: dict[str, int] = {}
+    for event in log:
+        now = event.minute
+        match event:
+            case JobEvent(what="start", trio=trio):
+                until = now + trio.planned_minutes + trio.paint_change_minutes
+                planned[machines[trio.machine]][now:] = [f"until {until}"] * (minutes - now)
+            case BlockedEvent(what=what):
+                machine, step = machines[event.machine], steps.index(event.next_step)
+                if what == "blocked":
+                    since[event.order] = now
+                start = since.setdefault(event.order, now)
+                waits = f"since {start}, waitsFor {'room' if what == 'blocked' else 'cart'}"
+                text = "" if what == "moved on" else f"blocked, {waits}, nextStep {step}"
+                stuck[machine][now:] = [text] * (minutes - now)
+                before[machine][now:] = [step if what == "blocked" else -1] * (minutes - now)
+                if what == "moved on":
+                    del since[event.order]
+            case RideEvent(ride=ride):
+                row = comes[steps.index(ride.next_step)]
+                for minute in range(now, min(ride.arrives, minutes)):
+                    row[minute] = min(row[minute] or ride.arrives, ride.arrives)
+            case BreakdownEvent(breakdown=down):
+                arrives = now + down.wait_for_part_minutes
+                row_of = broken[machines[down.machine]]
+                row_of[now:] = ["waits for mechanic"] * (minutes - now)
+                for minute in range(now, min(arrives, minutes)):
+                    row_of[minute] = f"waits for part, until {arrives}"
+            case RepairEvent(repair=repair):
+                row_of = broken[machines[repair.machine]]
+                if event.what == "sent":
+                    morning = now // MINUTES_PER_DAY * MINUTES_PER_DAY
+                    goes_home = morning + shifts[factory.mechanics[repair.mechanic].shift][1]
+                    ends = now + repair.minutes_left
+                    is_done = "true" if ends <= goes_home else "false"
+                    text = f"in repair, until {min(ends, goes_home)}, isDone {is_done}"
+                else:
+                    text = "" if event.what == "repaired" else "waits for mechanic"
+                row_of[now:] = [text] * (minutes - now)
+
+    waiting = [[0] * minutes for _ in steps]  # bikes that could start this step
+    for thing, states in happened.items():
+        if not thing.startswith("order"):
+            continue
+        for minute, state in enumerate(states):
+            if state.startswith("in "):
+                waiting[int(state.split()[1])][minute] += 1
+    workers = [
+        (
+            happened[f"worker {n}"],
+            shifts[worker.shift],
+            {steps.index(step) for step in worker.speed},
+        )
+        for n, worker in enumerate(factory.workers.values())
+    ]
+
+    def why_free(step: int, minute: int) -> str:
+        here = [
+            (states[minute], knows)
+            for states, (start, end), knows in workers
+            if start <= minute % MINUTES_PER_DAY < end
+        ]
+        if not here:
+            return "closed"
+        on_paper, on_the_way, _ = happened[f"area {step}"][minute].split()
+        if int(on_paper) + waiting[step][minute] > 0:
+            able = [state for state, knows in here if step in knows]
+            assert "free" not in able  # nobody leaves a job undone that can start (D-021)
+            return f"nobody, know {len(able)}"
+        cart = comes[step][minute]
+        return f"no bike, onTheWay {on_the_way}" + ("" if cart is None else f", comes {cart}")
+
+    def chain(step: int, minute: int) -> list[int]:
+        """The steps that a jam before this one goes through."""
+        found = {step}
+        for machine, own in enumerate(step_of):
+            farther = before[machine][minute]
+            if own == step and farther >= 0 and not broken[machine][minute]:
+                found |= set(chain(farther, minute))
+        return sorted(found)
+
+    reasons: dict[str, list[str]] = {}
+    for machine, step in enumerate(step_of):
+        reasons[f"why {machine}"] = []
+        for minute, state in enumerate(happened[f"machine {machine}"]):
+            if state == "waits for mechanic":
+                busy_at = [
+                    n for n in machines.values() if happened[f"machine {n}"][minute] == "in repair"
+                ]
+                reason = state + "".join(f", busyAt {n}" for n in busy_at)
+            elif broken[machine][minute]:
+                reason = broken[machine][minute]
+            elif state == "blocked":
+                reason = stuck[machine][minute]
+                if before[machine][minute] >= 0:
+                    steps_of_jam = chain(before[machine][minute], minute)
+                    reason += f", chain {' '.join(map(str, steps_of_jam))}"
+            elif state == "idle":
+                reason = why_free(step, minute)
+            else:
+                colour = " to " in state
+                reason = f"{'changes colour' if colour else 'works'}, {planned[machine][minute]}"
+            reasons[f"why {machine}"].append(reason)
+    return reasons
+
+
+def late_orders_at(
+    this: Played, log: Sequence[Event], happened: dict[str, list[str]], now: int
+) -> list[tuple[int, Fraction]]:
+    """Of each step: the late orders that wait for it, in its area or on a machine because the area
+    is full, and what one more hour costs for them, in cents."""
+    factory = this.run.factory
+    money = factory.money
+    assert money is not None
+    percent = money.late_order_costs_percent
+    open_each_day = open_minutes(factory)
+    blocked: dict[str, str] = {}
+    for event in log:
+        if event.minute <= now and isinstance(event, BlockedEvent):
+            blocked[event.order] = event.next_step if event.what == "blocked" else ""
+    found = [(0, Fraction(0)) for _ in factory.steps]
+    for number, order in enumerate(this.orders):
+        state = happened[f"order {number}"][now]
+        if "late" not in state:
+            continue
+        if state.startswith("in "):
+            step = int(state.split()[1])
+        elif state.startswith("on ") and blocked.get(order.id):
+            step = list(factory.steps).index(blocked[order.id])
+        else:
+            continue
+        nights = now // MINUTES_PER_DAY - order.deadline // MINUTES_PER_DAY
+        late = now - order.deadline - nights * (MINUTES_PER_DAY - open_each_day)
+        hours = -(-late // 60)  # each one that has begun
+        price = Fraction(cents(money.bikes[order.model].price) * order.quantity)
+        if order.rush:
+            price *= Fraction(100 + money.rush_order_pays_percent_more, 100)
+        an_hour = (
+            price * percent.each_hour / 100 if hours * percent.each_hour < percent.at_most else 0
+        )
+        orders, cost = found[step]
+        found[step] = (orders + 1, cost + an_hour)
+    return found
+
+
+def route_at(
+    factory: Factory, order: Order, journey: Sequence[Visit], now: int
+) -> list[dict[str, Any]]:
+    """Each step of the factory, and what this order did there until now."""
+    machines = [machine.id for machine in factory.machines]
+    steps = list(factory.steps)
+    needed = [n for n, step in enumerate(steps) if step in factory.models[order.model].minutes]
+    route: list[dict[str, Any]] = [
+        {"step": n, "is": "to come" if n in needed else "skipped"} for n in range(len(steps))
+    ]
+    if order.release > now:
+        return route
+    route[needed[0]] = {"step": needed[0], "is": "waits", "since": order.release}
+    for visit in journey:
+        if visit.start > now:
+            break
+        step, machine = steps.index(visit.step), machines.index(visit.machine)
+        if visit.end > now:
+            route[step] = {"step": step, "is": "in work", "machine": machine, "since": visit.start}
+        elif visit.broke:
+            route[step] = {"step": step, "is": "waits", "since": visit.end}
+        else:
+            done = {"machine": machine, "from": visit.start, "until": visit.end}
+            route[step] = {"step": step, "is": "done", **done}
+            following = [n for n in needed if n > step]
+            if not following:
+                break
+            route[following[0]] = {"step": following[0], "is": "on its way", "since": visit.end}
+            if visit.ride is not None and visit.ride.arrives <= now:
+                arrived = {"is": "waits", "since": visit.ride.arrives}
+                route[following[0]] = {"step": following[0], **arrived}
+    return route

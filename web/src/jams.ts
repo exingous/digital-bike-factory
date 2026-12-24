@@ -1,0 +1,85 @@
+// The jams of a week, as `bikefactory run` counts them (src/bikefactory/results.py). Bikes that found no
+// place before the same step, together or one after the other, are one jam.
+// No words, no drawing and no React here.
+
+import type { Floor } from "./day.ts";
+import { type Block, MINUTES_PER_DAY, type Moves } from "./moves.ts";
+import type { Factory, Week } from "./simulator.ts";
+import { waitingAt } from "./why.ts";
+
+/** The jam before this step at this minute, and what is known of it then. `from`: since then there was
+ * always a bike without a place. `first`: the machines where it began. */
+export type Jam = { from: number; first: number[]; machines: number[] };
+
+export function jamAt({ blocks }: Moves, step: number, minute: number): Jam | undefined {
+  const known = blocks.filter(({ before, from }) => before === step && from <= minute);
+  let [from, until] = [0, -1];
+  for (const block of known) {
+    if (block.from > until) from = block.from;
+    until = Math.max(until, block.until);
+  }
+  if (until <= minute) return undefined;
+  const machines = (some: Block[]) => [...new Set(some.map(({ machine }) => machine))];
+  return {
+    from,
+    first: machines(known.filter((block) => block.from === from)),
+    machines: machines(known.filter((block) => block.until > minute)),
+  };
+}
+
+/** How long machines stood still because their bike could not leave, in opening minutes of the whole
+ * week. Not while they were broken too: then they would have stood still anyway. */
+export type Waits = {
+  before: number[]; // each step had no free place
+  cart: number; // no cart had come
+  machines: number[]; // the same minutes, by the machine that stood still
+};
+
+export function waitsOf(factory: Factory, { blocks, repairs }: Moves): Waits {
+  const waits: Waits = {
+    before: factory.areas.map(() => 0),
+    cart: 0,
+    machines: factory.machines.map(() => 0),
+  };
+  for (const { machine, before, from, until } of blocks) {
+    let minutes = openMinutes(factory, from, until);
+    for (const broken of repairs[machine]) {
+      const [start, end] = [Math.max(from, broken.from), Math.min(until, broken.until)];
+      if (start < end) minutes -= openMinutes(factory, start, end);
+    }
+    waits.machines[machine] += minutes;
+    if (before === undefined) waits.cart += minutes;
+    else waits.before[before] += minutes;
+  }
+  return waits;
+}
+
+function openMinutes({ numbers }: Factory, from: number, until: number): number {
+  const open = numbers.open_minutes;
+  const before = (minute: number) =>
+    Math.floor(minute / MINUTES_PER_DAY) * open + Math.min(minute % MINUTES_PER_DAY, open);
+  return before(until) - before(from);
+}
+
+/** The late orders that wait before these steps, or on a machine for a place there, and what one more
+ * hour costs for them, in cents. Those that already cost the most are late, but cost no more. */
+export function lateIn(factory: Factory, week: Week, floor: Floor, steps: number[]) {
+  const { prices, rush_order_pays_percent_more, late_order_costs_percent } = factory.numbers.money;
+  const { each_hour, at_most } = late_order_costs_percent;
+  const stuck = floor.machines.flatMap(({ bike, stuck }) =>
+    bike && stuck?.waitsFor === "room" && steps.includes(stuck.nextStep) ? [bike] : [],
+  );
+  const late = [...steps.flatMap((step) => waitingAt(floor, step)), ...stuck].filter(
+    (bike) => bike.late,
+  );
+  let anHour = 0;
+  for (const { number } of late) {
+    const { model, quantity, rush, deadline } = week.orders[number];
+    const hoursBegun = Math.ceil(openMinutes(factory, deadline, floor.minute) / 60);
+    if (hoursBegun * each_hour >= at_most) continue;
+    const price =
+      (quantity * prices[model] * (rush ? 100 + rush_order_pays_percent_more : 100)) / 100;
+    anHour += (price * each_hour) / 100;
+  }
+  return { orders: late.length, anHour };
+}
