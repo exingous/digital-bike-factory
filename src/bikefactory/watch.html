@@ -195,14 +195,13 @@ function chart() {
   for (const other of others())
     svg.append(shape('line', { x1: left, x2: right, y1: y(other.score), y2: y(other.score), class: 'other ' + style(other) }));
 
-  // Under the curve there is always room to say when it passed the others.
-  const passed = others().map((other, index) => [other.name, passedAt(other), index ? .65 : .4])
+  // Under the curve there is always room to say when it passed the others, each in a row of its own.
+  const passed = others().map((other, index) => [other.name, passedAt(other), bottom - 34 + 22 * index])
     .filter(([, place]) => place > 0 && place <= shown);
   for (const [, place] of passed)
     svg.append(shape('line', { x1: x(place), x2: x(place), y1: y(generations[place].score), y2: bottom, class: 'grid' }));
-  for (const [name, place, level] of passed) {
-    const from = y(generations[place].score);
-    const text = shape('text', { y: from + (bottom - from) * level, class: 'passed' }, 'passes the ' + name);
+  for (const [name, place, row] of passed) {
+    const text = shape('text', { y: row, class: 'passed' }, 'passes the ' + name);
     svg.append(text);
     text.setAttribute('x', Math.min(x(place) + 6, right - text.getComputedTextLength()));
   }
