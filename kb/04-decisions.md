@@ -607,6 +607,7 @@ Options: A) one page, the factory in the centre and everything around it  B) pag
 Decision: A, with two factories side by side (on a phone one above the other), always on the same day and the same clock.
 - Each side has a menu: who decides. The simple rules, the expert rule, the genetic algorithm, or the network after any round of its learning.
 - It opens playing, "closest deadline first" against the trained network, and the sentence above names the expert rule and its result too.
+  At 15:45, just before the evening shift comes. After midnight the next day follows, so an open page stays alive and a jam carries over.
 - The learning: a curve under the factories. A click on a round puts that network on the left side, so the visitor sees it play badly, then better.
 - The choice: a click on a machine opens the options, their scores and the reason, beside that factory.
 - What if: buttons above. A change hits both factories, or only the right one, which then shows before and after. With the slider for saving paint (D-033).

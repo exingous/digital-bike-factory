@@ -5,7 +5,7 @@
 //! `choose()` picks one. Both then run on to the next choice. Both lists are empty when the
 //! run is over.
 
-use crate::carts::{Ride, next_ride};
+use crate::carts::{Carts, Ride, next_ride};
 use crate::choices::{Repair, Trio, broken_machines, possible_repairs, possible_trios};
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
 use crate::floor::{
@@ -171,6 +171,11 @@ impl Simulation {
 
     pub fn floor(&self) -> &Floor {
         &self.floor
+    }
+
+    /// The carts of the factory and the map they drive on, if it has some.
+    pub fn carts(&self) -> Option<&Carts> {
+        self.inputs.factory.carts.as_ref()
     }
 
     /// The repairs that could start now. They are chosen before the jobs of the same minute.

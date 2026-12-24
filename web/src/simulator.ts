@@ -12,24 +12,33 @@ export type Factory = {
   ordersPerDay: number;
   squares: string[][]; // the map: rows of signs
   machines: { sign: string; name: string }[];
-  areas: { sign: string }[]; // one before each step
+  areas: { sign: string; step: string }[]; // one before each step
   numbers: {
     machine_steps: number[];
     base_minutes: (number | null)[][]; // of each model, for each step; null: skips it
-    workers: unknown[];
+    workers: { shift: Shift }[];
+    mechanics: Shift[];
     places: (number | null)[]; // before each step; null: no limit
-    carts: { number: number } | null;
+    carts: {
+      number: number;
+      metres_per_minute: number;
+      map: { metres_per_square: number };
+    } | null;
     open_minutes: number; // each day
     paint_step: number;
   };
 };
 
+/** Minutes after the opening, on every day. */
+type Shift = { start: number; end: number };
+
+/** Minutes count from the first morning of the week. */
 export type Week = {
   week: number;
-  weekday: string; // the day that the page shows
-  morning: number; // when it opens on that day. Minutes count from the first morning of the week.
+  weekdays: string[];
+  morning: number; // of the day on which the page opens
   colours: string[];
-  orders: { model: number; deadline: number; colour: number; rush: boolean }[];
+  orders: { model: number; release: number; deadline: number; colour: number; rush: boolean }[];
   percents: unknown;
   breakdowns: unknown;
   days: number;
@@ -91,6 +100,28 @@ type RepairEvent =
 /** The week on Monday morning, before the first choice. */
 export function openWeek({ numbers }: Pick<Factory, "numbers">, week: Week): Simulation {
   return new Simulation(numbers, week.orders, week.percents, week.breakdowns, week.days);
+}
+
+export type Square = [row: number, column: number];
+/** The way of a cart between two signs of the map, with both ends. */
+export type FindWay = (from: string, to: string) => Square[];
+
+/** Rust finds the ways, with the same code that counts their metres. Each is asked for once. */
+export function waysOf(simulation: Simulation): FindWay {
+  const known = new Map<string, Square[]>();
+  return (from, to) => {
+    const name = `${from} ${to}`;
+    let way = known.get(name);
+    if (way === undefined) {
+      const numbers = simulation.way(from, to); // row, column, row, column...
+      way = Array.from({ length: numbers.length / 2 }, (_, n) => [
+        numbers[2 * n],
+        numbers[2 * n + 1],
+      ]);
+      known.set(name, way);
+    }
+    return way;
+  };
 }
 
 export type PlayedWeek = { events: Event[]; score: number; colourChanges: number };

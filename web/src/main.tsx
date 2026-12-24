@@ -8,7 +8,7 @@ import methodsFile from "./files/methods.json?url";
 import weekFile from "./files/week.json?url";
 import { movesOf } from "./moves.ts";
 import { type Opening, Page, type Play, type Played } from "./Page.tsx";
-import { type Factory, type Method, openWeek, playWeek, type Week } from "./simulator.ts";
+import { type Factory, type Method, openWeek, playWeek, type Week, waysOf } from "./simulator.ts";
 import "./page.css";
 
 const root = document.getElementById("root");
@@ -28,6 +28,7 @@ try {
     startRust(),
   ]);
   const start = openWeek(factory, week);
+  const findWay = waysOf(start);
   const alreadyPlayed = new Map<string, Played>();
   const play: Play = async (method, savePaint, isWanted) => {
     const name = `${method.name} ${savePaint}`;
@@ -36,7 +37,7 @@ try {
     const now = await playWeek(start, method, savePaint, isWanted);
     if (now === undefined) return undefined;
     const { score, colourChanges } = now;
-    const played = { ...movesOf(factory, week, now.events), score, colourChanges };
+    const played = { ...movesOf(factory, week, now.events, findWay), score, colourChanges };
     alreadyPlayed.set(name, played);
     return played;
   };

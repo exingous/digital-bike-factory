@@ -20,7 +20,8 @@ FOLDER = Path("web/src/files")  # relative to the repository root
 # The first of the weeks that nobody learned from or was picked on (learning.UNSEEN_WEEKS), so the
 # network has not met it. Chosen before looking at the result.
 WEEK = 2601
-WEEKDAY, DAY = "Wednesday", 3  # far enough from the empty factory of Monday morning
+DAY = 3  # the page opens on Wednesday, far enough from the empty factory of Monday morning
+WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
 
 
 def website_files() -> Mapping[str, str]:
@@ -36,12 +37,12 @@ def website_files() -> Mapping[str, str]:
             "ordersPerDay": factory.orders_per_day,
             "squares": [row.split() for row in factory.map.squares],
             "machines": _machines(factory, signs),
-            "areas": [{"sign": signs[step].lower()} for step in factory.steps],
+            "areas": [{"sign": signs[step].lower(), "step": step} for step in factory.steps],
             "numbers": numbers["factory"],
         },
         "week.json": {
             "week": WEEK,
-            "weekday": WEEKDAY,
+            "weekdays": WEEKDAYS[: numbers["days"]],
             "morning": (DAY - 1) * MINUTES_PER_DAY,
             "colours": colours_of(orders_in_a_row(run.days)),
             "orders": numbers["orders"],
