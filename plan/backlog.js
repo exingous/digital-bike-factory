@@ -2038,6 +2038,66 @@ window.BACKLOG = {
       "model": "opus",
       "tokens": 330768
      }
+    },
+    {
+     "id": "E04-S03",
+     "title": "Limit the space between steps",
+     "type": "feature",
+     "user_story": "As Leo, I want only a few bikes to fit before each step, so that one choice can cause a jam three machines further.",
+     "description": "D-030: 2 places per machine of a step. Before the first step there is no limit: orders wait on paper.",
+     "acceptance_criteria": [
+      "A waiting area never holds more bikes than its places, except a bike whose machine broke, which is put aside there",
+      "A finished bike without a place stays on its machine and blocks it; the worker is free; the bike that has been blocked the longest takes the first free place",
+      "The factory can never lock up for ever, on many random weeks",
+      "The report says how long machines were blocked and before which step; the journey of an order shows it too",
+      "A factory file without places has no limit, and gives the same results as before"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E04-S02"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 200000,
+      "model": "opus",
+      "why": "engine: mistakes are hard to notice",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`bikefactory run --week 3 --rule expert` names the worst jams",
+     "status": "todo"
+    },
+    {
+     "id": "E04-S04",
+     "title": "Teach everybody about space",
+     "type": "feature",
+     "user_story": "As Leo, I want every method to see full areas and blocked machines, so that the comparison is fair in the new factory.",
+     "description": "The facts of D-029 get about five more. The expert rule gets two more marks: starting a bike whose next area is full costs, starting one that frees a blocked machine wins. Trial numbers are in D-030.",
+     "acceptance_criteria": [
+      "The expert rule and the genetic algorithm see how full the areas are, and are tuned and trained again",
+      "All methods play the test weeks once with the final code, and results/runs.tsv and the README show the result",
+      "It says what seeing the space is worth to each of them"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E04-S03"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 200000,
+      "model": "opus",
+      "why": "touches training and the published results",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "`bikefactory compare`",
+     "status": "todo"
     }
    ]
   },
@@ -2229,7 +2289,8 @@ window.BACKLOG = {
      "decision": null,
      "resolves": [],
      "depends_on": [
-      "E05-S01"
+      "E05-S01",
+      "E04-S04"
      ],
      "priority": "must",
      "size": "M",
@@ -2571,7 +2632,7 @@ window.BACKLOG = {
      "title": "Send bikes through the factory",
      "type": "feature",
      "user_story": "As Leo, I want bikes to travel to their next machine and wait where there is room, so that jams happen for real reasons.",
-     "description": "Each model already has its own route and skips steps: Kids is never bent or sanded, BMX is never tested. On the map, those bikes really drive past the machines they skip. A paused bike and one on a broken machine need a place too.",
+     "description": "Limited waiting areas exist since E04-S03; here they get a place on the map. Each model already has its own route and skips steps: Kids is never bent or sanded, BMX is never tested. On the map, those bikes really drive past the machines they skip. A paused bike and one on a broken machine need a place too.",
      "acceptance_criteria": [
       "A bike goes only to the steps its model needs, and the way there takes time that follows the map",
       "A waiting area never holds more than its places; when it is full, the finished bike stays on its machine and blocks it, until a place gets free",

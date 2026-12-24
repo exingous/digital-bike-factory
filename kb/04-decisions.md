@@ -429,9 +429,18 @@ Decision:
 - Order, chosen by Leo: the floor is built in M3, before the website; the market is stage M7, after v1.0.
   Rejected: all before v1.0 (15 more stories before anyone sees the page); all after it (the factory would be
   drawn twice and the AI trained again).
-- First step, already being measured in throwaway code: only a few bikes can wait before each step, and a full
-  area blocks the machine before it. It joins the real factory only if the network's lead over the expert rule,
-  tuned again and aware of full areas, clearly grows.
+- First step, measured and adopted (E04-S03, E04-S04): 2 bikes can wait per machine of a step, and a full area
+  blocks the machine before it. The rule fixed beforehand: only if the network's lead clearly grows.
+  Throwaway code, 300 unseen weeks, everybody tuned or trained again, one training each; scores:
+
+  | Places per machine | Expert rule, sees full areas | Genetic algorithm | Network from nothing | Network's lead over the expert |
+  |---|---|---|---|---|
+  | no limit | 94.8 | 95.7 | 96.2 | +1.42 ± 0.11 |
+  | 3 | 91.5 | 92.6 | 93.8 | +2.35 ± 0.24 |
+  | **2** | 89.9 | 91.3 | 92.6 | **+2.68 ± 0.25** |
+
+  Its lead over the genetic algorithm grows too, from 0.48 ± 0.10 to 1.36 ± 0.25. 2 and 3 are about equal for
+  the network; 2 is easy to say and its jams are easy to see.
 - How bikes travel, how exact the map is, who buys and with what money are decision stories, still open.
 Why: rules look at one job at a time; with little room, a choice causes a jam three machines further, which is
 where looking at the whole floor should pay. And a factory that rebuilds itself is worth watching.
