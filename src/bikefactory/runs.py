@@ -1,8 +1,8 @@
 """Make up runs: a week of orders, how long each step really takes, and what breaks (D-028).
 
-A run comes from one of three pools: "training", "tuning" to compare settings, and "test" for
-the results. Number 3 of a pool is always the same run. The name of the pool is part of every
-seed, so no number of one pool can give a run of another.
+A run comes from one of four pools: "training", "tuning" to compare settings, "test" for the
+results, and "website" for the weeks that visitors watch. Number 3 of a pool is always the same run.
+The name of the pool is part of every seed, so no number of one pool can give a run of another.
 """
 
 import os
@@ -22,7 +22,7 @@ from bikefactory.simulator import (
     draw_variation,
 )
 
-Pool = Literal["training", "tuning", "test"]
+Pool = Literal["training", "tuning", "test", "website"]
 Kind = Literal["calm", "normal", "hard"]
 WEEK = 5  # days with new orders
 
@@ -57,7 +57,7 @@ class Runs:
     """Makes the runs of one pool, and only those. For training, use `training`."""
 
     def __init__(self, factory: Factory, pool: Pool) -> None:
-        if pool not in get_args(Pool):  # a typo must not open a fourth pool
+        if pool not in get_args(Pool):  # a typo must not open another pool
             raise ValueError(f"unknown pool '{pool}' (known: {', '.join(get_args(Pool))})")
         self.factory = factory
         self.pool = pool

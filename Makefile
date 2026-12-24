@@ -59,8 +59,8 @@ rust-browser:
 rust-page: rust-browser
 	uv run python rust/web/serve.py
 
-# The factory, a week and the methods for the website: needed after a change of one of them, like a
-# newly trained network.
+# The factory, twelve weeks and the methods for the website: needed after a change of one of them,
+# like a newly trained network.
 website-files:
 	uv run python -m bikefactory.website_files
 

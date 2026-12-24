@@ -57,7 +57,7 @@ def test_no_luck_comes_back_in_another_pool_number_day_or_size_of_breakdown(larg
     same_machine_first = 0
     with training(large) as training_runs:
         runs = [training_runs.run(number) for number in range(1, 21)]
-    others: tuple[Pool, ...] = ("tuning", "test")
+    others: tuple[Pool, ...] = ("tuning", "test", "website")
     runs += [Runs(large, pool).run(number) for pool in others for number in range(1, 21)]
     for run in runs:
         for number, day in enumerate(run.days[:5], start=1):
@@ -71,8 +71,8 @@ def test_no_luck_comes_back_in_another_pool_number_day_or_size_of_breakdown(larg
         first = {b.size: b.machine for b in reversed(run.breakdowns)}
         same_machine_first += first["small"] == first.get("medium")
 
-    assert len(set(orders)) == len(set(times)) == 3 * 20 * 5
-    assert len(set(breakdowns)) == len(breakdowns) > 280  # some days have none
+    assert len(set(orders)) == len(set(times)) == 4 * 20 * 5
+    assert len(set(breakdowns)) == len(breakdowns) > 370  # some days have none
     # The first small and the first medium one of a run meet on 1 of 30 machines by chance.
     assert same_machine_first < 10  # of 60 runs
 
