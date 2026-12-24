@@ -492,30 +492,34 @@ Rejected: A, twice the work for numbers nobody will read.
 Consequences: + hours saved, a usable computer / − whether the network beats the genetic algorithm is only known
 in M3 · Revisit if: the short training does not beat the expert rule.
 
-## D-033 · Three goals, and a network that is told what matters today
-Status: accepted · 2026-12-23 · Decided by: Claude (Leo handed over the choices of M1 and M2)
-Context: Leo wants several goals (D-018). Measured on 60 tuning weeks of the trial, trained only for points:
+## D-033 · Points first, then a slider for saving paint
+Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M2 and M3)
+Context: Leo wants several goals (D-018). The first plan, one training with two priorities the network is told about,
+failed the rule fixed for it beforehand. In the short training of E05-S05 (300 unseen tuning weeks):
 
 | | Points (D-027) | Hours an order spends in the factory | Colour changes per week |
 |---|---|---|---|
-| Expert rule | 88.4 | 4.37 | 456 |
-| Genetic algorithm | 89.4 | 4.19 | 385 |
-| Network | 91.1 | 4.13 | 382 |
+| Expert rule | 90.2 | 3.95 | 448 |
+| Genetic algorithm | 92.1 | 3.62 | 382 |
+| Network, only points count | **93.2** | 3.63 | 360 |
+| Network, quick orders at 1 | 93.1 | 3.63 | 359 |
+| Network, saving paint at 1 | 93.0 | 3.63 | 362 |
 
-Options: A) one mix, fixed before training  B) one network that is told the priorities  C) a family of networks
-Decision: B, with three goals. Points always count. Two priorities, each from 0 to 1, are added: orders leave
-the factory quickly, and less paint is wasted (fewer colour changes).
-- The network sees both priorities as two more facts. In training each week gets its own; in 4 of 10 both are 0.
-- At priority 1, an hour less per order is worth 10 points and 100 colour changes less are worth 5, to begin with.
-- With both at 0 only the points count: that is the network which is compared with the others.
-- Rule fixed beforehand, for the short training of E05-S05: with both at 0 it beats the expert rule, and each
-  priority at 1 really improves its goal. Otherwise A, with points only, and Leo is told.
-Why: a visitor can move a slider and see the same brain run the factory differently: that shows several goals
-better than any number. And it needs one training, not one per mix (D-032).
-Rejected: A shows nothing of the goals; C needs many trainings; sharing the work evenly as a goal, because
-workers have no needs yet (E10); the way travelled, because there is no map yet (E12 may add it).
-Consequences: + one network, many behaviours / − harder to learn; what it costs in points is not measured yet
-· Revisit if: the rule above fails, or E12 or E11 bring a goal that matters more.
+Options: A) points only  B) points first, then a second, short learning step for one priority  C) longer training
+with both, or higher prices, until it works
+Decision: B.
+- The main training is for points only. That is the network which is compared with the others.
+- Quick orders goes: it is nearly the same goal. Score and hours of a week go together (correlation -0.93), and
+  about 20 settings of the genetic algorithm, turned by hand, never saved more than 0.04 hours.
+- Saving paint stays, as a slider from 0 to 1. After the main training only its own 16 numbers learn, with the slider high and
+  everything else frozen. At 0 those numbers count for nothing, so the headline can't get worse.
+- Built in E12-S06, learned for real in E12-S07. The website shows the slider only if its effect is clear.
+Why: paint is a real second goal: by hand the genetic algorithm goes from 380 to 311 changes for 1.4 points. In the
+common training its signal was about 100 times smaller than luck. Alone, one minute of learning saved 9.2 ± 2.6
+changes for 0.16 ± 0.19 points (one run).
+Rejected: A, because Leo wants several goals; C, because that is trying until it works, and trains much more (D-032).
+Consequences: + the headline is safe / − one slider instead of two · Revisit if: the second step saves too little to
+be seen, or the floor (E12) or the money (E11) bring a goal that pulls harder.
 
 ## D-034 · The same digits on every computer
 Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M2)

@@ -16,15 +16,19 @@ of error; results/runs.tsv keeps those on test weeks.
 Only 2 bikes can wait per machine of a step (D-030): a full area blocks the machine before it, and
 `run` names the worst jams. The expert rule and the genetic algorithm (`train genetic`, `show genetic`) see that.
 Official results in this factory: expert rule 90.3 (86.3% on time), genetic algorithm 91.9 (88.5%), +1.57 ± 0.28.
-Those are the bars for the network. The neural network (D-031: small and simple) can run the factory: `run --week 3 --rule network`. It has learned
-nothing yet: 59.7 there, the expert rule 93.9. Next (E05): one short training from nothing. Then the floor map (E12), and only
+Those are the bars for the network. The neural network (D-031: small and simple) learned from nothing in one short training of 23 minutes
+(`train network`, D-032): from 58 to 92.5 on the weeks that follow its progress. On 300 other tuning weeks: network 93.2, genetic
+algorithm 92.1, expert rule 90.2. One training, not on test weeks. Its two priorities did nothing: D-033 says what comes instead.
+Then the floor map (E12), and only
 then the one big training and the official comparison (D-032).
-Not yet: a trained network, playing a day in the browser.
+Not yet: playing a day in the browser.
 Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 with its Why.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-24 · Fix the rule for "it works" before the training. The priorities failed theirs, nobody could argue it
+  away, and looking for the reason gave a better plan than another training would have.
 - 2026-12-24 · Measure a new rule of the factory in throwaway code before building it: of the ways to move a bike,
   one was dropped (pushing by hand: 12 points lost, slow) and one turned out to change nobody's place in the ranking.
 - 2026-12-24 · A new rule of the factory can make an old choice wrong: "shortest repair first" was the best
