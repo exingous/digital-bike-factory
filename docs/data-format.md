@@ -474,6 +474,9 @@ next ones are kept for the final comparison.
   weeks can't tell", not "they are equal": more weeks give a smaller margin.
 - **Won**: share of the weeks with the higher score. A week with equal scores is won by nobody.
 
+After that come the average profit per week and its differences, week by week, if the factory file has money.
+They don't change the verdict, and are not written in `results/`.
+
 The screen shows the last method of the list, the one on trial, against all others; `--all-pairs`
 shows every pair. Which one that is does not depend on the results.
 

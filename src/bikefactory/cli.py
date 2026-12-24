@@ -33,7 +33,15 @@ from bikefactory.comparison import (
     difference,
     usual_weeks,
 )
-from bikefactory.factory import DataError, Factory, FactoryMap, _load, floor_map, load_factory
+from bikefactory.factory import (
+    DataError,
+    Factory,
+    FactoryMap,
+    Money,
+    _load,
+    floor_map,
+    load_factory,
+)
 from bikefactory.final import (
     CHOOSING_WEEKS,
     FOLDER,
@@ -117,7 +125,7 @@ from bikefactory.simulator import (
     draw_breakdowns,
     draw_variation,
 )
-from bikefactory.text import clock, count, table
+from bikefactory.text import amount, clock, count, table
 from bikefactory.training_file import save_training
 from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND, tune
 from bikefactory.watch import Watched, page_server
@@ -386,14 +394,14 @@ def _compare(args: argparse.Namespace) -> str:
     return (
         _warning(factory, methods)
         + _beginner(methods[-1])
-        + _render_comparison(comparison, args.all_pairs)
+        + _render_comparison(comparison, args.all_pairs, factory.money)
         + f"\n\nAdded {added} lines to {runs_file}, for commit {commit[:7]}"
         + (changes if uncommitted == "yes" else "")
         + "."
     )
 
 
-def _render_comparison(comparison: Comparison, all_pairs: bool) -> str:
+def _render_comparison(comparison: Comparison, all_pairs: bool, money: Money | None) -> str:
     def headline(place: int) -> float:
         return comparison.average("normal", methods[place]).score
 
@@ -442,7 +450,33 @@ def _render_comparison(comparison: Comparison, all_pairs: bool) -> str:
             "endless weeks it would be within that margin, 95 times out of 100.\n"
             "A tie: the margin includes zero, so these weeks don't say who is better.\n"
             "Won: share of the weeks with the higher score. Equal scores: nobody wins.",
+            *([_profits(comparison, best_first, pairs, money.currency)] if money else []),
         ]
+    )
+
+
+def _profits(
+    comparison: Comparison, order: Sequence[int], pairs: Sequence[tuple[int, int]], currency: str
+) -> str:
+    """The same weeks once more, in money. `order` and `pairs` are places in the methods."""
+    methods = comparison.methods
+    averages = []
+    for place in order:
+        profits = [comparison.average(kind, methods[place]).profit or 0 for kind in KINDS]
+        averages.append([methods[place].name, *(amount(p * 100, currency, 0) for p in profits)])
+    rows = []
+    for place, other in pairs:
+        cells = [methods[place].name, methods[other].name]
+        for kind in KINDS:
+            gap = comparison.profit_difference(kind, methods[place], methods[other])
+            assert gap is not None
+            cells.append(f"{gap.average:+,.0f} ± {gap.margin:,.0f}")
+        rows.append(cells)
+    return (
+        "Average profit per week. Nobody plays for it yet: they all play for points.\n"
+        + table(["Method", *KINDS], averages, right=(1, 2, 3))
+        + f"\n\nThe difference in {currency}, week by week, ± its margin of error:\n"
+        + table(["Method", "Against", *KINDS], rows, right=(2, 3, 4))
     )
 
 

@@ -11,7 +11,9 @@ from bikefactory.cli import main
 from bikefactory.comparison import compare, difference
 from bikefactory.factory import Factory, load_factory
 from bikefactory.records import code_version
-from bikefactory.rules import ExpertSettings, Method, load_expert
+from bikefactory.rules import ExpertSettings, Method, load_expert, load_network
+from bikefactory.runs import Runs
+from bikefactory.simulator import average, play_many
 
 ROOT = Path(__file__).parents[1]
 
@@ -68,6 +70,8 @@ def test_all_methods_play_the_same_weeks_and_a_result_can_be_seen_again_with_run
             assert main(["run", *week, *rule]) == 0
             shown = capsys.readouterr().out
             assert f"Score: {result.score:.1f} of 100" in shown
+            assert result.profit is not None  # more than $1,000, so without the cents
+            assert f"Profit: {result.profit:,.0f}".replace(" -", " -$") in shown
             assert f"of 450 orders, {result.on_time:.1%}" in shown
             assert "Finished late: " in shown  # a late order is not on time, though finished
 
@@ -138,14 +142,25 @@ def test_compare_never_plays_the_weeks_of_the_final_comparison(
     assert Path("results/runs.tsv").read_text("utf-8") == before
 
 
-def test_a_comparison_on_tuning_weeks_is_kept_apart_and_leaves_the_clone_clean(
-    clone: Path, capsys: pytest.CaptureFixture[str]
+def test_a_comparison_on_tuning_weeks_shows_the_profit_and_is_kept_apart(
+    clone: Path, quiet: Factory, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert main(["compare", "--weeks", "20", "--pool", "tuning"]) == 0
     shown = capsys.readouterr().out
     assert "not a result" in shown
     assert "results/tuning.tsv" in shown
     assert git("status", "--porcelain") == ""
+
+    # The profit beside the score: what the expert rule earns, and how much more the network does.
+    weeks = Runs(quiet, "tuning").started(range(1001, 1021))
+    rules = [load_expert().rule, load_network().rule]
+    expert, network = (average(played).profit for played in play_many(weeks, rules, cores=2))
+    assert expert is not None and network is not None
+    averages, differences = shown.split("Average profit per week")[1].split("The difference in $")
+    normal = next(line.split()[2] for line in averages.splitlines() if "expert rule" in line)
+    assert normal == f"${expert:,.0f}".replace("$-", "-$")
+    against_expert = next(line for line in differences.splitlines() if "expert rule" in line)
+    assert f"{network - expert:+,.0f} ± " in against_expert
 
     lines = lines_of("results/tuning.tsv")
     assert lines[0].keys() == lines_of("results/runs.tsv")[0].keys()
