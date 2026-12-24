@@ -37,6 +37,18 @@ class Difference:
 
 
 @dataclass(frozen=True)
+class Claim:
+    """How one method does against another. The first can be the average of several trainings."""
+
+    method: str
+    average: Summary
+    against: str
+    difference: Difference
+    seed: str | int
+    settings: str
+
+
+@dataclass(frozen=True)
 class Comparison:
     pool: ComparedPool
     methods: tuple[Method, ...]
@@ -44,16 +56,32 @@ class Comparison:
     weeks: int  # of each kind
     results: Mapping[Kind, Sequence[Sequence[Summary]]]  # of each method, one per week
 
-    def average(self, kind: Kind, method: Method) -> Summary:
-        return average(self._of(kind, method))
+    def average(self, kind: Kind, *methods: Method) -> Summary:
+        """Of one method, or of several trainings together."""
+        return average([week for method in methods for week in self.played(kind, method)])
+
+    def scores(self, kind: Kind, method: Method) -> list[float]:
+        return [week.score for week in self.played(kind, method)]
 
     def difference(self, kind: Kind, method: Method, other: Method) -> Difference:
-        return difference(
-            [week.score for week in self._of(kind, method)],
-            [week.score for week in self._of(kind, other)],
-        )
+        return difference(self.scores(kind, method), self.scores(kind, other))
 
-    def _of(self, kind: Kind, method: Method) -> Sequence[Summary]:
+    def pairs(self, kind: Kind) -> list[Claim]:
+        """Every method against each one that comes before it in the list."""
+        return [
+            Claim(
+                method.name,
+                self.average(kind, method),
+                other.name,
+                self.difference(kind, method, other),
+                method.seed,
+                method.settings,
+            )
+            for place, method in enumerate(self.methods)
+            for other in self.methods[:place]
+        ]
+
+    def played(self, kind: Kind, method: Method) -> Sequence[Summary]:
         return self.results[kind][self.methods.index(method)]
 
 
@@ -84,7 +112,38 @@ def difference(scores: Sequence[float], others: Sequence[float]) -> Difference:
     """Subtracts week by week first. A hard week is hard for both, and that cancels out: what is
     left to doubt is only how much the gap itself changes from one week to the next."""
     gaps = [mine - other for mine, other in zip(scores, others, strict=True)]
-    margin = _margins_wide(len(gaps)) * statistics.stdev(gaps) / math.sqrt(len(gaps))
+    return _rounded(gaps, _margins_wide(len(gaps)) * _error(gaps))
+
+
+def difference_of_averages(
+    scores: Sequence[Sequence[float]], others: Sequence[Sequence[float]]
+) -> Difference:
+    """The same for the average of 5 trainings: `scores[training][week]`. A next training could end
+    better or worse, so the margin covers that luck too, exactly as D-037 fixed it before the
+    results. A method without several trainings, like the expert rule, comes as a single one."""
+    if {len(scores), len(others)} - {1, 5}:
+        raise ValueError("the margin of D-037 is for 5 trainings of a method, or for a single one")
+    mine, theirs = (
+        [statistics.fmean(week) for week in zip(*trainings, strict=True)]
+        for trainings in (scores, others)
+    )
+    gaps = [one - other for one, other in zip(mine, theirs, strict=True)]
+    error_of_the_trainings = math.hypot(
+        *(
+            _error([statistics.fmean(training) for training in trainings])
+            for trainings in (scores, others)
+            if len(trainings) > 1
+        )
+    )
+    return _rounded(gaps, math.hypot(1.96 * _error(gaps), 2.78 * error_of_the_trainings))
+
+
+def _error(numbers: Sequence[float]) -> float:
+    """How far their average typically is from that of endlessly many: spread / √how many."""
+    return statistics.stdev(numbers) / math.sqrt(len(numbers))
+
+
+def _rounded(gaps: Sequence[float], margin: float) -> Difference:
     return Difference(
         average=round(statistics.fmean(gaps), 2),
         margin=math.ceil(round(margin * 100, 6)) / 100,

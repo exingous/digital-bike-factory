@@ -1,8 +1,8 @@
 """Command line: `bikefactory show factory|floor|day|genetic|paint|training`, `run`, `compare`,
-`tune`, `train genetic|network|paint` and `schema` (D-012).
+`tune`, `train genetic|network|paint|all`, `publish`, `judge` and `schema` (D-012).
 
 Every number comes from the loaders, workload.py, the Rust code, results.py, comparison.py,
-genetic.py and learning.py: this module and report.py only lay out text.
+genetic.py, learning.py and final.py: this module, report.py and final_report.py only lay out text.
 """
 
 import argparse
@@ -30,6 +30,17 @@ from bikefactory.comparison import (
     difference,
 )
 from bikefactory.factory import DataError, Factory, FactoryMap, floor_map, load_factory
+from bikefactory.final import (
+    CHOOSING_WEEKS,
+    FOLDER,
+    PARTS,
+    SEEDS,
+    BigTraining,
+    choose,
+    play_final,
+    players,
+)
+from bikefactory.final_report import choice_table, progress_line, report
 from bikefactory.genetic import GENERATIONS as GENETIC_GENERATIONS
 from bikefactory.genetic import (
     JUDGING_WEEKS,
@@ -49,6 +60,7 @@ from bikefactory.learning import (
     Training,
     begin,
     begin_saving_paint,
+    course,
     learn,
     load_training,
     play_slider_weeks,
@@ -56,7 +68,14 @@ from bikefactory.learning import (
 )
 from bikefactory.learning import UNSEEN_WEEKS as UNSEEN_BY_THE_NETWORK
 from bikefactory.orders import Day, day_text, load_day
-from bikefactory.records import RUNS_FILES, add_to_runs, check_runs_file, code_version
+from bikefactory.records import (
+    REPORT_FILE,
+    RUNS_FILES,
+    add_to_runs,
+    check_runs_file,
+    code_version,
+    played_before,
+)
 from bikefactory.report import journey, summary
 from bikefactory.rules import (
     ABOUT,
@@ -70,6 +89,7 @@ from bikefactory.rules import (
     Rule,
     RuleName,
     Weights,
+    _with_fingerprints,
     can_save_paint,
     load_expert,
     load_genetic,
@@ -347,7 +367,8 @@ def _compare(args: argparse.Namespace) -> str:
     # From naive to the one on trial: the last one is compared with all the others.
     methods = [method_called(name) for name in ABOUT]
     comparison = compare(factory, methods, args.pool, args.weeks, args.cores, say=_say)
-    added = add_to_runs(comparison, str(args.factory), version)
+    pairs = {kind: comparison.pairs(kind) for kind in KINDS}
+    added = add_to_runs(comparison, pairs, str(args.factory), version)
     commit, uncommitted = version
     changes = ",\nwith uncommitted changes, so nobody can repeat it exactly from that commit"
     return (
@@ -571,6 +592,114 @@ def _train_paint(args: argparse.Namespace) -> str:
         f"generation {training.best}, is in\n{save}, and all of them in {file}.\n"
         "Only its numbers for saving paint are new: with the slider at 0 it plays as before.\n\n"
         + _slider(factory, best, args.cores)
+    )
+
+
+def _train_all(args: argparse.Namespace) -> str:
+    big = BigTraining(load_factory(args.factory), args.folder, args.generations)
+    _let_others_go_first()
+    _say(_LEARNING_ALL)
+    try:
+        for progress in big.go_on(args.cores):
+            _say(progress_line(progress))
+    except KeyboardInterrupt:
+        raise Stopped(
+            f"\nStopped. Everything shown above is in {big.folder}/. The same command goes on\n"
+            "from there, as if it had never been stopped."
+        ) from None
+    options = ", with the same options" if args.folder or args.generations else ""
+    return (
+        f"All the trainings are done, in {big.folder}/. Next, choose the middle ones, on tuning "
+        f"weeks:\n`bikefactory publish`{options}."
+    )
+
+
+_LEARNING_ALL = """
+5 neural networks and 5 genetic algorithms learn, one after the other. The score is that of
+the last generation on 100 tuning weeks. Ctrl+C stops, also in the middle of a generation,
+and so does switching off the computer. The same command goes on later.
+"""
+
+
+def _publish(args: argparse.Namespace) -> str:
+    factory = load_factory(args.factory)
+    big = BigTraining(factory, args.folder, args.generations)
+    who = players(big)
+    before = played_before([*who.networks, *who.genetics])
+    if before:
+        raise CheckFailed(
+            f"The test weeks have been played already: {before}.\nWho is published must not depend "
+            "on them (D-037), so nothing was changed."
+        )
+    _let_others_go_first()
+    networks, genetics = (
+        choose(factory, five, args.cores) for five in (who.networks, who.genetics)
+    )
+    network, genetic = networks.middle, genetics.middle
+    main, paint = big.network(int(network.seed)), big.painter(int(network.seed))
+    evolution = big.genetic(int(genetic.seed))
+    about = {"factory": str(args.factory), "chosen": _CHOSEN}
+    trained = _with_fingerprints({**about, **main.note}, factory)
+    save_painter(paint.best_network, NETWORK_FILE, trained, paint.note)
+    save_training(course(main), COURSE_FILE)
+    save_genetic(evolution.best_weights, GENETIC_FILE, factory, {**about, **evolution.note})
+    return (
+        f"{choice_table(networks, genetics)}\n\n"
+        f"Wrote {network.name} to {NETWORK_FILE}, how it learned to {COURSE_FILE},\n"
+        f"and {genetic.name} to {GENETIC_FILE}.\n\n"
+        "Next: commit these files. Then `bikefactory judge` plays the test weeks, once."
+    )
+
+
+_CHOSEN = (
+    f"the middle one of {len(SEEDS)} on tuning weeks {CHOOSING_WEEKS[0]} to {CHOOSING_WEEKS[-1]}"
+)
+
+
+def _judge(args: argparse.Namespace) -> str:
+    factory, for_real = load_factory(args.factory), args.pool == "test"
+    who = players(BigTraining(factory, args.folder, args.generations))
+    runs_file = RUNS_FILES[args.pool]
+    check_runs_file(runs_file)
+    version = code_version(str(args.factory))
+    before = played_before([*who.networks, *who.genetics]) if for_real else None
+    if before and not args.again:
+        raise CheckFailed(
+            f"The test weeks have been played already: {before}.\nThe results are in {runs_file} "
+            f"and {REPORT_FILE}, and playing again would give the same ones.\nTo do it all the "
+            "same, and add the lines a second time: --again"
+        )
+    if for_real and version[1] != "no":
+        raise CheckFailed(
+            "The results will name the commit they were made with, and there are changes that are "
+            "not\nin it. Commit them first. No test week was played."
+        )
+    _let_others_go_first()
+    _say(
+        "First once more the tuning weeks that chose who is published, then the final weeks. This\n"
+        "takes several minutes."
+    )
+    published = [choose(factory, of, args.cores).middle for of in (who.networks, who.genetics)]
+    if [load_network().settings, load_genetic().settings] != [each.settings for each in published]:
+        raise CheckFailed(
+            f"{NETWORK_FILE} and {GENETIC_FILE} don't hold the middle ones of this training.\n"
+            "First choose them, before anybody plays a test week: `bikefactory publish`"
+        )
+    try:
+        final = play_final(factory, who, args.pool, args.cores, say=_say)
+    except KeyboardInterrupt:
+        raise Stopped("\nStopped before the end. No result was shown or written.") from None
+    text = _warning(factory, final.comparison.methods) + report(
+        final, published, f"Played with commit {version[0]}.", args.generations
+    )
+    claims = {kind: final.claims(kind) for kind in KINDS}
+    added = add_to_runs(final.comparison, claims, str(args.factory), version)
+    if not for_real:
+        return f"{text}\n\nAdded {added} lines to {runs_file}. The report is only shown here."
+    REPORT_FILE.write_text(text + "\n", encoding="utf-8")
+    return (
+        f"{text}\n\nThis report is in {REPORT_FILE}. Added {added} lines to {runs_file},\n"
+        f"for commit {version[0][:7]}: don't rebase it away."
     )
 
 
@@ -913,6 +1042,27 @@ def _add_network_option(command: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_final_options(command: argparse.ArgumentParser) -> None:
+    """The same for `train all`, `publish` and `judge`."""
+    command.add_argument(
+        "--folder",
+        type=Path,
+        metavar="FOLDER",
+        help=f"where the trainings are, each in a file of its own (default: {FOLDER}, and "
+        "trainings/try-N with --generations N)",
+    )
+    command.add_argument(
+        "--generations",
+        type=_one_or_more,
+        metavar="N",
+        help="only N for each training, to try `train all`, `publish` and `judge` (default: "
+        f"{PARTS['network']} for a network, then {PARTS['paint']} for saving paint, and "
+        f"{PARTS['genetic']} for a genetic algorithm)",
+    )
+    _add_cores_option(command)
+    _add_factory_option(command)
+
+
 def _add_cores_option(command: argparse.ArgumentParser) -> None:
     command.add_argument(
         "--cores",
@@ -1166,6 +1316,35 @@ def build_parser() -> argparse.ArgumentParser:
     _add_cores_option(painter)
     _add_factory_option(painter)
     painter.set_defaults(handler=_train_paint)
+
+    everybody = whom.add_parser(
+        "all",
+        help="the big training: 5 networks and 5 genetic algorithms, one after the other",
+    )
+    _add_final_options(everybody)
+    everybody.set_defaults(handler=_train_all)
+
+    published = commands.add_parser(
+        "publish",
+        help="after `train all`: put the middle network and the middle genetic algorithm in data/",
+    )
+    _add_final_options(published)
+    published.set_defaults(handler=_publish)
+
+    judge = commands.add_parser(
+        "judge", help="after `publish`: the final comparison, on test weeks, once"
+    )
+    judge.add_argument(
+        "--pool",
+        choices=get_args(ComparedPool),
+        default="test",
+        help="tuning for a rehearsal, test for the result (default: test)",
+    )
+    judge.add_argument(
+        "--again", action="store_true", help="play the test weeks although they were played before"
+    )
+    _add_final_options(judge)
+    judge.set_defaults(handler=_judge)
 
     schema = commands.add_parser("schema", help="write the JSON Schemas of the data files")
     schema.add_argument(

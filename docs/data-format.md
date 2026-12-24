@@ -357,6 +357,42 @@ made: `seed`, `generation` and `points_per_colour_change`. A file without `savin
 changes nothing, and `run` says so. `train network` makes such a file, also when it starts from a network
 that could save paint: the old 16 numbers would not fit the new others.
 
+## The big training and the final comparison
+
+```sh
+uv run bikefactory train all    # 5 networks and 5 genetic algorithms, one after the other: hours
+uv run bikefactory publish      # the middle one of each goes in data/. Commit that
+uv run bikefactory judge        # all of them play the test weeks, once
+```
+
+How this is judged was fixed before the training ([D-037](../kb/04-decisions.md)). Each command says what comes next.
+
+**`train all`** does for the seeds 1 to 5 what `train network`, `train paint` and `train genetic` do, with the same
+result. It can be stopped at any moment, also by switching off the computer, and the same command goes on. After each
+generation it says which of the 15 parts it is at, and roughly how long all the rest takes. Each part has a file of its own in
+`trainings/final/`: `network-1.json`, `network-1-paint.json`, `genetic-1.json` and so on. `data/` is not touched. A
+file in there that belongs to another training is refused at the start.
+
+**`publish`** lets the 5 networks play tuning weeks 4701 to 5000, which are used for nothing else, and writes the one
+with the middle score to `data/network.json`, and how it learned to `data/network-training.json`. The same for the genetic
+algorithms and `data/genetic-algorithm.json`. It refuses as soon as `results/runs.tsv` has a result of one of them on
+test weeks, also one of `compare`: these weeks must not have a say in who is published.
+
+**`judge`** lets all 10, the expert rule and the simple rules play 300 normal, 300 calm and 300 hard test weeks, with the networks
+also as they were before learning, and with the slider for saving paint at 0.5 and 1. It writes the report
+`results/final-comparison.md` and adds lines to `results/runs.tsv`. It refuses, before it plays, if
+
+- `data/` doesn't hold the middle ones: it chooses them again to know;
+- something is not committed, because the results name a commit;
+- these trainings have played the test weeks before. `--again` plays all the same.
+
+A win or a loss needs a difference between the averages that is larger than its margin. The margin covers the luck of the weeks and that
+of the 5 trainings: √((1.96 × error of the weeks)² + (2.78 × error of the trainings)²). An error is spread / √how many, and
+the errors of two methods that were both trained 5 times are added as squares.
+
+To try all three in about 15 minutes: `--generations 2` for each, and `judge --pool tuning`, which plays no test week. Do
+it in a copy of the repository, because `publish` writes in `data/`.
+
 ## Comparing methods
 
 ```sh
@@ -384,7 +420,9 @@ only for whoever develops. No one writes in them by hand. The lines of commits `
 played before the room between the steps was limited, and those of `104a5e6` before carts carried the
 bikes, so they can't be compared with later ones.
 
-Per kind of week there is one line per method, with `against` empty, then one per pair:
+Per kind of week there is one line per method, with `against` empty, then one per pair. `judge` writes only two pairs, the
+average of the 5 networks against that of the 5 genetic algorithms and against the expert rule, with the wider margin
+described above; `settings` says so.
 
 | Column | Meaning |
 |---|---|
@@ -394,7 +432,7 @@ Per kind of week there is one line per method, with `against` empty, then one pe
 | `against`, `difference`, `margin_95` | the other method, and by how much `method` scores more (less, if negative) |
 | `weeks_won`, `weeks_lost` | shares, 0 to 1; what is missing are equal weeks |
 | `verdict` | `better`, `worse` or `tie`, for `method` |
-| `seed`, `settings` | of `method`, if it has any |
+| `seed`, `settings` | of `method`, if it has any. The fingerprint tells one training from another |
 | `factory`, `commit` | what it was played with |
 | `uncommitted_changes` | `yes`: something that can change a result was not in `commit`, so don't publish it. That is any changed file that git keeps, except `results/runs.tsv`; a new file in `src/`, `rust/` or `data/`; or a `--factory` file that git doesn't keep |
 
