@@ -15,9 +15,9 @@ from pathlib import Path
 import pytest
 
 from bikefactory.cli import main
-from bikefactory.factory import Factory, load_factory
+from bikefactory.factory import DataError, Factory, load_factory
 from bikefactory.learning import Training, begin, learn, load_training, worth
-from bikefactory.rules import Network, load_network
+from bikefactory.rules import Network, load_network, new_network
 from bikefactory.runs import PoolError, Runs
 from bikefactory.simulator import Simulation, Summary, play_games
 
@@ -129,6 +129,14 @@ def launch(*arguments: object) -> subprocess.Popen[str]:
     return subprocess.Popen(command, cwd=ROOT, stdout=pipe, stderr=subprocess.STDOUT, text=True)
 
 
+def shown_by(*arguments: object) -> str:
+    """What the command shows when nobody stops it."""
+    command = launch(*arguments)
+    output, _ = command.communicate()
+    assert command.returncode == 0, output
+    return output
+
+
 @pytest.fixture(scope="module")
 def stopped(small_file: Path) -> Stopped:
     file, network_file = small_file.with_name("training.json"), small_file.with_name("network.json")
@@ -145,10 +153,8 @@ def stopped(small_file: Path) -> Stopped:
     shown += first.stdout
     assert first.wait() == 130
 
-    second = launch(*options, "--generations", 4, "--cores", 1)
-    output, _ = second.communicate()
-    assert second.returncode == 0, output
-    return Stopped(file, network_file, "".join(shown), output)
+    second = shown_by(*options, "--generations", 4, "--cores", 1)
+    return Stopped(file, network_file, "".join(shown), second)
 
 
 def without_times(training: Training) -> list[object]:
@@ -174,7 +180,11 @@ def test_a_training_lets_other_programs_go_first(stopped: Stopped) -> None:
 
 
 def test_learning_can_go_on_from_a_trained_network_in_another_factory(
-    small_file: Path, stopped: Stopped, capsys: pytest.CaptureFixture[str]
+    small: Factory,
+    small_file: Path,
+    stopped: Stopped,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     content = json.loads(small_file.read_text("utf-8"))
     content["paint_change"]["minutes"] = 20
@@ -194,7 +204,22 @@ def test_learning_can_go_on_from_a_trained_network_in_another_factory(
     assert main(["train", "network", *options]) == 2
     assert "--training" in capsys.readouterr().err
 
+    # In a file of its own it works. The best network goes where the trained one was, as it does
+    # without --save, and then the same command must still go on with more generations.
+    file, network_file = tmp_path / "more.json", tmp_path / "network.json"
+    network_file.write_text(stopped.network_file.read_text("utf-8"), "utf-8")
+    further = ["--factory", other_file, "--start-from", network_file, "--save", network_file]
+    shown_by(*further, "--training", file, "--generations", 2)
+    assert load_network(network_file).rule != trained  # it became better
+    shown_by(*further, "--training", file, "--generations", 3)
     other = load_factory(other_file)
-    *_, further = learn(other, begin(other, 3, trained), generations=1, judging_weeks=[641])
-    assert further.generations[0].numbers == trained.numbers
-    assert further.generations[1].numbers != trained.numbers
+    training = load_training(file, begin(other, seed=1))
+    assert len(training.generations) == 4
+    assert training.generations[0].numbers == trained.numbers
+    assert load_network(network_file).rule == Network(training.generations[training.best].numbers)
+    # But a start that is not from this training is refused, and so is any start for a training
+    # that began from nothing.
+    stranger = new_network(1)
+    for path, asked in (file, begin(other, 1, stranger)), (stopped.file, begin(small, 3, trained)):
+        with pytest.raises(DataError, match="started from"):
+            load_training(path, asked)

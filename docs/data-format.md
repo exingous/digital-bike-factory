@@ -283,7 +283,10 @@ not at all. So it can be read while the training runs, and the training can be s
 - **The same command goes on** where it stopped, and ends with the same network as without the stop.
 - `--generations 300` goes on with a training that has ended.
 - `--start-from data/network.json --training trainings/more.json` begins a new training with a trained
-  network, for example with `--factory` for another factory.
+  network, for example with `--factory` for another factory. The same command goes on with this one
+  too, also without `--start-from`.
+- Every training, whatever its seed or start, puts its best network in `data/network.json` when it ends:
+  after several, the last one is there. `--save FILE` keeps it somewhere else.
 - `--cores 2` leaves more of the computer free. Without it, half of the cores are used. The number
   changes nothing in the result, and other programs always go first.
 

@@ -231,10 +231,12 @@ def load_training(path: Path, asked: Training) -> Training:
     """What `save_training` wrote, to go on with it. An error if it is not the one asked for."""
     saved = _load(path, Training, DataError)
     was, wanted = dict(saved.about), dict(asked.about)
-    if wanted["started_from"] == NOTHING:
-        wanted["started_from"] = was.get(
-            "started_from", NOTHING
-        )  # nobody has to say again where it started
+    started_from = was.get("started_from", NOTHING)
+    # Nobody has to say again where it started. And a training can save its best network over its
+    # start, where the same command then finds it: so any of its own generations will do.
+    its_own = any(asked.now.numbers == generation.numbers for generation in saved.generations)
+    if wanted["started_from"] == NOTHING or (started_from != NOTHING and its_own):
+        wanted["started_from"] = started_from
     odd = [
         f"{name.replace('_', ' ')} is {was.get(name)}, not {wanted.get(name)}"
         for name in was | wanted
