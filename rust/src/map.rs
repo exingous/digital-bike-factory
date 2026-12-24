@@ -40,6 +40,9 @@ pub struct FloorMap {
     machines: usize,
     /// `metres[from][to]` between any two of them, along the aisles.
     pub metres: Vec<Vec<u64>>,
+    /// The drawing, and where each of them is on it: to find the ways again.
+    rows: Vec<String>,
+    squares: Vec<Square>,
 }
 
 impl FloorMap {
@@ -47,11 +50,7 @@ impl FloorMap {
     /// there twice, then what nobody can reach.
     pub fn new(drawing: &Drawing) -> Result<FloorMap, Vec<String>> {
         let things = things_of(drawing);
-        let rows: Vec<Vec<&str>> = drawing
-            .rows
-            .iter()
-            .map(|row| row.split_whitespace().collect())
-            .collect();
+        let rows = signs_in(&drawing.rows);
         let mut mistakes = wrong_shape(&rows, &things);
         mistakes.extend(unknown_signs(&rows, &things));
         if !mistakes.is_empty() {
@@ -89,7 +88,33 @@ impl FloorMap {
             signs,
             machines: drawing.machines.len(),
             metres,
+            rows: drawing.rows.clone(),
+            squares,
         })
+    }
+
+    /// The squares of a shortest way, with both ends. It walks back down the numbers that `metres` is
+    /// made of, so it is always as long as `metres` says. Of equal ways, one with few corners.
+    pub fn way(&self, from: usize, to: usize) -> Vec<Square> {
+        let rows = signs_in(&self.rows);
+        let steps = steps_from(&rows, self.squares[from]);
+        let mut here = self.squares[to];
+        let mut way = vec![here];
+        while let Some(left) = steps[here.0][here.1].filter(|&left| left > 0) {
+            let closer = |&(r, c): &Square| {
+                steps[r][c] == Some(left - 1) && (left == 1 || rows[r][c] == AISLE)
+            };
+            // Straight on, if that is one of them: in the same row or column as two squares ago.
+            let before = way.iter().rev().nth(1);
+            let turns = |&(r, c): &Square| before.is_some_and(|b| b.0 != r && b.1 != c);
+            let Some(next) = neighbours(&rows, here).filter(closer).min_by_key(turns) else {
+                break; // cannot happen: every number was reached from one that is 1 less
+            };
+            way.push(next);
+            here = next;
+        }
+        way.reverse();
+        way
     }
 
     /// The place in `metres` of the waiting area before a step. That of a machine is its place in the
@@ -112,6 +137,11 @@ impl FloorMap {
     pub fn place(&self, sign: &str) -> Option<usize> {
         self.signs.iter().position(|known| known == sign)
     }
+}
+
+fn signs_in(rows: &[String]) -> Vec<Vec<&str>> {
+    let signs = |row| str::split_whitespace(row).collect();
+    rows.iter().map(|row| signs(row)).collect()
 }
 
 /// All that must be on the map, in the order of `FloorMap::metres`.
