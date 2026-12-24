@@ -25,6 +25,8 @@ Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 w
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-24 · Measure a new rule of the factory in throwaway code before building it: of the ways to move a bike,
+  one was dropped (pushing by hand: 12 points lost, slow) and one turned out to change nobody's place in the ranking.
 - 2026-12-24 · A new rule of the factory can make an old choice wrong: "shortest repair first" was the best
   until space was limited. After such a change, measure the simple rules again, not only the AI.
 - 2026-12-23 · "The score rises" proves little: it also rose with parents drawn at random. A test of

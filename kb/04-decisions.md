@@ -458,7 +458,10 @@ Why: rules look at one job at a time; with little room, a choice causes a jam th
 where looking at the whole floor should pay. And a factory that rebuilds itself is worth watching.
 Consequences: + a harder, more real problem and a stronger page / − v1.0 waits for about 6 more stories than D-019 planned; every new
 rule of the floor means tuning, training and publishing again · Revisit if: E12-S01 shows that room and
-distance do not change who wins.
+the floor map is built and is not worth looking at.
+That trigger was first "E12-S01 shows that room and distance do not change who wins". It fired on 2026-12-24: limited
+places made the lead grow, but travel does not (research_notes/floor). The map stays: Leo wants to see the floor being managed,
+and with carts a good floor is worth 2.2 to 2.4 points more than the worst one, which the market (E13) needs.
 
 ## D-031 · The shape of the network: small and simple
 Status: accepted · 2026-12-23 · Decided by: Claude (Leo handed over the choices of M1 and M2)
