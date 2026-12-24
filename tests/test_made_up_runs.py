@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import get_args
 
 import pytest
+from before_carts import large_without_carts
 
 from bikefactory.cli import main
 from bikefactory.factory import Factory, load_factory
@@ -122,15 +123,19 @@ def test_a_week_has_the_orders_decided(large: Factory) -> None:
     assert all(count == pytest.approx(1667, abs=160) for count in models.values())
 
 
+@pytest.mark.parametrize("a_ride", [1, 0], ids=["with carts", "without carts"])
 def test_calm_and_hard_weeks_only_move_the_deadlines_of_the_orders_that_are_not_rush(
-    large: Factory,
+    large: Factory, a_ride: int
 ) -> None:
+    if not a_ride:
+        large = large_without_carts()
     weeks: dict[Kind, Run] = {kind: Runs(large, "tuning").run(4, kind) for kind in KINDS}
 
     waits: dict[tuple[str, bool], list[float]] = {}
     for kind, week in weeks.items():
         for order in [order for day in week.days for order in day.orders]:
-            work = sum(large.models[order.model].minutes.values())
+            minutes = large.models[order.model].minutes.values()
+            work = sum(minutes) + (len(minutes) - 1) * a_ride  # to each next step (D-035)
             waits.setdefault((kind, order.rush), []).append(open_minutes_to_deadline(order) / work)
     # Times the work, in opening minutes. Rounding to a whole minute moves it by less than 0.01.
     decided = {"calm": (2, 6), "normal": (1.5, 4), "hard": (1.5, 3)}

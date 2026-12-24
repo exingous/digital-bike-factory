@@ -145,9 +145,8 @@ def _fingerprint(content: str) -> str:
 
 
 def _factory_fingerprint(factory: Factory) -> str:
-    """Of what the file says, not of its spaces and line breaks. The map is left out as long as
-    bikes don't travel: it changes nothing yet. E12-S05 must count it (delete the `exclude`)."""
-    return _fingerprint(factory.model_dump_json(exclude={"map"}))
+    """Of what the file says, not of its spaces and line breaks."""
+    return _fingerprint(factory.model_dump_json())
 
 
 def _facts_fingerprint() -> str:

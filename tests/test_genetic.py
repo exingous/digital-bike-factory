@@ -10,10 +10,10 @@ from pathlib import Path
 
 import bikefactory_core
 import pytest
+from before_carts import large_without_carts
 
 from bikefactory.cli import main
 from bikefactory.comparison import FIRST_WEEK
-from bikefactory.factory import load_factory
 from bikefactory.genetic import (
     JUDGING_WEEKS,
     UNSEEN_WEEKS,
@@ -27,7 +27,7 @@ from bikefactory.simulator import Simulation, Summary, play_many
 from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND
 
 ROOT = Path(__file__).parents[1]
-LARGE = load_factory(ROOT / "data/factory.json")
+LARGE = large_without_carts()  # what the scores below were measured in
 
 # A training small enough for a test, in a program of its own.
 TRAIN = """
@@ -196,13 +196,24 @@ def test_a_method_made_for_another_factory_plays_with_a_warning(
         assert "Score: " in shown
         return shown
 
-    content = json.loads(LARGE.model_dump_json(exclude_none=True))
-    same = tmp_path / "same.json"  # only the spaces and line breaks differ
-    same.write_text(json.dumps(content), "utf-8")
-    content["paint_change"]["minutes"] = 9
-    other = tmp_path / "other.json"
-    other.write_text(json.dumps(content), "utf-8")
-    for rule, title in (("genetic", "genetic algorithm"), ("expert", "expert rule")):
+    same = tmp_path / "same.json"
+    same.write_text(LARGE.model_dump_json(exclude_none=True), "utf-8")
+    before = json.loads(same.read_text("utf-8"))
+    now = json.loads((ROOT / "data/factory.json").read_text("utf-8"))
+    others = {
+        "slower to change the colour": before | {"paint_change": {"step": "Paint", "minutes": 9}},
+        "with a map": before | {"map": now["map"]},
+        "with carts": now,
+    }
+    titles = {
+        "genetic": "genetic algorithm",
+        "expert": "expert rule",
+        "network": "neural network",
+    }
+    for rule, title in titles.items():
         assert "WARNING" not in run(rule, same)
-        assert f"WARNING: not made for this factory: {title}" in run(rule, other)
-    assert "WARNING" not in run("quickest-first", other)  # it learned nothing
+        for name, content in others.items():
+            other = tmp_path / f"{name}.json"
+            other.write_text(json.dumps(content), "utf-8")
+            assert f"WARNING: not made for this factory: {title}" in run(rule, other), name
+            assert "WARNING" not in run("quickest-first", other)  # it learned nothing
