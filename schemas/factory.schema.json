@@ -31,6 +31,29 @@
       "title": "Breakdown",
       "type": "object"
     },
+    "Carts": {
+      "additionalProperties": false,
+      "description": "They bring each bike to its next step, along the aisles of the map (D-035).",
+      "properties": {
+        "number": {
+          "exclusiveMinimum": 0,
+          "maximum": 1000,
+          "title": "Number",
+          "type": "integer"
+        },
+        "promised_minutes_per_ride": {
+          "minimum": 0,
+          "title": "Promised Minutes Per Ride",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "number",
+        "promised_minutes_per_ride"
+      ],
+      "title": "Carts",
+      "type": "object"
+    },
     "Deadlines": {
       "additionalProperties": false,
       "description": "When orders are due, on a calm, normal or hard day. Rush orders are the same on all.",
@@ -360,6 +383,17 @@
       },
       "title": "Breakdowns",
       "type": "object"
+    },
+    "carts": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Carts"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "machines": {
       "items": {

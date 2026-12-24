@@ -72,6 +72,7 @@
       "#   #   #   #   #   #   #   #   #   #   #   #   #   #   #"
     ]
   },
+  "carts": { "number": 4, "promised_minutes_per_ride": 1 },
   "models": {
     "City":       { "minutes": { "Cut": 8, "Bend": 6, "Weld": 14, "Sand": 7, "Paint": 10, "Wheels": 9, "Drivetrain": 9, "Assemble": 14, "Test": 5 } },
     "Kids":       { "minutes": { "Cut": 5, "Weld": 8, "Paint": 8, "Decals": 5, "Wheels": 6, "Assemble": 9, "Test": 4 } },

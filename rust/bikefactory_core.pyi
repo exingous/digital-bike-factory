@@ -1,6 +1,7 @@
 """What Python can call in the Rust code. Written by hand: keep it equal to src/python.rs.
 
-The dicts are the structs of src/factory.rs and src/score.rs, which explain each key.
+The dicts are the structs of src/factory.rs, src/carts.rs, src/map.rs and src/score.rs, which
+explain each key.
 """
 
 from collections.abc import Mapping, Sequence
@@ -19,11 +20,23 @@ class _ScoreRules(TypedDict):
     late_order_wins: float
     hours_late_to_win_nothing: int
 
+class _Drawing(TypedDict):
+    rows: Sequence[str]
+    metres_per_square: int
+    steps: Sequence[tuple[str, str]]
+    machines: Sequence[tuple[str, int]]
+
+class _Carts(TypedDict):
+    number: int
+    metres_per_minute: int
+    map: _Drawing
+
 class _Factory(TypedDict):
     machine_steps: Sequence[int]
     base_minutes: Sequence[Sequence[int | None]]
     workers: Sequence[_Worker]
     places: Sequence[int | None]
+    carts: _Carts | None
     mechanics: Sequence[_Shift]
     open_minutes: int
     paint_step: int
@@ -51,12 +64,15 @@ _Trio = tuple[int, int, int, int, int]
 _Repair = tuple[int, int, int, int, int]
 # Order, the machine it is on, the step it has to go to.
 _Blocked = tuple[int, int, int]
+# Order, cart, machine, next step, metres empty, metres loaded, fetches the bike, arrives.
+_Ride = tuple[int, int, int, int, int, int, int, int]
 # Minute, machine, size, hands-on minutes, wait for part minutes.
 _Breakdown = tuple[int, int, int, int, int]
 
 # Minute, what happened, to what, and for a choice the number of options.
 _JobEvent = tuple[int, Literal["choice", "start", "pause", "end"], _Trio, int | None]
-_BlockedEvent = tuple[int, Literal["blocked", "moved on"], _Blocked, None]
+_BlockedEvent = tuple[int, Literal["blocked", "spot taken", "moved on"], _Blocked, None]
+_RideEvent = tuple[int, Literal["cart sent"], _Ride, None]
 _RepairEvent = tuple[int, Literal["sent", "stopped", "repaired"], _Repair, int | None]
 _BreakdownEvent = tuple[int, Literal["breakdown"], _Breakdown, None]
 
@@ -100,12 +116,6 @@ def minutes_for_job(base_minutes: float, speed: float) -> int:
     not above 0.
     """
 
-class _Drawing(TypedDict):
-    rows: Sequence[str]
-    metres_per_square: int
-    steps: Sequence[tuple[str, str]]
-    machines: Sequence[tuple[str, int]]
-
 class FloorMap:
     """The map of the factory (src/map.rs). Raises ValueError with one line per mistake."""
 
@@ -139,4 +149,6 @@ class Simulation:
     def on_time(self) -> list[bool]: ...
     def score(self) -> float | None: ...
     def summary(self) -> _Summary | None: ...
-    def log(self) -> list[_JobEvent | _BlockedEvent | _RepairEvent | _BreakdownEvent]: ...
+    def log(
+        self,
+    ) -> list[_JobEvent | _BlockedEvent | _RideEvent | _RepairEvent | _BreakdownEvent]: ...

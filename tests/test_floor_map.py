@@ -133,18 +133,23 @@ def test_a_map_that_makes_no_sense_is_refused_and_says_what_and_where(
     assert any(all(clue in line for clue in clues) for line in lines), lines
 
 
-def test_a_factory_plays_the_same_with_and_without_a_map(tmp_path: Path, capsys: Output) -> None:
-    # Until bikes travel (E12-S05). The genetic algorithm was trained before there was a map.
-    data = json.loads(Path(LARGE).read_text(encoding="utf-8"))
-    del data["map"]
-    without = tmp_path / "factory.json"
-    without.write_text(json.dumps(data), encoding="utf-8")
+def test_without_carts_a_map_is_only_a_drawing_and_carts_without_a_map_are_refused(
+    tmp_path: Path, capsys: Output
+) -> None:
+    large = json.loads(Path(LARGE).read_text(encoding="utf-8"))
+    file = tmp_path / "factory.json"
+    week = ["run", "--week", "3", "--days", "1", "--rule", "quickest-first", "--factory", str(file)]
 
-    reports = []
-    for file in (LARGE, str(without)):
-        week = ["run", "--week", "3", "--days", "1", "--rule", "genetic", "--factory", file]
-        assert main(week) == 0
-        reports.append(capsys.readouterr().out.replace(file, "the file"))
+    def play_without(*parts: str) -> tuple[int, str]:
+        kept = {name: part for name, part in large.items() if name not in parts}
+        file.write_text(json.dumps(kept), encoding="utf-8")
+        code = main(week)
+        shown = capsys.readouterr()
+        return code, shown.out + shown.err
 
-    assert "WARNING" not in reports[0]  # it is no other factory because of its map
-    assert reports[0] == reports[1]
+    as_before = play_without("map", "carts")
+    assert as_before[0] == 0
+    assert play_without("carts") == as_before
+    assert play_without() != as_before
+    code, message = play_without("map")
+    assert code == 2 and "carts: they need a map" in message

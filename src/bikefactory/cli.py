@@ -116,6 +116,16 @@ def _room(factory: Factory) -> str:
     )
 
 
+def _carts(factory: Factory) -> str:
+    if factory.carts is None or factory.map is None:
+        return "No carts: a bike is at its next step at once."
+    return textwrap.fill(
+        f"Carts that bring each bike to its next step: {factory.carts.number}, at "
+        f"{factory.map.metres_per_minute} m a minute. `bikefactory show floor` draws the way.",
+        80,
+    )
+
+
 def _shifts(factory: Factory) -> str:
     rows = [
         [
@@ -190,6 +200,7 @@ def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
         _shifts(factory),
         "Steps, in order, and how many workers of each shift can do them:\n" + _steps(factory),
         _room(factory),
+        _carts(factory),
         "Base minutes per bike (- = the bike skips this step):\n"
         + _by_step(factory, "Model", models),
         f"Typical variation around these times: {factory.step_time_variation_percent:g}%\n"
@@ -263,9 +274,13 @@ def _legend(factory: Factory, drawn: FactoryMap) -> str:
             if machine.step == step
         ]
         rows.append([step, area, ", ".join(named)])
+    if factory.carts:
+        carts = _count(factory.carts.number, "cart")
+        aisle = f"aisle, for {carts} at {drawn.metres_per_minute} m a minute"
+    else:
+        aisle = "aisle. No carts: a bike is at its next step at once"
     return (
-        "#    wall\n.    aisle: carts drive here, at "
-        f"{drawn.metres_per_minute} m a minute\n"
+        f"#    wall\n.    {aisle}\n"
         "IN   door where frames come in\nOUT  door where finished bikes leave\n\n"
         "Capitals are machines, small letters the areas where bikes wait for the step:\n"
         + table(["Step", "Area", "Machines"], rows)

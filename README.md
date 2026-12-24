@@ -11,8 +11,8 @@ a neural network learns to choose, from nothing, only by running the factory aga
 
 > **Status: early.** A prototype showed that the idea works; the real thing is being built.
 > The code here loads, checks and prints the factory, makes up weeks of orders, plays them,
-> with machines that break, mechanics to send and little room between the steps, and reports what
-> happened and where it jammed. Four rules can run it, from naive to expert, and so can a genetic
+> with machines that break, mechanics to send, little room between the steps and a few carts that carry
+> the bikes from one to the next, and reports what happened and where it jammed. Four rules can run it, from naive to expert, and so can a genetic
 > algorithm that found out by itself how to choose, and a neural network that learned it from nothing
 > in one short training. One command compares the first five on the same weeks.
 > Full plan: [plan/ROADMAP.md](plan/ROADMAP.md).
@@ -44,7 +44,8 @@ make rust-page
 
 1. **A simulated factory** plays a whole day in milliseconds, with paint colour changes,
    breakdowns that need a mechanic, rush orders and workers who each know only some steps. Only a few
-   bikes can wait before each step: when there is no place, a finished bike blocks its machine.
+   bikes can wait before each step: when there is no place, a finished bike blocks its machine. Four
+   carts carry the bikes along the aisles of a map.
 2. **A genetic algorithm** learns how much each fact matters when choosing a job. It is the opponent to beat.
 3. **A neural network learns from nothing, by reinforcement.** Many slightly changed copies run the same
    weeks, and the network moves towards the changes that did better. It has several goals to balance.
@@ -52,6 +53,10 @@ make rust-page
    from beginner to expert, and what happens when you break a machine.
 
 ## Results today
+
+**These results, and `results/runs.tsv`, belong to the factory before carts carried the bikes**, when a bike
+was at its next step at once: the commands below now give other numbers, with a warning, until every method is
+made again for the factory with carts (story E12-S06).
 
 These are the five methods that the neural network will be compared with. Each one played the
 same 300 normal test weeks of 1000 orders, then 300 calm and 300 hard ones, with looser and tighter

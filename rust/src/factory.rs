@@ -1,6 +1,7 @@
 //! The factory and its orders, as numbers. Python turns names into positions in a list
 //! ("Ana" is worker 0) before they get here.
 
+use crate::carts::{CartNumbers, Carts};
 use crate::durations::{ExactSpeed, minutes_for_job, minutes_for_rest};
 use crate::score::ScoreRules;
 
@@ -20,6 +21,8 @@ pub struct FactoryNumbers {
     /// How many bikes can wait before each step, for all its machines together (D-030). `None`:
     /// no limit.
     pub places: Vec<Option<usize>>,
+    /// `None`: a bike is at its next step as soon as there is a place for it.
+    pub carts: Option<CartNumbers>,
     /// Mechanics only differ by their shift.
     pub mechanics: Vec<Shift>,
     /// How long the factory is open each day: from the first shift to midnight.
@@ -97,6 +100,7 @@ pub struct Breakdown {
 /// The factory, ready to be used: the planned minutes are worked out once, at the start.
 pub struct Factory {
     pub numbers: FactoryNumbers,
+    pub carts: Option<Carts>,
     /// `speeds[worker][step]`, exact.
     speeds: Vec<Vec<Option<ExactSpeed>>>,
     /// Minutes for one bike: `planned[worker][model][step]`.
@@ -125,6 +129,9 @@ impl Factory {
             steps.map(|step| after(&minutes[step + 1..])).collect()
         };
         Ok(Factory {
+            // `transpose` turns "maybe a result" into "a result, maybe of nothing", so that `?`
+            // can pass a mistake on.
+            carts: numbers.carts.as_ref().map(Carts::new).transpose()?,
             later: numbers.base_minutes.iter().map(later_steps).collect(),
             numbers,
             speeds,

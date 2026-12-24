@@ -5,6 +5,7 @@ use pyo3::prelude::*;
 // `#[...]` lines ask PyO3 to write the code that connects the function to Python.
 #[pymodule]
 mod bikefactory_core {
+    use crate::carts::Ride;
     use crate::choices::{Repair, Trio};
     use crate::durations;
     use crate::expert::ExpertSettings;
@@ -112,6 +113,10 @@ mod bikefactory_core {
     /// Order, the machine it is on, the step it has to go to.
     type BlockedNumbers = (usize, usize, usize);
 
+    /// Order, cart, machine, next step, metres empty, metres loaded, when it fetches the bike, when
+    /// it arrives.
+    type RideNumbers = (usize, usize, usize, usize, u64, u64, u64, u64);
+
     /// Minute, machine, size, hands-on minutes, wait for part minutes.
     type BreakdownNumbers = (u64, usize, usize, u64, u64);
 
@@ -122,6 +127,8 @@ mod bikefactory_core {
         Job(TrioNumbers),
         #[pyo3(transparent)]
         Blocked(BlockedNumbers),
+        #[pyo3(transparent)]
+        Ride(RideNumbers),
         #[pyo3(transparent)]
         Repair(RepairNumbers),
         #[pyo3(transparent)]
@@ -286,7 +293,9 @@ mod bikefactory_core {
                     What::Pause(trio) => ("pause", job(trio), None),
                     What::End(trio) => ("end", job(trio), None),
                     What::Blocked(b) => ("blocked", blocked(b), None),
+                    What::SpotTaken(b) => ("spot taken", blocked(b), None),
                     What::MovedOn(b) => ("moved on", blocked(b), None),
+                    What::CartSent(r) => ("cart sent", Subject::Ride(self.ride_numbers(r)), None),
                     What::Breakdown(b) => ("breakdown", breakdown(b), None),
                     What::Sent { repair: r, options } => ("sent", repair(r), Some(*options)),
                     What::Stopped(r) => ("stopped", repair(r), None),
@@ -317,6 +326,19 @@ mod bikefactory_core {
 
         fn blocked_numbers(&self, blocked: &BlockedBike) -> BlockedNumbers {
             (self.order(blocked.bike), blocked.machine, blocked.next_step)
+        }
+
+        fn ride_numbers(&self, ride: &Ride) -> RideNumbers {
+            (
+                self.order(ride.bike),
+                ride.cart,
+                ride.machine,
+                ride.next_step,
+                ride.empty_metres,
+                ride.loaded_metres,
+                ride.fetches,
+                ride.arrives,
+            )
         }
     }
 

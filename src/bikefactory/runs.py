@@ -122,7 +122,7 @@ def _day(factory: Factory, day_id: str, number: int, kind: Kind, luck: random.Ra
         times = new.deadline_times_the_work.rush if rush else ranges[kind]
         # The same luck on calm, normal and hard: the shortest wait of one is that of the others.
         times_the_work = times.shortest + luck.random() * (times.longest - times.shortest)
-        wait = round(times_the_work * sum(factory.models[model].minutes.values()))
+        wait = round(times_the_work * _promised_work(factory, model))
         orders.append(
             {
                 "id": f"O{place}",
@@ -136,6 +136,14 @@ def _day(factory: Factory, day_id: str, number: int, kind: Kind, luck: random.Ra
         )
     data = {"id": day_id, "seed": number, "orders": orders}
     return Day.model_validate(data, context={"factory": factory})
+
+
+def _promised_work(factory: Factory, model: str) -> int:
+    """The minutes that a deadline is a multiple of. With carts the way counts too (D-035): one ride
+    to each step but the first."""
+    minutes = factory.models[model].minutes
+    a_ride = factory.carts.promised_minutes_per_ride if factory.carts else 0
+    return sum(minutes.values()) + (len(minutes) - 1) * a_ride
 
 
 @contextmanager

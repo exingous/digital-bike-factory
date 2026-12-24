@@ -44,7 +44,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `new_orders.last_arrival` | `"HH:MM"`; the others arrive at any minute until then | `"22:00"` |
 | `new_orders.colours` | paint colours, each as likely | `["red", "blue", ...]` |
 | `new_orders.rush_percent` | how many orders are rush orders, on average, 0 to 100 | `10` |
-| `new_orders.deadline_times_the_work.calm`, `.normal`, `.hard`, `.rush` | `shortest` and `longest` time from arrival to deadline, as a multiple of the base minutes of the bike | `{"shortest": 1.5, "longest": 4.0}` |
+| `new_orders.deadline_times_the_work.calm`, `.normal`, `.hard`, `.rush` | `shortest` and `longest` time from arrival to deadline, as a multiple of the work: the base minutes of the bike, and with carts the way | `{"shortest": 1.5, "longest": 4.0}` |
 | `step_time_variation_percent` | typical gap between a real step time and its average, 0 to 100 | `20` |
 | `paint_change.step` | the step where changing colour takes time | `"Paint"` |
 | `paint_change.minutes` | whole minutes, 0 or more | `8` |
@@ -56,6 +56,8 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `map.metres_per_square`, `map.metres_per_minute` | size of a square and pace of a cart, integers, 1 to 1000 | `6`, `60` |
 | `map.signs.<letter>` | the step that the letter stands for in the drawing; each step has one, A to Z | `{"C": "Cut", ...}` |
 | `map.squares` | the drawing, one text per row | see below |
+| `carts.number` | optional, and only with a map: how many [carts](#the-carts) carry the bikes, integer, > 0 | `4` |
+| `carts.promised_minutes_per_ride` | integer, 0 or more: what a [made-up deadline](#made-up-weeks) counts for the way to each next step | `1` |
 | `models.<model>.minutes.<step>` | base time for one bike, whole minutes, > 0; a step left out is skipped | `{"Cut": 5, "Weld": 8, ...}` |
 | `workers.<worker>.shift` | the shift they work in | `"Morning"` |
 | `workers.<worker>.speed.<step>` | speed factor, > 0 (1.2 = 20% faster); a step left out is one they cannot do | `{"Cut": 1.3, ...}` |
@@ -116,7 +118,9 @@ the same week. `calm`, `normal` and `hard` have the same orders, step times and 
 the deadlines differ, and those of the rush orders don't.
 
 A deadline counts the hours the factory is open: 60 minutes of work, twice, asked at 23:00, is
-due at 09:00 the next day.
+due at 09:00 the next day. With carts, the way is part of the work: 1 minute for each ride
+(`promised_minutes_per_ride`). A City bike has 82 base minutes at 9 steps, so 8 rides and 90 minutes
+of work. Without carts nothing is added, and the deadlines in a day file always stay as written.
 
 Weeks come from three pools that share nothing: `training`, `tuning` to compare settings, and
 `test` for the results. While something trains, asking for a test week is an error,
@@ -342,7 +346,8 @@ shows every pair. Which one that is does not depend on the results.
 A comparison on test weeks adds lines to `results/runs.tsv`, which git keeps: these are the results of
 the project. One on tuning weeks adds the same lines to `results/tuning.tsv`, which git ignores: it is
 only for whoever develops. No one writes in them by hand. The lines of commits `794f948` and `b0003f3` were
-played before the room between the steps was limited, so they can't be compared with later ones.
+played before the room between the steps was limited, and those of `104a5e6` before carts carried the
+bikes, so they can't be compared with later ones.
 
 Per kind of week there is one line per method, with `against` empty, then one per pair:
 
@@ -400,15 +405,18 @@ from 08:24 to 09:36, O2 takes the place at 08:48, O3 is cut by 09:12 and blocks 
 O2 is started, O3 gets the place, and O4 can be cut.
 
 The factory can't stay stuck for ever: bikes only move forward, the last step always lets them out,
-and every step has a worker who can do it.
+and every step has a worker who can do it. Carts change nothing about that: a ride only begins when a
+place is kept at its end, so a cart never waits with a bike on it.
 
-`bikefactory run` shows it in three ways. Two of them only appear if the factory file has limits:
+`bikefactory run` shows it in three ways. Two of them only appear if the factory has limits or carts:
 
 - **The machines of each step**: busy, blocked, broken and idle are shares of the hours with a shift on
   and add up to 100%, give or take rounding. A machine that is blocked and broken counts as broken.
 - **The worst jams**: a jam is a time when, without a break, at least one bike was blocked before the
   same step. **Lost** adds up what its blocked machines lost, in hours with a shift on. The machines
-  are often those of earlier steps, up to several steps back.
+  are often those of earlier steps, up to several steps back. **Waited for** says what was missing: room at
+  the next step, or a cart. With "a cart", the bike had its place, but the one before it still stood beside the
+  machine, where only one can wait to be fetched ([the carts](#the-carts)).
 - **The journey of an order** (`--order`) says until when it was blocked.
 
 ## The map
@@ -449,8 +457,42 @@ A map is refused if a square holds two things, if something is missing, there tw
 walls, or if nobody can get to it from the door IN. The message says what and where; rows and
 columns count from 1, walls included, as in `show floor`.
 
-**The map changes no result yet**: bikes still jump to their next step, until story E12-S05. So a
-rule that was tuned without the map gets no warning about another factory. A file without `map` is valid.
+A file without `map` is valid. A map without carts is only a drawing: bikes jump to their next step.
+
+## The carts
+
+`"carts": {"number": 4, ...}`: 4 carts bring each bike to its next step, one bike or order of two at a time
+([D-035](../kb/04-decisions.md)). Without `carts` a bike is there at once, as before there was a map.
+
+1. **A place first.** A job ends, and a place in the next area is kept for the bike. If none is free, it
+   stays on its machine and blocks it, [as always](#room-between-the-steps).
+2. **Beside the machine.** With its place, the bike leaves the machine at once and waits on the exit
+   spot beside it. The machine is free. There is one spot: if the bike before still stands there, the
+   next one stays on the machine, blocks it, and keeps its place meanwhile.
+3. **The nearest cart fetches it.** Of all idle carts and waiting bikes, the two that are the closest
+   go together. Of equal ones, the bike that has stood there the longest, then the one that arrived in
+   the factory first, then the first cart. Nobody chooses this, no rule and no network.
+4. **On the way.** The cart drives there empty, then with the bike, then waits where it unloaded. The bike can be
+   started when it arrives.
+
+- **The minutes**: the metres of both ways, divided by `map.metres_per_minute`, then rounded up. 90 m to
+  the bike and 90 m with it are 1.5 and 1.5 minutes: the cart takes the bike after 2 minutes and is there after 3.
+- **In one minute** carts arrive first, then jobs end, then repairs, breakdowns and new orders. Idle
+  carts set out last. Whoever chooses comes after that, and a bike that gets a place through a choice may
+  get its cart at once.
+- **No ride** for an order that starts, which is on paper until then, and none after its last step. A bike put
+  aside by a breakdown needs none either.
+- **In the evening** carts drive on until every bike with a place is there. The next job starts in the morning.
+- **A machine that breaks** does not hold back the bike on its exit spot. A cart never breaks. In the morning of the first
+  day all carts stand at the door IN.
+
+Whoever chooses sees the kept places, the bikes on their way and the carts, with the minute they arrive.
+
+Example: the tiny factory with one cart and squares of 30 m, half a minute each. O1 is cut by 08:17. The cart
+comes from IN, 3 squares, and is there at 08:19. It brings the bike to `w`, 3 squares more, at 08:20.
+
+`bikefactory run` says how much of the shift hours the carts were driving, how far they and the bikes went,
+and how long a bike waited until its cart came. `--order` shows each way of one bike.
 
 ## Breakdowns and several days
 
@@ -477,6 +519,7 @@ Factory file:
 - every step named by a machine, model, worker, `paint_change` or `waiting_places_per_machine` is
   listed in `steps`
 - a step in `waiting_places_per_machine` is one that some bike reaches from an earlier step
+- everything on the map can be reached ([the map](#the-map)), and there is a map if there are carts
 - every shift named by a worker or a mechanic is listed in `shifts`
 - `steps` and `machines[].id` have no duplicates
 - every step that a bike needs has at least one machine and one worker

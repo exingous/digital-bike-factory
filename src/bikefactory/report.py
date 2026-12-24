@@ -10,7 +10,7 @@ from functools import partial
 from bikefactory.factory import DataError, Factory
 from bikefactory.orders import Day, Order, orders_in_a_row
 from bikefactory.results import Downtime, OrderResult, RunNumbers, Visit, run_numbers, visits
-from bikefactory.simulator import BlockedEvent, Event, JobEvent, Simulation
+from bikefactory.simulator import BlockedEvent, Event, JobEvent, RideEvent, Simulation
 from bikefactory.text import clock, duration, table
 
 # So that a week of 1000 orders still fits on a screen.
@@ -28,6 +28,7 @@ def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     parts = [_headline(factory, numbers, len(days)), *_orders(factory, numbers, log, at)]
     parts.append(_steps(factory, numbers))
     parts += _jams(factory, numbers, at)
+    parts += _travel(factory, numbers)
     parts += _breakdowns(factory, numbers, log, at)
     return "\n\n".join(parts)
 
@@ -78,9 +79,15 @@ def journey(factory: Factory, days: Sequence[Day], run: Simulation, order_id: st
     parts = [head, table(headers, rows, gap=2)]
     if any(visit.left != visit.end for visit in seen):
         parts.append(
-            "Blocked: the job was done, but no place was free before the next step, so the bike\n"
-            "stayed on its machine. That time is also part of the next wait."
+            "Blocked: the job was done, but no place was free before the next step, or the bike\n"
+            "before it still stood beside the machine, waiting for a cart. So the bike stayed on\n"
+            "its machine. That time is also part of the next wait."
+            if factory.carts
+            else "Blocked: the job was done, but no place was free before the next step, so the "
+            "bike\nstayed on its machine. That time is also part of the next wait."
         )
+    if factory.carts:
+        parts.append("The way to a step, and the wait for a cart, are part of the wait before it.")
     return "\n\n".join([*parts, end])
 
 
@@ -96,6 +103,9 @@ def _note(visit: Visit, at: partial[str]) -> str:
         notes.append("then blocked")
     elif visit.left > visit.end:
         notes.append(f"then blocked until {at(visit.left)}")
+    if visit.ride:
+        ride = visit.ride
+        notes.append(f"then {ride.loaded_metres} m, there {at(ride.arrives)}")
     return ", ".join(notes)
 
 
@@ -107,6 +117,7 @@ def _stands_at(factory: Factory, order: Order, log: Sequence[Event]) -> str:
             for event in reversed(log)
             if (isinstance(event, JobEvent) and event.trio.order == order.id)
             or (isinstance(event, BlockedEvent) and event.order == order.id)
+            or (isinstance(event, RideEvent) and event.ride.order == order.id)
         ),
         None,
     )
@@ -117,7 +128,10 @@ def _stands_at(factory: Factory, order: Order, log: Sequence[Event]) -> str:
         if last.what == "blocked":
             return f"blocked on {last.machine}, no place before {last.next_step}"
         return f"waiting for {last.next_step}"
-    # The run only ends when every started job has ended or was stopped by a breakdown.
+    # The run only ends when every started job has ended or was stopped by a breakdown, and when
+    # every cart has arrived.
+    if isinstance(last, RideEvent):
+        return f"waiting for {last.ride.next_step}"
     if last.what == "pause":
         return f"{last.trio.step} was stopped by a breakdown"
     return f"waiting for {needed[needed.index(last.trio.step) + 1]}"
@@ -201,7 +215,7 @@ def _more(listed: Sequence[object], what: str) -> str:
 def _steps(factory: Factory, numbers: RunNumbers) -> str:
     """In production order: a jam shows as blocked machines before a busy step."""
     machines = [machine.step for machine in factory.machines]
-    limited = bool(factory.waiting_places_per_machine)
+    limited = _can_block(factory)
     rows = [
         [
             step,
@@ -217,36 +231,67 @@ def _steps(factory: Factory, numbers: RunNumbers) -> str:
     return (
         "What the machines of each step did, as shares of the hours with a shift on.\n"
         "Busy: with a job, colour changes included."
-        + (" Blocked: done, no place for the bike." if limited else "")
+        + (" Blocked: done, but the bike can't leave." if limited else "")
         + "\n"
         + table(headers, rows)
     )
 
 
+def _can_block(factory: Factory) -> bool:
+    return bool(factory.waiting_places_per_machine) or factory.carts is not None
+
+
 def _jams(factory: Factory, numbers: RunNumbers, at: partial[str]) -> list[str]:
-    if not factory.waiting_places_per_machine:
+    if not _can_block(factory):
         return []
     jams = numbers.jams
     if not jams:
-        return ["Jams: none. No machine lost time because its bike had no place to go."]
-    before = Counter[str]()
+        return ["Jams: none. No machine lost time because its bike could not leave."]
+    waited_for = Counter[str | None]()  # None: a cart
     for jam in jams:
-        before[jam.before] += jam.all_lost
-    worst = ", ".join(f"{step} {duration(lost)}" for step, lost in before.most_common())
+        waited_for[jam.before] += jam.all_lost
+    for_a_cart = waited_for.pop(None, 0)
+    reasons = []
+    if waited_for:
+        most_first = [f"{step} {duration(lost)}" for step, lost in waited_for.most_common()]
+        reasons.append("- room at the next step: " + ", ".join(most_first))
+    if for_a_cart:
+        reasons.append(
+            f"- a cart: {duration(for_a_cart)}. Beside a machine one bike can wait to be fetched, "
+            "and the\n  one before was still there"
+        )
     rows = []
     for jam in jams[:MOST_JAMS_LISTED]:
         machines = sorted(jam.lost, key=lambda machine: -jam.lost[machine])
         named = ", ".join(machines[:MOST_BLOCKED_MACHINES_NAMED])
         if len(machines) > MOST_BLOCKED_MACHINES_NAMED:
             named += f" and {len(machines) - MOST_BLOCKED_MACHINES_NAMED} more"
-        rows.append([jam.before, at(jam.start), at(jam.end), duration(jam.all_lost), named])
+        missing = f"room at {jam.before}" if jam.before else "a cart"
+        rows.append([missing, at(jam.start), at(jam.end), duration(jam.all_lost), named])
     return [
-        f"Blocked machines stood still for {duration(before.total())} in the whole run, also the "
-        "days without\nnew orders, because no place was free before:\n"
-        f"{worst}.\n"
+        f"Blocked machines stood still for {duration(sum(jam.all_lost for jam in jams))} in the "
+        "whole run, also the days without\nnew orders. The job was done, but the bike could not "
+        "leave. It waited for\n" + "\n".join(reasons) + "\n"
         "The worst jams (lost = the hours of all blocked machines added up, with a shift on):\n"
-        + table(["Before", "From", "Until", "Lost", "Blocked machines, longest first"], rows)
+        + table(["Waited for", "From", "Until", "Lost", "Blocked machines, longest first"], rows)
         + (f"\n... and {len(jams) - len(rows)} more jams" if len(jams) > len(rows) else "")
+    ]
+
+
+def _travel(factory: Factory, numbers: RunNumbers) -> list[str]:
+    travel = numbers.travel
+    if factory.carts is None or travel is None:
+        return []
+    days = numbers.busy.days
+    return [
+        f"Carts: {factory.carts.number}, driving {travel.busy:.0%} of the shift hours of "
+        f"{'day 1' if days == 1 else f'days 1 to {days}'}.\n"
+        f"They brought a bike to its next step {travel.rides} times: "
+        f"{travel.loaded_metres / 1000:.1f} km with a bike, and\n"
+        f"{travel.empty_metres / 1000:.1f} km empty to fetch one. A finished bike has travelled "
+        f"{travel.metres_of_a_bike:.0f} m on average.\n"
+        f"Until its cart came, a bike waited {travel.waited:.1f} minutes on average, and "
+        f"{duration(travel.longest_wait)} at most."
     ]
 
 

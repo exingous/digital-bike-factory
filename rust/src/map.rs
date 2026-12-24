@@ -36,6 +36,7 @@ struct Thing {
 pub struct FloorMap {
     /// The machines as in the factory file, then the waiting area of each step, then IN and OUT.
     pub signs: Vec<String>,
+    machines: usize,
     /// `metres[from][to]` between any two of them, along the aisles.
     pub metres: Vec<Vec<u64>>,
 }
@@ -83,7 +84,22 @@ impl FloorMap {
             metres.push(to_each.map(|n| n * drawing.metres_per_square).collect());
         }
         let signs = things.into_iter().map(|thing| thing.sign).collect();
-        Ok(FloorMap { signs, metres })
+        Ok(FloorMap {
+            signs,
+            machines: drawing.machines.len(),
+            metres,
+        })
+    }
+
+    /// The place in `metres` of the waiting area before a step. That of a machine is its place in the
+    /// factory file.
+    pub fn area(&self, step: usize) -> usize {
+        self.machines + step
+    }
+
+    /// The place in `metres` of the door where frames come in.
+    pub fn entrance(&self) -> usize {
+        self.signs.len() - 2
     }
 
     /// The place of a sign in `metres`.

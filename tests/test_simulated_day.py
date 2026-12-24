@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-from random_days import cramped, small_breakdowns, small_day, small_factory
+from random_days import cramped, small_breakdowns, small_day, small_factory, with_carts
 from rule_check import Offer, check_run
 
 from bikefactory.factory import Factory, load_factory
@@ -18,6 +18,7 @@ from bikefactory.simulator import (
     BlockedEvent,
     Breakdown,
     JobEvent,
+    RideEvent,
     Simulation,
     Variation,
     draw_breakdowns,
@@ -88,6 +89,8 @@ def story_of(machine: str, played: Simulation) -> list[tuple[int, str]]:
             where = event.trio.machine
         elif isinstance(event, BlockedEvent):
             where = event.machine
+        elif isinstance(event, RideEvent):
+            continue
         else:
             where = (event.breakdown if event.what == "breakdown" else event.repair).machine
         if where == machine and event.what != "choice":
@@ -407,14 +410,121 @@ def test_a_bike_without_a_place_blocks_its_machine_and_the_longest_blocked_gets_
     assert played.finished() == {"O1": 50, "O2": 170, "O3": 90, "O4": 130, "O5": 45, "O6": 60}
 
 
+def with_one_cart(factory: Factory, **changes: object) -> Factory:
+    """The tiny factory with its map, where a cart now drives a square in half a minute.
+
+    IN  .   .   .   .   .   #      In squares, along the aisles:
+    #   c   C1  w   W1  .   #      IN to C1 3, C1 to w 3, w to C1 3
+    #   a   A1  p   P1  .   #      IN to W1 5, W1 to p 6, p to P1 3, P1 to a 5
+    OUT .   .   .   .   .   #      a to C1 12, C1 to p 10: c and a stand in the short way
+    """
+    drawn = json.loads((ROOT / "data/tiny-factory.json").read_text("utf-8"))["map"]
+    return edited(
+        factory,
+        map=drawn | {"metres_per_square": 30, "metres_per_minute": 60},
+        carts={"number": 1, "promised_minutes_per_ride": 1},
+        **changes,
+    )
+
+
+def rides(played: Simulation) -> list[tuple[int, str, int, int, int, int]]:
+    """Sent at, order, metres empty and with the bike, when it fetches the bike and arrives."""
+    sent = [(e.minute, e.ride) for e in played.log() if isinstance(e, RideEvent)]
+    return [
+        (minute, r.order, r.empty_metres, r.loaded_metres, r.fetches, r.arrives)
+        for minute, r in sent
+    ]
+
+
+def test_a_bike_waits_beside_its_machine_for_a_cart_and_the_next_one_on_the_machine(
+    factory: Factory,
+) -> None:
+    # A minute to cut, 40 to weld, and two places before the weld.
+    quick_cut = with_one_cart(
+        factory,
+        waiting_places_per_machine={"Weld": 2},
+        models={"City": {"minutes": {"Cut": 1, "Weld": 40}}},
+        workers={
+            "Ana": {"shift": "Day", "speed": {"Cut": 1.0}},
+            "Ben": {"shift": "Day", "speed": {"Weld": 1.0}},
+        },
+    )
+    played = play(quick_cut, orders(quick_cut, {}, {}, {}, {}))
+
+    # O1 is cut at 1. The cart needs 1.5 minutes to it and 1.5 to w: it is there at 1 + 3 = 4.
+    # O2 is cut at 2 and gets the second place, but O1 stands beside the machine until 3 (2.5,
+    # rounded up). Then O2 stands there, and the machine cuts O3 until 4. The cart is back at 4 + 3.
+    # At 4 O1 is there. Ben starts it, which leaves a place for O3, but O2 stands there until 6.
+    # O4 is cut from 6 to 7. O2 and O3 have the two places, so it stays until Ben starts O2 at 44.
+    assert rides(played) == [
+        (1, "O1", 90, 90, 3, 4),
+        (4, "O2", 90, 90, 6, 7),
+        (7, "O3", 90, 90, 9, 10),
+        (44, "O4", 90, 90, 46, 47),
+    ]
+    assert story_of("cut", played) == [
+        *[(0, "start"), (1, "end")],
+        *[(1, "start"), (2, "end"), (2, "spot taken"), (3, "moved on")],
+        *[(3, "start"), (4, "end"), (4, "blocked"), (4, "spot taken"), (6, "moved on")],
+        *[(6, "start"), (7, "end"), (7, "blocked"), (44, "moved on")],
+    ]
+    assert played.finished() == {"O1": 44, "O2": 84, "O3": 124, "O4": 164}
+
+
+def test_a_free_cart_takes_the_nearest_bike_even_after_closing_or_from_a_broken_machine(
+    factory: Factory,
+) -> None:
+    # Open for the 15 minutes before midnight, when a day ends for the simulator too: minute 15 is
+    # the last closing if nothing follows. O1 is welded, O2 cut and O3 painted from minute 0.
+    short_day = with_one_cart(
+        with_a_mechanic(factory),
+        shifts={"Day": {"start": "23:45", "end": "24:00"}},
+        models={
+            "City": {"minutes": {"Weld": 10, "Paint": 5}},
+            "Kids": {"minutes": {"Cut": 12, "Paint": 5}},
+            "Cargo": {"minutes": {"Paint": 13, "Assemble": 5}},
+        },
+        workers={
+            name: {
+                "shift": "Day",
+                "speed": {"Cut": 1.0, "Weld": 1.0, "Paint": 1.0, "Assemble": 1.0},
+            }
+            for name in ("Ana", "Ben", "Cleo")
+        },
+    )
+    day = orders(short_day, {"model": "City"}, {"model": "Kids"}, {"model": "Cargo"})
+    percents = as_planned(short_day, day)
+    breakdown = [Breakdown(14, "cut", "small", 60)]
+    only_today = Simulation(short_day, day, percents, breakdown)
+    percents = {f"day 1 {order}": steps for order, steps in percents.items()}
+    with_tomorrow = Simulation(short_day, [day, orders(short_day)], percents, breakdown)
+
+    # At 16 the cart brings O1 to p: 2.5 minutes to W1 and 3 with the bike. O2 has waited at C1
+    # since 12, and O3 at P1 since 13, but P1 is only 3 squares away and C1 is 10.
+    # From a it is 6 minutes to C1, which is broken, and 5 more to p.
+    # No job runs any more and everybody has left at 15, but every bike with a place gets there.
+    for run, name in ((only_today, ""), (with_tomorrow, "day 1 ")):
+        run.play()
+        assert rides(run) == [
+            (10, f"{name}O1", 150, 180, 13, 16),
+            (16, f"{name}O3", 90, 150, 18, 20),
+            (20, f"{name}O2", 360, 300, 26, 31),
+        ]
+    # The next jobs start when somebody is there again, a day later. One machine paints.
+    starts = [e.minute for e in with_tomorrow.log() if e.what == "start"]
+    assert starts == [0, 0, 0, 1440, 1440, 1445]
+
+
 def test_the_factory_never_locks_up_for_ever() -> None:
     """With one place per machine, hardly any workers and many breakdowns, every bike is finished
-    in the end, whoever chooses."""
+    in the end, whoever chooses. In two of three factories carts bring the bikes, often only one."""
     rest = [Day(id="rest", seed=0, orders=())] * 90
-    blocked = 0
+    blocked = waited_for_a_cart = 0
     for seed in range(300):
         luck = random.Random(f"cramped {seed}")
         factory = cramped(luck, small_factory(luck))
+        if seed % 3:
+            factory = with_carts(luck, factory)
         days = [small_day(luck, factory) for _ in range(3)]
         variation = draw_variation(factory, days, seed)
         breakdowns = small_breakdowns(luck, factory, days, variation)
@@ -424,8 +534,10 @@ def test_the_factory_never_locks_up_for_ever() -> None:
                 luck.randrange(len(options))
             )
         blocked += any(event.what == "blocked" for event in played.log())
+        waited_for_a_cart += any(event.what == "spot taken" for event in played.log())
         assert None not in played.finished().values(), seed
     assert blocked > 250
+    assert waited_for_a_cart > 30  # of 200 with carts: it takes a slow cart and a quick job
 
 
 def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
@@ -439,6 +551,8 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
         days = [small_day(luck, factory) for _ in range(luck.randint(1, 3))]
         if seed < 4:  # then a day without new orders
             days = list(Runs(large, "tuning").run(seed, days=luck.randint(1, 2)).days)
+        elif seed % 4 >= 2:
+            factory = with_carts(random.Random(f"carts {seed}"), factory)
         variation = draw_variation(factory, days, seed)
         breakdowns = small_breakdowns(luck, factory, days, variation)
         played = Simulation(factory, days, variation, breakdowns)
@@ -468,8 +582,8 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
         met["bike unfinished"] += None in played.finished().values()
         met["machine broken at the end"] += bool(replay.broken)
         met["bike blocked at the end"] += bool(replay.blocked)
-    # All 14 rare situations were met several times, or the days are too easy to prove much.
-    assert len(met) == 14 and min(met.values()) >= 5, met
+    # All 23 rare situations were met several times, or the days are too easy to prove much.
+    assert len(met) == 23 and min(met.values()) >= 5, met
 
 
 def test_the_same_seeds_give_the_same_log_and_another_seed_changes_times_or_breakdowns() -> None:

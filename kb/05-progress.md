@@ -22,8 +22,9 @@ networks scores 28. On 300 other tuning weeks: network 93.2, genetic algorithm 9
 weeks. Its two priorities did nothing: D-033 says what comes instead. `show training` opens a page that shows it learning,
 live or again. M2 is complete (`v0.2`). Next: the floor (E12), and only
 then the one big training and the official comparison (D-032).
-The factory has a map (D-036): `bikefactory show floor` draws it from data/factory.json, with the metres between any two
-things. Nothing uses it yet: carts come with E12-S05 (D-035).
+The factory has a map (D-036, `show floor`), and 4 carts carry the bikes from step to step (D-035): `run` says how far, how busy the
+carts were and what blocked machines waited for. Nobody has learned this floor yet, so all methods warn: E12-S06 makes them again.
+All results above are from before the carts. On the same 300 tuning weeks with carts: network 92.9, genetic 91.8, expert 90.1.
 Not yet: playing a day in the browser.
 Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 with its Why.
 

@@ -1,5 +1,5 @@
-"""What happened in a run: its score, its orders, who was busy, the jams, the repairs and the
-journey of one order. Numbers only; report.py writes them out. Score and lateness come from the
+"""What happened in a run: its score, its orders, who was busy, the jams, the rides, the repairs and
+the journey of one order. Numbers only; report.py writes them out. Score and lateness come from the
 simulator."""
 
 from collections import Counter
@@ -21,6 +21,8 @@ from bikefactory.simulator import (
     Event,
     JobEvent,
     RepairEvent,
+    Ride,
+    RideEvent,
     Simulation,
     Summary,
 )
@@ -42,6 +44,7 @@ class Visit:
     paint_change_minutes: int  # part of the time from start to end
     broke: bool  # the machine broke, so the step is not done
     rest: bool  # goes on with work that an earlier visit began
+    ride: Ride | None = None  # from here to the next step
 
 
 @dataclass(frozen=True)
@@ -100,9 +103,10 @@ class Busy:
 @dataclass(frozen=True)
 class Jam:
     """Bikes that had no place before the same step, together or one after the other, without a
-    minute in between."""
+    minute in between. Or bikes that could not leave their machine because no cart had come for the
+    one before them, on any machine."""
 
-    before: str
+    before: str | None  # None: carts were missing
     start: int
     end: int
     # Machine -> shift minutes that it stood still, without those when it was broken.
@@ -114,12 +118,26 @@ class Jam:
 
 
 @dataclass(frozen=True)
+class Travel:
+    """The rides of the whole run."""
+
+    rides: int
+    loaded_metres: int
+    empty_metres: int
+    metres_of_a_bike: float  # from its first machine to its last, average of the finished bikes
+    waited: float  # minutes on an exit spot until a cart came, average per ride
+    longest_wait: int
+    busy: float  # share of the shift hours that the carts were driving, on the days of `Busy`
+
+
+@dataclass(frozen=True)
 class RunNumbers:
     summary: Summary | None  # None: no orders
     orders: tuple[OrderResult, ...]
     average_minutes_late: float  # over all orders: 0 for one on time
     busy: Busy
     jams: tuple[Jam, ...]  # the one that cost the most first
+    travel: Travel | None  # None: no carts, or not one ride
     downtimes: tuple[Downtime, ...]  # by the time of the breakdown
 
 
@@ -141,6 +159,7 @@ def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNu
         sum(late.values()) / max(len(orders), 1),
         _busy_shares(factory, busy_days, log, blocks, downtimes),
         _jams(factory, len(days), blocks),
+        _travel(factory, busy_days, log, finished),
         downtimes,
     )
 
@@ -153,8 +172,10 @@ def visits(order: Order, log: Sequence[Event]) -> list[Visit]:
     begun = False  # some work of the current step is done
     for event in log:
         if isinstance(event, BlockedEvent) and event.order == order.id:
-            left = None if event.what == "blocked" else event.minute
+            left = event.minute if event.what == "moved on" else None
             journey[-1] = replace(journey[-1], left=left)
+        if isinstance(event, RideEvent) and event.ride.order == order.id:
+            journey[-1] = replace(journey[-1], ride=event.ride)
         if not isinstance(event, JobEvent) or event.trio.order != order.id:
             continue
         if event.what == "start":
@@ -266,10 +287,11 @@ def _minutes_within(span: Span, hours: Sequence[Span], days: int) -> int:
 
 @dataclass(frozen=True)
 class _Block:
-    """One bike that stayed on its machine because the area before its next step was full."""
+    """One bike that stayed on its machine because the area before its next step was full, or the
+    exit spot was taken."""
 
     machine: str
-    next_step: str
+    no_place_before: str | None  # None: it had a place, but the exit spot was taken
     span: Span
     stood_still: tuple[Span, ...]  # the span without the times when the machine was broken
 
@@ -279,15 +301,15 @@ def _blocks(end_of_run: int, log: Sequence[Event], downtimes: Sequence[Downtime]
     spans: list[tuple[BlockedEvent, int]] = []
     for event in log:
         if isinstance(event, BlockedEvent):
-            if event.what == "blocked":
-                since[event.order] = event
-            else:
+            if event.order in since:
                 spans.append((since.pop(event.order), event.minute))
+            if event.what != "moved on":
+                since[event.order] = event
     spans += [(event, end_of_run) for event in since.values()]
     return [
         _Block(
             event.machine,
-            event.next_step,
+            event.next_step if event.what == "blocked" else None,
             (event.minute, end),
             _outside(
                 (event.minute, end),
@@ -314,10 +336,10 @@ def _outside(span: Span, holes: Sequence[Span]) -> tuple[Span, ...]:
 
 def _jams(factory: Factory, days: int, blocks: Sequence[_Block]) -> tuple[Jam, ...]:
     together: list[list[_Block]] = []
-    latest: dict[str, list[_Block]] = {}  # the last jam before each step, and when it ends
-    until: dict[str, int] = {}
+    latest: dict[str | None, list[_Block]] = {}  # the last jam before each step, and when it ends
+    until: dict[str | None, int] = {}
     for block in sorted(blocks, key=lambda block: block.span):
-        step, (start, end) = block.next_step, block.span
+        step, (start, end) = block.no_place_before, block.span
         if start > until.get(step, -1):
             latest[step] = []
             together.append(latest[step])
@@ -332,8 +354,42 @@ def _jams(factory: Factory, days: int, blocks: Sequence[_Block]) -> tuple[Jam, .
         if lost.total():  # a jam that only lasts a night costs nothing
             end = max(block.span[1] for block in jam)
             # `+` leaves out the machines that lost nothing: blocked at night, or broken too.
-            jams.append(Jam(jam[0].next_step, jam[0].span[0], end, +lost))
+            jams.append(Jam(jam[0].no_place_before, jam[0].span[0], end, +lost))
     return tuple(sorted(jams, key=lambda jam: -jam.all_lost))
+
+
+def _travel(
+    factory: Factory, days: int, log: Sequence[Event], finished: Mapping[str, int | None]
+) -> Travel | None:
+    rides = [event for event in log if isinstance(event, RideEvent)]
+    if factory.carts is None or not rides:
+        return None
+    left_machine: dict[str, int] = {}  # order -> since when it stands on an exit spot
+    waits = []
+    by_order = Counter[str]()
+    driving = 0
+    somebody_here = _shift_hours(factory)
+    for event in log:
+        if isinstance(event, JobEvent) and event.what == "end":
+            left_machine[event.trio.order] = event.minute
+        elif isinstance(event, BlockedEvent) and event.what == "moved on":
+            left_machine[event.order] = event.minute
+        elif isinstance(event, RideEvent):
+            ride = event.ride
+            waits.append(ride.fetches - left_machine[ride.order])
+            by_order[ride.order] += ride.loaded_metres
+            driving += _minutes_within((event.minute, ride.arrives), somebody_here, days)
+    whole_way = [by_order[order] for order, minute in finished.items() if minute is not None]
+    on_shift = days * sum(end - start for start, end in somebody_here)
+    return Travel(
+        len(rides),
+        loaded_metres=by_order.total(),
+        empty_metres=sum(event.ride.empty_metres for event in rides),
+        metres_of_a_bike=sum(whole_way) / max(len(whole_way), 1),
+        waited=sum(waits) / len(waits),
+        longest_wait=max(waits),
+        busy=driving / (factory.carts.number * on_shift),
+    )
 
 
 def _downtimes(end_of_run: int, log: Sequence[Event]) -> tuple[Downtime, ...]:

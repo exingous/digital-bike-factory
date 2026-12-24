@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+from before_carts import large_without_carts
+
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
 from bikefactory.rules import (
@@ -214,6 +216,13 @@ def test_a_bike_that_would_block_its_machine_waits_and_one_that_frees_another_go
     assert order_of(cutting | one_place, first, city, kids) == "first kids city"
     assert order_of(cutting, first, city, kids) == "first city kids"
     assert order_of(cutting | one_place, first, city, kids | {"deadline": 880}) == "first city"
+    # The same with a cart: at 500 the first bike is still on its way, but its place is taken.
+    a_cart = {
+        "map": json.loads(factory.model_dump_json())["map"],
+        "carts": {"number": 1, "promised_minutes_per_ride": 1},
+    }
+    assert order_of(cutting | one_place | a_cart, first, city, kids) == "first kids city"
+    assert order_of(cutting | a_cart, first, city, kids) == "first city kids"
 
     # Ana has cut two bikes before 480, when Ben comes to weld. The second is still on the saw,
     # because the first has the only place. The Cargo is half an hour more pressing, 0.5 marks, but
@@ -372,7 +381,7 @@ def test_the_network_is_told_what_matters_today_and_also_sends_the_mechanic(
 
 
 def test_the_expert_rule_and_the_trained_network_are_far_ahead_of_the_others() -> None:
-    large = load_factory(ROOT / "data/factory.json")
+    large = large_without_carts()  # they were made for it
     good = [load_expert(ROOT / "data/expert-rule.json"), load_network(ROOT / "data/network.json")]
     weeks = Runs(large, "tuning").started(range(1001, 1005))  # nobody learned from these
     played = play_many(weeks, [*(method.rule for method in good), *SIMPLE])
