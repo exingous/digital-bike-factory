@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Digital bike factory in 3D (sketch)</title>
+  </head>
+  <body>
+    <canvas id="factory" tabindex="0" role="img" aria-label="The factory in 3D. Drag to turn, scroll to zoom."></canvas>
+    <div id="signs" aria-hidden="true"></div>
+    <header>
+      <h1>
+        This bike factory is run by<br />
+        <label><span class="hidden">Who runs it</span><select id="who"></select></label>
+      </h1>
+    </header>
+    <aside>
+      <dl id="numbers"></dl>
+      <p id="what"></p>
+    </aside>
+    <footer>
+      <button id="play" type="button"></button>
+      <output id="clock"></output>
+      <div class="day">
+        <input id="time" type="range" min="0" aria-label="Time of day" />
+        <div id="hours" aria-hidden="true"></div>
+      </div>
+      <fieldset id="speeds">
+        <legend class="hidden">Speed</legend>
+      </fieldset>
+      <div class="camera">
+        <button id="nearer" type="button" aria-label="Zoom in">+</button>
+        <button id="farther" type="button" aria-label="Zoom out">−</button>
+        <button id="home" type="button" aria-label="Back to the first view">
+          <svg viewBox="0 0 16 16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" /></svg>
+        </button>
+      </div>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
