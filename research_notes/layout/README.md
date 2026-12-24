@@ -5,7 +5,7 @@
 > (D-049), so late bikes cost more. Played again on the same 300 weeks, with the same rules by hand: the published
 > network earns $8,540 a week instead of $9,884. Refusing brings +$5,283 ± 1,110, converting +$3,105 ± 1,159, both
 > +$6,538 ± 1,434, and converting on top of refusing +$1,255 ± 463. The story below: −$40,985 by waiting, +$13,609 with
-> the conversion. No conclusion changes.
+> the conversion. None of this changes a conclusion; moving was not played again.
 
 ## The answer
 A normal week leaves the published network **$9,884** of profit. Two simple rules written by hand, on top of it:
