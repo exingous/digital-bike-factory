@@ -1,0 +1,2244 @@
+diff --git a/lab/all.sh b/lab/all.sh
+new file mode 100644
+index 0000000..661558e
+--- /dev/null
++++ b/lab/all.sh
+@@ -0,0 +1,21 @@
++# Everything in the order in which it was run. About 2 hours with 4 cores, half an hour of it training.
++set -e
++run() { echo "== $*"; PYTHONPATH=lab uv run --no-sync python "$@"; }
++run lab/checks.py
++run lab/marginal.py
++run lab/search_both.py network 60      # finds the two rules by hand again: lab/both-network-60.json
++run lab/moves.py
++run lab/insert.py
++run lab/timing.py
++run lab/train.py changes 170 1         # the two trainings
++run lab/train.py convert 220 1
++run lab/final.py
++run lab/judge_nets.py
++run lab/learnable.py
++run lab/learnable.py fresh
++run lab/story.py 5457 5064
++run lab/tune_expert.py
++run lab/demand.py
++run lab/refused.py
++run lab/ceiling.py network 300 240 both
++run lab/ceiling.py network 150 240
+diff --git a/lab/both-network-60.json b/lab/both-network-60.json
+new file mode 100644
+index 0000000..7a4532b
+--- /dev/null
++++ b/lab/both-network-60.json
+@@ -0,0 +1,16 @@
++{
++ "change": {
++  "hours": 11.223,
++  "expect": 0.821,
++  "gain": 0.636,
++  "at_least": 1.355,
++  "short": 2.993
++ },
++ "refuse": {
++  "times": 0.914,
++  "queue": 0.877,
++  "crowd": 0.32,
++  "minute_costs": -0.404,
++  "full_minute_costs": 0.346
++ }
++}
+\ No newline at end of file
+diff --git a/lab/ceiling.py b/lab/ceiling.py
+new file mode 100644
+index 0000000..ad727dc
+--- /dev/null
++++ b/lab/ceiling.py
+@@ -0,0 +1,29 @@
++"""How much could converting earn at most? Each option is tried in 16 imagined futures first."""
++import time, sys, pickle
++from lab import *
++who = {"expert": EXPERT, "network": NETWORK}[sys.argv[1]]
++n = range(5501, 5501 + int(sys.argv[2]))
++every = int(sys.argv[3]); 
++lab = money(ask_every=every, ask_when_broken=True, only_to_broken_for=12.0, best_source=True)
++both = json.load(open("lab/both-network-60.json"))
++rule, B = both["change"], both["refuse"]
++wide = dict(rule, gain=0.3, at_least=0.0)
++refuse = B if len(sys.argv) > 4 else None
++lab["offers"] = bool(refuse)
++s = starts(n, lab); futures = starts(range(5801, 6001), lab)
++base, byrule, bywide = play(s, [player(who, None, refuse), player(who, rule, refuse), player(who, wide, refuse)])
++t = time.time()
++out = core.play_trying(s, player(who, wide, refuse), futures, 16, 3, -9.0, 1.0, CORES)
++tried = {f: [m[i] for m, _ in out] for i, f in enumerate(FIELDS)}
++print(sys.argv[1:], "weeks", len(n), "seconds", round(time.time() - t))
++large = [len(hours_lost(k)) for k in n]
++for name, r in (("rule", byrule), ("wide rule", bywide), ("tried first", tried)):
++    print(f"{name:12} all {gap(r['profit'], base['profit'])}, conversions {mean(r['conversions']):.2f}; without large", end=" ")
++    for test in (lambda k: k == 0, lambda k: k >= 1):
++        pick = [i for i in range(len(n)) if test(large[i])]
++        print(gap([r['profit'][i] for i in pick], [base['profit'][i] for i in pick]), f"({len(pick)})", end=" | ")
++    print()
++print("tried first against rule", gap(tried["profit"], byrule["profit"]))
++from collections import Counter
++print(Counter((STEPS[a], STEPS[b]) for _, made in out for _, _, a, b in made).most_common(20))
++pickle.dump((list(n), base, byrule, tried, [m for _, m in out]), open(f"lab/ceiling-{sys.argv[1]}-{every}.pkl", "wb"))
+diff --git a/lab/checks.py b/lab/checks.py
+new file mode 100644
+index 0000000..3612594
+--- /dev/null
++++ b/lab/checks.py
+@@ -0,0 +1,49 @@
++"""Is the lab right? Run after each change of the simulator."""
++from lab import *
++from bikefactory.simulator import play_games
++n = range(5101, 5201)
++both = json.load(open("lab/both-network-60.json")); W, B = both["change"], both["refuse"]
++plain = [core.Simulation(**week(k), lab=None) for k in n]
++for name, who in (("expert", EXPERT), ("genetic", GENETIC), ("network", NETWORK)):
++    old = core.play_games(plain, [who] * len(n), CORES)
++    asked = play(starts(n, money(ask_every=15, ask_when_broken=True, offers=True)), [player(who)])[0]
++    print(name, "asked all the time and always says no: same score and profit as the simulator of E11-S03:",
++          [o[0] for o in old] == asked["score"], [o[4] for o in old] == asked["profit"])
++r = play(starts(n, money(ask_every=60, ask_when_broken=True, offers=True)), [player(NETWORK, W, B), player("quickest-first", dict(W, gain=0.05), B)])
++for x in r:
++    print("two ways to count the profit differ by at most", round(max(abs(a - b) for a, b in zip(x["profit"], x["sum_of_parts"])), 2), "dollars; conversions", mean(x["conversions"]), "refused", mean(x["refused"]))
++again = play(starts(n, money(ask_every=60, ask_when_broken=True, offers=True)), [player(NETWORK, W, B)], 1)[0]
++print("same with 1 core", again["profit"] == r[0]["profit"])
++# The rules of the floor, followed through the log with many conversions (by dice) and refusals.
++from bikefactory.simulator import play_games  # noqa: F401
++dice = dict(hours=0.0, expect=0.0, gain=0.3, at_least=0.0, short=0.0)
++broken_rules = jobs = made = lost = no = 0
++for k, sim in zip(n, starts(n, money(ask_every=60, ask_when_broken=True, offers=True))):
++    sim.play_player(player(NETWORK, dice, B))
++    factory, orders = week(k)["factory"], week(k)["orders"]
++    step = list(factory["machine_steps"]); state = ["free"] * len(step); busy = set(); refused = set(); mechanics = {}
++    left = [[s for s, m in enumerate(factory["base_minutes"][o["model"]]) if m] for o in orders]
++    def rule(ok):
++        global broken_rules
++        broken_rules += not ok
++    for t, what, c, extra in sim.log():
++        if what == "start":
++            order, worker, machine = c[:3]; jobs += 1
++            rule(state[machine] == "free" and worker not in busy and order not in refused and left[order][:1] == [step[machine]])
++            rule(factory["workers"][worker]["speeds"][step[machine]] is not None)
++            state[machine] = "work"; busy.add(worker)
++        elif what in ("end", "pause"):
++            order, worker, machine = c[:3]; busy.discard(worker)
++            if what == "end": rule(state[machine] == "work"); state[machine] = "free"; left[order].pop(0)
++        elif what in ("blocked", "spot taken"): state[c[1]] = "blocked"
++        elif what == "moved on" and state[c[1]] == "blocked": state[c[1]] = "free"
++        elif what == "refused": no += 1; rule(len(left[c[0]]) == len([m for m in factory["base_minutes"][orders[c[0]]["model"]] if m])); refused.add(c[0])
++        elif what == "converting":
++            made += 1; rule(state[c[1]] == "free" and step[c[1]] == c[0]); state[c[1]] = "converting"
++            rule(t % 1440 + 60 <= (480 if t % 1440 < 480 else 960))
++        elif what == "converted": rule(state[c[1]] == "converting"); state[c[1]] = "free"; step[c[1]] = c[2]
++        elif what == "breakdown":
++            if state[c[1]] == "converting": lost += 1
++            state[c[1]] = "broken"
++        elif what == "repaired": state[c[0]] = "free"
++print(f"{len(n)} weeks, {jobs} jobs, {made} conversions ({lost} lost to a breakdown), {no} refusals: rules broken {broken_rules} times")
+diff --git a/lab/demand.py b/lab/demand.py
+new file mode 100644
+index 0000000..1a7fe46
+--- /dev/null
++++ b/lab/demand.py
+@@ -0,0 +1,44 @@
++"""Two other worlds. 1: more orders than the factory can do, so that saying no is a real choice.
++2: each day has a favourite model, so that the work of the steps goes up and down.
++Conversions and refusals with settings searched again in each world (5301 to 5500), judged on 5501 to 5800."""
++import random, sys
++import bikefactory.runs as runs_module
++from lab import *
++import lab as lab_module
++from search_both import search, settings
++from bikefactory.orders import Day
++def world(orders=200, favourite=0.0):
++    factory = FACTORY.model_copy(update={"orders_per_day": orders})
++    real_day = runs_module._day
++    class Luck(random.Random):
++        """Draws the favourite of the day more often. Only the choice of the model has a list of 12."""
++        def choice(self, seq):
++            if len(seq) == len(MODELS):
++                if not hasattr(self, "fav"): self.fav = random.Random(self.random()).choice(seq)
++                if self.random() < favourite: return self.fav
++            return super().choice(seq)
++    def day(f, day_id, number, kind, luck):
++        if favourite:
++            mine = Luck(); mine.setstate(luck.getstate()); luck = mine
++        return real_day(f, day_id, number, kind, luck)
++    r = Runs(factory, "tuning")
++    def make(numbers, lab):
++        runs_module._day = day
++        try:
++            out = []
++            for n in numbers:
++                run = r.run(n)
++                out.append(core.Simulation(**run_for_rust(factory, run.days, run.variation, run.breakdowns), lab=lab))
++            return out
++        finally:
++            runs_module._day = real_day
++    return make
++if __name__ == "__main__":
++    ON = money(offers=True, ask_every=60, ask_when_broken=True)
++    for name, args in (("as today", {}), ("220 orders", dict(orders=220)), ("240 orders", dict(orders=240)), ("a favourite each day, 40%", dict(favourite=0.4))):
++        make = world(**args)
++        look, check = make(range(5301, 5501), ON), make(range(5501, 5801), ON)
++        both = search(NETWORK, look, rounds=8, cands=20, say=False)
++        W, B = settings(both)
++        no, conv, ref, two = play(check, [player(NETWORK), player(NETWORK, W), player(NETWORK, None, B), player(NETWORK, W, B)])
++        print(f"{name:26} profit {mean(no['profit']):9,.0f} | convert {gap(conv['profit'], no['profit'])} ({mean(conv['conversions']):.2f}) | refuse {gap(ref['profit'], no['profit'])} ({mean(ref['refused']):.0f}) | both {gap(two['profit'], no['profit'])} -> {mean(two['profit']):,.0f}, refused {mean(two['refused']):.0f}, conversions {mean(two['conversions']):.2f} | converting on top {gap(two['profit'], ref['profit'])}", flush=True)
+diff --git a/lab/final.py b/lab/final.py
+new file mode 100644
+index 0000000..9920f7f
+--- /dev/null
++++ b/lab/final.py
+@@ -0,0 +1,41 @@
++"""The tables of the README: the winners of the search (5301 to 5500) judged on 5501 to 5800."""
++import sys
++from lab import *
++both = json.load(open("lab/both-network-60.json")); C, B = both["change"], both["refuse"]
++n = range(5501, 5801)
++large = [len(hours_lost(k)) for k in n]
++ON = dict(ask_every=240, ask_when_broken=True, offers=True)
++def four(who, kind="normal", **lab):
++    s = starts(n, money(**(ON | lab)), kind)
++    return play(s, [player(who), player(who, C), player(who, None, B), player(who, C, B)])
++NAMES = ("nothing", "convert", "refuse", "both")
++def some(r, b, test):
++    pick = [i for i in range(len(n)) if test(i)]
++    return gap([r["profit"][i] for i in pick], [b["profit"][i] for i in pick]) + f" ({len(pick)})"
++if __name__ == "__main__":
++    results = {}
++    for title, who, kind in (("network", NETWORK, "normal"), ("genetic", GENETIC, "normal"), ("expert", EXPERT, "normal"), ("network calm", NETWORK, "calm"), ("network hard", NETWORK, "hard")):
++        r = results[title] = four(who, kind); b = r[0]
++        for name, x in zip(NAMES, r):
++            print(f"{title:13} {name:8} profit {mean(x['profit']):8,.0f} median {statistics.median(x['profit']):8,.0f} loss in {sum(p < 0 for p in x['profit']):3} weeks | {gap(x['profit'], b['profit']) if x is not b else '':>16} | late {mean(x['late']):5.1f} refused {mean(x['refused']):5.1f} on time of all {1 - (mean(x['late']) + mean(x['refused']) + mean(x['unfinished'])) / 1000:.1%} conversions {mean(x['conversions']):.2f}", flush=True)
++        print("   converting on top of refusing", gap(r[3]["profit"], r[2]["profit"]))
++    r = results["network"]; b = r[0]
++    jam = [p > 30000 for p in b["penalties"]]
++    for name, x in zip(NAMES[1:], r[1:]):
++        print(name, "| 0 large", some(x, b, lambda i: large[i] == 0), "| 1", some(x, b, lambda i: large[i] == 1), "| 2+", some(x, b, lambda i: large[i] > 1),
++              "| jam weeks", some(x, b, lambda i: jam[i]), "| others", some(x, b, lambda i: not jam[i]))
++        d = sorted([p - q for p, q in zip(x["profit"], b["profit"])], reverse=True)
++        print("   weeks better/same/worse", sum(v > 0 for v in d), sum(v == 0 for v in d), sum(v < 0 for v in d), "the 30 best weeks give", round(sum(d[:30]) / sum(d), 2), "of the gain; median", round(statistics.median(d)))
++    print("profit without the changes: jam weeks", round(mean([p for p, j in zip(b["profit"], jam) if j])), "others", round(mean([p for p, j in zip(b["profit"], jam) if not j])))
++    print("lead of the network over the expert:", [gap(x["profit"], y["profit"]) for x, y in zip(results["network"], results["expert"])])
++    print("lead of the network over the genetic:", [gap(x["profit"], y["profit"]) for x, y in zip(results["network"], results["genetic"])])
++    b = results["network"][2]["profit"]; base = results["network"][0]["profit"]
++    def only(who, **lab): return play(starts(n, money(**(ON | lab))), who)
++    print("\nvariants with the network: converting alone against nothing | converting on top of refusing")
++    slow = dict(C, short=8.0, gain=0.5)
++    pairs = [[STEPS[j] in ("Bend", "Test") and x for j, x in enumerate(row)] for row in becomes()]
++    for name, rule, lab in [("as above", C, {}), ("30 minutes", C, dict(convert_minutes=30)), ("120 minutes", C, dict(convert_minutes=120)), ("240 minutes", slow, dict(convert_minutes=240)), ("60 minutes, that rule", slow, {}),
++                            ("costs $1,000", C, dict(convert_cost=1000.0)), ("only to Test and Bend", C, dict(becomes=pairs)), ("light tables only", C, dict(becomes=becomes((LIGHT,)))), ("stations only", C, dict(becomes=becomes((STATIONS,)))),
++                            ("waiting places stay", C, dict(places_move=False)), ("asked every 15 min", C, dict(ask_every=15)), ("asked every hour", C, dict(ask_every=60)), ("asked each morning and at breakdowns", C, dict(ask_every=1440)), ("asked each morning only", C, dict(ask_every=1440, ask_when_broken=False)), ("asked every 4 h only", C, dict(ask_when_broken=False))]:
++        x, y = only([player(NETWORK, rule), player(NETWORK, rule, B)], **lab)
++        print(f"{name:38} {gap(x['profit'], base):>16} ({mean(x['conversions']):.2f} a week, asked {mean(x['questions']):.0f}) | {gap(y['profit'], b)} ({mean(y['conversions']):.2f})", flush=True)
+diff --git a/lab/insert.py b/lab/insert.py
+new file mode 100644
+index 0000000..5ed0dfe
+--- /dev/null
++++ b/lab/insert.py
+@@ -0,0 +1,26 @@
++"""One large breakdown (the part takes 46 hours) on Tuesday at 10:00, one step at a time, in 100 weeks without any
++other large one: what it costs, and what each change saves. The repair part of $2,500 is in the costs."""
++from lab import *
++both = json.load(open("lab/both-network-60.json"))
++C, B = both["change"], both["refuse"]
++n = range(5101, 5201)
++lab = money(ask_every=60, ask_when_broken=True, offers=True)
++def build(machine=None, wait=46 * 60):
++    sims = []
++    for k in n:
++        w = dict(week(k)); b = [x for x in w["breakdowns"] if x["size"] != 2]
++        if machine is not None:
++            b.append(dict(minute=1440 + 120, machine=machine, size=2, hands_on_minutes=120, wait_for_part_minutes=wait))
++        w["breakdowns"] = b
++        sims.append(core.Simulation(**w, lab=lab))
++    return sims
++if __name__ == "__main__":
++    who = [player(NETWORK), player(NETWORK, C), player(NETWORK, None, B), player(NETWORK, C, B)]
++    calm = play(build(), who)
++    print("No large breakdown at all: profit", [round(mean(c["profit"])) for c in calm], "(nothing, convert, refuse, both)")
++    print("step       | costs if only waited out | converting saves (how often) | refusing saves | both save | with the part after 4 h it costs")
++    for i, step in enumerate(STEPS):
++        m = next(j for j, x in enumerate(week(5101)["factory"]["machine_steps"]) if x == i)
++        a, c, r, t = play(build(m), who)
++        fast = play(build(m, 240), who[:1])[0]
++        print(f"{step:10} | {gap(calm[0]['profit'], a['profit'])} | {gap(c['profit'], a['profit'])} ({mean(c['conversions']):.2f}) | {gap(r['profit'], a['profit'])} | {gap(t['profit'], a['profit'])} | {gap(calm[0]['profit'], fast['profit'])}", flush=True)
+diff --git a/lab/judge_nets.py b/lab/judge_nets.py
+new file mode 100644
+index 0000000..1a57329
+--- /dev/null
++++ b/lab/judge_nets.py
+@@ -0,0 +1,36 @@
++"""The two trainings judged on 5501 to 5800, always with their last network: nothing was picked."""
++import pickle
++from final import *
++from train import net_player, LAB
++def last(kind): return pickle.load(open(f"lab/train-{kind}-1.pkl", "rb"))
++T1, T2 = last("changes"), last("convert")
++def variant(x, change=True, order=True, **more):
++    p = net_player(x, True)
++    if not change: p["change_head"] = None
++    if not order: p["order_head"] = None
++    return p | more
++s = starts(n, money(**LAB))
++end1, end2 = T1[-1][2], T2[-1][2]
++half = next(k for k in T1 if k[0] >= T1[-1][0] / 2)
++half2 = next(k for k in T2 if k[0] >= T2[-1][0] / 2)
++players = {"published network": player(NETWORK), "with both rules by hand": player(NETWORK, C, B),
++           f"training 1, generation {half[0]}": variant(half[2], change=False), f"training 1, generation {T1[-1][0]}": variant(end1, change=False),
++           "  without refusing": variant(end1, change=False, order=False),
++           "  with the conversion rule by hand": variant(end1, change=False, change_=None) | dict(change=C),
++           f"training 2, generation {half2[0]}": variant(half2[2]), f"training 2, generation {T2[-1][0]}": variant(end2), "  without converting": variant(end2, change=False),
++           "  with the conversion rule by hand ": variant(end2, change=False) | dict(change=C)}
++def main():
++    for p in players.values(): p.pop("change_", None)
++    r = dict(zip(players, play(s, list(players.values()))))
++    b = r["published network"]; h = r["with both rules by hand"]
++    for name, x in r.items():
++        print(f"{name:36} {mean(x['profit']):8,.0f} | {gap(x['profit'], b['profit'])} | against both rules by hand {gap(x['profit'], h['profit'])} | late {mean(x['late']):.0f} refused {mean(x['refused']):.0f} conversions {mean(x['conversions']):.2f} penalties {mean(x['penalties']):,.0f} paint {mean(x['colour_changes']):.0f}", flush=True)
++    names = list(r)
++    print("training 1: what the conversion rule by hand adds", gap(r[names[5]]["profit"], r[names[3]]["profit"]))
++    print("training 2: what its conversions earn", gap(r[names[7]]["profit"], r[names[8]]["profit"]))
++    print("training 1: what refusing earns", gap(r[names[3]]["profit"], r[names[4]]["profit"]))
++    print("training 1: second half of the generations", gap(r[names[3]]["profit"], r[names[2]]["profit"]))
++    print("training 2: second half of the generations", gap(r[names[7]]["profit"], r[names[6]]["profit"]))
++    large_ = lambda x, y, k: some(x, y, lambda i: min(large[i], 2) == k)
++    print("training 2 with against without converting, by large breakdowns", [large_(r[names[7]], r[names[8]], k) for k in (0, 1, 2)])
++if __name__ == "__main__": main()
+diff --git a/lab/lab.py b/lab/lab.py
+new file mode 100644
+index 0000000..a8cba64
+--- /dev/null
++++ b/lab/lab.py
+@@ -0,0 +1,99 @@
++"""Throwaway (DBF-1501): the weeks, the money, the players."""
++import dataclasses, functools, json, math, statistics, sys
++import bikefactory_core as core
++from bikefactory.factory import load_factory
++from bikefactory.rules import load_expert
++from bikefactory.runs import Runs
++from bikefactory.simulator import run_for_rust, rule_for_rust
++
++FACTORY = load_factory("data/factory.json")
++STEPS = list(FACTORY.steps)
++MODELS = list(FACTORY.models)
++CORES = 4
++RUNS = Runs(FACTORY, "tuning")
++EXPERT = rule_for_rust(load_expert().rule)
++
++
++def _published():
++    """The published AIs, with a 0 for the new fact, the price. So they play as before."""
++    facts = core.facts()
++    jobs = [f[0] for f in facts].index("length of the repair")
++    weights = json.load(open("data/genetic-algorithm.json"))["weights"]
++    network = json.load(open("data/network.json"))["numbers"]
++    row = 16 * (jobs - 1)
++    return ([weights.get(f[0], 0.0) for f in facts],
++            dict(numbers=network[:row] + [0.0] * 16 + network[row:], save_paint=0.0))
++
++
++GENETIC, NETWORK = _published()
++
++# The money of data/factory.json (E11-S02). The profit comes from rust/src/money.rs (E11-S03).
++MONEY = json.load(open("data/factory.json"))["money"]
++PER_WEEK = 5 * (40 * 8 * MONEY["wages_an_hour"]["worker"] + 2 * 8 * MONEY["wages_an_hour"]["mechanic"] + sum(MONEY["each_day"].values()))
++LIGHT = ("Cut", "Bend", "Sand")
++STATIONS = ("Decals", "Wheels", "Drivetrain", "Assemble", "Test")
++FIELDS = ("profit sales materials penalties paint energy conversions_cost conversions refused unfinished late "
++          "accepted colour_changes score questions mechanic_minutes overtime parts fixed sum_of_parts").split()
++
++
++def usual_work():
++    """Minutes of each step per open minute, at speed 1."""
++    per_order = [statistics.fmean(m.minutes.get(s, 0) for m in FACTORY.models.values()) for s in STEPS]
++    return [p * 200 / 960 for p in per_order]
++
++
++def becomes(families=(LIGHT, STATIONS)):
++    return [[any(a in f and b in f for f in families) and a != b for b in STEPS] for a in STEPS]
++
++
++def money(**changes):
++    lab = dict(price=[float(MONEY["bikes"][m]["price"]) for m in MODELS],
++               materials=[float(MONEY["bikes"][m]["materials"]) for m in MODELS],
++               rush_extra=0.15, late_per_hour=0.05, late_max=0.5, paint_change=30.0, energy_per_minute=4.8 / 60,
++               overtime_per_minute=45 / 60, parts=[100.0, 400.0, 2500.0], fixed=float(PER_WEEK),
++               convert_minutes=60, convert_cost=200.0, becomes=becomes(), ask_every=0, ask_when_broken=False,
++               places_move=True, places_per_machine=2, only_to_broken_for=0.0, best_source=False, head_start=0.0, offers=False, usual_work=usual_work(), price_counts=0.0)
++    return lab | changes
++
++
++@functools.lru_cache(maxsize=4000)
++def week(number, kind="normal"):
++    run = RUNS.run(number, kind)
++    return run_for_rust(FACTORY, run.days, run.variation, run.breakdowns)
++
++
++def starts(numbers, lab, kind="normal", factory=None):
++    sims = []
++    for n in numbers:
++        w = dict(week(n, kind))
++        if factory:
++            w["factory"] = factory
++        sims.append(core.Simulation(**w, lab=lab))
++    return sims
++
++
++def player(rule, change=None, refuse=None, change_head=None, order_head=None):
++    return dict(rule=rule, change=change, refuse=refuse, change_head=change_head, order_head=order_head)
++
++
++def play(sims, players, cores=CORES):
++    """[player][field][week]"""
++    out = core.play_lab(sims, players, cores)
++    n = len(sims)
++    return [{f: [row[i] for row in out[p * n:(p + 1) * n]] for i, f in enumerate(FIELDS)} for p in range(len(players))]
++
++
++def mean(x):
++    return statistics.fmean(x)
++
++
++def gap(a, b, digits=0):
++    """a - b, with the 95% margin."""
++    d = [x - y for x, y in zip(a, b, strict=True)]
++    return f"{mean(d):+,.{digits}f} ± {1.96 * statistics.stdev(d) / math.sqrt(len(d)):,.{digits}f}"
++
++
++def hours_lost(number, kind="normal"):
++    """Of the week's large breakdowns: how many, and the machines."""
++    w = week(number, kind)
++    return [(b["minute"], b["machine"], b["wait_for_part_minutes"]) for b in w["breakdowns"] if b["size"] == 2]
+diff --git a/lab/learnable.py b/lab/learnable.py
+new file mode 100644
+index 0000000..fdd5548
+--- /dev/null
++++ b/lab/learnable.py
+@@ -0,0 +1,17 @@
++"""What does a conversion earn that is picked by a throw of dice? A brain that starts from nothing meets only those.
++If they lose money, the first thing it learns is never to convert. On 5501 to 5800, network, with refusing."""
++import sys
++from final import *
++if "fresh" in sys.argv: n = range(5801, 6001)  # weeks that did not choose the narrower question
++dice = dict(hours=0.0, expect=0.0, gain=0.05, at_least=0.0, short=0.0)
++base = play(starts(n, money(offers=True)), [player(NETWORK), player(NETWORK, None, B)])
++one = dict(only_to_broken_for=12.0, best_source=True)
++for name, chance, lab in [("any conversion", 0.05, {}),
++                          ("only to a step with fewer machines than usual", 0.5, dict(only_to_broken_for=12.0)),
++                          ("and only from the least busy step of the family", 0.5, one), ("the same, always yes", 1.1, one),
++                          ("the same, only for Test and Bend, always yes", 1.1, dict(one, becomes=[[(STEPS[j] in ("Bend", "Test") or STEPS[i] in ("Bend", "Test")) and x for j, x in enumerate(row)] for i, row in enumerate(becomes())]))]:
++    r = play(starts(n, money(ask_every=240, ask_when_broken=True, offers=True, **lab)), [player(NETWORK, dict(dice, gain=chance)), player(NETWORK, dict(dice, gain=chance), B), player(NETWORK, C), player(NETWORK, C, B)])
++    for title, x, b in (("without refusing", r[0], base[0]), ("with refusing", r[1], base[1])):
++        made = mean(x["conversions"]); g = mean(x["profit"]) - mean(b["profit"])
++        print(f"{name:52} {title:17} {made:.2f} by dice a week, {gap(x['profit'], b['profit'])} a week, {g / made:+,.0f} each")
++    print(f"{'':52} the rule by hand keeps {gap(r[2]['profit'], base[0]['profit'])} alone, {gap(r[3]['profit'], base[1]['profit'])} on top of refusing; asked {mean(r[2]['questions']):.1f} times")
+diff --git a/lab/marginal.py b/lab/marginal.py
+new file mode 100644
+index 0000000..ea37303
+--- /dev/null
++++ b/lab/marginal.py
+@@ -0,0 +1,44 @@
++"""What is it worth to convert one machine for good?"""
++import copy
++from lab import *
++n = range(5101, 5401)
++lab = money()
++def changed_factory(steps_of, places_with=True):
++    """The machines get these steps. The map is kept: a machine works from the area of its new step."""
++    f = dict(week(5101)["factory"])
++    old = f["machine_steps"]
++    f["machine_steps"] = steps_of
++    f["places"] = [None if p is None else (2 * sum(x == i for x in steps_of) if places_with else p) for i, p in enumerate(f["places"])]
++    f["carts"] = remap(f["carts"], old, steps_of)
++    return f
++
++def remap(carts, old, new):
++    """Letters on the map follow the new steps; the places stay."""
++    letters = {}
++    signs = {v: k for k, v in FACTORY.map.signs.items()}
++    def label(steps):
++        seen = {}; out = []
++        for x in steps:
++            seen[x] = seen.get(x, 0) + 1
++            out.append(f"{signs[STEPS[x]]}{seen[x]}")
++        return out
++    a, b = label(old), label(new)
++    change = dict(zip(a, b))
++    carts = copy.deepcopy(carts)
++    carts["map"]["rows"] = ["  ".join(change.get(x, x) for x in row.split()) for row in carts["map"]["rows"]]
++    carts["map"]["machines"] = [(name, step) for (name, _), step in zip(carts["map"]["machines"], new)]
++    return carts
++
++if __name__ == "__main__":
++    base = play(starts(n, lab), [player(NETWORK)])[0]
++    old = week(5101)["factory"]["machine_steps"]
++    same = play(starts(n, lab, factory=changed_factory(list(old))), [player(NETWORK)])[0]
++    print("naming the map again changes nothing:", same["profit"] == base["profit"])
++    machines_of = lambda i: [m for m, x in enumerate(old) if x == i]
++    print("One machine converted for the whole week, for free. Profit a week more than today")
++    for a in STEPS:
++        for b in STEPS:
++            if not (a != b and ((a in LIGHT and b in LIGHT) or (a in STATIONS and b in STATIONS) or (a in ("Weld", "Sand") and b == "Paint"))): continue
++            steps = list(old); steps[machines_of(STEPS.index(a))[-1]] = STEPS.index(b)
++            r = play(starts(n, lab, factory=changed_factory(steps)), [player(NETWORK)])[0]
++            print(f"{a:>10} -> {b:<10} {gap(r['profit'], base['profit']):>18}", flush=True)
+diff --git a/lab/moves.py b/lab/moves.py
+new file mode 100644
+index 0000000..50b0b07
+--- /dev/null
++++ b/lab/moves.py
+@@ -0,0 +1,38 @@
++"""Is it worth moving a machine? Every pair of machines changes places for free, for the whole week."""
++import copy, itertools, sys
++from lab import *
++W = {'hours': 6, 'expect': 0.8, 'gain': 0.55, 'at_least': 0.8, 'short': 4}
++lab = money()
++base_factory = week(5101)["factory"]
++steps = base_factory["machine_steps"]
++rows = base_factory["carts"]["map"]["rows"]
++signs = {v: k for k, v in FACTORY.map.signs.items()}
++def names():
++    seen = {}; out = []
++    for x in steps:
++        seen[x] = seen.get(x, 0) + 1; out.append(f"{signs[STEPS[x]]}{seen[x]}")
++    return out
++NAMES = names()
++def with_rows(new_rows):
++    f = dict(base_factory); f["carts"] = copy.deepcopy(f["carts"]); f["carts"]["map"]["rows"] = new_rows
++    return f
++def swapped(rows, pairs):
++    for a, b in pairs:
++        rows = ["  ".join({a: b, b: a}.get(x, x) for x in r.split()) for r in rows]
++    return rows
++if __name__ == "__main__":
++    look, check = range(5101, 5141), range(5501, 5801)
++    b = play(starts(look, lab), [player(NETWORK)])[0]
++    everything = NAMES + [signs[s].lower() for s in STEPS]
++    pairs = [(a, c) for a, c in itertools.combinations(everything, 2) if a[0] != c[0]]
++    result = []
++    for p in pairs:
++        r = play(starts(look, lab, factory=with_rows(swapped(rows, [p]))), [player(NETWORK)])[0]
++        result.append((mean(r["profit"]) - mean(b["profit"]), p))
++    result.sort(reverse=True)
++    print(len(pairs), "swaps of two things on the map, 40 weeks each. Best:", [(round(g), p) for g, p in result[:8]], "worst:", [(round(g), p) for g, p in result[-5:]])
++    print("share of swaps that help on these weeks", round(sum(g > 0 for g, _ in result) / len(result), 2))
++    b = play(starts(check, lab), [player(NETWORK)])[0]
++    for name, chosen in [("the best swap", [result[0][1]]), ("the second", [result[1][1]]), ("the third", [result[2][1]]), ("the worst swap", [result[-1][1]])]:
++        r = play(starts(check, lab, factory=with_rows(swapped(rows, chosen))), [player(NETWORK)])[0]
++        print(f"{name:20} {chosen} judged on 300 fresh weeks: {gap(r['profit'], b['profit'])}", flush=True)
+diff --git a/lab/refused.py b/lab/refused.py
+new file mode 100644
+index 0000000..24b1e01
+--- /dev/null
++++ b/lab/refused.py
+@@ -0,0 +1,19 @@
++"""Which orders are refused, and how late the late ones are: by hand and by the trained network."""
++from collections import Counter
++from judge_nets import *
++sims = starts(range(5501, 5601), money(**LAB))
++for name, p in (("published network", player(NETWORK)), ("refusing by hand", player(NETWORK, None, B)), ("training 1", variant(end1, change=False)), ("training 1 without refusing", variant(end1, change=False, order=False))):
++    no, seen, rush, late, tight, all_tight = Counter(), Counter(), 0, [], [], []
++    late_by, done = Counter(), Counter()
++    for k, start in zip(range(5501, 5601), sims):
++        sim = start.copy(); sim.play_player(p); orders = week(k)["orders"]
++        out = {c[0] for _, w, c, _ in sim.log() if w == "refused"}
++        for i, (o, m) in enumerate(zip(orders, sim.minutes_late())):
++            model = MODELS[o["model"]]; seen[model] += 1
++            if i in out: no[model] += 1; rush += o["rush"]; continue
++            done[model] += 1
++            if m: late.append(m / 60); late_by[model] += 1
++    print(f"{name}: refused {sum(no.values()) / 100:.0f} a week, rush {rush / max(sum(no.values()), 1):.0%}; late {len(late) / 100:.0f}, half of them less than {statistics.median(late):.1f} h, more than 5 h: {sum(x > 5 for x in late) / 100:.0f}")
++    print("   refused of each model", {m: f"{no[m] / seen[m]:.0%}" for m in MODELS})
++    print("   late of each model", {m: f"{late_by[m] / done[m]:.0%}" for m in MODELS})
++print("left for each minute of work, in $", {m: round((MONEY["bikes"][m]["price"] - MONEY["bikes"][m]["materials"]) / sum(FACTORY.models[m].minutes.values()), 2) for m in MODELS})
+diff --git a/lab/search_both.py b/lab/search_both.py
+new file mode 100644
+index 0000000..e2b7ec6
+--- /dev/null
++++ b/lab/search_both.py
+@@ -0,0 +1,31 @@
++"""Settings of both rules together, searched on tuning weeks 5301 to 5500. Arguments: network|expert, orders a day, minutes, name."""
++import random, sys
++from lab import *
++def settings(c):
++    W = {k: c[k] for k in ("hours", "expect", "gain", "at_least", "short")}
++    B = {k: c[k] for k in ("times", "queue", "crowd", "minute_costs", "full_minute_costs")}
++    return W, B
++lo = dict(hours=4, expect=0.0, gain=0.1, at_least=0.3, short=1.0, times=0.7, queue=0.0, crowd=0.0, minute_costs=-0.6, full_minute_costs=0.0)
++hi = dict(hours=20, expect=1.0, gain=0.8, at_least=1.5, short=5.0, times=2.0, queue=1.2, crowd=1.6, minute_costs=0.8, full_minute_costs=0.6)
++def search(who, sims, seed=3, rounds=10, cands=24, convert=True, refuse=True, say=True):
++    luck = random.Random(seed)
++    mid = {k: (lo[k] + hi[k]) / 2 for k in lo}; wide = {k: (hi[k] - lo[k]) / 3 for k in lo}
++    half = len(sims) // 2
++    for round_ in range(rounds):
++        tried = [{k: round(max(luck.gauss(mid[k], wide[k]), lo[k]), 3) for k in lo} for _ in range(cands)]
++        r = play(sims[round_ % 2::2], [player(who, settings(c)[0] if convert else None, settings(c)[1] if refuse else None) for c in tried])
++        order = sorted(range(cands), key=lambda i: -mean(r[i]["profit"]))
++        best = [tried[i] for i in order[:6]]
++        for k in mid:
++            mid[k] = mean([b[k] for b in best]); wide[k] = (wide[k] + statistics.stdev([b[k] for b in best])) / 2
++        if say: print("round", round_, round(mean([mean(r[i]["profit"]) for i in order[:6]])), flush=True)
++    return {k: round(v, 3) for k, v in mid.items()}
++if __name__ == "__main__":
++    who = {"expert": EXPERT, "network": NETWORK}[sys.argv[1]]
++    minutes = int(sys.argv[2])
++    sims = starts(range(5301, 5501), money(offers=True, ask_every=60, ask_when_broken=True, convert_minutes=minutes))
++    m = search(who, sims)
++    W, B = settings(m)
++    r = play(sims, [player(who), player(who, W, B)])
++    print(sys.argv, gap(r[1]["profit"], r[0]["profit"]), "conversions", mean(r[1]["conversions"]), "refused", mean(r[1]["refused"]))
++    json.dump({"change": W, "refuse": B}, open(f"lab/both-{sys.argv[1]}-{minutes}.json", "w"), indent=1)
+diff --git a/lab/story.py b/lab/story.py
+new file mode 100644
+index 0000000..19562f4
+--- /dev/null
++++ b/lab/story.py
+@@ -0,0 +1,18 @@
++"""One week told: nothing, converting, refusing, both."""
++import sys
++from collections import Counter
++from lab import *
++both = json.load(open("lab/both-network-60.json")); C, B = both["change"], both["refuse"]
++names = [m.id for m in FACTORY.machines]
++days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
++clock = lambda m: f"{days[m//1440]} {(m%1440)//60+8:02d}:{m%60:02d}"
++for k in map(int, sys.argv[1:]):
++    print("\nweek", k, [(clock(b["minute"]), names[b["machine"]], round((b["hands_on_minutes"] + b["wait_for_part_minutes"]) / 60, 1)) for b in week(k)["breakdowns"] if b["size"] == 2])
++    for name, change, refuse in (("nothing", None, None), ("convert", C, None), ("refuse", None, B), ("both", C, B)):
++        sim = starts([k], money(ask_every=60, ask_when_broken=True, offers=True))[0]
++        sim.play_player(player(NETWORK, change, refuse))
++        m = dict(zip(FIELDS, sim.money()))
++        no = Counter(clock(t)[:3] for t, what, *_ in sim.log() if what == "refused")
++        blocked = sum(what == "blocked" for _, what, *_ in sim.log())
++        print(f"{name:8} profit {m['profit']:10,.0f} penalties {m['penalties']:8,.0f} late {m['late']:.0f} never finished {m['unfinished']:.0f} refused {m['refused']:.0f} {dict(no)} jams {blocked}",
++              [(clock(t), names[c[1]], STEPS[c[2]]) for t, what, c, _ in sim.log() if what == "converting"])
+diff --git a/lab/timing.py b/lab/timing.py
+new file mode 100644
+index 0000000..f6e309f
+--- /dev/null
++++ b/lab/timing.py
+@@ -0,0 +1,24 @@
++"""Playing time of a week, one core, best of 5."""
++import time
++from lab import *
++both = json.load(open("lab/both-network-60.json")); W, B = both["change"], both["refuse"]
++a, b = core.head_sizes()
++import random
++luck = random.Random(1); ch = [luck.gauss(0, .1) for _ in range(a)]; oh = [luck.gauss(0, .1) for _ in range(b)]
++n = range(5101, 5121)
++def t(lab, p):
++    s = starts(n, lab); best = 9
++    for _ in range(5):
++        x = time.perf_counter(); r = play(s, [p], 1)[0]; best = min(best, time.perf_counter() - x)
++    return best / len(n) * 1000, mean(r["questions"])
++base = t(money(), player(NETWORK))[0]
++print(f"network {base:.1f} ms")
++for name, lab, p in [("rules, asked every hour, no orders", money(ask_every=60, ask_when_broken=True), player(NETWORK, W)),
++                     ("small network, asked every 4 h and at breakdowns", money(ask_every=240, ask_when_broken=True), player(NETWORK, change_head=ch)),
++                     ("small network, asked every 15 min", money(ask_every=15, ask_when_broken=True), player(NETWORK, change_head=ch)),
++                     ("small network says yes or no to each order", money(offers=True), player(NETWORK, order_head=oh)),
++                     ("both", money(ask_every=240, ask_when_broken=True, offers=True), player(NETWORK, change_head=ch, order_head=oh))]:
++    x, q = t(lab, p)
++    print(f"{name:50} {x:.1f} ms ({x / base - 1:+.1%}), asked about the layout {q:.0f} times")
++sim = starts([5101], money())[0]; sim.play_player(player(NETWORK))
++print("choices of jobs and repairs in a week", sum(w in ("choice", "sent") for _, w, _, _ in sim.log()))
+diff --git a/lab/train.py b/lab/train.py
+new file mode 100644
+index 0000000..5fc3e40
+--- /dev/null
++++ b/lab/train.py
+@@ -0,0 +1,85 @@
++"""Two short trainings for profit. Arguments: changes|convert, generations, seed.
++changes: starts from the published network. Two small new networks also learn, from random numbers, when to convert
++and which orders to refuse. It learned to refuse, but converted never: doing nothing had a head start of 1 there.
++convert: goes on from the end of that one, with a new random network for conversions without that head start, and
++three times as many large breakdowns in the training weeks. Both are judged on normal weeks."""
++import pickle, random, sys, time
++from lab import *
++from bikefactory.runs import training
++PAIRS, WEEKS, CHANGE = 60, 3, 0.05
++def net_player(x, changes):
++    base = len(NETWORK["numbers"]); a, b = core.head_sizes()
++    rule = dict(numbers=x[:base], save_paint=0.0)
++    if not changes: return player(rule)
++    return player(rule, change_head=x[base:base + a], order_head=x[base + a:base + a + b])
++LAB = dict(ask_every=240, ask_when_broken=True, offers=True)
++def lively_head(seed, now, base, a):
++    """Random numbers that convert now and then, so that there is something to learn from."""
++    sims = starts(range(5801, 5841), money(**LAB))
++    for k in range(200):
++        luck = random.Random(f"heads {seed} {k}"); head = []
++        for rows, s in ((a // 8 - 19, 1 / math.sqrt(4)), (1, 0.0), (16, 0.25), (1, 0.0), (1, 1 / math.sqrt(8))):
++            head += [luck.gauss(0, s) for _ in range(rows * 8)]
++        x = now[:base] + head + now[base + a:]
++        c = mean(play(sims, [net_player(x, True)])[0]["conversions"])
++        if 0.5 <= c <= 3:
++            print("head", k, "converts", c, flush=True)
++            return x
++def main(kind, generations, seed):
++    changes = True
++    first, end = core.network_numbers_for_saving_paint()
++    luck = random.Random(f"heads {seed}")
++    a, b = core.head_sizes()
++    now = list(NETWORK["numbers"]); size = [0.01] * len(now)
++    for i in range(first, end): now[i] = 0.0; size[i] = 0.0
++    if changes:
++        for n_facts in (a // 8 - 19, b // 8 - 19):
++            for rows, s in ((n_facts, 1 / math.sqrt(4)), (1, 0.0), (16, 0.25), (1, 0.0), (1, 1 / math.sqrt(8))):
++                now += [luck.gauss(0, s) for _ in range(rows * 8)]
++        size += [0.02] * (a + b)
++    if kind == "convert":
++        now = pickle.load(open(f"lab/train-changes-{seed}.pkl", "rb"))[-1][2]
++        now = lively_head(seed, now, len(NETWORK["numbers"]), a)
++    lab = money(**LAB, head_start=1.0 if kind == "changes" else 0.0)
++    began = time.time()
++    school = FACTORY
++    if kind == "convert":
++        large = FACTORY.breakdowns["large"]
++        school = FACTORY.model_copy(update={"breakdowns": {**FACTORY.breakdowns, "large": large.model_copy(update={"average_per_day": 3 * large.average_per_day})}})
++    with training(school) as runs:
++        def start(k):
++            run = runs.run(k)
++            return core.Simulation(**run_for_rust(FACTORY, run.days, run.variation, run.breakdowns), lab=lab)
++        pool = [start(k) for k in range(1, 2001)]
++        judge = starts(range(5801, 6001), lab)
++        print("2000 training weeks made in", round(time.time() - began), "s", flush=True)
++        m = [0.0] * len(now); v = [0.0] * len(now); kept = []; g = 0
++        began = time.time()
++        while True:
++            if g % 10 == 0:
++                r = play(judge, [net_player(now, changes)])[0]
++                kept.append((g, time.time() - began, list(now), r))
++                print(g, round(time.time() - began), "s, profit on 5801 to 6000:", round(mean(r["profit"])), "conversions", round(mean(r["conversions"]), 2), "refused", round(mean(r["refused"]), 1), "late", round(mean(r["late"]), 1), flush=True)
++                pickle.dump(kept, open(f"lab/train-{kind}-{seed}.pkl", "wb"))
++                if g >= generations: return
++            g += 1
++            luck = random.Random(f"profit {seed} {g}")
++            sims, players, noise = [], [], []
++            for _ in range(PAIRS):
++                weeks = [luck.randrange(len(pool)) for _ in range(WEEKS)]
++                e = [luck.gauss(0, 1) if s else 0.0 for s in size]
++                noise.append(e)
++                for sign in (CHANGE, -CHANGE):
++                    p = net_player([x + sign * n for x, n in zip(now, e)], changes)
++                    for w in weeks: sims.append(pool[w]); players.append(p)
++            out = [row[0] for row in core.play_pairs(sims, players, CORES)]
++            worth = [sum(out[i:i + WEEKS]) / WEEKS for i in range(0, len(out), WEEKS)]
++            gains = [worth[i] - worth[i + 1] for i in range(0, len(worth), 2)]
++            typical = math.sqrt(mean([x * x for x in gains])) or 1.0
++            for j in range(len(now)):
++                if not size[j]: continue
++                d = sum(gain * e[j] for gain, e in zip(gains, noise)) / typical / PAIRS
++                m[j] = 0.9 * m[j] + 0.1 * d; v[j] = 0.99 * v[j] + 0.01 * d * d
++                now[j] += size[j] * (m[j] / (1 - 0.9 ** g)) / (math.sqrt(v[j] / (1 - 0.99 ** g)) + 1e-8)
++if __name__ == "__main__":
++    main(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))
+diff --git a/lab/tune_expert.py b/lab/tune_expert.py
+new file mode 100644
+index 0000000..510d033
+--- /dev/null
++++ b/lab/tune_expert.py
+@@ -0,0 +1,37 @@
++"""The expert rule tuned for profit (with the price as weight), like src/bikefactory/tuning.py, on 5301 to 5500.
++How much of what refusing earns is only a cure for a rule that plays for points?"""
++import random
++from lab import *
++from bikefactory.tuning import _START
++from search_both import search, settings
++start = {k: math.log(v) for k, (v, _) in _START.items()} | {"price_counts": math.log(0.7)}
++wide = {k: w for k, (_, w) in _START.items()} | {"price_counts": 0.7}
++luck = random.Random("expert for profit 1"); mid = dict(start)
++for round_ in range(20):
++    tried = [{k: float(f"{math.exp(luck.gauss(mid[k], wide[k])):.3g}") for k in mid} for _ in range(32)]
++    weeks = [5301 + (round_ * 40 + i) % 200 for i in range(40)]
++    sims, players = [], []
++    for c in tried:
++        sims += starts(weeks, money(price_counts=c["price_counts"]))
++        players += [player({k: v for k, v in c.items() if k != "price_counts"})] * len(weeks)
++    out = [r[0] for r in core.play_pairs(sims, players, CORES)]
++    got = [mean(out[i * 40:(i + 1) * 40]) for i in range(32)]
++    best = [tried[i] for i in sorted(range(32), key=lambda i: -got[i])[:8]]
++    for k in mid:
++        logs = [math.log(b[k]) for b in best]
++        mid[k] = mean(logs); wide[k] = (wide[k] + statistics.stdev(logs)) / 2
++rule = {k: float(f"{math.exp(v):.3g}") for k, v in mid.items()}
++price = rule.pop("price_counts")
++print("tuned for profit", rule, "price counts", price)
++json.dump({"rule": rule, "price_counts": price}, open("lab/expert-profit.json", "w"))
++sims = starts(range(5301, 5501), money(offers=True, ask_every=60, ask_when_broken=True, price_counts=price))
++both = search(rule, sims, say=False); only = search(rule, sims, say=False, convert=False)
++json.dump({"both": both, "refuse": only}, open("lab/expert-profit-both.json", "w"))
++n = range(5501, 5801)
++old = play(starts(n, money()), [player(EXPERT), player(NETWORK)])
++s = starts(n, money(offers=True, ask_every=60, ask_when_broken=True, price_counts=price))
++new = play(s, [player(rule), player(rule, None, settings(only)[1]), player(rule, *settings(both))])
++print("judged on 5501 to 5800: expert for points", round(mean(old[0]["profit"])), "published network", round(mean(old[1]["profit"])))
++for name, r in zip(("expert for profit", "and refuses", "and refuses and converts"), new):
++    print(f"{name:26} {mean(r['profit']):8.0f}, more than for points {gap(r['profit'], old[0]['profit'])}, than for profit {gap(r['profit'], new[0]['profit'])} refused {mean(r['refused']):.1f} late {mean(r['late']):.1f} conversions {mean(r['conversions']):.2f}")
++print("converting on top of refusing", gap(new[2]["profit"], new[1]["profit"]))
+diff --git a/rust/src/choices.rs b/rust/src/choices.rs
+index 9bdd459..33f53f7 100644
+--- a/rust/src/choices.rs
++++ b/rust/src/choices.rs
+@@ -43,7 +43,7 @@ pub fn possible_trios(factory: &Factory, floor: &Floor) -> Vec<Trio> {
+         .map(|step| {
+             machines
+                 .iter()
+-                .any(|&machine| factory.numbers.machine_steps[machine] == step)
++                .any(|&machine| floor.steps[machine] == step)
+                 && workers
+                     .iter()
+                     .any(|&worker| factory.numbers.workers[worker].speeds[step].is_some())
+@@ -58,7 +58,7 @@ pub fn possible_trios(factory: &Factory, floor: &Floor) -> Vec<Trio> {
+             continue;
+         }
+         for &machine in &machines {
+-            if factory.numbers.machine_steps[machine] != step {
++            if floor.steps[machine] != step {
+                 continue;
+             }
+             let paint_change_minutes = paint_change(factory, &floor.machines[machine], bike);
+@@ -100,7 +100,8 @@ fn free_workers(factory: &Factory, floor: &Floor) -> Vec<usize> {
+ /// Free machines, without those that change nothing to the choice: of several with the same
+ /// step and the same last colour, only the first one in the factory file.
+ fn different_free_machines(factory: &Factory, floor: &Floor) -> Vec<usize> {
+-    let steps = &factory.numbers.machine_steps;
++    let _ = factory;
++    let steps = &floor.steps;
+     let mut different: Vec<usize> = Vec::new();
+     for (machine, this) in floor.machines.iter().enumerate() {
+         let is_the_same = |&other: &usize| {
+@@ -152,13 +153,14 @@ pub fn broken_machines(floor: &Floor) -> impl Iterator<Item = (usize, &Broken)>
+ 
+ /// The free mechanics who are there. Of several who stay until the same time, only the first one
+ /// in the factory file: the others change nothing to the choice.
+-fn different_free_mechanics(factory: &Factory, floor: &Floor) -> Vec<usize> {
++pub fn different_free_mechanics(factory: &Factory, floor: &Floor) -> Vec<usize> {
+     let shifts = &factory.numbers.mechanics;
+     let mut different: Vec<usize> = Vec::new();
+     for (mechanic, shift) in shifts.iter().enumerate() {
+         let is_busy = broken_machines(floor)
+             .filter_map(|(_, broken)| broken.mechanic)
+-            .any(|at_work| at_work.mechanic == mechanic);
++            .any(|at_work| at_work.mechanic == mechanic)
++            || floor.machines.iter().any(|m| matches!(m.state, MachineState::Converting { mechanic: who, .. } if who == mechanic));
+         let is_the_same = |&other: &usize| shifts[other].end == shift.end;
+         if shift.includes(floor.now) && !is_busy && !different.iter().any(is_the_same) {
+             different.push(mechanic);
+diff --git a/rust/src/expert.rs b/rust/src/expert.rs
+index 7ea6548..70b0187 100644
+--- a/rust/src/expert.rs
++++ b/rust/src/expert.rs
+@@ -58,11 +58,11 @@ pub fn choose_job(
+     for (place, trio) in trios.iter().enumerate() {
+         if trio.bike != bike {
+             bike = trio.bike;
+-            let step = factory.numbers.machine_steps[trio.machine];
++            let step = floor.steps[trio.machine];
+             for_the_bike = marks_of_bike(settings, factory, floor, &floor.bikes[bike])
+                 + marks_of_room(settings, factory, floor, &floor.bikes[bike], step);
+         }
+-        let marks = for_the_bike + marks_of_worker_and_machine(settings, factory, trio);
++        let marks = for_the_bike + marks_of_worker_and_machine(settings, factory, trio, floor.steps[trio.machine]);
+         if marks > most || (marks == most && names(trio) < names(&trios[best])) {
+             best = place;
+             most = marks;
+@@ -96,7 +96,13 @@ fn marks_of_bike(settings: &ExpertSettings, factory: &Factory, floor: &Floor, bi
+     };
+     // `log` is the natural logarithm. A job never has 0 minutes left, whose logarithm is not a
+     // number to count with.
+-    libm::log(points) - settings.long_job_costs * libm::log(work.here) + pressing
++    let worth = match &factory.lab {
++        Some(lab) if lab.price_counts > 0.0 => {
++            lab.price_counts * libm::log(lab.pays(bike.order.model, bike.order.rush) / 600.0)
++        }
++        _ => libm::log(points),
++    };
++    worth - settings.long_job_costs * libm::log(work.here) + pressing
+ }
+ 
+ /// `step` is the one the bike waits for.
+@@ -120,8 +126,7 @@ fn marks_of_room(
+     marks
+ }
+ 
+-fn marks_of_worker_and_machine(settings: &ExpertSettings, factory: &Factory, trio: &Trio) -> f64 {
+-    let step = factory.numbers.machine_steps[trio.machine];
++fn marks_of_worker_and_machine(settings: &ExpertSettings, factory: &Factory, trio: &Trio, step: usize) -> f64 {
+     let speed = factory.numbers.workers[trio.worker].speeds[step].unwrap_or(0.0);
+     settings.speed_wins * 10.0 * speed
+         - settings.paint_change_minute_costs * trio.paint_change_minutes as f64
+diff --git a/rust/src/factory.rs b/rust/src/factory.rs
+index f2f1266..e7aa5d9 100644
+--- a/rust/src/factory.rs
++++ b/rust/src/factory.rs
+@@ -114,6 +114,7 @@ pub struct Breakdown {
+ 
+ /// The factory, ready to be used: the planned minutes are worked out once, at the start.
+ pub struct Factory {
++    pub lab: Option<crate::lab::Lab>,
+     pub numbers: FactoryNumbers,
+     pub carts: Option<Carts>,
+     /// `speeds[worker][step]`, exact.
+@@ -152,6 +153,7 @@ impl Factory {
+             ways_by_step(minutes, &numbers.machine_steps, carts.as_ref())
+         };
+         Ok(Factory {
++            lab: None,
+             later: numbers.base_minutes.iter().map(later_steps).collect(),
+             ways: numbers.base_minutes.iter().map(ways_of).collect(),
+             carts,
+diff --git a/rust/src/facts.rs b/rust/src/facts.rs
+index 6eb0ecf..682dda4 100644
+--- a/rust/src/facts.rs
++++ b/rust/src/facts.rs
+@@ -33,6 +33,7 @@ pub fn work_left(factory: &Factory, bike: &Bike) -> Option<WorkLeft> {
+         BikeState::InWork { .. }
+         | BikeState::Blocked { .. }
+         | BikeState::OnTheWay { .. }
++        | BikeState::Refused
+         | BikeState::Finished { .. } => return None,
+     };
+     Some(WorkLeft {
+@@ -122,6 +123,7 @@ pub static JOB_FACTS: &[Fact<Job>] = &[
+     fact("floor", "share of places taken before this step", |job| job.here.places_taken, 1.0, (0.0, 1.5)),
+     fact("floor", "all the work in the factory", |job| job.all_the_work, 100.0 * HOUR, (0.0, 3.0)),
+     fact("floor", "late bikes in the factory", |job| job.late_bikes, 30.0, (0.0, 3.0)),
++    fact("bike", "price", |job| job.price, 600.0, (0.0, 3.0)),
+ ];
+ 
+ /// What is known about a repair that could start.
+@@ -174,6 +176,7 @@ pub struct Job {
+     can_unblock: f64,
+     all_the_work: f64,
+     late_bikes: f64,
++    price: f64,
+ }
+ 
+ /// One repair that could start.
+@@ -259,14 +262,18 @@ impl Moment<'_> {
+     }
+ 
+     fn count_machines(&mut self) {
+-        let steps = &self.factory.numbers.machine_steps;
+-        for (machine, &step) in self.floor.machines.iter().zip(steps) {
++        for (machine, &step) in self.floor.machines.iter().zip(&self.floor.steps) {
++            if let MachineState::Converting { to, .. } = machine.state {
++                self.steps[to].machines += 1.0;
++                self.steps[to].broken_machines += 1.0;
++                continue;
++            }
+             let step = &mut self.steps[step];
+             step.machines += 1.0;
+             match machine.state {
+                 MachineState::Free => step.free_machines += 1.0,
+                 MachineState::Broken(_) => step.broken_machines += 1.0,
+-                MachineState::InWork | MachineState::Blocked => {}
++                _ => {}
+             }
+         }
+     }
+@@ -305,10 +312,11 @@ impl Moment<'_> {
+             (work, factory.ways_after(step, &bike.order))
+         };
+         let (work, ways) = match bike.state {
+-            BikeState::Finished { .. } => return,
++            BikeState::Finished { .. } | BikeState::Refused => return,
+             BikeState::InWork { step } => after(step),
+-            BikeState::Blocked { machine, .. } | BikeState::OnTheWay { machine, .. } => {
+-                after(factory.numbers.machine_steps[machine])
++            BikeState::Blocked { next_step, .. } | BikeState::OnTheWay { next_step, .. } => {
++                // The step before it: the machine may do another one by now.
++                after((0..next_step).rev().find(|&s| factory.base_minutes(s, &bike.order).is_some()).unwrap_or(0))
+             }
+             BikeState::WaitingFor { step } | BikeState::Paused { step, .. } => {
+                 let Some(work) = work_left(factory, bike) else {
+@@ -349,7 +357,7 @@ impl Moment<'_> {
+     pub fn job(&self, trio: &Trio) -> Job {
+         let numbers = &self.factory.numbers;
+         let bike = &self.floor.bikes[trio.bike];
+-        let step = numbers.machine_steps[trio.machine];
++        let step = self.floor.steps[trio.machine];
+         let worker = &numbers.workers[trio.worker];
+         let here = self.steps[step];
+         let next = self.factory.next_step(bike.order.model, step + 1);
+@@ -402,11 +410,12 @@ impl Moment<'_> {
+             },
+             all_the_work: self.all_the_work,
+             late_bikes: self.late_bikes,
++            price: self.factory.lab.as_ref().map_or(0.0, |lab| lab.pays(bike.order.model, bike.order.rush)),
+         }
+     }
+ 
+     pub fn repair(&self, repair: &Repair) -> Mending {
+-        let step = self.factory.numbers.machine_steps[repair.machine];
++        let step = self.floor.steps[repair.machine];
+         let here = self.steps[step];
+         Mending {
+             minutes: repair.minutes_left as f64,
+diff --git a/rust/src/floor.rs b/rust/src/floor.rs
+index 8e2deed..e8f1430 100644
+--- a/rust/src/floor.rs
++++ b/rust/src/floor.rs
+@@ -20,6 +20,8 @@ pub struct Floor {
+     pub areas: Vec<Area>,
+     /// Empty in a factory without carts.
+     pub carts: Vec<Cart>,
++    /// Lab: the step of each machine now.
++    pub steps: Vec<usize>,
+ }
+ 
+ impl Floor {
+@@ -107,6 +109,7 @@ pub enum BikeState {
+     Finished {
+         minute: u64,
+     },
++    Refused,
+ }
+ 
+ /// How far a bike on its way has come.
+@@ -147,6 +150,7 @@ pub enum MachineState {
+     /// where it is.
+     Blocked,
+     Broken(Broken),
++    Converting { to: usize, mechanic: usize, until: u64 },
+ }
+ 
+ /// What everybody knows as soon as a machine breaks (D-023).
+diff --git a/rust/src/heads.rs b/rust/src/heads.rs
+new file mode 100644
+index 0000000..76b36a8
+--- /dev/null
++++ b/rust/src/heads.rs
+@@ -0,0 +1,151 @@
++//! Throwaway (DBF-1501): two small networks that choose about the layout and about new orders.
++//! The same shape as `network.rs`, with 8 units instead of 16.
++
++use crate::factory::Factory;
++use crate::floor::Floor;
++use crate::lab::{Change, Lab, Outlook, outlook};
++use crate::score::open_minutes_until;
++
++pub const UNITS: usize = 8;
++pub const CHANGE_FACTS: usize = 14;
++pub const ORDER_FACTS: usize = 12;
++type Units = [f32; UNITS];
++
++/// Rows of 8: a row per fact, the start, a row per unit, a row per average, the start, the last sum.
++#[derive(Clone)]
++pub struct Head {
++    facts: Vec<Units>,
++    start: Units,
++    own: Vec<Units>,
++    average: Vec<Units>,
++    second: Units,
++    last: Units,
++}
++
++pub fn numbers_for(facts: usize) -> usize {
++    (facts + 3 + 2 * UNITS) * UNITS
++}
++
++impl Head {
++    pub fn new(numbers: &[f32], facts: usize) -> Result<Head, String> {
++        if numbers.len() != numbers_for(facts) {
++            return Err(format!("{} numbers for a head of {}", numbers.len(), numbers_for(facts)));
++        }
++        let (rows, _) = numbers.as_chunks::<UNITS>();
++        let mut rows = rows.iter().copied();
++        let mut take = |n| -> Vec<Units> { rows.by_ref().take(n).collect() };
++        Ok(Head {
++            facts: take(facts),
++            start: take(1)[0],
++            own: take(UNITS),
++            average: take(UNITS),
++            second: take(1)[0],
++            last: take(1)[0],
++        })
++    }
++
++    pub fn scores(&self, options: &[Vec<f32>]) -> Vec<f32> {
++        let read = |start: &Units, values: &[f32], counts: &[Units]| {
++            let mut units = *start;
++            for (v, c) in values.iter().zip(counts) {
++                for (u, c) in units.iter_mut().zip(c) {
++                    *u += v * c;
++                }
++            }
++            units
++        };
++        let bend = |u: Units| u.map(|x| if x > 0.0 { x } else { 0.0 });
++        let first: Vec<Units> = options.iter().map(|o| bend(read(&self.start, o, &self.facts))).collect();
++        let mut average = [0.0; UNITS];
++        for units in &first {
++            for (a, u) in average.iter_mut().zip(units) {
++                *a += u / first.len() as f32;
++            }
++        }
++        let start = read(&self.second, &average, &self.average);
++        first
++            .iter()
++            .map(|own| {
++                let second = bend(read(&start, own, &self.own));
++                second.iter().zip(&self.last).map(|(v, c)| v * c).sum()
++            })
++            .collect()
++    }
++}
++
++fn keep(x: f64) -> f32 {
++    x.clamp(-3.0, 3.0) as f32
++}
++
++fn busy(look: &Outlook, step: usize, more_room: f64) -> f64 {
++    (look.work[step] / (look.room[step] + more_room).max(30.0)).min(3.0)
++}
++
++/// The first option is to do nothing.
++pub fn change_facts(factory: &Factory, floor: &Floor, lab: &Lab, options: &[Change]) -> Vec<Vec<f32>> {
++    let (short, long) = (outlook(factory, floor, lab, 3.0, 0.8), outlook(factory, floor, lab, 12.0, 0.8));
++    let works = |step: usize| {
++        let ok = |m: &usize| floor.steps[*m] == step && !matches!(floor.machines[*m].state, crate::floor::MachineState::Broken(_) | crate::floor::MachineState::Converting { .. });
++        (0..floor.machines.len()).filter(ok).count() as f64
++    };
++    let machines = |step: usize| floor.steps.iter().filter(|&&s| s == step).count() as f64;
++    let full = |step: usize| {
++        let area = &floor.areas[step];
++        area.places.map_or(0.0, |p| area.taken as f64 / (p as f64).max(1.0))
++    };
++    let mut all = vec![vec![0.0; CHANGE_FACTS]];
++    all[0][0] = 1.0;
++    let minutes = lab.convert_minutes as f64;
++    for c in options {
++        all.push(vec![
++            0.0,
++            keep(busy(&short, c.to, 0.0)),
++            keep(busy(&long, c.to, 0.0)),
++            keep(busy(&short, c.to, 180.0 - minutes)),
++            keep(busy(&long, c.to, 720.0 - minutes)),
++            keep(works(c.to) / 3.0),
++            keep(1.0 - works(c.to) / machines(c.to).max(1.0)),
++            keep(floor.areas[c.to].blocked.len() as f64 / 3.0),
++            keep(full(c.to)),
++            keep(busy(&short, c.from, -180.0)),
++            keep(busy(&long, c.from, -720.0)),
++            keep((works(c.from) - 1.0) / 3.0),
++            keep(1.0 - works(c.from) / machines(c.from).max(1.0)),
++            keep(full(c.from)),
++        ]);
++    }
++    all
++}
++
++/// Refused if its score is above 0.
++pub fn order_facts(factory: &Factory, floor: &Floor, lab: &Lab, place: usize) -> Vec<f32> {
++    let order = &floor.bikes[place].order;
++    let (short, long) = (outlook(factory, floor, lab, 3.0, 0.0), outlook(factory, floor, lab, 12.0, 0.0));
++    let open = |m: u64| open_minutes_until(m, factory.numbers.open_minutes) as f64;
++    let time = open(order.deadline) - open(floor.now);
++    let (mut work, mut near, mut far) = (0.0, 0.0f64, 0.0f64);
++    for step in 0..short.work.len() {
++        if let Some(minutes) = factory.base_minutes(step, order) {
++            work += minutes;
++            near = near.max(busy(&short, step, 0.0));
++            far = far.max(busy(&long, step, 0.0));
++        }
++    }
++    let pays = lab.pays(order.model, order.rush);
++    let earns = pays - lab.materials[order.model];
++    let all: f64 = short.work.iter().sum();
++    vec![
++        keep(pays / 1000.0),
++        keep(earns / work / 2.0),
++        keep(earns / pays * 4.0),
++        keep((time - work) / 240.0),
++        keep(time / work / 3.0),
++        keep(work / 100.0),
++        keep(f64::from(order.rush)),
++        keep(near),
++        keep(far),
++        keep(all / 20.0 / 240.0),
++        keep(all / 20.0 / 240.0 * work / 100.0),
++        keep(near * (time - work) / 240.0),
++    ]
++}
+diff --git a/rust/src/lab.rs b/rust/src/lab.rs
+new file mode 100644
+index 0000000..ee1f198
+--- /dev/null
++++ b/rust/src/lab.rs
+@@ -0,0 +1,289 @@
++//! Throwaway (DBF-1501): money, machines that change their step or place, orders that are refused.
++
++use crate::factory::{Factory, MINUTES_PER_DAY};
++use crate::floor::{BikeState, Floor, MachineState};
++use crate::score::open_minutes_until;
++
++#[derive(Clone)]
++#[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
++pub struct Lab {
++    pub price: Vec<f64>,
++    pub materials: Vec<f64>,
++    pub rush_extra: f64,
++    pub late_per_hour: f64,
++    pub late_max: f64,
++    pub paint_change: f64,
++    pub energy_per_minute: f64,
++    pub overtime_per_minute: f64,
++    pub parts: Vec<f64>,
++    pub fixed: f64,
++    pub convert_minutes: u64,
++    pub convert_cost: f64,
++    /// `becomes[from][to]`
++    pub becomes: Vec<Vec<bool>>,
++    /// Open minutes between two questions about the layout. 0: never.
++    pub ask_every: u64,
++    pub ask_when_broken: bool,
++    /// The 2 waiting places go with the machine.
++    pub places_move: bool,
++    pub places_per_machine: usize,
++    /// Can an order be refused when it arrives?
++    pub offers: bool,
++    /// For rules that expect more orders: minutes of each step per open minute.
++    pub usual_work: Vec<f64>,
++    /// Above 0: a machine can only be converted to a step that has fewer machines than usual. One that is broken for
++    /// less than this many open hours counts as there.
++    pub only_to_broken_for: f64,
++    /// Only one machine is offered for each step: from the step that will be the least busy without it.
++    pub best_source: bool,
++    /// Added to the score of doing nothing, for the small network.
++    pub head_start: f64,
++    /// 0: a rush order counts 3 and any other 1. Above: the price counts, with this power.
++    pub price_counts: f64,
++}
++
++impl Lab {
++    pub fn pays(&self, model: usize, rush: bool) -> f64 {
++        self.price[model] * if rush { 1.0 + self.rush_extra } else { 1.0 }
++    }
++    pub fn penalty(&self, pays: f64, minutes_late: f64) -> f64 {
++        pays * (self.late_per_hour * minutes_late / 60.0).min(self.late_max)
++    }
++}
++
++/// This free machine becomes one for another step.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct Change {
++    pub mechanic: usize,
++    pub machine: usize,
++    pub from: usize,
++    pub to: usize,
++}
++
++/// Does the step have fewer machines than usual, counting those that come soon as there? It lost one to a long
++/// breakdown, or lent one to another step.
++fn is_down(factory: &Factory, floor: &Floor, lab: &Lab, step: usize) -> bool {
++    let open = |m: u64| open_minutes_until(m, factory.numbers.open_minutes) as f64;
++    let there = |m: &usize| match floor.machines[*m].state {
++        MachineState::Broken(b) => {
++            let wait = (open(b.part_arrives) - open(floor.now)).max(0.0) + b.minutes_left as f64;
++            floor.steps[*m] == step && wait < lab.only_to_broken_for * 60.0
++        }
++        MachineState::Converting { to, .. } => to == step,
++        _ => floor.steps[*m] == step,
++    };
++    let usual = factory.numbers.machine_steps.iter().filter(|&&s| s == step).count();
++    lab.only_to_broken_for <= 0.0 || (0..floor.machines.len()).filter(there).count() < usual
++}
++
++/// One per pair of steps: the free machine that is the closest to its new waiting area.
++pub fn possible_changes(factory: &Factory, floor: &Floor, lab: &Lab, mechanic: usize) -> Vec<Change> {
++    let steps = lab.becomes.len();
++    let mut found = Vec::new();
++    for from in 0..steps {
++        let of = |state_ok: fn(&MachineState) -> bool| {
++            (0..floor.machines.len())
++                .filter(|&m| floor.steps[m] == from && state_ok(&floor.machines[m].state))
++                .collect::<Vec<_>>()
++        };
++        let all = of(|s| !matches!(s, MachineState::Converting { .. }));
++        if all.len() < 2 {
++            continue;
++        }
++        let free = of(|s| *s == MachineState::Free);
++        for to in 0..steps {
++            if !lab.becomes[from][to] || from == to || !is_down(factory, floor, lab, to) {
++                continue;
++            }
++            let far = |&m: &usize| {
++                factory.carts.as_ref().map_or(0, |c| c.map.metres[m][c.map.area(to)])
++            };
++            if let Some(&machine) = free.iter().min_by_key(|m| (far(m), **m)) {
++                found.push(Change { mechanic, machine, from, to });
++            }
++        }
++    }
++    if lab.best_source && found.len() > 1 {
++        let look = outlook(factory, floor, lab, 12.0, 0.8);
++        let busy = |from: usize| look.work[from] / (look.room[from] - 720.0).max(30.0);
++        found.sort_by(|a, b| (a.to, busy(a.from), a.from).partial_cmp(&(b.to, busy(b.from), b.from)).expect("numbers"));
++        found.dedup_by_key(|c| c.to);
++    }
++    found
++}
++
++/// How much work each step has against its machines in the next hours.
++pub struct Outlook {
++    pub work: Vec<f64>,
++    /// Machine minutes.
++    pub room: Vec<f64>,
++}
++
++pub fn outlook(factory: &Factory, floor: &Floor, lab: &Lab, hours: f64, expect: f64) -> Outlook {
++    let steps = lab.becomes.len();
++    let horizon = hours * 60.0;
++    let open = |m: u64| open_minutes_until(m, factory.numbers.open_minutes) as f64;
++    let now = open(floor.now);
++    let mut work: Vec<f64> = lab.usual_work.iter().map(|w| w * horizon * expect).collect();
++    for &place in &floor.unfinished {
++        let bike = &floor.bikes[place];
++        let (first, part) = match bike.state {
++            BikeState::WaitingFor { step } => (step, None),
++            BikeState::Paused { step, minutes_left, .. } => (step, Some(minutes_left as f64)),
++            BikeState::InWork { step } => (step + 1, None),
++            BikeState::Blocked { next_step, .. } | BikeState::OnTheWay { next_step, .. } => (next_step, None),
++            _ => continue,
++        };
++        for step in first..steps {
++            let minutes = factory.base_minutes(step, &bike.order).unwrap_or(0.0);
++            work[step] += if step == first { part.unwrap_or(minutes) } else { minutes };
++        }
++    }
++    let mut room = vec![0.0; steps];
++    for (m, machine) in floor.machines.iter().enumerate() {
++        match machine.state {
++            MachineState::Broken(b) => {
++                let wait = (open(b.part_arrives) - now).max(0.0) + b.minutes_left as f64;
++                room[floor.steps[m]] += (horizon - wait).max(0.0);
++            }
++            MachineState::Converting { to, until, .. } => {
++                room[to] += (horizon - (until as f64 - floor.now as f64)).max(0.0);
++            }
++            _ => room[floor.steps[m]] += horizon,
++        }
++    }
++    Outlook { work, room }
++}
++
++/// Convert when that lowers how busy the busier of the two steps will be by more than `gain`.
++#[derive(Clone, Debug)]
++#[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
++pub struct ChangeRule {
++    pub hours: f64,
++    pub expect: f64,
++    pub gain: f64,
++    pub at_least: f64,
++    /// A second, shorter look. 0: none.
++    pub short: f64,
++}
++
++impl ChangeRule {
++    pub fn gains(&self, factory: &Factory, floor: &Floor, lab: &Lab, options: &[Change]) -> Vec<f64> {
++        let hours = [self.hours, self.short];
++        let looks: Vec<(f64, Outlook)> = hours
++            .iter()
++            .filter(|&&h| h > 0.0)
++            .map(|&h| (h * 60.0, outlook(factory, floor, lab, h, self.expect)))
++            .collect();
++        let busy = |work: f64, room: f64| (work / room.max(30.0)).min(5.0);
++        let most = |values: &dyn Fn(&(f64, Outlook)) -> f64| looks.iter().map(values).fold(0.0, f64::max);
++        options
++            .iter()
++            .map(|c| {
++                let to = most(&|(_, l)| busy(l.work[c.to], l.room[c.to]));
++                let before = most(&|(_, l)| busy(l.work[c.from], l.room[c.from])).max(to);
++                let after = most(&|(h, l)| {
++                    busy(l.work[c.from], l.room[c.from] - h)
++                        .max(busy(l.work[c.to], l.room[c.to] + h - lab.convert_minutes as f64))
++                });
++                if to < self.at_least { -1.0 } else { before - after }
++            })
++            .collect()
++    }
++
++    pub fn choose(&self, factory: &Factory, floor: &Floor, lab: &Lab, options: &[Change]) -> Option<usize> {
++        if self.hours == 0.0 {
++            // No rule at all: any of them, with this chance. Always the same for the same minute.
++            let luck = (floor.now + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(23).wrapping_mul(0xD134_2543_DE82_EF95) >> 32;
++            let chance = (luck % 1000) as f64 / 1000.0;
++            return (chance < self.gain).then_some((luck / 1000) as usize % options.len());
++        }
++        let gains = self.gains(factory, floor, lab, options);
++        let mut best = None;
++        for (place, &gain) in gains.iter().enumerate() {
++            if gain > self.gain && best.is_none_or(|b: usize| gain > gains[b]) {
++                best = Some(place);
++            }
++        }
++        best
++    }
++}
++
++/// Refuse when the price does not cover materials, the expected penalty and the workers' time.
++#[derive(Clone, Debug)]
++#[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
++pub struct RefuseRule {
++    /// The work takes this many times its base minutes.
++    pub times: f64,
++    /// And waits this share of the minutes that its busiest step needs to clear its queue.
++    pub queue: f64,
++    /// And this share of all the work in the factory for each worker there.
++    pub crowd: f64,
++    /// What a base minute of work is worth elsewhere.
++    pub minute_costs: f64,
++    /// The same, times how full the factory is: hours of work for each worker.
++    pub full_minute_costs: f64,
++}
++
++impl RefuseRule {
++    pub fn refuses(&self, factory: &Factory, floor: &Floor, lab: &Lab, place: usize) -> bool {
++        let order = &floor.bikes[place].order;
++        let look = outlook(factory, floor, lab, 4.0, 0.0);
++        let open = |m: u64| open_minutes_until(m, factory.numbers.open_minutes) as f64;
++        let time = open(order.deadline) - open(floor.now);
++        let mut work = 0.0;
++        let mut queue: f64 = 0.0;
++        for step in 0..look.work.len() {
++            if let Some(minutes) = factory.base_minutes(step, order) {
++                work += minutes;
++                queue = queue.max(look.work[step] / (look.room[step] / 240.0).max(0.25));
++            }
++        }
++        let each = look.work.iter().sum::<f64>() / 20.0;
++        let late = (self.times * work + self.queue * queue + self.crowd * each - time).max(0.0);
++        let pays = lab.pays(order.model, order.rush);
++        let earns = pays - lab.materials[order.model] - lab.penalty(pays, late);
++        earns < work * (self.minute_costs + self.full_minute_costs * each / 60.0)
++    }
++}
++
++/// How a run went, in dollars and in numbers.
++#[derive(Clone, Debug, Default)]
++pub struct Money {
++    pub sales: f64,
++    pub materials: f64,
++    pub penalties: f64,
++    pub paint: f64,
++    pub energy: f64,
++    pub conversions_cost: f64,
++    pub conversions: f64,
++    pub refused: f64,
++    pub unfinished: f64,
++    pub late: f64,
++    pub accepted: f64,
++    pub colour_changes: f64,
++    pub score: f64,
++    pub conversion_questions: f64,
++    pub mechanic_minutes: f64,
++    pub overtime: f64,
++    pub parts: f64,
++    pub fixed: f64,
++    /// What rust/src/money.rs (E11-S03) says, less the conversions. This is the profit that counts;
++    /// the sum of the parts above was counted apart from it, as a check.
++    pub official: f64,
++}
++
++impl Money {
++    pub fn profit(&self) -> f64 {
++        self.official
++    }
++
++    pub fn sum_of_parts(&self) -> f64 {
++        self.sales - self.materials - self.penalties - self.paint - self.energy - self.conversions_cost
++            - self.overtime - self.parts - self.fixed
++    }
++}
++
++pub fn day_of(minute: u64) -> u64 {
++    minute / MINUTES_PER_DAY
++}
+diff --git a/rust/src/lib.rs b/rust/src/lib.rs
+index 32e6ff0..06b9c6f 100644
+--- a/rust/src/lib.rs
++++ b/rust/src/lib.rs
+@@ -15,7 +15,9 @@ pub mod money;
+ pub mod network;
+ pub mod play_many;
+ pub mod rules;
+-pub mod score;
++pub mod heads;
++mod lab;
++mod score;
+ pub mod simulator;
+ pub mod weighted_sum;
+ 
+diff --git a/rust/src/money.rs b/rust/src/money.rs
+index c1dd02c..a313438 100644
+--- a/rust/src/money.rs
++++ b/rust/src/money.rs
+@@ -80,7 +80,17 @@ impl MoneyNumbers {
+         closes: u64,
+     ) -> Vec<Entry> {
+         let mut entries = self.of_the_work(factory, bikes, log);
+-        for bike in bikes {
++        // Lab: a refused order brings and costs nothing.
++        let mut refused = vec![false; bikes.len()];
++        for event in log {
++            if let What::Refused(place) = event.what {
++                refused[place] = true;
++            }
++        }
++        for (place, bike) in bikes.iter().enumerate() {
++            if refused[place] {
++                continue;
++            }
+             let end = finished[bike.number];
+             entries.extend(self.of_the_customer(bike, end, minutes_late[bike.number], closes));
+         }
+diff --git a/rust/src/play_many.rs b/rust/src/play_many.rs
+index 2223620..33a3bcf 100644
+--- a/rust/src/play_many.rs
++++ b/rust/src/play_many.rs
+@@ -45,6 +45,30 @@ pub fn play_games(games: &[Game], cores: usize) -> Result<Vec<Summary>, String>
+     played.into_iter().map(|(_, summary)| summary).collect()
+ }
+ 
++/// Lab: `work(0)` to `work(n - 1)` on several cores, answers in order.
++pub fn many<T: Send>(n: usize, cores: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
++    let next = AtomicUsize::new(0);
++    let mut done: Vec<(usize, T)> = thread::scope(|scope| {
++        let threads: Vec<_> = (0..cores.clamp(1, n.max(1)))
++            .map(|_| {
++                scope.spawn(|| {
++                    let mut mine = Vec::new();
++                    loop {
++                        let place = next.fetch_add(1, Ordering::Relaxed);
++                        if place >= n {
++                            return mine;
++                        }
++                        mine.push((place, work(place)));
++                    }
++                })
++            })
++            .collect();
++        threads.into_iter().flat_map(|t| t.join().expect("a thread stopped")).collect()
++    });
++    done.sort_by_key(|(place, _)| *place);
++    done.into_iter().map(|(_, answer)| answer).collect()
++}
++
+ fn play(&(start, rule): &Game) -> Result<Summary, String> {
+     let mut run = start.clone();
+     run.play(rule, None)?;
+diff --git a/rust/src/python.rs b/rust/src/python.rs
+index d0657f6..01902f1 100644
+--- a/rust/src/python.rs
++++ b/rust/src/python.rs
+@@ -11,6 +11,9 @@ mod bikefactory_core {
+     use crate::expert::ExpertSettings;
+     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
+     use crate::facts::{Fact, JOB_FACTS, REPAIR_FACTS};
++    use crate::heads::{self, Head};
++    use crate::lab::{ChangeRule, Lab, Money, RefuseRule};
++    use crate::simulator::Player;
+     use crate::map;
+     use crate::money::Reason;
+     use crate::network::{self, Network};
+@@ -98,6 +101,139 @@ mod bikefactory_core {
+         Ok(played.into_iter().map(summary_numbers).collect())
+     }
+ 
++    /// Lab: who plays.
++    #[derive(FromPyObject)]
++    #[pyo3(from_item_all)]
++    struct PythonPlayer {
++        rule: PythonRule,
++        change: Option<ChangeRule>,
++        refuse: Option<RefuseRule>,
++        change_head: Option<Vec<f32>>,
++        order_head: Option<Vec<f32>>,
++    }
++
++    /// Everything ready to be used.
++    struct Ready {
++        rule: Rule,
++        change: Option<ChangeRule>,
++        refuse: Option<RefuseRule>,
++        change_head: Option<Head>,
++        order_head: Option<Head>,
++    }
++
++    impl PythonPlayer {
++        fn ready(self) -> Result<Ready, String> {
++            let head = |numbers: Option<Vec<f32>>, facts| numbers.map(|n| Head::new(&n, facts)).transpose();
++            Ok(Ready {
++                rule: self.rule.into_rule()?,
++                change: self.change,
++                refuse: self.refuse,
++                change_head: head(self.change_head, heads::CHANGE_FACTS)?,
++                order_head: head(self.order_head, heads::ORDER_FACTS)?,
++            })
++        }
++    }
++
++    impl Ready {
++        fn player(&self) -> Player<'_> {
++            Player {
++                rule: &self.rule,
++                change: self.change.as_ref(),
++                refuse: self.refuse.as_ref(),
++                change_head: self.change_head.as_ref(),
++                order_head: self.order_head.as_ref(),
++            }
++        }
++    }
++
++    /// How many numbers the two small networks need.
++    #[pyfunction]
++    fn head_sizes() -> (usize, usize) {
++        (heads::numbers_for(heads::CHANGE_FACTS), heads::numbers_for(heads::ORDER_FACTS))
++    }
++
++    fn money_numbers(m: &Money) -> Vec<f64> {
++        vec![
++            m.profit(), m.sales, m.materials, m.penalties, m.paint, m.energy, m.conversions_cost,
++            m.conversions, m.refused, m.unfinished, m.late, m.accepted, m.colour_changes, m.score,
++            m.conversion_questions, m.mechanic_minutes, m.overtime, m.parts, m.fixed, m.sum_of_parts(),
++        ]
++    }
++
++    /// Lab: run i with player i; money of each.
++    #[pyfunction]
++    fn play_lab(
++        py: Python<'_>,
++        runs: Vec<PyRef<'_, Simulation>>,
++        players: Vec<PythonPlayer>,
++        cores: usize,
++    ) -> PyResult<Vec<Vec<f64>>> {
++        let players: Result<Vec<Ready>, String> = players.into_iter().map(PythonPlayer::ready).collect();
++        let players = players.map_err(PyValueError::new_err)?;
++        let starts: Vec<&simulator::Simulation> = runs.iter().map(|run| &run.0).collect();
++        let n = starts.len();
++        Ok(py.detach(|| {
++            crate::play_many::many(n * players.len(), cores, |i| {
++                let mut run = starts[i % n].clone();
++                run.play_lab(&players[i / n].player())
++                    .expect("plays");
++                money_numbers(&run.money())
++            })
++        }))
++    }
++
++    /// Lab: pair i of (run, player), for training.
++    #[pyfunction]
++    fn play_pairs(
++        py: Python<'_>,
++        runs: Vec<PyRef<'_, Simulation>>,
++        players: Vec<PythonPlayer>,
++        cores: usize,
++    ) -> PyResult<Vec<Vec<f64>>> {
++        let players: Result<Vec<Ready>, String> = players.into_iter().map(PythonPlayer::ready).collect();
++        let players = players.map_err(PyValueError::new_err)?;
++        let starts: Vec<&simulator::Simulation> = runs.iter().map(|run| &run.0).collect();
++        Ok(py.detach(|| {
++            crate::play_many::many(starts.len(), cores, |i| {
++                let mut run = starts[i].clone();
++                run.play_lab(&players[i].player()).expect("plays");
++                money_numbers(&run.money())
++            })
++        }))
++    }
++
++    /// Lab: every run with one player who tries conversions in imagined futures first.
++    #[pyfunction]
++    #[allow(clippy::too_many_arguments)]
++    fn play_trying(
++        py: Python<'_>,
++        runs: Vec<PyRef<'_, Simulation>>,
++        player: PythonPlayer,
++        futures: Vec<PyRef<'_, Simulation>>,
++        tries: usize,
++        most: usize,
++        least: f64,
++        sure: f64,
++        cores: usize,
++    ) -> PyResult<Vec<(Vec<f64>, Vec<(u64, usize, usize, usize)>)>> {
++        let who = player.ready().map_err(PyValueError::new_err)?;
++        let starts: Vec<&simulator::Simulation> = runs.iter().map(|run| &run.0).collect();
++        let futures: Vec<&simulator::Simulation> = futures.iter().map(|run| &run.0).collect();
++        Ok(py.detach(|| {
++            crate::play_many::many(starts.len(), cores, |i| {
++                let mut run = starts[i].clone();
++                let mine: Vec<_> = (0..tries).map(|k| futures[(i * tries + k) % futures.len()]).collect();
++                run.play_trying(&who.player(), &mine, most, least, sure)
++                    .expect("plays");
++                let made = run.log().iter().filter_map(|e| match e.what {
++                    What::Converting(c, _) => Some((e.minute, c.machine, c.from, c.to)),
++                    _ => None,
++                });
++                (money_numbers(&run.money()), made.collect())
++            })
++        }))
++    }
++
+     fn summary_numbers(run: Summary) -> SummaryNumbers {
+         (
+             run.score,
+@@ -214,8 +350,10 @@ mod bikefactory_core {
+             percents: Vec<Vec<u64>>,
+             breakdowns: Vec<Breakdown>,
+             days: u64,
++            lab: Option<Lab>,
+         ) -> PyResult<Simulation> {
+-            let factory = Factory::new(factory).map_err(PyValueError::new_err)?;
++            let mut factory = Factory::new(factory).map_err(PyValueError::new_err)?;
++            factory.lab = lab;
+             simulator::Simulation::new(factory, orders, percents, breakdowns, days)
+                 .map(Simulation)
+                 .map_err(PyValueError::new_err)
+@@ -251,6 +389,19 @@ mod bikefactory_core {
+             self.0.play(&rule, stop_at).map_err(PyValueError::new_err)
+         }
+ 
++        fn play_player(&mut self, player: PythonPlayer) -> PyResult<()> {
++            let who = player.ready().map_err(PyValueError::new_err)?;
++            self.0.play_lab(&who.player()).map_err(PyValueError::new_err)
++        }
++
++        fn money(&self) -> Vec<f64> {
++            money_numbers(&self.0.money())
++        }
++
++        fn steps(&self) -> Vec<usize> {
++            self.0.floor().steps.clone()
++        }
++
+         fn finish_minutes(&self) -> Vec<Option<u64>> {
+             self.0.finish_minutes()
+         }
+@@ -307,6 +458,9 @@ mod bikefactory_core {
+                     What::Sent { repair: r, options } => ("sent", repair(r), Some(*options)),
+                     What::Stopped(r) => ("stopped", repair(r), None),
+                     What::Repaired(r) => ("repaired", repair(r), None),
++                    What::Refused(b) => ("refused", Subject::Blocked((self.order(*b), 0, 0)), None),
++                    What::Converting(c, until) => ("converting", Subject::Blocked((c.from, c.machine, c.to)), Some(*until as usize)),
++                    What::Converted { machine, to } => ("converted", Subject::Blocked((0, *machine, *to)), None),
+                 };
+                 events.push((event.minute, what, subject, options));
+             }
+diff --git a/rust/src/rules.rs b/rust/src/rules.rs
+index 822653c..8e24394 100644
+--- a/rust/src/rules.rs
++++ b/rust/src/rules.rs
+@@ -67,7 +67,7 @@ impl Rule {
+             }
+             Rule::Network(network) => network.choose_repair(factory, floor, repairs),
+             Rule::Expert(_) => shortest_repair(repairs, |repair| {
+-                let step = factory.numbers.machine_steps[repair.machine];
++                let step = floor.steps[repair.machine];
+                 floor.areas[step].blocked.len()
+             }),
+             _ => shortest_repair(repairs, |_| 0),
+diff --git a/rust/src/simulator.rs b/rust/src/simulator.rs
+index cc9270c..a53be0f 100644
+--- a/rust/src/simulator.rs
++++ b/rust/src/simulator.rs
+@@ -8,6 +8,8 @@
+ use crate::carts::{Carts, Ride, next_ride};
+ use crate::choices::{Repair, Trio, broken_machines, possible_repairs, possible_trios};
+ use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
++use crate::choices::different_free_mechanics;
++use crate::lab::{self, Change, ChangeRule, Money, RefuseRule};
+ use crate::floor::{
+     Area, Bike, BikeState, Broken, Cart, Floor, Leg, Machine, MachineState, MechanicAtWork,
+ };
+@@ -51,6 +53,20 @@ pub enum What {
+     /// The mechanic's shift ended first.
+     Stopped(Repair),
+     Repaired(Repair),
++    Refused(usize),
++    /// Until that minute.
++    Converting(Change, u64),
++    Converted { machine: usize, to: usize },
++}
++
++/// Lab: a rule for the jobs and the repairs, and maybe one for the layout and one for the orders.
++pub struct Player<'a> {
++    pub rule: &'a Rule,
++    pub change: Option<&'a ChangeRule>,
++    pub refuse: Option<&'a RefuseRule>,
++    /// Networks instead of the two rules.
++    pub change_head: Option<&'a crate::heads::Head>,
++    pub order_head: Option<&'a crate::heads::Head>,
+ }
+ 
+ /// A bike that is stuck on a machine.
+@@ -76,7 +92,7 @@ struct RunningJob {
+ 
+ /// What never changes during the run.
+ struct Inputs {
+-    factory: Factory,
++    factory: Arc<Factory>,
+     /// Every bike of the run, in order of arrival.
+     coming: Vec<Bike>,
+     /// Every breakdown of the run, in order of time.
+@@ -101,6 +117,12 @@ pub struct Simulation {
+     trios: Vec<Trio>,
+     choices_made: usize,
+     log: Vec<Event>,
++    /// Orders that arrived and have no answer yet.
++    offers: Vec<usize>,
++    changes: Vec<Change>,
++    /// The next question about the layout.
++    ask_next: u64,
++    questions: usize,
+ }
+ 
+ impl Simulation {
+@@ -147,11 +169,12 @@ impl Simulation {
+             worker_is_busy: vec![false; factory.numbers.workers.len()],
+             areas: factory.numbers.places.iter().map(empty_area).collect(),
+             carts: vec![cart; how_many],
++            steps: factory.numbers.machine_steps.clone(),
+         };
+         let inputs = Inputs {
+             coming: in_order_of_arrival(&factory, orders),
+             breakdowns,
+-            factory,
++            factory: Arc::new(factory),
+             percents,
+             closes,
+         };
+@@ -164,6 +187,10 @@ impl Simulation {
+             trios: Vec::new(),
+             choices_made: 0,
+             log: Vec::new(),
++            offers: Vec::new(),
++            changes: Vec::new(),
++            ask_next: 0,
++            questions: 0,
+         };
+         run.live_through(0);
+         run.run_to_next_choice();
+@@ -350,7 +377,7 @@ impl Simulation {
+     /// Moves the clock until something can be chosen, or until nothing more will happen.
+     fn run_to_next_choice(&mut self) {
+         self.list_choices();
+-        while self.repairs.is_empty() && self.trios.is_empty() {
++        while self.repairs.is_empty() && self.trios.is_empty() && self.offers.is_empty() && self.changes.is_empty() {
+             let Some(minute) = self.next_change() else {
+                 return;
+             };
+@@ -362,11 +389,18 @@ impl Simulation {
+     fn list_choices(&mut self) {
+         self.repairs = Vec::new();
+         self.trios = Vec::new();
++        self.changes = Vec::new();
+         if self.floor.now >= self.inputs.closes {
+             return; // a very long job can end the morning after the last day: too late
+         }
++        if !self.offers.is_empty() {
++            return;
++        }
+         self.repairs = possible_repairs(&self.inputs.factory, &self.floor);
+         if self.repairs.is_empty() {
++            self.changes = self.list_changes();
++        }
++        if self.repairs.is_empty() && self.changes.is_empty() {
+             self.trios = possible_trios(&self.inputs.factory, &self.floor);
+         }
+     }
+@@ -381,6 +415,7 @@ impl Simulation {
+         self.move_carts();
+         self.end_jobs();
+         self.end_repairs();
++        self.end_conversions();
+         self.break_machines();
+         self.receive_orders();
+         self.send_carts();
+@@ -402,8 +437,15 @@ impl Simulation {
+             });
+         let arrival = self.inputs.coming.get(self.floor.bikes.len());
+         let breakdown = self.inputs.breakdowns.get(self.breakdowns_past);
++        let conversions = self.floor.machines.iter().filter_map(|m| match m.state {
++            MachineState::Converting { until, .. } => Some(until),
++            _ => None,
++        });
++        let ask = self.asks().then_some(self.ask_next).filter(|&m| m > now);
+         let before_closing = shifts
+             .map(|shift| shift.next_start(now))
++            .chain(conversions)
++            .chain(ask)
+             .chain(repairs)
+             .chain(arrival.map(|bike| bike.order.release))
+             .chain(breakdown.map(|breakdown| breakdown.minute))
+@@ -425,6 +467,9 @@ impl Simulation {
+             }
+             if !matches!(bike.state, BikeState::Finished { .. }) {
+                 self.floor.unfinished.push(self.floor.bikes.len());
++                if self.inputs.factory.lab.as_ref().is_some_and(|lab| lab.offers) {
++                    self.offers.push(self.floor.bikes.len());
++                }
+             }
+             self.floor.bikes.push(bike.clone());
+         }
+@@ -432,7 +477,7 @@ impl Simulation {
+ 
+     fn start(&mut self, trio: Trio) {
+         let factory = &self.inputs.factory;
+-        let step = factory.numbers.machine_steps[trio.machine];
++        let step = self.floor.steps[trio.machine];
+         let bike = &mut self.floor.bikes[trio.bike];
+         let machine = &mut self.floor.machines[trio.machine];
+ 
+@@ -586,6 +631,296 @@ impl Simulation {
+         }
+     }
+ 
++    fn asks(&self) -> bool {
++        self.inputs.factory.lab.as_ref().is_some_and(|lab| lab.ask_every > 0)
++    }
++
++    fn list_changes(&self) -> Vec<Change> {
++        let factory = &self.inputs.factory;
++        let Some(lab) = &factory.lab else {
++            return Vec::new();
++        };
++        let now = self.floor.now;
++        if lab.ask_every == 0 || self.ask_next > now {
++            return Vec::new();
++        }
++        for mechanic in different_free_mechanics(factory, &self.floor) {
++            if now + lab.convert_minutes <= factory.numbers.mechanics[mechanic].end_after(now) {
++                return lab::possible_changes(factory, &self.floor, lab, mechanic);
++            }
++        }
++        Vec::new()
++    }
++
++    pub fn offers(&self) -> &[usize] {
++        &self.offers
++    }
++
++    pub fn changes(&self) -> &[Change] {
++        &self.changes
++    }
++
++    /// Yes or no to the first of the orders that just arrived.
++    pub fn answer(&mut self, accept: bool) {
++        let place = self.offers.remove(0);
++        if !accept {
++            self.floor.bikes[place].state = BikeState::Refused;
++            self.floor.unfinished.retain(|&other| other != place);
++            self.record(What::Refused(place));
++        }
++        self.run_to_next_choice();
++    }
++
++    /// Converts a machine, or none.
++    pub fn convert(&mut self, place: Option<usize>) {
++        let lab = self.inputs.factory.lab.as_ref().expect("a lab");
++        let (every, minutes) = (lab.ask_every, lab.convert_minutes);
++        self.ask_next = (self.floor.now / every + 1) * every;
++        self.questions += 1;
++        if let Some(place) = place {
++            let change = self.changes[place];
++            let until = self.floor.now + minutes;
++            self.floor.machines[change.machine].state = MachineState::Converting {
++                to: change.to,
++                mechanic: change.mechanic,
++                until,
++            };
++            self.change_places(change.from, false);
++            self.record(What::Converting(change, until));
++        }
++        self.run_to_next_choice();
++    }
++
++    /// The waiting places that come or go with a machine.
++    fn change_places(&mut self, step: usize, more: bool) {
++        let lab = self.inputs.factory.lab.as_ref().expect("a lab");
++        if !lab.places_move {
++            return;
++        }
++        let per = lab.places_per_machine;
++        if let Some(places) = &mut self.floor.areas[step].places {
++            *places = if more { *places + per } else { places.saturating_sub(per) };
++        }
++        if more {
++            for _ in 0..per {
++                self.let_one_in(step);
++            }
++        }
++    }
++
++    fn end_conversions(&mut self) {
++        for machine in 0..self.floor.machines.len() {
++            if let MachineState::Converting { to, until, .. } = self.floor.machines[machine].state
++                && until <= self.floor.now
++            {
++                self.floor.machines[machine].state = MachineState::Free;
++                self.floor.machines[machine].colour = None;
++                self.floor.steps[machine] = to;
++                self.record(What::Converted { machine, to });
++                self.change_places(to, true);
++            }
++        }
++    }
++
++    pub fn factory(&self) -> &Factory {
++        &self.inputs.factory
++    }
++
++    pub fn play_lab(&mut self, player: &Player) -> Result<(), String> {
++        while self.one_step(player)? {}
++        Ok(())
++    }
++
++    fn one_step(&mut self, player: &Player) -> Result<bool, String> {
++        {
++            let factory = &self.inputs.factory;
++            if let Some(&place) = self.offers.first() {
++                let lab = factory.lab.as_ref().expect("a lab");
++                let no = match player.order_head {
++                    Some(head) => {
++                        head.scores(&[crate::heads::order_facts(factory, &self.floor, lab, place)])[0] > 1.0
++                    }
++                    None => player.refuse.is_some_and(|r| r.refuses(factory, &self.floor, lab, place)),
++                };
++                self.answer(!no);
++            } else if !self.repairs.is_empty() {
++                self.send_mechanic(player.rule.choose_repair(factory, &self.floor, &self.repairs))?;
++            } else if !self.changes.is_empty() {
++                let lab = factory.lab.as_ref().expect("a lab");
++                let place = match player.change_head {
++                    Some(head) => {
++                        let mut scores = head.scores(&crate::heads::change_facts(factory, &self.floor, lab, &self.changes));
++                        scores[0] += lab.head_start as f32;
++                        let mut best = 0;
++                        for i in 1..scores.len() {
++                            if scores[i] > scores[best] {
++                                best = i;
++                            }
++                        }
++                        best.checked_sub(1)
++                    }
++                    None => player.change.and_then(|rule| rule.choose(factory, &self.floor, lab, &self.changes)),
++                };
++                self.convert(place);
++            } else if !self.trios.is_empty() {
++                self.choose(player.rule.choose_job(factory, &self.floor, &self.trios))?;
++            } else {
++                return Ok(false);
++            }
++        }
++        Ok(true)
++    }
++
++    /// Like `play_lab`, but each question about the layout is first tried out in imagined weeks:
++    /// the `most` options with the highest gain of the rule, and none, each with the same futures.
++    /// An option is taken if it earns more than none by `sure` standard errors and is the best.
++    pub fn play_trying(&mut self, player: &Player, futures: &[&Simulation], most: usize, least: f64, sure: f64) -> Result<(), String> {
++        let rule = player.change.ok_or("needs a rule for the layout")?;
++        let mut asked = 0;
++        loop {
++            if self.offers.is_empty() && self.repairs.is_empty() && !self.changes.is_empty() {
++                let factory = self.inputs.factory.clone();
++                let lab = factory.lab.as_ref().expect("a lab");
++                let gains = rule.gains(&factory, &self.floor, lab, &self.changes);
++                let mut options: Vec<usize> = (0..gains.len()).filter(|&i| gains[i] > least).collect();
++                options.sort_by(|&a, &b| gains[b].total_cmp(&gains[a]));
++                options.truncate(most);
++                let mut best = None;
++                if !options.is_empty() {
++                    asked += 1;
++                    let worlds: Vec<Simulation> = futures.iter().map(|other| self.imagine(other)).collect();
++                    let earns = |place: Option<usize>| -> Vec<f64> {
++                        worlds.iter().map(|world| {
++                            let mut run = world.clone();
++                            run.convert(place);
++                            run.play_lab(player).expect("plays");
++                            run.money().profit()
++                        }).collect()
++                    };
++                    let none = earns(None);
++                    let mut most_earned = 0.0;
++                    for place in options {
++                        let gaps: Vec<f64> = earns(Some(place)).iter().zip(&none).map(|(a, b)| a - b).collect();
++                        let n = gaps.len() as f64;
++                        let mean = gaps.iter().sum::<f64>() / n;
++                        let var = gaps.iter().map(|g| (g - mean) * (g - mean)).sum::<f64>() / (n - 1.0);
++                        if mean > sure * (var / n).sqrt() && mean > most_earned {
++                            most_earned = mean;
++                            best = Some(place);
++                        }
++                    }
++                }
++                self.convert(best);
++            } else if self.offers.is_empty() && self.repairs.is_empty() && self.trios.is_empty() {
++                let _ = asked;
++                return Ok(());
++            } else {
++                self.one_step(player)?;
++            }
++        }
++    }
++
++    pub fn money(&self) -> Money {
++        let factory = &self.inputs.factory;
++        let lab = factory.lab.as_ref().expect("a lab");
++        let mut money = Money::default();
++        let mut begun = vec![false; self.floor.bikes.len()];
++        let mut started = vec![0; self.floor.machines.len()];
++        let mut sent = vec![0; self.floor.machines.len()];
++        for event in &self.log {
++            match event.what {
++                What::Start(trio) => started[trio.machine] = event.minute,
++                What::Breakdown(breakdown) => money.parts += lab.parts[breakdown.size],
++                What::End(trio) | What::Pause(trio) => {
++                    let start = started[trio.machine];
++                    money.energy += (event.minute - start) as f64 * lab.energy_per_minute;
++                    // As in E11-S03: a job stopped while its colour was being changed has not begun.
++                    if event.minute > start + trio.paint_change_minutes {
++                        begun[trio.bike] = true;
++                        if trio.paint_change_minutes > 0 {
++                            money.colour_changes += 1.0;
++                        }
++                    }
++                    let goes_home = factory.numbers.workers[trio.worker].shift.end_after(start);
++                    money.overtime += event.minute.saturating_sub(goes_home) as f64 * lab.overtime_per_minute;
++                }
++                What::Converting(_, until) => {
++                    money.conversions += 1.0;
++                    money.conversions_cost += lab.convert_cost;
++                    money.mechanic_minutes += (until - event.minute) as f64;
++                }
++                What::Sent { repair, .. } => sent[repair.machine] = event.minute,
++                What::Repaired(repair) | What::Stopped(repair) => {
++                    money.mechanic_minutes += (event.minute - sent[repair.machine]) as f64;
++                }
++                _ => {}
++            }
++        }
++        money.fixed = lab.fixed;
++        money.paint = money.colour_changes * lab.paint_change;
++        let late = self.minutes_late();
++        for (place, bike) in self.floor.bikes.iter().enumerate() {
++            let pays = lab.pays(bike.order.model, bike.order.rush);
++            match bike.state {
++                BikeState::Refused => {
++                    money.refused += 1.0;
++                    continue;
++                }
++                BikeState::Finished { .. } => {
++                    let minutes = late[bike.number] as f64;
++                    money.sales += pays;
++                    money.materials += lab.materials[bike.order.model];
++                    money.penalties += lab.penalty(pays, minutes);
++                    if minutes > 0.0 {
++                        money.late += 1.0;
++                    }
++                }
++                _ => {
++                    money.unfinished += 1.0;
++                    money.penalties += pays * lab.late_max;
++                    if begun[place] {
++                        money.materials += lab.materials[bike.order.model];
++                    }
++                }
++            }
++            money.accepted += 1.0;
++        }
++        money.score = self.score().unwrap_or(0.0);
++        money.official = self.profit().expect("a factory with money") - money.conversions_cost;
++        money.conversion_questions = self.questions as f64;
++        money
++    }
++
++    /// The same moment with another future: orders, breakdowns and times to come are those of
++    /// another run. So whoever tries a choice here cannot see what will really happen.
++    pub fn imagine(&self, other: &Simulation) -> Simulation {
++        let mut copy = self.clone();
++        let here = &self.inputs;
++        let there = &other.inputs;
++        let now = self.floor.now;
++        let mut coming: Vec<Bike> = self.floor.bikes.clone();
++        for bike in &there.coming {
++            if bike.order.release > now {
++                let mut bike = bike.clone();
++                bike.number = coming.len();
++                coming.push(bike);
++            }
++        }
++        let rows = there.percents.len();
++        let percents = (0..coming.len()).map(|n| there.percents[(n + 1) % rows].clone()).collect();
++        let breakdowns: Vec<Breakdown> =
++            there.breakdowns.iter().copied().filter(|b| b.minute > now).collect();
++        copy.breakdowns_past = 0;
++        copy.inputs = Arc::new(Inputs {
++            factory: here.factory.clone(),
++            coming,
++            breakdowns,
++            percents,
++            closes: here.closes,
++        });
++        copy
++    }
++
+     fn end_jobs(&mut self) {
+         let now = self.floor.now;
+         let mut ended = Vec::new();
+@@ -611,7 +946,7 @@ impl Simulation {
+     fn leave_machine(&mut self, place: usize, machine: usize) {
+         let now = self.floor.now;
+         let factory = &self.inputs.factory;
+-        let step = factory.numbers.machine_steps[machine];
++        let step = self.floor.steps[machine];
+         let bike = &mut self.floor.bikes[place];
+         let next = state_from(factory, &bike.order, step + 1, now);
+         let BikeState::WaitingFor { step: next_step } = next else {
+@@ -696,6 +1031,7 @@ impl Simulation {
+         if let MachineState::Broken(_) = machine.state {
+             return; // it cannot break twice
+         }
++        let converting = matches!(machine.state, MachineState::Converting { .. });
+         machine.state = MachineState::Broken(Broken {
+             since: breakdown.minute,
+             size: breakdown.size,
+@@ -704,6 +1040,13 @@ impl Simulation {
+             mechanic: None,
+         });
+         self.record(What::Breakdown(breakdown));
++        if converting {
++            let from = self.floor.steps[breakdown.machine];
++            self.change_places(from, true); // the conversion is lost
++        }
++        if self.inputs.factory.lab.as_ref().is_some_and(|lab| lab.ask_when_broken) {
++            self.ask_next = self.floor.now;
++        }
+ 
+         let is_here = |job: &RunningJob| job.trio.machine == breakdown.machine;
+         if let Some(place) = self.running.iter().position(is_here) {
+@@ -720,7 +1063,7 @@ impl Simulation {
+         let bike = &mut self.floor.bikes[trio.bike];
+         if self.floor.now > job.work_starts {
+             bike.state = BikeState::Paused {
+-                step: self.inputs.factory.numbers.machine_steps[trio.machine],
++                step: self.floor.steps[trio.machine],
+                 minutes_left: end - self.floor.now,
+                 worker: trio.worker,
+             };
+@@ -729,7 +1072,7 @@ impl Simulation {
+             self.floor.machines[trio.machine].colour = job.colour_before;
+         }
+         if bike.stands_in_area(&self.inputs.factory) {
+-            let step = self.inputs.factory.numbers.machine_steps[trio.machine];
++            let step = self.floor.steps[trio.machine];
+             self.floor.areas[step].taken += 1;
+         }
+         self.floor.worker_is_busy[trio.worker] = false;
