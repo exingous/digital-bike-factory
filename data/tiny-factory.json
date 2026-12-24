@@ -12,6 +12,21 @@
     { "id": "paint", "step": "Paint" },
     { "id": "assemble", "step": "Assemble" }
   ],
+  "map": {
+    "metres_per_square": 6,
+    "metres_per_minute": 60,
+    "signs": {
+      "C": "Cut", "W": "Weld", "P": "Paint", "A": "Assemble"
+    },
+    "squares": [
+      "#   #   #   #   #   #   #",
+      "IN  .   .   .   .   .   #",
+      "#   c   C1  w   W1  .   #",
+      "#   a   A1  p   P1  .   #",
+      "OUT .   .   .   .   .   #",
+      "#   #   #   #   #   #   #"
+    ]
+  },
   "models": {
     "City": { "minutes": { "Cut": 20, "Weld": 30, "Paint": 25, "Assemble": 35 } },
     "Kids": { "minutes": { "Cut": 10, "Weld": 15, "Paint": 20, "Assemble": 20 } }
