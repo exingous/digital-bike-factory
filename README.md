@@ -76,6 +76,9 @@ The network is 1.49 ± 0.26 points ahead of the genetic algorithm, with the bett
 **The neural network learns from nothing.** It starts from random numbers, and 5 such networks that learned nothing score
 33 to 50 on these weeks. The short training, 150 generations, took 18 minutes on 4 cores.
 
+`train network`, below, ends with the last three rows of the table. No command repeats the first three rows, nor the 33 to 50 of
+the untrained networks: throwaway code played these on the same weeks.
+
 **How sure is this?** The margins cover the luck of the weeks, not the luck of the training: there was one training
 of the network and one of the genetic algorithm, both with random seed 1, chosen beforehand. Another seed may
 end better or worse. The network also learned from more weeks: 54,000 played, against 21,600. In story E12-S07
@@ -114,7 +117,8 @@ algorithm did as well, 95%, without any network.
 Don't compare these numbers with the table above: the prototype played single days, in a simpler
 factory where any number of bikes could wait. Its expert rule had 88% of the orders on time; today's,
 with little room, has 94% on single days (300 made-up ones that it was not tuned on). So the network now
-has much harder opponents, and whether it can win is an open question. Details: [the prototype's notes](research_notes/prototype-large-factory/README.md).
+has much harder opponents. It is ahead of them on the development weeks of the table above, and the test weeks still have
+to confirm it. Details: [the prototype's notes](research_notes/prototype-large-factory/README.md).
 Clickable sketch of the future page: download and open [docs/preview.html](docs/preview.html).
 
 ## Roadmap

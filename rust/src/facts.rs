@@ -803,13 +803,14 @@ mod tests {
 
     #[test]
     fn with_carts_the_ways_still_to_go_make_a_bike_more_pressing_and_sooner_late() {
-        // All machines and areas along one aisle, and carts so fast that every ride is 1 minute.
+        // One aisle, 16 squares a minute. Wherever the cart comes from, a ride from the saw C1 or from
+        // P1, P2 and P3 is 18 to 27 squares, so 2 minutes. From P4, A1 and A2 it is 9 to 15: 1 minute.
         let name = |text: &str| text.to_string();
-        let wall = "# # # # # # # # # # # # # #";
+        let wall = "# # # # # # # # # # # # # # # #";
         let rows = [
             wall,
-            "IN . . . . . . . . . . . . OUT",
-            "# C1 P1 P2 P3 A1 A2 P4 T1 c p a t #",
+            "IN . . . . . . . . . . . . . . OUT",
+            "# T1 C1 P1 P2 P3 . . P4 A1 A2 c p a t #",
             wall,
         ];
         let mut numbers = factory().numbers;
@@ -817,7 +818,7 @@ mod tests {
         let machines = numbers.machine_steps.iter();
         numbers.carts = Some(CartNumbers {
             number: 1,
-            metres_per_minute: 1000,
+            metres_per_minute: 16,
             map: Drawing {
                 rows: rows.map(name).to_vec(),
                 metres_per_square: 1,
@@ -826,8 +827,19 @@ mod tests {
             },
         });
         let (factory, mut floor) = (Factory::new(numbers).unwrap(), floor());
-        // Bike 4 has 70 minutes for paint and assemble, 30 + 40, but there is a ride in between.
-        floor.bikes[4].order.deadline = NOW + 70;
+        // So the usual ride after paint takes 1.75 minutes, the average of its 4 machines. Three bikes
+        // have a minute more than their work, which is too little for their rides: bike 3, on a cart to
+        // paint (so the saw is free again), bike 4, waiting for paint, and bike 9, in work at paint.
+        floor.bikes[3].state = BikeState::OnTheWay {
+            machine: 0,
+            next_step: 1,
+            leg: Leg::Cart(0),
+        };
+        floor.machines[0].state = MachineState::Free;
+        floor.bikes[9].state = BikeState::InWork { step: 1 };
+        for (bike, work) in [(3, 30 + 40), (4, 30 + 40), (9, 40)] {
+            floor.bikes[bike].order.deadline = NOW + work + 1;
+        }
 
         let moment = Moment::new(&factory, &floor);
         let trios = possible_trios(&factory, &floor);
@@ -836,20 +848,23 @@ mod tests {
             JOB_FACTS,
             &job(0), // from paint to assemble, 30 minutes to spare without the ride
             &[
-                ("time to spare after work and ways", 29.0 / 60.0),
+                ("time to spare after work and ways", 28.25 / 60.0),
                 ("too late already", 0.0),
                 ("work left", 70.0 / 60.0), // the ride is not work
-                // 3 points x exp(-29 / 30), and 1 for each of bikes 1 and 4, which are too late
+                // 3 points x exp(-28.25 / 30), and 1 for each of bikes 1 and 4, which are too late
                 (
                     "pressing work at this step",
-                    (3.0 * 0.380349 + 2.0) / 4.0 / 3.0,
+                    (3.0 * 0.389977 + 2.0) / 4.0 / 3.0,
                 ),
-                ("late bikes in the factory", 4.0 / 30.0), // 3 without the ride of bike 4
+                ("late bikes in the factory", 5.0 / 30.0), // 1, 7 and those three
             ],
         );
         check(JOB_FACTS, &job(4), &[("too late already", 1.0)]);
-        let last_step = [("time to spare after work and ways", 95.0 / 60.0)];
-        check(JOB_FACTS, &job(8), &last_step); // no ride any more
+        // Two bikes of one order at the saw, with two rides to go: they share the cart, so 2 + 1
+        // minutes of the 50 to spare. Bike 8 has no ride any more.
+        let to_spare = |minutes: f64| [("time to spare after work and ways", minutes / 60.0)];
+        check(JOB_FACTS, &job(6), &to_spare(47.0));
+        check(JOB_FACTS, &job(8), &to_spare(95.0));
     }
 
     #[test]
