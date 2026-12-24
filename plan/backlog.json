@@ -2971,7 +2971,14 @@
           },
           "tags": [],
           "check": "Open the public link",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              60
+            ],
+            "model": "opus",
+            "tokens": 178877
+          }
         },
         {
           "id": "E06-S04",
