@@ -1,4 +1,4 @@
-// The bar under the curve: what to train and for how long, or how far it is and the button to stop.
+// Below the trainings: what to train and for how long, or how far it is and the button to stop.
 
 import { type FormEvent, useState } from "react";
 import { isNetwork, type Running, type State, start, stop, type Training } from "./room.ts";
@@ -32,16 +32,16 @@ export function Bar({ state, training, isLost, onNews, onChoose }: Props) {
 
   if (isLost)
     return (
-      <footer className="panel">
+      <section className="train">
         <p role="alert">
           <b>The program behind this page has stopped, and so has any training.</b> What was
           finished is kept. To go on: <code>uv run bikefactory studio</code>
         </p>
-      </footer>
+      </section>
     );
   if (running)
     return (
-      <footer className="panel">
+      <section className="train">
         <Progress
           running={running}
           training={state.trainings.filter(isNetwork).find(({ name }) => name === running.name)}
@@ -56,19 +56,19 @@ export function Bar({ state, training, isLost, onNews, onChoose }: Props) {
           Stop
         </button>
         {problem && <p role="alert">{problem}</p>}
-      </footer>
+      </section>
     );
   if (elsewhere.length > 0)
     return (
-      <footer className="panel">
+      <section className="train">
         <p>
           <b>{elsewhere.join(" and ")}</b> is in training from a terminal or another window. Only
           one at a time, so here you can only watch.
         </p>
-      </footer>
+      </section>
     );
   return (
-    <footer className="panel">
+    <section className="train">
       {ended && (
         <p role="status" className={ended.how}>
           {endOf(ended, state)}
@@ -87,7 +87,7 @@ export function Bar({ state, training, isLost, onNews, onChoose }: Props) {
         />
       )}
       {problem && <p role="alert">{problem}.</p>}
-    </footer>
+    </section>
   );
 }
 
@@ -159,6 +159,7 @@ function Order({ state, training, isAsking, onOrder }: OrderProps) {
         <label className="name">
           {training ? "Go on in a copy called" : "Name"}
           <input
+            className="field"
             value={name}
             onChange={(event) => setName(event.target.value)}
             required
@@ -173,6 +174,7 @@ function Order({ state, training, isAsking, onOrder }: OrderProps) {
         {by === "hours" ? (
           <input
             type="number"
+            className="field number"
             aria-label="Hours"
             value={hours}
             onChange={(event) => setHours(event.target.value)}
@@ -184,6 +186,7 @@ function Order({ state, training, isAsking, onOrder }: OrderProps) {
         ) : (
           <input
             type="number"
+            className="field number"
             aria-label="Generations"
             value={generations}
             onChange={(event) => setGenerations(event.target.value)}

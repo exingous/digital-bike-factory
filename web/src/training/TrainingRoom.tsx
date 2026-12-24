@@ -1,143 +1,268 @@
-// The page: one training in the large place, the bar to train under it, and the list of all of them.
+// The page: the factory, run by one generation of a network, and beside it the trainings.
 
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { clock, rememberFloors } from "../day.ts";
+import type { View } from "../hall/view.ts";
+import { MINUTES_PER_DAY } from "../moves.ts";
+import { CameraButtons, inWords, START, TimeBar, useHall } from "../Page.tsx";
+import { Results } from "../Results.tsx";
+import { Stage } from "../Stage.tsx";
+import type { Factory } from "../simulator.ts";
+import { type Time, useTime } from "../time.ts";
 import { Bar } from "./Bar.tsx";
 import { Curve } from "./Curve.tsx";
-import { isNetwork, type OtherFile, type State } from "./room.ts";
-import { against, amount, count, duration, lately } from "./words.ts";
+import { type Game, Games } from "./games.ts";
+import { InMenu } from "./InMenu.tsx";
+import { isNetwork, type State, type Training } from "./room.ts";
+import { Trainings } from "./Trainings.tsx";
+import { type Show, useShow } from "./useShow.ts";
+import { against, amount, lately } from "./words.ts";
 
-type Props = { state: State; isLost: boolean; onNews: (state: State) => void };
+type Props = {
+  state: State;
+  factory: Factory | null;
+  hall?: Promise<typeof View>;
+  isLost: boolean;
+  onNews: (state: State) => void;
+};
 
-export function TrainingRoom({ state, isLost, onNews }: Props) {
+const DAYS = 6; // in each week, with the one that only finishes what is left
+// The panel with the trainings needs its width, and the 3D needs room beside it (room.css).
+const TOO_SMALL = window.matchMedia("(max-width: 1000px), (max-height: 480px)");
+const PANEL_WIDTH = 344;
+const EDGES = { top: 150, bottom: 268 };
+
+export function TrainingRoom({ state, factory, isLost, onNews, ...props }: Props) {
   const { aim, running, elsewhere } = state;
   const networks = state.trainings.filter(isNetwork);
   // Its name, or null for a new one. It may not have a file yet, in its first seconds.
-  const [chosen, choose] = useState<string | null>(
+  const [chosen, setChosen] = useState<string | null>(
     () => running?.name ?? networks.find((network) => network.same_factory)?.name ?? null,
   );
   const training = networks.find(({ name }) => name === chosen);
   const isRunning = running !== null && running.name === chosen;
-  const isNew = training === undefined;
+  const isLearning = isRunning || elsewhere.includes(chosen ?? "");
+
+  const openMinutes = factory?.numbers.open_minutes ?? 0;
+  const time = useTime(START, 1, DAYS, openMinutes);
+  const isOver = !time.playing && time.now === (DAYS - 1) * MINUTES_PER_DAY + openMinutes;
+  const games = useMemo(() => (factory ? new Games(factory) : undefined), [factory]);
+  const show = useShow(games, training, time, isOver);
+  const { game, wish } = show;
+  const network = game?.who.network;
+  const { hall, lose } = useHall(props.hall, TOO_SMALL);
+  const view = useRef<View>(null);
 
   return (
-    <main>
+    <main
+      className={hall === undefined ? "flat" : "in-3d"}
+      aria-busy={game !== undefined && !isSame(game, show)}
+    >
       <header>
-        <h1>
-          Training room
-          <strong>{training?.name ?? (isRunning ? running.name : "A new network")}</strong>
-        </h1>
-        {training && (
-          <dl>
-            <Fact name={`best ${aim.name}, in ${aim.unit}`}>{amount(training.result, aim)}</Fact>
-            <Fact name="generations">{training.learned.toLocaleString("en")}</Fact>
-            <Fact name="of training">{duration(training.seconds)}</Fact>
-          </dl>
-        )}
+        <div>
+          <h1>
+            {training && game?.choice.training === chosen ? (
+              <>
+                <strong key={game.choice.generation}>Generation {game.choice.generation}</strong>{" "}
+                runs the factory
+              </>
+            ) : factory ? (
+              "Nobody runs the factory yet"
+            ) : (
+              "This factory has no map or no money, so there is no picture"
+            )}
+          </h1>
+          {network && (
+            <ul className="reached" title={`The average week, of ${SAME_WEEKS}`}>
+              <li>
+                <b>{amount(network.value, aim)}</b> {aim.unit}
+              </li>
+              <li>
+                <b>{Math.round(100 * network.on_time)}%</b> on time
+              </li>
+              <li>
+                <b>{network.hours.toFixed(1)}</b> hours a bike
+              </li>
+              <li>
+                <b>{Math.round(network.colour_changes)}</b> colour changes
+              </li>
+            </ul>
+          )}
+          {factory && (
+            <p>
+              <Says {...{ show, training, isLearning, isRunning, time }} />
+            </p>
+          )}
+        </div>
+        {factory && game?.who.network && <Until {...{ factory, game, now: time.now }} />}
       </header>
-      <p className="said">
-        {training ? (
-          <>
-            {against(training, state)} <span>{lately(training, aim)}</span>
-          </>
-        ) : isRunning ? (
-          "First it plays 100 weeks without knowing anything."
-        ) : (
-          "It starts from random numbers, and gets better only by trying."
-        )}
-      </p>
-      <Curve state={state} training={training} running={isRunning ? running : null} />
-      <Bar
-        key={chosen}
-        state={state}
-        training={training}
-        isLost={isLost}
-        onNews={onNews}
-        onChoose={choose}
-      />
-      <nav className="panel" aria-label="Trainings on this computer">
-        <h2>
-          Trainings on this computer <small>best {aim.name}</small>
-        </h2>
-        <button
-          type="button"
-          className="item"
-          aria-pressed={isNew && !isRunning}
-          onClick={() => choose(null)}
+      {factory && game && hall !== null ? (
+        <Factory3DOrFlat {...{ factory, game, time, hall, view }} onLost={lose} />
+      ) : (
+        <div className="stage" />
+      )}
+      <footer className="panel">
+        <Curve
+          state={state}
+          training={training}
+          running={isRunning ? running : null}
+          playing={training && wish.generation}
+          onChoose={show.choose}
         >
-          <b>+ New training</b>
-        </button>
-        {running && !networks.some(({ name }) => name === running.name) && (
-          <button
-            type="button"
-            className="item"
-            aria-pressed={isRunning}
-            onClick={() => choose(running.name)}
-          >
-            <b>{running.name}</b>
-            <span>
-              <i className="live" /> beginning
-            </span>
-          </button>
-        )}
-        {networks.map((network) => (
-          <button
-            type="button"
-            className="item"
-            key={network.name}
-            aria-pressed={network.name === chosen}
-            onClick={() => choose(network.name)}
-          >
-            <b>{network.name}</b>
-            <output>{amount(network.result, aim)}</output>
-            <span>
-              {(network.name === running?.name || elsewhere.includes(network.name)) && (
-                <i className="live" />
+          {training && training.learned > 0 && (
+            <>
+              <button
+                type="button"
+                title="One generation after the other, from the first to the newest"
+                onClick={show.showAll}
+              >
+                Watch it learn
+              </button>
+              {training.best !== show.newest && (
+                <button type="button" onClick={() => show.choose(training.best)}>
+                  Best
+                </button>
               )}
-              {length(network)}
-              {!network.same_factory && " · another factory"}
-            </span>
-          </button>
-        ))}
-        <Others files={state.trainings.filter((file) => !isNetwork(file))} aim={aim} />
-      </nav>
+              <button type="button" onClick={() => show.choose(show.newest)}>
+                Newest
+              </button>
+            </>
+          )}
+        </Curve>
+        {factory && game && (
+          <div className="time">
+            <TimeBar
+              {...{ factory, time, day: Math.floor(time.now / MINUTES_PER_DAY) }}
+              weekdays={game.week.weekdays}
+            />
+            {show.coming || (isLearning && wish.next === "newest") ? (
+              <label className="keep" title="Else each generation gets a new made-up week">
+                <input
+                  type="checkbox"
+                  checked={show.keepsWeek}
+                  onChange={({ target }) => show.setKeepsWeek(target.checked)}
+                />
+                Keep this week
+              </label>
+            ) : (
+              <button
+                type="button"
+                className="more"
+                title="Another made-up week, with other orders and breakdowns"
+                onClick={show.changeWeek}
+              >
+                New week
+              </button>
+            )}
+            {hall && <CameraButtons view={view} />}
+          </div>
+        )}
+      </footer>
+      <aside className="panel">
+        <Trainings state={state} chosen={chosen} onChoose={setChosen} />
+        {training && (
+          <div className="said">
+            <p>
+              {against(training, state)} <span>{lately(training, aim)}</span>
+            </p>
+            {training.same_factory && (
+              <small>
+                All play the same 100 weeks. These also choose the best generation, which flatters
+                it a little.
+              </small>
+            )}
+            {factory && <InMenu {...{ state, training, onNews }} generation={wish.generation} />}
+          </div>
+        )}
+        <Bar
+          key={chosen}
+          state={state}
+          training={training}
+          isLost={isLost}
+          onNews={onNews}
+          onChoose={setChosen}
+        />
+      </aside>
     </main>
   );
 }
 
-const length = ({ learned, seconds }: { learned: number; seconds: number }) =>
-  `${count(learned, "generation")} · ${duration(seconds)}`;
+const SAME_WEEKS = "100 weeks that all generations play";
 
-function Fact({ name, children }: { name: string; children: string }) {
+const isSame = ({ choice }: Game, { wish }: Show) =>
+  choice.training === wish.training &&
+  choice.generation === wish.generation &&
+  choice.week === wish.week;
+
+/** Who plays now, and what comes next. */
+function Says(props: {
+  show: Show;
+  training?: Training;
+  isLearning: boolean;
+  isRunning: boolean;
+  time: Time;
+}): string {
+  const { show, training, isLearning, isRunning, time } = props;
+  const { wish, newest, coming, problem } = show;
+  if (problem) return `${problem}.`;
+  if (training === undefined)
+    return isRunning
+      ? "The new network plays its first weeks without knowing anything. Then it takes over here."
+      : "The orders come in, and nobody says what to do. A network can learn it, from nothing.";
+  if (coming) {
+    const { generation, seconds } = coming;
+    if (!time.playing) return `Generation ${generation} takes over when the time runs again.`;
+    return `Generation ${generation} takes over ${seconds > 0 ? `in ${seconds} s` : "now"}.`;
+  }
+  if (wish.generation !== newest)
+    return `An earlier one. Next to it generation ${wish.beside}, in the same week.`;
+  if (isLearning) return `The newest. It is learning generation ${training.learned + 1} right now.`;
+  return training.learned === 0
+    ? "It has learned nothing yet."
+    : "The newest. Drag the point on the curve to see an earlier one.";
+}
+
+/** What this generation has reached until now, and another one in the same week. */
+function Until({ factory, game, now }: { factory: Factory; game: Game; now: number }) {
+  const { week, who, rival } = game;
+  const rows = useMemo(
+    () =>
+      (rival ? [who, rival] : [who]).map(({ generation, moves, booksAt }) => ({
+        title: `Generation ${generation}`,
+        moves,
+        books: booksAt(now),
+      })),
+    [who, rival, now],
+  );
   return (
-    <div>
-      <dt>{name}</dt>
-      <dd>{children}</dd>
-    </div>
+    <Results
+      {...{ factory, now, rows }}
+      weekday={week.weekdays[Math.floor(now / MINUTES_PER_DAY)]}
+    />
   );
 }
 
-function Others({ files, aim }: { files: OtherFile[]; aim: State["aim"] }) {
-  if (files.length === 0) return null;
+type FactoryProps = {
+  factory: Factory;
+  game: Game;
+  time: Time;
+  hall?: typeof View;
+  view: React.RefObject<View | null>;
+  onLost: () => void;
+};
+
+function Factory3DOrFlat({ factory, game, time, ...how }: FactoryProps) {
+  const { moves, booksAt } = game.who;
+  const floorOf = useMemo(() => rememberFloors(factory, moves), [factory, moves]);
+  const books = useMemo(() => booksAt(time.now), [booksAt, time.now]);
+  const label = inWords(floorOf(time.now), clock(factory, time.now % MINUTES_PER_DAY));
   return (
-    <details>
-      <summary>Other trainings ({files.length})</summary>
-      <ul>
-        {files.map((file) => (
-          <li className="item" key={file.name}>
-            <b>{file.name}</b>
-            {file.kind === "unknown" ? (
-              <span>Can’t be read as a training. {file.refused}</span>
-            ) : (
-              <>
-                <output>{amount(file.result, aim)}</output>
-                <span>
-                  {file.kind} · {length(file)}
-                </span>
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
-    </details>
+    <Stage
+      {...{ factory, floorOf, time, label }}
+      {...{ moves, books }}
+      covered={PANEL_WIDTH}
+      edges={EDGES}
+      {...how}
+    />
   );
 }

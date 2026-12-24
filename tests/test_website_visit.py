@@ -1,4 +1,5 @@
-"""A visitor opens the built website in a real browser, in a subfolder as on GitHub Pages."""
+"""A visitor opens the built website in a real browser, in a subfolder as on GitHub Pages, and
+somebody who trains a network opens the training room."""
 
 import functools
 import json
@@ -19,8 +20,9 @@ from what_happened import money_at, numbers_at, play
 from bikefactory.cli import main
 from bikefactory.factory import load_factory
 from bikefactory.orders import MINUTES_PER_DAY
-from bikefactory.rules import RuleName
+from bikefactory.rules import RuleName, load_expert
 from bikefactory.runs import Runs
+from bikefactory.studio import Room, room_server
 from bikefactory.text import amount
 
 ROOT = Path(__file__).parents[1]
@@ -62,6 +64,7 @@ VISITOR = """
       [...row.children].map((cell) => cell.textContent.replace("−", "-")));
   function look() {
     seen.push({
+      title: one("h1").textContent,
       picture: one("main").className,
       now: `${one(".clock select").selectedOptions[0].text} ${one(".clock strong").textContent}`,
       rows: rowsOf("header tbody"),
@@ -77,7 +80,8 @@ VISITOR = """
   } catch (error) {
     complain(error);
   }
-  await fetch("/seen", { method: "POST", body: JSON.stringify({ complaints, seen }) });
+  const body = JSON.stringify({ complaints, seen });
+  await fetch("SEEN", { method: "POST", mode: "no-cors", body });
 </script>
 </body>
 """
@@ -92,15 +96,16 @@ def website(browser_version: None, tmp_path_factory: pytest.TempPathFactory) -> 
     yield folder
 
 
-def visit(folder: Path, address: str, steps: str, *flags: str) -> list[dict[str, Any]]:
-    """What a visitor sees who does these steps. Any complaint of the browser is a failure."""
+def visit(
+    folder: Path, address: str, steps: str, *flags: str, room: str | None = None
+) -> list[dict[str, Any]]:
+    """What a visitor sees who does these steps. Any complaint of the browser is a failure.
+    `room`: the address of a training room that serves the folder, to visit that instead."""
     chrome = next(filter(None, map(shutil.which, CHROMES)), None)
     if chrome is None and "CI" not in os.environ:
         pytest.skip("needs Google Chrome")
     assert chrome is not None
-    page = (folder / "index.html").read_text(encoding="utf-8")
-    page = page.replace("</body>", VISITOR.replace("STEPS", steps))
-    (folder / "visit.html").write_text(page, encoding="utf-8")
+    page = (folder / ("training.html" if room else "index.html")).read_text(encoding="utf-8")
     told: queue.Queue[dict[str, Any]] = queue.Queue()
 
     class Server(SimpleHTTPRequestHandler):
@@ -115,6 +120,10 @@ def visit(folder: Path, address: str, steps: str, *flags: str) -> list[dict[str,
     handler = functools.partial(Server, directory=folder.parent)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
+        here = f"http://127.0.0.1:{server.server_port}/"
+        visitor = VISITOR.replace("STEPS", steps).replace("SEEN", here)
+        page = page.replace("</body>", visitor)
+        (folder / "visit.html").write_text(page, encoding="utf-8")
         command = [
             *(
                 chrome,
@@ -126,16 +135,16 @@ def visit(folder: Path, address: str, steps: str, *flags: str) -> list[dict[str,
             *("--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--window-size=1000,700"),
             "--force-prefers-reduced-motion",  # so the page waits until somebody presses Play
             *flags,
-            f"http://127.0.0.1:{server.server_port}/{folder.name}/visit.html{address}",
+            f"{room or f'{here}{folder.name}/'}visit.html{address}",
         ]
         with subprocess.Popen(command, stderr=subprocess.DEVNULL) as browser:
             try:
-                visitor = told.get(timeout=200)
+                saw = told.get(timeout=200)
             finally:
                 browser.terminate()
                 server.shutdown()
-    assert visitor["complaints"] == []
-    return list(visitor["seen"])
+    assert saw["complaints"] == []
+    return list(saw["seen"])
 
 
 def rows(week: int, names: dict[RuleName, str], day: int) -> list[list[str]]:
@@ -253,3 +262,43 @@ def test_without_3d_the_flat_factory_comes_with_the_same_numbers(website: Path) 
 
     assert seen["picture"] == "flat"
     assert seen["rows"] == rows(1, {"network": NETWORK, "expert": EXPERT}, day=2)
+
+
+def test_while_it_trains_the_newest_network_takes_over_and_an_earlier_one_plays_the_same_week(
+    website: Path, small_file: Path, tmp_path: Path
+) -> None:
+    others = [load_expert(ROOT / "data/expert-rule.json")]
+    room = Room(load_factory(small_file), tmp_path / "trainings", others, menu=tmp_path / "menu")
+    with room_server(room, website) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        room.start({"name": "mine", "generations": 5000, "cores": 1})
+        steps = """
+          const generation = () => Number(one("h1").textContent.match(/^Generation (\\d+)/)?.[1]);
+          await until(() => generation() >= 0);
+          look();
+          button("Play").click();
+          const first = generation();
+          await until(() => generation() > first && isPlayed());
+          button("Pause").click();
+          await until(() => button("Play"));
+          look();
+          const point = one("input[aria-label^=Generation]");
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(point, 0);
+          point.dispatchEvent(new Event("input", { bubbles: true }));
+          await until(() => generation() === 0 && isPlayed());
+          look();
+        """
+        address = f"http://127.0.0.1:{server.server_port}/"
+        try:
+            first, newer, earlier = visit(website, "?view=flat", steps, room=address)
+        finally:
+            room.stop()
+            server.shutdown()
+
+    assert newer["title"] != first["title"]  # and nobody has asked for it
+    # The first generation was counted next to the newer one. Now it is the one that plays: with the
+    # same numbers, so it is the same week, at the same minute.
+    assert newer["rows"][1][0] == earlier["rows"][0][0] == "Generation 0"
+    assert earlier["now"] == newer["now"]
+    assert earlier["rows"][0] == newer["rows"][1]
+    assert earlier["title"].startswith("Generation 0 ")

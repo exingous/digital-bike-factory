@@ -135,8 +135,11 @@ class Room:
             }
 
     def floor(self) -> dict[str, object] | None:
-        """What the page needs to draw the factory. Without a map there is nothing to draw."""
-        return None if self.factory.map is None else factory_for_page(self.factory)
+        """What the page needs to show the factory at work. Without a map there is nothing to draw,
+        and without money the page can't count."""
+        if self.factory.map is None or self.factory.money is None:
+            return None
+        return factory_for_page(self.factory)
 
     def week(self, number: object) -> dict[str, object]:
         """Like those of the public website: nobody learns from them, or is judged on them."""
