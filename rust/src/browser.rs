@@ -86,6 +86,21 @@ impl Simulation {
         self.0.colour_changes()
     }
 
+    /// The way that a cart takes between two signs of the map, like "w" and "P1": row and column of
+    /// each square, one after the other. As long as the metres in the log. Empty without carts.
+    pub fn way(&self, from: &str, to: &str) -> Result<Vec<u32>, JsError> {
+        let Some(carts) = self.0.carts() else {
+            return Ok(Vec::new());
+        };
+        let place = |sign: &str| {
+            let found = carts.map.place(sign);
+            found.ok_or_else(|| js_error(format!("nothing on the map has the sign '{sign}'")))
+        };
+        let way = carts.map.way(place(from)?, place(to)?);
+        let numbers = way.into_iter().flat_map(|(r, c)| [r as u32, c as u32]);
+        Ok(numbers.collect())
+    }
+
     /// Every event, as 11 numbers each, one event after the other in one long list: the minute,
     /// what happened, among how many options it was chosen (0: it was no choice), and up to 8
     /// numbers about it, filled up with zeros. One list of numbers is copied in one go, which is
