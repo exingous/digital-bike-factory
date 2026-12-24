@@ -7,11 +7,13 @@ import {
   type Moves,
   type Order,
   type Results,
+  type Ride,
 } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 
 export type Bike = {
   number: number;
+  model: number;
   colour: string | null; // null: not painted yet
   rush: boolean;
   late: boolean;
@@ -30,11 +32,15 @@ export type Machine = {
   state: State;
   bike?: Bike; // also on a broken machine, if it was done and could not leave
   job?: Job;
-  stuckFor?: number; // minutes since the bike was done
+  stuck?: Stuck; // the bike on it is done, but can't leave
   beside?: Bike; // waits here for a cart
   partArrives?: number;
   repaired?: number; // from 0 to 1
 };
+
+/** Since this minute. No room: in the area before the next step. No cart: none has fetched yet the
+ * bike that stands beside the machine. */
+export type Stuck = { since: number; waitsFor: "room" | "cart"; nextStep: number };
 
 export type Area = {
   onPaper: number; // orders that nobody has started
@@ -51,6 +57,7 @@ export type Floor = {
   areas: Area[];
   workers: Person[];
   mechanics: Person[];
+  rides: (Ride | undefined)[]; // of each cart, on its way to a bike or with it
 };
 
 /** Where everything is at this minute. Only the carts are missing: carts.ts says where they are at
@@ -67,6 +74,10 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
     areas: factory.areas.map(() => ({ onPaper: 0, slots: [], full: false })),
     workers: workers.map(({ shift }) => person(shift)),
     mechanics: mechanics.map(person),
+    rides: moves.rides.map((own) => {
+      const ride = latest(own, minute, ({ sent }) => sent);
+      return ride && minute < ride.arrives ? ride : undefined;
+    }),
   };
 
   floor.machines.forEach((machine, number) => {
@@ -106,7 +117,7 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
       case "stuck": {
         const machine = floor.machines[move.machine];
         machine.bike = bike;
-        machine.stuckFor = minute - move.since;
+        machine.stuck = move;
         if (machine.state === "idle") machine.state = "blocked"; // else it is broken too
         break;
       }
@@ -129,6 +140,7 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
 export function bikeOf(order: Order, minute: number): Bike {
   return {
     number: order.number,
+    model: order.model,
     colour: order.painted <= minute ? order.colour : null,
     rush: order.rush,
     late: order.deadline < minute,

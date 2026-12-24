@@ -27,7 +27,7 @@ export const font = (pixels: number, strong = 600) =>
   `${strong} ${pixels}px "Avenir Next", "Segoe UI", system-ui, sans-serif`;
 
 export type Pen = CanvasRenderingContext2D;
-export type Look = Omit<Bike, "number">;
+export type Look = Omit<Bike, "number" | "model">;
 
 const stamps = new Map<string, HTMLCanvasElement>();
 

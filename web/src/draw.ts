@@ -90,8 +90,8 @@ export function drawFloor(pen: Pen, factory: Factory, floor: Floor, width: numbe
   });
   // The glow first, so that it never covers a neighbour.
   factory.machines.forEach(({ sign }, number) => {
-    const { state, stuckFor } = floor.machines[number];
-    if (state === "blocked") glow(pen, ...corner(sign), size, stuckFor ?? 0);
+    const { state, stuck } = floor.machines[number];
+    if (state === "blocked" && stuck) glow(pen, ...corner(sign), size, floor.minute - stuck.since);
   });
   factory.machines.forEach(({ sign, name }, number) => {
     const machine = floor.machines[number];
@@ -446,7 +446,7 @@ function drawTrails(
 }
 
 const plain: Look = { colour: null, rush: false, late: false };
-const bare = { ...plain, number: 0 };
+const bare = { ...plain, number: 0, model: 0 };
 const machine = (pen: Pen, state: State, more?: Partial<Machine>) =>
   drawMachine(pen, 1, -3, 34, "", { state, ...more }, 0);
 const area = (pen: Pen, slots: Area["slots"], full: boolean) =>
