@@ -96,6 +96,7 @@ from bikefactory.rules import (
     FACTS,
     GENETIC_FILE,
     NETWORK_FILE,
+    ORDER_FACTS,
     Method,
     Network,
     Rule,
@@ -124,7 +125,7 @@ from bikefactory.simulator import (
     draw_variation,
 )
 from bikefactory.studio import training_room
-from bikefactory.text import amount, clock, count, table
+from bikefactory.text import amount, clock, count, on_time, table
 from bikefactory.training_file import alone, let_others_go_first, save_training
 from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND, tune
 from bikefactory.workload import eligible_workers, raw_load
@@ -408,7 +409,9 @@ def _render_comparison(comparison: Comparison, all_pairs: bool, money: Money | N
     averages = []
     for place in best_first:
         results = [comparison.average(kind, methods[place]) for kind in KINDS]
-        cells = [cell for r in results for cell in (f"{r.score:.1f}", f"{r.on_time:.1%}")]
+        cells = [
+            cell for r in results for cell in (f"{r.score:.1f}", on_time(r.on_time, r.refused))
+        ]
         averages.append([methods[place].name, *cells])
     # A pair is read from the one that comes later in the list: the one on trial comes last.
     last = len(methods) - 1
@@ -804,7 +807,11 @@ def _slider(factory: Factory, network: Network, cores: int) -> str:
             )
             lost = difference([week.score for week in before], [week.score for week in weeks])
             cells = [f"{gap.average:.2f} ± {gap.margin:.2f}" for gap in (saved, lost)]
-        shown = [f"{mean.colour_changes:.0f}", f"{mean.score:.1f}", f"{mean.on_time:.1%}"]
+        shown = [
+            f"{mean.colour_changes:.0f}",
+            f"{mean.score:.1f}",
+            on_time(mean.on_time, mean.refused),
+        ]
         rows.append([f"{slider:g}", *shown, *cells])
     headers = ["Slider", "Colour changes", "Score", "On time", "Changes saved", "Points lost"]
     return (
@@ -832,6 +839,7 @@ def _generation(training: Training) -> str:
     return (
         f"{training.learned:>10}{last.score:>8.1f}{best.score:>10.1f}"
         f"{last.on_time:>10.1%}{last.hours_in_factory:>8.2f}{last.colour_changes:>24.0f}"
+        + (f", {last.refused:,.1f} orders refused" if last.refused else "")
     )
 
 
@@ -842,7 +850,9 @@ def _exam(played: Mapping[str, Sequence[Summary]]) -> str:
     for name, weeks in played.items():
         mean = average(weeks)
         hours, changes = f"{mean.hours_in_factory:.2f}", f"{mean.colour_changes:.0f}"
-        averages.append([name, f"{mean.score:.1f}", f"{mean.on_time:.1%}", hours, changes])
+        averages.append(
+            [name, f"{mean.score:.1f}", on_time(mean.on_time, mean.refused), hours, changes]
+        )
     network, *others = played.values()
     rows = []
     for name, other in zip([*played][1:], others, strict=True):
@@ -878,15 +888,17 @@ def _show_genetic(args: argparse.Namespace) -> str:
     assert isinstance(weights, Weights)
     weeks = UNSEEN_WEEKS[:60]  # enough to see what matters most
     lost = points_lost_without(factory, weights, weeks)
+    group_of = {**FACTS, **ORDER_FACTS}
+    accepts = "\nIt accepts a new order if the sum of its own facts is 0 or more."
 
     def points(what: str) -> str:
         return f"{lost[what].average:.2f} ± {lost[what].margin:.2f}"
 
     most_first = sorted(lost, key=lambda what: -lost[what].average)
-    groups = [[group, points(group)] for group in most_first if group not in FACTS]
+    groups = [[group, points(group)] for group in most_first if group not in group_of]
     facts, too_little, nothing = [], [], []
     for name in most_first:
-        if name not in FACTS:
+        if name not in group_of:
             continue
         if lost[name].won == lost[name].lost == 0:  # not one week ended differently
             nothing.append(name)
@@ -894,11 +906,13 @@ def _show_genetic(args: argparse.Namespace) -> str:
             too_little.append(name)
         else:
             sign = "a plus" if weights.root[name] > 0 else "a minus"
-            facts.append([name, FACTS[name], sign, points(name)])
+            facts.append([name, group_of[name], sign, points(name)])
     parts = [
         _warning(factory, [method])
         + "What the genetic algorithm learned. For each job or repair that could start it\n"
-        "adds up the facts, each times its weight, and it starts the highest sum.\n\n"
+        "adds up the facts, each times its weight, and it starts the highest sum."
+        + (accepts if weights.root.keys() & ORDER_FACTS.keys() else "")
+        + "\n\n"
         "Lost: points of score per week when it ignores that fact, ± the margin of error,\n"
         f"on tuning weeks {weeks[0]} to {weeks[-1]}. Facts work together, and one can replace\n"
         "another, so these numbers don't add up.",
@@ -942,7 +956,7 @@ def _money(args: argparse.Namespace) -> str:
 def _played(
     args: argparse.Namespace,
     factory: Factory,
-    about_the_run: Callable[[Factory, Sequence[Day], Simulation], str],
+    about_the_run: Callable[[Factory, Sequence[Day], Simulation, Simulation | None], str],
     about_one_order: Callable[[Factory, Sequence[Day], Simulation, str], str],
 ) -> tuple[str, Run]:
     """Plays what `run` and `money` were asked for, and writes one of the two texts about it."""
@@ -958,8 +972,19 @@ def _played(
             f"{title}\n"
             f"Jobs, {ABOUT[args.rule].title}: {ABOUT[args.rule].jobs}.\n"
             f"Mechanic: {ABOUT[args.rule].repairs}.\n{priority}\n"
-        ) + about_the_run(factory, run.days, played)
+        ) + about_the_run(factory, run.days, played, _all_accepted(run, played, rule))
     return _warning(factory, [method]) + _beginner(method) + text, run
+
+
+def _all_accepted(run: Run, played: Simulation, rule: Rule) -> Simulation | None:
+    """The same run and the same rule, which now has to accept every order. None if it refused
+    none: that would be the same again."""
+    if not any(played.refused().values()):
+        return None
+    has_to_accept = run.factory.model_copy(update={"orders_can_be_refused": False})
+    other = dataclasses.replace(run, factory=has_to_accept).start()
+    other.play(rule)
+    return other
 
 
 def _with_priority(method: Method, args: argparse.Namespace) -> tuple[Rule, str]:

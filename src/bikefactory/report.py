@@ -20,17 +20,42 @@ MOST_JAMS_LISTED = 3
 MOST_BLOCKED_MACHINES_NAMED = 3
 
 
-def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
-    """What `bikefactory run` prints about a run that is over."""
+def summary(
+    factory: Factory, days: Sequence[Day], run: Simulation, all_accepted: Simulation | None = None
+) -> str:
+    """What `bikefactory run` prints about a run that is over. `all_accepted`: see `refusals`."""
     log = run.log()
     numbers = run_numbers(factory, days, run)
     at = partial(clock, day_start=factory.opens, several_days=len(days) > 1)
-    parts = [_headline(factory, numbers, len(days)), *_orders(factory, numbers, log, at)]
+    refused = refusals(factory, run, all_accepted)
+    parts = [_headline(factory, numbers, len(days), refused), *_orders(factory, numbers, log, at)]
     parts.append(_steps(factory, numbers))
     parts += _jams(factory, numbers, at)
     parts += _travel(factory, numbers)
     parts += _breakdowns(factory, numbers, log, at)
     return "\n\n".join(parts)
+
+
+WAS_REFUSED = "Refused when it arrived: it brought nothing and cost nothing."
+
+
+def refusals(factory: Factory, run: Simulation, all_accepted: Simulation | None) -> str:
+    """How many orders were refused, and what that did to the profit. `all_accepted` is the same
+    run, played by the same rule that could refuse none. Empty for a factory that can't."""
+    if not factory.orders_can_be_refused:
+        return ""
+    refused = run.refused()
+    text = f"Refused: {sum(refused.values())} of {len(refused)} orders"
+    mine, other = run.summary(), all_accepted and all_accepted.summary()
+    if factory.money and mine and other and mine.profit is not None and other.profit is not None:
+        more = mine.profit - other.profit
+        profit, gap = (
+            amount(round(number * 100), factory.money.currency, 0 if abs(number) >= 1000 else None)
+            for number in (other.profit, abs(more))
+        )
+        text += f". The same run with every order accepted earns {profit}:\n"
+        text += f"refusing brought {gap} more" if more >= 0 else f"refusing cost {gap}"
+    return text + "\n"
 
 
 def journey(factory: Factory, days: Sequence[Day], run: Simulation, order_id: str) -> str:
@@ -41,7 +66,9 @@ def journey(factory: Factory, days: Sequence[Day], run: Simulation, order_id: st
     seen = visits(order, log)
     finished = run.finished()[order.id]
     head = heading(order, at)
-    if finished is None:
+    if run.refused()[order.id]:
+        end = WAS_REFUSED
+    elif finished is None:
         where = _stands_at(factory, order, log)
         end = f"Not finished when the run ended: {where}."
     elif run.on_time()[order.id]:
@@ -136,12 +163,14 @@ def _stands_at(factory: Factory, order: Order, log: Sequence[Event]) -> str:
     return f"waiting for {needed[needed.index(last.trio.step) + 1]}"
 
 
-def _headline(factory: Factory, numbers: RunNumbers, days: int) -> str:
+def _headline(factory: Factory, numbers: RunNumbers, days: int, refused: str) -> str:
     """The score, and the few numbers to compare two methods by."""
     if numbers.summary is None:
         return "No score: this run has no orders."
-    total = len(numbers.orders)
+    accepted = sum(not result.refused for result in numbers.orders)
     on_time = sum(result.on_time for result in numbers.orders)
+    whose = f"{accepted} accepted orders" if factory.orders_can_be_refused else f"{accepted} orders"
+    or_refused = " or refused" if factory.orders_can_be_refused else ""
     average = duration(round(numbers.average_minutes_late))
     stay = duration(round(numbers.summary.hours_in_factory * 60))
     busy, rules = numbers.busy, factory.score
@@ -158,7 +187,8 @@ def _headline(factory: Factory, numbers: RunNumbers, days: int) -> str:
         profit = f"Profit: {earned} (`bikefactory money` says where it comes from)\n"
     return (
         f"{profit}Score: {numbers.summary.score:.1f} of 100\n"
-        f"On time: {on_time} of {total} orders, {on_time / total:.1%}\n"
+        f"On time: {on_time} of {whose}, {numbers.summary.on_time:.1%}\n"
+        f"{refused}"
         f"Average lateness: {average} (0 if on time; if not finished, until the run ended)\n"
         f"Time in the factory: {stay} per order on average, from its arrival, nights left out\n"
         f"Colour changes: {numbers.summary.colour_changes:.0f}\n"
@@ -166,7 +196,7 @@ def _headline(factory: Factory, numbers: RunNumbers, days: int) -> str:
         f"{busy_days}\n\n"
         f"On time wins 1 point, a rush order {rules.rush_order_counts}. Late wins at most "
         f"{rules.late_order_wins:.0%} of that, down to 0 from\n"
-        f"{rules.hours_late_to_win_nothing} h late. Not finished wins 0. "
+        f"{rules.hours_late_to_win_nothing} h late. Not finished{or_refused} wins 0. "
         "Late counts opening hours only: the night doesn't count."
     )
 
@@ -188,7 +218,9 @@ def _orders(
         ]
         text = table(["Order", "Deadline", "Finished", "Late by"], rows)
         parts.append(f"Finished late: {len(late)}\n{text}{_more(late, 'late')}")
-    unfinished = [result for result in numbers.orders if result.finished is None]
+    unfinished = [
+        result for result in numbers.orders if result.finished is None and not result.refused
+    ]
     if unfinished:
         overdue = sum(result.minutes_late > 0 for result in unfinished)
         head = f"Not finished: {len(unfinished)}, {overdue} of them past their deadline"
