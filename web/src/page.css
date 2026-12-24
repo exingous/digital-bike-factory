@@ -45,6 +45,10 @@ th[scope="row"] {
   padding-left: 0;
   white-space: nowrap;
 }
+/* An amount is one word. */
+header td {
+  white-space: nowrap;
+}
 .runs {
   font-weight: 600;
 }
@@ -189,6 +193,14 @@ button.money:hover {
   font-weight: 600;
   line-height: 1.35;
   transform: translateX(-50%);
+}
+/* It would touch another one: only the important part stays. The rest is under the mouse. */
+.sign b {
+  font-weight: inherit;
+}
+.sign:not([data-short]) .short,
+.sign[data-short] .long {
+  display: none;
 }
 /* A thin line down to the machine. */
 .sign span::after {
@@ -368,6 +380,13 @@ dt::after {
   }
   thead {
     font-size: 12px;
+  }
+  /* The name makes room for the amounts. */
+  header th[scope="row"] {
+    white-space: normal;
+  }
+  .runs td {
+    font-size: 22px;
   }
   footer {
     flex-wrap: wrap;

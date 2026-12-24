@@ -58,10 +58,23 @@ export function Stage({ hall, view, onLost, books, covered, ...shown }: StagePro
 
   /** The signs are not in the picture but above it, and go with it. */
   const placeSigns = useCallback(() => {
+    const placed: { sign: HTMLElement; x: number; y: number; width: number }[] = [];
     for (const sign of signs.current?.children ?? []) {
       if (!(sign instanceof HTMLElement) || picture.current === null) continue;
       const [x, y] = picture.current.onScreen(sign.dataset.of ?? "");
       sign.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      const { width } = sign.dataset;
+      if (width !== undefined) placed.push({ sign, x, y, width: Number(width) });
+    }
+    // Those that would touch another one get short.
+    for (const one of placed) {
+      const touches = placed.some(
+        (other) =>
+          other !== one &&
+          Math.abs(other.x - one.x) < (other.width + one.width) / 2 &&
+          Math.abs(other.y - one.y) < SIGN_HEIGHT,
+      );
+      one.sign.toggleAttribute("data-short", touches);
     }
   }, []);
   useLayoutEffect(placeSigns);
@@ -108,17 +121,25 @@ export function Stage({ hall, view, onLost, books, covered, ...shown }: StagePro
 const NEWS = 2; // seconds that an amount rises: as in page.css
 const FAST = 1; // minutes in a second. Faster, too many amounts would rise at once.
 
+const SIGN_HEIGHT = 24; // pixels
+
 function SignAbove(sign: Sign) {
+  const { of, kind, text, short } = sign;
+  const isColour = kind === "new colour";
+  // About as wide as its long text, in pixels. To measure it in each picture would be slow.
+  const width = 20 + 7 * text.length + (isColour ? 48 : 0);
   return (
-    <div className={`sign ${sign.kind}`} data-of={sign.of}>
-      {sign.kind === "new colour" ? (
-        <span>
-          <i style={{ background: paint(sign.from) }} /> →{" "}
-          <i style={{ background: paint(sign.to) }} /> {sign.to}
-        </span>
-      ) : (
-        <span>{sign.text}</span>
-      )}
+    <div className={`sign ${kind}`} data-of={of} data-width={width}>
+      <span>
+        {isColour && (
+          <>
+            <i style={{ background: paint(sign.from) }} /> →{" "}
+            <i style={{ background: paint(sign.to) }} />{" "}
+          </>
+        )}
+        <b className="long">{text}</b>
+        <b className="short">{short}</b>
+      </span>
     </div>
   );
 }

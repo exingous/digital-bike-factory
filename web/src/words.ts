@@ -5,9 +5,12 @@ import { latest, type Moves } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 
 export type Trouble = "blocked" | "broken";
-/** The sign above a machine: only trouble and a change of colour have one. */
-export type Sign = { of: string; kind: Trouble; text: string } | NewColour;
-type NewColour = { of: string; kind: "new colour"; from: string; to: string };
+/** The sign above a machine: only trouble and a change of colour have one. `short` is for a place where
+ * it would touch another sign. */
+export type Sign = { of: string; text: string; short: string } & (
+  | { kind: Trouble }
+  | { kind: "new colour"; from: string; to: string }
+);
 
 const hours = (minutes: number) =>
   minutes < 60 ? `${Math.max(Math.ceil(minutes), 1)} min` : `${(minutes / 60).toFixed(1)} h`;
@@ -15,17 +18,20 @@ const hours = (minutes: number) =>
 export function signsOf(factory: Factory, { machines, minute }: Floor): Sign[] {
   return machines.flatMap(({ state, job, stuckFor = 0, partArrives = minute }, number): Sign[] => {
     const of = factory.machines[number].sign;
+    const broken = (text: string, short = "Broken"): Sign => ({ of, kind: "broken", text, short });
     switch (state) {
       case "blocked":
-        return [{ of, kind: "blocked", text: `Blocked ${hours(stuckFor)}` }];
+        // The machine is orange, so the minutes alone can be understood.
+        return [{ of, kind: state, text: `Blocked ${hours(stuckFor)}`, short: hours(stuckFor) }];
       case "waits for part":
-        return [{ of, kind: "broken", text: `Broken, part in ${hours(partArrives - minute)}` }];
+        return [broken(`Broken, part in ${hours(partArrives - minute)}`)];
       case "waits for mechanic":
-        return [{ of, kind: "broken", text: "Broken, waits" }];
+        return [broken("Broken, waits")];
       case "in repair":
-        return [{ of, kind: "broken", text: "In repair" }];
+        return [broken("In repair", "In repair")];
       case "changes colour":
-        return job?.newColour ? [{ of, kind: "new colour", ...job.newColour }] : [];
+        if (job?.newColour === undefined) return [];
+        return [{ of, kind: "new colour", text: job.newColour.to, short: "", ...job.newColour }];
       default:
         return [];
     }
