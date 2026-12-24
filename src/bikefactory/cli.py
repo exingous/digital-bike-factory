@@ -1,5 +1,5 @@
-"""Command line: `bikefactory show factory|floor|day|genetic`, `run`, `compare`, `tune`,
-`train genetic|network` and `schema` (D-012).
+"""Command line: `bikefactory show factory|floor|day|genetic|training`, `run`, `compare`,
+`tune`, `train genetic|network` and `schema` (D-012).
 
 Every number comes from the loaders, workload.py, the Rust code, results.py, comparison.py,
 genetic.py and learning.py: this module and report.py only lay out text.
@@ -8,11 +8,13 @@ genetic.py and learning.py: this module and report.py only lay out text.
 import argparse
 import dataclasses
 import os
+import signal
 import sys
 import textwrap
 import time
+import webbrowser
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from pathlib import Path
 from typing import get_args
 
@@ -72,6 +74,7 @@ from bikefactory.simulator import (
 )
 from bikefactory.text import clock, table
 from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND, tune
+from bikefactory.watch import Watched, page_server
 from bikefactory.workload import eligible_workers, raw_load
 
 DEFAULT_FACTORY = Path("data/factory.json")
@@ -387,7 +390,8 @@ def _say(line: str) -> None:
 
 def _let_others_go_first() -> None:
     """Low priority: this program only gets the time that other programs leave."""
-    os.nice(10)
+    with suppress(PermissionError):  # it is already as patient as possible
+        os.nice(10)
 
 
 def _check_folder_of(file: Path) -> None:
@@ -600,6 +604,20 @@ def _show_genetic(args: argparse.Namespace) -> str:
     return "\n\n".join(parts)
 
 
+def _show_training(args: argparse.Namespace) -> str:
+    # Ctrl+C is the way to end this and nothing has to be saved, so it stops at once, without words.
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    factory, others = load_factory(args.factory), [load_expert(), load_genetic()]
+    _let_others_go_first()
+    _say("First the expert rule and the genetic algorithm play the weeks that judge the network...")
+    with page_server(Watched(args.training, factory, others)) as server:
+        url = f"http://127.0.0.1:{server.server_port}/"
+        _say(f"Watch it learn: {url}  (Ctrl+C stops the page, not the training)")
+        webbrowser.open(url)
+        server.serve_forever()
+    return ""
+
+
 def _listed(title: str, names: Sequence[str]) -> str:
     return textwrap.fill(f"{title}: {'; '.join(names)}.", 80)
 
@@ -773,7 +791,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
-    show = commands.add_parser("show", help="print the factory, a day or what was learned")
+    show = commands.add_parser("show", help="show the factory, a day or what was learned")
     what = show.add_subparsers(dest="what", required=True, metavar="WHAT")
 
     factory = what.add_parser(
@@ -815,6 +833,19 @@ def build_parser() -> argparse.ArgumentParser:
     _add_factory_option(genetic)
     genetic.set_defaults(handler=_show_genetic)
 
+    watched = what.add_parser(
+        "training", help="open a page that shows the neural network learning, live or afterwards"
+    )
+    watched.add_argument(
+        "--training",
+        type=Path,
+        default=Path("trainings/network-seed-1.json"),
+        metavar="FILE",
+        help="what `bikefactory train network` writes (default: trainings/network-seed-1.json)",
+    )
+    _add_factory_option(watched)
+    watched.set_defaults(handler=_show_training)
+
     run = commands.add_parser("run", help="play a week, or your own days, and say what happened")
     run.add_argument("files", nargs="*", metavar="FILE", help="day file; several are days in a row")
     run.add_argument(
@@ -841,13 +872,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--quick-orders",
         type=_from_0_to_1,
         metavar="0..1",
-        help="for the network: how much orders leaving the factory quickly count (default: 0)",
+        help="for the network: how much orders leaving the factory quickly count (default: 0). "
+        "Does nothing useful yet",
     )
     run.add_argument(
         "--save-paint",
         type=_from_0_to_1,
         metavar="0..1",
-        help="for the network: how much few colour changes count (default: 0)",
+        help="for the network: how much few colour changes count (default: 0). "
+        "Does nothing useful yet",
     )
     run.add_argument("--save", metavar="FOLDER", help="also write the days of the week as files")
     _add_factory_option(run)

@@ -1588,7 +1588,7 @@ D-035 says how: 4 carts, nearest first, a kept place in the next area, the way c
 
 > As Leo, I want every method to know about room and distance, so that the comparison stays fair.
 
-The facts of D-029 get a few more. The expert rule gets them too, otherwise the win would be rigged. No long training here (D-032): that is E12-S07.
+The facts of D-029 get a few more. The expert rule gets them too, otherwise the win would be rigged. No long training here (D-032): that is E12-S07. Train in this order: tune, genetic, network (the network's commands load the genetic algorithm and refuse one made for other facts). Weeks 2001 to 2300 led to D-033, so use others to judge a new idea.
 
 **Acceptance criteria**
 
@@ -1610,7 +1610,7 @@ The facts of D-029 get a few more. The expert rule gets them too, otherwise the 
 
 > As Leo, I want one big training when the factory is final, and to know if the network really wins, so that the README tells the truth.
 
-D-032: one session, started once, that trains everybody. D-028: the headline is on normal weeks; calm and hard weeks are always reported beside it.
+D-032: one session, started once, that trains everybody. D-028: the headline is on normal weeks; calm and hard weeks are always reported beside it. Today every training writes its best network to data/network.json, so the last one wins: here the middle one must. `train genetic` can't be stopped and resumed yet.
 
 **Acceptance criteria**
 
@@ -1619,6 +1619,7 @@ D-032: one session, started once, that trains everybody. D-028: the headline is 
 - All play 300 or more test weeks of each kind once, after everything is final
 - The report says plainly win, tie or loss against the genetic algorithm and the expert rule
 - It says what each priority of the network costs and brings (D-033)
+- The report shows the score of all 5 networks before learning, not only of a lucky one, and the course of the middle training is kept in the repository, so that anybody can watch it again
 
 **Subtasks**
 

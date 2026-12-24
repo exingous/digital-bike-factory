@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Watch it learn · digital bike factory</title>
+<link rel="icon" href="data:,">
+<style>
+  /* The colours of docs/preview.html. */
+  :root { color-scheme: light dark; --bg: #f4f1ea; --card: #fffdf8; --ink: #1c2830; --mut: #5d6a72; --line: #d9d3c6; --ai: #0b7285 }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #12181c; --card: #1a2328; --ink: #e9ecea; --mut: #9aa8ae; --line: #304047; --ai: #4fc3d4 }
+  }
+  * { box-sizing: border-box }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 1080px; margin: auto; padding: 28px 20px 60px }
+  h1 { font-size: clamp(26px, 4.5vw, 36px); line-height: 1.15; letter-spacing: -.02em; margin: 0 0 8px; text-wrap: balance }
+  h2 { font-size: 17px; margin: 0 }
+  p { margin: 0; max-width: 72ch }
+  .mut { color: var(--mut) }
+  .sm { font-size: 14px }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; min-width: 0 }
+  #status { margin: 14px 0; font-weight: 600 }
+  #status::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border: 2px solid var(--mut); border-radius: 50% }
+  #status.live::before { background: var(--ai); border-color: var(--ai); animation: pulse 1.6s infinite }
+  @keyframes pulse { 50% { opacity: .25 } }
+  @media (prefers-reduced-motion: reduce) { #status.live::before { animation: none } }
+  #shown { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 14px; align-items: start }
+  .score { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 10px }
+  .score b { font-size: 60px; line-height: 1; letter-spacing: -.03em; min-width: 2.1em }
+  .score p { flex: 1; min-width: 200px }
+  .keys { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0 0 6px; padding: 0; list-style: none }
+  .keys svg { width: 28px; height: 8px; margin-right: 6px; vertical-align: 2px }
+  #chart { display: block; width: 100%; height: 340px; cursor: pointer }
+  #chart text { font: 12px system-ui, sans-serif; fill: var(--mut) }
+  #chart .passed { fill: var(--ink); stroke: var(--card); stroke-width: 4; paint-order: stroke }
+  .grid { stroke: var(--line) }
+  .network { fill: none; stroke: var(--ai); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round }
+  .other { fill: none; stroke: var(--mut); stroke-width: 1.5 }
+  .genetic { stroke-dasharray: 9 4 }
+  .expert { stroke-dasharray: 2 3 }
+  .dot { fill: var(--ai); stroke: var(--card); stroke-width: 2 }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 8px }
+  button { font: inherit; font-weight: 600; color: var(--card); background: var(--ai); border: 0; border-radius: 8px; padding: 8px 14px; min-height: 40px; min-width: 200px; cursor: pointer }
+  input { flex: 1; min-width: 160px; min-height: 32px; accent-color: var(--ai) }
+  :focus-visible { outline: 3px solid var(--ai); outline-offset: 2px }
+  dl { margin: 0; display: grid; gap: 12px }
+  dl div + div { border-top: 1px solid var(--line); padding-top: 10px }
+  dt, dd { margin: 0 }
+  dd b { font-size: 24px; line-height: 1.2 }
+  #story { margin: 6px 0 0; padding: 0; list-style: none }
+  #story li { padding: 6px 0; border-top: 1px solid var(--line) }
+  #story li:first-child { border: 0 }
+  #help { columns: 2 380px; column-gap: 32px }
+  #help h2 { column-span: all }
+  #help p { break-inside: avoid; padding-top: 8px }
+  .below { margin-top: 14px; display: grid; gap: 14px }
+  pre { white-space: pre-wrap; margin: 0 0 14px; font-family: inherit }
+  [hidden] { display: none !important }
+  @media (max-width: 820px) {
+    #shown { grid-template-columns: minmax(0, 1fr) }
+    dl { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)) }
+    dl div + div { border: 0; padding: 0 }
+    #chart { height: 270px }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>A neural network learns to run a bike factory</h1>
+  <p class="mut" id="intro"></p>
+  <p id="status" role="status">Loading</p>
+  <pre id="problem" class="card sm" hidden></pre>
+
+  <div id="shown" hidden>
+    <section class="card" aria-label="The score">
+      <div class="score"><b id="score"></b><p id="verdict"></p></div>
+      <ul class="keys sm" id="keys"></ul>
+      <svg id="chart" role="img" aria-label="The score of the network after each generation. The slider below reads each one."></svg>
+      <div class="row">
+        <button id="play"></button>
+        <input id="slider" type="range" min="0" step="1" aria-label="Generation to show">
+      </div>
+    </section>
+    <section class="card" aria-label="More about this generation"><dl id="facts"></dl></section>
+  </div>
+
+  <div class="below" id="below" hidden>
+    <section class="card"><h2>What happened so far</h2><ol id="story" aria-live="polite"></ol></section>
+    <section class="card sm" id="help">
+      <h2>What am I looking at?</h2>
+      <p><strong>The score.</strong> Out of all the points a week can bring, how many it won. An order on time wins its
+        points, a late one at most half of them, and the later, the fewer. Rush orders count three times.</p>
+      <p><strong>A generation.</strong> The network tries small random changes of itself and takes one small step
+        towards those that ran the factory better. Nobody ever shows it a good choice.</p>
+      <p><strong>The two others.</strong> The expert rule is what a person would tell the workers: urgent bikes first, few
+        colour changes, no full waiting areas. The genetic algorithm is another way to let a computer learn: many
+        candidates compete, and the best are mixed.</p>
+      <p><strong>How honest is it?</strong> Everybody plays the same 100 made-up weeks (time in the factory and
+        colour changes: 20 of them). These weeks also pick the best
+        generation of the network, and picked that of the genetic algorithm, so both best scores flatter a little. The
+        official comparison is another one, on weeks that nobody has met.</p>
+      <p><strong>And luck?</strong> This is one training. With other random numbers it would start lower or higher, and may end
+        a little better or worse. A lead of a few tenths of a point can be luck.</p>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let data = null;      // the last answer that had generations
+let shown = 0;        // the generation on the page
+let playing = false;
+
+/* ---------- words ---------- */
+const one = value => value.toFixed(1);
+const percent = share => Math.round(share * 100) + '%';
+function duration(seconds) {
+  if (seconds < 60) return Math.round(seconds) + ' s';
+  const minutes = Math.round(seconds / 60);
+  return minutes < 60 ? minutes + ' min' : Math.floor(minutes / 60) + ' h ' + minutes % 60 + ' min';
+}
+const longer = seconds => seconds < 172800 ? duration(seconds) : Math.round(seconds / 86400) + ' days';
+const secondsUntil = place => data.generations.slice(0, place + 1).reduce((sum, each) => sum + each.seconds, 0);
+const last = () => data.generations.length - 1;
+// Without a fair comparison there are no lines at all.
+const others = () => data.same_factory ? data.others : [];
+const passedAt = other => data.generations.findIndex(each => each.score > other.score);
+const style = other => other.name === 'expert rule' ? 'expert' : 'genetic';
+
+function element(name, content, className) {
+  const made = document.createElement(name);
+  if (className) made.className = className;
+  made.append(...[content].flat());
+  return made;
+}
+const bold = text => element('b', text);
+
+function verdict(now) {
+  const points = 'of 100 points in generation ' + shown + '. ';
+  if (!others().length) return points;
+  const [ahead, behind] = [true, false].map(wanted => others()
+    .filter(other => (now.score > other.score) === wanted)
+    .map(other => 'the ' + other.name + ' (' + one(other.score) + ')').join(' and '));
+  return points + [ahead && 'Better than ' + ahead + '.', behind && 'Behind ' + behind + '.']
+    .filter(Boolean).join(' ');
+}
+
+function story() {
+  const generations = data.generations, first = generations[0];
+  const lines = [[0, data.from_nothing
+    ? 'It knows nothing: its choices come from random numbers. Of 100 orders, ' + Math.round(first.on_time * 100) + ' are on time.'
+    : 'It begins with what an earlier training learned. Its score is ' + one(first.score) + '.']];
+  for (const other of others()) {
+    const place = passedAt(other);
+    if (place === 0) lines.push([0, 'Better than the ' + other.name + ' from the start.']);
+    else if (place > 0) lines.push([place, 'It passes the ' + other.name + ' for the first time: ' +
+      one(generations[place].score) + ' against ' + one(other.score) + '.']);
+  }
+  if (shown > 0) {
+    let best = 0;
+    for (let place = 1; place <= shown; place++) if (generations[place].score > generations[best].score) best = place;
+    if (best > 0) lines.push([best, 'The best so far, with ' + one(generations[best].score) + '.']);
+  }
+  return lines.filter(([place]) => place <= shown).sort((a, b) => a[0] - b[0]);
+}
+
+/* ---------- drawing ---------- */
+function shape(name, attributes, text) {
+  const made = document.createElementNS('http://www.w3.org/2000/svg', name);
+  for (const key in attributes) made.setAttribute(key, attributes[key]);
+  if (text !== undefined) made.textContent = text;
+  return made;
+}
+
+function chart() {
+  const svg = $('chart'), width = svg.clientWidth, height = svg.clientHeight;
+  const generations = data.generations;
+  const left = 30, right = width - 10, top = 10, bottom = height - 38;
+  const end = Math.max(data.usual_generations, last());
+  const lowest = Math.min(...generations.map(each => each.score), ...others().map(each => each.score));
+  const low = Math.max(Math.floor((lowest - 3) / 10) * 10, 0);
+  const x = place => left + (right - left) * place / end;
+  const y = score => bottom - (bottom - top) * (score - low) / (100 - low);
+  svg.placeAt = position => Math.round((position - left) / (right - left) * end);
+  svg.replaceChildren();
+
+  for (let score = low; score <= 100; score += low < 40 ? 20 : 10) {
+    svg.append(shape('line', { x1: left, x2: right, y1: y(score), y2: y(score), class: 'grid' }));
+    svg.append(shape('text', { x: left - 6, y: y(score) + 4, 'text-anchor': 'end' }, score));
+  }
+  const step = [10, 25, 50, 100, 200, 500, 1000].find(size => end / size <= Math.max(width / 90, 2)) || end;
+  for (let place = 0; place <= end; place += step)
+    svg.append(shape('text', { x: x(place), y: bottom + 16, 'text-anchor': place ? 'middle' : 'start' }, place));
+  svg.append(shape('text', { x: left, y: bottom + 33 }, 'Generation (the score axis begins at ' + low + ')'));
+
+  for (const other of others())
+    svg.append(shape('line', { x1: left, x2: right, y1: y(other.score), y2: y(other.score), class: 'other ' + style(other) }));
+
+  // Under the curve there is always room to say when it passed the others, each in a row of its own.
+  const passed = others().map((other, index) => [other.name, passedAt(other), bottom - 34 + 22 * index])
+    .filter(([, place]) => place > 0 && place <= shown);
+  for (const [, place] of passed)
+    svg.append(shape('line', { x1: x(place), x2: x(place), y1: y(generations[place].score), y2: bottom, class: 'grid' }));
+  for (const [name, place, row] of passed) {
+    const text = shape('text', { y: row, class: 'passed' }, 'passes the ' + name);
+    svg.append(text);
+    text.setAttribute('x', Math.min(x(place) + 6, right - text.getComputedTextLength()));
+  }
+
+  const points = generations.slice(0, shown + 1).map((each, place) => x(place) + ',' + y(each.score));
+  svg.append(shape('polyline', { points: points.join(' '), class: 'network' }));
+  passed.map(([, place]) => place).concat(shown).forEach(place =>
+    svg.append(shape('circle', { cx: x(place), cy: y(generations[place].score), r: place === shown ? 7 : 5, class: 'dot' })));
+}
+
+function draw() {
+  const now = data.generations[shown], start = data.generations[0];
+  $('intro').textContent = (data.from_nothing ? 'It starts from random numbers and gets better only by trying. '
+    : 'It started from a trained network, and gets better only by trying. ') +
+    'All day long it decides which bike comes next, on which machine, and by whom.';
+  $('score').textContent = one(now.score);
+  $('verdict').textContent = verdict(now);
+
+  const key = (name, kind) => {
+    const sample = shape('svg', { viewBox: '0 0 28 8', 'aria-hidden': 'true' });
+    sample.append(shape('line', { x1: 1, x2: 27, y1: 4, y2: 4, class: kind }));
+    return element('li', [sample, name]);
+  };
+  $('keys').replaceChildren(key('neural network', 'network'),
+    ...[...others()].sort((a, b) => b.score - a.score).map(other => key(other.name + ' ' + one(other.score), 'other ' + style(other))));
+
+  const expert = others().find(other => other.name === 'expert rule');
+  const fact = (name, what, say) => element('div', [element('dt', name, 'sm'), element('dd', bold(say(now[what]))),
+    element('dd', 'at the start ' + say(start[what]) + (expert ? ', expert rule ' + say(expert[what]) : ''), 'sm mut')]);
+  $('facts').replaceChildren(
+    fact('Orders on time', 'on_time', percent),
+    fact('Time an order is in the factory', 'hours', hours => one(hours) + ' h'),
+    fact('Colour changes a week', 'colour_changes', count => String(Math.round(count))),
+    element('div', [element('dt', 'Generation', 'sm'), element('dd', bold(String(shown))),
+      element('dd', 'of ' + last() + ' so far', 'sm mut')]),
+    element('div', [element('dt', 'Training time', 'sm'), element('dd', bold(duration(secondsUntil(shown)))),
+      element('dd', 'until this generation', 'sm mut')]));
+
+  // Only when it changes, so that a screen reader says each line once.
+  const lines = story(), text = JSON.stringify(lines);
+  if ($('story').dataset.text !== text) {
+    $('story').dataset.text = text;
+    $('story').replaceChildren(...lines.map(([place, line]) => element('li', [element('strong',
+      place ? 'Generation ' + place + ', after ' + duration(secondsUntil(place)) + '. ' : 'Before learning. '), line])));
+  }
+
+  $('slider').max = last();
+  $('slider').value = shown;
+  $('slider').setAttribute('aria-valuetext', 'Generation ' + shown + ', score ' + one(now.score));
+  $('play').textContent = playing ? 'Pause' : shown === last() ? 'Play it from the start' : 'Play on';
+  $('play').disabled = last() < 1;
+  chart();
+}
+
+/* ---------- playing it again ---------- */
+let timer = 0;
+function play(wanted) {
+  playing = wanted;
+  clearTimeout(timer);
+  if (playing) timer = setTimeout(next, 500);
+  draw();
+}
+function next() {
+  if (shown < last()) shown++;
+  if (shown === last()) return play(false);
+  draw();
+  // The whole training in about 20 seconds.
+  timer = setTimeout(next, Math.min(Math.max(20000 / last(), 40), 700));
+}
+$('play').onclick = () => {
+  if (!playing && shown === last()) shown = 0;
+  play(!playing);
+};
+$('slider').oninput = event => { shown = +event.target.value; play(false); };
+$('chart').onclick = event => {
+  const position = event.clientX - $('chart').getBoundingClientRect().left;
+  shown = Math.min(Math.max($('chart').placeAt(position), 0), last());
+  play(false);
+};
+new ResizeObserver(() => { if (data) chart(); }).observe($('chart'));
+
+/* ---------- asking for news ---------- */
+function status(text, live, problem) {
+  if ($('status').textContent !== text) $('status').textContent = text;
+  $('status').className = live ? 'live' : '';
+  $('problem').hidden = !problem;
+  $('problem').textContent = problem || '';
+}
+
+function show(answer) {
+  const some = answer.generations && answer.generations.length > 0;
+  if (answer.problem) {
+    // What was there before stays: the file may be fine again in a moment.
+    status('This file can\u2019t be read as a training.', false, answer.problem);
+    return;
+  }
+  if (!some) {
+    data = null;
+    play_stop();
+    $('shown').hidden = $('below').hidden = true;
+    $('intro').textContent = 'It starts from random numbers and gets better only by trying.';
+    status('The training has not begun yet. This page starts by itself when it does.', false,
+      'Waiting for ' + answer.file + '\nTo start one: uv run bikefactory train network');
+    return;
+  }
+  const following = !data || (shown === last() && !playing) || answer.generations.length <= shown;
+  data = answer;
+  if (following) { play_stop(); shown = last(); }
+  $('shown').hidden = $('below').hidden = false;
+
+  // The file doesn't say when a training ends, only how long each generation took. The first one
+  // only plays the judging weeks, so the next takes several times as long.
+  const usual = data.generations[last()].seconds, silent = data.seconds_since_the_last;
+  const live = silent < Math.max((last() ? 3 : 15) * usual, 10);
+  const maybeTheLast = last() >= data.usual_generations;
+  const notes = [];
+  if (!data.same_factory) notes.push('This training is about another factory than the one this page was opened with, or older ' +
+    'than a change of the program. So there are no lines to compare with. Open it with --factory and the right file.');
+  const strangers = others().filter(other => !other.suits).map(other => 'the ' + other.name);
+  if (strangers.length) notes.push('Made for another factory, so maybe not at their best here: ' + strangers.join(' and ') + '.');
+  status(live && maybeTheLast ? 'Generation ' + last() + ' has come in. A training usually ends by now.'
+    : live ? 'It is learning: generation ' + last() + ' has just come in.'
+    : 'Nothing new for ' + longer(silent) + ': this training has ended, or was stopped.', live && !maybeTheLast, notes.join('\n'));
+  draw();
+}
+function play_stop() { playing = false; clearTimeout(timer); }
+
+async function ask() {
+  let answer;
+  try {
+    answer = await (await fetch('/training')).json();
+  } catch {
+    status('The command that opened this page has stopped, so nothing new will come. Start it again to go on.', false);
+  }
+  if (answer) show(answer);
+  setTimeout(ask, 3000);
+}
+ask();
+</script>
+</body>
+</html>

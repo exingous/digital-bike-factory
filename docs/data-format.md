@@ -252,12 +252,13 @@ The same network chooses the repairs. It is small, 1,248 numbers ([D-031](../kb/
 
 [`rust/src/network.rs`](../rust/src/network.rs) runs it, in training, in this command and in the browser.
 
-Two priorities say what matters besides the points, from 0 (not at all, the default) to 1
-([D-033](../kb/04-decisions.md)): `--quick-orders` for orders that leave the factory quickly, and
+Two priorities say what matters besides the points, from 0 (not at all, the default) to 1:
+`--quick-orders` for orders that leave the factory quickly, and
 `--save-paint` for few colour changes. **So far they do nothing useful.** The network in the repository was told
 about them in its one short training, and with a priority at 1 it chooses otherwise a few times in a
 hundred, but on 300 weeks neither the hours nor the colour changes got better. Saving paint will get a
-learning step of its own, after the main training on the final factory.
+learning step of its own, after the main training on the final factory
+([D-033](../kb/04-decisions.md)).
 
 ### How it learns
 
@@ -295,6 +296,13 @@ not at all. So it can be read while the training runs, and the training can be s
   after several, the last one is there. `--save FILE` keeps it somewhere else.
 - `--cores 2` leaves more of the computer free. Without it, half of the cores are used. The number
   changes nothing in the result, and other programs always go first.
+
+`uv run bikefactory show training` opens a page on this computer that follows this file, also before the
+training begins and after it ended; `--training FILE` for another one. It shows the score rise, plays the
+whole training again on demand, and says when the network passes the expert rule and the genetic algorithm.
+These two play the same 100 judging weeks when the page starts, for about 5 seconds on one core. If the
+training was made for another factory or other facts, the page doesn't compare. Not noticed, as above: a
+change of the Rust code. The page only reads, so the training doesn't notice it.
 
 | In the file | |
 |---|---|

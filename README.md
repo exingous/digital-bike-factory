@@ -83,9 +83,12 @@ The expert rule could still be a little better: it sends the mechanic to the sho
 blocked machines there. Doing so gave it 0.2 to 0.3 points on development weeks. It will, before the final comparison.
 
 **The neural network learns from nothing.** It has had one short training (23 minutes on 4 cores),
-with random seed 1, chosen beforehand. With the random numbers it starts from, its score is 58.0; after 150
-generations it is 92.5, on the 100 weeks that follow its progress. On 300 other development weeks, which no
-training used:
+with random seed 1, chosen beforehand. On the 100 weeks that follow its progress, its score
+is 58.0 with the random numbers it starts from, 92.7 at its best, in generation 138, and 92.5 after the last
+one, 150. The best is the one kept in `data/network.json`. This training started luckily: of 20 random networks,
+played on 20 of these weeks, the best scores 57 (this one), the middle one 28 and the worst 16.
+
+The kept network on 300 other development weeks, which no training used:
 
 | Who chooses the next job | Score | On time |
 |---|---|---|
@@ -104,6 +107,7 @@ that does nothing useful. Saving paint will get a learning step of its own, on t
 uv run bikefactory compare          # plays them all again, and adds its lines to results/runs.tsv
 uv run bikefactory train genetic    # evolves the genetic algorithm again, in a few minutes
 uv run bikefactory train network    # the network learns again, from nothing, in about half an hour
+uv run bikefactory show training    # in another terminal: a page that shows it learning, live or afterwards
 ```
 
 The same code and factory file give the same numbers. `git restore results/runs.tsv` removes the lines

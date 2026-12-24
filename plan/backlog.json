@@ -2405,7 +2405,14 @@
           },
           "tags": [],
           "check": "Start training and open the page",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              52
+            ],
+            "model": "opus",
+            "tokens": 195165
+          }
         }
       ]
     },
@@ -2648,7 +2655,7 @@
           "title": "Teach everybody the new floor",
           "type": "feature",
           "user_story": "As Leo, I want every method to know about room and distance, so that the comparison stays fair.",
-          "description": "The facts of D-029 get a few more. The expert rule gets them too, otherwise the win would be rigged. No long training here (D-032): that is E12-S07.",
+          "description": "The facts of D-029 get a few more. The expert rule gets them too, otherwise the win would be rigged. No long training here (D-032): that is E12-S07. Train in this order: tune, genetic, network (the network's commands load the genetic algorithm and refuse one made for other facts). Weeks 2001 to 2300 led to D-033, so use others to judge a new idea.",
           "acceptance_criteria": [
             "The expert rule may use room and distance, sends the mechanic first where most machines are blocked (D-026), and is tuned again",
             "The genetic algorithm and the network see the same new facts, and a short training shows that both still learn",
@@ -2679,13 +2686,14 @@
           "title": "Train once, and judge honestly",
           "type": "test",
           "user_story": "As Leo, I want one big training when the factory is final, and to know if the network really wins, so that the README tells the truth.",
-          "description": "D-032: one session, started once, that trains everybody. D-028: the headline is on normal weeks; calm and hard weeks are always reported beside it.",
+          "description": "D-032: one session, started once, that trains everybody. D-028: the headline is on normal weeks; calm and hard weeks are always reported beside it. Today every training writes its best network to data/network.json, so the last one wins: here the middle one must. `train genetic` can't be stopped and resumed yet.",
           "acceptance_criteria": [
             "One command trains 5 networks and 5 genetic algorithms, one after the other, can be stopped and resumed, and leaves the computer usable",
             "The middle result and the spread are reported, never the best one",
             "All play 300 or more test weeks of each kind once, after everything is final",
             "The report says plainly win, tie or loss against the genetic algorithm and the expert rule",
-            "It says what each priority of the network costs and brings (D-033)"
+            "It says what each priority of the network costs and brings (D-033)",
+            "The report shows the score of all 5 networks before learning, not only of a lucky one, and the course of the middle training is kept in the repository, so that anybody can watch it again"
           ],
           "subtasks": [],
           "decision": null,
