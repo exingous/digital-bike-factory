@@ -361,7 +361,8 @@ that could save paint: the old 16 numbers would not fit the new others.
 
 ```sh
 uv run bikefactory train all    # 5 networks and 5 genetic algorithms, one after the other: hours
-uv run bikefactory publish      # the middle one of each goes in data/. Commit that
+uv run bikefactory publish      # the middle one of each goes in data/
+make recorded-day               # the website shows a day of the published network. Commit all this
 uv run bikefactory judge        # all of them play the test weeks, once
 ```
 

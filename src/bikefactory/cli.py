@@ -647,7 +647,8 @@ def _publish(args: argparse.Namespace) -> str:
         f"{choice_table(networks, genetics)}\n\n"
         f"Wrote {network.name} to {NETWORK_FILE}, how it learned to {COURSE_FILE},\n"
         f"and {genetic.name} to {GENETIC_FILE}.\n\n"
-        "Next: commit these files. Then `bikefactory judge` plays the test weeks, once."
+        "Next: `make recorded-day` plays the day of the website with this network. Commit it all.\n"
+        "Then `bikefactory judge` plays the test weeks, once."
     )
 
 
