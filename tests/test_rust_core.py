@@ -44,8 +44,6 @@ def ask_python(jobs: list[tuple[str, str]]) -> list[int | str]:
 
 
 def ask_browser(answer: str, questions: object) -> object:
-    # Built here, so that a test never judges an old build.
-    subprocess.run(["make", "--silent", "rust-browser"], cwd=ROOT, check=True)
     node = subprocess.run(
         ["node", "--input-type=module", "--eval", ASK_THE_BROWSER_VERSION % answer],
         cwd=ROOT / "rust/web",
@@ -57,6 +55,7 @@ def ask_browser(answer: str, questions: object) -> object:
     return json.loads(node.stdout)
 
 
+@pytest.mark.usefixtures("browser_version")
 def test_python_and_the_browser_get_the_same_exact_minutes() -> None:
     # Every speed from 0.01 to 3.00, for jobs of 1 to 240 minutes.
     grid = [(base, hundredths) for base in range(1, 241) for hundredths in range(1, 301)]
@@ -69,6 +68,7 @@ def test_python_and_the_browser_get_the_same_exact_minutes() -> None:
     assert ask_browser(MINUTES_FOR_JOB, jobs) == exact
 
 
+@pytest.mark.usefixtures("browser_version")
 def test_a_nonsense_job_is_refused_in_python_and_in_the_browser() -> None:
     nonsense = [
         *[("30", speed) for speed in ("0", "-1.2", "NaN", "Infinity", "1e-300", "1e300")],
@@ -80,6 +80,7 @@ def test_a_nonsense_job_is_refused_in_python_and_in_the_browser() -> None:
     assert ask_browser(MINUTES_FOR_JOB, nonsense) == answers
 
 
+@pytest.mark.usefixtures("browser_version")
 def test_the_network_gives_the_same_scores_to_the_last_digit_in_python_and_in_the_browser() -> None:
     luck = random.Random("facts")
     jobs = sum(group != "repair" for _, group, *_ in facts())
