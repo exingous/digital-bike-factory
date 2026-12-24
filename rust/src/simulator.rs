@@ -207,7 +207,8 @@ impl Simulation {
     /// How late each order is, in the order of the day file, counting opening hours only
     /// (D-027). An unfinished one is late until the last closing time of the run.
     pub fn minutes_late(&self) -> Vec<u64> {
-        self.open_minutes_since(|order| order.deadline)
+        let finished = self.finish_minutes();
+        self.open_minutes_since(|order| order.deadline, &finished, self.inputs.closes)
     }
 
     /// How long each order was in the factory, from its arrival until it was finished, in the
@@ -215,16 +216,22 @@ impl Simulation {
     /// So nobody gets a better number by leaving a bike unfinished: finishing it any time before
     /// that takes less.
     pub fn minutes_in_factory(&self) -> Vec<u64> {
-        self.open_minutes_since(|order| order.release)
+        let finished = self.finish_minutes();
+        self.open_minutes_since(|order| order.release, &finished, self.inputs.closes)
     }
 
-    /// The minutes that the factory was open, from a moment of each order until it was finished.
-    fn open_minutes_since(&self, moment: impl Fn(&Order) -> u64) -> Vec<u64> {
-        let finished = self.finish_minutes();
+    /// The minutes that the factory was open, from a moment of each order until it was finished, or
+    /// until `now`.
+    fn open_minutes_since(
+        &self,
+        moment: impl Fn(&Order) -> u64,
+        finished: &[Option<u64>],
+        now: u64,
+    ) -> Vec<u64> {
         let open_each_day = self.inputs.factory.numbers.open_minutes;
         let mut minutes = vec![0; finished.len()];
         for bike in &self.inputs.coming {
-            let done = finished[bike.number].unwrap_or(self.inputs.closes);
+            let done = finished[bike.number].unwrap_or(now);
             minutes[bike.number] =
                 score::open_minutes_between(moment(&bike.order), done, open_each_day);
         }
@@ -266,16 +273,33 @@ impl Simulation {
     /// Every amount that came in or went out (D-045), of a run that is over. `None` if the factory
     /// file has no money.
     pub fn entries(&self) -> Option<Vec<Entry>> {
+        self.entries_at(None)
+    }
+
+    /// What has come in and gone out until this minute, with nothing from the time after it. The run
+    /// itself may be further. From the last closing on, the run is over: then these are all entries.
+    pub fn entries_until(&self, minute: u64) -> Option<Vec<Entry>> {
+        self.entries_at(Some(minute).filter(|&minute| minute < self.inputs.closes))
+    }
+
+    fn entries_at(&self, now: Option<u64>) -> Option<Vec<Entry>> {
         let Inputs {
             factory,
             coming,
             closes,
             ..
         } = &*self.inputs;
-        let (finished, late) = (self.finish_minutes(), self.minutes_late());
         let numbers = &factory.numbers;
         let money = numbers.money.as_ref()?;
-        Some(money.entries(numbers, coming, &self.log, &finished, &late, *closes))
+        let mut finished = self.finish_minutes();
+        if let Some(now) = now {
+            for end in &mut finished {
+                *end = end.filter(|&minute| minute <= now);
+            }
+        }
+        let until = now.unwrap_or(*closes);
+        let late = self.open_minutes_since(|order| order.deadline, &finished, until);
+        Some(money.entries(numbers, coming, &self.log, &finished, &late, *closes, now))
     }
 
     /// What came in, less what went out, in the currency of the factory file. Not for a run that still
