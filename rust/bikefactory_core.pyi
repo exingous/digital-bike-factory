@@ -100,6 +100,19 @@ def minutes_for_job(base_minutes: float, speed: float) -> int:
     not above 0.
     """
 
+class _Drawing(TypedDict):
+    rows: Sequence[str]
+    metres_per_square: int
+    steps: Sequence[tuple[str, str]]
+    machines: Sequence[tuple[str, int]]
+
+class FloorMap:
+    """The map of the factory (src/map.rs). Raises ValueError with one line per mistake."""
+
+    def __init__(self, drawing: _Drawing) -> None: ...
+    def metres(self, from_: str, to: str, /) -> int:
+        """Along the aisles, between two signs of the map, like "C1" and "w"."""
+
 class Simulation:
     """A run being played, in numbers. `bikefactory.simulator` is the same with names."""
 
