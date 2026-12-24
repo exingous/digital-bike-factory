@@ -17,9 +17,10 @@ Only 2 bikes can wait per machine of a step (D-030): a full area blocks the mach
 `run` names the worst jams. The expert rule and the genetic algorithm (`train genetic`, `show genetic`) see that.
 Official results in this factory: expert rule 90.3 (86.3% on time), genetic algorithm 91.9 (88.5%), +1.57 ± 0.28.
 Those are the bars for the network. The neural network (D-031: small and simple) learned from nothing in one short training of 23 minutes
-(`train network`, D-032): from 58 to 92.5 on the weeks that follow its progress. On 300 other tuning weeks: network 93.2, genetic
-algorithm 92.1, expert rule 90.2. One training, not on test weeks. Its two priorities did nothing: D-033 says what comes instead.
-Then the floor map (E12), and only
+(`train network`, D-032): from 58 to 92.7 on the weeks that follow its progress. Its start was lucky: the middle one of 20 random
+networks scores 28. On 300 other tuning weeks: network 93.2, genetic algorithm 92.1, expert rule 90.2. One training, not on test
+weeks. Its two priorities did nothing: D-033 says what comes instead. `show training` opens a page that shows it learning,
+live or again. M2 is complete (`v0.2`). Next: the floor (E12), and only
 then the one big training and the official comparison (D-032).
 The factory has a map (D-036): `bikefactory show floor` draws it from data/factory.json, with the metres between any two
 things. Nothing uses it yet: carts come with E12-S05 (D-035).
@@ -29,6 +30,8 @@ Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 w
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-24 · Look at several random starts before telling a story about one: ours was the best of 20, and "it knows
+  nothing" with 58 points was luck. The big training shows the start of all five.
 - 2026-12-24 · Fix the rule for "it works" before the training. The priorities failed theirs, nobody could argue it
   away, and looking for the reason gave a better plan than another training would have.
 - 2026-12-24 · Measure a new rule of the factory in throwaway code before building it: of the ways to move a bike,

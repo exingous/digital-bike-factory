@@ -194,7 +194,7 @@ moves from event to event.
 Why: one simulator can't disagree with itself, and a visitor can break the real factory live.
 Rejected: B because of the double work; C because what-ifs would be limited to a few recordings.
 Rules that keep it simple: one call plays a whole day, or runs to a chosen moment and can be
-copied there (the network's practice needs it); no randomness inside, the seed is used
+copied there (for the what-ifs of the website, E07; the network learns without it, D-018); no randomness inside, the seed is used
 before; no file reading inside. Leo is new to Rust: plain Rust, short functions, a
 comment where the language is surprising, and every PR explains its Rust in plain words.
 Consequences: + fast, live website / − a second language to read, install and test in CI
@@ -452,13 +452,13 @@ Decision:
   Its lead over the genetic algorithm grows too, from 0.48 ± 0.10 to 1.36 ± 0.25. 2 and 3 are about equal for
   the network; 2 is easy to say and its jams are easy to see.
 - In the real factory, on the official test weeks: expert rule 90.3, genetic algorithm 91.9 (+1.57 ± 0.28).
-  Before the limit the expert rule had 95.1. The network's result comes with E05.
+  Before the limit the expert rule had 95.1. The network's comes with E12-S07, in the final factory.
 - How bikes travel, how exact the map is, who buys and with what money are decision stories, still open.
 Why: rules look at one job at a time; with little room, a choice causes a jam three machines further, which is
 where looking at the whole floor should pay. And a factory that rebuilds itself is worth watching.
 Consequences: + a harder, more real problem and a stronger page / − v1.0 waits for about 6 more stories than D-019 planned; every new
-rule of the floor means tuning, training and publishing again · Revisit if: E12-S01 shows that room and
-the floor map is built and is not worth looking at.
+rule of the floor means tuning, training and publishing again · Revisit if: the floor map is
+built and is not worth looking at.
 That trigger was first "E12-S01 shows that room and distance do not change who wins". It fired on 2026-12-24: limited
 places made the lead grow, but travel does not (research_notes/floor). The map stays: Leo wants to see the floor being managed,
 and with carts a good floor is worth 2.2 to 2.4 points more than the worst one, which the market (E13) needs.

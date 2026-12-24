@@ -2405,7 +2405,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Start training and open the page",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       52
+      ],
+      "model": "opus",
+      "tokens": 195165
+     }
     }
    ]
   },
