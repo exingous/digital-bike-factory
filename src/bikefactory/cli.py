@@ -1,8 +1,9 @@
-"""Command line: `bikefactory show factory|floor|day|genetic|paint|training`, `run`, `compare`,
-`tune`, `train genetic|network|paint|all`, `publish`, `judge` and `schema` (D-012).
+"""Command line: `bikefactory show factory|floor|money|day|genetic|paint|training`, `run`,
+`compare`, `tune`, `train genetic|network|paint|all`, `publish`, `judge` and `schema` (D-012).
 
 Every number comes from the loaders, workload.py, the Rust code, results.py, comparison.py,
-genetic.py, learning.py and final.py: this module, report.py and final_report.py only lay out text.
+genetic.py, learning.py and final.py: this module, report.py, money_report.py and final_report.py
+only lay out text.
 """
 
 import argparse
@@ -69,6 +70,7 @@ from bikefactory.learning import (
     play_unseen_weeks,
 )
 from bikefactory.learning import UNSEEN_WEEKS as UNSEEN_BY_THE_NETWORK
+from bikefactory.money_report import price_list
 from bikefactory.orders import Day, day_text, load_day
 from bikefactory.records import (
     REPORT_FILE,
@@ -326,6 +328,10 @@ def _legend(factory: Factory, drawn: FactoryMap) -> str:
         "Capitals are machines, small letters the areas where bikes wait for the step:\n"
         + table(["Step", "Area", "Machines"], rows)
     )
+
+
+def _show_money(args: argparse.Namespace) -> str:
+    return price_list(load_factory(args.factory), args.factory)
 
 
 def _render_day(factory: Factory, day: Day, factory_file: str | Path) -> str:
@@ -1121,6 +1127,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="show the metres from this sign of the map, like C1, to everything else",
     )
     floor.set_defaults(handler=_show_floor)
+
+    money = what.add_parser("money", help="print what everything brings and costs")
+    _add_factory_option(money)
+    money.set_defaults(handler=_show_money)
 
     day = what.add_parser("day", help="print a day's orders and raw load")
     day.add_argument("file", metavar="FILE", help="day file, e.g. data/days/*.json")

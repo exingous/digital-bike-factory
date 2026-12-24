@@ -26,6 +26,12 @@ def duration(minutes: int) -> str:
     return f"{hours}h{rest:02d}" if hours else f"{rest} min"
 
 
+def amount(cents: int, currency: str) -> str:
+    """ "$1,234", or "-$4.80" when there are cents."""
+    whole, rest = divmod(abs(cents), 100)
+    return f"{'-' if cents < 0 else ''}{currency}{whole:,}{f'.{rest:02d}' if rest else ''}"
+
+
 def table(headers: Sequence[str], rows: Sequence[Sequence[object]], gap: int = 2) -> str:
     """Left-aligned columns, each padded to its widest cell, `gap` spaces apart."""
     lines = [(" " * gap).join(cells) for cells in _padded([headers, *rows])]
