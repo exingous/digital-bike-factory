@@ -516,11 +516,12 @@ mod tests {
             minutes_left: 10,
             worker: 1,
         };
-        // Bike 2 has the only place before assemble, so bike 7 is still on its paint machine.
-        let blocked = BikeState::Blocked {
-            machine: 6,
+        // Bike 2 has the only place before assemble, so bikes 7 and 9 are still on their paint
+        // machines. That of bike 9 broke while it was blocked.
+        let blocked = |machine, since| BikeState::Blocked {
+            machine,
             next_step: 2,
-            since: NOW - 5,
+            since,
         };
         let area = |places, taken, blocked| Area {
             places,
@@ -536,8 +537,9 @@ mod tests {
             (0, 1, waiting(1), BLUE, false, 1440 + 960), //            900 - (30 + 40) = 830
             (0, 1, BikeState::Finished { minute: 800 }, RED, true, 700),
             (1, 2, waiting(0), None, false, NOW + 120), //             120 - 2 x (10 + 20 + 5) = 50
-            (0, 1, blocked, BLUE, false, NOW + 30),     // done at paint: 30 - 40, late too
+            (0, 1, blocked(6, NOW - 5), BLUE, false, NOW + 30), // done at paint: 30 - 40, late too
             (1, 1, waiting(3), None, false, NOW + 100), //             100 - 5 = 95
+            (0, 1, blocked(3, 890), BLUE, false, NOW + 200), // done at paint: 200 - 40 = 160
         ];
         let bikes = bikes.into_iter().enumerate().map(
             |(number, (model, quantity, state, colour, rush, deadline))| Bike {
@@ -566,7 +568,7 @@ mod tests {
         Floor {
             now: NOW,
             bikes: bikes.collect(),
-            unfinished: vec![0, 1, 2, 3, 4, 6, 7, 8],
+            unfinished: vec![0, 1, 2, 3, 4, 6, 7, 8, 9],
             machines: vec![
                 machine(MachineState::InWork, None),
                 machine(MachineState::Free, RED),
@@ -581,7 +583,7 @@ mod tests {
             areas: vec![
                 area(None, 0, vec![]),
                 area(None, 3, vec![]),
-                area(Some(1), 1, vec![7]),
+                area(Some(1), 1, vec![9, 7]),
                 area(Some(4), 1, vec![]),
             ],
         }
@@ -619,9 +621,9 @@ mod tests {
             ("work waiting at the next step", 20.0 / 2.0 / 60.0),
             ("free machines at the next step", 1.0 / 3.0),
             ("share of broken machines at the next step", 0.5),
-            // 70 + 48 + 25 + 70 + 70 + 70 + 40 + 5: without the job going on at cut, and with all
-            // that the blocked bike still needs
-            ("all the work in the factory", 398.0 / 6000.0),
+            // 70 + 48 + 25 + 70 + 70 + 70 + 40 + 5 + 40: without the job going on at cut, and with
+            // all that the blocked bikes still need
+            ("all the work in the factory", 438.0 / 6000.0),
             ("late bikes in the factory", 3.0 / 30.0),
             ("time left in the shift", 420.0 / 480.0),
             // Bike 2 has the only place before assemble. Paint has no limit.
@@ -693,7 +695,7 @@ mod tests {
             ],
         );
 
-        // Bike 2, and bike 7 waits for its place. One of the 4 places before test is taken.
+        // Bike 2, and bikes 7 and 9 wait for its place. One of the 4 places before test is taken.
         check(
             JOB_FACTS,
             &job(2, 0, 4),
@@ -702,7 +704,7 @@ mod tests {
                 ("no free place before the next step", 0.0),
                 (
                     "blocked machines that wait for the place of this bike",
-                    1.0 / 3.0,
+                    2.0 / 3.0,
                 ),
                 ("share of places taken before this step", 1.0),
             ],
@@ -765,15 +767,15 @@ mod tests {
             &[
                 ("length of the repair", 90.0 / 120.0),
                 ("time since it broke", 30.0 / 960.0),
-                // 20 that wait, 5 x 40, and 2 x 20 for the order of two
+                // 20 that wait, 6 x 40, and 2 x 20 for the order of two
                 (
                     "all the work still to come at its step",
-                    260.0 / 2.0 / 480.0,
+                    300.0 / 2.0 / 480.0,
                 ),
                 ("share of broken machines at its step", 0.5),
                 (
                     "blocked machines that wait for a place before its step",
-                    1.0 / 3.0,
+                    2.0 / 3.0,
                 ),
             ],
         );

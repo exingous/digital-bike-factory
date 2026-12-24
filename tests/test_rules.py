@@ -175,14 +175,15 @@ def test_the_expert_rule_prefers_fast_people_and_saves_colour_changes(factory: F
 def test_a_bike_that_would_block_its_machine_waits_and_one_that_frees_another_goes_first(
     factory: Factory,
 ) -> None:
+    minutes = {
+        "City": {"Cut": 20, "Weld": 20},
+        "Kids": {"Cut": 20, "Paint": 20},
+        "Cargo": {"Weld": 20},
+    }
+
     def order_of(
         changes: dict[str, object], *orders: dict[str, object], rule: Rule = EXPERT
     ) -> str:
-        minutes = {
-            "City": {"Cut": 20, "Weld": 20},
-            "Kids": {"Cut": 20, "Paint": 20},
-            "Cargo": {"Weld": 20},
-        }
         starts = started(workshop(factory, minutes, **changes), rule, *orders)
         return " ".join(order for order, _ in starts)
 
@@ -209,7 +210,7 @@ def test_a_bike_that_would_block_its_machine_waits_and_one_that_frees_another_go
     # because the first has the only place. The Cargo is half an hour more pressing, 0.5 marks, but
     # its order is only on paper: welding it would free no place. Welding the first one does: 1.
     welding: dict[str, object] = {
-        "workers": {"Ana": worker("Day", "Cut", "Paint"), "Ben": worker("Evening", "Weld")}
+        "workers": {"Ana": worker("Day", "Cut"), "Ben": worker("Evening", "Weld", "Paint")}
     }
     one: dict[str, object] = {"id": "one", "deadline": 900}
     two: dict[str, object] = {"id": "two", "deadline": 900}
@@ -220,6 +221,22 @@ def test_a_bike_that_would_block_its_machine_waits_and_one_that_frees_another_go
         limited = order_of(welding | one_place, cargo, one, two, rule=rule)
         assert limited == "one two one cargo two"
         assert order_of(welding, cargo, one, two, rule=rule) == "one two cargo one two"
+
+    # Four saws, all blocked because only one of the five City bikes found a place before Weld. That
+    # is worth 3 marks, the most there is, and nothing to the Kids: it waits for Paint. So the Kids
+    # is painted first if it is 3.5 hours more pressing, and not with 2.5.
+    machines = [{"id": f"saw {n}", "step": "Cut"} for n in range(4)]
+    machines += [{"id": step, "step": step} for step in ("Weld", "Paint", "Assemble")]
+    cities: list[dict[str, object]] = [{"id": f"city {n}", "deadline": 950} for n in range(5)]
+
+    def bens_first(deadline: int) -> str:
+        orders = [*cities, {"id": "kids", "model": "Kids", "deadline": deadline}]
+        saws = welding | one_place | {"machines": machines}
+        starts = started(workshop(factory, minutes, **saws), EXPERT, *orders)
+        return starts[len(orders)][0]  # after Ana has cut them all
+
+    assert bens_first(950 - 210) == "kids"
+    assert bens_first(950 - 150) == "city 0"
 
 
 def test_every_rule_sends_the_mechanic_to_the_shortest_repair(factory: Factory) -> None:
