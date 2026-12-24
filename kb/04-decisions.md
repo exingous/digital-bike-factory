@@ -614,3 +614,15 @@ Rejected: B, visitors miss the pages they don't open; one factory only (docs/pre
 Consequences: + one part of the page, used twice / − two weeks to play in the browser, and small squares on a laptop · Revisit if: a phone can't
 play both smoothly, or visitors ask which side is the AI (E06-S08).
 Honest use: the simple rule is a weak opponent. Whoever sees it must also see the expert rule's number at once.
+
+## D-040 · The website: TypeScript, React and a canvas, on GitHub Pages
+Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M3)
+Options: A) TypeScript + Svelte + canvas, on GitHub Pages  B) the same with React  C) a Python app (Streamlit) on a free server
+Decision: B. React for the menus, buttons and panels; the factories are drawn on a canvas by plain TypeScript, without React.
+- The Rust simulator runs in the visitor's browser (D-020). No server, no account, no cookies, no visitor counter.
+- Few libraries: React, a build tool, and nothing for charts or state unless a story shows the need.
+- It lives in `web/`. CI builds it on every PR and publishes it from main.
+Why: this is a portfolio, and React is what recruiters ask for most. It costs little here, because the hard part, the
+canvas, is the same with both. Pages is free and has nothing that can fall asleep.
+Rejected: A, a little less code but fewer readers know it; C, it sleeps when nobody visits, can't draw 60 machines smoothly and would hide the Rust.
+Consequences: + always on, free, fast / − a third language to check in CI · Revisit if: the page needs more than 3 seconds to start on a phone.
