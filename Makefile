@@ -1,5 +1,5 @@
 # Task runner (D-011). Needs uv, Rust and Node: `make setup` says so if one is missing.
-.PHONY: setup setup-rust test lint format typecheck check rust-browser rust-page website-files demo bench docs
+.PHONY: setup setup-rust test lint format typecheck check rust-browser rust-page website-files demo studio bench docs
 
 # The wasm-bindgen command must be the same version as the library, so read it from there.
 WASM_BINDGEN := $(shell sed -n 's/^wasm-bindgen = .*"=\([0-9.]*\)".*/\1/p' rust/Cargo.toml)
@@ -68,6 +68,11 @@ website-files:
 demo: rust-browser
 	npm --prefix web run build
 	npm --prefix web run preview -- --open
+
+# Builds the pages and opens the one to train networks. Later `uv run bikefactory studio` is enough.
+studio: rust-browser
+	npm --prefix web run build
+	uv run bikefactory studio
 
 # How long a day of 200 orders takes. Close heavy programs first.
 bench:

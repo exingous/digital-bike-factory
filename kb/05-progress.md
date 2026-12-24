@@ -34,7 +34,9 @@ Network 3 and genetic algorithm 5, the middle ones, are published.
 The website is online, https://exingous.github.io/digital-bike-factory/, published by CI from main; `make demo` opens it here. React and a
 canvas (D-040), two flat factories, the week played in the browser by the Rust simulator, event for event as in Python.
 New direction since 2026-12-24 (D-042): one large factory in 3D (D-043), money (D-045) and profit as the only goal (D-046), machines that
-can be converted, a training room on the own computer (D-044). Then everybody is trained and judged once more (E11-S05).
+can be converted, a training room on the own computer (D-044). `make studio` opens the training room: start or continue
+a training by generations or hours, and see its curve (the 3D factory comes into it with E17-S02).
+Then everybody is trained and judged once more (E11-S05).
 Every price and cost is in data/factory.json (`show money`), and `money` says what a week earned and why. On tuning weeks 5001 to 5100, a normal week
 earns $11,700 with the network, $11,800 with the genetic algorithm (a tie: both still play for points), $6,500 with the expert rule, and
 loses $158,000 with "closest deadline first".

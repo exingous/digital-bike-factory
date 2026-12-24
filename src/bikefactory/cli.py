@@ -1,6 +1,6 @@
 """Command line: `bikefactory show factory|floor|money|day|genetic|paint|training`, `run`,
-`money`, `compare`, `tune`, `train genetic|network|paint|all`, `publish`, `judge` and `schema`
-(D-012).
+`money`, `compare`, `tune`, `train genetic|network|paint|all`, `studio`, `publish`, `judge` and
+`schema` (D-012).
 
 Every number comes from the loaders, workload.py, the Rust code, results.py, comparison.py,
 genetic.py, learning.py and final.py: this module, report.py, money_report.py and final_report.py
@@ -17,7 +17,7 @@ import textwrap
 import time
 import webbrowser
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from contextlib import nullcontext, suppress
+from contextlib import nullcontext
 from pathlib import Path
 from typing import get_args
 
@@ -125,8 +125,9 @@ from bikefactory.simulator import (
     draw_breakdowns,
     draw_variation,
 )
+from bikefactory.studio import training_room
 from bikefactory.text import amount, clock, count, table
-from bikefactory.training_file import save_training
+from bikefactory.training_file import alone, let_others_go_first, save_training
 from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND, tune
 from bikefactory.watch import Watched, page_server
 from bikefactory.workload import eligible_workers, raw_load
@@ -488,12 +489,6 @@ def _say(line: str) -> None:
     print(line, file=sys.stderr)
 
 
-def _let_others_go_first() -> None:
-    """Low priority: this program only gets the time that other programs leave."""
-    with suppress(PermissionError):  # it is already as patient as possible
-        os.nice(10)
-
-
 def _check_folder_of(file: Path) -> None:
     """Better before a long search than after."""
     if not file.parent.is_dir():
@@ -504,7 +499,7 @@ def _tune(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
     _check_folder_of(args.save)
     began = time.perf_counter()
-    _let_others_go_first()
+    let_others_go_first()
     settings = tune(factory, args.seed, cores=args.cores, say=_say)
     took = time.perf_counter() - began
     weeks = f"tuning weeks 1 to {ROUNDS * WEEKS_A_ROUND}"
@@ -556,7 +551,7 @@ def _to_the_end[T: (Training, Evolution)](
     learning: Iterable[T], file: Path, line: Callable[[T], str]
 ) -> T | None:
     """Saves and shows every generation. Gives the last one, or None if there was nothing to do."""
-    _let_others_go_first()
+    let_others_go_first()
     training = None
     try:
         for training in learning:
@@ -601,13 +596,14 @@ def _trained(
     factory: Factory, begun: Training, file: Path, args: argparse.Namespace, heading: str
 ) -> Training:
     """Begins or goes on, until the network has all the generations that were asked for."""
-    if file.exists():
-        begun = load_training(file, begun)
-        _say(f"{file} already has {begun.learned} generations.")
-    if begun.learned < args.generations:
-        _say(heading)
-    learning = learn(factory, begun, args.generations, cores=args.cores)
-    return _to_the_end(learning, file, _generation) or begun
+    with alone(file):
+        if file.exists():
+            begun = load_training(file, begun)
+            _say(f"{file} already has {begun.learned} generations.")
+        if begun.learned < args.generations:
+            _say(heading)
+        learning = learn(factory, begun, args.generations, cores=args.cores)
+        return _to_the_end(learning, file, _generation) or begun
 
 
 def _train_paint(args: argparse.Namespace) -> str:
@@ -643,7 +639,7 @@ def _train_paint(args: argparse.Namespace) -> str:
 
 def _train_all(args: argparse.Namespace) -> str:
     big = BigTraining(load_factory(args.factory), args.folder, args.generations)
-    _let_others_go_first()
+    let_others_go_first()
     _say(_LEARNING_ALL)
     try:
         for progress in big.go_on(args.cores):
@@ -680,7 +676,7 @@ def _publish(args: argparse.Namespace) -> str:
             f"The test weeks have been played already: {before}.\nWho is published must not depend "
             "on them (D-037), so nothing was changed."
         )
-    _let_others_go_first()
+    let_others_go_first()
     networks, genetics = (
         choose(factory, five, args.cores) for five in (who.networks, who.genetics)
     )
@@ -726,7 +722,7 @@ def _judge(args: argparse.Namespace) -> str:
             "The results will name the commit they were made with, and there are changes that are "
             "not\nin it. Commit them first. No test week was played."
         )
-    _let_others_go_first()
+    let_others_go_first()
     _say(
         "First once more the tuning weeks that chose who is published, then the final weeks. This\n"
         "takes several minutes."
@@ -924,13 +920,23 @@ def _show_training(args: argparse.Namespace) -> str:
     # Ctrl+C is the way to end this and nothing has to be saved, so it stops at once, without words.
     signal.signal(signal.SIGINT, signal.SIG_DFL)
     factory, others = load_factory(args.factory), [load_expert(), load_genetic()]
-    _let_others_go_first()
+    let_others_go_first()
     _say("First the expert rule and the genetic algorithm play the weeks that judge the network...")
     with page_server(Watched(args.training, factory, others)) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
         _say(f"Watch it learn: {url}  (Ctrl+C stops the page, not the training)")
         webbrowser.open(url)
         server.serve_forever()
+    return ""
+
+
+def _studio(args: argparse.Namespace) -> str:
+    try:
+        training_room(
+            load_factory(args.factory), args.folder, [load_genetic(), load_expert()], _say
+        )
+    except KeyboardInterrupt:
+        raise Stopped from None  # what there was to say has been said
     return ""
 
 
@@ -1258,6 +1264,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_factory_option(watched)
     watched.set_defaults(handler=_show_training)
+
+    studio = commands.add_parser(
+        "studio", help="open the training room: a page to train networks, and to train them further"
+    )
+    studio.add_argument(
+        "--folder",
+        type=Path,
+        default=Path("trainings"),
+        metavar="FOLDER",
+        help="where the trainings are (default: trainings)",
+    )
+    _add_factory_option(studio)
+    studio.set_defaults(handler=_studio)
 
     run = commands.add_parser("run", help="play a week, or your own days, and say what happened")
     _add_playing_options(run)

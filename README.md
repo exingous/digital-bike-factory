@@ -100,6 +100,10 @@ the table above. On the same test weeks, average of the 5 networks:
 In `results/runs.tsv`, only the lines of the final comparison belong to this factory. The older ones were played
 before carts carried the bikes, the first 60 even before the room between the steps was limited.
 
+To train without the terminal, `make studio` builds a page and opens it, only on your own computer: start a network
+from nothing or train a saved one further, for some generations or some hours, and see what it brings. Afterwards
+`uv run bikefactory studio` is enough.
+
 ```sh
 uv run bikefactory tune             # tunes the expert rule again, in 2 minutes
 uv run bikefactory train all        # the 5 networks and 5 genetic algorithms, in about 3 hours; can be stopped
