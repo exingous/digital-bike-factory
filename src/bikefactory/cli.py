@@ -8,6 +8,7 @@ genetic.py and learning.py: this module and report.py only lay out text.
 import argparse
 import dataclasses
 import os
+import signal
 import sys
 import textwrap
 import time
@@ -389,7 +390,8 @@ def _say(line: str) -> None:
 
 def _let_others_go_first() -> None:
     """Low priority: this program only gets the time that other programs leave."""
-    os.nice(10)
+    with suppress(PermissionError):  # it is already as patient as possible
+        os.nice(10)
 
 
 def _check_folder_of(file: Path) -> None:
@@ -603,17 +605,17 @@ def _show_genetic(args: argparse.Namespace) -> str:
 
 
 def _show_training(args: argparse.Namespace) -> str:
-    """Runs until Ctrl+C."""
+    # Ctrl+C is the way to end this and nothing has to be saved, so it stops at once, without words.
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
     factory, others = load_factory(args.factory), [load_expert(), load_genetic()]
     _let_others_go_first()
     _say("First the expert rule and the genetic algorithm play the weeks that judge the network...")
     with page_server(Watched(args.training, factory, others)) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
-        _say(f"Watch it learn: {url}  (Ctrl+C to stop)")
+        _say(f"Watch it learn: {url}  (Ctrl+C stops the page, not the training)")
         webbrowser.open(url)
-        with suppress(KeyboardInterrupt):
-            server.serve_forever()
-    return "\nThe page has stopped. A training that is running goes on."
+        server.serve_forever()
+    return ""
 
 
 def _listed(title: str, names: Sequence[str]) -> str:
@@ -870,13 +872,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--quick-orders",
         type=_from_0_to_1,
         metavar="0..1",
-        help="for the network: how much orders leaving the factory quickly count (default: 0)",
+        help="for the network: how much orders leaving the factory quickly count (default: 0). "
+        "Does nothing useful yet",
     )
     run.add_argument(
         "--save-paint",
         type=_from_0_to_1,
         metavar="0..1",
-        help="for the network: how much few colour changes count (default: 0)",
+        help="for the network: how much few colour changes count (default: 0). "
+        "Does nothing useful yet",
     )
     run.add_argument("--save", metavar="FOLDER", help="also write the days of the week as files")
     _add_factory_option(run)

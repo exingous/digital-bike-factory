@@ -1,6 +1,11 @@
 """The page that shows a training, live or afterwards: what it is told is true."""
 
 import json
+import os
+import re
+import signal
+import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from threading import Thread
@@ -17,6 +22,14 @@ from bikefactory.simulator import average, play_many
 from bikefactory.watch import Watched, page_server
 
 ROOT = Path(__file__).parents[1]
+
+# The command in a program of its own, which is already as patient as possible.
+SHOW = """
+import os, sys
+from bikefactory.cli import main
+os.setpriority(os.PRIO_PROCESS, 0, 20)
+sys.exit(main(["show", "training"]))
+"""
 
 
 @pytest.fixture(scope="module")
@@ -47,7 +60,8 @@ def page(
     file = tmp_path_factory.mktemp("watched") / "training.json"
     with page_server(Watched(file, large, others)) as server:
         Thread(target=server.serve_forever, daemon=True).start()
-        yield f"http://127.0.0.1:{server.server_port}/", file
+        host, port = server.server_address[:2]
+        yield f"http://{host!s}:{port}/", file
         server.shutdown()
 
 
@@ -109,3 +123,30 @@ def test_a_training_in_another_factory_is_not_compared(
     other = begin(large.model_copy(update={"orders_per_day": 150}), seed=1)
     save_training(begun.model_copy(update={"about": other.about}), page[1])
     assert not ask(page)["same_factory"]
+
+
+def test_only_this_computer_can_open_the_page(page: tuple[str, Path]) -> None:
+    assert page[0].startswith("http://127.0.0.1:")
+
+
+@pytest.mark.parametrize("stopped_early", [False, True])
+def test_the_command_opens_the_page_and_ends_quietly_with_ctrl_c(stopped_early: bool) -> None:
+    command = subprocess.Popen(
+        [sys.executable, "-c", SHOW],
+        cwd=ROOT,
+        env={**os.environ, "BROWSER": "true"},  # `true` is a program that does nothing
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    assert command.stdout is not None
+    shown = command.stdout.readline()  # the opponents begin to play, which takes seconds
+    if not stopped_early:
+        shown += command.stdout.readline()
+        address = re.search(r"http://\S+", shown)
+        assert address, shown + command.stdout.read()
+        assert "file" in ask((address[0], Path()))
+    command.send_signal(signal.SIGINT)
+    rest, _ = command.communicate(timeout=60)
+    assert command.returncode == -signal.SIGINT, rest
+    assert rest == ""
