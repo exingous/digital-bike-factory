@@ -13,7 +13,7 @@ from typing import Literal
 
 import bikefactory_core
 
-from bikefactory.factory import Factory
+from bikefactory.factory import Factory, map_for_rust
 from bikefactory.orders import MINUTES_PER_DAY, Day, open_minutes, orders_in_a_row, parse_time
 from bikefactory.rules import Network, Rule, Weights
 
@@ -56,6 +56,20 @@ class Repair:
 
 
 @dataclass(frozen=True)
+class Ride:
+    """A cart fetches a bike at a machine and brings it to the area before its next step (D-035)."""
+
+    order: str
+    cart: int  # from 1
+    machine: str
+    next_step: str
+    empty_metres: int  # from where the cart stood to the machine
+    loaded_metres: int  # from there to the area, with the bike
+    fetches: int  # the minute it takes the bike
+    arrives: int  # the minute the bike can be started and the cart is free again
+
+
+@dataclass(frozen=True)
 class JobEvent:
     minute: int  # since the first morning
     what: Literal["choice", "start", "pause", "end"]  # pause: the machine broke
@@ -65,13 +79,22 @@ class JobEvent:
 
 @dataclass(frozen=True)
 class BlockedEvent:
-    """A bike that is done at a machine, but finds no place before its next step (D-030)."""
+    """A bike that is done at a machine, but can't leave it. Blocked: no place is free before its
+    next step (D-030). Spot taken: it has a place, but the bike before it still stands on the exit
+    spot, where no cart has fetched it yet (D-035). Moved on: it leaves the machine."""
 
     minute: int
-    what: Literal["blocked", "moved on"]  # moved on: it got a place, and left the machine
+    what: Literal["blocked", "spot taken", "moved on"]
     order: str
     machine: str  # the one it is on
     next_step: str
+
+
+@dataclass(frozen=True)
+class RideEvent:
+    minute: int
+    what: Literal["cart sent"]
+    ride: Ride
 
 
 @dataclass(frozen=True)
@@ -89,7 +112,7 @@ class BreakdownEvent:
     breakdown: Breakdown
 
 
-Event = JobEvent | BlockedEvent | RepairEvent | BreakdownEvent
+Event = JobEvent | BlockedEvent | RideEvent | RepairEvent | BreakdownEvent
 
 
 def draw_variation(factory: Factory, days: Day | Sequence[Day], seed: int | str) -> Variation:
@@ -206,6 +229,16 @@ def _for_rust(rule: Rule) -> "bikefactory_core._Rule":
             return rule.model_dump()
 
 
+def _carts_for_rust(factory: Factory) -> "bikefactory_core._Carts | None":
+    if factory.carts is None or factory.map is None:
+        return None
+    return {
+        "number": factory.carts.number,
+        "metres_per_minute": factory.map.metres_per_minute,
+        "map": map_for_rust(factory, factory.map),
+    }
+
+
 class Simulation:
     """One day, or several in a row, that stops at every choice.
 
@@ -251,6 +284,7 @@ class Simulation:
                     for worker in factory.workers.values()
                 ],
                 "places": [factory.waiting_places(step) for step in factory.steps],
+                "carts": _carts_for_rust(factory),
                 "mechanics": [shifts[mechanic.shift] for mechanic in factory.mechanics.values()],
                 "open_minutes": open_minutes(factory),
                 "paint_step": factory.steps.index(factory.paint_change.step),
@@ -330,7 +364,9 @@ class Simulation:
             if event[1] == "breakdown":
                 minute, what, breakdown, _ = event
                 events.append(BreakdownEvent(minute, what, self._named_breakdown(breakdown)))
-            elif event[1] in ("blocked", "moved on"):
+            elif event[1] == "cart sent":
+                events.append(RideEvent(event[0], event[1], self._named_ride(event[2])))
+            elif event[1] in ("blocked", "spot taken", "moved on"):
                 order, machine, next_step = event[2]
                 events.append(
                     BlockedEvent(
@@ -382,6 +418,16 @@ class Simulation:
             machine.id,
             planned_minutes,
             paint_change_minutes,
+        )
+
+    def _named_ride(self, ride: tuple[int, int, int, int, int, int, int, int]) -> Ride:
+        order, cart, machine, next_step, *metres_and_minutes = ride
+        return Ride(
+            self._orders[order],
+            cart + 1,
+            self._factory.machines[machine].id,
+            self._factory.steps[next_step],
+            *metres_and_minutes,
         )
 
     def _named_repair(self, repair: tuple[int, int, int, int, int]) -> Repair:

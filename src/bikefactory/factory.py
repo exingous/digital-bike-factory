@@ -213,6 +213,14 @@ class FactoryMap(_Record):
     ]
 
 
+class Carts(_Record):
+    """They bring each bike to its next step, along the aisles of the map (D-035)."""
+
+    number: Annotated[int, Field(strict=True, gt=0, le=1000)]
+    # What a customer is told: a made-up deadline counts this for each ride, as part of the work.
+    promised_minutes_per_ride: Annotated[int, Field(strict=True, ge=0)]
+
+
 class Factory(_Record):
     shifts: Frozen[Shift]
     orders_per_day: Count
@@ -229,6 +237,8 @@ class Factory(_Record):
     machines: tuple[Machine, ...]
     # Without a map the field is not written out, for the same reason.
     map: FactoryMap | None = Field(default=None, exclude_if=lambda drawn: drawn is None)
+    # Without carts a bike is at its next step as soon as there is a place for it, map or not.
+    carts: Carts | None = Field(default=None, exclude_if=lambda carts: carts is None)
     models: Frozen[Model]
     workers: Frozen[Worker]
     mechanics: FrozenOrEmpty[Mechanic]
@@ -353,7 +363,7 @@ def _impossible_new_orders(factory: Factory) -> list[str]:
 
 def _wrong_map(factory: Factory) -> list[str]:
     if factory.map is None:
-        return []
+        return ["carts: they need a map to drive on, and there is none"] if factory.carts else []
     signs = factory.map.signs
     errors = [
         f"map.signs.{sign}: a sign is one letter from A to Z"
@@ -384,15 +394,17 @@ def floor_map(factory: Factory) -> bikefactory_core.FloorMap:
     """The map, ready to be asked for distances. ValueError without one, or if it has mistakes."""
     if factory.map is None:
         raise ValueError("this factory has no map")
-    letters = {step: letter for letter, step in factory.map.signs.items()}
-    return bikefactory_core.FloorMap(
-        {
-            "rows": factory.map.squares,
-            "metres_per_square": factory.map.metres_per_square,
-            "steps": [(letters[step], step) for step in factory.steps],
-            "machines": [(m.id, factory.steps.index(m.step)) for m in factory.machines],
-        }
-    )
+    return bikefactory_core.FloorMap(map_for_rust(factory, factory.map))
+
+
+def map_for_rust(factory: Factory, drawn: FactoryMap) -> "bikefactory_core._Drawing":
+    letters = {step: letter for letter, step in drawn.signs.items()}
+    return {
+        "rows": drawn.squares,
+        "metres_per_square": drawn.metres_per_square,
+        "steps": [(letters[step], step) for step in factory.steps],
+        "machines": [(m.id, factory.steps.index(m.step)) for m in factory.machines],
+    }
 
 
 class DataError(ValueError):

@@ -1,5 +1,6 @@
 //! The factory floor at one moment: all that whoever chooses may see.
 
+use crate::carts::Ride;
 use crate::factory::{Factory, Order};
 
 /// Everything that whoever chooses may see. The real length of a job, the orders still to come
@@ -17,16 +18,19 @@ pub struct Floor {
     pub worker_is_busy: Vec<bool>,
     /// The waiting area before each step.
     pub areas: Vec<Area>,
+    /// Empty in a factory without carts.
+    pub carts: Vec<Cart>,
 }
 
 impl Floor {
-    /// Also true for a machine that broke after its bike was done.
-    pub fn holds_a_blocked_bike(&self, here: usize) -> bool {
-        let mut blocked = self.areas.iter().flat_map(|area| &area.blocked);
-        blocked.any(|&bike| match self.bikes[bike].state {
+    /// The bike that is done but still on this machine, whether the machine works or is broken.
+    pub fn stuck_on(&self, here: usize) -> Option<usize> {
+        let is_stuck = |&bike: &usize| match self.bikes[bike].state {
             BikeState::Blocked { machine, .. } => machine == here,
+            BikeState::OnTheWay { machine, leg, .. } => machine == here && leg == Leg::Machine,
             _ => false,
-        })
+        };
+        self.unfinished.iter().copied().find(is_stuck)
     }
 }
 
@@ -35,10 +39,11 @@ impl Floor {
 pub struct Area {
     /// How many bikes fit. `None`: no limit.
     pub places: Option<usize>,
-    /// How many are here. More than `places` if some were put aside because their machine broke.
-    /// An order waits on paper until its first job starts, so it is not counted before that.
+    /// How many are here, or on their way with a place kept here: `BikeState` says which. More than
+    /// `places` if some were put aside because their machine broke. An order waits on paper until its
+    /// first job starts, so it is not counted before that.
     pub taken: usize,
-    /// The bikes that are blocked on a machine because this area is full, as places in
+    /// The bikes that are blocked on a machine because no place here is free, as places in
     /// `Floor::bikes`. The first one gets the next place.
     pub blocked: Vec<usize>,
 }
@@ -85,6 +90,13 @@ pub enum BikeState {
         next_step: usize,
         since: u64,
     },
+    /// Done at this machine, and a place before its next step is kept for it. A cart brings it there
+    /// (D-035). It can only be started once it has arrived: then it is `WaitingFor` that step.
+    OnTheWay {
+        machine: usize,
+        next_step: usize,
+        leg: Leg,
+    },
     /// Its machine broke in the middle of a job. Everybody can see how much is left:
     /// `minutes_left` for a worker as fast as `worker`, who had started it.
     Paused {
@@ -97,19 +109,42 @@ pub enum BikeState {
     },
 }
 
+/// How far a bike on its way has come.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Leg {
+    /// Still on the machine, which it blocks: the bike before it stands on the exit spot.
+    Machine,
+    /// On the exit spot since that minute. The machine is free. `cart` is the one that is coming
+    /// for it, if there is one already.
+    ExitSpot { since: u64, cart: Option<usize> },
+    /// On this cart. `Floor::carts` says when it arrives.
+    Cart(usize),
+}
+
+#[derive(Clone, Debug)]
+pub struct Cart {
+    /// It stands in the waiting area before this step, where it unloaded. `None`: at the door IN,
+    /// where all carts begin. While it drives: where it set out from.
+    pub before_step: Option<usize>,
+    pub ride: Option<Ride>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Machine {
     pub state: MachineState,
     /// The last colour painted. Always `None` for a machine that doesn't paint.
     pub colour: Option<usize>,
+    /// The bike that stands beside it until a cart fetches it. There is room for one.
+    pub exit_spot: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MachineState {
     Free,
     InWork,
-    /// Its bike is done and has nowhere to go. A blocked machine that breaks is `Broken`, and the
-    /// state of the bike still says where it is.
+    /// Its bike is done but can't leave: no place before its next step is free, or its exit spot is
+    /// not empty. A blocked machine that breaks is `Broken`, and the state of the bike still says
+    /// where it is.
     Blocked,
     Broken(Broken),
 }

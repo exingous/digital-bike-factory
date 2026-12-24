@@ -204,6 +204,7 @@ mod tests {
             base_minutes: vec![vec![Some(10.0), Some(10.0)]],
             workers: vec![worker(), worker()],
             places: vec![None, None],
+            carts: None,
             mechanics: vec![shift(960), shift(900)],
             open_minutes: 960,
             paint_step: 0,
@@ -238,7 +239,11 @@ mod tests {
             },
             state,
         });
-        let machine = |state, colour| Machine { state, colour };
+        let machine = |state, colour| Machine {
+            state,
+            colour,
+            exit_spot: None,
+        };
         let area = |places, blocked| Area {
             places,
             taken: 3,
@@ -264,6 +269,7 @@ mod tests {
             worker_is_busy: vec![false; 2],
             // No place is free before the second step, and two bikes are blocked because of it.
             areas: vec![area(None, vec![]), area(Some(3), vec![4, 9])],
+            carts: vec![],
         }
     }
 }

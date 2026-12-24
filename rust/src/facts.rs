@@ -15,7 +15,7 @@ pub struct WorkLeft {
     pub in_all: f64,
 }
 
-/// `None` for a bike that is not waiting for a step: it is in work, blocked or finished.
+/// `None` for a bike that is not waiting for a step: it is in work, blocked, on its way or finished.
 pub fn work_left(factory: &Factory, bike: &Bike) -> Option<WorkLeft> {
     let (step, here) = match bike.state {
         BikeState::WaitingFor { step } => (step, factory.base_minutes(step, &bike.order)?),
@@ -28,9 +28,10 @@ pub fn work_left(factory: &Factory, bike: &Bike) -> Option<WorkLeft> {
             let speed = factory.numbers.workers[worker].speeds[step]?;
             (step, minutes_left as f64 * speed)
         }
-        BikeState::InWork { .. } | BikeState::Blocked { .. } | BikeState::Finished { .. } => {
-            return None;
-        }
+        BikeState::InWork { .. }
+        | BikeState::Blocked { .. }
+        | BikeState::OnTheWay { .. }
+        | BikeState::Finished { .. } => return None,
     };
     Some(WorkLeft {
         here,
@@ -287,13 +288,13 @@ impl Moment<'_> {
         }
     }
 
-    /// The step that a bike is in work at counts as done. A blocked bike counts in the same way:
-    /// its later steps are still to do, but it waits at none of them yet.
+    /// The step that a bike is in work at counts as done. A blocked bike and one on its way count in
+    /// the same way: their later steps are still to do, but they wait at none of them yet.
     fn count_bike(&mut self, bike: &Bike) {
         let to_do = match bike.state {
             BikeState::Finished { .. } => return,
             BikeState::InWork { step } => self.factory.work_after(step, &bike.order),
-            BikeState::Blocked { machine, .. } => {
+            BikeState::Blocked { machine, .. } | BikeState::OnTheWay { machine, .. } => {
                 let step = self.factory.numbers.machine_steps[machine];
                 self.factory.work_after(step, &bike.order)
             }
@@ -417,7 +418,9 @@ impl Moment<'_> {
             {
                 self.factory.base_minutes(step, &bike.order)
             }
-            BikeState::Blocked { next_step, .. } if next_step <= step => {
+            BikeState::Blocked { next_step, .. } | BikeState::OnTheWay { next_step, .. }
+                if next_step <= step =>
+            {
                 self.factory.base_minutes(step, &bike.order)
             }
             _ => None, // the step is done, or a worker is at it
@@ -463,7 +466,7 @@ mod tests {
     use super::*;
     use crate::choices::{possible_repairs, possible_trios};
     use crate::factory::{FactoryNumbers, Order, Shift, Worker};
-    use crate::floor::{Area, Broken, Machine};
+    use crate::floor::{Area, Broken, Leg, Machine};
     use crate::score::ScoreRules;
 
     const RED: Option<usize> = Some(0);
@@ -495,6 +498,7 @@ mod tests {
                 worker(evening, [Some(1.0), Some(1.3), Some(1.0), None]), // not there yet
             ],
             places: vec![None, None, Some(1), Some(4)],
+            carts: None,
             mechanics: vec![morning],
             open_minutes: 960,
             paint_step: 1,
@@ -555,7 +559,11 @@ mod tests {
                 state,
             },
         );
-        let machine = |state, colour| Machine { state, colour };
+        let machine = |state, colour| Machine {
+            state,
+            colour,
+            exit_spot: None,
+        };
         let broken = |since, minutes_left| {
             MachineState::Broken(Broken {
                 since,
@@ -586,6 +594,7 @@ mod tests {
                 area(Some(1), 1, vec![9, 7]),
                 area(Some(4), 1, vec![]),
             ],
+            carts: vec![],
         }
     }
 
@@ -779,5 +788,63 @@ mod tests {
                 ),
             ],
         );
+    }
+    #[test]
+    fn a_bike_on_its_way_has_its_place_and_its_work_left_but_waits_nowhere_yet() {
+        let (factory, mut floor) = (factory(), floor());
+        let on_the_way = |machine, next_step| BikeState::OnTheWay {
+            machine,
+            next_step,
+            leg: Leg::ExitSpot {
+                since: NOW,
+                cart: None,
+            },
+        };
+        let bikes = [
+            // model, deadline, state                                    time left - work left
+            (0, NOW + 50, on_the_way(0, 1)), // cut, on its way to paint: 50 - (30 + 40): late
+            (1, NOW + 60, on_the_way(4, 3)), // assembled, on its way to test: 60 - 5 = 55
+        ];
+        for (model, deadline, state) in bikes {
+            let mut bike = floor.bikes[1].clone(); // red
+            (bike.order.model, bike.order.deadline, bike.state) = (model, deadline, state);
+            floor.unfinished.push(floor.bikes.len());
+            floor.bikes.push(bike);
+        }
+        floor.areas[1].taken += 1;
+        floor.areas[3].taken += 1;
+
+        // What changed since the test above, and what did not although one might think so.
+        let moment = Moment::new(&factory, &floor);
+        let trios = possible_trios(&factory, &floor);
+        let job = |bike, machine| {
+            let is_it = |trio: &&Trio| (trio.bike, trio.machine) == (bike, machine);
+            moment.job(trios.iter().find(is_it).unwrap())
+        };
+        assert!(trios.iter().all(|trio| trio.bike < 10)); // nobody can start them yet
+        check(
+            JOB_FACTS,
+            &job(0, 1), // paints blue where red was
+            &[
+                ("all the work in the factory", (438.0 + 70.0 + 5.0) / 6000.0),
+                ("late bikes in the factory", 4.0 / 30.0),
+                ("work waiting at this step", 68.0 / 4.0 / 60.0), // the same
+                ("bikes waiting for the colour that is lost", 1.0 / 5.0), // the same
+            ],
+        );
+        check(
+            JOB_FACTS,
+            &job(2, 4), // assembles, on the machine that one of them has just left
+            &[
+                ("share of free places before the next step", 2.0 / 4.0),
+                ("work waiting at the next step", 5.0 / 60.0), // the same
+            ],
+        );
+        let repairs = possible_repairs(&factory, &floor);
+        let to_come = "all the work still to come at its step";
+        let paint = [(to_come, (98.0 + 30.0) / 4.0 / 480.0)];
+        let assemble = [(to_come, (300.0 + 40.0) / 2.0 / 480.0)];
+        check(REPAIR_FACTS, &moment.repair(&repairs[0]), &paint);
+        check(REPAIR_FACTS, &moment.repair(&repairs[1]), &assemble);
     }
 }
