@@ -3013,7 +3013,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Play a day and compare one order with its journey in the terminal",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       63
+      ],
+      "model": "opus",
+      "tokens": 365849
+     }
     },
     {
      "id": "E06-S05",
