@@ -86,7 +86,8 @@ impl Simulation {
         self.0.colour_changes()
     }
 
-    /// What the run earned, or `undefined` for a factory file without money.
+    /// What the run earned, or `undefined` for a factory file without money. Only ask when the run is
+    /// over: before that, all the rent and a penalty for each order not finished are already in it.
     pub fn profit(&self) -> Option<f64> {
         self.0.profit()
     }

@@ -278,7 +278,9 @@ impl Simulation {
         Some(money.entries(numbers, coming, &self.log, &finished, &late, *closes))
     }
 
-    /// What came in, less what went out, in the currency of the factory file.
+    /// What came in, less what went out, in the currency of the factory file. Not for a run that still
+    /// goes on: before the end it already holds the rent of all days, and the highest penalty of each
+    /// order that is not finished, even of those that have not arrived.
     pub fn profit(&self) -> Option<f64> {
         let cents: i64 = self.entries()?.iter().map(|entry| entry.cents).sum();
         Some(cents as f64 / 100.0)

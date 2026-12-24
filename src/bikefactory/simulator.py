@@ -185,6 +185,8 @@ class Summary:
     hours_in_factory: float
     colour_changes: float
     # What came in less what went out, in the currency of the factory file; None if it has no money.
+    # Only of a run that is over: before that it already holds the rent of all days, and the highest
+    # penalty of each order that is not finished, even of those that have not arrived.
     profit: float | None = None
 
 

@@ -56,7 +56,8 @@ pub struct Summary {
     /// How long an order was in the factory, on average, in hours that it was open.
     pub hours_in_factory: f64,
     pub colour_changes: usize,
-    /// In the currency of the factory file (D-045). `None` if it has no money.
+    /// In the currency of the factory file (D-045), of a run that is over: see `Simulation::profit`.
+    /// `None` if it has no money.
     pub profit: Option<f64>,
 }
 

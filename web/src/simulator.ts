@@ -128,7 +128,9 @@ export type PlayedWeek = {
   events: Event[];
   score: number;
   colourChanges: number;
-  profit?: number; // in the currency of the factory file, if it has one
+  // In the currency of the factory file, if it has one. Of the whole week: while a day is still being
+  // played, it can't be asked (see `profit` in rust/src/browser.rs).
+  profit?: number;
 };
 
 // A phone plays about this many choices in 30 milliseconds. A page that is busy for longer than
