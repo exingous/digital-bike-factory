@@ -15,6 +15,7 @@ use crate::choices::{Repair, Trio};
 use crate::factory::Factory;
 use crate::facts::{JOB_FACTS, Moment, REPAIR_FACTS};
 use crate::floor::Floor;
+use std::ops::Range;
 
 /// In each of the two layers.
 const UNITS: usize = 16;
@@ -27,14 +28,6 @@ type Units = [f32; UNITS];
 /// there, and then the sums could pass the largest `f32` and not be comparable any more. With this
 /// limit they stay below 10^24, and an `f32` goes to 10^38.
 const LARGEST: f32 = 1e6;
-
-/// The two goals that can count besides the points, from 0 (not at all) to 1 (D-033).
-pub struct Priorities {
-    /// Orders leave the factory quickly.
-    pub quick_orders: f32,
-    /// Few colour changes.
-    pub save_paint: f32,
-}
 
 pub struct Network {
     /// First layer: for each fact about a job, how much it counts for each unit.
@@ -57,10 +50,13 @@ pub struct Network {
 impl Network {
     /// `numbers` are rows of 16, one number per unit, in this order:
     /// - first layer: a row per fact about a job, then per fact about a repair, then for "it is a
-    ///   repair", for quick orders and for saving paint, and the start of the units;
+    ///   repair" and for saving paint, and the start of the units;
     /// - second layer: a row per unit of the first layer, then per average, and the start;
     /// - the last sum.
-    pub fn new(numbers: &[f32], priorities: &Priorities) -> Result<Network, String> {
+    ///
+    /// `save_paint` says how much few colour changes count besides the points, from 0 (not at all)
+    /// to 1 (D-033).
+    pub fn new(numbers: &[f32], save_paint: f32) -> Result<Network, String> {
         let needed = first_sizes().len();
         if numbers.len() != needed {
             return Err(format!(
@@ -78,15 +74,8 @@ impl Network {
                 "number {place} of the network is {wrong}, not between -{LARGEST} and {LARGEST}"
             ));
         }
-        let Priorities {
-            quick_orders,
-            save_paint,
-        } = *priorities;
-        let from_0_to_1 = |priority| (0.0..=1.0).contains(&priority);
-        if !from_0_to_1(quick_orders) || !from_0_to_1(save_paint) {
-            return Err(format!(
-                "a priority goes from 0 to 1: quick orders {quick_orders}, saving paint {save_paint}"
-            ));
+        if !(0.0..=1.0).contains(&save_paint) {
+            return Err(format!("saving paint counts from 0 to 1, not {save_paint}"));
         }
 
         let (rows, _) = numbers.as_chunks::<UNITS>();
@@ -95,14 +84,13 @@ impl Network {
         let mut take = |count| -> Vec<Units> { rows.by_ref().take(count).collect() };
         let job_facts = take(JOB_FACTS.len());
         let repair_facts = take(REPAIR_FACTS.len());
-        let for_all = take(4);
+        let for_all = take(3);
         let own = take(UNITS);
         let average = take(UNITS);
         let ends = take(2);
 
-        let mut job_start = for_all[3];
-        add(&mut job_start, quick_orders, &for_all[1]);
-        add(&mut job_start, save_paint, &for_all[2]);
+        let mut job_start = for_all[2];
+        add(&mut job_start, save_paint, &for_all[1]);
         let mut repair_start = job_start;
         add(&mut repair_start, 1.0, &for_all[0]); // yes, it is a repair
         Ok(Network {
@@ -216,14 +204,23 @@ fn bend(units: Units) -> Units {
     units.map(|sum| if sum > 0.0 { sum } else { 0.0 })
 }
 
+/// Which of the numbers belong to saving paint: how much its priority counts for each unit of the
+/// first layer.
+pub fn numbers_for_saving_paint() -> Range<usize> {
+    let row = JOB_FACTS.len() + REPAIR_FACTS.len() + 1;
+    row * UNITS..(row + 1) * UNITS
+}
+
 /// How large each number of a new network should typically be, in the order of `Network::new`. A
 /// unit that reads n values adds up n products, so each gets 1/√n: then the sum is about as large
-/// as one value, whatever the layer. The starts begin at 0.
+/// as one value, whatever the layer. The starts begin at 0, and so do the numbers for saving paint:
+/// until they learn, that priority changes nothing.
 pub fn first_sizes() -> Vec<f64> {
-    let inputs = JOB_FACTS.len() + REPAIR_FACTS.len() + 3;
+    let inputs = JOB_FACTS.len() + REPAIR_FACTS.len() + 1;
     let one_of = |n: usize| 1.0 / (n as f64).sqrt();
     let rows = [
         (inputs, one_of(inputs)),
+        (1, 0.0),
         (1, 0.0),
         (2 * UNITS, one_of(2 * UNITS)),
         (1, 0.0),

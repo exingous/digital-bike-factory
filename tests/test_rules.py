@@ -3,8 +3,6 @@
 import json
 from pathlib import Path
 
-from before_carts import large_without_carts
-
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
 from bikefactory.rules import (
@@ -280,6 +278,76 @@ def test_every_rule_sends_the_mechanic_to_the_shortest_repair(factory: Factory) 
         assert sent == ["paint", "cut", "weld", "assemble", "assemble", "cut"]
 
 
+def test_the_expert_rule_first_repairs_what_most_machines_wait_for(factory: Factory) -> None:
+    # Ana cuts five bikes in the day. There is one place before Weld, so one of the two City stays
+    # on its saw, and one before Assemble, so two of the three Kids do. Then only Max comes.
+    machines = [{"id": f"saw {n}", "step": "Cut"} for n in range(4)]
+    machines += [{"id": step.lower(), "step": step} for step in ("Weld", "Paint", "Assemble")]
+    sawing = workshop(
+        factory,
+        {"City": {"Cut": 20, "Weld": 20}, "Kids": {"Cut": 20, "Assemble": 20}},
+        machines=machines,
+        waiting_places_per_machine={"Weld": 1, "Assemble": 1},
+        workers={"Ana": {"shift": "Day", "speed": dict.fromkeys(factory.steps, 1.0)}},
+        mechanics={"Max": {"shift": "Evening"}},
+    )
+    models = ["City", "City", "Kids", "Kids", "Kids"]
+    orders = [
+        {"id": f"{n}", "model": model, "quantity": 1, "deadline": 900}
+        for n, model in enumerate(models)
+    ]
+    day = Day.model_validate(
+        {"id": "d", "source": "test", "orders": orders}, context={"factory": sawing}
+    )
+    as_planned = {order.id: dict.fromkeys(factory.steps, 100) for order in day.orders}
+    broken = [
+        Breakdown(1, "paint", "small", 30),
+        Breakdown(2, "weld", "small", 40),
+        Breakdown(3, "assemble", "small", 60),
+    ]
+
+    def sent(rule: Rule) -> list[str]:
+        played = Simulation(sawing, day, as_planned, broken)
+        played.play(rule)
+        return [event.repair.machine for event in played.log() if event.what == "sent"]
+
+    assert sent(EXPERT) == ["assemble", "weld", "paint"]
+    assert sent("quickest-first") == ["paint", "weld", "assemble"]  # the shortest
+
+
+def test_the_ways_still_to_go_count_in_the_time_to_spare(factory: Factory) -> None:
+    # The saw C1 of the tiny factory, squares of 60 m at 60 m a minute: a minute each. A cart comes
+    # from any of the four areas, each as likely: 3 squares from c or w, 12 from a and 10 from p, so
+    # 7 minutes on average. Then it has 3 to w with a City and 12 to a with a Kids: 10 and 19.
+    drawn = json.loads(factory.model_dump_json())["map"]
+    minutes = {"City": {"Cut": 20, "Weld": 20}, "Kids": {"Cut": 20, "Assemble": 20}}
+
+    def first(rule: Rule, city: int, kids: int, **changes: object) -> str:
+        """Ana chooses at 480 between a City and a Kids that arrived later. These are due when?"""
+        orders: list[dict[str, object]] = [
+            {"id": "city", "deadline": city},
+            {"id": "kids", "model": "Kids", "deadline": kids},
+        ]
+        return started(workshop(factory, minutes, **changes), rule, *orders)[0][0]
+
+    carts: dict[str, object] = {
+        "map": drawn | {"metres_per_square": 60, "metres_per_minute": 60},
+        "carts": {"number": 1, "promised_minutes_per_ride": 1},
+    }
+    # The work is the same, so the Kids can be due 9 minutes later and be as pressing.
+    for rule in (EXPERT, only({"time to spare after work and ways": -1})):
+        assert first(rule, 700, 708, **carts) == "kids"
+        assert first(rule, 700, 710, **carts) == "city"
+        assert first(rule, 700, 701) == "city"  # without carts, a minute later is a minute later
+
+    # The City has 40 minutes of work and 10 of way, so it is too late if it is due before 530. The
+    # Kids can still be on time.
+    for rule in (EXPERT, only({"too late already": -1})):
+        assert first(rule, 530, 650, **carts) == "city"
+        assert first(rule, 529, 650, **carts) == "kids"
+        assert first(rule, 529, 650) == "city"
+
+
 def only(counts: dict[str, float]) -> Weights:
     """These facts count this much, and the others nothing."""
     return Weights(dict.fromkeys(FACTS, 0.0) | counts)
@@ -297,8 +365,14 @@ def test_with_weights_the_highest_sum_of_facts_goes_first(factory: Factory) -> N
     assert first({"rush order": 1}, normal, rush) == "rush"
     assert first({"rush order": -1}, rush, normal) == "normal"
     # An hour to spare costs 0.8: -2.4 for the normal one, and 1 - 3.2 = -2.2 or 0.7 - 3.2 = -2.5.
-    assert first({"time to spare": -0.8, "rush order": 1.0}, normal, rush) == "rush"
-    assert first({"time to spare": -0.8, "rush order": 0.7}, normal, rush) == "normal"
+    assert (
+        first({"time to spare after work and ways": -0.8, "rush order": 1.0}, normal, rush)
+        == "rush"
+    )
+    assert (
+        first({"time to spare after work and ways": -0.8, "rush order": 0.7}, normal, rush)
+        == "normal"
+    )
     # Equal sums: the bike that arrived first.
     assert first({}, normal, rush) == "normal"
 
@@ -316,56 +390,51 @@ def test_with_weights_the_highest_sum_of_facts_goes_first(factory: Factory) -> N
     assert sent == ["paint", "cut"]
 
 
-def network(numbers: dict[tuple[str, int], float], **priorities: float) -> Network:
+def network(numbers: dict[tuple[str, int], float], save_paint: float = 0) -> Network:
     """The one that has these numbers and 0 everywhere else, to work its scores out by hand. Each
     number says how much something counts for one of the 16 units that read it."""
-    read_first = [*FACTS, "a repair", "quick orders", "save paint", "start"]
+    read_first = [*FACTS, "a repair", "save paint", "start"]
     read_second = [f"{of} {unit}" for of in ("own", "average") for unit in range(16)]
     rows = [*read_first, *read_second, "second start", "last"]  # as in rust/src/network.rs
     all_numbers = [0.0] * len(new_network(1).numbers)
     assert len(all_numbers) == 16 * len(rows)
     for (what, unit), number in numbers.items():
         all_numbers[16 * rows.index(what) + unit] = number
-    return Network(all_numbers, **priorities)
+    return Network(all_numbers, save_paint)
 
 
 def test_the_network_is_told_what_matters_today_and_also_sends_the_mechanic(
     factory: Factory,
 ) -> None:
-    # Three units of the first layer, passed on by the second, each count against the option:
+    # Two units of the first layer, passed on by the second, each count against the option:
     # 0: a colour change (1) + save paint - 1, so nothing at all while save paint is 0;
-    # 1: length of the job (per 10 minutes) + 4 x quick orders - 4, in the same way;
-    # 2: a repair (1) - its length (per 2 hours), so a long repair loses less.
+    # 1: a repair (1) - its length (per 2 hours), so a long repair loses less.
     numbers: dict[tuple[str, int], float] = {
         ("colour change needed", 0): 1,
         ("save paint", 0): 1,
         ("start", 0): -1,
-        ("length of this job", 1): 1,
-        ("quick orders", 1): 4,
-        ("start", 1): -4,
-        ("a repair", 2): 1,
-        ("length of the repair", 2): -1,
+        ("a repair", 1): 1,
+        ("length of the repair", 1): -1,
     }
-    for unit in range(3):
+    for unit in range(2):
         numbers |= {(f"own {unit}", unit): 1, ("last", unit): -1}
 
     painting = workshop(
         factory,
-        {"City": {"Paint": 30}, "Kids": {"Paint": 10}},
+        {"City": {"Paint": 30}},
         machines=[{"id": "paint", "step": "Paint"}],
         paint_change={"step": "Paint", "minutes": 8},
         workers={"Ana": {"shift": "Evening", "speed": {"Paint": 1.0}}},
     )
     red: dict[str, object] = {"id": "red", "colour": "red", "deadline": 900}
     blue: dict[str, object] = {"id": "blue", "colour": "blue", "deadline": 900}
-    orders = [red, blue, blue | {"id": "short", "model": "Kids"}, red | {"id": "red again"}]
+    orders = [red, blue, red | {"id": "red again"}]
 
-    def order_of(**priorities: float) -> list[str]:
-        return [order for order, _ in started(painting, network(numbers, **priorities), *orders)]
+    def order_of(save_paint: float) -> list[str]:
+        return [order for order, _ in started(painting, network(numbers, save_paint), *orders)]
 
-    assert order_of() == ["red", "blue", "short", "red again"]  # all equal: as they arrived
-    assert order_of(save_paint=1) == ["red", "red again", "blue", "short"]
-    assert order_of(quick_orders=1) == ["short", "red", "blue", "red again"]
+    assert order_of(save_paint=0) == ["red", "blue", "red again"]  # all equal: as they arrived
+    assert order_of(save_paint=1) == ["red", "red again", "blue"]
 
     # The same network at a broken saw (30 minutes) and a broken paint machine (50).
     two_shifts = workshop(factory, {"City": {"Weld": 40}}, mechanics={"Max": {"shift": "Evening"}})
@@ -381,7 +450,7 @@ def test_the_network_is_told_what_matters_today_and_also_sends_the_mechanic(
 
 
 def test_the_expert_rule_and_the_trained_network_are_far_ahead_of_the_others() -> None:
-    large = large_without_carts()  # they were made for it
+    large = load_factory(ROOT / "data/factory.json")
     good = [load_expert(ROOT / "data/expert-rule.json"), load_network(ROOT / "data/network.json")]
     weeks = Runs(large, "tuning").started(range(1001, 1005))  # nobody learned from these
     played = play_many(weeks, [*(method.rule for method in good), *SIMPLE])

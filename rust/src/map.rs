@@ -5,6 +5,7 @@
 //! waiting area. Frames come in at the door `IN` and finished bikes leave at the door `OUT`.
 
 use std::collections::VecDeque;
+use std::ops::Range;
 
 const WALL: &str = "#";
 const AISLE: &str = ".";
@@ -95,6 +96,11 @@ impl FloorMap {
     /// factory file.
     pub fn area(&self, step: usize) -> usize {
         self.machines + step
+    }
+
+    /// The places in `metres` of all the waiting areas.
+    pub fn areas(&self) -> Range<usize> {
+        self.area(0)..self.entrance()
     }
 
     /// The place in `metres` of the door where frames come in.

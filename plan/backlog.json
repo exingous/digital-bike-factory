@@ -2666,7 +2666,7 @@
           "acceptance_criteria": [
             "The expert rule may use room and distance, sends the mechanic first where most machines are blocked (D-026), and is tuned again",
             "The genetic algorithm and the network see the same new facts, and a short training shows that both still learn",
-            "A factory without a map gives the same results as before",
+            "A factory without a map gives the same results as before, except that the expert rule repairs in its new order",
             "Quick orders is gone, and the main training is for points only (D-033)"
           ],
           "subtasks": [],
@@ -2686,7 +2686,14 @@
           },
           "tags": [],
           "check": "`bikefactory run --week 3 --rule expert` on the map",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              54
+            ],
+            "model": "opus",
+            "tokens": 219295
+          }
         },
         {
           "id": "E12-S09",

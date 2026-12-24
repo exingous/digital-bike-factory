@@ -48,76 +48,65 @@ make rust-page
    carts carry the bikes along the aisles of a map.
 2. **A genetic algorithm** learns how much each fact matters when choosing a job. It is the opponent to beat.
 3. **A neural network learns from nothing, by reinforcement.** Many slightly changed copies run the same
-   weeks, and the network moves towards the changes that did better. It has several goals to balance.
+   weeks, and the network moves towards the changes that did better. Points come first; later
+   it will also learn to save paint when asked.
 4. **A web page** shows the factory running, why each choice was made, the network going
    from beginner to expert, and what happens when you break a machine.
 
 ## Results today
 
-**These results, and `results/runs.tsv`, belong to the factory before carts carried the bikes**, when a bike
-was at its next step at once: the commands below now give other numbers, with a warning, until every method is
-made again for the factory with carts (story E12-S06).
+Six ways to choose played the same 300 made-up weeks of 1000 orders. The last three were tuned or trained for this
+factory, carts included, on other weeks. These 300 are kept for development, so this is **not the final
+result**: that one will come from test weeks, after several trainings.
+The score is the share of the points that could be won: an on-time order wins all its points, a late one
+half at most, and rush orders count 3 times.
 
-These are the five methods that the neural network will be compared with. Each one played the
-same 300 normal test weeks of 1000 orders, then 300 calm and 300 hard ones, with looser and tighter
-deadlines. Nothing was tuned or trained on them. The score is the share of the points that could be won:
-an on-time order wins all its points, a late one half at most, and rush orders count 3 times.
+| Who chooses the next job | **Score** | On time | Colour changes a week |
+|---|---|---|---|
+| Oldest order first | 22.9 | 10.9% | 778 |
+| Closest deadline first | 25.2 | 9.8% | 777 |
+| Quickest job first | 55.4 | 45.7% | 780 |
+| Expert rule from the literature, adapted and tuned | 90.6 | 87.4% | 462 |
+| Genetic algorithm | 91.8 | 88.7% | 392 |
+| **Neural network, after one short training** | **93.3** | **91.5%** | 394 |
 
-| Who chooses the next job | **Score, normal** | On time | Score, calm | On time | Score, hard | On time |
-|---|---|---|---|---|---|---|
-| Oldest order first | 20.4 | 9.2% | 29.6 | 20.0% | 16.8 | 5.2% |
-| Closest deadline first | 22.7 | 8.5% | 34.8 | 20.7% | 18.5 | 5.2% |
-| Quickest job first | 54.6 | 44.6% | 63.1 | 60.4% | 49.4 | 34.8% |
-| Expert rule from the literature, adapted and tuned | 90.3 | 86.3% | 94.2 | 93.3% | 85.3 | 77.4% |
-| **Genetic algorithm** | **91.9** | **88.5%** | **95.3** | **94.6%** | **87.5** | **80.5%** |
+The network is 1.49 ± 0.26 points ahead of the genetic algorithm, with the better score in 83% of the weeks, and
+2.69 ± 0.31 ahead of the expert rule. The factory and its weeks are invented.
 
-On normal weeks the genetic algorithm is 1.57 ± 0.28 points ahead of the expert rule, and had the
-better score in 86% of them. It is also ahead on calm weeks (+1.03 ± 0.24) and hard ones (+2.20 ± 0.29).
-The factory and its weeks are invented.
+**The neural network learns from nothing.** It starts from random numbers, and 5 such networks that learned nothing score
+33 to 50 on these weeks. The short training, 150 generations, took 18 minutes on 4 cores.
 
-**This is one training of the genetic algorithm**, with random seed 1, chosen beforehand. The margins
-cover the luck of the weeks, not the luck of the training. On 300 weeks kept for development, trainings
-with seeds 1, 2 and 3 scored 92.1, 92.3 and 91.9, against 90.2 for the expert rule. When the neural network
-is judged (story E12-S07, on the final factory), several trainings will play the test weeks.
+`train network`, below, ends with the last three rows of the table. No command repeats the first three rows, nor the 33 to 50 of
+the untrained networks: throwaway code played these on the same weeks.
 
-Both see which waiting areas are full and which machines are blocked. On the same development weeks that
-is worth 0.7 to 0.9 points to the expert rule and 0.4 to 0.7 to the genetic algorithm, over 3 seeds each
-(measured once with throwaway code, so no command repeats it).
+**How sure is this?** The margins cover the luck of the weeks, not the luck of the training: there was one training
+of the network and one of the genetic algorithm, both with random seed 1, chosen beforehand. Another seed may
+end better or worse. The network also learned from more weeks: 54,000 played, against 21,600. In story E12-S07
+several trainings of both will play the test weeks.
 
-The expert rule could still be a little better: it sends the mechanic to the shortest repair and does not look at
-blocked machines there. Doing so gave it 0.2 to 0.3 points on development weeks. It will, before the final comparison.
+**The three best know the floor.** They see which waiting areas are full and which machines are blocked, and they
+count the usual time of the ways that a bike still has to go. Counting the ways is worth 0.2 points to the
+expert rule and to the genetic algorithm. Also telling these two how far each single job leads gave nothing.
+(Measured once with throwaway code, so no command repeats it. Not tried with the network.)
 
-**The neural network learns from nothing.** It has had one short training (23 minutes on 4 cores),
-with random seed 1, chosen beforehand. On the 100 weeks that follow its progress, its score
-is 58.0 with the random numbers it starts from, 92.7 at its best, in generation 138, and 92.5 after the last
-one, 150. The best is the one kept in `data/network.json`. This training started luckily: of 20 random networks,
-played on 20 of these weeks, the best scores 57 (this one), the middle one 28 and the worst 16.
+**The results on test weeks, in `results/runs.tsv`, are older.** They belong to the factory before carts carried
+the bikes. There the genetic algorithm scored 91.9 and the expert rule 90.3; the network did not take part.
+The first 60 lines are older still, from before the room between the steps was limited. Don't compare any of them
+with the table above.
 
-The kept network on 300 other development weeks, which no training used:
-
-| Who chooses the next job | Score | On time |
-|---|---|---|
-| Neural network | 93.2 | 91.2% |
-| Genetic algorithm | 92.1 | 88.8% |
-| Expert rule | 90.2 | 86.2% |
-
-That is 3.01 ± 0.26 points ahead of the expert rule and 1.14 ± 0.23 ahead of the genetic algorithm, which
-learned from fewer weeks (21,600 played, against 54,000). It is not a final result: another seed may end better or
-worse. The network joins the table above when it is trained for real.
-
-What did not work yet: the network is also told when quick orders or little paint matter more, and so far
-that does nothing useful. Saving paint will get a learning step of its own, on the final factory.
+What the network can't do yet is save paint when asked. It has an input for that, but still has to learn it.
 
 ```sh
-uv run bikefactory compare          # plays them all again, and adds its lines to results/runs.tsv
+uv run bikefactory tune             # tunes the expert rule again, in 2 minutes
 uv run bikefactory train genetic    # evolves the genetic algorithm again, in a few minutes
-uv run bikefactory train network    # the network learns again, from nothing, in about half an hour
+uv run bikefactory train network    # the network learns again, from nothing, in about 20 minutes,
+                                    # and then meets the two others on the weeks of the table
 uv run bikefactory show training    # in another terminal: a page that shows it learning, live or afterwards
 ```
 
-The same code and factory file give the same numbers. `git restore results/runs.tsv` removes the lines
-you added. The first 60 results in that file are older: they come from the factory before the room between
-its steps was limited, where the expert rule scored 95.1. Don't compare them with the table above.
+The same code and factory file give the same numbers. `bikefactory compare --pool tuning` compares the first five
+on other development weeks; without `--pool tuning` it plays the test weeks and adds lines to `results/runs.tsv`.
+`git restore results/runs.tsv` removes them.
 
 ## What the prototype showed
 
@@ -128,7 +117,8 @@ algorithm did as well, 95%, without any network.
 Don't compare these numbers with the table above: the prototype played single days, in a simpler
 factory where any number of bikes could wait. Its expert rule had 88% of the orders on time; today's,
 with little room, has 94% on single days (300 made-up ones that it was not tuned on). So the network now
-has much harder opponents, and whether it can win is an open question. Details: [the prototype's notes](research_notes/prototype-large-factory/README.md).
+has much harder opponents. It is ahead of them on the development weeks of the table above, and the test weeks still have
+to confirm it. Details: [the prototype's notes](research_notes/prototype-large-factory/README.md).
 Clickable sketch of the future page: download and open [docs/preview.html](docs/preview.html).
 
 ## Roadmap

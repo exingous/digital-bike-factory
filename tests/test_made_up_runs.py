@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import get_args
 
 import pytest
-from before_carts import large_without_carts
 
 from bikefactory.cli import main
 from bikefactory.factory import Factory, load_factory
@@ -128,7 +127,7 @@ def test_calm_and_hard_weeks_only_move_the_deadlines_of_the_orders_that_are_not_
     large: Factory, a_ride: int
 ) -> None:
     if not a_ride:
-        large = large_without_carts()
+        large = large.model_copy(update={"carts": None})
     weeks: dict[Kind, Run] = {kind: Runs(large, "tuning").run(4, kind) for kind in KINDS}
 
     waits: dict[tuple[str, bool], list[float]] = {}

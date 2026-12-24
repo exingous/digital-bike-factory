@@ -220,11 +220,7 @@ def _for_rust(rule: Rule) -> "bikefactory_core._Rule":
         case Weights():
             return rule.in_order()
         case Network():
-            return {
-                "numbers": rule.numbers,
-                "quick_orders": rule.quick_orders,
-                "save_paint": rule.save_paint,
-            }
+            return {"numbers": rule.numbers, "save_paint": rule.save_paint}
         case _:
             return rule.model_dump()
 

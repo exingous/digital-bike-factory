@@ -1595,7 +1595,7 @@ The facts of D-029 get a few more. The expert rule gets them too, otherwise the 
 
 - The expert rule may use room and distance, sends the mechanic first where most machines are blocked (D-026), and is tuned again
 - The genetic algorithm and the network see the same new facts, and a short training shows that both still learn
-- A factory without a map gives the same results as before
+- A factory without a map gives the same results as before, except that the expert rule repairs in its new order
 - Quick orders is gone, and the main training is for points only (D-033)
 
 **Subtasks**

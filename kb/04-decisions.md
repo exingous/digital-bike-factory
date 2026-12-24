@@ -329,8 +329,8 @@ Which repair first, for the rules (2026-12-23, E03-S07): the shortest. Why: on 4
 expert rule scores 94.98 with it, 94.79 with "most work waiting" (+0.19 ± 0.13), and it is simpler to
 explain. The order still matters: longest first costs 1.6 points (200 weeks), so D-023 holds.
 With limited space (D-030) that is no longer the best: "most machines blocked before its step, then the shortest"
-gives the expert rule +0.33 ± 0.16 and +0.23 ± 0.14 (two sets of 400 tuning weeks, not tuned again). It gets this with
-E12-S06, when everybody is tuned again anyway (D-032); until then the README says that the expert rule is a little too weak.
+gives the expert rule +0.33 ± 0.16 and +0.23 ± 0.14 (two sets of 400 tuning weeks, not tuned again). With carts, and tuned again
+with two seeds: +0.32 ± 0.17. So the expert rule does this since E12-S06; the three simple rules still take the shortest.
 
 ## D-027 · The score
 Status: accepted · 2026-12-22 · Decided by: Claude (Leo handed over the choices of M1 and M2) · Resolves: Q10
@@ -417,6 +417,11 @@ Decision: A, the same list for both. In a few groups, so that a choice can be ex
   this step's area is, machines blocked until this bike or this repair makes room. Trained again without
   them, over 3 seeds, the genetic algorithm loses 0.4 to 0.7 points, and the expert rule, which got two
   marks for the same things, 0.7 to 0.9. In the code they stand with the floor and the repairs.
+- Ways (E12-S06): time to spare is what is left after the work and the usual minutes of all the rides still to go, for the
+  expert rule too. That is worth 0.24 ± 0.08 to the genetic algorithm (3 seeds) and 0.23 ± 0.11 to the expert rule (2 seeds).
+  13 more facts about distance, room further on and carts were tried and not kept: all together, trained again, -0.02 ± 0.10; the
+  best two alone, on fresh weeks, +0.06 ± 0.05 and +0.02 ± 0.05. Whether the network could use them is not known: finding out takes
+  several trainings (D-032). When machines can be moved (E13), try the distance to the next step again.
 - Each fact is divided by a fixed, round number (hours, tens of minutes, shares) and limited, so that most
   lie between -3 and 3. Time counts opening hours. The numbers stand beside the names, in one place.
 - While training, all candidates of a generation play the same weeks, and the next one gets new weeks.

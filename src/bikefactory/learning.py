@@ -5,9 +5,12 @@ numbers. One copy of the network adds a change, another one subtracts it, and bo
 weeks. If the first did better, the change helps; if the second did, its opposite helps. Then the
 network takes one small step towards everything that helped. This is known as evolution strategies.
 
+It learns for the points only. Its numbers for saving paint stay 0: they are for a learning step of
+their own, which is still to be built.
+
 Three kinds of weeks, never the same ones: it learns on training weeks, picks the best generation
-on the tuning weeks that also judge the genetic algorithm, and is compared on tuning weeks 2001 to
-2300. The test weeks are out of reach in here.
+on the tuning weeks that also judge the genetic algorithm, and is compared on tuning weeks 2601 to
+2900. The test weeks are out of reach in here.
 """
 
 import json
@@ -16,9 +19,12 @@ import random
 import statistics
 import time
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import replace
 from itertools import batched
 from pathlib import Path
+from typing import Any
+
+import bikefactory_core
+from pydantic import model_validator
 
 from bikefactory.factory import DataError, Factory, _load, _Record
 from bikefactory.genetic import JUDGING_WEEKS
@@ -39,27 +45,17 @@ WEEKS = 3  # that both copies of a pair play, new ones for each pair
 CHANGE = 0.05  # how large the change of a number typically is
 STEP = 0.02  # how far a number moves in one generation, at most or nearly
 
-# What a week loses besides its points when a priority is 1.
-POINTS_PER_HOUR = 10  # that an order is in the factory, on average
-POINTS_PER_COLOUR_CHANGE = 0.05
-
-# Which priorities count in 10 pairs: quick orders, saving paint. One that counts is drawn between
-# 0 and 1. In 4 of 10 only the points count, because that is how the network is compared.
-WHAT_COUNTS = [(0, 0)] * 4 + [(1, 0)] * 2 + [(0, 1)] * 2 + [(1, 1)] * 2
-
 NOTHING = "nothing"  # where a training starts: random numbers
-GOAL_WEEKS = 20  # the first judging weeks are also played with each priority at 1
-UNSEEN_WEEKS = range(2001, 2301)  # tuning weeks that nobody learned from or was picked on
+UNSEEN_WEEKS = range(2601, 2901)  # tuning weeks that nobody learned from or was picked on
 
 
 class Generation(_Record):
     """The network after a generation, and how it plays the judging weeks."""
 
-    score: float  # when only the points count, and so is `on_time`
+    score: float
     on_time: float  # share of the orders
-    # On fewer weeks: when only the points count, and when the priority of this goal is 1.
-    hours_in_factory: tuple[float, float]
-    colour_changes: tuple[float, float]
+    hours_in_factory: float
+    colour_changes: float
     seconds: float  # that the generation took
     numbers: tuple[float, ...]
 
@@ -80,6 +76,19 @@ class Training(_Record):
     now: Position
     generations: tuple[Generation, ...] = ()  # the first has learned nothing yet
 
+    @model_validator(mode="before")
+    @classmethod
+    def _not_from_an_earlier_version(cls, data: Any) -> Any:
+        """One sentence instead of two mistakes per generation."""
+        about = data.get("about") if isinstance(data, dict) else None
+        if isinstance(about, dict) and "points_per_hour" in about:
+            raise ValueError(
+                "this training is from an earlier version of the program, when the network had two "
+                "priorities to learn. It can't be shown or continued: move the file away and train "
+                "again, or give another file with --training FILE"
+            )
+        return data
+
     @property
     def best(self) -> int:
         scores = [generation.score for generation in self.generations]
@@ -96,8 +105,6 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
         "weeks_a_pair": WEEKS,
         "size_of_a_change": CHANGE,
         "size_of_a_step": STEP,
-        "points_per_hour": POINTS_PER_HOUR,
-        "points_per_colour_change": POINTS_PER_COLOUR_CHANGE,
     }
     nothing = (0.0,) * len(numbers)
     return Training(
@@ -133,22 +140,20 @@ def _after_a_step(so_far: Training, runs: Runs, cores: int) -> Position:
     number, now = len(so_far.generations), so_far.now
     about = so_far.about
     luck = random.Random(f"network {about['seed']} from {about['started_from']}, {number}")
+    for_paint = range(*bikefactory_core.network_numbers_for_saving_paint())
     changes = []
     games: list[tuple[Simulation, Network]] = []
-    for pair in range(PAIRS):
-        change = [luck.gauss(0, 1) for _ in now.numbers]
-        quick_orders, save_paint = (
-            counts * luck.random() for counts in WHAT_COUNTS[pair % len(WHAT_COUNTS)]
-        )
+    for _ in range(PAIRS):
+        # No game here says anything about saving paint, so luck alone would move those numbers.
+        change = [0.0 if n in for_paint else luck.gauss(0, 1) for n in range(len(now.numbers))]
         weeks = runs.started(luck.randrange(10**9) for _ in range(WEEKS))
         for size in (CHANGE, -CHANGE):
             numbers = [old + size * new for old, new in zip(now.numbers, change, strict=True)]
-            games += [(week, Network(numbers, quick_orders, save_paint)) for week in weeks]
+            games += [(week, Network(numbers)) for week in weeks]
         changes.append(change)
 
-    played = zip(play_games(games, cores), games, strict=True)
-    results = [worth(week, network) for week, (_, network) in played]
-    copies = [statistics.fmean(weeks) for weeks in batched(results, WEEKS)]
+    scores = [week.score for week in play_games(games, cores)]
+    copies = [statistics.fmean(weeks) for weeks in batched(scores, WEEKS)]
     gains = [added - subtracted for added, subtracted in batched(copies, 2)]
     # Only which changes helped more than others counts, not by how many points.
     typical = math.sqrt(statistics.fmean(gain**2 for gain in gains)) or 1.0
@@ -170,37 +175,19 @@ def _after_a_step(so_far: Training, runs: Runs, cores: int) -> Position:
     return Position(numbers=tuple(moved), direction=tuple(direction), square=tuple(square))
 
 
-def worth(week: Summary, network: Network) -> float:
-    """What the network learns to raise: the points, minus what the other goals cost, as far as
-    they count today. An unfinished order has no points and the longest time in the factory."""
-    return (
-        week.score
-        - network.quick_orders * POINTS_PER_HOUR * week.hours_in_factory
-        - network.save_paint * POINTS_PER_COLOUR_CHANGE * week.colour_changes
-    )
-
-
 def _judged(
     numbers: tuple[float, ...], weeks: Sequence[Simulation], cores: int, began: float
 ) -> Generation:
     """Always on the same weeks, so that the generations can be compared."""
-    points_only, quick, saving = play_many(weeks[:GOAL_WEEKS], _with_each_goal(numbers), cores)
-    others = play_games([(week, Network(numbers)) for week in weeks[GOAL_WEEKS:]], cores)
-    everywhere, usual = average(points_only + others), average(points_only)
+    played = average(play_games([(week, Network(numbers)) for week in weeks], cores))
     return Generation(
-        score=everywhere.score,
-        on_time=everywhere.on_time,
-        hours_in_factory=(usual.hours_in_factory, average(quick).hours_in_factory),
-        colour_changes=(usual.colour_changes, average(saving).colour_changes),
+        score=played.score,
+        on_time=played.on_time,
+        hours_in_factory=played.hours_in_factory,
+        colour_changes=played.colour_changes,
         seconds=round(time.perf_counter() - began, 1),
         numbers=numbers,
     )
-
-
-def _with_each_goal(numbers: Sequence[float]) -> list[Network]:
-    """Only the points count, then also quick orders, then also saving paint instead."""
-    network = Network(numbers)
-    return [network, replace(network, quick_orders=1), replace(network, save_paint=1)]
 
 
 def play_unseen_weeks(
@@ -209,13 +196,10 @@ def play_unseen_weeks(
     others: Sequence[Method],
     cores: int = HALF_OF_THE_CORES,
 ) -> dict[str, list[Summary]]:
-    """How the network plays weeks that nobody has used before when only the points count, with
-    each priority at 1, and how the others play the same weeks."""
-    names = ["network", "network, quick orders count", "network, saving paint counts"]
-    rules = [*_with_each_goal(network.numbers), *(other.rule for other in others)]
+    """How the network and the others play the same weeks, that nobody has used before."""
     weeks = Runs(factory, "tuning").started(UNSEEN_WEEKS)
-    played = play_many(weeks, rules, cores)
-    return dict(zip([*names, *(other.name for other in others)], played, strict=True))
+    played = play_many(weeks, [network, *(other.rule for other in others)], cores)
+    return dict(zip(["network", *(other.name for other in others)], played, strict=True))
 
 
 def save_training(training: Training, path: Path) -> None:

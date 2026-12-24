@@ -32,7 +32,6 @@ from bikefactory.factory import DataError, Factory, FactoryMap, floor_map, load_
 from bikefactory.genetic import UNSEEN_WEEKS, duel, evolve, points_lost_without
 from bikefactory.learning import (
     GENERATIONS,
-    GOAL_WEEKS,
     Training,
     begin,
     learn,
@@ -503,63 +502,44 @@ def _train_network(args: argparse.Namespace) -> str:
     )
 
 
-_LEARNING = f"""
-After each generation the network plays the same tuning weeks. Hours: how long an
-order is in the factory, on average, nights left out. Hours and colour changes are
-shown twice, on the first {GOAL_WEEKS} of these weeks: when only the points count, and when that
-goal counts as much as it can. Ctrl+C stops, and the same command goes on later.
+_LEARNING = """
+After each generation the network plays the same 100 tuning weeks. Hours: how long an
+order is in the factory, on average, nights left out. Ctrl+C stops, and the same
+command goes on later.
 
-            Score out of 100   Hours in the factory         Colour changes a week
-Generation     now  best yet   only points  quick orders    only points  save paint"""
+            Score out of 100
+Generation     now  best yet   On time   Hours   Colour changes a week"""
 
 
 def _generation(training: Training) -> str:
     """The line of the last one."""
     last, best = training.generations[-1], training.generations[training.best]
-    hours, quick_hours = last.hours_in_factory
-    changes, saving_changes = last.colour_changes
     return (
         f"{len(training.generations) - 1:>10}{last.score:>8.1f}{best.score:>10.1f}"
-        f"{hours:>14.2f}{quick_hours:>14.2f}{changes:>15.0f}{saving_changes:>12.0f}"
+        f"{last.on_time:>10.1%}{last.hours_in_factory:>8.2f}{last.colour_changes:>24.0f}"
     )
 
 
 def _exam(played: Mapping[str, Sequence[Summary]]) -> str:
-    """How the network plays weeks it has never met, against the others and with each priority.
-    `played` as learning.py gives it."""
+    """How the network plays weeks it has never met, against the others. `played` as learning.py
+    gives it."""
     averages = []
     for name, weeks in played.items():
         mean = average(weeks)
         hours, changes = f"{mean.hours_in_factory:.2f}", f"{mean.colour_changes:.0f}"
         averages.append([name, f"{mean.score:.1f}", f"{mean.on_time:.1%}", hours, changes])
-
-    network, quick, saving, *others = played
-    # What to say, two of those who played, and the goal that decides who is better.
-    pairs = [(f"against {other}", network, other, "score") for other in others]
-    pairs += [("if quick orders count", quick, network, "hours_in_factory")]
-    pairs += [("if saving paint counts", saving, network, "colour_changes")]
+    network, *others = played.values()
     rows = []
-    for what, one, other, deciding in pairs:
-        gaps = {
-            goal: difference(
-                [getattr(week, goal) for week in played[one]],
-                [getattr(week, goal) for week in played[other]],
-            )
-            for goal in ("score", "hours_in_factory", "colour_changes")
-        }
-        verdict = _VERDICTS[gaps[deciding].verdict]
-        if deciding != "score":  # the fewer, the better
-            verdict = {"better": "worse", "worse": "better"}.get(verdict, verdict)
-        cells = [f"{gap.average:+.2f} ± {gap.margin:.2f}" for gap in gaps.values()]
-        rows.append([what, *cells, verdict])
+    for name, other in zip([*played][1:], others, strict=True):
+        gap = difference([week.score for week in network], [week.score for week in other])
+        cells = [f"{gap.average:+.2f} ± {gap.margin:.2f}", f"{gap.won:.1%}", _VERDICTS[gap.verdict]]
+        rows.append([name, *cells])
     return (
         f"On {len(UNSEEN_BY_THE_NETWORK)} tuning weeks that no training used "
         f"({UNSEEN_BY_THE_NETWORK[0]} to {UNSEEN_BY_THE_NETWORK[-1]}):\n"
         + table(["", "Score", "On time", "Hours", "Colour changes"], averages)
-        + "\n\nThe difference it makes, week by week, ± its margin of error:\n"
-        + table(["The network", "Score", "Hours", "Colour changes", "Verdict"], rows)
-        + "\n\nVerdict: on the score against the others, and on its own goal for quick orders\n"
-        "(hours) and saving paint (colour changes). A tie: the margin includes zero."
+        + "\n\nThe score of the network, week by week, ± the margin of error:\n"
+        + table(["Against", "Difference", "Won", "Verdict"], rows)
     )
 
 
@@ -642,7 +622,7 @@ def _run(args: argparse.Namespace) -> str:
     run, title = _made_up_run(factory, args) if args.week is not None else _own_run(factory, args)
     played = run.start()
     method = method_called(args.rule)
-    rule, priorities = _with_priorities(method, args)
+    rule, priority = _with_priority(method, args)
     played.play(rule)
     if args.order is not None:
         text = journey(factory, run.days, played, args.order)
@@ -650,23 +630,22 @@ def _run(args: argparse.Namespace) -> str:
         text = (
             f"{title}\n"
             f"Jobs, {ABOUT[args.rule].title}: {ABOUT[args.rule].jobs}.\n"
-            f"Mechanic: {ABOUT[args.rule].repairs}.\n{priorities}\n"
+            f"Mechanic: {ABOUT[args.rule].repairs}.\n{priority}\n"
         ) + summary(factory, run.days, played)
     text = _warning(factory, [method]) + _beginner(method) + text
     return text if args.save is None else f"{text}\n\n{_save(run, Path(args.save))}"
 
 
-def _with_priorities(method: Method, args: argparse.Namespace) -> tuple[Rule, str]:
-    """Who plays, and a line that says what counts for it."""
+def _with_priority(method: Method, args: argparse.Namespace) -> tuple[Rule, str]:
+    """Who plays, and a line that says what else counts for it, if anything does."""
     if not isinstance(method.rule, Network):
-        _refuse(args, ["quick_orders", "save_paint"], "goes with --rule network")
+        _refuse(args, ["save_paint"], "goes with --rule network")
         return method.rule, ""
-    network = dataclasses.replace(
-        method.rule, quick_orders=args.quick_orders or 0, save_paint=args.save_paint or 0
-    )
-    return network, (
-        f"What counts besides the points, from 0 to 1: quick orders {network.quick_orders:g}, "
-        f"saving paint {network.save_paint:g}.\n"
+    if not args.save_paint:
+        return method.rule, ""
+    return dataclasses.replace(method.rule, save_paint=args.save_paint), (
+        f"Told that saving paint counts {args.save_paint:g}, from 0 to 1. It has not learned what "
+        "to do then, so\nthis changes nothing yet.\n"
     )
 
 
@@ -675,8 +654,7 @@ def _beginner(method: Method) -> str:
         return ""
     return (
         f"NOTE: there is no trained network yet (no file {NETWORK_FILE}). This one is new: its\n"
-        f"numbers are random (seed {method.seed}) and it has learned nothing. It chooses badly,\n"
-        "whatever is said to count.\n\n"
+        f"numbers are random (seed {method.seed}) and it has learned nothing. It chooses badly.\n\n"
     )
 
 
@@ -884,18 +862,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="who chooses the jobs (default: closest-deadline)",
     )
     run.add_argument(
-        "--quick-orders",
-        type=_from_0_to_1,
-        metavar="0..1",
-        help="for the network: how much orders leaving the factory quickly count (default: 0). "
-        "Does nothing useful yet",
-    )
-    run.add_argument(
         "--save-paint",
         type=_from_0_to_1,
         metavar="0..1",
-        help="for the network: how much few colour changes count (default: 0). "
-        "Does nothing useful yet",
+        help="for the network: how much few colour changes count (default: 0). Does nothing yet: "
+        "the network still has to learn it",
     )
     run.add_argument("--save", metavar="FOLDER", help="also write the days of the week as files")
     _add_factory_option(run)

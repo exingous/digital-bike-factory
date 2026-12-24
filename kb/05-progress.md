@@ -23,14 +23,21 @@ weeks. Its two priorities did nothing: D-033 says what comes instead. `show trai
 live or again. M2 is complete (`v0.2`). Next: the floor (E12), and only
 then the one big training and the official comparison (D-032).
 The factory has a map (D-036, `show floor`), and 4 carts carry the bikes from step to step (D-035): `run` says how far, how busy the
-carts were and what blocked machines waited for. Nobody has learned this floor yet, so all methods warn: E12-S06 makes them again.
-All results above are from before the carts. On the same 300 tuning weeks with carts: network 92.9, genetic 91.8, expert 90.1.
+carts were and what blocked machines waited for. All results above are from before the carts.
+Every method is made again for this floor (E12-S06), one short training each. On tuning weeks 2601 to 2900: network 93.3,
+genetic 91.8 (network +1.49 ± 0.26), expert 90.6 (+2.69 ± 0.31), 5 untrained networks 33 to 50. The rides still to go count in the
+time to spare (D-029), the expert rule repairs first where most machines are blocked (D-026), quick orders is gone (D-033).
+These weeks are used up now. Next: the slider for paint (E12-S09), then the one big training (E12-S07).
 Not yet: playing a day in the browser.
 Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 with its Why.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-24 · An example with one of something can't show that all of them count: with one ride left, "the next ride" and
+  "all rides" are the same, and 126 tests passed with the wrong one. Put at least two in the example.
+- 2026-12-24 · The best of 13 ideas looks good by luck: two facts gave about 0.1 with every seed, and almost nothing on fresh
+  weeks. Judge the winner of a search once more, on weeks that did not choose it.
 - 2026-12-24 · Look at several random starts before telling a story about one: ours was the best of 20, and "it knows
   nothing" with 58 points was luck. The big training shows the start of all five.
 - 2026-12-24 · Fix the rule for "it works" before the training. The priorities failed theirs, nobody could argue it

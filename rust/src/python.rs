@@ -12,7 +12,7 @@ mod bikefactory_core {
     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
     use crate::facts::{Fact, JOB_FACTS, REPAIR_FACTS};
     use crate::map;
-    use crate::network::{self, Network, Priorities};
+    use crate::network::{self, Network};
     use crate::play_many::Game;
     use crate::rules::Rule;
     use crate::score::Summary;
@@ -48,20 +48,22 @@ mod bikefactory_core {
         network::first_sizes()
     }
 
+    /// The first and the last of the numbers that belong to saving paint, the last not included.
+    #[pyfunction]
+    fn network_numbers_for_saving_paint() -> (usize, usize) {
+        let numbers = network::numbers_for_saving_paint();
+        (numbers.start, numbers.end)
+    }
+
     /// The score the network gives each option of one choice, see `Network::scores`.
     #[pyfunction]
     fn network_scores(
         numbers: Vec<f32>,
-        quick_orders: f32,
         save_paint: f32,
         are_repairs: bool,
         facts: Vec<f32>,
     ) -> PyResult<Vec<f32>> {
-        let priorities = Priorities {
-            quick_orders,
-            save_paint,
-        };
-        let network = Network::new(&numbers, &priorities).map_err(PyValueError::new_err)?;
+        let network = Network::new(&numbers, save_paint).map_err(PyValueError::new_err)?;
         Ok(network.scores(are_repairs, &facts))
     }
 
@@ -136,7 +138,7 @@ mod bikefactory_core {
     }
 
     /// How Python says who chooses: a name, the settings of the expert rule, one weight per fact, or
-    /// a network with its priorities.
+    /// a network and how much saving paint counts.
     #[derive(FromPyObject)]
     enum PythonRule {
         #[pyo3(transparent)]
@@ -146,11 +148,7 @@ mod bikefactory_core {
         #[pyo3(transparent)]
         WeightedSum(Vec<f64>),
         #[pyo3(from_item_all)]
-        Network {
-            numbers: Vec<f32>,
-            quick_orders: f32,
-            save_paint: f32,
-        },
+        Network { numbers: Vec<f32>, save_paint: f32 },
     }
 
     impl PythonRule {
@@ -160,14 +158,9 @@ mod bikefactory_core {
                 PythonRule::WeightedSum(all) => return Weights::new(all).map(Rule::WeightedSum),
                 PythonRule::Network {
                     numbers,
-                    quick_orders,
                     save_paint,
                 } => {
-                    let priorities = Priorities {
-                        quick_orders,
-                        save_paint,
-                    };
-                    let network = Network::new(&numbers, &priorities)?;
+                    let network = Network::new(&numbers, save_paint)?;
                     return Ok(Rule::Network(Box::new(network)));
                 }
                 PythonRule::Simple(name) => name,

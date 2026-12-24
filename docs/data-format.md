@@ -169,7 +169,9 @@ plays the same weeks with the first five.
 The first three only pick the bike; of equal ones, the one that arrived first. All three then take
 the worker and the machine that need the fewest minutes, change of colour included.
 
-Those three and the expert send the mechanic to the repair with the fewest minutes of work left.
+Those three send the mechanic to the repair with the fewest minutes of work left. The expert first
+looks where it frees the most: the step before which the most machines are blocked, because
+its area is full. Of equal ones, the shortest repair.
 
 The expert rule gives marks to every possible worker, bike and machine together:
 
@@ -185,6 +187,13 @@ the worker and the room, which it doesn't know, and "must go now" and "already t
 score gives a late order half of its points at most. "Already too late" is judged for a worker of
 speed 1.0: a few faster ones could still make it.
 
+**The time to spare** is what is left until the deadline after all the work and all the ways still to go. The
+expert rule, the genetic algorithm and the network count the ways alike: per ride, the minutes
+that a cart usually needs to fetch the bike and to bring it to the next area. They are worked out from the
+map, as the average over the machines of the step and over all the areas that a cart may come from. In this factory
+that is 1.4 to 2.0 minutes, depending on the steps; in played weeks a ride takes 1.5 on average, the wait for a cart
+included. Without carts it is 0.
+
 `data/expert-rule.json` holds how much each thing counts. `bikefactory tune` writes it: it tries
 many settings on tuning weeks, keeps the best ones, tries others close to them, and so on. The
 same seed gives the same file.
@@ -193,10 +202,10 @@ same seed gives the same file.
 |---|---|
 | (fixed) | a rush order wins ln(`score.rush_order_counts`): ln 3 = 1.1 |
 | `long_job_costs` | x ln(base minutes of the step): twice as long costs 0.7 times this |
-| `work_takes_times` | not marks: the work left is counted this many times, because bikes wait between steps. Time to spare = opening hours to the deadline minus that |
+| `work_takes_times` | not marks: the work left is counted this many times, because bikes wait between steps. Time to spare = opening hours to the deadline, minus that, minus the ways |
 | `hour_to_spare_costs` | lost per hour to spare |
 | `must_go_now_wins` | won if there is none, but the bike can still be on time |
-| `too_late_costs` | lost if a worker of speed 1.0 can't finish the bike on time any more, even without waiting; twice this if it would then win no point. A few faster workers can still make it: the rule does not look at that |
+| `too_late_costs` | lost if a worker of speed 1.0 can't finish the bike on time any more, even if it only waits for carts; twice this if it would then win no point. A few faster workers can still make it: the rule does not look at that |
 | `paint_change_minute_costs` | lost per minute of changing the colour |
 | `speed_wins` | won per 0.1 of the worker's speed at the step |
 | `next_area_full_costs` | lost if no place is free before the bike's next step |
@@ -241,50 +250,38 @@ Not noticed: a change of the Rust code that gives a fact another meaning under t
 ## The neural network
 
 ```sh
-uv run bikefactory run --week 3 --rule network                  # plays data/network.json
-uv run bikefactory run --week 3 --rule network --save-paint 1   # and is told that paint matters
-uv run bikefactory train network                                # learns again, from nothing
+uv run bikefactory run --week 3 --rule network   # plays data/network.json
+uv run bikefactory train network                 # learns again, from nothing
 ```
 
 It gives every possible job a score, and the highest wins; of equal ones, the bike that arrived first.
-The same network chooses the repairs. It is small, 1,248 numbers ([D-031](../kb/04-decisions.md)):
+The same network chooses the repairs. It is small, 1,232 numbers ([D-031](../kb/04-decisions.md)):
 
 1. A first layer of 16 units reads each job alone: the same facts as the genetic algorithm, whether it
-   is a repair, and the two priorities below.
+   is a repair, and how much saving paint counts, see below.
 2. The average of what the units gave for all the jobs is put beside each job.
 3. A second layer of 16 units reads both, and one last sum gives the score.
 
 [`rust/src/network.rs`](../rust/src/network.rs) runs it, in training, in this command and in the browser.
 
-Two priorities say what matters besides the points, from 0 (not at all, the default) to 1:
-`--quick-orders` for orders that leave the factory quickly, and
-`--save-paint` for few colour changes. **So far they do nothing useful.** The network in the repository was told
-about them in its one short training, and with a priority at 1 it chooses otherwise a few times in a
-hundred, but on 300 weeks neither the hours nor the colour changes got better. Saving paint will get a
-learning step of its own, after the main training on the final factory
-([D-033](../kb/04-decisions.md)).
+`run --save-paint`, from 0 (the default) to 1, will say how much few colour changes count besides the
+points. **It does nothing yet**: the 16 numbers of the network that read it are 0, and the training leaves them
+alone. They get a learning step of their own ([D-033](../kb/04-decisions.md), story E12-S09).
 
 ### How it learns
 
 Nobody shows it a good choice. It starts from random numbers and only gets the results of the weeks it
 plays ([D-018](../kb/04-decisions.md)). In each generation:
 
-1. 60 small random changes of all its numbers are drawn. One copy of the network adds the change,
-   another one subtracts it, and both play the same 3 new training weeks with the same priorities.
-2. A week is worth its points. If quick orders count, it loses 10 points x the priority for each hour an
-   order is in the factory on average. If saving paint counts, 5 points x the priority for 100 colour
-   changes. In 4 of 10 pairs only the points count, in 2 also quick orders, in 2 also paint, in 2 all three.
-3. If the copy that added the change did better, the change helps, otherwise its opposite does. All
+1. 60 small random changes of its numbers are drawn. One copy of the network adds the change,
+   another one subtracts it, and both play the same 3 new training weeks.
+2. If the copy that added the change won more points, the change helps, otherwise its opposite does. All
    60 together, each counting as much as the difference it made, say in which direction to go. The
    network takes one small step that way, at most about 0.02 per number.
 
-An order that is not finished has no points, and counts as if it stayed until the last closing: the most
-hours it could have. So leaving a bike unfinished is always worse than finishing it, however late, and the
-last day, without new orders, leaves time for that.
-
-After each generation the network plays tuning weeks 641 to 740, only for points, and the generation
+After each generation the network plays tuning weeks 641 to 740, and the generation
 with the best score goes in the file. That score flatters it a little, because the luckiest of many was
-picked. So it is then compared on tuning weeks 2001 to 2300, which nobody used.
+picked. So it is then compared on tuning weeks 2601 to 2900, which nobody used.
 
 ### Stop, go on, watch
 
@@ -305,15 +302,15 @@ not at all. So it can be read while the training runs, and the training can be s
 training begins and after it ended; `--training FILE` for another one. It shows the score rise, plays the
 whole training again on demand, and says when the network passes the expert rule and the genetic algorithm.
 These two play the same 100 judging weeks when the page starts, for about 5 seconds on one core. If the
-training was made for another factory or other facts, the page doesn't compare. Not noticed, as above: a
-change of the Rust code. The page only reads, so the training doesn't notice it.
+training was made for another factory or other facts, the page doesn't compare. One from an earlier
+version of the program, when the network had two priorities to learn, is refused with a sentence. Not noticed,
+as above: a change of the Rust code. The page only reads, so the training doesn't notice it.
 
 | In the file | |
 |---|---|
-| `about` | what decides the result: seed, start, fingerprints of the factory and the facts, sizes of the steps, what the goals are worth. A training that differs in one of them needs a file of its own |
+| `about` | what decides the result: seed, start, fingerprints of the factory and the facts, sizes of the steps. A training that differs in one of them needs a file of its own |
 | `generations` | one after the other. The first has learned nothing yet |
-| ... `score`, `on_time` | on the 100 judging weeks, when only the points count |
-| ... `hours_in_factory`, `colour_changes` | two numbers each, on 20 of these weeks: when only the points count, and when the priority of this goal is 1 |
+| ... `score`, `on_time`, `hours_in_factory`, `colour_changes` | averages of the 100 judging weeks |
 | ... `seconds` | how long the generation took |
 | ... `numbers` | the network itself, in the order of `rust/src/network.rs` |
 | `now` | only needed to go on: the numbers, and how they moved so far |
@@ -486,7 +483,8 @@ A file without `map` is valid. A map without carts is only a drawing: bikes jump
 - **A machine that breaks** does not hold back the bike on its exit spot. A cart never breaks. In the morning of the first
   day all carts stand at the door IN.
 
-Whoever chooses sees the kept places, the bikes on their way and the carts, with the minute they arrive.
+The state of the factory holds the kept places, the bikes on their way and the carts, with the minute they
+arrive. The three best methods use the kept places and the [usual minutes of the ways](#the-rules).
 
 Example: the tiny factory with one cart and squares of 30 m, half a minute each. O1 is cut by 08:17. The cart
 comes from IN, 3 squares, and is there at 08:19. It brings the bike to `w`, 3 squares more, at 08:20.
