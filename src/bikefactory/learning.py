@@ -45,8 +45,15 @@ WEEKS = 3  # that both copies of a pair play, new ones for each pair
 CHANGE = 0.05  # how large the change of a number typically is
 STEP = 0.02  # how far a number moves in one generation, at most or nearly
 
+# The second step, for saving paint.
+PAINT_GENERATIONS = 60
+POINTS_PER_COLOUR_CHANGE = 0.05  # what one costs a week, with the slider at 1 (D-033)
+
+_FOR_PAINT = range(*bikefactory_core.network_numbers_for_saving_paint())
+
 NOTHING = "nothing"  # where a training starts: random numbers
 UNSEEN_WEEKS = range(2601, 2901)  # tuning weeks that nobody learned from or was picked on
+SLIDER_WEEKS = range(4301, 4601)  # others, to see what the slider for saving paint does
 
 
 class Generation(_Record):
@@ -90,17 +97,46 @@ class Training(_Record):
         return data
 
     @property
+    def price(self) -> float:
+        """Points that a colour change costs: 0 in the main training."""
+        return float(self.about.get("points_per_colour_change", 0))
+
+    def worth(self, week: Summary | Generation) -> float:
+        """What this training raises."""
+        return week.score - self.price * week.colour_changes
+
+    @property
     def best(self) -> int:
-        scores = [generation.score for generation in self.generations]
-        return scores.index(max(scores))
+        worth = [self.worth(generation) for generation in self.generations]
+        return worth.index(max(worth))
+
+    @property
+    def best_network(self) -> Network:
+        return Network(self.generations[self.best].numbers)
 
 
 def begin(factory: Factory, seed: int, start: Network | None = None) -> Training:
-    """A new training, from random numbers, or from a network that learned something before."""
-    numbers = tuple((start or new_network(seed)).numbers)
+    """A new training, from random numbers, or from a network that learned something before. What
+    that one knew about saving paint is forgotten: it would not fit the other numbers any more."""
+    return _begun(factory, seed, start, {})
+
+
+def begin_saving_paint(factory: Factory, seed: int, network: Network) -> Training:
+    """The second step, for any trained network. If it took this step before, it begins again."""
+    return _begun(factory, seed, network, {"points_per_colour_change": POINTS_PER_COLOUR_CHANGE})
+
+
+def _begun(
+    factory: Factory, seed: int, start: Network | None, price: Mapping[str, float]
+) -> Training:
+    numbers = tuple(
+        0.0 if place in _FOR_PAINT else number
+        for place, number in enumerate((start or new_network(seed)).numbers)
+    )
     about: dict[str, str | int | float] = {
         "seed": seed,
         "started_from": f"network {_fingerprint(json.dumps(numbers))}" if start else NOTHING,
+        **price,
         "pairs": PAIRS,
         "weeks_a_pair": WEEKS,
         "size_of_a_change": CHANGE,
@@ -127,11 +163,16 @@ def learn(
         while len(so_far.generations) <= generations:
             began = time.perf_counter()
             now = _after_a_step(so_far, runs, cores) if so_far.generations else so_far.now
-            judged = _judged(now.numbers, judging, cores, began)
+            judged = _judged(_player(so_far, now.numbers), judging, cores, began)
             so_far = Training(
                 about=so_far.about, now=now, generations=(*so_far.generations, judged)
             )
             yield so_far
+
+
+def _player(training: Training, numbers: Sequence[float]) -> Network:
+    """The network as it plays in this training: with the slider at 1 if it learns to save paint."""
+    return Network(numbers, save_paint=1 if training.price else 0)
 
 
 def _after_a_step(so_far: Training, runs: Runs, cores: int) -> Position:
@@ -140,20 +181,20 @@ def _after_a_step(so_far: Training, runs: Runs, cores: int) -> Position:
     number, now = len(so_far.generations), so_far.now
     about = so_far.about
     luck = random.Random(f"network {about['seed']} from {about['started_from']}, {number}")
-    for_paint = range(*bikefactory_core.network_numbers_for_saving_paint())
+    # The main training moves all the others: no game there says anything about saving paint.
+    learns = [(place in _FOR_PAINT) == bool(so_far.price) for place in range(len(now.numbers))]
     changes = []
     games: list[tuple[Simulation, Network]] = []
     for _ in range(PAIRS):
-        # No game here says anything about saving paint, so luck alone would move those numbers.
-        change = [0.0 if n in for_paint else luck.gauss(0, 1) for n in range(len(now.numbers))]
+        change = [luck.gauss(0, 1) if it_learns else 0.0 for it_learns in learns]
         weeks = runs.started(luck.randrange(10**9) for _ in range(WEEKS))
         for size in (CHANGE, -CHANGE):
             numbers = [old + size * new for old, new in zip(now.numbers, change, strict=True)]
-            games += [(week, Network(numbers)) for week in weeks]
+            games += [(week, _player(so_far, numbers)) for week in weeks]
         changes.append(change)
 
-    scores = [week.score for week in play_games(games, cores)]
-    copies = [statistics.fmean(weeks) for weeks in batched(scores, WEEKS)]
+    worth = [so_far.worth(week) for week in play_games(games, cores)]
+    copies = [statistics.fmean(weeks) for weeks in batched(worth, WEEKS)]
     gains = [added - subtracted for added, subtracted in batched(copies, 2)]
     # Only which changes helped more than others counts, not by how many points.
     typical = math.sqrt(statistics.fmean(gain**2 for gain in gains)) or 1.0
@@ -171,22 +212,23 @@ def _after_a_step(so_far: Training, runs: Runs, cores: int) -> Position:
         for mean, mean_square in zip(direction, square, strict=True)
     ]
     # Four decimals are enough. They are also what plays, so the file holds exactly what is judged.
-    moved = [round(old + step, 4) for old, step in zip(now.numbers, steps, strict=True)]
+    moved = [
+        round(old + step, 4) if it_learns else old
+        for old, step, it_learns in zip(now.numbers, steps, learns, strict=True)
+    ]
     return Position(numbers=tuple(moved), direction=tuple(direction), square=tuple(square))
 
 
-def _judged(
-    numbers: tuple[float, ...], weeks: Sequence[Simulation], cores: int, began: float
-) -> Generation:
+def _judged(network: Network, weeks: Sequence[Simulation], cores: int, began: float) -> Generation:
     """Always on the same weeks, so that the generations can be compared."""
-    played = average(play_games([(week, Network(numbers)) for week in weeks], cores))
+    played = average(play_games([(week, network) for week in weeks], cores))
     return Generation(
         score=played.score,
         on_time=played.on_time,
         hours_in_factory=played.hours_in_factory,
         colour_changes=played.colour_changes,
         seconds=round(time.perf_counter() - began, 1),
-        numbers=numbers,
+        numbers=tuple(network.numbers),
     )
 
 
@@ -200,6 +242,17 @@ def play_unseen_weeks(
     weeks = Runs(factory, "tuning").started(UNSEEN_WEEKS)
     played = play_many(weeks, [network, *(other.rule for other in others)], cores)
     return dict(zip(["network", *(other.name for other in others)], played, strict=True))
+
+
+def play_slider_weeks(
+    factory: Factory, network: Network, cores: int = HALF_OF_THE_CORES
+) -> dict[float, list[Summary]]:
+    """How the network plays the same weeks, that no training used, with the slider for saving
+    paint at 0, in the middle, and at 1."""
+    weeks = Runs(factory, "tuning").started(SLIDER_WEEKS)
+    sliders = (0.0, 0.5, 1.0)
+    networks = [Network(network.numbers, save_paint=slider) for slider in sliders]
+    return dict(zip(sliders, play_many(weeks, networks, cores), strict=True))
 
 
 def save_training(training: Training, path: Path) -> None:

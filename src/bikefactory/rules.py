@@ -169,6 +169,8 @@ class _GeneticFile(_Record):
 
 class _NetworkFile(_Record):
     trained: Mapping[str, str | int]  # how, for the reader
+    # How the 16 numbers for saving paint were made. Without it they are 0 (D-033).
+    saving_paint: Mapping[str, str | int | float] | None = None
     numbers: tuple[_Weight, ...]
 
 
@@ -229,6 +231,22 @@ def save_network(
 ) -> None:
     how = _with_fingerprints(trained, factory)
     _save(path, {"trained": how, "numbers": network.numbers})
+
+
+def add_saving_paint(
+    network: Network, source: Path, path: Path, learned: Mapping[str, str | int | float]
+) -> None:
+    """Writes the network of the file `source`, after it learned to save paint, to `path`. How its
+    other numbers were made stays as it was."""
+    file = _load(source, _NetworkFile, DataError)
+    content = {"trained": file.trained, "saving_paint": learned, "numbers": network.numbers}
+    _save(path, content)
+
+
+def can_save_paint(network: Network) -> bool:
+    """False before its second learning step: then the slider changes nothing."""
+    first, end = bikefactory_core.network_numbers_for_saving_paint()
+    return any(network.numbers[first:end])
 
 
 def _with_fingerprints(

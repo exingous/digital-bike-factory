@@ -1,5 +1,5 @@
-"""Command line: `bikefactory show factory|floor|day|genetic|training`, `run`, `compare`,
-`tune`, `train genetic|network` and `schema` (D-012).
+"""Command line: `bikefactory show factory|floor|day|genetic|paint|training`, `run`, `compare`,
+`tune`, `train genetic|network|paint` and `schema` (D-012).
 
 Every number comes from the loaders, workload.py, the Rust code, results.py, comparison.py,
 genetic.py and learning.py: this module and report.py only lay out text.
@@ -32,10 +32,14 @@ from bikefactory.factory import DataError, Factory, FactoryMap, floor_map, load_
 from bikefactory.genetic import UNSEEN_WEEKS, duel, evolve, points_lost_without
 from bikefactory.learning import (
     GENERATIONS,
+    PAINT_GENERATIONS,
+    SLIDER_WEEKS,
     Training,
     begin,
+    begin_saving_paint,
     learn,
     load_training,
+    play_slider_weeks,
     play_unseen_weeks,
     save_training,
 )
@@ -54,6 +58,8 @@ from bikefactory.rules import (
     Rule,
     RuleName,
     Weights,
+    add_saving_paint,
+    can_save_paint,
     load_expert,
     load_genetic,
     load_network,
@@ -464,25 +470,10 @@ def _train_network(args: argparse.Namespace) -> str:
     start = load_network(args.start_from).rule if args.start_from else None
     assert start is None or isinstance(start, Network)
     begun = begin(factory, args.seed, start)
-    if file.exists():
-        begun = load_training(file, begun)
-        _say(f"{file} already has {len(begun.generations) - 1} generations.")
-    _let_others_go_first()
-    if len(begun.generations) <= args.generations:
-        _say(_LEARNING)
-    training = begun
-    try:
-        for training in learn(factory, begun, args.generations, cores=args.cores):
-            save_training(training, file)
-            _say(_generation(training))
-    except KeyboardInterrupt:
-        raise Stopped(
-            f"\nStopped. All the generations shown above are in {file}.\n"
-            "The same command goes on from there, as if it had never been stopped."
-        ) from None
+    training = _trained(factory, begun, file, args, _LEARNING)
 
     first, last = training.generations[0], training.generations[-1]
-    best = Network(training.generations[training.best].numbers)
+    best = training.best_network
     trained = {
         "factory": str(args.factory),
         "seed": args.seed,
@@ -499,6 +490,101 @@ def _train_network(args: argparse.Namespace) -> str:
         + _exam(play_unseen_weeks(factory, best, opponents, args.cores))
         + "\n\nThis was one training. With another seed it can end a little better or worse.\n"
         "See it work: `bikefactory run --week 3 --rule network`."
+    )
+
+
+def _trained(
+    factory: Factory, begun: Training, file: Path, args: argparse.Namespace, heading: str
+) -> Training:
+    """Begins or goes on, and saves and shows every generation."""
+    if file.exists():
+        begun = load_training(file, begun)
+        _say(f"{file} already has {len(begun.generations) - 1} generations.")
+    _let_others_go_first()
+    if len(begun.generations) <= args.generations:
+        _say(heading)
+    training = begun
+    try:
+        for training in learn(factory, begun, args.generations, cores=args.cores):
+            save_training(training, file)
+            _say(_generation(training))
+    except KeyboardInterrupt:
+        raise Stopped(
+            f"\nStopped. All the generations shown above are in {file}.\n"
+            "The same command goes on from there, as if it had never been stopped."
+        ) from None
+    return training
+
+
+def _train_paint(args: argparse.Namespace) -> str:
+    factory, method = load_factory(args.factory), load_network(args.network)
+    assert isinstance(method.rule, Network)
+    save = args.save or args.network
+    _check_folder_of(save)
+    file = args.training or Path(f"trainings/{args.network.stem}-paint-seed-{args.seed}.json")
+    begun = begin_saving_paint(factory, args.seed, method.rule)
+    training = _trained(factory, begun, file, args, _LEARNING_PAINT)
+    best = training.best_network
+    learned = {
+        "seed": args.seed,
+        "generation": training.best,
+        "points_per_colour_change": training.price,
+    }
+    add_saving_paint(best, args.network, save, learned)
+    minutes = sum(generation.seconds for generation in training.generations) / 60
+    return (
+        _warning(factory, [method])
+        + f"{len(training.generations) - 1} generations in {minutes:.0f} minutes. The best, "
+        f"generation {training.best}, is in {save}, and all\nof them in {file}. Only the "
+        "numbers for saving paint have changed: with\nthe slider at 0 the network plays as "
+        "before.\n\n" + _slider(factory, best, args.cores)
+    )
+
+
+_LEARNING_PAINT = """
+After each generation the network plays the same 100 tuning weeks, with saving paint
+at 1. The best generation is the one with the most points after 0.05 are taken off for
+each colour change. Ctrl+C stops, and the same command goes on later.
+
+            Score out of 100
+Generation     now   of best   On time   Hours   Colour changes a week"""
+
+
+def _show_paint(args: argparse.Namespace) -> str:
+    factory, method = load_factory(args.factory), load_network(args.network)
+    assert isinstance(method.rule, Network)
+    if not can_save_paint(method.rule):
+        return f"{_CANNOT_SAVE_PAINT}: `bikefactory train paint --network {args.network}`."
+    return _warning(factory, [method]) + _slider(factory, method.rule, args.cores)
+
+
+_CANNOT_SAVE_PAINT = (
+    "This network has not learned to save paint, so the slider changes nothing. To teach it"
+)
+
+
+def _slider(factory: Factory, network: Network, cores: int) -> str:
+    """What saving paint brings and costs."""
+    played = play_slider_weeks(factory, network, cores)
+    before, rows = played[0], []
+    for slider, weeks in played.items():
+        mean, cells = average(weeks), ["", ""]
+        if slider:
+            saved = difference(
+                [week.colour_changes for week in before], [week.colour_changes for week in weeks]
+            )
+            lost = difference([week.score for week in before], [week.score for week in weeks])
+            cells = [f"{gap.average:.2f} ± {gap.margin:.2f}" for gap in (saved, lost)]
+        shown = [f"{mean.colour_changes:.0f}", f"{mean.score:.1f}", f"{mean.on_time:.1%}"]
+        rows.append([f"{slider:g}", *shown, *cells])
+    headers = ["Slider", "Colour changes", "Score", "On time", "Changes saved", "Points lost"]
+    return (
+        "The slider for saving paint, `run --rule network --save-paint 0..1`. Averages of\n"
+        f"{len(SLIDER_WEEKS)} tuning weeks that no training used "
+        f"({SLIDER_WEEKS[0]} to {SLIDER_WEEKS[-1]}), the same for each row:\n"
+        + table(headers, rows)
+        + "\n\n± the margin of error, for the luck of the weeks. It doesn't cover the luck of the\n"
+        "training: another seed can save more or less."
     )
 
 
@@ -643,9 +729,13 @@ def _with_priority(method: Method, args: argparse.Namespace) -> tuple[Rule, str]
         return method.rule, ""
     if not args.save_paint:
         return method.rule, ""
+    what_it_does = (
+        "It gives up some points\nfor fewer colour changes. How many: `bikefactory show paint`."
+        if can_save_paint(method.rule)
+        else "It has not learned\nto do that, so this changes nothing."
+    )
     return dataclasses.replace(method.rule, save_paint=args.save_paint), (
-        f"Told that saving paint counts {args.save_paint:g}, from 0 to 1. It has not learned what "
-        "to do then, so\nthis changes nothing yet.\n"
+        f"Told that saving paint counts {args.save_paint:g}, from 0 to 1. {what_it_does}\n"
     )
 
 
@@ -768,6 +858,16 @@ def _add_factory_option(command: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_network_option(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        "--network",
+        type=Path,
+        default=NETWORK_FILE,
+        metavar="FILE",
+        help=f"what `train network` wrote (default: {NETWORK_FILE})",
+    )
+
+
 def _add_cores_option(command: argparse.ArgumentParser) -> None:
     command.add_argument(
         "--cores",
@@ -826,6 +926,14 @@ def build_parser() -> argparse.ArgumentParser:
     _add_factory_option(genetic)
     genetic.set_defaults(handler=_show_genetic)
 
+    paint = what.add_parser(
+        "paint", help="print what the network's slider for saving paint brings and costs"
+    )
+    _add_network_option(paint)
+    _add_cores_option(paint)
+    _add_factory_option(paint)
+    paint.set_defaults(handler=_show_paint)
+
     watched = what.add_parser(
         "training", help="open a page that shows the neural network learning, live or afterwards"
     )
@@ -865,8 +973,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--save-paint",
         type=_from_0_to_1,
         metavar="0..1",
-        help="for the network: how much few colour changes count (default: 0). Does nothing yet: "
-        "the network still has to learn it",
+        help="for the network: how much few colour changes count. At 0, the default, only the "
+        "points do; towards 1 it gives up some of them to change the colour less often",
     )
     run.add_argument("--save", metavar="FOLDER", help="also write the days of the week as files")
     _add_factory_option(run)
@@ -968,6 +1076,35 @@ def build_parser() -> argparse.ArgumentParser:
     _add_cores_option(learned)
     _add_factory_option(learned)
     learned.set_defaults(handler=_train_network)
+
+    painter = whom.add_parser(
+        "paint", help="a second, short step for a trained network: it learns to save paint"
+    )
+    _add_network_option(painter)
+    painter.add_argument("--seed", type=int, default=1, help="same seed, same result (default: 1)")
+    painter.add_argument(
+        "--generations",
+        type=_one_or_more,
+        default=PAINT_GENERATIONS,
+        metavar="N",
+        help=f"stop when it has N; more than before goes on (default: {PAINT_GENERATIONS})",
+    )
+    painter.add_argument(
+        "--training",
+        type=Path,
+        metavar="FILE",
+        help="where every generation goes (default: trainings/network-paint-seed-1.json for "
+        "network.json and seed 1)",
+    )
+    painter.add_argument(
+        "--save",
+        type=Path,
+        metavar="FILE",
+        help="where the network goes that can also save paint (default: the file it came from)",
+    )
+    _add_cores_option(painter)
+    _add_factory_option(painter)
+    painter.set_defaults(handler=_train_paint)
 
     schema = commands.add_parser("schema", help="write the JSON Schemas of the data files")
     schema.add_argument(
