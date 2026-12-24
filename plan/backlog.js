@@ -2736,7 +2736,7 @@ window.BACKLOG = {
      "title": "Train once, and judge honestly",
      "type": "test",
      "user_story": "As Leo, I want one big training when the factory is final, and to know if the network really wins, so that the README tells the truth.",
-     "description": "D-032: one session, started once, that trains everybody. D-028: the headline is on normal weeks; calm and hard weeks are always reported beside it. Today every training writes its best network to data/network.json, so the last one wins: here the middle one must. `train genetic` can't be stopped and resumed yet.",
+     "description": "D-032: one session, started once, that trains everybody. D-028: the headline is on normal weeks; calm and hard weeks are always reported beside it. Today every training writes its best network to data/network.json, so the last one wins: here the middle one must. D-037 fixes how it is judged. `train genetic` can't be stopped and resumed yet.",
      "acceptance_criteria": [
       "One command trains 5 networks and 5 genetic algorithms, one after the other, can be stopped and resumed, and leaves the computer usable",
       "The middle result and the spread are reported, never the best one",

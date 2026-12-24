@@ -1632,7 +1632,7 @@ D-033: a second, short learning step after the main training. Only the 16 number
 
 > As Leo, I want one big training when the factory is final, and to know if the network really wins, so that the README tells the truth.
 
-D-032: one session, started once, that trains everybody. D-028: the headline is on normal weeks; calm and hard weeks are always reported beside it. Today every training writes its best network to data/network.json, so the last one wins: here the middle one must. `train genetic` can't be stopped and resumed yet.
+D-032: one session, started once, that trains everybody. D-028: the headline is on normal weeks; calm and hard weeks are always reported beside it. Today every training writes its best network to data/network.json, so the last one wins: here the middle one must. D-037 fixes how it is judged. `train genetic` can't be stopped and resumed yet.
 
 **Acceptance criteria**
 
