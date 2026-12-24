@@ -176,6 +176,65 @@ def test_it_says_how_long_machines_were_blocked_before_which_step_and_which_bike
     assert "Cut cut Ana 24 min 13:36 14:00 24 min then blocked" in of_o6
 
 
+def test_it_says_how_far_bikes_travelled_how_busy_the_carts_were_and_where_bikes_got_stuck(
+    tmp_path: Path, capsys: Output
+) -> None:
+    # The map of the tiny factory, and one cart that needs half a minute for a square of 100 m.
+    # In squares: IN to C1 3, C1 to w 3 and back, w to W1 3, W1 to p 6 and back, p to C1 10.
+    # Ana cuts in 1 minute and paints in 20, Ben welds in 40, and there are two places before him.
+    file = write(
+        tmp_path / "factory.json",
+        factory_with(
+            map=factory_with()["map"] | {"metres_per_square": 100, "metres_per_minute": 200},
+            carts={"number": 1, "promised_minutes_per_ride": 1},
+            shifts={"Day": {"start": "08:00", "end": "12:00"}},
+            waiting_places_per_machine={"Weld": 2},
+            models={"City": {"minutes": {"Cut": 1, "Weld": 40, "Paint": 20}}},
+            workers={
+                "Ana": {"shift": "Day", "speed": {"Cut": 1.0, "Paint": 1.0}},
+                "Ben": {"shift": "Day", "speed": {"Weld": 1.0}},
+            },
+        ),
+    )
+    four: list[dict[str, object]] = [{"deadline": 200 + n} for n in range(4)]
+    day = write(tmp_path / "day.json", a_day(*four))
+    assert main(["run", day, "--factory", file]) == 0
+    shown = words(capsys.readouterr().out)
+
+    # Each ride: the minute it is sent, the squares empty + with the bike, when it fetches the bike
+    # and arrives. In brackets since when the bike stood beside its machine.
+    #   1 O1 3 + 3,  3,  4 [1]    44 O1  3 + 6,  46,  49 [44]
+    #   4 O2 3 + 3,  6,  7 [3]    49 O4 10 + 3,  54,  56 [44]
+    #   7 O3 3 + 3,  9, 10 [6]    84 O2  3 + 6,  86,  89 [84]
+    #                            124 O3  6 + 6, 127, 130 [124]
+    #                            164 O4  6 + 6, 167, 170 [164]
+    # Driving 3 + 3 + 3 + 5 + 7 + 5 + 6 + 6 = 38 of the 240 minutes. Squares: 37 empty, 36 with a
+    # bike, 9 for each. Waits for the cart 2 + 3 + 3 + 2 + 10 + 2 + 3 + 3 = 28 minutes.
+    text = " ".join(shown)
+    assert "Carts: 1, driving 16% of the shift hours" in text
+    assert "to its next step 8 times: 3.6 km with a bike, and 3.7 km empty" in text
+    assert "has travelled 900 m on average" in text
+    assert "waited 3.5 minutes on average, and 10 min at most" in text
+    # The cutting machine: O2 is done at 2, but O1 stands beside it until 3. O3 at 4, O2 until 6.
+    # O4 at 7, and the two places are taken until Ben starts O2 at 44.
+    assert "Blocked machines stood still for 40 min" in text
+    assert "Weld 37 min, no cart 3 min." in text
+    worst = shown.index("Before From Until Lost Blocked machines, longest first")
+    assert shown[worst + 1 : worst + 4] == [
+        "Weld 08:07 08:44 37 min cut",
+        "no cart 08:04 08:06 2 min cut",
+        "no cart 08:02 08:03 1 min cut",
+    ]
+
+    assert main(["run", day, "--factory", file, "--order", "O4"]) == 0
+    of_o4 = words(capsys.readouterr().out)
+    assert (
+        "Cut cut Ana 6 min 08:06 08:07 1 min then blocked until 08:44, then 300 m, there 08:56"
+        in (of_o4)
+    )
+    assert "Weld weld Ben 1h57 10:04 10:44 40 min then 600 m, there 10:50" in of_o4
+
+
 def test_the_journey_of_a_paused_job_shows_the_pause_the_wait_and_the_rest() -> None:
     # The example of D-022: a 20-minute weld starts at 09:50 and the machine breaks at 10:00.
     # The repair ends at 11:00, and the last 10 minutes at 11:10.
