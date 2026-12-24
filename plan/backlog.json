@@ -3326,7 +3326,14 @@
           },
           "tags": [],
           "check": "`make demo`",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              69
+            ],
+            "model": "opus",
+            "tokens": 310000
+          }
         }
       ]
     },

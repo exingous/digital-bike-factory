@@ -3,12 +3,15 @@
 
 import type { Bike } from "./day.ts";
 
-export const PAPER = "#0d4a86";
-export const DARK = "#0a3e70";
-export const DEEP = "#062a4d";
-export const BUSY = "#2a76bd";
-export const LINE = "#cfe6ff";
-export const INK = "#f4faff";
+// The light colours of the 3D factory (hall/colours.ts), so that both look like the same place.
+export const PAPER = "#e2e8e8";
+export const WALL = "#2a6a6e";
+export const TEXT = "#3e545b"; // on the floor
+export const DARK = "#8496a0"; // a free machine
+export const DEEP = "#1c2c33"; // a broken one, and the outline of all that moves
+export const BUSY = "#2a777c";
+export const LINE = "#dfe9e9";
+export const INK = "#ffffff"; // on a machine
 export const TROUBLE = "#ff5a36"; // only for machines and areas without room
 export const PERSON = "#ffdf85";
 const BARE_METAL = "#a9bccd";
@@ -85,19 +88,25 @@ function drawNewBike(pen: Pen, x: number, y: number, size: number, bike: Look): 
     pen.lineTo(size * 0.2, -size * 0.32);
     pen.stroke();
   }
-  pen.fillStyle = "#ffffff";
+  pen.strokeStyle = DEEP;
+  pen.lineWidth = size * 0.07;
   if (bike.rush) {
+    pen.fillStyle = PERSON;
     pen.beginPath();
     pen.moveTo(-size * 0.2, -size * 0.26);
     pen.lineTo(-size * 0.2, -size * 0.62);
     pen.lineTo(size * 0.14, -size * 0.5);
     pen.lineTo(-size * 0.2, -size * 0.38);
+    pen.stroke();
     pen.fill();
   }
   if (bike.late) {
+    pen.fillStyle = INK;
     pen.font = font(size * 0.52, 800);
     pen.textAlign = "center";
     pen.textBaseline = "alphabetic";
+    pen.lineWidth = size * 0.16;
+    pen.strokeText("!", -size * 0.42, -size * 0.23);
     pen.fillText("!", -size * 0.42, -size * 0.23);
   }
   pen.restore();

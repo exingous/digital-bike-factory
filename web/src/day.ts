@@ -98,7 +98,7 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
     const move = latest(order.moves, minute, (move) => move.minute);
     switch (move?.what) {
       case undefined:
-        floor.areas[order.firstStep].onPaper++;
+        floor.areas[order.steps[0]].onPaper++;
         break;
       case "works":
         floor.machines[move.machine].bike = bike;
@@ -124,6 +124,17 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
     area.full = taken >= (places[step] ?? Number.POSITIVE_INFINITY);
   });
   return floor;
+}
+
+/** Asks `floorAt`, and remembers the last two answers: the page asks again and again for the same
+ * minute, and for the one before. */
+export function rememberFloors(factory: Factory, moves: Moves): (minute: number) => Floor {
+  let known: Floor[] = [];
+  return (minute) => {
+    const floor = known.find((one) => one.minute === minute) ?? floorAt(factory, moves, minute);
+    if (!known.includes(floor)) known = [floor, ...known.slice(0, 1)];
+    return floor;
+  };
 }
 
 export function bikeOf(order: Order, minute: number): Bike {
