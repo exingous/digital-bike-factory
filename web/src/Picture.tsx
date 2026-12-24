@@ -11,11 +11,10 @@ export function FloorPicture(props: {
   factory: Factory;
   moves: Moves;
   floorOf: (minute: number) => Floor;
-  morning: number;
   time: Time;
   label: string;
 }) {
-  const { factory, moves, floorOf, morning, time, label } = props;
+  const { factory, moves, floorOf, time, label } = props;
   const { columns, rows } = shape(factory);
   const still = useRef<HTMLCanvasElement>(null);
   const moving = useRef<HTMLCanvasElement>(null);
@@ -29,8 +28,7 @@ export function FloorPicture(props: {
     if (width === 0) return;
     const height = (width * rows) / columns;
     let drawn: Floor | undefined;
-    return listen((minute, speed) => {
-      const now = morning + minute;
+    return listen((now, speed) => {
       const floor = floorOf(Math.floor(now));
       if (floor !== drawn) {
         const pen = penFor(still.current, width, height);
@@ -40,7 +38,7 @@ export function FloorPicture(props: {
       const pen = penFor(moving.current, width, height);
       if (pen) drawMotion(pen, factory, moves, floor, now, speed, width);
     });
-  }, [listen, factory, moves, floorOf, morning, width, rows, columns]);
+  }, [listen, factory, moves, floorOf, width, rows, columns]);
 
   return (
     <div className="floor" role="img" aria-label={label} style={{ aspectRatio: columns / rows }}>
@@ -54,7 +52,8 @@ export function FloorPicture(props: {
 export function Sign({ draw }: { draw: (pen: Pen) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const pen = penFor(canvas.current, 36, 28);
+    const pen = penFor(canvas.current, 36, 34);
+    pen?.translate(0, 3);
     if (pen) draw(pen);
   }, [draw]);
   return <canvas ref={canvas} />;

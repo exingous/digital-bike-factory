@@ -47,16 +47,17 @@ export function Page(props: {
   expert: Played;
 }) {
   const { factory, week, methods, play, first, second, expert } = props;
-  const [day, setDay] = useState(week.morning / MINUTES_PER_DAY); // 0 is Monday
+  const { open_minutes } = factory.numbers;
+  const time = useTime(week.morning + FIRST_MINUTE, 1, week.days, open_minutes);
+  const day = Math.floor(time.now / MINUTES_PER_DAY); // 0 is Monday
   const morning = day * MINUTES_PER_DAY;
-  const time = useTime(FIRST_MINUTE, factory.numbers.open_minutes, 1);
   const results = useMemo(() => resultsOf(factory, expert, morning), [factory, expert, morning]);
-  const { late, blockedHours, finished } = numbersAt(results, morning + time.minute);
+  const { late, blockedHours, finished } = numbersAt(results, time.now);
   const shared = { factory, methods, play, morning, time };
   return (
     <>
       <main>
-        <h1>The same {week.weekdays[day]} in two factories: you choose who runs them</h1>
+        <h1>The same day in two factories: you choose who runs them</h1>
         <p>
           A simulated bike factory: {factory.machines.length} machines,{" "}
           {factory.numbers.workers.length} workers, {factory.ordersPerDay} new orders a day. Both
@@ -66,7 +67,7 @@ export function Page(props: {
           The simple rules are easy opponents. A strong one is the <strong>expert rule</strong>,
           known from research and tuned for this factory.
           <span className="expert">
-            By {clock(factory, time.minute)} it has <strong>{late}</strong> late{" "}
+            By {clock(factory, time.now - morning)} it has <strong>{late}</strong> late{" "}
             {late === 1 ? "order" : "orders"}, <strong>{blockedHours.toFixed(1)}</strong> machine
             hours blocked and <strong>{finished}</strong> {finished === 1 ? "bike" : "bikes"}{" "}
             finished.
@@ -91,7 +92,8 @@ export function Page(props: {
           {factory.numbers.carts?.map.metres_per_square} metres wide. Workers and the mechanic need
           no time to walk in this simulation, so they appear at their next machine at once. Normal
           speed shows one minute of the factory in a second, slow a quarter of a minute, fast 4 and
-          fastest 16.
+          fastest 16. The factory is closed from midnight to {clock(factory, 0)}, and the page skips
+          these hours: only jobs and rides that have already begun are finished then.
         </p>
         <p className="small">
           This is one example: made-up week {week.week}, played by the simulator in your browser. No
@@ -104,20 +106,15 @@ export function Page(props: {
           paint colour.
         </p>
       </main>
-      <TimeBar {...{ factory, time, day, setDay }} weekdays={week.weekdays} />
+      <TimeBar {...{ factory, time, day }} weekdays={week.weekdays} />
     </>
   );
 }
 
-function TimeBar(props: {
-  factory: Factory;
-  time: Time;
-  weekdays: string[];
-  day: number;
-  setDay: (day: number) => void;
-}) {
-  const { factory, time, weekdays, day, setDay } = props;
-  const now = clock(factory, time.minute);
+function TimeBar(props: { factory: Factory; time: Time; weekdays: string[]; day: number }) {
+  const { factory, time, weekdays, day } = props;
+  const minute = time.now % MINUTES_PER_DAY;
+  const now = clock(factory, minute);
   const letGo = () => time.hold(false);
   return (
     <div className="time">
@@ -129,11 +126,11 @@ function TimeBar(props: {
         type="range"
         min={0}
         max={factory.numbers.open_minutes}
-        value={time.minute}
+        value={minute}
         aria-label="Time of day"
         // A screen reader reads each new text aloud, so while it plays there is one an hour.
         aria-valuetext={time.playing ? `playing, after ${now.slice(0, 2)}:00` : now}
-        onChange={(event) => time.goTo(event.target.valueAsNumber)}
+        onChange={(event) => time.goTo(day * MINUTES_PER_DAY + event.target.valueAsNumber)}
         onPointerDown={() => time.hold(true)}
         onPointerUp={letGo}
         onPointerCancel={letGo}
@@ -142,7 +139,7 @@ function TimeBar(props: {
       <select
         aria-label="Day"
         value={weekdays[day]}
-        onChange={(event) => setDay(event.target.selectedIndex)}
+        onChange={(event) => time.goTo(event.target.selectedIndex * MINUTES_PER_DAY + minute)}
       >
         {weekdays.map((name) => (
           <option key={name}>{name}</option>
@@ -188,15 +185,14 @@ function FactoryRunBy(props: {
     const week = await play(next.method, next.savePaint, isWanted);
     if (week !== undefined && isWanted()) setShown({ played: week, by: next });
   }
-  const now = morning + time.minute;
   const floorOf = useMemo(
     () => rememberLast((minute) => floorAt(factory, played, minute)),
     [factory, played],
   );
-  const floor = floorOf(now);
+  const floor = floorOf(time.now);
   const results = useMemo(() => resultsOf(factory, played, morning), [factory, played, morning]);
-  const { late, blockedHours, finished } = numbersAt(results, now);
-  const label = inWords(floor, clock(factory, time.minute));
+  const { late, blockedHours, finished } = numbersAt(results, time.now);
+  const label = inWords(floor, clock(factory, time.now - morning));
   return (
     <section aria-label={name} aria-busy={by !== choice}>
       <div className="brain">
@@ -215,7 +211,7 @@ function FactoryRunBy(props: {
           ))}
         </select>
       </div>
-      <FloorPicture {...{ factory, floorOf, morning, time, label }} moves={played} />
+      <FloorPicture {...{ factory, floorOf, time, label }} moves={played} />
       <dl>
         <div>
           <dt>late orders</dt>

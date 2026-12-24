@@ -70,6 +70,7 @@ output {
 }
 section {
   min-width: 0;
+  container-type: inline-size;
 }
 /* Its new week is still being played. On a fast computer that is over before it shows. */
 section[aria-busy="true"] > :is(.floor, dl, .about) {
@@ -149,7 +150,7 @@ dd {
 }
 .signs canvas {
   width: 36px;
-  height: 28px;
+  height: 34px;
 }
 .small {
   font-size: 14px;
@@ -216,29 +217,26 @@ input[type="range"] {
   outline: 3px solid #fff;
   outline-offset: 2px;
 }
-@media (max-width: 900px) {
-  .factories {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .time {
-    flex-wrap: wrap;
-  }
-  .time input[type="range"] {
-    flex-basis: 40%;
-  }
-  .speeds {
-    flex: 1;
-    justify-content: space-between;
+/* Where longer numbers would need one more line, there is room for it from the start. */
+@media (max-width: 680px) {
+  .expert {
+    min-height: 3em;
   }
 }
-@media (max-width: 560px) {
-  h2,
-  select {
+@media (max-width: 342px) {
+  .expert {
+    min-height: 4.5em;
+  }
+}
+/* A narrow factory: on a phone, also one that lies on its side. */
+@container (max-width: 450px) {
+  .brain :is(h2, select) {
     font-size: 16px;
   }
   .brain select {
     flex: 1;
     min-width: 0;
+    padding: 0 4px;
   }
   dl {
     justify-content: space-between;
@@ -259,14 +257,53 @@ input[type="range"] {
   .about > * {
     flex: none;
   }
+}
+/* On a phone that lies on its side, both factories fit next to each other. */
+@media (max-width: 900px) and (min-height: 481px), (max-width: 600px) {
+  .factories {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 900px) {
   .time {
-    gap: 6px 10px;
+    gap: 6px 8px;
+    padding-top: 6px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+  .time button {
+    min-width: 76px;
   }
   .time select {
+    min-width: 0;
     padding: 0 4px;
+    font-size: 16px;
   }
   .speeds label {
-    padding: 0 7px;
+    padding: 0 6px;
     font-size: 15px;
+  }
+}
+/* Two rows, never three: the menu and the speeds share what there is. */
+@media (max-width: 600px) {
+  .time {
+    flex-wrap: wrap;
+  }
+  .time input[type="range"] {
+    flex-basis: 40%;
+  }
+  .time select {
+    flex: 1 1 80px;
+  }
+  .speeds {
+    flex: 0 1 auto;
+  }
+}
+@media (max-width: 380px) {
+  .time select {
+    font-size: 15px;
+  }
+  .speeds label {
+    padding: 0 4px;
+    font-size: 14px;
   }
 }

@@ -451,7 +451,7 @@ const machine = (pen: Pen, state: State, more?: Partial<Machine>) =>
   drawMachine(pen, 1, -3, 34, "", { state, ...more }, 0);
 const area = (pen: Pen, slots: Area["slots"], full: boolean) =>
   drawArea(pen, 1, -3, 34, "", { onPaper: 0, slots, full }, 4);
-/** One small picture for the legend: `drawing` gets a pen and works on 36 by 28 pixels. */
+/** One small picture for the legend: `drawing` gets a pen and works on 36 by 34 pixels, from -3 down to 31. */
 export const SIGNS: { text: string; drawing: (pen: Pen) => void }[] = [
   {
     text: "bike: bare metal, then painted",
