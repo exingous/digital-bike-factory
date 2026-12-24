@@ -164,7 +164,7 @@ plays the same weeks with the first five.
 | `quickest-first` | SPT, shortest processing time | the bike whose next step is the shortest |
 | `expert` | ATCS, apparent tardiness cost with setups | the job with the most marks, see below |
 | `genetic` | weighted sum, found by a genetic algorithm | the job with the highest sum of facts, see [below](#the-genetic-algorithm) |
-| `network` | neural network, after one short training | the job with the highest score, see [below](#the-neural-network) |
+| `network` | neural network that learned from nothing | the job with the highest score, see [below](#the-neural-network) |
 
 The first three only pick the bike; of equal ones, the one that arrived first. All three then take
 the worker and the machine that need the fewest minutes, change of colour included.
@@ -228,7 +228,8 @@ Nobody writes the weights. Each of the 60 candidates is a set of weights, at fir
 1. All candidates play the same 6 training weeks. The 12 best become parents.
 2. The 4 best stay. 56 children are made: each weight comes from one of two parents, plus a small
    random change. The changes get smaller from generation to generation.
-3. The next generation plays 6 new weeks. After 60 generations it stops.
+3. The next generation plays 6 new weeks. After 150 generations it stops: 54,000 weeks, as many as the
+   network plays in its training ([D-037](../kb/04-decisions.md)).
 
 The best candidate of each generation also plays tuning weeks 641 to 740, always the same, and the
 one with the highest score there goes in the file. The expert rule was tuned on weeks 1 to 640, and
@@ -236,6 +237,10 @@ comparisons on tuning weeks start at 1001, so neither side is judged on weeks it
 
 The same seed gives the same weights on the same computer, whatever the number of cores. Like all
 training here, it uses half of them unless `--cores` says otherwise, and lets other programs go first.
+
+`trainings/genetic-seed-1.json` holds the whole training and is written again after each generation. So it can
+be stopped at any moment, and the same command goes on as if it had not been. How many generations it gets is fixed at
+the start (`--generations`), because the random changes get smaller towards the last one.
 
 Weights only mean something with the facts and the factory they were trained with, so
 `data/genetic-algorithm.json` keeps a fingerprint of both, and `data/expert-rule.json` one of the factory:
@@ -299,8 +304,10 @@ not at all. So it can be read while the training runs, and the training can be s
 - `--cores 2` leaves more of the computer free. Without it, half of the cores are used. The number
   changes nothing in the result, and other programs always go first.
 
-`uv run bikefactory show training` opens a page on this computer that follows this file, also before the
-training begins and after it ended; `--training FILE` for another one. It shows the score rise, plays the
+`uv run bikefactory show training` opens a page on this computer that shows how the network in `data/network.json`
+learned, without training anything: `data/network-training.json` is in the repository for that. With
+`--training trainings/network-seed-1.json` it follows a training on this computer, also before it begins and
+after it ended. It shows the score rise, plays the
 whole training again on demand, and says when the network passes the expert rule and the genetic algorithm.
 These two play the same 100 judging weeks when the page starts, for about 5 seconds on one core. If the
 training was made for another factory or other facts, the page doesn't compare. One from an earlier
@@ -316,7 +323,9 @@ as above: a change of the Rust code. The page only reads, so the training doesn'
 | ... `numbers` | the network itself, in the order of `rust/src/network.rs` |
 | `now` | only needed to go on: the numbers, and how they moved so far |
 
-The file grows by about 10 kB per generation, and git ignores its folder. The best network is in
+The file grows by about 10 kB per generation, and git ignores its folder. `data/network-training.json` is the same
+file made small, 120 kB: `numbers` is empty except for the best generation and for generations 0, 1, 2, 5, 10, 15, 20, 30, 50 and 100,
+and so is `now`, so it can be watched but not continued. The best network is in
 `data/network.json`, with the same two fingerprints as the genetic algorithm. If that file is
 missing, `--rule network` plays with a new network that has learned nothing, and says so.
 
@@ -348,6 +357,48 @@ made: `seed`, `generation` and `points_per_colour_change`. A file without `savin
 changes nothing, and `run` says so. `train network` makes such a file, also when it starts from a network
 that could save paint: the old 16 numbers would not fit the new others.
 
+## The big training and the final comparison
+
+```sh
+uv run bikefactory train all    # 5 networks and 5 genetic algorithms, one after the other: hours
+uv run bikefactory publish      # the middle one of each goes in data/
+make website-files              # gives the website the published ones. Commit all this
+uv run bikefactory judge        # all of them play the test weeks, once
+```
+
+How this is judged was fixed before the training ([D-037](../kb/04-decisions.md)). Each command says what comes next.
+
+**`train all`** does for the seeds 1 to 5 what `train network`, `train paint` and `train genetic` do, with the same
+result. It can be stopped at any moment, also by switching off the computer, and the same command goes on. After each
+generation it says which of the 15 parts it is at, and roughly how long all the rest takes. Each part has a file of its own in
+`trainings/final/`: `network-1.json`, `network-1-paint.json`, `genetic-1.json` and so on. `data/` is not touched. A
+file in there that belongs to another training is refused at the start: another seed, factory or list of facts, or a longer one.
+
+**After a change of the program that changes how the factory runs or how anybody learns, use a new folder:**
+`--folder trainings/final-2` for all three commands. The files don't say which version of the program made them. So
+`train all` would take the old trainings as finished, and mix two versions in one comparison.
+
+**`publish`** lets the 5 networks play tuning weeks 4701 to 5000, which are used for nothing else, and writes the one
+with the middle score to `data/network.json`, and how it learned to `data/network-training.json`. The same for the genetic
+algorithms and `data/genetic-algorithm.json`. It refuses as soon as `results/runs.tsv` has a result of one of them on
+test weeks, also one of `compare`: these weeks must not have a say in who is published.
+
+**`judge`** lets all 10, the expert rule and the simple rules play test weeks 301 to 600: normal, calm and hard ones, with the
+networks also as they were before learning, and with the slider for saving paint at 0.5 and 1. No other command compares
+anybody on these weeks: `compare` stops at 300. It shows the report, writes it to `results/final-comparison.md`, and then adds
+lines to `results/runs.tsv`. It refuses, before it plays, if
+
+- `data/` doesn't hold the middle ones, or not how that network learned: it chooses them again to know;
+- something is not committed, because the results name a commit;
+- these trainings have played the test weeks before. `--again` plays all the same.
+
+A win or a loss needs a difference between the averages that is larger than its margin. The margin covers the luck of the weeks and that
+of the 5 trainings: √((1.96 × error of the weeks)² + (2.78 × error of the trainings)²). An error is spread / √how many, and
+the errors of two methods that were both trained 5 times are added as squares.
+
+To try all three in about 15 minutes: `--generations 2` for each, and `judge --pool tuning`, which plays no test week. Do
+it in a copy of the repository, because `publish` writes in `data/`.
+
 ## Comparing methods
 
 ```sh
@@ -356,7 +407,8 @@ uv run bikefactory compare --pool tuning   # while developing, so that test week
 ```
 
 Every method plays exactly the same normal, calm and hard weeks. Normal ones are the headline
-([D-028](../kb/04-decisions.md)). `--weeks 50` plays fewer (20 at least).
+([D-028](../kb/04-decisions.md)). `--weeks 50` plays fewer (20 at least). More than 300 test weeks are refused: the
+next ones are kept for the final comparison.
 
 - **Difference**: the two scores are subtracted week by week, then averaged. A week that is hard for
   one is mostly hard for the other, so this says much more than two separate averages.
@@ -375,7 +427,9 @@ only for whoever develops. No one writes in them by hand. The lines of commits `
 played before the room between the steps was limited, and those of `104a5e6` before carts carried the
 bikes, so they can't be compared with later ones.
 
-Per kind of week there is one line per method, with `against` empty, then one per pair:
+Per kind of week there is one line per method, with `against` empty, then one per pair. `judge` writes only two pairs, the
+average of the 5 networks against that of the 5 genetic algorithms and against the expert rule, with the wider margin
+described above; `settings` says so.
 
 | Column | Meaning |
 |---|---|
@@ -385,7 +439,7 @@ Per kind of week there is one line per method, with `against` empty, then one pe
 | `against`, `difference`, `margin_95` | the other method, and by how much `method` scores more (less, if negative) |
 | `weeks_won`, `weeks_lost` | shares, 0 to 1; what is missing are equal weeks |
 | `verdict` | `better`, `worse` or `tie`, for `method` |
-| `seed`, `settings` | of `method`, if it has any |
+| `seed`, `settings` | of `method`, if it has any. The fingerprint tells one training from another |
 | `factory`, `commit` | what it was played with |
 | `uncommitted_changes` | `yes`: something that can change a result was not in `commit`, so don't publish it. That is any changed file that git keeps, except `results/runs.tsv`; a new file in `src/`, `rust/` or `data/`; or a `--factory` file that git doesn't keep |
 

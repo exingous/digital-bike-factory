@@ -23,11 +23,11 @@ from bikefactory.learning import (
     begin_saving_paint,
     learn,
     load_training,
-    save_training,
 )
 from bikefactory.rules import Network, can_save_paint, load_network, new_network, save_network
 from bikefactory.runs import PoolError, Runs
 from bikefactory.simulator import Simulation, Summary, average, play_games, play_many
+from bikefactory.training_file import save_training
 
 ROOT = Path(__file__).parents[1]
 

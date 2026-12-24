@@ -21,6 +21,7 @@ RuleName = Literal[
 EXPERT_FILE = Path("data/expert-rule.json")
 GENETIC_FILE = Path("data/genetic-algorithm.json")
 NETWORK_FILE = Path("data/network.json")
+COURSE_FILE = Path("data/network-training.json")  # how that network learned, to watch it again
 
 _Marks = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
 
@@ -141,6 +142,25 @@ class Method:
         return self.made_for is None or self.made_for == _factory_fingerprint(factory)
 
 
+def settings_of(rule: Rule) -> str:
+    """What tells it from others of its kind: in full, or a fingerprint of many numbers."""
+    match rule:
+        case Network():
+            slider = f", saving paint at {rule.save_paint:g}" if rule.save_paint else ""
+            return f"numbers with fingerprint {_fingerprint(json.dumps(rule.numbers))}{slider}"
+        case Weights():
+            return f"weights with fingerprint {_fingerprint(json.dumps(rule.in_order()))}"
+        case ExpertSettings():
+            return ", ".join(f"{name}={value}" for name, value in rule)
+        case _:
+            return ""
+
+
+def trained_method(name: str, rule: Rule, seed: int, factory: Factory) -> Method:
+    """Someone who was just trained in this factory."""
+    return Method(name, rule, settings_of(rule), seed, made_for=_factory_fingerprint(factory))
+
+
 def _fingerprint(content: str) -> str:
     """Short, and different as soon as anything in the content is."""
     return hashlib.sha256(content.encode()).hexdigest()[:12]
@@ -177,9 +197,9 @@ class _NetworkFile(_Record):
 def load_expert(path: Path = EXPERT_FILE) -> Method:
     """The expert rule with the settings that `bikefactory tune` wrote."""
     file = _load(path, _ExpertFile, DataError)
-    settings = ", ".join(f"{name}={value}" for name, value in file.settings)
     how = file.tuned
     made_for = str(how.get("factory_fingerprint", "unknown"))
+    settings = settings_of(file.settings)
     return Method(ABOUT["expert"].title, file.settings, settings, how.get("seed", ""), made_for)
 
 
@@ -196,9 +216,9 @@ def load_genetic(path: Path = GENETIC_FILE) -> Method:
     how = file.trained
     if how.get("facts_fingerprint") != _facts_fingerprint():
         raise DataError(f"{path}: another scale or limit. {_OTHER_FACTS}")
-    weights = f"weights with fingerprint {_fingerprint(json.dumps(file.weights.in_order()))}"
     made_for = str(how.get("factory_fingerprint", "unknown"))
-    return Method(ABOUT["genetic"].title, file.weights, weights, how.get("seed", ""), made_for)
+    settings = settings_of(file.weights)
+    return Method(ABOUT["genetic"].title, file.weights, settings, how.get("seed", ""), made_for)
 
 
 def save_genetic(
@@ -225,14 +245,14 @@ def load_network_and_note(path: Path) -> tuple[Method, Mapping[str, str | int]]:
         bikefactory_core.network_scores(file.numbers, 0, False, [])
     except ValueError as error:
         raise DataError(f"{path}: {error}") from error
-    numbers = f"numbers with fingerprint {_fingerprint(json.dumps(file.numbers))}"
     made_for = str(how.get("factory_fingerprint", "unknown"))
     network = Network(file.numbers)
-    return Method(ABOUT["network"].title, network, numbers, how.get("seed", ""), made_for), how
+    settings = settings_of(network)
+    return Method(ABOUT["network"].title, network, settings, how.get("seed", ""), made_for), how
 
 
 def save_network(
-    network: Network, path: Path, factory: Factory, trained: Mapping[str, str | int]
+    network: Network, path: Path, factory: Factory, trained: Mapping[str, str | int | float]
 ) -> None:
     how = _with_fingerprints(trained, factory)
     _save(path, {"trained": how, "numbers": network.numbers})
@@ -241,7 +261,7 @@ def save_network(
 def save_painter(
     network: Network,
     path: Path,
-    trained: Mapping[str, str | int],
+    trained: Mapping[str, str | int | float],
     learned: Mapping[str, str | int | float],
 ) -> None:
     """A network that also learned to save paint. `trained` is the note it had before that."""

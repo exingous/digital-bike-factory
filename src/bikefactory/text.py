@@ -27,17 +27,21 @@ def duration(minutes: int) -> str:
 
 
 def table(headers: Sequence[str], rows: Sequence[Sequence[object]], gap: int = 2) -> str:
-    """Left-aligned columns, each padded to its widest cell, `gap` spaces apart.
-
-    Text is put in Unicode NFC first, so "Chloé" counts as 5 characters even if the file
-    stores the accent as a separate combining character.
-    """
-    cells = [
-        [unicodedata.normalize("NFC", str(value)) for value in row] for row in [headers, *rows]
-    ]
-    widths = [max(len(row[column]) for row in cells) for column in range(len(headers))]
-    lines = [
-        (" " * gap).join(cell.ljust(width) for cell, width in zip(row, widths, strict=True))
-        for row in cells
-    ]
+    """Left-aligned columns, each padded to its widest cell, `gap` spaces apart."""
+    lines = [(" " * gap).join(cells) for cells in _padded([headers, *rows])]
     return "\n".join(line.rstrip() for line in lines)
+
+
+def markdown_table(headers: Sequence[str], rows: Sequence[Sequence[object]]) -> str:
+    """The same for a Markdown file, which can also be read as it is."""
+    first, *others = [f"| {' | '.join(cells)} |" for cells in _padded([headers, *rows])]
+    line = "".join("|" if sign == "|" else "-" for sign in first)
+    return "\n".join([first, line, *others])
+
+
+def _padded(rows: Sequence[Sequence[object]]) -> list[list[str]]:
+    """Text is put in Unicode NFC first, so "Chloé" counts as 5 characters even if the file
+    stores the accent as a separate combining character."""
+    cells = [[unicodedata.normalize("NFC", str(value)) for value in row] for row in rows]
+    widths = [max(len(row[column]) for row in cells) for column in range(len(cells[0]))]
+    return [[cell.ljust(width) for cell, width in zip(row, widths, strict=True)] for row in cells]

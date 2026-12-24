@@ -40,6 +40,7 @@ from bikefactory.simulator import (
     play_games,
     play_many,
 )
+from bikefactory.training_file import refuse_another
 
 GENERATIONS = 150
 PAIRS = 60  # of copies: one adds a change, the other subtracts it
@@ -52,6 +53,9 @@ PAINT_GENERATIONS = 80
 POINTS_PER_COLOUR_CHANGE = 0.05  # what one costs a week, with the slider at 1 (D-033)
 
 _FOR_PAINT = range(*bikefactory_core.network_numbers_for_saving_paint())
+
+# The networks that `course` keeps, by generation: more at the start, where most is learned.
+MOMENTS = (0, 1, 2, 5, 10, 15, 20, 30, 50, 100)
 
 NOTHING = "nothing"  # where a training starts: random numbers
 UNSEEN_WEEKS = range(2601, 2901)  # tuning weeks that nobody learned from or was picked on
@@ -66,7 +70,7 @@ class Generation(_Record):
     hours_in_factory: float
     colour_changes: float
     seconds: float  # that the generation took
-    numbers: tuple[float, ...]
+    numbers: tuple[float, ...]  # empty where `course` left them out
 
 
 class Position(_Record):
@@ -108,6 +112,16 @@ class Training(_Record):
         return week.score - self.price * week.colour_changes
 
     @property
+    def learned(self) -> int:
+        """How many generations are over. The network from before the first one doesn't count."""
+        return len(self.generations) - 1
+
+    @property
+    def seconds(self) -> list[float]:
+        """That each of these took."""
+        return [generation.seconds for generation in self.generations[1:]]
+
+    @property
     def best(self) -> int:
         worth = [self.worth(generation) for generation in self.generations]
         return worth.index(max(worth))
@@ -115,6 +129,12 @@ class Training(_Record):
     @property
     def best_network(self) -> Network:
         return Network(self.generations[self.best].numbers)
+
+    @property
+    def note(self) -> dict[str, str | int | float]:
+        """How its best network was made, for whoever reads the file of that network."""
+        what = "points_per_colour_change" if self.price else "started_from"
+        return {"seed": self.about["seed"], "generation": self.best, what: self.about[what]}
 
 
 def begin(factory: Factory, seed: int, start: Network | None = None) -> Training:
@@ -257,18 +277,26 @@ def play_slider_weeks(
     return dict(zip(sliders, play_many(weeks, networks, cores), strict=True))
 
 
-def save_training(training: Training, path: Path) -> None:
-    """The old file stays until the new one is complete. So it can always be read, also when the
-    computer stops right now."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    unfinished = path.with_name(path.name + ".new")
-    unfinished.write_text(training.model_dump_json() + "\n", encoding="utf-8")
-    unfinished.replace(path)
+def course(training: Training) -> Training:
+    """Small enough for the repository: how every generation played, but only a few of the networks,
+    with the best one. It can be watched, but it can't go on."""
+    kept = {*MOMENTS, training.best}
+    generations = tuple(
+        generation if number in kept else generation.model_copy(update={"numbers": ()})
+        for number, generation in enumerate(training.generations)
+    )
+    nowhere = Position(numbers=(), direction=(), square=())
+    return Training(about=training.about, now=nowhere, generations=generations)
 
 
 def load_training(path: Path, asked: Training) -> Training:
     """What `save_training` wrote, to go on with it. An error if it is not the one asked for."""
     saved = _load(path, Training, DataError)
+    if not saved.now.numbers:
+        raise DataError(
+            f"{path} only keeps the course of a training, to watch it with `bikefactory show "
+            "training`. It can't go on: give another file with --training FILE"
+        )
     was, wanted = dict(saved.about), dict(asked.about)
     started_from = was.get("started_from", NOTHING)
     # Nobody has to say again where it started. And a training can save its best network over its
@@ -276,14 +304,5 @@ def load_training(path: Path, asked: Training) -> Training:
     its_own = any(asked.now.numbers == generation.numbers for generation in saved.generations)
     if wanted["started_from"] == NOTHING or (started_from != NOTHING and its_own):
         wanted["started_from"] = started_from
-    odd = [
-        f"{name.replace('_', ' ')} is {was.get(name)}, not {wanted.get(name)}"
-        for name in was | wanted
-        if was.get(name) != wanted.get(name)
-    ]
-    if odd:
-        raise DataError(
-            f"{path} holds another training:\n  {'\n  '.join(odd)}\n"
-            "Give the new one a file of its own: --training FILE"
-        )
+    refuse_another(path, was, wanted)
     return saved

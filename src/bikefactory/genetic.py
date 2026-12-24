@@ -1,5 +1,6 @@
 """The genetic algorithm: it finds how much each fact counts (D-029) by letting many candidates
-compete, keeping the best, and mixing them with small random changes, again and again.
+compete, keeping the best, and mixing them with small random changes, again and again. In 150
+generations it plays 54,000 weeks, as many as the neural network (D-037).
 
 Three kinds of weeks, never the same ones: it learns on training weeks, picks the best generation
 on tuning weeks 641 to 740, and is compared on tuning weeks from 1001 on. The expert rule was
@@ -8,16 +9,19 @@ tuned on 1 to 640. The test weeks are out of reach in here.
 
 import random
 import statistics
-from collections.abc import Callable, Iterable, Sequence
+import time
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from bikefactory.comparison import FIRST_WEEK, Difference, difference
-from bikefactory.factory import Factory
-from bikefactory.rules import FACTS, Rule, Weights
+from bikefactory.factory import DataError, Factory, _load, _Record
+from bikefactory.rules import FACTS, Rule, Weights, _with_fingerprints
 from bikefactory.runs import Runs, training
 from bikefactory.simulator import HALF_OF_THE_CORES, Simulation, average, play_many
+from bikefactory.training_file import refuse_another
 
-GENERATIONS = 60
+GENERATIONS = 150
 CANDIDATES = 60
 PARENTS = 12  # the best ones, whose weights go on
 SURVIVORS = 4  # the very best, which also stay as they are
@@ -32,31 +36,92 @@ UNSEEN_WEEKS = range(FIRST_WEEK["tuning"], FIRST_WEEK["tuning"] + 200)  # met by
 Candidate = tuple[float, ...]  # one weight per fact, in the order of FACTS
 
 
-@dataclass(frozen=True)
-class Evolved:
-    weights: Weights
-    generation: int  # the one they come from, counted from 1
-    scores: tuple[float, ...]  # of the best of each generation, all on the same tuning weeks
+class Leader(_Record):
+    """The best candidate of a generation."""
+
+    score: float  # on the judging weeks, the same for all generations
+    seconds: float  # that the generation took
+    weights: Candidate
+
+
+class Evolution(_Record):
+    """A training: all that is needed to go on with it, and what it has found so far."""
+
+    about: Mapping[str, str | int | float]  # what decides how it goes: all the rest follows
+    luck: tuple[int, tuple[int, ...], float | None]  # which random numbers come next
+    candidates: tuple[Candidate, ...]  # who plays the next generation
+    generations: tuple[Leader, ...] = ()
+
+    @property
+    def learned(self) -> int:
+        """How many generations are over."""
+        return len(self.generations)
+
+    @property
+    def scores(self) -> list[float]:
+        return [leader.score for leader in self.generations]
+
+    @property
+    def seconds(self) -> list[float]:
+        """That each generation took."""
+        return [leader.seconds for leader in self.generations]
+
+    @property
+    def best(self) -> int:
+        """The generation whose leader is kept, counted from 1."""
+        return self.scores.index(max(self.scores)) + 1
+
+    @property
+    def best_weights(self) -> Weights:
+        return _weights(self.generations[self.best - 1].weights)
+
+    @property
+    def note(self) -> dict[str, str | int]:
+        """How its best weights were made, for whoever reads their file."""
+        return {"seed": int(self.about["seed"]), "generation": self.best}
+
+
+def begin_evolution(
+    factory: Factory, seed: int, generations: int = GENERATIONS, weeks: int = WEEKS
+) -> Evolution:
+    """A new training, with random candidates. How many generations it gets is fixed here, because
+    the changes get smaller towards the last one."""
+    luck = random.Random(f"genetic algorithm {seed}")
+    candidates = tuple(_changed([0.0] * len(FACTS), 1.0, luck) for _ in range(CANDIDATES))
+    about = {
+        "seed": seed,
+        "generations": generations,
+        "candidates": CANDIDATES,
+        "weeks_a_candidate": weeks,
+        "parents": PARENTS,
+        "survivors": SURVIVORS,
+        "first_change": FIRST_CHANGE,
+        "last_change": LAST_CHANGE,
+    }
+    return Evolution(
+        about=_with_fingerprints(about, factory), luck=luck.getstate(), candidates=candidates
+    )
 
 
 def evolve(
     factory: Factory,
-    seed: int,
-    generations: int = GENERATIONS,
-    weeks: int = WEEKS,
+    so_far: Evolution,
     judging_weeks: Iterable[int] = JUDGING_WEEKS,
     cores: int = HALF_OF_THE_CORES,
-    say: Callable[[str], None] = print,
-) -> Evolved:
-    """In each generation all the candidates play the same weeks, so that nobody wins by luck, and
+) -> Iterator[Evolution]:
+    """Goes on until the last generation, and gives the whole training after each one: it can be
+    saved and stopped at any of them.
+
+    In each generation all the candidates play the same weeks, so that nobody wins by luck, and
     the next generation gets new ones, so that nobody learns a week by heart."""
-    luck = random.Random(f"genetic algorithm {seed}")
-    leaders: list[Weights] = []
-    scores: list[float] = []
-    candidates = [_changed([0.0] * len(FACTS), 1.0, luck) for _ in range(CANDIDATES)]
+    generations, weeks = int(so_far.about["generations"]), int(so_far.about["weeks_a_candidate"])
+    luck = random.Random()
+    luck.setstate(so_far.luck)
     with training(factory) as runs:  # from here on, no test week can be made
         judging = Runs(factory, "tuning").started(judging_weeks)
-        for number in range(generations):
+        for number in range(so_far.learned, generations):
+            began = time.perf_counter()
+            candidates = so_far.candidates
             met = runs.started(luck.randrange(10**9) for _ in range(weeks))
             won = _average_scores(met, [_weights(each) for each in candidates], cores)
             ranking = sorted(range(CANDIDATES), key=lambda place: -won[place])
@@ -64,20 +129,28 @@ def evolve(
 
             # Playing 6 weeks well can be luck. The best one of each generation plays 100 others,
             # always the same, and these scores can be compared from generation to generation.
-            leaders.append(_weights(parents[0]))
-            scores += _average_scores(judging, leaders[-1:], cores)
-            say(
-                f"generation {number + 1} of {generations}: {scores[-1]:.1f} on "
-                f"{len(judging)} tuning weeks, best so far {max(scores):.1f}"
-            )
+            [score] = _average_scores(judging, [_weights(parents[0])], cores)
             change = FIRST_CHANGE * (LAST_CHANGE / FIRST_CHANGE) ** (number / generations)
             children = [
                 _changed(_mixed(luck.choice(parents), luck.choice(parents), luck), change, luck)
                 for _ in range(CANDIDATES - SURVIVORS)
             ]
-            candidates = parents[:SURVIVORS] + children
-    best = scores.index(max(scores))
-    return Evolved(leaders[best], best + 1, tuple(scores))
+            seconds = round(time.perf_counter() - began, 1)
+            leader = Leader(score=score, seconds=seconds, weights=parents[0])
+            so_far = Evolution(
+                about=so_far.about,
+                luck=luck.getstate(),
+                candidates=(*parents[:SURVIVORS], *children),
+                generations=(*so_far.generations, leader),
+            )
+            yield so_far
+
+
+def load_evolution(path: Path, asked: Evolution) -> Evolution:
+    """What `save_training` wrote, to go on with it. An error if it is not the one asked for."""
+    saved = _load(path, Evolution, DataError)
+    refuse_another(path, saved.about, asked.about)
+    return saved
 
 
 def _mixed(one: Candidate, other: Candidate, luck: random.Random) -> list[float]:

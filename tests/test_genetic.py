@@ -17,7 +17,8 @@ from bikefactory.factory import load_factory
 from bikefactory.genetic import (
     JUDGING_WEEKS,
     UNSEEN_WEEKS,
-    Evolved,
+    Evolution,
+    begin_evolution,
     evolve,
     points_lost_without,
 )
@@ -33,9 +34,10 @@ LARGE = load_factory(ROOT / "data/factory.json")
 TRAIN = """
 import sys
 from bikefactory.factory import load_factory
-from bikefactory.genetic import evolve
-evolved = evolve(load_factory(sys.argv[1]), int(sys.argv[2]), 2, 1, [641], say=lambda line: None)
-print(evolved.weights.model_dump_json())
+from bikefactory.genetic import begin_evolution, evolve
+factory = load_factory(sys.argv[1])
+*_, evolved = evolve(factory, begin_evolution(factory, int(sys.argv[2]), 2, 1), [641])
+print(evolved.best_weights.model_dump_json())
 """
 
 
@@ -59,8 +61,7 @@ def test_many_weeks_played_at_once_end_like_one_after_the_other() -> None:
 class Watched:
     """A training, with everything that was played in it."""
 
-    evolved: Evolved
-    lines: list[str]
+    evolved: Evolution
     # One pair per call: how many candidates played, and which weeks. A week is known by the score
     # of a simple rule on it.
     played: list[tuple[int, tuple[float, ...]]]
@@ -71,16 +72,11 @@ GENERATIONS = 8
 
 @pytest.fixture(scope="module")
 def watched() -> Iterator[Watched]:
-    lines: list[str] = []
-    played = []
+    played, generations = [], []
 
     def test_weeks_are_closed() -> None:
         with pytest.raises(PoolError):
             Runs(LARGE, "test").run(1)
-
-    def say(line: str) -> None:
-        test_weeks_are_closed()
-        lines.append(line)
 
     def judging_weeks() -> Iterator[int]:
         for number in (641, 642):
@@ -94,14 +90,16 @@ def watched() -> Iterator[Watched]:
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("bikefactory.genetic.play_many", watch)
-        evolved = evolve(LARGE, 2, GENERATIONS, 2, judging_weeks(), say=say)
-    yield Watched(evolved, lines, played)
+        for evolved in evolve(LARGE, begin_evolution(LARGE, 2, GENERATIONS, 2), judging_weeks()):
+            test_weeks_are_closed()
+            generations.append(evolved)
+    yield Watched(generations[-1], played)
 
 
 def test_the_score_rises_because_the_best_candidates_go_on(watched: Watched) -> None:
     scores = watched.evolved.scores
-    assert len(watched.lines) == len(scores) == GENERATIONS
-    assert scores[watched.evolved.generation - 1] == max(scores)
+    assert len(scores) == GENERATIONS
+    assert scores[watched.evolved.best - 1] == max(scores)
     # From 59 to 84. The best of 60 random candidates, again and again, never got above 75 in 8
     # generations (3 seeds), and neither did mixing any candidates instead of the best ones.
     assert scores[-1] > 78

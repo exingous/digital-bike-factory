@@ -4,18 +4,22 @@ Those on tuning weeks are notes for whoever develops, in a file that git ignores
 import csv
 import io
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-from bikefactory.comparison import KINDS, ComparedPool, Comparison
+from bikefactory.comparison import KINDS, Claim, ComparedPool, Comparison
 from bikefactory.factory import DataError
+from bikefactory.rules import Method
+from bikefactory.runs import Kind
+from bikefactory.simulator import Summary
 
 # Relative to the repository root.
 RUNS_FILES: Mapping[ComparedPool, Path] = {
     "test": Path("results/runs.tsv"),
     "tuning": Path("results/tuning.tsv"),
 }
+REPORT_FILE = Path("results/final-comparison.md")  # of `bikefactory judge`
 COLUMNS = (
     "date_utc",  # the same on all lines of one comparison
     "pool",
@@ -72,25 +76,29 @@ def check_runs_file(path: Path) -> None:
         path.parent.mkdir(exist_ok=True)
 
 
-def add_to_runs(comparison: Comparison, factory_file: str, version: tuple[str, str]) -> int:
-    """For each kind of week, a line per method and then a line per pair. Says how many."""
+def add_to_runs(
+    comparison: Comparison,
+    claims: Mapping[Kind, Sequence[Claim]],
+    factory_file: str,
+    version: tuple[str, str],
+) -> int:
+    """For each kind of week, a line per method and then a line per claim. Says how many."""
     path = RUNS_FILES[comparison.pool]
     now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
     lines: list[list[object]] = []
     for kind in KINDS:
         weeks = [now, comparison.pool, kind, comparison.first_week, comparison.weeks]
-        alone, pairs = [], []
-        for place, method in enumerate(comparison.methods):
-            average = comparison.average(kind, method)
-            about = [method.name, f"{average.score:.2f}", f"{average.on_time:.4f}"]
+        for method in comparison.methods:
+            alone = _numbers(method.name, comparison.average(kind, method))
             how = [method.seed, method.settings, factory_file, *version]
-            alone.append([*weeks, *about, "", "", "", "", "", "", *how])
-            for other in comparison.methods[:place]:
-                gap = comparison.difference(kind, method, other)
-                numbers = [f"{gap.average:.2f}", f"{gap.margin:.2f}"]
-                numbers += [f"{gap.won:.4f}", f"{gap.lost:.4f}", gap.verdict]
-                pairs.append([*weeks, *about, other.name, *numbers, *how])
-        lines += [*alone, *pairs]
+            lines.append([*weeks, *alone, "", "", "", "", "", "", *how])
+        for claim in claims[kind]:
+            gap = claim.difference
+            numbers = [f"{gap.average:.2f}", f"{gap.margin:.2f}"]
+            numbers += [f"{gap.won:.4f}", f"{gap.lost:.4f}", gap.verdict]
+            how = [claim.seed, claim.settings, factory_file, *version]
+            alone = _numbers(claim.method, claim.average)
+            lines.append([*weeks, *alone, claim.against, *numbers, *how])
     text = io.StringIO()
     writer = csv.writer(text, delimiter="\t", lineterminator="\n")
     if not path.exists():
@@ -99,3 +107,22 @@ def add_to_runs(comparison: Comparison, factory_file: str, version: tuple[str, s
     with path.open("a", encoding="utf-8", newline="") as file:
         file.write(text.getvalue())
     return len(lines)
+
+
+def _numbers(name: str, average: Summary) -> list[str]:
+    return [name, f"{average.score:.2f}", f"{average.on_time:.4f}"]
+
+
+def played_before(methods: Sequence[Method]) -> str | None:
+    """When one of these trained methods first met the test weeks, or None. They are known by the
+    fingerprint of their numbers."""
+    file = RUNS_FILES["test"]
+    if not file.exists():
+        return None
+    check_runs_file(file)
+    trained = {method.settings for method in methods}
+    with file.open(encoding="utf-8", newline="") as lines:
+        for line in csv.DictReader(lines, delimiter="\t"):
+            if line["settings"] in trained:
+                return f"{line['method']} on {line['date_utc']}, commit {line['commit'][:7]}"
+    return None

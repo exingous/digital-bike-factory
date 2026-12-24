@@ -588,6 +588,30 @@ Rejected: A, nothing to draw and no reason why a machine doesn't fit; C, overlap
 Consequences: + easy to draw, check and rearrange / − all machines look equally large · Revisit if: the market (E13)
 sells machines of different sizes.
 
+## D-037 · How the final comparison is judged, fixed before the training
+Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M3)
+Context: D-032 asks for one big training and one look at the test weeks. Whoever sees results first can always find a rule
+that flatters them, so this entry is older than the results.
+Decision:
+- Who: 5 networks and 5 genetic algorithms, seeds 1 to 5, and the expert rule as tuned. Every one of them counts, also a bad one.
+- Same practice: both play 54,000 training weeks. For the genetic algorithm that is 150 generations instead of 60; no other
+  setting changes. The network: 150 generations, then the step for saving paint (D-033).
+- The one that is published (website, data/): the middle of its 5 on normal tuning weeks 4701 to 5000, chosen before any test week.
+- Then all of them play test weeks 301 to 600, normal, calm and hard, once. The headline is on normal weeks (D-028). Weeks 1 to 300
+  have been played three times by older versions of the expert rule and the genetic algorithm, so fresh ones are cleaner.
+- The claim compares the average of the 5 networks with the average of the 5 genetic algorithms, and with the expert rule. Its margin
+  covers the luck of the weeks and of the training: √((1.96 × error of the weeks)² + (2.78 × error of the trainings)²), where
+  the error of the trainings is √(spread² / 5) for each method that was trained 5 times, added as squares. 2.78 is Student's t
+  for 5 trainings. A win or a loss needs a difference larger than that margin; anything else is a tie.
+- Shown with it: all 10 scores, the 5 networks before they learned, and the slider for all 5 networks.
+- No second training if the result disappoints. A bug that changes play is the only reason to start again, and is then told.
+Why: the published network is a normal one, not a lucky one, and the test weeks choose nothing. The same practice removes the
+easiest objection: until now the network had 2.5 times more.
+Rejected: publishing the best (that is luck); choosing the middle on the test weeks (harmless, but then they choose something); the
+margin of the weeks alone, as until now (it says nothing about the next training).
+Consequences: + a result that can be defended / − about 3 hours of training, and a wide margin with only 5 trainings each ·
+Revisit if: the factory changes again before the website is out.
+
 ## D-038 · The floor looks like a blueprint, with real little bikes
 Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M3)
 Options: A) a plan seen from above, every bike a point of light  B) a small world seen at an angle  C) real 3D
