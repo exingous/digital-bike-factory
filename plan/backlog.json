@@ -2068,7 +2068,14 @@
           },
           "tags": [],
           "check": "`bikefactory run --week 3 --rule expert` names the worst jams",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              41
+            ],
+            "model": "opus",
+            "tokens": 349824
+          }
         },
         {
           "id": "E04-S04",
