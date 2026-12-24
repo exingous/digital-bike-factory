@@ -46,7 +46,7 @@ CHANGE = 0.05  # how large the change of a number typically is
 STEP = 0.02  # how far a number moves in one generation, at most or nearly
 
 # The second step, for saving paint.
-PAINT_GENERATIONS = 60
+PAINT_GENERATIONS = 80
 POINTS_PER_COLOUR_CHANGE = 0.05  # what one costs a week, with the slider at 1 (D-033)
 
 _FOR_PAINT = range(*bikefactory_core.network_numbers_for_saving_paint())

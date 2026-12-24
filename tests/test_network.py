@@ -44,7 +44,9 @@ def test_without_a_trained_network_a_new_one_plays_and_says_so(capsys: Output) -
 def scores_by_hand(
     numbers: list[float], save_paint: float, are_repairs: bool, options: list[list[float]]
 ) -> list[float]:
-    """The network of D-031, written a second time from the decision."""
+    """The network of D-031, written a second time from the decision. With D-033: how much saving
+    paint counts is read by a job that needs a colour change, and only by such a job."""
+    change = [name for name, *_ in bikefactory_core.facts()].index("colour change needed")
     rows = [numbers[place : place + 16] for place in range(0, len(numbers), 16)]
     first_counts, first_start = rows[:-35], rows[-35]
     second_counts, second_start, last = rows[-34:-2], rows[-2], rows[-1]
@@ -58,7 +60,8 @@ def scores_by_hand(
     for facts in options:
         other_kind = [0.0] * (len(first_counts) - 2 - len(facts))
         both_kinds = other_kind + facts if are_repairs else facts + other_kind
-        first.append(layer([*both_kinds, are_repairs, save_paint], first_counts, first_start))
+        paint = save_paint * both_kinds[change]
+        first.append(layer([*both_kinds, are_repairs, paint], first_counts, first_start))
     average = [sum(given) / len(options) for given in zip(*first, strict=True)]
     second = [layer(own + average, second_counts, second_start) for own in first]
     return [sum(v * n for v, n in zip(units, last, strict=True)) for units in second]
