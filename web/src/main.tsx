@@ -1,65 +1,49 @@
-// Where the page starts: it gets the files and the simulator, and hands them to React.
+// Where the page starts: it gets the files, the simulator and the 3D, and hands them to React.
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import startRust from "../../rust/web/pkg/bikefactory_core.js";
 import factoryFile from "./files/factory.json?url";
 import methodsFile from "./files/methods.json?url";
-import weekFile from "./files/week.json?url";
-import { movesOf } from "./moves.ts";
-import { type Opening, Page, type Play, type Played } from "./Page.tsx";
-import { type Factory, type Method, openWeek, playWeek, type Week, waysOf } from "./simulator.ts";
+import { Page } from "./Page.tsx";
+import { SMALL_SCREEN } from "./Stage.tsx";
+import type { Factory, Method } from "./simulator.ts";
+import { read, Weeks } from "./weeks.ts";
+import "./shared.css";
 import "./page.css";
+
+// The address can ask for something: ?week=3, ?run=expert, ?view=flat, or ?view=3d on a computer
+// without a graphics chip.
+const asked = new URLSearchParams(window.location.search);
+
+/** Not on a phone, and not on a computer without a graphics chip: that is too slow. */
+function canShow3D(): boolean {
+  const view = asked.get("view");
+  if (view === "flat" || SMALL_SCREEN.matches) return false;
+  const options = { failIfMajorPerformanceCaveat: view !== "3d" };
+  const canvas = document.createElement("canvas");
+  const test = canvas.getContext("webgl2", options) as WebGL2RenderingContext | null;
+  test?.getExtension("WEBGL_lose_context")?.loseContext(); // a browser has only a few
+  return test !== null;
+}
 
 const root = document.getElementById("root");
 if (root === null) throw new Error("index.html has no #root");
-
-async function read<Content>(file: string): Promise<Content> {
-  const answer = await fetch(file);
-  if (!answer.ok) throw new Error(`${file}: ${answer.status}`);
-  return answer.json();
-}
-
 try {
-  const [factory, week, methods] = await Promise.all([
+  // The 3D is the largest part. It comes by itself, and nothing waits for it.
+  const hall = canShow3D() ? import("./hall/view.ts").then(({ View }) => View) : undefined;
+  const [factory, methods] = await Promise.all([
     read<Factory>(factoryFile),
-    read<Week>(weekFile),
     read<Method[]>(methodsFile),
     startRust(),
   ]);
-  const start = openWeek(factory, week);
-  const findWay = waysOf(start);
-  const alreadyPlayed = new Map<string, Played>();
-  const play: Play = async (method, savePaint, isWanted) => {
-    const name = `${method.name} ${savePaint}`;
-    const before = alreadyPlayed.get(name);
-    if (before !== undefined) return before;
-    const now = await playWeek(start, method, savePaint, isWanted);
-    if (now === undefined) return undefined;
-    const { score, colourChanges } = now;
-    const played = { ...movesOf(factory, week, now.events, findWay), score, colourChanges };
-    alreadyPlayed.set(name, played);
-    return played;
-  };
-  const opening = async (name: string): Promise<Opening> => {
-    const method = methods.find((method) => method.name === name);
-    if (method === undefined) throw new Error(`no method called ${name}`);
-    return { method, played: (await play(method, 0)) as Played }; // nobody says it is not wanted
-  };
-  const [first, second, expert] = await Promise.all(
-    ["closest-deadline", "network", "expert"].map(opening),
-  );
+  const weeks = new Weeks(factory, methods);
+  const who = methods.find(({ name }) => name === asked.get("run"))?.name ?? "network";
+  const first = await weeks.play({ week: weeks.first(Number(asked.get("week"))), who });
+  if (first === undefined) throw new Error("nobody said that it is not wanted");
   createRoot(root).render(
     <StrictMode>
-      <Page
-        factory={factory}
-        week={week}
-        methods={methods}
-        play={play}
-        first={first}
-        second={second}
-        expert={expert.played}
-      />
+      <Page {...{ factory, methods, weeks, first, hall }} />
     </StrictMode>,
   );
 } catch (error) {

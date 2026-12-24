@@ -1,154 +1,225 @@
-import { useId, useMemo, useRef, useState } from "react";
-import { clock, type Floor, floorAt, numbersAt, type State } from "./day.ts";
-import { SIGNS } from "./draw.ts";
-import { MINUTES_PER_DAY, type Moves, resultsOf } from "./moves.ts";
-import { FloorPicture, Sign } from "./Picture.tsx";
-import { canSavePaint, type Factory, type Method, type Week } from "./simulator.ts";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { BRAINS } from "./brains.ts";
+import { clock, type Floor, type Numbers, numbersAt, rememberFloors, type State } from "./day.ts";
+import { Legend } from "./FlatPicture.tsx";
+import { Help } from "./Help.tsx";
+import type { View } from "./hall/view.ts";
+import { MINUTES_PER_DAY, resultsOf } from "./moves.ts";
+import { isCalm, SMALL_SCREEN, Stage } from "./Stage.tsx";
+import type { Factory, Method } from "./simulator.ts";
 import { type Time, useTime } from "./time.ts";
+import type { Choice, Game, Weeks } from "./weeks.ts";
 
-const FIRST_MINUTE = 7 * 60 + 45; // of the day, from the opening: soon the evening shift comes
+// Wednesday, far enough from the empty factory of Monday morning. Soon the evening shift comes.
+const START = 2 * MINUTES_PER_DAY + 7 * 60 + 45;
 // Minutes of the factory in one second.
 const SPEEDS = [
-  { speed: 0.25, name: "Slow" },
-  { speed: 1, name: "Normal" },
-  { speed: 4, name: "Fast" },
-  { speed: 16, name: "Fastest" },
+  { speed: 0.25, name: "1×" },
+  { speed: 1, name: "4×" },
+  { speed: 4, name: "16×" },
+  { speed: 16, name: "64×" },
 ];
 
-/** The whole week, as one method played it. */
-export type Played = Moves & { score: number; colourChanges: number };
-/** No answer if the week is no longer wanted before its end. */
-export type Play = (
-  method: Method,
-  savePaint: number,
-  isWanted?: () => boolean,
-) => Promise<Played | undefined>;
-/** Who decides in a factory when the page opens. */
-export type Opening = { method: Method; played: Played };
-
-const ABOUT: Record<string, string> = {
-  "oldest-first": "A simple rule: the bike that arrived first goes first.",
-  "closest-deadline": "A simple rule: the bike that is due first goes first.",
-  "quickest-first": "A simple rule: the bike whose next step is the shortest goes first.",
-  expert:
-    "A rule from research, tuned for this factory. It weighs points, urgency, speed, colour and room.",
-  genetic:
-    "It weighs all it can see of a job. The weights come from trying many and keeping the best.",
-  network: "A small AI that learned only by playing.",
-};
+/** What is counted today. Whoever counts something more adds a line here. */
+const COUNTED: { name: string; value: (numbers: Numbers) => string }[] = [
+  { name: "bikes finished", value: ({ finished }) => String(finished) },
+  { name: "orders late", value: ({ late }) => String(late) },
+  { name: "machine hours blocked", value: ({ blockedHours }) => blockedHours.toFixed(1) },
+];
 
 export function Page(props: {
   factory: Factory;
-  week: Week;
   methods: Method[];
-  play: Play;
-  first: Opening;
-  second: Opening;
-  expert: Played;
+  weeks: Weeks;
+  first: Game;
+  hall?: Promise<typeof View>; // the 3D, if this screen can show it
 }) {
-  const { factory, week, methods, play, first, second, expert } = props;
-  const { open_minutes } = factory.numbers;
-  const time = useTime(week.morning + FIRST_MINUTE, 1, week.days, open_minutes);
-  const day = Math.floor(time.now / MINUTES_PER_DAY); // 0 is Monday
+  const { factory, methods, weeks, first } = props;
+  const { game, wanted, choose, problem } = useGame(weeks, first);
+  const { hall, lose } = useHall(props.hall);
+  const view = useRef<View>(null);
+  const time = useTime(START, SPEEDS[0].speed, first.week.days, factory.numbers.open_minutes);
+  const { now } = time;
+  const day = Math.floor(now / MINUTES_PER_DAY); // 0 is Monday
   const morning = day * MINUTES_PER_DAY;
-  const results = useMemo(() => resultsOf(factory, expert, morning), [factory, expert, morning]);
-  const { late, blockedHours, finished } = numbersAt(results, time.now);
-  const shared = { factory, methods, play, morning, time };
+  const floorOf = useMemo(() => rememberFloors(factory, game.moves), [factory, game]);
+  const results = useMemo(
+    () => [game.moves, game.rivalMoves].map((moves) => resultsOf(factory, moves, morning)),
+    [factory, game, morning],
+  );
+  const label = inWords(floorOf(now), clock(factory, now - morning));
+
   return (
-    <>
-      <main>
-        <h1>The same day in two factories: you choose who runs them</h1>
-        <p>
-          A simulated bike factory: {factory.machines.length} machines,{" "}
-          {factory.numbers.workers.length} workers, {factory.ordersPerDay} new orders a day. Both
-          sides get the same orders, workers and breakdowns: only who decides can differ.
-        </p>
-        <p>
-          The simple rules are easy opponents. A strong one is the <strong>expert rule</strong>,
-          known from research and tuned for this factory.
-          <span className="expert">
-            By {clock(factory, time.now - morning)} it has <strong>{late}</strong> late{" "}
-            {late === 1 ? "order" : "orders"}, <strong>{blockedHours.toFixed(1)}</strong> machine
-            hours blocked and <strong>{finished}</strong> {finished === 1 ? "bike" : "bikes"}{" "}
-            finished.
-          </span>
-        </p>
-        <div className="factories">
-          <FactoryRunBy name="Factory 1" opening={first} {...shared} />
-          <FactoryRunBy name="Factory 2" opening={second} {...shared} />
+    <main className={hall === undefined ? "flat" : "in-3d"} aria-busy={game.choice !== wanted}>
+      <header>
+        <div>
+          <h1>
+            This bike factory is run by{" "}
+            <select
+              aria-label="Who runs the factory"
+              value={wanted.who}
+              onChange={({ target }) => choose({ ...wanted, who: target.value })}
+            >
+              {methods.toReversed().map(({ name }) => (
+                <option key={name} value={name}>
+                  {BRAINS[name].inTitle}
+                </option>
+              ))}
+            </select>
+          </h1>
+          <p>{problem ?? BRAINS[wanted.who].about}</p>
         </div>
-        <ul className="signs">
-          {SIGNS.map(({ text, drawing }) => (
-            <li key={text}>
-              <Sign draw={drawing} />
-              {text}
-            </li>
-          ))}
-        </ul>
-        <p className="small">
-          Between two whole minutes, only the drawing moves: the simulator counts whole minutes.
-          Carts take the shortest way along the aisles, at{" "}
-          {factory.numbers.carts?.metres_per_minute} metres a minute, and a square is{" "}
-          {factory.numbers.carts?.map.metres_per_square} metres wide. Workers and the mechanic need
-          no time to walk in this simulation, so they appear at their next machine at once. Normal
-          speed shows one minute of the factory in a second, slow a quarter of a minute, fast 4 and
-          fastest 16. The factory is closed from midnight to {clock(factory, 0)}, and the page skips
-          these hours: only jobs and rides that have already begun are finished then.
-        </p>
-        <p className="small">
-          This is one example: made-up week {week.week}, played by the simulator in your browser. No
-          method learned from this week or was tuned on it. Another week can end differently, so
-          this is no general result. Bikes finished and hours blocked count from {clock(factory, 0)}
-          . Late are all orders that missed their deadline, also those from the days before that
-          were still in the factory this morning. Points: an order on time wins all its points, a
-          late one half of them at most, and rush orders count 3 times. In the whole week the expert
-          rule wins {expert.score.toFixed(1)} of 100 points, with {expert.colourChanges} changes of
-          paint colour.
-        </p>
-      </main>
-      <TimeBar {...{ factory, time, day }} weekdays={week.weekdays} />
-    </>
+        <table>
+          <caption className="hidden">Today, until {clock(factory, now - morning)}</caption>
+          <thead>
+            <tr>
+              <td>Today</td>
+              {COUNTED.map(({ name }) => (
+                <th key={name} scope="col">
+                  {name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {[game.who, game.rival].map(({ name, title }, row) => (
+              <tr key={name} className={row === 0 ? "runs" : "rival"}>
+                <th scope="row">{title}</th>
+                {COUNTED.map((counted) => (
+                  <td key={counted.name}>{counted.value(numbersAt(results[row], now))}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </header>
+      {hall === null ? (
+        <div className="stage" />
+      ) : (
+        <Stage
+          {...{ factory, floorOf, time, label, hall, view }}
+          moves={game.moves}
+          onLost={lose}
+        />
+      )}
+      <footer className="panel">
+        <TimeBar {...{ factory, time, day }} weekdays={game.week.weekdays} />
+        <button
+          type="button"
+          className="more"
+          title="Another made-up week, with other orders and breakdowns"
+          onClick={() => choose({ ...wanted, week: weeks.after(wanted.week) })}
+        >
+          New week
+        </button>
+        {hall && <CameraButtons view={view} />}
+        <Help factory={factory} week={game.week.week} isFlat={hall === undefined} />
+      </footer>
+      {hall === undefined && <Legend />}
+    </main>
   );
 }
 
+/** The week that is shown. After a new choice the old one stays until the new one is played: about a
+ * tenth of a second. */
+function useGame(weeks: Weeks, first: Game) {
+  const [game, setGame] = useState(first);
+  const [wanted, setWanted] = useState(first.choice);
+  const [problem, setProblem] = useState<string>();
+  const newest = useRef(wanted);
+  async function choose(next: Choice) {
+    setWanted(next);
+    setProblem(undefined);
+    newest.current = next;
+    const isWanted = () => newest.current === next;
+    try {
+      const played = await weeks.play(next, isWanted);
+      if (played && isWanted()) setGame(played);
+    } catch {
+      if (!isWanted()) return;
+      setWanted(game.choice);
+      setProblem("This week could not be loaded. Is there a connection to the internet?");
+    }
+  }
+  return { game, wanted, choose, problem };
+}
+
+/** The 3D comes after the rest of the page. Until then: null. If it can't come, or while the window is
+ * too small for it: undefined. */
+function useHall(coming?: Promise<typeof View>) {
+  const [hall, setHall] = useState<typeof View | null | undefined>(coming && null);
+  const lose = useCallback(() => setHall(undefined), []);
+  useEffect(() => {
+    // React calls a function that it is given, and a class is one: so a function that gives the class.
+    coming?.then((View) => setHall(() => View), lose);
+  }, [coming, lose]);
+  const isSmall = useSyncExternalStore(whenItsSizeChanges, () => SMALL_SCREEN.matches);
+  return { hall: isSmall ? undefined : hall, lose };
+}
+
+const whenItsSizeChanges = (tell: () => void) => {
+  SMALL_SCREEN.addEventListener("change", tell);
+  return () => SMALL_SCREEN.removeEventListener("change", tell);
+};
+
 function TimeBar(props: { factory: Factory; time: Time; weekdays: string[]; day: number }) {
   const { factory, time, weekdays, day } = props;
+  const { open_minutes } = factory.numbers;
   const minute = time.now % MINUTES_PER_DAY;
   const now = clock(factory, minute);
   const letGo = () => time.hold(false);
   return (
-    <div className="time">
-      <button type="button" onClick={time.toggle}>
-        {time.playing ? "Pause" : "Play"}
-      </button>
-      <span className="clock">{now}</span>
-      <input
-        type="range"
-        min={0}
-        max={factory.numbers.open_minutes}
-        value={minute}
-        aria-label="Time of day"
-        // A screen reader reads each new text aloud, so while it plays there is one an hour.
-        aria-valuetext={time.playing ? `playing, after ${now.slice(0, 2)}:00` : now}
-        onChange={(event) => time.goTo(day * MINUTES_PER_DAY + event.target.valueAsNumber)}
-        onPointerDown={() => time.hold(true)}
-        onPointerUp={letGo}
-        onPointerCancel={letGo}
-        onBlur={letGo}
-      />
-      <select
-        aria-label="Day"
-        value={weekdays[day]}
-        onChange={(event) => time.goTo(event.target.selectedIndex * MINUTES_PER_DAY + minute)}
+    <>
+      <button
+        type="button"
+        className="main icon"
+        aria-label={time.playing ? "Pause" : "Play"}
+        onClick={time.toggle}
       >
-        {weekdays.map((name) => (
-          <option key={name}>{name}</option>
-        ))}
-      </select>
-      <fieldset className="speeds">
-        <legend>Speed</legend>
+        <svg viewBox="0 0 18 18" aria-hidden="true">
+          <path d={time.playing ? "M4 3h3v12H4zM11 3h3v12h-3z" : "M5 2.5v13l10.5-6.5z"} />
+        </svg>
+      </button>
+      <div className="clock">
+        <strong>{now}</strong>
+        <select
+          aria-label="Day"
+          value={day}
+          onChange={({ target }) => time.goTo(target.selectedIndex * MINUTES_PER_DAY + minute)}
+        >
+          {weekdays.map((name, number) => (
+            <option key={name} value={number}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="day">
+        <input
+          type="range"
+          min={0}
+          max={open_minutes}
+          value={minute}
+          style={{ "--done": `${(100 * minute) / open_minutes}%` } as React.CSSProperties}
+          aria-label="Time of day"
+          // A screen reader reads each new text aloud, so while it plays there is one an hour.
+          aria-valuetext={time.playing ? `playing, after ${now.slice(0, 2)}:00` : now}
+          onChange={(event) => time.goTo(day * MINUTES_PER_DAY + event.target.valueAsNumber)}
+          onPointerDown={() => time.hold(true)}
+          onPointerUp={letGo}
+          onPointerCancel={letGo}
+          onBlur={letGo}
+        />
+        <div className="hours" aria-hidden="true">
+          {[0, 1, 2, 3, 4].map((part) => (
+            <span key={part}>{clock(factory, (part * open_minutes) / 4)}</span>
+          ))}
+        </div>
+      </div>
+      <fieldset className="choice">
+        <legend className="hidden">Speed</legend>
         {SPEEDS.map(({ speed, name }) => (
-          <label key={name}>
+          <label key={name} title={`${speed * 60} seconds of the factory in one second`}>
             <input
               type="radio"
               name="speed"
@@ -159,96 +230,37 @@ function TimeBar(props: { factory: Factory; time: Time; weekdays: string[]; day:
           </label>
         ))}
       </fieldset>
-    </div>
+    </>
   );
 }
 
-function FactoryRunBy(props: {
-  name: string;
-  opening: Opening;
-  factory: Factory;
-  methods: Method[];
-  play: Play;
-  morning: number;
-  time: Time;
-}) {
-  const { name, opening, factory, methods, play, morning, time } = props;
-  const id = useId();
-  const [choice, setChoice] = useState({ method: opening.method, savePaint: 0 });
-  // Until the week of a new choice is played, the page shows the one before, and dims it.
-  const [{ played, by }, setShown] = useState({ played: opening.played, by: choice });
-  const newest = useRef(choice);
-  async function choose(next: typeof choice) {
-    setChoice(next);
-    newest.current = next;
-    const isWanted = () => newest.current === next;
-    const week = await play(next.method, next.savePaint, isWanted);
-    if (week !== undefined && isWanted()) setShown({ played: week, by: next });
-  }
-  const floorOf = useMemo(
-    () => rememberLast((minute) => floorAt(factory, played, minute)),
-    [factory, played],
-  );
-  const floor = floorOf(time.now);
-  const results = useMemo(() => resultsOf(factory, played, morning), [factory, played, morning]);
-  const { late, blockedHours, finished } = numbersAt(results, time.now);
-  const label = inWords(floor, clock(factory, time.now - morning));
+function CameraButtons({ view }: { view: React.RefObject<View | null> }) {
+  const buttons = [
+    { name: "Come nearer", drawing: "M8 3v10M3 8h10", press: () => view.current?.eye.zoom(0.8) },
+    { name: "Go farther", drawing: "M3 8h10", press: () => view.current?.eye.zoom(1.25) },
+    {
+      name: "Back to the first view",
+      drawing: "M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10",
+      press: () => view.current?.eye.goHome(!isCalm()),
+    },
+  ];
   return (
-    <section aria-label={name} aria-busy={by !== choice}>
-      <div className="brain">
-        <h2>
-          <label htmlFor={`${id}who`}>{name} is run by</label>
-        </h2>
-        <select
-          id={`${id}who`}
-          value={choice.method.name}
-          onChange={({ target }) => choose({ ...choice, method: methods[target.selectedIndex] })}
+    <div className="camera">
+      {buttons.map(({ name, drawing, press }) => (
+        <button
+          key={name}
+          type="button"
+          className="icon"
+          aria-label={name}
+          title={name}
+          onClick={press}
         >
-          {methods.map((method) => (
-            <option key={method.name} value={method.name}>
-              {method.title}
-            </option>
-          ))}
-        </select>
-      </div>
-      <FloorPicture {...{ factory, floorOf, time, label }} moves={played} />
-      <dl>
-        <div>
-          <dt>late orders</dt>
-          <dd>{late}</dd>
-        </div>
-        <div>
-          <dt>machine hours blocked</dt>
-          <dd>{blockedHours.toFixed(1)}</dd>
-        </div>
-        <div>
-          <dt>bikes finished</dt>
-          <dd>{finished}</dd>
-        </div>
-      </dl>
-      <div className="about">
-        <p>
-          {ABOUT[choice.method.name]} Whole week:{" "}
-          <strong>{played.score.toFixed(1)} of 100 points</strong>,{" "}
-          <strong>{played.colourChanges}</strong> colour changes.
-        </p>
-        {canSavePaint(choice.method) && (
-          <div className="paint">
-            <label htmlFor={`${id}paint`}>Save paint</label>
-            <input
-              id={`${id}paint`}
-              type="range"
-              min={0}
-              max={1}
-              step={0.1}
-              value={choice.savePaint}
-              onChange={({ target }) => choose({ ...choice, savePaint: target.valueAsNumber })}
-            />
-            <output htmlFor={`${id}paint`}>{choice.savePaint}</output>
-          </div>
-        )}
-      </div>
-    </section>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d={drawing} />
+          </svg>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -264,13 +276,4 @@ function inWords({ machines, workers }: Floor, now: string): string {
     `${count("waits for part", "waits for mechanic", "in repair")} broken, ` +
     `${free.length} of ${onShift.length} workers free.`
   );
-}
-
-/** Asked for the same minute again, it gives the same answer without working it out. */
-function rememberLast<Answer>(ask: (minute: number) => Answer): (minute: number) => Answer {
-  let last: { minute: number; answer: Answer } | undefined;
-  return (minute) => {
-    if (last?.minute !== minute) last = { minute, answer: ask(minute) };
-    return last.answer;
-  };
 }

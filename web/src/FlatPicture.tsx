@@ -1,20 +1,12 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import type { Floor } from "./day.ts";
-import { drawFloor, drawMotion, penFor, shape } from "./draw.ts";
+import { drawFloor, drawMotion, middleOf, penFor, SIGNS, shape, signAt } from "./draw.ts";
 import type { Pen } from "./figures.ts";
-import type { Moves } from "./moves.ts";
-import type { Factory } from "./simulator.ts";
-import type { Time } from "./time.ts";
+import type { PictureProps } from "./Stage.tsx";
 
-/** One factory, moving. `label` says the same in words, for visitors who can't see it. */
-export function FloorPicture(props: {
-  factory: Factory;
-  moves: Moves;
-  floorOf: (minute: number) => Floor;
-  time: Time;
-  label: string;
-}) {
-  const { factory, moves, floorOf, time, label } = props;
+/** The factory from above, moving. */
+export function FlatPicture(props: PictureProps) {
+  const { factory, moves, floorOf, time, label, picture, onDrawn } = props;
   const { columns, rows } = shape(factory);
   const still = useRef<HTMLCanvasElement>(null);
   const moving = useRef<HTMLCanvasElement>(null);
@@ -27,6 +19,11 @@ export function FloorPicture(props: {
   useEffect(() => {
     if (width === 0) return;
     const height = (width * rows) / columns;
+    picture.current = {
+      signAt: (x, y) => signAt(factory, width, x, y),
+      onScreen: (sign) => middleOf(factory, width, sign),
+    };
+    onDrawn();
     let drawn: Floor | undefined;
     return listen((now, speed) => {
       const floor = floorOf(Math.floor(now));
@@ -38,18 +35,31 @@ export function FloorPicture(props: {
       const pen = penFor(moving.current, width, height);
       if (pen) drawMotion(pen, factory, moves, floor, now, speed, width);
     });
-  }, [listen, factory, moves, floorOf, width, rows, columns]);
+  }, [listen, factory, moves, floorOf, width, rows, columns, picture, onDrawn]);
 
   return (
-    <div className="floor" role="img" aria-label={label} style={{ aspectRatio: columns / rows }}>
+    <div role="img" aria-label={label}>
       <canvas ref={still} />
       <canvas ref={moving} />
     </div>
   );
 }
 
-/** A small picture that stands still, for the legend. The text beside it says what it is. */
-export function Sign({ draw }: { draw: (pen: Pen) => void }) {
+/** What the signs in the flat picture mean. In 3D one sees the things themselves. */
+export function Legend() {
+  return (
+    <ul className="legend">
+      {SIGNS.map(({ text, drawing }) => (
+        <li key={text}>
+          <SmallPicture draw={drawing} />
+          {text}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function SmallPicture({ draw }: { draw: (pen: Pen) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const pen = penFor(canvas.current, 36, 34);

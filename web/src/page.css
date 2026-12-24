@@ -1,309 +1,344 @@
-:root {
-  color-scheme: dark;
-  --paper: #0d4a86;
-  --deep: #083761;
-  --line: #cfe6ff;
-  --ink: #f4faff;
-  --edge: clamp(12px, 1.3vw, 32px);
-}
-* {
-  box-sizing: border-box;
-}
-body {
-  margin: 0;
-  background: var(--paper);
-  color: var(--ink);
-  font:
-    16px / 1.5 "Avenir Next",
-    "Segoe UI",
-    system-ui,
-    sans-serif;
+/* The page with the factory. Colours, letters and buttons are in shared.css. */
+:root[data-ui] {
+  overflow: hidden; /* the 3D factory fills the screen, and the wheel of the mouse comes nearer */
 }
 main {
-  max-width: 1900px;
-  margin: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 40px;
   padding: var(--edge);
 }
-h1 {
-  margin: 0 0 10px;
-  font-size: clamp(26px, 2.6vw, 44px);
-  font-weight: 600;
-  line-height: 1.08;
-  letter-spacing: -0.01em;
-  text-wrap: balance;
+header p {
+  max-width: 330px;
+  margin-top: 8px;
+  color: var(--quiet);
 }
-h2 {
-  flex: none;
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
+h1 select {
+  font-weight: 700;
 }
-p {
-  max-width: 150ch;
-  margin: 0 0 6px;
-}
-strong,
-dd,
-.clock,
-output {
-  font-weight: 600;
+
+/* The one who runs the factory, large, and a strong one to compare with, small. */
+table {
+  border-spacing: 0;
   font-variant-numeric: tabular-nums;
 }
-/* A line of its own: the text above it doesn't move while the numbers grow. */
-.expert {
-  display: block;
+thead {
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 1.25;
+  vertical-align: bottom;
 }
-.floor {
+th,
+td {
+  padding: 0 0 0 24px;
+  font-weight: inherit;
+  text-align: right;
+}
+th[scope="row"] {
+  padding-left: 0;
+  white-space: nowrap;
+}
+.runs {
+  font-weight: 600;
+}
+.runs td {
+  font-size: clamp(26px, 2.5vw, 36px);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.rival {
+  color: var(--quiet);
+}
+
+/* The flat factory: as wide as the page, but never higher than the screen. */
+.flat .stage {
   position: relative;
+  width: 100%;
+  max-width: max(600px, (100dvh - 230px) * var(--shape));
+  margin: 0 auto;
+  aspect-ratio: var(--shape);
 }
-.floor canvas {
+.flat .stage canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-.factories {
+.legend {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--edge);
-  margin-top: 12px;
-}
-section {
-  min-width: 0;
-  container-type: inline-size;
-}
-/* Its new week is still being played. On a fast computer that is over before it shows. */
-section[aria-busy="true"] > :is(.floor, dl, .about) {
-  opacity: 0.4;
-  transition: opacity 0s 0.15s;
-}
-.brain {
-  display: flex;
-  align-items: center;
-  gap: 4px 12px;
-  margin-bottom: 6px;
-}
-/* As high for every method, so that nothing on the page moves when the slider appears. */
-.about {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-height: 52px;
-}
-.about p {
-  flex: 3;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 4px 18px;
   margin: 0;
-  font-size: 15px;
-  line-height: 1.4;
-}
-.paint {
-  display: flex;
-  flex: 2;
-  align-items: center;
-  gap: 10px;
-}
-.paint label {
-  white-space: nowrap;
-}
-select {
-  min-height: 44px;
-  max-width: 100%;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--deep);
-  color: var(--ink);
-  font: inherit;
-  font-size: 18px;
-  font-weight: 600;
-}
-dl {
-  display: flex;
-  gap: 28px;
-  margin: 6px 0 4px;
-}
-dl div {
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
-}
-dt {
+  padding: var(--edge);
+  font-size: 14px;
   line-height: 1.25;
-}
-dd {
-  margin: 0;
-  font-size: 34px;
-  line-height: 1.15;
-}
-.signs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 24px;
-  margin: 22px 0 16px;
-  padding: 0;
   list-style: none;
 }
-.signs li {
+.legend li {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.signs canvas {
+.flat .legend canvas {
+  flex: none;
   width: 36px;
   height: 34px;
 }
-.small {
-  font-size: 14px;
+
+/* The 3D factory lies behind everything. */
+.in-3d .stage {
+  position: fixed;
+  inset: 0;
 }
-.time {
-  position: sticky;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px 16px;
-  padding: 8px var(--edge) calc(8px + env(safe-area-inset-bottom));
-  background: var(--deep);
+.in-3d .stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  cursor: grab;
+  touch-action: none;
 }
-button {
-  min-width: 88px;
-  min-height: 44px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--line);
-  color: var(--deep);
-  font: inherit;
-  font-weight: 700;
+.in-3d .stage canvas:active {
+  cursor: grabbing;
 }
-output,
-.clock {
-  min-width: 1.6em; /* so that a slider keeps its length between "0" and "0.5" */
-  font-size: 22px;
+.in-3d .stage canvas:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--accent);
 }
-input[type="range"] {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  accent-color: var(--line);
+.in-3d header {
+  position: relative;
+  z-index: 1;
+  flex-wrap: nowrap;
+  pointer-events: none; /* the factory can be turned here too */
 }
-.speeds {
-  display: flex;
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+.in-3d h1 {
+  pointer-events: auto;
 }
-.speeds legend,
-.speeds input {
+/* From near, the words need a calm ground. */
+.in-3d header::before {
   position: absolute;
+  z-index: -1;
+  inset: 0 0 -50px;
+  background: linear-gradient(var(--sky) 60%, transparent);
+  content: "";
   opacity: 0;
 }
-.speeds label {
+[data-near="true"] .in-3d header::before {
+  opacity: 0.9;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .in-3d header::before {
+    transition: opacity 0.4s;
+  }
+}
+/* The week of a new choice is still being played. On a fast computer that is over before it shows. */
+[aria-busy="true"] :is(.stage, table) {
+  opacity: 0.4;
+  transition: opacity 0s 0.3s;
+}
+
+/* Above a machine. Each one has a point on the screen (Stage.tsx), and its text stands over it. */
+.signs {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sign {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  min-width: 0;
+  height: 0;
+  min-height: 0;
+  padding: 0;
+  outline: none;
+}
+.sign span {
+  position: absolute;
+  bottom: 10px;
+  left: 0;
+  width: max-content;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: var(--panel);
+  box-shadow: 0 2px 8px rgb(20 40 40 / 0.18);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  transform: translateX(-50%);
+}
+/* A thin line down to the machine. */
+.sign span::after {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 1.5px;
+  height: 10px;
+  background: var(--ink);
+  content: "";
+  opacity: 0.6;
+}
+.sign.blocked span,
+.sign.blocked span::after {
+  background: #d9440c;
+  color: #fff;
+  opacity: 1;
+}
+.sign.broken span {
+  background: #22343a;
+  color: #fff;
+}
+.sign i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent);
+  vertical-align: -1px;
+}
+.sign.about {
+  z-index: 1;
+}
+.sign.about span {
+  max-width: 270px;
+  padding: 7px 11px;
+  background: var(--ink);
+  color: var(--sky);
+  font-weight: 500;
+  text-align: left;
+}
+
+footer {
+  position: sticky;
+  z-index: 1;
+  bottom: calc(var(--edge) * 0.8);
   display: flex;
   align-items: center;
-  min-height: 42px;
-  padding: 0 12px;
-  border-radius: 5px;
+  gap: 14px;
+  width: calc(100% - 2 * var(--edge));
+  max-width: 1010px;
+  margin: 14px var(--edge) calc(var(--edge) * 0.8);
+  padding: 9px 12px 9px 9px;
+}
+.in-3d footer {
+  margin-top: auto;
+}
+footer button {
+  flex: none;
+}
+footer .main {
+  width: 42px;
+  height: 42px;
+}
+.main svg {
+  fill: currentColor;
+}
+.clock {
+  flex: none;
+  min-width: 92px;
+  line-height: 1.15;
+}
+.clock strong {
+  display: block;
+  font-size: 21px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.clock select {
+  border: 0;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.day {
+  flex: 1;
+  min-width: 60px;
+  padding-top: 13px;
+}
+.hours {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: var(--quiet);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.camera {
+  display: flex;
+}
+
+dialog {
+  width: min(620px, 100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: 22px 26px;
+  border: 0;
+  color: inherit;
+}
+dialog::backdrop {
+  background: rgb(20 40 40 / 0.35);
+}
+dialog form {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+dialog p,
+dl {
+  margin: 8px 0 16px;
+}
+dl div {
+  margin-bottom: 5px;
+}
+dt,
+dd {
+  display: inline;
+  margin: 0;
+}
+dt {
   font-weight: 600;
 }
-.speeds label:has(:checked) {
-  background: var(--line);
-  color: var(--deep);
+dt::after {
+  content: ": ";
 }
-.speeds label:has(:focus-visible) {
-  outline: 3px solid #fff;
-  outline-offset: 2px;
-}
-:focus-visible {
-  outline: 3px solid #fff;
-  outline-offset: 2px;
-}
-/* Where longer numbers would need one more line, there is room for it from the start. */
-@media (max-width: 680px) {
-  .expert {
-    min-height: 3em;
+
+@media (max-width: 960px) {
+  .hours span:nth-child(even) {
+    display: none;
   }
 }
-@media (max-width: 342px) {
-  .expert {
-    min-height: 4.5em;
+@media (max-width: 760px) {
+  table {
+    width: 100%;
   }
-}
-/* A narrow factory: on a phone, also one that lies on its side. */
-@container (max-width: 450px) {
-  .brain :is(h2, select) {
-    font-size: 16px;
+  th,
+  td {
+    padding-left: 10px;
   }
-  .brain select {
-    flex: 1;
-    min-width: 0;
-    padding: 0 4px;
+  thead {
+    font-size: 12px;
   }
-  dl {
-    justify-content: space-between;
-    gap: 12px;
-  }
-  dt {
-    font-size: 14px;
-  }
-  dd {
-    font-size: 28px;
-  }
-  .about {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
-    min-height: 92px;
-  }
-  .about > * {
-    flex: none;
-  }
-}
-/* On a phone that lies on its side, both factories fit next to each other. */
-@media (max-width: 900px) and (min-height: 481px), (max-width: 600px) {
-  .factories {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 900px) {
-  .time {
-    gap: 6px 8px;
-    padding-top: 6px;
-    padding-bottom: calc(6px + env(safe-area-inset-bottom));
-  }
-  .time button {
-    min-width: 76px;
-  }
-  .time select {
-    min-width: 0;
-    padding: 0 4px;
-    font-size: 16px;
-  }
-  .speeds label {
-    padding: 0 6px;
-    font-size: 15px;
-  }
-}
-/* Two rows, never three: the menu and the speeds share what there is. */
-@media (max-width: 600px) {
-  .time {
+  footer {
     flex-wrap: wrap;
+    gap: 8px 12px;
   }
-  .time input[type="range"] {
-    flex-basis: 40%;
+  .clock {
+    flex: 1;
   }
-  .time select {
-    flex: 1 1 80px;
+  .day {
+    order: 1;
+    flex: 1 0 100%;
+    padding: 6px 4px 0;
   }
-  .speeds {
-    flex: 0 1 auto;
-  }
-}
-@media (max-width: 380px) {
-  .time select {
-    font-size: 15px;
-  }
-  .speeds label {
-    padding: 0 4px;
-    font-size: 14px;
+  .more {
+    order: 2;
+    background: var(--rule);
   }
 }

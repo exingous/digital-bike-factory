@@ -24,7 +24,9 @@ import {
   PERSON,
   type Pen,
   paint,
+  TEXT,
   TROUBLE,
+  WALL,
 } from "./figures.ts";
 import { MINUTES_PER_DAY, type Moves } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
@@ -63,6 +65,19 @@ function onTheMap(pen: Pen, factory: Factory, width: number): number {
   const size = width / shape(factory).columns;
   pen.translate(-CUT * size, -CUT * size);
   return size;
+}
+
+/** In a picture of this width: the sign of the machine or the area at this point, */
+export function signAt(factory: Factory, width: number, x: number, y: number): string | undefined {
+  const size = width / shape(factory).columns;
+  const sign = factory.squares[Math.floor(y / size + CUT)]?.[Math.floor(x / size + CUT)];
+  return ["#", ".", "IN", "OUT"].includes(sign) ? undefined : sign;
+}
+/** and the middle of the upper edge of the one with this sign. */
+export function middleOf(factory: Factory, width: number, sign: string): [x: number, y: number] {
+  const size = width / shape(factory).columns;
+  const [x, y] = corners(factory).get(sign) ?? [0, 0];
+  return [(x + 0.5 - CUT) * size, (y + 0.1 - CUT) * size];
 }
 
 /** The upper left corner of each thing on the map, in squares. */
@@ -114,9 +129,9 @@ function drawBuilding(
   const [across, down] = [columns * size - 2 * wall, rows * size - 2 * wall];
   // It gets darker from the afternoon on.
   const night = Math.min(Math.max((minuteOfDay - 420) / 360, 0), 1);
-  pen.fillStyle = `rgba(5,30,58,${0.12 + 0.36 * night})`;
+  pen.fillStyle = `rgba(28,44,51,${0.16 + 0.22 * night})`;
   pen.fillRect(wall, wall, across, down);
-  pen.strokeStyle = "rgba(207,230,255,.12)";
+  pen.strokeStyle = "rgba(255,255,255,.2)";
   pen.lineWidth = 1;
   pen.beginPath();
   for (let x = 2; x < columns - 1; x++) {
@@ -129,7 +144,7 @@ function drawBuilding(
   }
   pen.stroke();
   // The walls, with a gap for each door.
-  pen.strokeStyle = INK;
+  pen.strokeStyle = WALL;
   pen.lineWidth = Math.max(size * 0.05, 1.5);
   pen.strokeRect(wall, wall, across, down);
   pen.font = font(Math.max(size * 0.24, 9));
@@ -139,7 +154,7 @@ function drawBuilding(
     const [, y] = corner(door);
     pen.fillStyle = PAPER;
     pen.fillRect(size * 0.8, y + size * 0.1, size * 0.18, size * 0.8);
-    pen.fillStyle = INK;
+    pen.fillStyle = TEXT;
     pen.fillText(door === "IN" ? "In" : "Out", size * 1.06, y + size * 0.32);
   }
 }
@@ -153,7 +168,7 @@ function drawArea(
   { onPaper, slots, full }: Area,
   places: number | null, // null: no limit
 ): void {
-  pen.strokeStyle = full ? TROUBLE : "rgba(207,230,255,.6)";
+  pen.strokeStyle = full ? TROUBLE : "rgba(255,255,255,.9)";
   pen.lineWidth = full ? Math.max(size * 0.06, 2) : 1;
   pen.setLineDash(full ? [] : [size * 0.08, size * 0.07]);
   pen.strokeRect(x + size * 0.06, y + size * 0.06, size * 0.88, size * 0.88);
@@ -164,14 +179,14 @@ function drawArea(
     pen.font = font(size * 0.23, 500);
     pen.textAlign = "left";
     pen.textBaseline = "alphabetic";
-    pen.fillStyle = LINE;
+    pen.fillStyle = TEXT;
     pen.fillText(isPaper ? "Orders" : step, x + size * 0.12, y + size * 0.28, size * 0.76);
   }
   if (isPaper && onPaper > 0) {
     drawOrders(pen, x + size * 0.28, y + size * (named ? 0.62 : 0.5), size * 0.38);
     pen.font = font(size * (onPaper < 100 ? 0.36 : 0.26), 700);
     pen.textAlign = "center";
-    pen.fillStyle = INK;
+    pen.fillStyle = TEXT;
     pen.fillText(String(onPaper), x + size * 0.7, y + size * (named ? 0.75 : 0.63));
   }
   // A rack: the bikes stand close together, each in its slot. More than fit only after a breakdown.
@@ -190,8 +205,8 @@ function drawArea(
     }
     pen.beginPath();
     pen.arc(middleX, middleY, bike === "kept" ? size * 0.055 : size * 0.022, 0, 7);
-    pen.fillStyle = "rgba(207,230,255,.55)";
-    pen.strokeStyle = LINE;
+    pen.fillStyle = "rgba(255,255,255,.8)";
+    pen.strokeStyle = TEXT;
     pen.lineWidth = 1.2;
     if (bike === "kept") pen.stroke();
     else pen.fill();
@@ -241,7 +256,7 @@ function drawMachine(
   if (named) {
     pen.textAlign = "right";
     pen.font = font(size * 0.56, 700);
-    pen.fillStyle = "rgba(207,230,255,.17)";
+    pen.fillStyle = "rgba(255,255,255,.2)";
     pen.fillText(number, x + size * 0.9, y + size * 0.87);
     pen.textAlign = "left";
     pen.font = font(size * 0.255);
@@ -321,7 +336,7 @@ function drawBreakRoom(pen: Pen, factory: Factory, floor: Floor, size: number): 
   const top = (factory.squares.length - 0.95 + 0.12) * size;
   const wide = (factory.squares[0].length - 1.9) * size;
   const high = 0.74 * size;
-  pen.fillStyle = "rgba(5,30,58,.4)";
+  pen.fillStyle = "rgba(255,255,255,.5)";
   pen.beginPath();
   pen.roundRect(left, top, wide, high, size * 0.1);
   pen.fill();
@@ -345,7 +360,7 @@ function drawBreakRoom(pen: Pen, factory: Factory, floor: Floor, size: number): 
   pen.font = font(long ? size * 0.26 : 11);
   pen.textAlign = "left";
   pen.textBaseline = "middle";
-  pen.fillStyle = INK;
+  pen.fillStyle = TEXT;
   const words = `${free.length} free${long ? ` worker${free.length === 1 ? "" : "s"}` : ""}`;
   pen.fillText(workers.length > 0 ? words : "closed", left + size * 0.2, middle, room);
   const pitch = (wide - room - size * 1.7) / Math.max(workers.length, 1);
@@ -405,7 +420,7 @@ export function drawMotion(
 }
 
 function drawBar(pen: Pen, x: number, y: number, size: number, share: number): void {
-  pen.fillStyle = "rgba(6,42,77,.7)";
+  pen.fillStyle = "rgba(28,44,51,.6)";
   pen.fillRect(x, y, size * 0.76, size * 0.05);
   pen.fillStyle = INK;
   pen.fillRect(x, y, size * 0.76 * Math.min(share, 1), size * 0.05);
