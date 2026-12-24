@@ -2648,7 +2648,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory run --week 3` names the worst jams",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       53
+      ],
+      "model": "opus",
+      "tokens": 338988
+     }
     },
     {
      "id": "E12-S06",
@@ -2660,7 +2667,7 @@ window.BACKLOG = {
       "The expert rule may use room and distance, sends the mechanic first where most machines are blocked (D-026), and is tuned again",
       "The genetic algorithm and the network see the same new facts, and a short training shows that both still learn",
       "A factory without a map gives the same results as before",
-      "Saving paint is learned in a second, short step after the main training, with everything else frozen, and then clearly saves paint; quick orders is gone (D-033)"
+      "Quick orders is gone, and the main training is for points only (D-033)"
      ],
      "subtasks": [],
      "decision": null,
@@ -2682,6 +2689,35 @@ window.BACKLOG = {
      "status": "todo"
     },
     {
+     "id": "E12-S09",
+     "title": "Teach the network to save paint",
+     "type": "feature",
+     "user_story": "As Leo, I want a slider for saving paint that really works, so that a visitor can change what the AI cares about.",
+     "description": "D-033: a second, short learning step after the main training. Only the 16 numbers of the paint priority learn, everything else is frozen. One minute of it saved 9 colour changes in throwaway code.",
+     "acceptance_criteria": [
+      "With the slider at 0 the network plays exactly as before the second step",
+      "With it at 1 it clearly saves colour changes, on weeks that nobody practised or judged on, with its cost in points and a margin of error",
+      "The page of the training or the command says what the slider costs and brings; if the effect is too small to see, the slider goes"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E12-S06"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 130000,
+      "model": "opus",
+      "effort": "high",
+      "why": "touches training"
+     },
+     "tags": [],
+     "check": "`bikefactory compare` with the network at both ends of the slider",
+     "status": "todo"
+    },
+    {
      "id": "E12-S07",
      "title": "Train once, and judge honestly",
      "type": "test",
@@ -2699,7 +2735,8 @@ window.BACKLOG = {
      "decision": null,
      "resolves": [],
      "depends_on": [
-      "E12-S06"
+      "E12-S06",
+      "E12-S09"
      ],
      "priority": "must",
      "size": "L",

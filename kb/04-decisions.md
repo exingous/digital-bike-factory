@@ -513,7 +513,7 @@ Decision: B.
   about 20 settings of the genetic algorithm, turned by hand, never saved more than 0.04 hours.
 - Saving paint stays, as a slider from 0 to 1. After the main training only its own 16 numbers learn, with the slider high and
   everything else frozen. At 0 those numbers count for nothing, so the headline can't get worse.
-- Built in E12-S06, learned for real in E12-S07. The website shows the slider only if its effect is clear.
+- Built in E12-S09, learned for real in E12-S07. The website shows the slider only if its effect is clear.
 Why: paint is a real second goal: by hand the genetic algorithm goes from 380 to 311 changes for 1.4 points. In the
 common training its signal was about 100 times smaller than luck. Alone, one minute of learning saved 9.2 ± 2.6
 changes for 0.16 ± 0.19 points (one run).
@@ -550,8 +550,18 @@ the deadlines everybody loses about 5 points for a promise nobody would make; wi
 Rejected: A, nothing to see or to run out of; C, workers are already the limit, so it drowns every other choice; the brain choosing for the
 carts, because with enough of them the order is worth 0.2 to 0.3 points.
 Consequences: + jams for real reasons, a reason to place machines well / − it does not make the clever methods win
-by more; with 3 carts the factory suffers, with 2 it collapses, so the number is checked again in E12-S05 · Revisit
-if: that check shows another number, or the market (E13) sells carts.
+by more; with 3 carts the factory suffers, with 2 it collapses · Revisit if: the market (E13) sells carts.
+The number, checked in the real simulator (E12-S05, expert rule, 400 tuning weeks, 90.3 without carts):
+
+| Carts | Score | Driving | At 40 m a minute instead of 60 |
+|---|---|---|---|
+| 3 | 89.4 | 75% | 82.7 |
+| **4** | **90.3** | **53%** | **88.1** |
+| 5 | 90.6 | 40% | 89.0 |
+| 6 | 90.8 | 32% | 89.3 |
+
+4 stays: busy enough to be seen, and no cliff beside it. Settled while building: beside a machine one finished bike can wait for its
+cart. If the one before is still there, the bike stays on the machine and blocks it, although it has a place.
 
 ## D-036 · The map is a grid of squares of 6 metres
 Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M3)
