@@ -280,6 +280,69 @@ def test_every_rule_sends_the_mechanic_to_the_shortest_repair(factory: Factory) 
         assert sent == ["paint", "cut", "weld", "assemble", "assemble", "cut"]
 
 
+def test_the_expert_rule_first_repairs_what_most_machines_wait_for(factory: Factory) -> None:
+    # Ana cuts five bikes in the day. There is one place before Weld, so one of the two City stays
+    # on its saw, and one before Assemble, so two of the three Kids do. Then only Max comes.
+    machines = [{"id": f"saw {n}", "step": "Cut"} for n in range(4)]
+    machines += [{"id": step.lower(), "step": step} for step in ("Weld", "Paint", "Assemble")]
+    sawing = workshop(
+        factory,
+        {"City": {"Cut": 20, "Weld": 20}, "Kids": {"Cut": 20, "Assemble": 20}},
+        machines=machines,
+        waiting_places_per_machine={"Weld": 1, "Assemble": 1},
+        workers={"Ana": {"shift": "Day", "speed": dict.fromkeys(factory.steps, 1.0)}},
+        mechanics={"Max": {"shift": "Evening"}},
+    )
+    models = ["City", "City", "Kids", "Kids", "Kids"]
+    orders = [
+        {"id": f"{n}", "model": model, "quantity": 1, "deadline": 900}
+        for n, model in enumerate(models)
+    ]
+    day = Day.model_validate(
+        {"id": "d", "source": "test", "orders": orders}, context={"factory": sawing}
+    )
+    as_planned = {order.id: dict.fromkeys(factory.steps, 100) for order in day.orders}
+    broken = [
+        Breakdown(1, "paint", "small", 30),
+        Breakdown(2, "weld", "small", 40),
+        Breakdown(3, "assemble", "small", 60),
+    ]
+
+    def sent(rule: Rule) -> list[str]:
+        played = Simulation(sawing, day, as_planned, broken)
+        played.play(rule)
+        return [event.repair.machine for event in played.log() if event.what == "sent"]
+
+    assert sent(EXPERT) == ["assemble", "weld", "paint"]
+    assert sent("quickest-first") == ["paint", "weld", "assemble"]  # the shortest
+
+
+def test_the_ways_still_to_go_count_in_the_time_to_spare(factory: Factory) -> None:
+    # The saw C1 of the tiny factory, squares of 60 m at 60 m a minute: a minute each. A cart comes
+    # from any of the four areas, each as likely: 3 squares from c or w, 12 from a and 10 from p, so
+    # 7 minutes on average. Then it has 3 to w with a City and 12 to a with a Kids: 10 and 19.
+    drawn = json.loads(factory.model_dump_json())["map"]
+    minutes = {"City": {"Cut": 20, "Weld": 20}, "Kids": {"Cut": 20, "Assemble": 20}}
+
+    def first(rule: Rule, deadline: int, **changes: object) -> str:
+        """Ana chooses at 480 between a City due at 700 and a Kids that arrived later."""
+        orders: list[dict[str, object]] = [
+            {"id": "city", "deadline": 700},
+            {"id": "kids", "model": "Kids", "deadline": deadline},
+        ]
+        return started(workshop(factory, minutes, **changes), rule, *orders)[0][0]
+
+    carts: dict[str, object] = {
+        "map": drawn | {"metres_per_square": 60, "metres_per_minute": 60},
+        "carts": {"number": 1, "promised_minutes_per_ride": 1},
+    }
+    # The work is the same, so the Kids can be due 9 minutes later and be as pressing.
+    for rule in (EXPERT, only({"time to spare after work and ways": -1})):
+        assert first(rule, 708, **carts) == "kids"
+        assert first(rule, 710, **carts) == "city"
+        assert first(rule, 701) == "city"  # without carts, a minute later is a minute later
+
+
 def only(counts: dict[str, float]) -> Weights:
     """These facts count this much, and the others nothing."""
     return Weights(dict.fromkeys(FACTS, 0.0) | counts)
@@ -297,8 +360,14 @@ def test_with_weights_the_highest_sum_of_facts_goes_first(factory: Factory) -> N
     assert first({"rush order": 1}, normal, rush) == "rush"
     assert first({"rush order": -1}, rush, normal) == "normal"
     # An hour to spare costs 0.8: -2.4 for the normal one, and 1 - 3.2 = -2.2 or 0.7 - 3.2 = -2.5.
-    assert first({"time to spare": -0.8, "rush order": 1.0}, normal, rush) == "rush"
-    assert first({"time to spare": -0.8, "rush order": 0.7}, normal, rush) == "normal"
+    assert (
+        first({"time to spare after work and ways": -0.8, "rush order": 1.0}, normal, rush)
+        == "rush"
+    )
+    assert (
+        first({"time to spare after work and ways": -0.8, "rush order": 0.7}, normal, rush)
+        == "normal"
+    )
     # Equal sums: the bike that arrived first.
     assert first({}, normal, rush) == "normal"
 

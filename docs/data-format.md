@@ -169,7 +169,9 @@ plays the same weeks with the first five.
 The first three only pick the bike; of equal ones, the one that arrived first. All three then take
 the worker and the machine that need the fewest minutes, change of colour included.
 
-Those three and the expert send the mechanic to the repair with the fewest minutes of work left.
+Those three send the mechanic to the repair with the fewest minutes of work left. The expert first
+looks where it frees the most: the step before which the most machines are blocked, because
+its area is full. Of equal ones, the shortest repair.
 
 The expert rule gives marks to every possible worker, bike and machine together:
 
@@ -185,6 +187,13 @@ the worker and the room, which it doesn't know, and "must go now" and "already t
 score gives a late order half of its points at most. "Already too late" is judged for a worker of
 speed 1.0: a few faster ones could still make it.
 
+**The time to spare** is what is left until the deadline after all the work and all the ways still to go. The
+expert rule, the genetic algorithm and the network count the ways alike: per ride, the minutes
+that a cart usually needs to fetch the bike and to bring it to the next area. They are worked out from the
+map, as the average over the machines of the step and over all the areas that a cart may come from. In this factory
+that is 1.4 to 2.0 minutes, depending on the steps; in played weeks a ride takes 1.5 on average, the wait for a cart
+included. Without carts it is 0.
+
 `data/expert-rule.json` holds how much each thing counts. `bikefactory tune` writes it: it tries
 many settings on tuning weeks, keeps the best ones, tries others close to them, and so on. The
 same seed gives the same file.
@@ -193,10 +202,10 @@ same seed gives the same file.
 |---|---|
 | (fixed) | a rush order wins ln(`score.rush_order_counts`): ln 3 = 1.1 |
 | `long_job_costs` | x ln(base minutes of the step): twice as long costs 0.7 times this |
-| `work_takes_times` | not marks: the work left is counted this many times, because bikes wait between steps. Time to spare = opening hours to the deadline minus that |
+| `work_takes_times` | not marks: the work left is counted this many times, because bikes wait between steps. Time to spare = opening hours to the deadline, minus that, minus the ways |
 | `hour_to_spare_costs` | lost per hour to spare |
 | `must_go_now_wins` | won if there is none, but the bike can still be on time |
-| `too_late_costs` | lost if a worker of speed 1.0 can't finish the bike on time any more, even without waiting; twice this if it would then win no point. A few faster workers can still make it: the rule does not look at that |
+| `too_late_costs` | lost if a worker of speed 1.0 can't finish the bike on time any more, even if it only waits for carts; twice this if it would then win no point. A few faster workers can still make it: the rule does not look at that |
 | `paint_change_minute_costs` | lost per minute of changing the colour |
 | `speed_wins` | won per 0.1 of the worker's speed at the step |
 | `next_area_full_costs` | lost if no place is free before the bike's next step |
@@ -474,7 +483,8 @@ A file without `map` is valid. A map without carts is only a drawing: bikes jump
 - **A machine that breaks** does not hold back the bike on its exit spot. A cart never breaks. In the morning of the first
   day all carts stand at the door IN.
 
-Whoever chooses sees the kept places, the bikes on their way and the carts, with the minute they arrive.
+The state of the factory holds the kept places, the bikes on their way and the carts, with the minute they
+arrive. The three best methods use the kept places and the [usual minutes of the ways](#the-rules).
 
 Example: the tiny factory with one cart and squares of 30 m, half a minute each. O1 is cut by 08:17. The cart
 comes from IN, 3 squares, and is there at 08:19. It brings the bike to `w`, 3 squares more, at 08:20.

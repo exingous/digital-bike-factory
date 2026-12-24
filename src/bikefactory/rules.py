@@ -105,7 +105,11 @@ ABOUT: Mapping[RuleName, About] = {
     "oldest-first": About("oldest first", "the bike that arrived first"),
     "closest-deadline": About("closest deadline first", "the bike due first"),
     "quickest-first": About("quickest first", "the bike whose next step is the shortest"),
-    "expert": About("expert rule", "points, urgency, speed, colour and room weighed"),
+    "expert": About(
+        "expert rule",
+        "points, urgency, speed, colour and room weighed",
+        "where most machines are blocked first, then the shortest repair",
+    ),
     "genetic": About(
         "genetic algorithm",
         "facts weighed (`bikefactory show genetic`)",

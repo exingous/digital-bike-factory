@@ -107,6 +107,8 @@ pub struct Factory {
     planned: Vec<Vec<Vec<Option<u64>>>>,
     /// Base minutes of all the steps after this one, for one bike: `later[model][step]`.
     later: Vec<Vec<f64>>,
+    /// The usual minutes of all the ways after this step: `ways[model][step]`.
+    ways: Vec<Vec<f64>>,
 }
 
 impl Factory {
@@ -128,11 +130,16 @@ impl Factory {
             let steps = 0..minutes.len();
             steps.map(|step| after(&minutes[step + 1..])).collect()
         };
+        // `transpose` turns "maybe a result" into "a result, maybe of nothing", so that `?` can pass
+        // a mistake on.
+        let carts = numbers.carts.as_ref().map(Carts::new).transpose()?;
+        let ways_of = |minutes: &Vec<Option<f64>>| {
+            ways_by_step(minutes, &numbers.machine_steps, carts.as_ref())
+        };
         Ok(Factory {
-            // `transpose` turns "maybe a result" into "a result, maybe of nothing", so that `?`
-            // can pass a mistake on.
-            carts: numbers.carts.as_ref().map(Carts::new).transpose()?,
             later: numbers.base_minutes.iter().map(later_steps).collect(),
+            ways: numbers.base_minutes.iter().map(ways_of).collect(),
+            carts,
             numbers,
             speeds,
             planned,
@@ -147,6 +154,12 @@ impl Factory {
     /// The base minutes of all the steps after this one, for the whole order.
     pub fn work_after(&self, step: usize, order: &Order) -> f64 {
         self.later[order.model][step] * order.quantity as f64
+    }
+
+    /// The usual minutes of all the ways that an order still has to go after this step, the wait for
+    /// each cart included. 0 without carts: then a bike is at its next step at once.
+    pub fn ways_after(&self, step: usize, order: &Order) -> f64 {
+        self.ways[order.model][step] // two bikes of one order share a cart
     }
 
     /// What anyone expects this job to take, or `None` if the worker cannot do it.
@@ -173,6 +186,33 @@ impl Factory {
         let minutes = &self.numbers.base_minutes[model];
         (step..minutes.len()).find(|&later| minutes[later].is_some())
     }
+}
+
+/// For each step, the minutes of the ways after it, for a model with these base minutes.
+fn ways_by_step(
+    base_minutes: &[Option<f64>],
+    machine_steps: &[usize],
+    carts: Option<&Carts>,
+) -> Vec<f64> {
+    let mut ways = vec![0.0; base_minutes.len()];
+    let Some(carts) = carts else {
+        return ways;
+    };
+    // From the last step to the first: the ways after a step are the next one and those after that.
+    let mut so_far = 0.0;
+    let mut next = None;
+    for step in (0..base_minutes.len()).rev() {
+        if base_minutes[step].is_some() {
+            if let Some(next) = next {
+                let is_here = |&machine: &usize| machine_steps[machine] == step;
+                let machines: Vec<usize> = (0..machine_steps.len()).filter(is_here).collect();
+                so_far += carts.usual_minutes(&machines, next);
+            }
+            next = Some(step);
+        }
+        ways[step] = so_far;
+    }
+    ways
 }
 
 fn planned_by_step(

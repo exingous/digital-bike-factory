@@ -19,7 +19,8 @@ use crate::score::open_minutes_until;
 /// How much each thing counts, in marks. Found by `bikefactory tune`, in `data/expert-rule.json`.
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct ExpertSettings {
-    /// Bikes wait between steps: the work left takes this many times its base minutes.
+    /// Bikes wait between steps: the work left takes this many times its base minutes. The ways still
+    /// to go come on top.
     pub work_takes_times: f64,
     /// Lost each time the job is about 2.7 times longer (one step of the natural logarithm).
     pub long_job_costs: f64,
@@ -80,9 +81,9 @@ fn marks_of_bike(settings: &ExpertSettings, factory: &Factory, floor: &Floor, bi
     // Opening minutes, below 0 after the deadline: the night doesn't count, like in the score.
     let open_until = |minute| open_minutes_until(minute, numbers.open_minutes) as f64;
     let time_left = open_until(bike.order.deadline) - open_until(floor.now);
-    let to_spare = time_left - settings.work_takes_times * work.in_all;
+    let to_spare = time_left - settings.work_takes_times * work.in_all - work.ways;
     // Without any waiting, at speed 1.0. A few faster workers can still do better.
-    let late_at_speed_1 = work.in_all - time_left;
+    let late_at_speed_1 = work.in_all + work.ways - time_left;
 
     let pressing = if late_at_speed_1 >= (numbers.score.hours_late_to_win_nothing * 60) as f64 {
         -2.0 * settings.too_late_costs

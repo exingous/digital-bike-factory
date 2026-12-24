@@ -13,6 +13,8 @@ pub struct WorkLeft {
     pub here: f64,
     /// At that step and all the later ones.
     pub in_all: f64,
+    /// The usual minutes of all the ways from there on, until the last step. 0 without carts.
+    pub ways: f64,
 }
 
 /// `None` for a bike that is not waiting for a step: it is in work, blocked, on its way or finished.
@@ -36,6 +38,7 @@ pub fn work_left(factory: &Factory, bike: &Bike) -> Option<WorkLeft> {
     Some(WorkLeft {
         here,
         in_all: here + factory.work_after(step, &bike.order),
+        ways: factory.ways_after(step, &bike.order),
     })
 }
 
@@ -84,7 +87,7 @@ const YES_OR_NO: (f64, f64) = (0.0, 1.0);
 /// gets a job and gives its minutes to spare.
 #[rustfmt::skip] // one fact per line
 pub static JOB_FACTS: &[Fact<Job>] = &[
-    fact("bike", "time to spare", |job| job.to_spare, HOUR, (-2.0, 4.0)),
+    fact("bike", "time to spare after work and ways", |job| job.to_spare, HOUR, (-2.0, 4.0)),
     fact("bike", "time to spare, compared with the work left", |job| job.to_spare / (job.work_left + 5.0), 1.0, (-3.0, 3.0)),
     fact("bike", "too late already", |job| yes(job.to_spare < 0.0), 1.0, YES_OR_NO),
     fact("bike", "time past the deadline", |job| job.past_deadline, 4.0 * HOUR, (0.0, 2.0)),
@@ -138,7 +141,8 @@ fn yes(it_is: bool) -> f64 {
 /// One job that could start, in minutes and in numbers of things. Time counts opening hours, and
 /// work is in base minutes.
 pub struct Job {
-    /// Until the deadline, after all the work left without any waiting. Below 0: too late.
+    /// Until the deadline, after all the work and all the ways left. The usual wait for a cart is
+    /// part of a way, and no other waiting counts. Below 0: too late.
     to_spare: f64,
     past_deadline: f64,
     rush: bool,
@@ -289,31 +293,36 @@ impl Moment<'_> {
     }
 
     /// The step that a bike is in work at counts as done. A blocked bike and one on its way count in
-    /// the same way: their later steps are still to do, but they wait at none of them yet.
+    /// the same way: their later steps are still to do, but they wait at none of them yet. All of the
+    /// way that a bike is on counts, although a part of it may be done.
     fn count_bike(&mut self, bike: &Bike) {
-        let to_do = match bike.state {
+        let factory = self.factory;
+        let after = |step| {
+            let work = factory.work_after(step, &bike.order);
+            (work, factory.ways_after(step, &bike.order))
+        };
+        let (work, ways) = match bike.state {
             BikeState::Finished { .. } => return,
-            BikeState::InWork { step } => self.factory.work_after(step, &bike.order),
+            BikeState::InWork { step } => after(step),
             BikeState::Blocked { machine, .. } | BikeState::OnTheWay { machine, .. } => {
-                let step = self.factory.numbers.machine_steps[machine];
-                self.factory.work_after(step, &bike.order)
+                after(factory.numbers.machine_steps[machine])
             }
             BikeState::WaitingFor { step } | BikeState::Paused { step, .. } => {
-                self.count_waiting_bike(bike, step)
+                let Some(work) = work_left(factory, bike) else {
+                    return; // cannot happen: it waits
+                };
+                self.count_waiting_bike(bike, step, &work);
+                (work.in_all, work.ways)
             }
         };
-        self.all_the_work += to_do;
-        if self.minutes_until(bike.order.deadline) < to_do {
+        self.all_the_work += work;
+        if self.minutes_until(bike.order.deadline) < work + ways {
             self.late_bikes += 1.0;
         }
     }
 
-    /// Gives the work left on the bike.
-    fn count_waiting_bike(&mut self, bike: &Bike, step: usize) -> f64 {
-        let Some(work) = work_left(self.factory, bike) else {
-            return 0.0; // cannot happen: it waits
-        };
-        let to_spare = self.minutes_until(bike.order.deadline) - work.in_all;
+    fn count_waiting_bike(&mut self, bike: &Bike, step: usize, work: &WorkLeft) {
+        let to_spare = self.minutes_until(bike.order.deadline) - work.in_all - work.ways;
         let points = self.factory.numbers.score.points(bike.order.rush) as f64;
         self.steps[step].work_waiting += work.here;
         self.steps[step].pressing += points * pressing(to_spare, 30.0);
@@ -325,7 +334,6 @@ impl Moment<'_> {
             }
             self.wait_for_colour[colour] += 1.0;
         }
-        work.in_all
     }
 
     /// Opening minutes from now; below 0 for a time that is past. The night doesn't count.
@@ -345,8 +353,9 @@ impl Moment<'_> {
 
         let time_left = self.minutes_until(bike.order.deadline);
         // `map_or` gives 0 if there is none, which cannot happen: a bike in a trio waits.
-        let work_left = work_left(self.factory, bike).map_or(0.0, |work| work.in_all);
-        let to_spare = time_left - work_left;
+        let (work_left, ways) =
+            work_left(self.factory, bike).map_or((0.0, 0.0), |work| (work.in_all, work.ways));
+        let to_spare = time_left - work_left - ways;
         let points = numbers.score.points(bike.order.rush) as f64;
         let minutes = (trio.planned_minutes + trio.paint_change_minutes) as f64;
         let speed = worker.speeds[step].unwrap_or(0.0);
@@ -464,9 +473,11 @@ fn pressing(to_spare: f64, minutes: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::carts::CartNumbers;
     use crate::choices::{possible_repairs, possible_trios};
     use crate::factory::{FactoryNumbers, Order, Shift, Worker};
     use crate::floor::{Area, Broken, Leg, Machine};
+    use crate::map::Drawing;
     use crate::score::ScoreRules;
 
     const RED: Option<usize> = Some(0);
@@ -649,7 +660,7 @@ mod tests {
             JOB_FACTS,
             &rush,
             &[
-                ("time to spare", 30.0 / 60.0),
+                ("time to spare after work and ways", 30.0 / 60.0),
                 ("time to spare, compared with the work left", 30.0 / 75.0),
                 ("too late already", 0.0),
                 ("time past the deadline", 0.0),
@@ -682,7 +693,7 @@ mod tests {
             JOB_FACTS,
             &stopped,
             &[
-                ("time to spare", -2.0), // -2.8 hours: beyond the limit
+                ("time to spare after work and ways", -2.0), // -2.8 hours: beyond the limit
                 ("time to spare, compared with the work left", -3.0), // -168 / 53, as well
                 ("too late already", 1.0),
                 ("time past the deadline", 120.0 / 240.0), // the night doesn't count
@@ -724,7 +735,7 @@ mod tests {
             JOB_FACTS,
             &job(8, 0, 7),
             &[
-                ("time to spare", 95.0 / 60.0),
+                ("time to spare after work and ways", 95.0 / 60.0),
                 ("work left", 5.0 / 60.0),
                 ("steps left", 1.0 / 5.0),
                 ("work waiting at this step", 5.0 / 60.0),
@@ -789,6 +800,58 @@ mod tests {
             ],
         );
     }
+
+    #[test]
+    fn with_carts_the_ways_still_to_go_make_a_bike_more_pressing_and_sooner_late() {
+        // All machines and areas along one aisle, and carts so fast that every ride is 1 minute.
+        let name = |text: &str| text.to_string();
+        let wall = "# # # # # # # # # # # # # #";
+        let rows = [
+            wall,
+            "IN . . . . . . . . . . . . OUT",
+            "# C1 P1 P2 P3 A1 A2 P4 T1 c p a t #",
+            wall,
+        ];
+        let mut numbers = factory().numbers;
+        let steps = ["C", "P", "A", "T"].map(|letter| (name(letter), name(letter)));
+        let machines = numbers.machine_steps.iter();
+        numbers.carts = Some(CartNumbers {
+            number: 1,
+            metres_per_minute: 1000,
+            map: Drawing {
+                rows: rows.map(name).to_vec(),
+                metres_per_square: 1,
+                steps: steps.to_vec(),
+                machines: machines.map(|&step| (name("machine"), step)).collect(),
+            },
+        });
+        let (factory, mut floor) = (Factory::new(numbers).unwrap(), floor());
+        // Bike 4 has 70 minutes for paint and assemble, 30 + 40, but there is a ride in between.
+        floor.bikes[4].order.deadline = NOW + 70;
+
+        let moment = Moment::new(&factory, &floor);
+        let trios = possible_trios(&factory, &floor);
+        let job = |bike| moment.job(trios.iter().find(|trio| trio.bike == bike).unwrap());
+        check(
+            JOB_FACTS,
+            &job(0), // from paint to assemble, 30 minutes to spare without the ride
+            &[
+                ("time to spare after work and ways", 29.0 / 60.0),
+                ("too late already", 0.0),
+                ("work left", 70.0 / 60.0), // the ride is not work
+                // 3 points x exp(-29 / 30), and 1 for each of bikes 1 and 4, which are too late
+                (
+                    "pressing work at this step",
+                    (3.0 * 0.380349 + 2.0) / 4.0 / 3.0,
+                ),
+                ("late bikes in the factory", 4.0 / 30.0), // 3 without the ride of bike 4
+            ],
+        );
+        check(JOB_FACTS, &job(4), &[("too late already", 1.0)]);
+        let last_step = [("time to spare after work and ways", 95.0 / 60.0)];
+        check(JOB_FACTS, &job(8), &last_step); // no ride any more
+    }
+
     #[test]
     fn a_bike_on_its_way_has_its_place_and_its_work_left_but_waits_nowhere_yet() {
         let (factory, mut floor) = (factory(), floor());

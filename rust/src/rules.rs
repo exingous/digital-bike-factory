@@ -47,15 +47,20 @@ impl Rule {
         }
     }
 
-    /// The place of the repair to start. The simple rules and the expert all take the shortest,
-    /// so that they only differ by the jobs. `repairs` is never empty.
+    /// The place of the repair to start. The simple rules all take the shortest, so that they only
+    /// differ by the jobs. The expert first looks where the most machines are blocked because no
+    /// place is free before the step of the broken one (D-026). `repairs` is never empty.
     pub fn choose_repair(&self, factory: &Factory, floor: &Floor, repairs: &[Repair]) -> usize {
         match self {
             Rule::WeightedSum(weights) => {
                 weighted_sum::choose_repair(weights, factory, floor, repairs)
             }
             Rule::Network(network) => network.choose_repair(factory, floor, repairs),
-            _ => shortest_repair(repairs),
+            Rule::Expert(_) => shortest_repair(repairs, |repair| {
+                let step = factory.numbers.machine_steps[repair.machine];
+                floor.areas[step].blocked.len()
+            }),
+            _ => shortest_repair(repairs, |_| 0),
         }
     }
 }
@@ -76,12 +81,14 @@ fn lowest_bike(trios: &[Trio], number: impl Fn(&Trio) -> f64) -> usize {
     })
 }
 
-/// The repair with the least mechanic's work left; of equal ones, the machine that broke first,
-/// then the machine and the mechanic that come first in the factory file.
-fn shortest_repair(repairs: &[Repair]) -> usize {
+/// Of the repairs that count the most, the one with the least mechanic's work left; of equal ones,
+/// the machine that broke first, then the machine and the mechanic that come first in the factory
+/// file.
+fn shortest_repair(repairs: &[Repair], counts: impl Fn(&Repair) -> usize) -> usize {
     first_by(repairs, |a, b| {
-        a.minutes_left
-            .cmp(&b.minutes_left)
+        counts(b) // b before a: here the highest number comes first
+            .cmp(&counts(a))
+            .then(a.minutes_left.cmp(&b.minutes_left))
             .then(a.broken_since.cmp(&b.broken_since))
             .then(a.machine.cmp(&b.machine))
             .then(a.mechanic.cmp(&b.mechanic))

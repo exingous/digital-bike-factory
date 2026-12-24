@@ -37,6 +37,21 @@ impl Carts {
     fn minutes(&self, metres: u64) -> u64 {
         metres.div_ceil(self.metres_per_minute)
     }
+
+    /// What to expect of the way from one of these machines to the area before a step, for a bike
+    /// whose cart comes from any waiting area, each as likely. The cart that really comes is mostly a
+    /// closer one, but sometimes all are busy and the bike waits: together about as long.
+    pub fn usual_minutes(&self, machines: &[usize], next_step: usize) -> f64 {
+        let metres = &self.map.metres;
+        let to = self.map.area(next_step);
+        let mut minutes = Vec::new();
+        for &machine in machines {
+            for from in self.map.areas() {
+                minutes.push(self.minutes(metres[from][machine] + metres[machine][to]) as f64);
+            }
+        }
+        minutes.iter().sum::<f64>() / minutes.len() as f64
+    }
 }
 
 /// A cart that fetches one bike at a machine and brings it to the area before its next step. All
