@@ -10,7 +10,7 @@ from bikefactory.factory import Factory
 from bikefactory.money import EVERY_DAY, Reason, cents
 from bikefactory.orders import MINUTES_PER_DAY, Order, open_minutes, orders_in_a_row, parse_time
 from bikefactory.results import Visit, visits
-from bikefactory.rules import RuleName, method_called
+from bikefactory.rules import Rule, RuleName, method_called
 from bikefactory.runs import Run
 from bikefactory.simulator import (
     BlockedEvent,
@@ -34,10 +34,11 @@ class Played:
     journeys: list[list[Visit]]  # of each order
 
 
-def play(run: Run, name: RuleName) -> Played:
+def play(run: Run, name: RuleName, rule: Rule | None = None) -> Played:
+    """`rule`: another one of this kind, like a network from before its training was over."""
     orders = orders_in_a_row(run.days)
     simulation = run.start()
-    simulation.play(method_called(name).rule)
+    simulation.play(rule or method_called(name).rule)
     own: dict[str, list[Event]] = {order.id: [] for order in orders}  # quicker than the whole log
     for event in simulation.log():
         match event:
