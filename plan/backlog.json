@@ -33,12 +33,12 @@
       {
         "id": "M2",
         "title": "The AI",
-        "description": "A genetic algorithm as the opponent to beat, then a neural network that learns by reinforcement, judged honestly."
+        "description": "A genetic algorithm as the opponent to beat, then a neural network that visibly learns by reinforcement, from nothing."
       },
       {
         "id": "M3",
         "title": "The floor and the show",
-        "description": "The factory gets a map with limited room, where bikes travel and get stuck; then a public website to watch, question and break it; README and v1.0."
+        "description": "The factory gets a map, where bikes travel and get stuck; then the one big training and the honest judgement; then a public website to watch, question and break it; README and v1.0."
       },
       {
         "id": "M4",
@@ -2119,7 +2119,7 @@
       "id": "E05",
       "phase": "M2",
       "title": "The brain: a neural network that learns by reinforcement",
-      "goal": "A neural network learns to run the factory from nothing, only by playing, with several goals, and is judged honestly against the expert rule and the genetic algorithm over several training seeds.",
+      "goal": "A neural network learns to run the factory from nothing, only by playing, with several goals. One short training shows that it works; the big one and the judgement come when the factory is final (E12).",
       "showcase_value": "The heart of the project: a real learning system, trained from scratch on a laptop, with its progress recorded.",
       "kb_refs": [
         "kb/01"
@@ -2171,7 +2171,13 @@
             "decision"
           ],
           "check": "kb/04 has the entry",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              43
+            ],
+            "model": "opus"
+          }
         },
         {
           "id": "E05-S02",
@@ -2323,14 +2329,15 @@
           "title": "Learn from nothing",
           "type": "feature",
           "user_story": "As Leo, I want the network to learn only by running the factory, so that everything it knows is its own.",
-          "description": "Evolution strategies (D-018). In the trial: 16 units, 60 pairs of changed copies, 3 weeks each, 150 to 300 generations. It uses the fast play of many weeks built in E04-S02. Keep the best generation on tuning weeks. Every generation is saved, for the website.",
+          "description": "Evolution strategies (D-018). In the trial: 16 units, 60 pairs of changed copies, 3 weeks each, 150 generations, about 14 minutes. One short training only (D-032): it proves that the network learns; the big one is E12-S07. Uses the fast play of many weeks built in E04-S02. Keep the best generation on tuning weeks. Every generation is saved, for the website.",
           "acceptance_criteria": [
             "The score on tuning weeks rises from that of a random network to above the expert rule, or the result says it doesn't",
-            "Every goal of E05-S09 is shown at each step, not only the headline score",
+            "Each goal of D-033 is shown at each step, not only the headline score, and turning a priority up really improves its goal",
             "Training can be stopped and resumed",
             "Every round saves the network and its scores, so the website can replay the learning",
             "Training can continue later from the best network, for example with new kinds of days, without starting again",
-            "Same seed, same network, whatever the number of cores"
+            "Same seed, same network, whatever the number of cores",
+            "Training leaves the computer usable: the number of cores can be chosen, and it runs at low priority"
           ],
           "subtasks": [],
           "decision": null,
@@ -2379,90 +2386,6 @@
           "tags": [],
           "check": "Start training and open the page",
           "status": "todo"
-        },
-        {
-          "id": "E05-S07",
-          "title": "Judge the network honestly",
-          "type": "test",
-          "user_story": "As Leo, I want to know if the network really beats the genetic algorithm, so that the README tells the truth.",
-          "description": "D-028: the headline is on normal weeks; calm and hard weeks are always reported beside it.",
-          "acceptance_criteria": [
-            "At least 5 training seeds, reported as middle result and spread, never the best one",
-            "300 or more unseen days, including easier days, harder days and breakdowns",
-            "The report says plainly win, tie or loss against the genetic algorithm and the expert rule"
-          ],
-          "subtasks": [],
-          "decision": null,
-          "resolves": [],
-          "depends_on": [
-            "E05-S05"
-          ],
-          "priority": "must",
-          "size": "M",
-          "estimate": {
-            "tokens": 110000,
-            "model": "opus",
-            "why": "well-defined feature",
-            "effort": "high"
-          },
-          "tags": [],
-          "check": "Read the generated report",
-          "status": "todo"
-        },
-        {
-          "id": "E05-S08",
-          "title": "Decide the headline",
-          "type": "decision",
-          "user_story": "As Leo, I want to choose this with its consequences in front of me: Given E05-S07, what does the project claim?",
-          "description": "No extra notes.",
-          "acceptance_criteria": [
-            "Leo sees each option with a concrete consequence, and chooses",
-            "kb/04 records the choice and its Why; answered questions leave kb/03"
-          ],
-          "subtasks": [],
-          "decision": {
-            "question": "Given E05-S07, what does the project claim?",
-            "options": [
-              {
-                "label": "A) The network wins: it is the star",
-                "pros": "Clean story",
-                "cons": "Only if the margin of error excludes a tie on most seeds"
-              },
-              {
-                "label": "B) It ties with the genetic algorithm: both clearly beat the expert rule",
-                "pros": "Honest and still strong against the expert rule",
-                "cons": "Needs a good explanation"
-              },
-              {
-                "label": "C) Train longer or change the network first",
-                "pros": "May turn a tie into a win",
-                "cons": "Costs time; agree a limit before starting"
-              }
-            ],
-            "recommendation": "Follow the numbers. The prototype points to B. If the real one ties too, spend one limited try on C, then publish what is true.",
-            "blocks": [
-              "E08-S01"
-            ]
-          },
-          "resolves": [
-            "Q6"
-          ],
-          "depends_on": [
-            "E05-S07"
-          ],
-          "priority": "must",
-          "size": "S",
-          "estimate": {
-            "tokens": 60000,
-            "model": "opus",
-            "why": "needs judgement with Leo",
-            "effort": "high"
-          },
-          "tags": [
-            "decision"
-          ],
-          "check": "kb/04 has the entry",
-          "status": "todo"
         }
       ]
     },
@@ -2470,7 +2393,7 @@
       "id": "E12",
       "phase": "M3",
       "title": "The floor: every metre counts",
-      "goal": "The factory stands on a map with limited room. Bikes travel from machine to machine, each model by its own route, and a full waiting area blocks the machine before it.",
+      "goal": "The factory stands on a map with limited room. Bikes travel from machine to machine, each model by its own route, and a full waiting area blocks the machine before it. Then everybody is trained once more, for real, and judged.",
       "showcase_value": "Explains at a glance why running a factory is hard: a choice at one machine causes a jam three machines further.",
       "kb_refs": [
         "kb/04 D-030"
@@ -2481,9 +2404,9 @@
           "title": "Measure what makes a floor interesting",
           "type": "research",
           "user_story": "As Leo, I want numbers before we build, so that we only add rules that change who wins.",
-          "description": "Throwaway code, like the test of limited waiting space (D-030). Today people are the limit, not machines: about 96% of the workers' time is used, so one more ordinary machine may bring nothing. Find out before building the market.",
+          "description": "Throwaway code, like the test of limited waiting space (D-030), but without training any network (D-032): the expert rule is tuned again in a few minutes and that is enough to see whether a rule of the floor matters.",
           "acceptance_criteria": [
-            "For waiting space, travel time, a limited number of carts and one extra machine at each step: the score of the expert rule, tuned again, and of a trained AI, on weeks neither has seen, with margins of error",
+            "For travel time, a limited number of carts and one extra machine at each step: the score of the simple rules and of the expert rule, tuned again, on weeks they have not seen, with margins of error",
             "It says which of them hardly change anything, and those are dropped from the plan",
             "A layout made by hand and a bad one are compared, so that we know what a good place is worth"
           ],
@@ -2678,19 +2601,18 @@
           "title": "Teach everybody the new floor",
           "type": "feature",
           "user_story": "As Leo, I want every method to know about room and distance, so that the comparison stays fair.",
-          "description": "The facts of D-029 get a few more. The expert rule gets them too, otherwise the win would be rigged.",
+          "description": "The facts of D-029 get a few more. The expert rule gets them too, otherwise the win would be rigged. No long training here (D-032): that is E12-S07.",
           "acceptance_criteria": [
-            "The expert rule is tuned again and may use room and distance",
-            "The genetic algorithm and the network are trained again on the new factory",
-            "All are compared on test weeks, with margins of error; a tie is called a tie",
-            "It says how much each method loses if it cannot see the floor"
+            "The expert rule may use room and distance, and is tuned again",
+            "The genetic algorithm and the network see the same new facts, and a short training shows that both still learn",
+            "A factory without a map gives the same results as before"
           ],
           "subtasks": [],
           "decision": null,
           "resolves": [],
           "depends_on": [
             "E12-S05",
-            "E05-S07"
+            "E05-S05"
           ],
           "priority": "must",
           "size": "M",
@@ -2701,7 +2623,93 @@
             "effort": "high"
           },
           "tags": [],
-          "check": "`bikefactory compare`",
+          "check": "`bikefactory run --week 3 --rule expert` on the map",
+          "status": "todo"
+        },
+        {
+          "id": "E12-S07",
+          "title": "Train once, and judge honestly",
+          "type": "test",
+          "user_story": "As Leo, I want one big training when the factory is final, and to know if the network really wins, so that the README tells the truth.",
+          "description": "D-032: one session, started once, that trains everybody. D-028: the headline is on normal weeks; calm and hard weeks are always reported beside it.",
+          "acceptance_criteria": [
+            "One command trains 5 networks and 5 genetic algorithms, one after the other, can be stopped and resumed, and leaves the computer usable",
+            "The middle result and the spread are reported, never the best one",
+            "All play 300 or more test weeks of each kind once, after everything is final",
+            "The report says plainly win, tie or loss against the genetic algorithm and the expert rule",
+            "It says what each priority of the network costs and brings (D-033)"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E12-S06"
+          ],
+          "priority": "must",
+          "size": "L",
+          "estimate": {
+            "tokens": 200000,
+            "model": "opus",
+            "why": "the published result",
+            "effort": "xhigh"
+          },
+          "tags": [],
+          "check": "Read the generated report",
+          "status": "todo"
+        },
+        {
+          "id": "E12-S08",
+          "title": "Decide the headline",
+          "type": "decision",
+          "user_story": "As Leo, I want to choose this with its consequences in front of me: Given E12-S07, what does the project claim?",
+          "description": "No extra notes.",
+          "acceptance_criteria": [
+            "Leo sees each option with a concrete consequence, and chooses",
+            "kb/04 records the choice and its Why; answered questions leave kb/03"
+          ],
+          "subtasks": [],
+          "decision": {
+            "question": "Given E12-S07, what does the project claim?",
+            "options": [
+              {
+                "label": "A) The network wins: it is the star",
+                "pros": "Clean story",
+                "cons": "Only if the margin of error excludes a tie on most seeds"
+              },
+              {
+                "label": "B) It ties with the genetic algorithm: both clearly beat the expert rule",
+                "pros": "Honest and still strong against the expert rule",
+                "cons": "Needs a good explanation"
+              },
+              {
+                "label": "C) Train longer or change the network first",
+                "pros": "May turn a tie into a win",
+                "cons": "Costs time; agree a limit before starting"
+              }
+            ],
+            "recommendation": "Follow the numbers. The prototype points to B. If the real one ties too, spend one limited try on C, then publish what is true.",
+            "blocks": [
+              "E08-S01"
+            ]
+          },
+          "resolves": [
+            "Q6"
+          ],
+          "depends_on": [
+            "E12-S07"
+          ],
+          "priority": "must",
+          "size": "S",
+          "estimate": {
+            "tokens": 60000,
+            "model": "opus",
+            "why": "needs judgement with Leo",
+            "effort": "high"
+          },
+          "tags": [
+            "decision"
+          ],
+          "check": "kb/04 has the entry",
           "status": "todo"
         }
       ]
@@ -2900,7 +2908,7 @@
           "depends_on": [
             "E06-S04",
             "E05-S05",
-            "E12-S06"
+            "E12-S07"
           ],
           "priority": "must",
           "size": "L",
@@ -2932,7 +2940,7 @@
           "depends_on": [
             "E06-S04",
             "E05-S05",
-            "E12-S06"
+            "E12-S07"
           ],
           "priority": "must",
           "size": "L",
@@ -3211,7 +3219,7 @@
           "decision": null,
           "resolves": [],
           "depends_on": [
-            "E05-S08",
+            "E12-S08",
             "E06-S08"
           ],
           "priority": "must",
@@ -3240,7 +3248,7 @@
           "decision": null,
           "resolves": [],
           "depends_on": [
-            "E05-S08"
+            "E12-S08"
           ],
           "priority": "must",
           "size": "M",
@@ -3268,7 +3276,7 @@
           "decision": null,
           "resolves": [],
           "depends_on": [
-            "E05-S07"
+            "E12-S07"
           ],
           "priority": "must",
           "size": "S",

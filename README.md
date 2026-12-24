@@ -70,7 +70,7 @@ The factory and its weeks are invented.
 **This is one training of the genetic algorithm**, with random seed 1, chosen beforehand. The margins
 cover the luck of the weeks, not the luck of the training. On 300 weeks kept for development, trainings
 with seeds 1, 2 and 3 scored 92.1, 92.3 and 91.9, against 90.2 for the expert rule. When the neural network
-is judged (story E05-S07), several trainings will play the test weeks.
+is judged (story E12-S07, on the final factory), several trainings will play the test weeks.
 
 Both see which waiting areas are full and which machines are blocked. On the same development weeks that
 is worth 0.7 to 0.9 points to the expert rule and 0.4 to 0.7 to the genetic algorithm, over 3 seeds each.
@@ -101,8 +101,8 @@ Clickable sketch of the future page: download and open [docs/preview.html](docs/
 | Stage | What exists at the end |
 |---|---|
 | **M1 The factory** | A fast, checked simulator, random days, a score, and strong opponents |
-| **M2 The AI** | The genetic algorithm and the network, trained and judged over several seeds |
-| **M3 The floor and the show** | A map with limited room, where bikes travel and get stuck; then the public page, the explanation, v1.0 |
+| **M2 The AI** | The genetic algorithm, and a network that visibly learns from nothing |
+| **M3 The floor and the show** | A map with limited room, where bikes travel and get stuck; one big training, judged over several seeds; then the public page, the explanation, v1.0 |
 | **M4 Live twin** | Optional, after v1.0: follow and steer an emulated real factory |
 | **M5 The people** | After v1.0: workers with stats, shifts and breaks, assigned to a place and a time |
 | **M6 The money** | After v1.0: everything the factory earns and spends, and whether it is profitable |
