@@ -68,6 +68,19 @@ jobs:
           cache-dependency-glob: uv.lock
       # Leaves out our Rust package: mypy reads its .pyi file, so don't compile it.
       - run: uv sync --locked --no-install-package bikefactory-core
+      # The website does need it, in the version for the browser.
+      - name: Keep what cargo built from other people's code
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/bin/wasm-bindgen
+            ~/.cargo/.crates.toml
+            ~/.cargo/.crates2.json
+            rust/target
+          key: rust-website-${{ hashFiles('rust/Cargo.*', 'rust/*.toml') }}
+          restore-keys: rust-website- # else start from the last one
+      - run: make setup-rust
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"

@@ -1,6 +1,7 @@
 // Draws one factory on a canvas, as it is at one minute (D-038). Plain TypeScript, no React.
 
-import type { Bike, Day, Floor } from "./day.ts";
+import type { Bike, Floor } from "./day.ts";
+import type { Factory } from "./simulator.ts";
 
 const PAPER = "#0d4a86";
 const DARK = "#0a3e70";
@@ -22,9 +23,9 @@ type Pen = CanvasRenderingContext2D;
 
 // The outer ring of the map is wall. Only a strip of it is shown, so that the squares are larger.
 const CUT = 0.75;
-export const shape = (day: Day) => ({
-  columns: day.squares[0].length - 2 * CUT,
-  rows: day.squares.length - 2 * CUT,
+export const shape = (factory: Factory) => ({
+  columns: factory.squares[0].length - 2 * CUT,
+  rows: factory.squares.length - 2 * CUT,
 });
 
 /** Makes the canvas as sharp as the screen, and gives a pen that counts in CSS pixels. */
@@ -37,11 +38,11 @@ export function penFor(canvas: HTMLCanvasElement, width: number, height: number)
   return pen;
 }
 
-export function drawFloor(pen: Pen, day: Day, floor: Floor, width: number): void {
-  const size = width / shape(day).columns; // of a square, in pixels
+export function drawFloor(pen: Pen, factory: Factory, floor: Floor, width: number): void {
+  const size = width / shape(factory).columns; // of a square, in pixels
   pen.translate(-CUT * size, -CUT * size);
   const at = new Map<string, [x: number, y: number]>();
-  day.squares.forEach((row, y) => {
+  factory.squares.forEach((row, y) => {
     row.forEach((sign, x) => {
       at.set(sign, [x, y]);
     });
@@ -53,20 +54,20 @@ export function drawFloor(pen: Pen, day: Day, floor: Floor, width: number): void
   // The height of what stands in the aisle, which runs above or below each machine and area.
   const aisle = (sign: string): number => {
     const [x, y] = at.get(sign) ?? [0, 0];
-    return (y + (day.squares[y + 1]?.[x] === "." ? 1.2 : -0.32)) * size;
+    return (y + (factory.squares[y + 1]?.[x] === "." ? 1.2 : -0.32)) * size;
   };
 
-  drawBuilding(pen, day, corner, size);
-  day.areas.forEach(({ sign }, step) => {
+  drawBuilding(pen, factory, corner, size);
+  factory.areas.forEach(({ sign }, step) => {
     const [x, y] = corner(sign);
     drawArea(pen, x, y, size, floor.areas[step]);
   });
   // The glow first, so that it never covers a neighbour.
-  day.machines.forEach(({ sign }, place) => {
+  factory.machines.forEach(({ sign }, place) => {
     const { blockedFor, broken } = floor.machines[place];
     if (blockedFor !== undefined && !broken) glow(pen, ...corner(sign), size, blockedFor);
   });
-  day.machines.forEach(({ sign, name }, place) => {
+  factory.machines.forEach(({ sign, name }, place) => {
     const [x, y] = corner(sign);
     const machine = floor.machines[place];
     drawMachine(pen, x, y, size, name, machine);
@@ -77,7 +78,7 @@ export function drawFloor(pen: Pen, day: Day, floor: Floor, width: number): void
   // Several carts can stand at one place: side by side.
   const here = new Map<string, number>();
   for (const cart of floor.carts) {
-    const { sign } = (cart.at === "machine" ? day.machines : day.areas)[cart.place];
+    const { sign } = (cart.at === "machine" ? factory.machines : factory.areas)[cart.place];
     const others = here.get(sign) ?? 0;
     here.set(sign, others + 1);
     const [x] = corner(sign);
@@ -88,12 +89,12 @@ export function drawFloor(pen: Pen, day: Day, floor: Floor, width: number): void
 
 function drawBuilding(
   pen: Pen,
-  day: Day,
+  factory: Factory,
   corner: (sign: string) => [number, number],
   size: number,
 ): void {
-  const columns = day.squares[0].length;
-  const rows = day.squares.length;
+  const columns = factory.squares[0].length;
+  const rows = factory.squares.length;
   pen.strokeStyle = "rgba(207,230,255,.14)";
   pen.lineWidth = 1;
   pen.beginPath();

@@ -21,5 +21,7 @@ pub mod weighted_sum;
 // `cfg` leaves a file out of the build unless its feature (see Cargo.toml) is switched on.
 #[cfg(feature = "browser")]
 mod browser;
+#[cfg(feature = "browser")]
+mod from_js;
 #[cfg(feature = "python")]
 mod python;

@@ -285,6 +285,8 @@ memory handling by hand.
 Rules: the Rust version is fixed in a file, the same on the Mac and in CI. The `wasm-bindgen`
 command must match the library's version exactly, so `make setup` installs that version. Rust
 checks run inside the existing CI jobs, so the rule of D-016 does not change.
+The page hands its files to Rust through 180 plain lines (`from_js.rs`) instead of the package `serde`: one dependency less, and a
+forgotten field does not compile (E06-S11). Take `serde` if they grow much.
 Node is needed to run the tests: it runs the browser version, and without it no automatic test
 would notice the browser and Python disagreeing (Leo accepted it on 2026-12-22).
 Consequences: + Python stays simple / − two packages to configure · Revisit if: keeping the

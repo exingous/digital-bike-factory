@@ -1,7 +1,13 @@
 //! What a web page sees. No rules here, only the passage.
 
+use crate::choices::{Repair, Trio};
 use crate::durations;
+use crate::factory::Factory;
+use crate::from_js::{FromJs, key};
 use crate::network::Network;
+use crate::rules::Rule;
+use crate::simulator::{self, BlockedBike, Event, What};
+use crate::weighted_sum::Weights;
 use wasm_bindgen::prelude::*;
 
 // `#[wasm_bindgen]` asks for the JavaScript that connects the function to the page.
@@ -9,7 +15,7 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen(js_name = minutesForJob)]
 pub fn minutes_for_job(base_minutes: f64, speed: f64) -> Result<u32, JsError> {
     // An `Err(message)` from the rule becomes a JavaScript Error.
-    durations::minutes_for_job(base_minutes, speed).map_err(|message| JsError::new(&message))
+    durations::minutes_for_job(base_minutes, speed).map_err(js_error)
 }
 
 /// The score the network gives each option of one choice, see `Network::scores`. JavaScript gives
@@ -21,6 +27,173 @@ pub fn network_scores(
     are_repairs: bool,
     facts: &[f32],
 ) -> Result<Vec<f32>, JsError> {
-    let network = Network::new(numbers, save_paint).map_err(|message| JsError::new(&message))?;
+    let network = Network::new(numbers, save_paint).map_err(js_error)?;
     Ok(network.scores(are_repairs, facts))
+}
+
+/// A JavaScript class around the simulator, the twin of the Python class in `python.rs`.
+#[wasm_bindgen]
+pub struct Simulation(simulator::Simulation);
+
+#[wasm_bindgen]
+impl Simulation {
+    /// Takes the same things as the Python class, with the same keys.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        factory: &JsValue,
+        orders: &JsValue,
+        percents: &JsValue,
+        breakdowns: &JsValue,
+        days: u32,
+    ) -> Result<Simulation, JsError> {
+        let factory = FromJs::from_js(factory).and_then(Factory::new);
+        simulator::Simulation::new(
+            factory.map_err(js_error)?,
+            FromJs::from_js(orders).map_err(js_error)?,
+            FromJs::from_js(percents).map_err(js_error)?,
+            FromJs::from_js(breakdowns).map_err(js_error)?,
+            days.into(),
+        )
+        .map(Simulation)
+        .map_err(js_error)
+    }
+
+    /// The same run at the same moment, which then goes its own way.
+    pub fn copy(&self) -> Simulation {
+        Simulation(self.0.clone())
+    }
+
+    /// Lets a rule choose until the run is over, or until `stop_at` choices have been made since the
+    /// start. A rule looks as in Python: a name, a list of weights, or an object with the numbers of
+    /// a network or the settings of the expert rule.
+    pub fn play(&mut self, rule: &JsValue, stop_at: Option<usize>) -> Result<(), JsError> {
+        let rule = read_rule(rule).map_err(js_error)?;
+        self.0.play(&rule, stop_at).map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = isOver)]
+    pub fn is_over(&self) -> bool {
+        self.0.repairs().is_empty() && self.0.trios().is_empty()
+    }
+
+    /// Points won out of 100, or `undefined` for a run without orders.
+    pub fn score(&self) -> Option<f64> {
+        self.0.score()
+    }
+
+    #[wasm_bindgen(js_name = colourChanges)]
+    pub fn colour_changes(&self) -> usize {
+        self.0.colour_changes()
+    }
+
+    /// Every event, as 11 numbers each, one event after the other in one long list: the minute,
+    /// what happened, among how many options it was chosen (0: it was no choice), and up to 8
+    /// numbers about it, filled up with zeros. One list of numbers is copied in one go, which is
+    /// much faster than 36,000 objects. `web/src/simulator.ts` gives the numbers their names back.
+    pub fn log(&self) -> Vec<u32> {
+        let events = self.0.log().iter();
+        events.flat_map(|event| self.event_numbers(event)).collect()
+    }
+}
+
+const NUMBERS_PER_EVENT: usize = 11;
+
+// Not visible from JavaScript: this block has no `#[wasm_bindgen]`.
+impl Simulation {
+    fn event_numbers(&self, event: &Event) -> [u32; NUMBERS_PER_EVENT] {
+        let (what, options, about) = match &event.what {
+            What::Choice { trio, options } => (0, *options, self.trio_numbers(trio)),
+            What::Start(trio) => (1, 0, self.trio_numbers(trio)),
+            What::Pause(trio) => (2, 0, self.trio_numbers(trio)),
+            What::End(trio) => (3, 0, self.trio_numbers(trio)),
+            What::Blocked(bike) => (4, 0, self.blocked_numbers(bike)),
+            What::SpotTaken(bike) => (5, 0, self.blocked_numbers(bike)),
+            What::MovedOn(bike) => (6, 0, self.blocked_numbers(bike)),
+            What::CartSent(ride) => {
+                let about = vec![
+                    self.order(ride.bike),
+                    ride.cart as u64,
+                    ride.machine as u64,
+                    ride.next_step as u64,
+                    ride.empty_metres,
+                    ride.loaded_metres,
+                    ride.fetches,
+                    ride.arrives,
+                ];
+                (7, 0, about)
+            }
+            What::Breakdown(breakdown) => {
+                let about = vec![
+                    breakdown.machine as u64,
+                    breakdown.size as u64,
+                    breakdown.hands_on_minutes,
+                    breakdown.wait_for_part_minutes,
+                ];
+                (8, 0, about)
+            }
+            What::Sent { repair, options } => (9, *options, repair_numbers(repair)),
+            What::Stopped(repair) => (10, 0, repair_numbers(repair)),
+            What::Repaired(repair) => (11, 0, repair_numbers(repair)),
+        };
+        let mut numbers = [0; NUMBERS_PER_EVENT];
+        numbers[0] = event.minute as u32;
+        numbers[1] = what;
+        numbers[2] = options as u32;
+        for (place, number) in about.into_iter().enumerate() {
+            numbers[3 + place] = number as u32;
+        }
+        numbers
+    }
+
+    /// The page knows an order by its place in the week, not by its arrival.
+    fn order(&self, bike: usize) -> u64 {
+        self.0.floor().bikes[bike].number as u64
+    }
+
+    fn trio_numbers(&self, trio: &Trio) -> Vec<u64> {
+        vec![
+            self.order(trio.bike),
+            trio.worker as u64,
+            trio.machine as u64,
+            trio.planned_minutes,
+            trio.paint_change_minutes,
+        ]
+    }
+
+    fn blocked_numbers(&self, blocked: &BlockedBike) -> Vec<u64> {
+        vec![
+            self.order(blocked.bike),
+            blocked.machine as u64,
+            blocked.next_step as u64,
+        ]
+    }
+}
+
+fn repair_numbers(repair: &Repair) -> Vec<u64> {
+    vec![
+        repair.machine as u64,
+        repair.mechanic as u64,
+        repair.size as u64,
+        repair.broken_since,
+        repair.minutes_left,
+    ]
+}
+
+fn read_rule(rule: &JsValue) -> Result<Rule, String> {
+    if rule.is_string() {
+        return Rule::simple(&String::from_js(rule)?);
+    }
+    if rule.is_array() {
+        return Weights::new(Vec::from_js(rule)?).map(Rule::WeightedSum);
+    }
+    if JsValue::from_str("numbers").js_in(rule) {
+        let numbers: Vec<f32> = key(rule, "numbers")?;
+        let network = Network::new(&numbers, key(rule, "save_paint")?)?;
+        return Ok(Rule::Network(Box::new(network)));
+    }
+    FromJs::from_js(rule).map(Rule::Expert)
+}
+
+fn js_error(message: String) -> JsError {
+    JsError::new(&message)
 }
