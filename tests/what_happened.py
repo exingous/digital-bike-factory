@@ -1,11 +1,77 @@
 """What the website should show at each minute of a run, worked out from Python's log."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from bikefactory.factory import Factory
-from bikefactory.orders import MINUTES_PER_DAY, Order, parse_time
-from bikefactory.results import Visit
-from bikefactory.simulator import BlockedEvent, BreakdownEvent, RepairEvent, Simulation
+from bikefactory.orders import MINUTES_PER_DAY, Order, orders_in_a_row, parse_time
+from bikefactory.results import Visit, run_numbers, visits
+from bikefactory.rules import RuleName, method_called
+from bikefactory.runs import Run
+from bikefactory.simulator import (
+    BlockedEvent,
+    BreakdownEvent,
+    Event,
+    JobEvent,
+    RepairEvent,
+    RideEvent,
+    Simulation,
+)
+
+
+@dataclass(frozen=True)
+class Played:
+    """A week, played by one method in Python."""
+
+    name: str
+    run: Run
+    orders: list[Order]
+    simulation: Simulation
+    journeys: list[list[Visit]]  # of each order
+
+
+def play(run: Run, name: RuleName) -> Played:
+    orders = orders_in_a_row(run.days)
+    simulation = run.start()
+    simulation.play(method_called(name).rule)
+    own: dict[str, list[Event]] = {order.id: [] for order in orders}  # quicker than the whole log
+    for event in simulation.log():
+        match event:
+            case JobEvent(trio=about) | RideEvent(ride=about):
+                own[about.order].append(event)
+            case BlockedEvent():
+                own[event.order].append(event)
+    journeys = [visits(order, own[order.id]) for order in orders]
+    return Played(name, run, orders, simulation, journeys)
+
+
+def numbers_at(this: Played, moments: list[tuple[int, int]]) -> list[dict[str, float]]:
+    """What the page should count between each morning and this minute of the same day."""
+    finished = this.simulation.finished()
+    days = this.run.days
+    downtimes = run_numbers(this.run.factory, days, this.simulation).downtimes
+    out_of_use = [(down.machine, *down.span) for down in downtimes]
+    # Minute by minute, the machines that are done, can't get rid of the bike and aren't broken.
+    stood_still = [
+        minute
+        for journey in this.journeys
+        for visit in journey
+        for minute in range(visit.end, visit.left or len(days) * MINUTES_PER_DAY)
+        if not any(
+            broken == visit.machine and broke <= minute < repaired
+            for broken, broke, repaired in out_of_use
+        )
+    ]
+    numbers = []
+    for morning, now in moments:
+        here_today = [o for o in this.orders if (finished[o.id] or now + 1) >= morning]
+        late = [o for o in here_today if o.deadline < min(now, finished[o.id] or now)]
+        done = [end for end in finished.values() if end and morning <= end <= now]
+        minutes = sum(morning <= minute < now for minute in stood_still)
+        numbers.append(
+            {"late": len(late), "blockedHours": minutes / 60, "finished": len(done)},
+        )
+    return numbers
 
 
 def what_happened(

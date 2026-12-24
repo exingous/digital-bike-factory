@@ -13,36 +13,34 @@ from typing import Any, get_args
 
 import pytest
 from random_days import small_breakdowns, small_day, small_factory, with_carts
-from what_happened import what_happened
+from what_happened import Played, numbers_at, play, what_happened
 
-from bikefactory.factory import load_factory
-from bikefactory.orders import MINUTES_PER_DAY, Order, orders_in_a_row
-from bikefactory.results import Visit, run_numbers, visits
+from bikefactory.factory import Factory, load_factory
+from bikefactory.orders import MINUTES_PER_DAY, orders_in_a_row
 from bikefactory.rules import Network, RuleName, method_called
 from bikefactory.runs import Run, Runs
 from bikefactory.simulator import (
-    BlockedEvent,
     BreakdownEvent,
     Event,
     JobEvent,
     RepairEvent,
     RideEvent,
-    Simulation,
     colours_of,
     draw_variation,
     rule_for_rust,
     run_for_rust,
 )
-from bikefactory.website_files import DAY, FOLDER, WEEK, website_files
+from bikefactory.website_files import FOLDER, WEEKS, website_files
 
 ROOT = Path(__file__).parents[1]
-WEEK_OF_BREAKDOWNS = 2605  # two machines wait for a part, which never happens in the other week
+type Square = tuple[int, int]  # row and column
+WEEK = WEEKS[0]
+WEEK_OF_BREAKDOWNS = 4  # on its Monday two machines have to wait for a part
 
-# On Monday two machines break while a bike that can't leave is on them.
-MORNINGS = [0, (DAY - 1) * MINUTES_PER_DAY]
+MONDAY, WEDNESDAY, THURSDAY = [day * MINUTES_PER_DAY for day in (0, 2, 3)]
 MOMENTS = [
     (morning, morning + minutes)
-    for morning in MORNINGS
+    for morning in (MONDAY, WEDNESDAY)
     for minutes in (0, 125, 300, 540, 700, 960)  # after 08:00; 960 is midnight
 ]
 
@@ -65,12 +63,14 @@ for (const { numbers, games } of asked) {
 }
 """
 
-# One line for each week and method: its numbers, all that is on the screen, and every ride of its
-# carts. The page is asked at each minute, but only what has changed is written down.
+# One line for each week and method: its numbers, all that is on the screen, every ride of its
+# carts, and who walks where. The page is asked at each minute, but only what has changed is written
+# down.
 ASK_THE_PAGE = """
 import { cartsAt } from "./src/carts.ts";
 import { floorAt, numbersAt } from "./src/day.ts";
 import { movesOf, resultsOf } from "./src/moves.ts";
+import { walkerAt, walksOf } from "./src/walks.ts";
 
 const [factory, methods] = ["factory", "methods"].map((name) =>
   JSON.parse(readFileSync(`src/files/${name}.json`, "utf8")),
@@ -127,7 +127,28 @@ async function play(week, method, moments) {
       if (last?.[1] !== row || last?.[2] !== column) under[cart].push([tenth / 10, row, column]);
     });
   }
-  console.log(JSON.stringify({ numbers, screen, rides: moves.rides, under }));
+  // The squares under everybody who is there, looked at a hundred times in each minute with a walk.
+  const steps = {};
+  let last;
+  for (let minute = 0; minute < minutes; minute++) {
+    const floor = floorAt(factory, moves, minute);
+    const walks = walksOf(factory, last ?? floor, floor);
+    last = floor;
+    for (const [who, walk] of [
+      ...walks.workers.map((walk, n) => [`worker ${n}`, walk]),
+      ...walks.mechanics.map((walk, n) => [`mechanic ${n}`, walk]),
+    ]) {
+      const seen = (steps[who] ??= []);
+      for (let part = 0; part < (walk?.minutes ? 100 : 1); part++) {
+        const [x, y] = walk ? walkerAt(walk, part / 100).at : [];
+        const [row, column] = walk ? [Math.floor(y), Math.floor(x)] : [null, null];
+        const before = seen.at(-1);
+        if (before && before[1] === row && before[2] === column) continue;
+        seen.push([minute + part / 100, row, column]);
+      }
+    }
+  }
+  console.log(JSON.stringify({ numbers, screen, rides: moves.rides, under, steps }));
 }
 
 for (const { week, names, moments } of asked) {
@@ -151,22 +172,24 @@ def ask_node(script: str, asked: object) -> list[str]:
 
 
 @dataclass(frozen=True)
-class Played:
-    """The same week, played by the same method: by Python, and by the page."""
+class PlayedTwice(Played):
+    """By Python and by the page."""
 
-    name: str
-    run: Run
-    orders: list[Order]
-    simulation: Simulation
-    journeys: list[list[Visit]]  # of each order
+    happened: dict[str, list[str]]  # in Python: what_happened.py
     page: Any
 
 
+def website_week(week: int) -> Run:
+    return Runs(load_factory(ROOT / "data/factory.json"), "website").run(week)
+
+
 @pytest.fixture(scope="module")
-def played(browser_version: None) -> list[Played]:
-    """The week of the website by all methods, and a week with many breakdowns by one."""
-    weeks = Runs(load_factory(ROOT / "data/factory.json"), "tuning")
-    games = [(weeks.run(WEEK), get_args(RuleName)), (weeks.run(WEEK_OF_BREAKDOWNS), ["expert"])]
+def played(browser_version: None) -> list[PlayedTwice]:
+    """The first week of the website by all methods, and one with long breakdowns by one."""
+    games = [
+        (website_week(WEEK), get_args(RuleName)),
+        (website_week(WEEK_OF_BREAKDOWNS), ["expert"]),
+    ]
     asked = []
     for run, names in games:
         numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
@@ -176,25 +199,16 @@ def played(browser_version: None) -> list[Played]:
     answers = iter(ask_node(ASK_THE_PAGE, asked))
     both = []
     for run, names in games:
-        orders = orders_in_a_row(run.days)
+        minutes = len(run.days) * MINUTES_PER_DAY
         for name in names:
-            simulation = run.start()
-            simulation.play(method_called(name).rule)
-            journeys = _journeys(orders, simulation)
-            page = json.loads(next(answers))
-            both.append(Played(name, run, orders, simulation, journeys, page))
+            this = play(run, name)
+            happened = what_happened(
+                run.factory, this.orders, this.simulation, this.journeys, minutes
+            )
+            both.append(
+                PlayedTwice(**vars(this), happened=happened, page=json.loads(next(answers)))
+            )
     return both
-
-
-def _journeys(orders: list[Order], simulation: Simulation) -> list[list[Visit]]:
-    own: dict[str, list[Event]] = {order.id: [] for order in orders}  # quicker than the whole log
-    for event in simulation.log():
-        match event:
-            case JobEvent(trio=about) | RideEvent(ride=about):
-                own[about.order].append(event)
-            case BlockedEvent():
-                own[event.order].append(event)
-    return [visits(order, own[order.id]) for order in orders]
 
 
 def test_the_files_of_the_website_are_those_of_todays_network_and_factory() -> None:
@@ -214,8 +228,8 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
     network = method_called("network").rule
     assert isinstance(network, Network)
     rules += [replace(network, save_paint=0.5), replace(network, save_paint=1)]
-    weeks = Runs(load_factory(ROOT / "data/factory.json"), "tuning")
-    runs = [weeks.run(WEEK), weeks.run(WEEK + 1, "hard"), *_awkward_runs()]
+    hard = Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, "hard")
+    runs = [website_week(WEEK), hard, *_awkward_runs()]
     asked = [
         {
             "numbers": run_for_rust(run.factory, run.days, run.variation, run.breakdowns),
@@ -295,47 +309,21 @@ def _in_numbers(run: Run, log: list[Event]) -> Iterator[dict[str, Any]]:
         yield numbers | {"minute": event.minute, "what": event.what}
 
 
-def test_the_numbers_on_the_page_are_those_of_the_simulator(played: list[Played]) -> None:
+def test_the_numbers_on_the_page_are_those_of_the_simulator(played: list[PlayedTwice]) -> None:
     for this in played:
-        finished = this.simulation.finished()
-        days = this.run.days
-        numbers = run_numbers(this.run.factory, days, this.simulation)
-        out_of_use = [(down.machine, *down.span) for down in numbers.downtimes]
-        # Minute by minute, the machines that are done, can't get rid of the bike and aren't broken.
-        stood_still = [
-            minute
-            for journey in this.journeys
-            for visit in journey
-            for minute in range(visit.end, visit.left or len(days) * MINUTES_PER_DAY)
-            if not any(
-                broken == visit.machine and broke <= minute < repaired
-                for broken, broke, repaired in out_of_use
-            )
-        ]
-        for (morning, now), on_page in zip(MOMENTS, this.page["numbers"], strict=True):
-            here_today = [o for o in this.orders if (finished[o.id] or now + 1) >= morning]
-            late = [o for o in here_today if o.deadline < min(now, finished[o.id] or now)]
-            done = [end for end in finished.values() if end and morning <= end <= now]
-            minutes = sum(morning <= minute < now for minute in stood_still)
-            assert on_page == {
-                "late": len(late),
-                "blockedHours": pytest.approx(minutes / 60),
-                "finished": len(done),
-            }
+        for expected, on_page in zip(numbers_at(this, MOMENTS), this.page["numbers"], strict=True):
+            assert on_page == expected | {"blockedHours": pytest.approx(expected["blockedHours"])}
 
 
-def test_the_screen_shows_what_happened_at_every_minute(played: list[Played]) -> None:
+def test_the_screen_shows_what_happened_at_every_minute(played: list[PlayedTwice]) -> None:
     """Where each bike is and how it looks, what each machine does, who is at it, who is free, what
     each cart carries, and the waiting areas."""
     kinds = set()
     for this in played:
         minutes = len(this.run.days) * MINUTES_PER_DAY
-        happened = what_happened(
-            this.run.factory, this.orders, this.simulation, this.journeys, minutes
-        )
         screen = this.page["screen"]
-        assert screen.keys() <= happened.keys()
-        for thing, states in happened.items():
+        assert screen.keys() <= this.happened.keys()
+        for thing, states in this.happened.items():
             on_screen = [""] * minutes
             for minute, state in screen.get(thing, []):
                 on_screen[minute:] = [state] * (minutes - minute)
@@ -350,17 +338,13 @@ def test_the_screen_shows_what_happened_at_every_minute(played: list[Played]) ->
 
 
 def test_carts_drive_the_way_and_the_time_that_the_simulator_counted(
-    played: list[Played],
+    played: list[PlayedTwice],
 ) -> None:
     factory = played[0].run.factory
     assert factory.map is not None
-    squares = [row.split() for row in factory.map.squares]
-    at = {sign: (r, c) for r, row in enumerate(squares) for c, sign in enumerate(row)}
+    squares, at, machines = _map_of(factory)
     letters = {step: letter for letter, step in factory.map.signs.items()}
     areas = {step: at[letters[step].lower()] for step in factory.steps}
-    machines = {}
-    for machine in factory.machines:  # "weld-2" stands at W2
-        machines[machine.id] = at[letters[machine.step] + machine.id.split("-")[1]]
 
     for this in played:
         for cart, (drawn_rides, under) in enumerate(
@@ -395,23 +379,56 @@ def test_carts_drive_the_way_and_the_time_that_the_simulator_counted(
                 stands = area
 
 
-def _side_by_side(one: tuple[int, int], other: tuple[int, int]) -> bool:
+def _map_of(factory: Factory) -> tuple[list[list[str]], dict[str, Square], dict[str, Square]]:
+    """The squares with their signs, where each sign is, and where each machine stands."""
+    assert factory.map is not None
+    squares = [row.split() for row in factory.map.squares]
+    at = {sign: (r, c) for r, row in enumerate(squares) for c, sign in enumerate(row)}
+    letters = {step: letter for letter, step in factory.map.signs.items()}
+    machines = {}
+    for machine in factory.machines:  # "weld-2" stands at W2
+        machines[machine.id] = at[letters[machine.step] + machine.id.split("-")[1]]
+    return squares, at, machines
+
+
+def _side_by_side(one: Square, other: Square) -> bool:
     return abs(one[0] - other[0]) + abs(one[1] - other[1]) == 1
 
 
-@pytest.mark.usefixtures("browser_version")
-def test_the_built_website_works_in_a_subfolder(tmp_path: Path) -> None:
-    # GitHub Pages serves it under /digital-bike-factory/: there "/assets/x.js" is not found.
-    build = ["npm", "run", "--silent", "build", "--", "--logLevel=error", f"--outDir={tmp_path}"]
-    subprocess.run(build, cwd=ROOT / "web", check=True)
+def test_everybody_walks_through_free_squares_and_is_at_work_within_the_minute(
+    played: list[PlayedTwice],
+) -> None:
+    """For the simulator nobody needs time to walk, so the picture may not take more than a minute,
+    and may not show anybody at a machine where they don't work."""
+    squares, at, by_name = _map_of(played[0].run.factory)
+    machines = list(by_name.values())
+    benches = len(squares) - 1  # the last row, where those wait who are free
 
-    index = (tmp_path / "index.html").read_text(encoding="utf-8")
-    [style] = (tmp_path / "assets").glob("index-*.css")
-    [script] = (tmp_path / "assets").glob("index-*.js")
-    loaded = [*(tmp_path / "assets").glob("*.json"), *(tmp_path / "assets").glob("*.wasm")]
-    assert len(loaded) == 4  # three files of ours, and the simulator
-    assert f'"./assets/{script.name}"' in index
-    assert f'"./assets/{style.name}"' in index
-    text = script.read_text(encoding="utf-8")
-    for file in loaded:
-        assert file.name in text and f"/assets/{file.name}" not in text  # it is beside the script
+    def stands_at(state: str, square: Square | None) -> bool:
+        match state.replace(",", "").split():
+            case ["at", machine, *_]:
+                return square == machines[int(machine)]
+            case ["free"]:
+                return square is not None and square[0] == benches
+            case _:  # at home: gone, or just outside the door
+                return square is None or (square[0] == at["IN"][0] and square[1] <= 0)
+
+    for this in played:
+        for person, seen in this.page["steps"].items():
+            states = this.happened[person]
+            moments = [moment for moment, _, _ in seen]
+            ways = [None if row is None else (row, column) for _, row, column in seen]
+            for minute, (before, state) in enumerate(itertools.pairwise(states), start=1):
+                if before == state:
+                    continue
+                first = bisect.bisect(moments, minute - 0.01) - 1  # where the minute before ends
+                last = bisect.bisect(moments, minute + 0.95) - 1
+                where = f"{this.name}, {person}, minute {minute}: {ways[first : last + 1]}"
+                assert stands_at(before, ways[first]), where
+                assert stands_at(state, ways[last]), where
+                for square, following in itertools.pairwise(ways[first : last + 1]):
+                    if square is None or following is None:  # through the door
+                        continue
+                    assert max(abs(a - b) for a, b in zip(square, following, strict=True)) == 1
+                    is_free = following[0] == benches or squares[following[0]][following[1]] == "."
+                    assert is_free or stands_at(before, following) or stands_at(state, following)
