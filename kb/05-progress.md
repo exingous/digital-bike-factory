@@ -29,6 +29,9 @@ genetic 91.8 (network +1.49 ± 0.26), expert 90.6 (+2.69 ± 0.31), 5 untrained n
 time to spare (D-029), the expert rule repairs first where most machines are blocked (D-026), quick orders is gone (D-033).
 These weeks are used up now. The network has a slider for saving paint (D-033, `show paint`, `--save-paint`): at 1 it saves 70 of 392
 colour changes a week for 1.1 points, at 0 it plays as before; weeks 4301 to 4600 are used up too. Next: the one big training (E12-S07).
+The website: a blueprint with little bikes (D-038), two factories side by side (D-039), React and a canvas on GitHub Pages (D-040),
+what-ifs as surprises (D-041). A first page is online, https://exingous.github.io/digital-bike-factory/: one recorded day at any minute,
+published by CI from main. `make demo` opens it here.
 Not yet: playing a day in the browser.
 Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 with its Why.
 
@@ -82,5 +85,4 @@ What is done or ready: `python3 plan/story.py ready`. What each story changed: i
   like our decisions.
 
 ## Add when the trigger appears
-- .claude/rules/web.md with `paths:`: the website gets its own conventions (E06-S03).
 - kb/references/<lib>-llms.txt: Claude keeps getting a library API wrong.

@@ -608,3 +608,55 @@ Rejected: publishing the best (that is luck); choosing the middle on the test we
 margin of the weeks alone, as until now (it says nothing about the next training).
 Consequences: + a result that can be defended / − about 3 hours of training, and a wide margin with only 5 trainings each ·
 Revisit if: the factory changes again before the website is out.
+
+## D-038 · The floor looks like a blueprint, with real little bikes
+Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M3)
+Options: A) a plan seen from above, every bike a point of light  B) a small world seen at an angle  C) real 3D
+Decision: A, but with small drawn bikes instead of points: white lines on blueprint blue. A sketch plays a real day (research_notes/floor-look).
+- A bike is bare metal until Paint, then it has its colour. So the paint on the floor, and what the slider for saving paint does, can be seen.
+- Orange is only for trouble with room: a blocked machine glows, more the longer it lasts, and a full waiting area gets an orange border.
+- No meaning by colour alone: rush has a flag, late an exclamation mark, broken a cross, and a blocked machine is filled.
+- Machines have their name; on a phone, below about 45 pixels a square, only the picture.
+Why: in the sketch a jam is seen at once, 12 waiting bikes still look like bikes, and the squares are those of the map (D-036).
+Rejected: B, not sketched: 30 machines to draw by hand, and the front ones hide the back ones; C, left out by D-019 and heavy on a phone; points of
+light, because a bike factory without bikes could be any factory.
+Consequences: + light, one canvas, works on a phone / − flat · Revisit if: visitors don't see what blocks what (E06-S09).
+
+## D-039 · One page: two factories, the same day, two brains
+Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M3)
+Options: A) one page, the factory in the centre and everything around it  B) pages for Factory, Brain, Training and What-if
+Decision: A, with two factories side by side (on a phone one above the other), always on the same day and the same clock.
+- Each side has a menu: who decides. The simple rules, the expert rule, the genetic algorithm, or the network after any round of its learning.
+- It opens playing, "closest deadline first" against the trained network, and the sentence above names the expert rule and its result too.
+- The learning: a curve under the factories. A click on a round puts that network on the left side, so the visitor sees it play badly, then better.
+- The choice: a click on a machine opens the options, their scores and the reason, beside that factory.
+- What if: buttons above. A change hits both factories, or only the right one, which then shows before and after. With the slider for saving paint (D-033).
+Why: in the sketch of D-038 the difference between two brains was clear without a word: 47 machine hours blocked against 1. One idea, two factories to
+compare, carries the learning, the what-ifs and the proof, so there is nothing to find and little to explain.
+Rejected: B, visitors miss the pages they don't open; one factory only (docs/preview.html), because a visitor can't know if what they see is good.
+Consequences: + one part of the page, used twice / − two weeks to play in the browser, and small squares on a laptop · Revisit if: a phone can't
+play both smoothly, or visitors ask which side is the AI (E06-S08).
+Honest use: the simple rule is a weak opponent. Whoever sees it must also see the expert rule's number at once.
+
+## D-040 · The website: TypeScript, React and a canvas, on GitHub Pages
+Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M3)
+Options: A) TypeScript + Svelte + canvas, on GitHub Pages  B) the same with React  C) a Python app (Streamlit) on a free server
+Decision: B. React for the menus, buttons and panels; the factories are drawn on a canvas by plain TypeScript, without React.
+- The Rust simulator runs in the visitor's browser (D-020). No server, no account, no cookies, no visitor counter.
+- Few libraries: React, a build tool, and nothing for charts or state unless a story shows the need.
+- It lives in `web/`. CI builds it on every PR and publishes it from main.
+Why: this is a portfolio, and React is what recruiters ask for most. It costs little here, because the hard part, the
+canvas, is the same with both. Pages is free and has nothing that can fall asleep.
+Rejected: A, a little less code but fewer readers know it; C, it sleeps when nobody visits, can't draw 60 machines smoothly and would hide the Rust.
+Consequences: + always on, free, fast / − a third language to check in CI · Revisit if: the page needs more than 3 seconds to start on a phone.
+
+## D-041 · A what-if is a surprise for the same AI
+Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M3) · Resolves: Q12, Q13
+Options: A) the same AI, which learns of the event when it happens  B) the AI trains again for each what-if
+Decision: A, for every method alike. Nobody knows in the morning that a machine will break at 10:00 or that a worker goes home at noon.
+Example: two of five welding machines break at 10:00. Until 09:59 both runs are the same, event for event; the difference is the cost of the event.
+Why: it is the honest question, how today's brain copes with a surprise, and it answers at once on the website. Breakdowns are part of the
+weeks the AI learned from (D-023), so it has met surprises.
+Rejected: B, minutes of waiting, and it would answer another question, what the best possible brain could do.
+Consequences: + instant, fair to all methods / − the AI may do badly on events it never met, like a missing worker; then the page says so ·
+Revisit if: a factory with more or fewer machines for good is wanted (E13): that is a new factory, not a surprise.

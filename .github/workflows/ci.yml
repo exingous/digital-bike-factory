@@ -40,6 +40,12 @@ jobs:
           restore-keys: rust-lint- # else start from the last one
       - run: rustup toolchain install
         working-directory: rust
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
       - run: make lint
       - name: JSON files are valid
         run: uv run pre-commit run check-json --all-files
@@ -62,7 +68,20 @@ jobs:
           cache-dependency-glob: uv.lock
       # Leaves out our Rust package: mypy reads its .pyi file, so don't compile it.
       - run: uv sync --locked --no-install-package bikefactory-core
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
       - run: make typecheck
+      - name: Build the website
+        run: npm --prefix web run build
+      - name: Keep the website for the job that publishes it
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: web/dist
 
   test:
     name: test (Python ${{ matrix.python }})
@@ -94,6 +113,12 @@ jobs:
           restore-keys: rust-test-${{ matrix.python }}- # else start from the last one
       - run: make setup-rust
       - run: uv sync --locked
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
       - run: make test PYTEST_ARGS="--cov=bikefactory --cov-report=term --cov-report=xml"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -120,3 +145,29 @@ jobs:
             echo "plan/ is stale: run python3 plan/build.py and commit the result." >&2
             exit 1
           fi
+
+  # Only on main, and only what passed every check above. It runs none of our code.
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [lint, typecheck, test, backlog]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write # to publish
+      id-token: write # to prove to GitHub Pages that this workflow asks for it
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    concurrency:
+      group: publish-website
+    steps:
+      # Two merges close together are checked at the same time: the older one may end last.
+      - name: Is this still the newest commit of main?
+        id: newest
+        run: |
+          main="$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)"
+          [ "$main" = "$GITHUB_SHA" ] && echo "yes=true" >> "$GITHUB_OUTPUT" || echo "No: $main is."
+      - name: Publish the website
+        id: publish
+        if: steps.newest.outputs.yes
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
