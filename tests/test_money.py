@@ -147,6 +147,25 @@ def test_several_days_are_added_up_each_on_its_own_day(tmp_path: Path, capsys: O
     ]
 
 
+def test_a_job_that_ends_the_morning_after_the_run_counts_on_the_last_day(
+    tmp_path: Path, capsys: Output
+) -> None:
+    tiny = json.loads(Path(TINY).read_text(encoding="utf-8"))
+    tiny["shifts"]["Day"]["end"] = "24:00"
+    tiny["models"]["City"]["minutes"]["Assemble"] = 800
+    file = tmp_path / "late-factory.json"
+    file.write_text(json.dumps(tiny), encoding="utf-8")
+
+    # 67 minutes until 22:07, then 800 / 1.2 = 667 more: done at 09:14, 74 minutes late.
+    order = {"release": "21:00", "deadline": "24:00"}
+    shown = money_of(tmp_path, capsys, [], [order], factory=str(file))
+    # Out: 140, energy 734 x 0.05 = 36.70, late 200 x 5% x 74/60 = 12.33, 8 hours of the night
+    # at 15 = 120, and each day 3 x 16 h x 10 + 100 = 580.
+    assert "Sales $200.00 $100.00 $200.00 1 bike" in shown
+    assert "1 0 $0.00 -$580.00 -$580.00" in shown
+    assert "2 1 $200.00 -$889.03 -$689.03" in shown
+
+
 def one_worker(minutes: int, **money: object) -> Factory:
     """The factory is open from 08:00 to midnight, and Ana is there all the time. A bike is one job.
     It sells for $600 and its materials cost $450, as in the example of D-045. Nothing else costs

@@ -111,6 +111,11 @@ def add_up(
     entries: Sequence[Entry],
     finished: Mapping[str, int | None],
 ) -> Accounts:
+    def day_of(minute: int) -> int:
+        # The last job can end after the last closing, even the next morning. It still belongs to
+        # the last day.
+        return min(minute // MINUTES_PER_DAY, days - 1)
+
     lost = 0
     totals, times = Counter[Reason](), Counter[Reason]()
     comes_in, goes_out, by_day = Counter[int](), Counter[int](), Counter[int]()
@@ -122,11 +127,11 @@ def add_up(
         end = finished[order.id]
         if end is not None:
             by_model[order.model] += order.quantity
-            by_day[end // MINUTES_PER_DAY] += order.quantity
+            by_day[day_of(end)] += order.quantity
     for entry in entries:
         totals[entry.reason] += entry.cents
         times[entry.reason] += 1
-        (comes_in if entry.cents > 0 else goes_out)[entry.minute // MINUTES_PER_DAY] += entry.cents
+        (comes_in if entry.cents > 0 else goes_out)[day_of(entry.minute)] += entry.cents
         if entry.order is not None:
             model = by_id[entry.order].model
             (sales if entry.cents > 0 else own_costs)[model] += entry.cents

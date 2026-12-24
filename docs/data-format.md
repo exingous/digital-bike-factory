@@ -207,6 +207,7 @@ rounded to whole cents (a half goes up), so the sums are exact and the same in P
   Late orders are left out on purpose: more bikes than the factory can do only get later, so counting them would
   ask for ever more bikes, and lose more. If the run lost money although it finished enough of them, the
   report says what the late orders cost.
+- **A job that ends after the last closing**, even the next morning, counts on the last day.
 - **Each model** gets the amounts of its own orders. Wages, rent, repair parts and the rest belong to no order, so
   the models share them by the base minutes of their orders, finished or not.
 
