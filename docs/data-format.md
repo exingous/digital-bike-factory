@@ -228,7 +228,8 @@ Nobody writes the weights. Each of the 60 candidates is a set of weights, at fir
 1. All candidates play the same 6 training weeks. The 12 best become parents.
 2. The 4 best stay. 56 children are made: each weight comes from one of two parents, plus a small
    random change. The changes get smaller from generation to generation.
-3. The next generation plays 6 new weeks. After 60 generations it stops.
+3. The next generation plays 6 new weeks. After 150 generations it stops: 54,000 weeks, as many as the
+   network plays in its training ([D-037](../kb/04-decisions.md)).
 
 The best candidate of each generation also plays tuning weeks 641 to 740, always the same, and the
 one with the highest score there goes in the file. The expert rule was tuned on weeks 1 to 640, and
@@ -236,6 +237,10 @@ comparisons on tuning weeks start at 1001, so neither side is judged on weeks it
 
 The same seed gives the same weights on the same computer, whatever the number of cores. Like all
 training here, it uses half of them unless `--cores` says otherwise, and lets other programs go first.
+
+`trainings/genetic-seed-1.json` holds the whole training and is written again after each generation. So it can
+be stopped at any moment, and the same command goes on as if it had not been. How many generations it gets is fixed at
+the start (`--generations`), because the random changes get smaller towards the last one.
 
 Weights only mean something with the facts and the factory they were trained with, so
 `data/genetic-algorithm.json` keeps a fingerprint of both, and `data/expert-rule.json` one of the factory:

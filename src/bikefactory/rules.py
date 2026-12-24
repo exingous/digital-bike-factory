@@ -232,7 +232,7 @@ def load_network_and_note(path: Path) -> tuple[Method, Mapping[str, str | int]]:
 
 
 def save_network(
-    network: Network, path: Path, factory: Factory, trained: Mapping[str, str | int]
+    network: Network, path: Path, factory: Factory, trained: Mapping[str, str | int | float]
 ) -> None:
     how = _with_fingerprints(trained, factory)
     _save(path, {"trained": how, "numbers": network.numbers})

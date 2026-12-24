@@ -15,10 +15,11 @@ from urllib.request import urlopen
 import pytest
 
 from bikefactory.factory import Factory, load_factory
-from bikefactory.learning import Training, begin, begin_saving_paint, learn, save_training
+from bikefactory.learning import Training, begin, begin_saving_paint, learn
 from bikefactory.rules import Method, Network, load_expert, load_genetic
 from bikefactory.runs import Runs
 from bikefactory.simulator import average, play_many
+from bikefactory.training_file import save_training
 from bikefactory.watch import Watched, page_server
 
 ROOT = Path(__file__).parents[1]

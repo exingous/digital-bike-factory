@@ -14,7 +14,7 @@ import sys
 import textwrap
 import time
 import webbrowser
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import nullcontext, suppress
 from pathlib import Path
 from typing import get_args
@@ -30,7 +30,17 @@ from bikefactory.comparison import (
     difference,
 )
 from bikefactory.factory import DataError, Factory, FactoryMap, floor_map, load_factory
-from bikefactory.genetic import UNSEEN_WEEKS, duel, evolve, points_lost_without
+from bikefactory.genetic import GENERATIONS as GENETIC_GENERATIONS
+from bikefactory.genetic import (
+    JUDGING_WEEKS,
+    UNSEEN_WEEKS,
+    Evolution,
+    begin_evolution,
+    duel,
+    evolve,
+    load_evolution,
+    points_lost_without,
+)
 from bikefactory.learning import (
     GENERATIONS,
     PAINT_GENERATIONS,
@@ -43,7 +53,6 @@ from bikefactory.learning import (
     load_training,
     play_slider_weeks,
     play_unseen_weeks,
-    save_training,
 )
 from bikefactory.learning import UNSEEN_WEEKS as UNSEEN_BY_THE_NETWORK
 from bikefactory.orders import Day, day_text, load_day
@@ -81,6 +90,7 @@ from bikefactory.simulator import (
     draw_variation,
 )
 from bikefactory.text import clock, table
+from bikefactory.training_file import save_training
 from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND, tune
 from bikefactory.watch import Watched, page_server
 from bikefactory.workload import eligible_workers, raw_load
@@ -440,29 +450,57 @@ def _train_genetic(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
     expert = load_expert()
     _check_folder_of(args.save)
-    began = time.perf_counter()
-    _let_others_go_first()
-    evolved = evolve(factory, args.seed, cores=args.cores, say=_say)
-    took = time.perf_counter() - began
-    trained = {
-        "factory": str(args.factory),
-        "seed": args.seed,
-        "generation": evolved.generation,
-    }
-    save_genetic(evolved.weights, args.save, factory, trained)
+    file = args.training or Path(f"trainings/genetic-seed-{args.seed}.json")
+    evolution = begin_evolution(factory, args.seed, args.generations)
+    if file.exists():
+        evolution = load_evolution(file, evolution)
+        _say(f"{file} already has {evolution.learned} generations.")
+    evolution = (
+        _to_the_end(evolve(factory, evolution, cores=args.cores), file, _leader) or evolution
+    )
+    weights, note = evolution.best_weights, evolution.note
+    save_genetic(weights, args.save, factory, {"factory": str(args.factory), **note})
     weeks = UNSEEN_WEEKS
-    result = duel(factory, evolved.weights, expert.rule, weeks, args.cores)
+    result = duel(factory, weights, expert.rule, weeks, args.cores)
     gap = result.difference
-    first, last = evolved.scores[0], evolved.scores[-1]
+    first, last = evolution.scores[0], evolution.scores[-1]
+    minutes = sum(evolution.seconds) / 60
     return _warning(factory, [expert]) + (
-        f"Trained in {took:.0f} s: from {first:.1f} in the first generation to {last:.1f} in the "
-        f"last.\nKept the best, of generation {evolved.generation}, in {args.save}.\n\n"
+        f"{evolution.learned} generations in {minutes:.0f} minutes: from {first:.1f} in the first "
+        f"one to {last:.1f} in the last.\nThe best, generation {evolution.best}, is in\n"
+        f"{args.save}, and all of them in {file}.\n\n"
         f"On {len(weeks)} tuning weeks that no training used ({weeks[0]} to {weeks[-1]}):\n"
         f"genetic algorithm {result.score:.1f}, expert rule {result.other_score:.1f}. "
         f"Difference {gap.average:+.2f} ± {gap.margin:.2f}: {_VERDICTS[gap.verdict]}.\n\n"
-        "What it learned: `bikefactory show genetic`. The result to show is on test weeks:\n"
-        "`bikefactory compare`."
+        "What it learned: `bikefactory show genetic`."
     )
+
+
+def _leader(evolution: Evolution) -> str:
+    """The line of the last generation."""
+    return (
+        f"generation {evolution.learned} of {evolution.about['generations']}: "
+        f"{evolution.scores[-1]:.1f} on {len(JUDGING_WEEKS)} tuning weeks, "
+        f"best so far {max(evolution.scores):.1f}"
+    )
+
+
+def _to_the_end[T: (Training, Evolution)](
+    learning: Iterable[T], file: Path, line: Callable[[T], str]
+) -> T | None:
+    """Saves and shows every generation. Gives the last one, or None if there was nothing to do."""
+    _let_others_go_first()
+    training = None
+    try:
+        for training in learning:
+            save_training(training, file)
+            _say(line(training))
+    except KeyboardInterrupt:
+        raise Stopped(
+            f"\nStopped. All the generations shown above are in {file}.\n"
+            "The same command goes on from there, as if it had never been stopped."
+        ) from None
+    return training
 
 
 def _train_network(args: argparse.Namespace) -> str:
@@ -477,17 +515,11 @@ def _train_network(args: argparse.Namespace) -> str:
 
     first, last = training.generations[0], training.generations[-1]
     best = training.best_network
-    trained = {
-        "factory": str(args.factory),
-        "seed": args.seed,
-        "started_from": training.about["started_from"],
-        "generation": training.best,
-    }
-    save_network(best, args.save, factory, trained)
-    minutes = sum(generation.seconds for generation in training.generations) / 60
+    save_network(best, args.save, factory, {"factory": str(args.factory), **training.note})
+    minutes = sum(training.seconds) / 60
     return (
         _warning(factory, opponents)
-        + f"{len(training.generations) - 1} generations in {minutes:.0f} minutes: from a score of "
+        + f"{training.learned} generations in {minutes:.0f} minutes: from a score of "
         f"{first.score:.1f} before it learned\nanything to {last.score:.1f} after the last one. "
         f"The best, generation {training.best}, is in\n{args.save}, and all of them in {file}.\n\n"
         + _exam(play_unseen_weeks(factory, best, opponents, args.cores))
@@ -500,24 +532,14 @@ def _train_network(args: argparse.Namespace) -> str:
 def _trained(
     factory: Factory, begun: Training, file: Path, args: argparse.Namespace, heading: str
 ) -> Training:
-    """Begins or goes on, and saves and shows every generation."""
+    """Begins or goes on, until the network has all the generations that were asked for."""
     if file.exists():
         begun = load_training(file, begun)
-        _say(f"{file} already has {len(begun.generations) - 1} generations.")
-    _let_others_go_first()
-    if len(begun.generations) <= args.generations:
+        _say(f"{file} already has {begun.learned} generations.")
+    if begun.learned < args.generations:
         _say(heading)
-    training = begun
-    try:
-        for training in learn(factory, begun, args.generations, cores=args.cores):
-            save_training(training, file)
-            _say(_generation(training))
-    except KeyboardInterrupt:
-        raise Stopped(
-            f"\nStopped. All the generations shown above are in {file}.\n"
-            "The same command goes on from there, as if it had never been stopped."
-        ) from None
-    return training
+    learning = learn(factory, begun, args.generations, cores=args.cores)
+    return _to_the_end(learning, file, _generation) or begun
 
 
 def _train_paint(args: argparse.Namespace) -> str:
@@ -535,21 +557,16 @@ def _train_paint(args: argparse.Namespace) -> str:
     begun = begin_saving_paint(factory, args.seed, method.rule)
     training = _trained(factory, begun, file, args, _LEARNING_PAINT)
     best = training.best_network
-    learned = {
-        "seed": args.seed,
-        "generation": training.best,
-        "points_per_colour_change": training.price,
-    }
     if _content(save) != there_before:  # it took minutes: maybe another training has ended there
         raise DataError(
             f"{save} has changed while this ran, so it was left alone.\nTo get what was learned, "
             f"in seconds: the same command with --training {file},\nthe network of before as "
             "--network, and a new --save FILE"
         )
-    save_painter(best, save, trained, learned)
-    minutes = sum(generation.seconds for generation in training.generations) / 60
+    save_painter(best, save, trained, training.note)
+    minutes = sum(training.seconds) / 60
     return (
-        f"{len(training.generations) - 1} generations in {minutes:.0f} minutes. The best, "
+        f"{training.learned} generations in {minutes:.0f} minutes. The best, "
         f"generation {training.best}, is in\n{save}, and all of them in {file}.\n"
         "Only its numbers for saving paint are new: with the slider at 0 it plays as before.\n\n"
         + _slider(factory, best, args.cores)
@@ -627,7 +644,7 @@ def _generation(training: Training) -> str:
     """The line of the last one."""
     last, best = training.generations[-1], training.generations[training.best]
     return (
-        f"{len(training.generations) - 1:>10}{last.score:>8.1f}{best.score:>10.1f}"
+        f"{training.learned:>10}{last.score:>8.1f}{best.score:>10.1f}"
         f"{last.on_time:>10.1%}{last.hours_in_factory:>8.2f}{last.colour_changes:>24.0f}"
     )
 
@@ -1059,6 +1076,20 @@ def build_parser() -> argparse.ArgumentParser:
         "genetic", help="the genetic algorithm: candidates compete, the best are mixed"
     )
     evolved.add_argument("--seed", type=int, default=1, help="same seed, same weights (default: 1)")
+    evolved.add_argument(
+        "--generations",
+        type=_one_or_more,
+        default=GENETIC_GENERATIONS,
+        metavar="N",
+        help="fixed at the start, because it takes smaller and smaller steps towards the last "
+        f"(default: {GENETIC_GENERATIONS})",
+    )
+    evolved.add_argument(
+        "--training",
+        type=Path,
+        metavar="FILE",
+        help="where every generation goes (default: trainings/genetic-seed-1.json for seed 1)",
+    )
     evolved.add_argument(
         "--save",
         type=Path,

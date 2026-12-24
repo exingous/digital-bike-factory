@@ -113,7 +113,7 @@ No command repeats the 7.7: the first design is no longer in the code.
 
 ```sh
 uv run bikefactory tune             # tunes the expert rule again, in 2 minutes
-uv run bikefactory train genetic    # evolves the genetic algorithm again, in a few minutes
+uv run bikefactory train genetic    # evolves the genetic algorithm again, in about 10 minutes
 uv run bikefactory train network    # the network learns again, from nothing, in about 20 minutes,
                                     # and then meets the two others on the weeks of the table
 uv run bikefactory show training    # in another terminal: a page that shows it learning, live or afterwards
