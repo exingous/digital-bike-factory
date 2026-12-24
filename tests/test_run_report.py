@@ -90,9 +90,15 @@ def test_it_says_who_was_on_time_how_late_the_others_were_and_which_steps_were_b
     assert "O3 15:30 waiting for Assemble" in shown
     # Of the 480 minutes of the shift: weld 25 + 13 + 25 = 63. Paint 25 + 20 + the 18 before
     # 16:00 = 63. Assemble 30 + 17 = 47. Cut 17 + 9 + 17 = 43.
-    # In all 216 minutes, of 4 x 480 for the machines and 3 x 480 for the workers.
+    # In all 216 minutes, of 4 x 480 for the machines and 3 x 480 for the workers. Nothing breaks,
+    # so the machines are idle for the rest.
     assert "Busy: machines 11%, workers 15% of their shift hours" in shown
-    for row in ["Weld 1 13%", "Paint 1 13%", "Assemble 1 10%", "Cut 1 9%"]:
+    for row in [
+        "Cut 1 9% 0% 91%",
+        "Weld 1 13% 0% 87%",
+        "Paint 1 13% 0% 87%",
+        "Assemble 1 10% 0% 90%",
+    ]:
         assert row in shown
 
 
@@ -120,6 +126,54 @@ def test_the_three_parts_of_a_breakdown_add_up_to_the_time_the_machine_was_out()
     )  # 16:00 on day 2 to 08:00 on day 3 is 16 hours without Max
     assert "assemble small day 1 09:40 20 min 0 min 20 min 30 min day 1 10:30" in shown
     assert "paint small day 3 15:30 0 min 0 min 8h00 30 min of 1h00 not yet" in shown
+
+
+def test_it_says_how_long_machines_were_blocked_before_which_step_and_which_bikes_were_stuck() -> (
+    None
+):
+    # One machine to cut, 24 minutes, one to weld, 72 minutes, and one place between them.
+    cramped = with_a_mechanic(
+        models={"City": {"minutes": {"Cut": 24, "Weld": 72}}},
+        waiting_places_per_machine={"Weld": 1},
+        workers={
+            "Ana": {"shift": "Day", "speed": {"Cut": 1.0}},
+            "Ben": {"shift": "Day", "speed": {"Weld": 1.0}},
+        },
+    )
+    early: list[dict[str, object]] = [{"deadline": 100 + n} for n in range(4)]
+    late: list[dict[str, object]] = [{"deadline": 700 + n, "release": 312} for n in range(3)]
+    days = [day_of(cramped, *early, *late)]
+    breakdowns = [
+        Breakdown(126, "cut", "small", 24),
+        Breakdown(336, "weld", "large", 60, 30 * 60),  # until the run ends
+    ]
+    played = run(cramped, days, breakdowns)
+    shown = words(summary(cramped, days, played))
+
+    # O1 is welded from 24 to 96, O2 has the place from 48, O3 is cut by 72 and blocked until 96.
+    # O4 is cut from 96 to 120 and blocked until O3 is started at 168. From 126 to 150 its machine
+    # is also broken, which counts as broken only. O4 is welded from 240 to 312.
+    # O5 is cut by 336 and has the place, O6 is cut by 360 and blocked until the end.
+    # Cut, of 480 minutes: busy 6 x 24 = 144, blocked 24 + 6 + 18 + 120 = 168, broken 24, idle 144.
+    # Weld: busy 4 x 72 = 288, broken from 336 = 144, idle 48.
+    assert "Step Machines Busy Blocked Broken Idle" in shown
+    assert "Cut 1 30% 35% 5% 30%" in shown
+    assert "Weld 1 60% 0% 30% 10%" in shown
+    assert "Weld 2h48." in shown
+    worst = shown.index("Before From Until Lost Blocked machines, longest first")
+    assert shown[worst + 1 : worst + 4] == [
+        "Weld 14:00 24:00 2h00 cut",  # Ana goes home at 16:00: only two hours are lost
+        "Weld 09:12 09:36 24 min cut",
+        "Weld 10:00 10:48 24 min cut",
+    ]
+    assert "O5 19:40 waiting for Weld" in shown
+    assert "O6 19:41 blocked on cut, no place before Weld" in shown
+
+    of_o4 = words(journey(cramped, days, played, "O4"))
+    assert "Cut cut Ana 1h36 09:36 10:00 24 min then blocked until 10:48" in of_o4
+    assert "Weld weld Ben 2h00 12:00 13:12 1h12" in of_o4
+    of_o6 = words(journey(cramped, days, played, "O6"))
+    assert "Cut cut Ana 24 min 13:36 14:00 24 min then blocked" in of_o6
 
 
 def test_the_journey_of_a_paused_job_shows_the_pause_the_wait_and_the_rest() -> None:
@@ -154,7 +208,7 @@ def test_several_days_say_the_day_also_for_a_bike_finished_after_midnight(
     assert main(two_days) == 0
     shown = words(capsys.readouterr().out)
     assert "day 1 O1 day 1 23:55 day 2 00:07 5 min" in shown  # late until midnight only
-    assert "Cut 1 1%" in shown  # only the 10 minutes before midnight, of 960 a day
+    assert "Cut 1 1% 0% 99%" in shown  # only the 10 minutes before midnight, of 960 a day
 
     assert main([*two_days, "--order", "day 2 O1"]) == 0
     assert "Cut cut Ana 0 min day 2 23:50 day 3 00:07 17 min" in words(capsys.readouterr().out)

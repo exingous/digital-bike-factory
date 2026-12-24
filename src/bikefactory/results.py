@@ -1,8 +1,10 @@
-"""What happened in a run: its score, its orders, who was busy, the repairs and the journey of
-one order. Numbers only; report.py writes them out. Score and lateness come from the simulator."""
+"""What happened in a run: its score, its orders, who was busy, the jams, the repairs and the
+journey of one order. Numbers only; report.py writes them out. Score and lateness come from the
+simulator."""
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from bikefactory.factory import Factory
 from bikefactory.orders import (
@@ -13,7 +15,16 @@ from bikefactory.orders import (
     orders_in_a_row,
     parse_time,
 )
-from bikefactory.simulator import BreakdownEvent, Event, JobEvent, RepairEvent, Simulation
+from bikefactory.simulator import (
+    BlockedEvent,
+    BreakdownEvent,
+    Event,
+    JobEvent,
+    RepairEvent,
+    Simulation,
+)
+
+Span = tuple[int, int]  # from this minute to that one
 
 
 @dataclass(frozen=True)
@@ -26,6 +37,7 @@ class Visit:
     waited: int  # since the order arrived, the step before ended or the machine broke
     start: int
     end: int
+    left: int | None  # later than `end` if the bike was blocked; None: still there at the end
     paint_change_minutes: int  # part of the time from start to end
     broke: bool  # the machine broke, so the step is not done
     rest: bool  # goes on with work that an earlier visit began
@@ -55,6 +67,23 @@ class Downtime:
     work_needed: int
     visits: int
 
+    @property
+    def span(self) -> Span:
+        return self.broke, self.broke + self.part_wait + self.mechanic_wait + self.work
+
+
+@dataclass(frozen=True)
+class MachineTime:
+    """What the machines of one step did, as shares of the shift hours."""
+
+    busy: float
+    blocked: float  # done, but the bike had no place to go; broken ones don't count here
+    broken: float
+
+    @property
+    def idle(self) -> float:
+        return 1 - self.busy - self.blocked - self.broken
+
 
 @dataclass(frozen=True)
 class Busy:
@@ -64,7 +93,23 @@ class Busy:
     days: int
     machines: float
     workers: float
-    steps: Mapping[str, float]  # the machines of each step
+    steps: Mapping[str, MachineTime]  # the machines of each step
+
+
+@dataclass(frozen=True)
+class Jam:
+    """Bikes that had no place before the same step, together or one after the other, without a
+    minute in between."""
+
+    before: str
+    start: int
+    end: int
+    # Machine -> shift minutes that it stood still, without those when it was broken.
+    lost: Mapping[str, int]
+
+    @property
+    def all_lost(self) -> int:
+        return sum(self.lost.values())
 
 
 @dataclass(frozen=True)
@@ -73,6 +118,7 @@ class RunNumbers:
     orders: tuple[OrderResult, ...]
     average_minutes_late: float  # over all orders: 0 for one on time
     busy: Busy
+    jams: tuple[Jam, ...]  # the one that cost the most first
     downtimes: tuple[Downtime, ...]  # by the time of the breakdown
 
 
@@ -83,6 +129,8 @@ def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNu
     end = (len(days) - 1) * MINUTES_PER_DAY + open_minutes(factory)  # last closing time
     last_new_order = max((order.release for order in orders), default=end)
     busy_days = min(last_new_order // MINUTES_PER_DAY + 1, len(days))
+    downtimes = _downtimes(end, log)
+    blocks = _blocks(end, log, downtimes)
     return RunNumbers(
         run.score(),
         tuple(
@@ -90,8 +138,9 @@ def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNu
             for order in orders
         ),
         sum(late.values()) / max(len(orders), 1),
-        _busy_shares(factory, busy_days, log),
-        _downtimes(end, log),
+        _busy_shares(factory, busy_days, log, blocks, downtimes),
+        _jams(factory, len(days), blocks),
+        downtimes,
     )
 
 
@@ -102,6 +151,9 @@ def visits(order: Order, log: Sequence[Event]) -> list[Visit]:
     started: JobEvent | None = None
     begun = False  # some work of the current step is done
     for event in log:
+        if isinstance(event, BlockedEvent) and event.order == order.id:
+            left = None if event.what == "blocked" else event.minute
+            journey[-1] = replace(journey[-1], left=left)
         if not isinstance(event, JobEvent) or event.trio.order != order.id:
             continue
         if event.what == "start":
@@ -117,6 +169,7 @@ def visits(order: Order, log: Sequence[Event]) -> list[Visit]:
                     waited=started.minute - ready,
                     start=started.minute,
                     end=event.minute,
+                    left=event.minute,
                     paint_change_minutes=trio.paint_change_minutes,
                     broke=broke,
                     rest=begun,
@@ -129,10 +182,10 @@ def visits(order: Order, log: Sequence[Event]) -> list[Visit]:
     return journey
 
 
-def _shift_hours(factory: Factory) -> list[tuple[int, int]]:
+def _shift_hours(factory: Factory) -> list[Span]:
     """When somebody is on shift on one day, in minutes since the factory opened."""
     opens = factory.opens
-    hours: list[tuple[int, int]] = []
+    hours: list[Span] = []
     for start, end in sorted(
         (parse_time(shift.start, opens), parse_time(shift.end, opens))
         for shift in factory.shifts.values()
@@ -144,7 +197,13 @@ def _shift_hours(factory: Factory) -> list[tuple[int, int]]:
     return hours
 
 
-def _busy_shares(factory: Factory, days: int, log: Sequence[Event]) -> Busy:
+def _busy_shares(
+    factory: Factory,
+    days: int,
+    log: Sequence[Event],
+    blocks: Sequence["_Block"],
+    downtimes: Sequence[Downtime],
+) -> Busy:
     """Colour changes count as busy, and so does a job until its machine breaks. Only shift
     hours count: a job finished after the shift has left counts up to then."""
     somebody_here = _shift_hours(factory)
@@ -154,7 +213,8 @@ def _busy_shares(factory: Factory, days: int, log: Sequence[Event]) -> Busy:
         for name, shift in factory.shifts.items()
     }
     workers = 0
-    by_step = dict.fromkeys(factory.steps, 0)
+    step_of = {machine.id: machine.step for machine in factory.machines}
+    busy, blocked, broken = Counter[str](), Counter[str](), Counter[str]()  # minutes, by step
     started: dict[str, int] = {}  # machine -> start of its job
     for event in log:
         if not isinstance(event, JobEvent):
@@ -164,8 +224,13 @@ def _busy_shares(factory: Factory, days: int, log: Sequence[Event]) -> Busy:
             started[trio.machine] = event.minute
         elif event.what in ("pause", "end"):
             job = (started.pop(trio.machine), event.minute)
-            by_step[trio.step] += _minutes_within(job, somebody_here, days)
+            busy[trio.step] += _minutes_within(job, somebody_here, days)
             workers += _minutes_within(job, [own_hours[factory.workers[trio.worker].shift]], days)
+    for block in blocks:
+        for span in block.stood_still:
+            blocked[step_of[block.machine]] += _minutes_within(span, somebody_here, days)
+    for down in downtimes:
+        broken[step_of[down.machine]] += _minutes_within(down.span, somebody_here, days)
     on_shift = days * sum(
         factory.shifts[worker.shift].minutes for worker in factory.workers.values()
     )
@@ -173,24 +238,101 @@ def _busy_shares(factory: Factory, days: int, log: Sequence[Event]) -> Busy:
     machines = [machine.step for machine in factory.machines]
     return Busy(
         days,
-        machines=sum(by_step.values()) / (len(machines) * each_machine),
+        machines=busy.total() / (len(machines) * each_machine),
         workers=workers / on_shift,
         steps={
-            step: by_step[step] / (machines.count(step) * each_machine)
+            step: MachineTime(
+                *(
+                    did[step] / (machines.count(step) * each_machine)
+                    for did in (busy, blocked, broken)
+                )
+            )
             for step in factory.steps
             if step in machines
         },
     )
 
 
-def _minutes_within(job: tuple[int, int], hours: Sequence[tuple[int, int]], days: int) -> int:
-    """How much of the job, from start to end, falls in these hours of the first `days` days."""
-    start, end = job
+def _minutes_within(span: Span, hours: Sequence[Span], days: int) -> int:
+    """How much of the span falls in these hours of the first `days` days."""
+    start, end = span
     return sum(
         max(min(end, day * MINUTES_PER_DAY + closes) - max(start, day * MINUTES_PER_DAY + opens), 0)
         for day in range(days)
         for opens, closes in hours
     )
+
+
+@dataclass(frozen=True)
+class _Block:
+    """One bike that stayed on its machine because the area before its next step was full."""
+
+    machine: str
+    next_step: str
+    span: Span
+    stood_still: tuple[Span, ...]  # the span without the times when the machine was broken
+
+
+def _blocks(end_of_run: int, log: Sequence[Event], downtimes: Sequence[Downtime]) -> list[_Block]:
+    since: dict[str, BlockedEvent] = {}  # by order
+    spans: list[tuple[BlockedEvent, int]] = []
+    for event in log:
+        if isinstance(event, BlockedEvent):
+            if event.what == "blocked":
+                since[event.order] = event
+            else:
+                spans.append((since.pop(event.order), event.minute))
+    spans += [(event, end_of_run) for event in since.values()]
+    return [
+        _Block(
+            event.machine,
+            event.next_step,
+            (event.minute, end),
+            _outside(
+                (event.minute, end),
+                [down.span for down in downtimes if down.machine == event.machine],
+            ),
+        )
+        for event, end in spans
+        # Not one that got a place in the same minute, nor a job that ended after the last closing.
+        if end > event.minute
+    ]
+
+
+def _outside(span: Span, holes: Sequence[Span]) -> tuple[Span, ...]:
+    """What is left of the span. The holes are in order and don't overlap."""
+    left = []
+    start, end = span
+    for hole_start, hole_end in holes:
+        if hole_start < end and hole_end > start:
+            left.append((start, hole_start))
+            start = hole_end
+    left.append((start, end))
+    return tuple((start, end) for start, end in left if start < end)
+
+
+def _jams(factory: Factory, days: int, blocks: Sequence[_Block]) -> tuple[Jam, ...]:
+    together: list[list[_Block]] = []
+    latest: dict[str, list[_Block]] = {}  # the last jam before each step, and when it ends
+    until: dict[str, int] = {}
+    for block in sorted(blocks, key=lambda block: block.span):
+        step, (start, end) = block.next_step, block.span
+        if start > until.get(step, -1):
+            latest[step] = []
+            together.append(latest[step])
+        latest[step].append(block)
+        until[step] = max(until.get(step, -1), end)
+    jams = []
+    for jam in together:
+        lost = Counter[str]()
+        for block in jam:
+            for span in block.stood_still:
+                lost[block.machine] += _minutes_within(span, _shift_hours(factory), days)
+        if lost.total():  # a jam that only lasts a night costs nothing
+            end = max(block.span[1] for block in jam)
+            # `+` leaves out the machines that lost nothing: blocked at night, or broken too.
+            jams.append(Jam(jam[0].next_step, jam[0].span[0], end, +lost))
+    return tuple(sorted(jams, key=lambda jam: -jam.all_lost))
 
 
 def _downtimes(end_of_run: int, log: Sequence[Event]) -> tuple[Downtime, ...]:
