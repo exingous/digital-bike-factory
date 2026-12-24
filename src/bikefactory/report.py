@@ -238,8 +238,8 @@ def _jams(factory: Factory, numbers: RunNumbers, at: partial[str]) -> list[str]:
             named += f" and {len(machines) - MOST_BLOCKED_MACHINES_NAMED} more"
         rows.append([jam.before, at(jam.start), at(jam.end), duration(jam.all_lost), named])
     return [
-        f"Blocked machines stood still for {duration(before.total())} in all, because no place was "
-        "free before:\n"
+        f"Blocked machines stood still for {duration(before.total())} in the whole run, also the "
+        "days without\nnew orders, because no place was free before:\n"
         f"{worst}.\n"
         "The worst jams (lost = the hours of all blocked machines added up, with a shift on):\n"
         + table(["Before", "From", "Until", "Lost", "Blocked machines, longest first"], rows)
