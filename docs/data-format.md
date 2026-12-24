@@ -164,11 +164,13 @@ The expert rule gives marks to every possible worker, bike and machine together:
 2. A bike that must move now to be on time comes first, one with time to spare can wait, and one
    that is already too late lets the others pass.
 3. A fast worker earns more, and a change of colour costs.
+4. A bike whose next area is full can wait, and one that frees a blocked machine goes first
+   ([room between the steps](#room-between-the-steps)). Without a limit this changes nothing.
 
 The textbook rule has the points, the length, the time to spare and the colour change. Added here:
-the worker, "must go now" and "already too late", because our score gives a late order half of
-its points at most. "Already too late" is judged for a worker of speed 1.0: a few faster ones
-could still make it.
+the worker and the room, which it doesn't know, and "must go now" and "already too late", because our
+score gives a late order half of its points at most. "Already too late" is judged for a worker of
+speed 1.0: a few faster ones could still make it.
 
 `data/expert-rule.json` holds how much each thing counts. `bikefactory tune` writes it: it tries
 many settings on tuning weeks, keeps the best ones, tries others close to them, and so on. The
@@ -184,6 +186,8 @@ same seed gives the same file.
 | `too_late_costs` | lost if a worker of speed 1.0 can't finish the bike on time any more, even without waiting; twice this if it would then win no point. A few faster workers can still make it: the rule does not look at that |
 | `paint_change_minute_costs` | lost per minute of changing the colour |
 | `speed_wins` | won per 0.1 of the worker's speed at the step |
+| `next_area_full_costs` | lost if no place is free before the bike's next step |
+| `blocked_machine_wins` | won per machine that is blocked because the area where this bike stands is full, 3 at most |
 
 ## The genetic algorithm
 
@@ -192,8 +196,8 @@ uv run bikefactory train genetic            # writes data/genetic-algorithm.json
 uv run bikefactory show genetic             # what matters most, in words
 ```
 
-It chooses by a sum. For every job that could start, 28 facts are worked out, like the time to
-spare or the speed of the worker, and 7 for every repair ([D-029](../kb/04-decisions.md)). Each is multiplied by its
+It chooses by a sum. For every job that could start, 32 facts are worked out, like the time to
+spare or the speed of the worker, and 8 for every repair ([D-029](../kb/04-decisions.md)). Each is multiplied by its
 weight, and the highest sum wins. Of equal ones, the bike that arrived first. The one list of facts, with their
 names, groups and scales, is in [`rust/src/facts.rs`](../rust/src/facts.rs).
 
