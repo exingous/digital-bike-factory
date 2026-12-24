@@ -1,3 +1,4 @@
+import json
 import subprocess
 from pathlib import Path
 
@@ -18,3 +19,16 @@ def factory() -> Factory:
 def browser_version() -> None:
     """The Rust code as a web page loads it, built here so that a test never judges an old one."""
     subprocess.run(["make", "--silent", "rust-browser"], cwd=ROOT, check=True)
+
+
+@pytest.fixture(scope="session")
+def small_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The tiny factory with weeks of 60 orders: a generation takes less than a second."""
+    tiny = json.loads((ROOT / "data/tiny-factory.json").read_text("utf-8"))
+    large = json.loads((ROOT / "data/factory.json").read_text("utf-8"))
+    few = {"waiting_at_opening": 3, "last_arrival": "15:00"}
+    changes = {"orders_per_day": 12, "new_orders": large["new_orders"] | few}
+    changes |= {"paint_change": {"step": "Paint", "minutes": 10}}
+    file = tmp_path_factory.mktemp("small") / "factory.json"
+    file.write_text(json.dumps(tiny | changes), "utf-8")
+    return file

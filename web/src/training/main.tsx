@@ -1,25 +1,38 @@
-// Where the training room starts: it asks the program behind it for news, again and again.
+// Where the training room starts: it gets the factory, and then asks the program behind it for news,
+// again and again.
 
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ask, type State } from "./room.ts";
+import startRust from "../../../rust/web/pkg/bikefactory_core.js";
+import { loadHall } from "../Stage.tsx";
+import type { Factory } from "../simulator.ts";
+import { ask, askFactory, type State } from "./room.ts";
 import { TrainingRoom } from "./TrainingRoom.tsx";
 import "../shared.css";
+import "../page.css";
 import "./room.css";
 
+const hall = loadHall();
+
 function Page() {
+  const [factory, setFactory] = useState<Factory | null>(); // null: it can't be drawn
   const [state, setState] = useState<State | null>(null);
   const [isLost, setLost] = useState(false);
   const isBusy = state !== null && (state.running !== null || state.elsewhere.length > 0);
 
   const news = useCallback(async () => {
     try {
-      setState(await ask());
+      const state = await ask();
+      if (factory === undefined) {
+        await startRust();
+        setFactory(await askFactory());
+      }
+      setState(state);
       setLost(false);
     } catch {
       setLost(true);
     }
-  }, []);
+  }, [factory]);
   useEffect(() => {
     let timer = 0;
     let isOver = false;
@@ -34,7 +47,7 @@ function Page() {
     };
   }, [news, isBusy]);
 
-  if (state === null)
+  if (state === null || factory === undefined)
     return (
       <main className="alone">
         <h1>Training room</h1>
@@ -46,7 +59,7 @@ function Page() {
         )}
       </main>
     );
-  return <TrainingRoom state={state} isLost={isLost} onNews={setState} />;
+  return <TrainingRoom {...{ state, factory, hall, isLost }} onNews={setState} />;
 }
 
 const root = document.getElementById("root");

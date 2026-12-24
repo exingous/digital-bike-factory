@@ -14,4 +14,5 @@ results/tuning.tsv
 trainings/
 web/node_modules/
 web/dist/
+web/src/my-networks/
 .*.json.lock

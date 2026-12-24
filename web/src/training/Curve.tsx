@@ -1,18 +1,25 @@
-// How a network got better, after each generation, with the others as lines. An SVG, no library.
+// How a network got better, after each generation, with the others as lines. The point on it is the
+// generation that runs the factory. An SVG, no library.
 
-import { type PointerEvent, useEffect, useRef, useState } from "react";
-import { isNetwork, type Running, type State, type Training } from "./room.ts";
+import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { isNetwork, nearest, type Running, type State, type Training } from "./room.ts";
 import { amount } from "./words.ts";
 
-type Props = { state: State; training: Training | undefined; running: Running | null };
+type Props = {
+  state: State;
+  training: Training | undefined;
+  running: Running | null;
+  playing?: number; // the generation that runs the factory
+  onChoose: (generation: number) => void;
+  children?: ReactNode; // more buttons
+};
 
-const TOP = 16;
-const BOTTOM = 40; // room for the numbers of the generations
-const LEFT = 44;
-const SAME_WEEKS =
-  "All play the same 100 weeks. These also choose the best generation, which flatters it a little.";
+const TOP = 14;
+const BOTTOM = 40; // room for the slider and the numbers of the generations
+const LEFT = 40;
+const THUMB = 9; // half of the point of the slider
 
-export function Curve({ state, training, running }: Props) {
+export function Curve({ state, training, running, playing, onChoose, children }: Props) {
   const place = useRef<HTMLDivElement>(null);
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const [isClose, setClose] = useState(false);
@@ -30,14 +37,14 @@ export function Curve({ state, training, running }: Props) {
   const last = values.length - 1;
 
   const isNarrow = width < 560;
-  const right = width - (isNarrow ? 18 : 190); // the names stand there
+  const right = width - (isNarrow ? 18 : 178); // the names stand there
   const bottom = height - BOTTOM;
   const end = training ? endOf(last, running) : (running?.until ?? state.usual_generations);
   // Close up: only around the others and the best, where a small difference can be seen.
   const canBeClose = values.length > 1 && lines.length > 0;
   const shown = isClose && canBeClose ? [...lines, Math.max(...values)] : [...lines, ...values];
   if (!training && lines.length > 0) shown.push(usualStart(state, lines));
-  const [low, high, step] = scale(shown, height / 70);
+  const [low, high, step] = scale(shown, height / 44);
   const x = (generation: number) => LEFT + ((right - LEFT) * generation) / end;
   const y = (value: number) => bottom - ((bottom - TOP) * (value - low)) / (high - low);
 
@@ -46,25 +53,20 @@ export function Curve({ state, training, running }: Props) {
     ...(training ? [{ name: "last generation", value: values[last], at: y(values[last]) }] : []),
   ]);
   const at = pointed === null || pointed > last ? null : pointed;
-  const point = ({ clientX, currentTarget }: PointerEvent<SVGSVGElement>) => {
+  const point = ({ clientX, currentTarget, type }: PointerEvent<SVGSVGElement>) => {
     const from = currentTarget.getBoundingClientRect().left;
-    const generation = Math.round(((clientX - from - LEFT) / (right - LEFT)) * end);
-    setPointed(Math.min(Math.max(generation, 0), last));
+    const wanted = Math.round(((clientX - from - LEFT) / (right - LEFT)) * end);
+    if (training === undefined) return;
+    const generation = nearest(training, wanted);
+    setPointed(generation);
+    if (type === "pointerdown") onChoose(generation);
   };
 
   return (
     <section className="curve" aria-label="How it learned">
       <div className="above">
-        {!isNarrow && lines.length > 0 && <small>{SAME_WEEKS}</small>}
-        {isNarrow && (
-          <ul className="names">
-            {others.map(({ name, value }) => (
-              <li key={name}>
-                <Sample kind={name} /> {name} <b>{amount(value, aim)}</b>
-              </li>
-            ))}
-          </ul>
-        )}
+        <h2>{training ? `How ${training.name} learns` : "How it learns"}</h2>
+        {children}
         {canBeClose && (
           <span className="choice">
             {[false, true].map((close) => (
@@ -79,6 +81,15 @@ export function Curve({ state, training, running }: Props) {
               </label>
             ))}
           </span>
+        )}
+        {isNarrow && (
+          <ul className="names">
+            {others.map(({ name, value }) => (
+              <li key={name}>
+                <Sample kind={name} /> {name} <b>{amount(value, aim)}</b>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
       <div className="place" ref={place}>
@@ -106,13 +117,11 @@ export function Curve({ state, training, running }: Props) {
               </g>
             ))}
             {ticks(0, end, Math.max(niceStep(end / (width / 110)), 1)).map((generation) => (
-              <text key={generation} x={x(generation)} y={bottom + 20} textAnchor="middle">
+              <text key={generation} x={x(generation)} y={height - 3} textAnchor="middle">
+                {generation === 0 && "generation "}
                 {generation.toLocaleString("en")}
               </text>
             ))}
-            <text x={LEFT} y={bottom + 37}>
-              generation
-            </text>
             {others.map(({ name, value }) => (
               <line
                 key={name}
@@ -131,7 +140,19 @@ export function Curve({ state, training, running }: Props) {
                     .map((value, place) => `${x(place).toFixed(1)},${y(value).toFixed(1)}`)
                     .join(" ")}
                 />
-                <circle className="dot" cx={x(last)} cy={y(values[last])} r={5} />
+              </g>
+            )}
+            {playing !== undefined && values[playing] !== undefined && (
+              <g className="playing">
+                <line
+                  x1={x(playing)}
+                  x2={x(playing)}
+                  y1={y(Math.max(values[playing], low))}
+                  y2={bottom}
+                />
+                {values[playing] >= low && (
+                  <circle className="dot" cx={x(playing)} cy={y(values[playing])} r={5} />
+                )}
               </g>
             )}
             {!isNarrow &&
@@ -150,6 +171,22 @@ export function Curve({ state, training, running }: Props) {
             )}
           </svg>
         )}
+        {training && playing !== undefined && width > 0 && (
+          <input
+            type="range"
+            aria-label="Generation that runs the factory"
+            aria-valuetext={`generation ${playing}, ${amount(values[playing] ?? 0, aim)} ${aim.unit}`}
+            min={0}
+            max={end}
+            value={playing}
+            style={{ left: LEFT - THUMB, width: right - LEFT + 2 * THUMB, top: bottom + 5 }}
+            // With the keys, an earlier one that was not kept is jumped over.
+            onChange={({ target }) => {
+              const wanted = target.valueAsNumber;
+              onChoose(nextKept(training, playing, wanted));
+            }}
+          />
+        )}
         {at !== null && (
           <output className="pointed" style={{ left: Math.min(Math.max(x(at), 70), width - 70) }}>
             <b>{amount(values[at], aim)}</b> generation {at.toLocaleString("en")}
@@ -161,9 +198,16 @@ export function Curve({ state, training, running }: Props) {
           </p>
         )}
       </div>
-      {isNarrow && lines.length > 0 && <small>{SAME_WEEKS}</small>}
     </section>
   );
+}
+
+/** The nearest one that was kept. One step with a key always gets somewhere. */
+function nextKept(training: Training, from: number, wanted: number): number {
+  const found = nearest(training, wanted);
+  if (found !== from || wanted === from) return found;
+  const further = training.kept?.filter((one) => (wanted > from ? one > from : one < from)) ?? [];
+  return (wanted > from ? further[0] : further.at(-1)) ?? found;
 }
 
 /** Told apart by the kind of line, not by a colour. */

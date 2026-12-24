@@ -367,25 +367,33 @@ not at all. So it can be read while the training runs, and the training can be s
 It uses the same files: `trainings/NAME.json` goes on in the terminal with `--training trainings/NAME.json` and the
 `--seed` that is in the file, and the other way round.
 
-![The training room after a training](training-room.png)
+![The training room during a training: generation 26 runs the factory](training-room-running.png)
 
+![The same page for a finished training, with generation 5 next to generation 150](training-room.png)
+
+- The newest generation runs the factory in the picture, and the next one takes over by itself: after 12 seconds or
+  more, and never while the time stands still or the mouse holds something. Each gets a new made-up week, or with
+  "Keep this week" the same one.
+- The point on the curve chooses an earlier generation. It plays the same week from the same minute on, and the newest
+  one is counted next to it. "Watch it learn" shows one generation after the other, also of a training that is over.
+- The weeks in the picture are from the pool `website`, with numbers from 13 on: nobody learns from them or is judged
+  on them. The browser plays them, not the program that trains.
+- "Put generation 40 on the website" writes a file in `web/src/my-networks/`, which git ignores. The next `make demo`
+  has this network in its menu. "Take it out", or deleting the file, takes it away again.
+- `data/network-training` in the list is how the network in `data/network.json` learned. It is in the repository, so it
+  can be watched right after a clone.
 - A new training gets the first seed that no training there has.
 - With hours, it ends after the generation in which the time runs out. While the computer sleeps, nothing counts.
 - Closing the page doesn't stop a training. Stopping `studio` does, however it ends. Finished generations are kept.
 - A training in a folder inside `trainings/`, like those of `train all`, goes on in a copy.
-- It writes nothing outside `trainings/`: `data/network.json` stays as it is.
+- It writes nothing else outside `trainings/`: `data/network.json` stays as it is.
 - One training at a time. An empty hidden file beside a training, like `.NAME.json.lock`, keeps two programs from
   writing the same one. It can stay, or be deleted when nothing trains.
 
-`uv run bikefactory show training` opens a page on this computer that shows how the network in `data/network.json`
-learned, without training anything: `data/network-training.json` is in the repository for that. With
-`--training trainings/network-seed-1.json` it follows a training on this computer, also before it begins and
-after it ended. It shows the score rise, plays the
-whole training again on demand, and says when the network passes the expert rule and the genetic algorithm.
-These two play the same 100 judging weeks when the page starts, for about 5 seconds on one core. If the
-training was made for another factory or other facts, the page doesn't compare. One from an earlier
-version of the program, when the network had two priorities to learn, is refused with a sentence. Not noticed,
-as above: a change of the Rust code. The page only reads, so the training doesn't notice it.
+The two lines on the curve are the genetic algorithm and the expert rule. They play the same 100 judging weeks when the
+page starts, for about 5 seconds on one core. If the training was made for another factory or other facts, the page
+doesn't compare. A file from an earlier version of the program, when the network had two priorities to learn, is listed
+with a sentence that says so. Not noticed, as above: a change of the Rust code.
 
 | In the file | |
 |---|---|
@@ -420,7 +428,7 @@ A second, short step for a trained network ([D-033](../kb/04-decisions.md)). It 
 `--network FILE` teaches another network, and `--save FILE` puts the result somewhere else than in the file it came from.
 The generations go in `trainings/network-paint-seed-1.json`: the name of the network file, then the seed.
 A file that holds the training of another network is refused, not written over. The command can be stopped and goes
-on like the main training. `show training` doesn't show this step.
+on like the main training. The training room lists this step, but doesn't show it.
 
 A network made for another factory is refused at the start. If the file to write in has changed when the step
 ends, for example because another training put its network there, it is left alone and the command says so.
