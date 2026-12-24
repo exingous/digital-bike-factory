@@ -92,6 +92,22 @@
   color: var(--quiet);
   font-size: 13px;
 }
+/* So that nothing jumps when it has loaded (LearningPanel.tsx). */
+.learning {
+  min-height: 450px;
+}
+/* Below the factory comes the panel, then the time: that would cover the panel if it stayed in sight. */
+@media (max-width: 760px) {
+  .side {
+    scroll-margin: 14px;
+  }
+  .learning {
+    min-height: 525px;
+  }
+  .has-panel footer {
+    position: static;
+  }
+}
 @media (min-width: 761px) {
   .side {
     position: fixed;

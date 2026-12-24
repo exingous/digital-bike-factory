@@ -3,6 +3,10 @@ import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "rea
 /** In pixels. The 3D factory moves out of its way. */
 export const PANEL_WIDTH = 372;
 
+export const NotLoaded = () => (
+  <p role="alert">This could not be loaded. Please try to reload the page.</p>
+);
+
 /** A place for more about something, next to the factory, which goes on. On a phone it is below it.
  * The page shows one at a time. */
 export function SidePanel(props: { title: string; onClose: () => void; children: ReactNode }) {

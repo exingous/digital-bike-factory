@@ -16,6 +16,7 @@ type Listener = (now: number, speed: number) => void;
 export type Time = {
   now: number; // whole minutes
   playing: boolean;
+  isOver: boolean; // the week, so it stands still
   speed: number; // minutes of the factory in one second
   setSpeed: (speed: number) => void;
   toggle: () => void;
@@ -116,5 +117,6 @@ export function useTime(
       listeners.current.delete(listener);
     };
   }, []);
-  return { now, playing, speed, setSpeed, toggle, goTo, hold, listen };
+  const isOver = !playing && now === (days - 1) * MINUTES_PER_DAY + openMinutes;
+  return { now, playing, isOver, speed, setSpeed, toggle, goTo, hold, listen };
 }

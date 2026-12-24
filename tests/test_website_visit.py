@@ -19,9 +19,11 @@ from what_happened import money_at, numbers_at, play
 
 from bikefactory.cli import main
 from bikefactory.factory import load_factory
+from bikefactory.learning import Training
 from bikefactory.orders import MINUTES_PER_DAY
-from bikefactory.rules import RuleName, load_expert
+from bikefactory.rules import Network, RuleName, load_expert, load_genetic
 from bikefactory.runs import Runs
+from bikefactory.simulator import average, play_many
 from bikefactory.studio import Room, room_server
 from bikefactory.text import amount
 
@@ -59,11 +61,13 @@ VISITOR = """
     one(menu).value = value;
     one(menu).dispatchEvent(new Event("change", { bubbles: true }));
   }
-  function setTime(minute) {
-    const time = one(".day input");
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(time, minute);
-    time.dispatchEvent(new Event("input", { bubbles: true }));
+  function slide(name, value) {
+    const slider = one(name);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(slider, value);
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
   }
+  const setTime = (minute) => slide(".day input", minute);
+  const curve = "input[aria-label^=Generation]"; // the slider below it
   // With the mouse, on the machine below this sign of the 3D factory.
   function click(sign) {
     const { prototype } = Element; // these two refuse a mouse that is made up
@@ -164,18 +168,27 @@ def visit(
     return list(saw["seen"])
 
 
-def rows(week: int, names: dict[RuleName, str], day: int) -> list[list[str]]:
-    """The table of the page at 15:45 on this day, from Python's simulator."""
+def rows(week: int, names: dict[RuleName | int, str], day: int) -> list[list[str]]:
+    """The table of the page at 15:45 on this day, from Python's simulator. A number is a generation
+    of the published training."""
     run = Runs(load_factory(ROOT / "data/factory.json"), "website").run(week)
     morning = day * MINUTES_PER_DAY
     now = morning + 7 * 60 + 45
     table = []
     for name, title in names.items():
-        this = play(run, name)
+        if isinstance(name, int):
+            this = play(run, "network", Network(published_training().generations[name].numbers))
+        else:
+            this = play(run, name)
         [counted] = numbers_at(this, [(morning, now)])
         earned = amount(money_at(this, now).total(), "$", 0)
         table.append([title, earned, str(counted["finished"]), str(counted["late"])])
     return table
+
+
+def published_training() -> Training:
+    file = ROOT / "data/network-training.json"
+    return Training.model_validate_json(file.read_text("utf-8"))
 
 
 def test_a_visitor_changes_who_runs_the_factory_and_the_week_but_not_the_view(
@@ -206,12 +219,69 @@ def test_a_visitor_changes_who_runs_the_factory_and_the_week_but_not_the_view(
     assert first["now"] == "Wednesday 15:45"
     assert first["rows"] == rows(1, {"network": NETWORK, "expert": EXPERT}, day=2)
     # Whoever looks at a weak rule sees next to it what a strong one does (D-043).
-    names: dict[RuleName, str] = {"closest-deadline": "Closest deadline first", "expert": EXPERT}
+    names: dict[RuleName | int, str] = {
+        "closest-deadline": "Closest deadline first",
+        "expert": EXPERT,
+    }
     assert weak["rows"] == rows(1, names, day=3)
     assert new_week["rows"] == rows(2, names, day=3)
     assert turned["now"] == weak["now"] == new_week["now"] == "Thursday 15:45"
     assert first["machine"] != turned["machine"] == weak["machine"] == new_week["machine"]
     assert back["machine"] == first["machine"]
+
+
+def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_same_minute(
+    website: Path,
+) -> None:
+    training = published_training()
+    kept = [number for number, each in enumerate(training.generations) if each.numbers]
+    middle = kept[len(kept) // 2]
+    steps = f"""
+      const loaded = () => performance.getEntriesByType("resource")
+        .filter(({{ name }}) => /learning|curve/i.test(name)).length;
+      await until(isPlayed);
+      if (loaded() > 0) complain("it loads the learning before anybody asks for it");
+      button("See how it learned").click();
+      await until(() => one(curve) && isPlayed());
+      look();
+      slide(curve, {middle});
+      await until(() => rowsOf("header tbody")[0][0] === "Generation {middle}" && isPlayed());
+      look();
+      // The whole learning by itself, with quicker seconds.
+      const wait = setInterval;
+      window.setInterval = (tell, time) => wait(tell, time / 10);
+      const seen = new Set();
+      wait(() => isPlayed() && seen.add(one(".show span").textContent.match(/\\d+/)[0]), 10);
+      one(".show button").click();
+      await until(() => seen.has("{training.best}"));
+      if ([...seen].slice(-{len(kept)}).join() !== "{",".join(map(str, kept))}")
+        complain("these took over:", ...seen);
+      look();
+    """
+
+    trained, earlier, at_the_end = visit(website, "?week=1", steps, "--disable-3d-apis")
+
+    # The trained one is the published network, and next to it stands how it began.
+    assert trained["rows"] == rows(1, {"network": "Trained", 0: "Untrained"}, day=2)
+    names: dict[RuleName | int, str] = {middle: f"Generation {middle}", "network": "Trained"}
+    assert earlier["rows"] == rows(1, names, day=2)
+    assert trained["now"] == earlier["now"] == "Wednesday 15:45"
+    assert [row[0] for row in at_the_end["rows"]] == ["Trained", "Untrained"]
+
+    words = " ".join(earlier["words"].split())
+    assert f"Generation {middle}: {training.generations[middle].score:.1f} points" in words
+    # The lines: everybody on the curve has played the same 100 weeks.
+    others = [load_genetic(ROOT / "data/genetic-algorithm.json").rule]
+    others += [load_expert(ROOT / "data/expert-rule.json").rule]
+    judging = Runs(load_factory(ROOT / "data/factory.json"), "tuning").started(range(641, 741))
+    genetic, expert = [average(played).score for played in play_many(judging, others)]
+    assert f"genetic algorithm {genetic:.1f} expert rule {expert:.1f}" in words
+    note = json.loads((ROOT / "data/network.json").read_text("utf-8"))["trained"]["chosen"]
+    [how_many] = re.findall(r"the middle one of (\d+)", note)
+    assert f"{how_many} networks learned like this" in words
+    assert "The one here is the middle one" in words
+    minutes = sum(each.seconds for each in training.generations[1:]) / 60
+    assert f"It learned for {minutes:.0f} min." in words
 
 
 def test_a_click_on_the_money_shows_what_it_is_made_of(
@@ -342,9 +412,7 @@ def test_while_it_trains_the_newest_network_takes_over_and_an_earlier_one_plays_
           button("Pause").click();
           await until(() => button("Play"));
           look();
-          const point = one("input[aria-label^=Generation]");
-          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(point, 0);
-          point.dispatchEvent(new Event("input", { bubbles: true }));
+          slide(curve, 0);
           await until(() => generation() === 0 && isPlayed());
           look();
         """

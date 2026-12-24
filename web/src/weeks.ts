@@ -2,6 +2,7 @@
 
 import type { Simulation } from "../../rust/web/pkg/bikefactory_core.js";
 import { rivalOf } from "./brains.ts";
+import { type Learning, playerOf } from "./learning.ts";
 import { type Books, booksOf } from "./money.ts";
 import { MINUTES_PER_DAY, type Moves, movesOf } from "./moves.ts";
 import { type Factory, type Method, openWeek, playWeek, type Week, waysOf } from "./simulator.ts";
@@ -17,9 +18,11 @@ const FILES = new Map(
   ).map(([name, address]) => [Number(name.replace(/\D/g, "")), address]),
 );
 
-/** What the visitor has chosen: which week, and who runs the factory. */
-export type Choice = { week: number; who: string };
-/** The same week, played twice: by the one who was chosen, and by a strong one to compare with. */
+/** What the visitor has chosen: which week, and who runs the factory. `moment`: the network as
+ * it was at a moment of its learning. */
+export type Choice = { week: number; who: string; moment?: Moment };
+export type Moment = { learning: Learning; generation: number };
+/** The same week, played twice: by the one who was chosen, and by another one to compare with. */
 export type Game = { choice: Choice; week: Week; who: Played; rival: Played };
 export type Played = { method: Method; moves: Moves; booksAt: (minute: number) => Books };
 
@@ -45,6 +48,8 @@ export async function read<Content>(file: string): Promise<Content> {
   if (!answer.ok) throw new Error(`${file}: ${answer.status}`);
   return answer.json();
 }
+
+const REMEMBERED = 8; // who played the open week: each holds all that happened in it
 
 export class Weeks {
   private readonly numbers = [...FILES.keys()].sort((one, other) => one - other);
@@ -73,18 +78,33 @@ export class Weeks {
     const open = await this.weekOf(choice.week);
     const { week, start, played } = open;
     const both: Played[] = [];
-    for (const name of [choice.who, rivalOf(choice.who)]) {
-      let one = played.get(name);
+    for (const method of this.playersOf(choice)) {
+      let one = played.get(method.name);
       if (one === undefined) {
-        const method = this.methods.find((method) => method.name === name);
-        if (method === undefined) throw new Error(`nobody is called ${name}`);
         one = await letPlay(this.factory, week, start, method, isWanted);
         if (one === undefined) return undefined;
-        played.set(name, one);
+        const [oldest] = played.keys();
+        if (played.size >= REMEMBERED) played.delete(oldest);
+        played.set(method.name, one);
       }
       both.push(one);
     }
     return { choice, week, who: both[0], rival: both[1] };
+  }
+
+  /** Next to a strong one stands the other (D-043). Next to a generation stands the trained network,
+   * and next to that one how it began. */
+  private playersOf({ who, moment }: Choice): Method[] {
+    if (moment) {
+      const { learning, generation } = moment;
+      const other = generation === learning.published ? 0 : learning.published;
+      return [generation, other].map((one) => playerOf(learning, one));
+    }
+    return [who, rivalOf(who)].map((name) => {
+      const method = this.methods.find((method) => method.name === name);
+      if (method === undefined) throw new Error(`nobody is called ${name}`);
+      return method;
+    });
   }
 
   /** Only one week is kept: all of them, played by everybody, would fill the memory of a phone. */

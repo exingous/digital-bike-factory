@@ -3768,7 +3768,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Slide from first to last round on one day",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       76
+      ],
+      "model": "opus",
+      "tokens": 278000
+     }
     },
     {
      "id": "E06-S07",

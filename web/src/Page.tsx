@@ -1,5 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { BRAINS } from "./brains.ts";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { aboutThen, BRAINS } from "./brains.ts";
 import { clock, type Floor, rememberFloors, type State } from "./day.ts";
 import { Legend } from "./FlatPicture.tsx";
 import { focusOn, heatOf } from "./focus.ts";
@@ -9,7 +18,7 @@ import { waitsOf } from "./jams.ts";
 import { MoneyPanel } from "./MoneyPanel.tsx";
 import { MINUTES_PER_DAY } from "./moves.ts";
 import { Results } from "./Results.tsx";
-import { PANEL_WIDTH, SidePanel } from "./SidePanel.tsx";
+import { NotLoaded, PANEL_WIDTH, SidePanel } from "./SidePanel.tsx";
 import { isCalm, SMALL_SCREEN, Stage } from "./Stage.tsx";
 import type { Factory, Method } from "./simulator.ts";
 import { ThingPanel, titleOf } from "./ThingPanel.tsx";
@@ -29,7 +38,12 @@ const SPEEDS = [
 ];
 
 /** What the panel at the side is about. `thing`: a machine, an area or a bike (why.ts). */
-type Open = { what: "money" } | { what: "waits" } | { what: "thing"; thing: string };
+type Open = { what: "money" | "waits" | "learning" } | { what: "thing"; thing: string };
+
+// Only for those who open it.
+const LearningPanel = lazy(() =>
+  import("./LearningPanel.tsx").catch(() => ({ default: () => <NotLoaded /> })),
+);
 
 export function Page(props: {
   factory: Factory;
@@ -46,7 +60,14 @@ export function Page(props: {
   const { now } = time;
   const day = Math.floor(now / MINUTES_PER_DAY); // 0 is Monday
   const morning = day * MINUTES_PER_DAY;
-  const [open, setOpen] = useState<Open>();
+  const [open, setOpened] = useState<Open>();
+  const setOpen = (next?: Open) => {
+    // Another generation stays, also to click on its machines. The trained network is the usual one.
+    const { moment } = wanted;
+    if (open?.what === "learning" && moment?.generation === moment?.learning.published)
+      choose({ ...wanted, moment: undefined });
+    setOpened(next);
+  };
   const isMoneyOpen = open?.what === "money";
   const close = () => setOpen(undefined);
   const ask = (thing: string) => setOpen({ what: "thing", thing });
@@ -77,7 +98,10 @@ export function Page(props: {
             <select
               aria-label="Who runs the factory"
               value={wanted.who}
-              onChange={({ target }) => choose({ ...wanted, who: target.value })}
+              onChange={({ target }) => {
+                if (open?.what === "learning") close();
+                choose({ week: wanted.week, who: target.value });
+              }}
             >
               {methods.toReversed().map(({ name }) => (
                 <option key={name} value={name}>
@@ -86,7 +110,24 @@ export function Page(props: {
               ))}
             </select>
           </h1>
-          <p>{problem ?? BRAINS[wanted.who].about}</p>
+          <p>
+            {problem ??
+              (wanted.who === "network" ? (
+                <button
+                  type="button"
+                  className="ask"
+                  title="See how it learned"
+                  aria-expanded={open?.what === "learning"}
+                  onClick={() =>
+                    setOpen(open?.what === "learning" ? undefined : { what: "learning" })
+                  }
+                >
+                  {game.choice.moment ? aboutThen(game.choice.moment) : BRAINS.network.about}
+                </button>
+              ) : (
+                BRAINS[wanted.who].about
+              ))}
+          </p>
         </div>
         <Results
           {...{ factory, now }}
@@ -122,6 +163,13 @@ export function Page(props: {
       {open?.what === "waits" && (
         <SidePanel title="Where bikes wait the most" onClose={close}>
           <WeekPanel {...{ factory, waits }} />
+        </SidePanel>
+      )}
+      {open?.what === "learning" && (
+        <SidePanel title="How it learned" onClose={close}>
+          <Suspense fallback={<div className="learning" />}>
+            <LearningPanel {...{ time, choose }} choice={wanted} />
+          </Suspense>
         </SidePanel>
       )}
       {hall === null ? (

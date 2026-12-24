@@ -10,6 +10,7 @@ import { ask, askFactory, type State } from "./room.ts";
 import { TrainingRoom } from "./TrainingRoom.tsx";
 import "../shared.css";
 import "../page.css";
+import "../curve.css";
 import "./room.css";
 
 const hall = loadHall();

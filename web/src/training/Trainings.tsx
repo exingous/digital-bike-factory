@@ -1,7 +1,8 @@
 // The list of all trainings on this computer.
 
+import { amount } from "../learning.ts";
 import { isNetwork, type OtherFile, type State } from "./room.ts";
-import { amount, count, duration } from "./words.ts";
+import { count, duration } from "./words.ts";
 
 type Props = { state: State; chosen: string | null; onChoose: (name: string | null) => void };
 

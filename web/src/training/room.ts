@@ -1,18 +1,13 @@
 // What the program behind the page says and does: src/bikefactory/studio.py.
 
+import type { Aim, Learned, Other } from "../learning.ts";
 import type { Factory, Method, Week } from "../simulator.ts";
 
-/** What the networks learn for. Only the program knows, so that it can change in one place. */
-export type Aim = { name: string; unit: string; decimals: number };
-
-export type Training = {
+export type Training = Learned & {
   name: string; // that of the file; with a folder, like final/network-1
   kind: "network";
-  learned: number; // generations that are over
   result: number; // of the aim, for the best generation
-  values: number[]; // of the aim, after each generation; the first has learned nothing yet
   best: number; // which generation
-  kept: number[] | null; // the generations that can still play; null: all of them
   seconds: number;
   took: number[]; // seconds, each generation
   seed: number;
@@ -47,7 +42,7 @@ export type Running = {
 
 export type State = {
   aim: Aim;
-  others: { name: string; value: number; suits: boolean }[] | null; // null: they still play
+  others: (Other & { suits: boolean })[] | null; // null: they still play
   cores: { usual: number; most: number };
   usual_generations: number;
   trainings: (Training | OtherFile)[];
@@ -83,13 +78,6 @@ export type Order = {
 
 export const isNetwork = (training: Training | OtherFile): training is Training =>
   training.kind === "network";
-
-/** The generation that can still play and is nearest to this one. */
-export function nearest({ kept, learned }: Training, generation: number): number {
-  const wanted = Math.min(Math.max(generation, 0), learned);
-  const far = (one: number) => Math.abs(one - wanted);
-  return kept?.reduce((near, one) => (far(one) < far(near) ? one : near)) ?? wanted;
-}
 
 export const ask = () => send<State>("state"); // on the public website there is no such file: an error
 /** Null: it has no map, so it can't be drawn. */

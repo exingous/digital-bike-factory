@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { clock, rememberFloors } from "../day.ts";
 import type { View } from "../hall/view.ts";
+import { amount } from "../learning.ts";
 import { MINUTES_PER_DAY } from "../moves.ts";
 import { CameraButtons, inWords, START, TimeBar, useHall } from "../Page.tsx";
 import { Results } from "../Results.tsx";
@@ -10,13 +11,13 @@ import { Stage } from "../Stage.tsx";
 import type { Factory } from "../simulator.ts";
 import { type Time, useTime } from "../time.ts";
 import { Bar } from "./Bar.tsx";
-import { Curve } from "./Curve.tsx";
 import { type Game, Games } from "./games.ts";
 import { InMenu } from "./InMenu.tsx";
 import { isNetwork, type State, type Training } from "./room.ts";
+import { TrainingCurve } from "./TrainingCurve.tsx";
 import { Trainings } from "./Trainings.tsx";
 import { type Show, useShow } from "./useShow.ts";
-import { against, amount, lately } from "./words.ts";
+import { against, lately } from "./words.ts";
 
 type Props = {
   state: State;
@@ -45,9 +46,8 @@ export function TrainingRoom({ state, factory, isLost, onNews, ...props }: Props
 
   const openMinutes = factory?.numbers.open_minutes ?? 0;
   const time = useTime(START, 1, DAYS, openMinutes);
-  const isOver = !time.playing && time.now === (DAYS - 1) * MINUTES_PER_DAY + openMinutes;
   const games = useMemo(() => (factory ? new Games(factory) : undefined), [factory]);
-  const show = useShow(games, training, time, isOver);
+  const show = useShow(games, training, time);
   const { game, wish } = show;
   const network = game?.who.network;
   const { hall, lose } = useHall(props.hall, TOO_SMALL);
@@ -102,7 +102,7 @@ export function TrainingRoom({ state, factory, isLost, onNews, ...props }: Props
         <div className="stage" />
       )}
       <footer className="panel">
-        <Curve
+        <TrainingCurve
           state={state}
           training={training}
           running={isRunning ? running : null}
@@ -128,7 +128,7 @@ export function TrainingRoom({ state, factory, isLost, onNews, ...props }: Props
               </button>
             </>
           )}
-        </Curve>
+        </TrainingCurve>
         {factory && game && (
           <div className="time">
             <TimeBar
