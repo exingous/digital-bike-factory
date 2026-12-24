@@ -4,7 +4,10 @@ import { clock, type Floor, type Numbers, numbersAt, rememberFloors, type State 
 import { Legend } from "./FlatPicture.tsx";
 import { Help } from "./Help.tsx";
 import type { View } from "./hall/view.ts";
+import { MoneyPanel } from "./MoneyPanel.tsx";
+import { inMoney } from "./money.ts";
 import { MINUTES_PER_DAY, resultsOf } from "./moves.ts";
+import { PANEL_WIDTH, SidePanel } from "./SidePanel.tsx";
 import { isCalm, SMALL_SCREEN, Stage } from "./Stage.tsx";
 import type { Factory, Method } from "./simulator.ts";
 import { type Time, useTime } from "./time.ts";
@@ -20,11 +23,10 @@ const SPEEDS = [
   { speed: 16, name: "64×" },
 ];
 
-/** What is counted today. Whoever counts something more adds a line here. */
+/** What is counted today, next to the money. */
 const COUNTED: { name: string; value: (numbers: Numbers) => string }[] = [
-  { name: "bikes finished", value: ({ finished }) => String(finished) },
-  { name: "orders late", value: ({ late }) => String(late) },
-  { name: "machine hours blocked", value: ({ blockedHours }) => blockedHours.toFixed(1) },
+  { name: "bikes done today", value: ({ finished }) => String(finished) },
+  { name: "orders late today", value: ({ late }) => String(late) },
 ];
 
 export function Page(props: {
@@ -42,15 +44,25 @@ export function Page(props: {
   const { now } = time;
   const day = Math.floor(now / MINUTES_PER_DAY); // 0 is Monday
   const morning = day * MINUTES_PER_DAY;
-  const floorOf = useMemo(() => rememberFloors(factory, game.moves), [factory, game]);
+  const [isMoneyOpen, setMoneyOpen] = useState(false);
+  const { moves } = game.who;
+  const floorOf = useMemo(() => rememberFloors(factory, moves), [factory, moves]);
+  const both = [game.who, game.rival];
   const results = useMemo(
-    () => [game.moves, game.rivalMoves].map((moves) => resultsOf(factory, moves, morning)),
+    () => [game.who, game.rival].map(({ moves }) => resultsOf(factory, moves, morning)),
     [factory, game, morning],
+  );
+  const [books, rivalBooks] = useMemo(
+    () => [game.who, game.rival].map(({ booksAt }) => booksAt(now)),
+    [game, now],
   );
   const label = inWords(floorOf(now), clock(factory, now - morning));
 
   return (
-    <main className={hall === undefined ? "flat" : "in-3d"} aria-busy={game.choice !== wanted}>
+    <main
+      className={`${hall === undefined ? "flat" : "in-3d"}${isMoneyOpen ? " has-panel" : ""}`}
+      aria-busy={game.choice !== wanted}
+    >
       <header>
         <div>
           <h1>
@@ -70,10 +82,13 @@ export function Page(props: {
           <p>{problem ?? BRAINS[wanted.who].about}</p>
         </div>
         <table>
-          <caption className="hidden">Today, until {clock(factory, now - morning)}</caption>
+          <caption className="hidden">
+            Until {game.week.weekdays[day]}, {clock(factory, now - morning)}
+          </caption>
           <thead>
             <tr>
-              <td>Today</td>
+              <td />
+              <th scope="col">earned this week</th>
               {COUNTED.map(({ name }) => (
                 <th key={name} scope="col">
                   {name}
@@ -82,9 +97,24 @@ export function Page(props: {
             </tr>
           </thead>
           <tbody>
-            {[game.who, game.rival].map(({ name, title }, row) => (
-              <tr key={name} className={row === 0 ? "runs" : "rival"}>
-                <th scope="row">{title}</th>
+            {both.map(({ method }, row) => (
+              <tr key={method.name} className={row === 0 ? "runs" : "rival"}>
+                <th scope="row">{method.title}</th>
+                <td>
+                  {row === 0 ? (
+                    <button
+                      type="button"
+                      className="money"
+                      title="What came in, and what went out"
+                      aria-expanded={isMoneyOpen}
+                      onClick={() => setMoneyOpen(!isMoneyOpen)}
+                    >
+                      {inMoney(factory, books.earned)}
+                    </button>
+                  ) : (
+                    inMoney(factory, rivalBooks.earned)
+                  )}
+                </td>
                 {COUNTED.map((counted) => (
                   <td key={counted.name}>{counted.value(numbersAt(results[row], now))}</td>
                 ))}
@@ -93,12 +123,22 @@ export function Page(props: {
           </tbody>
         </table>
       </header>
+      {isMoneyOpen && (
+        <SidePanel title="The money of this week, so far" onClose={() => setMoneyOpen(false)}>
+          <MoneyPanel
+            {...{ factory }}
+            week={game.week}
+            who={{ title: game.who.method.title, books }}
+            rival={{ title: game.rival.method.title, books: rivalBooks }}
+          />
+        </SidePanel>
+      )}
       {hall === null ? (
         <div className="stage" />
       ) : (
         <Stage
-          {...{ factory, floorOf, time, label, hall, view }}
-          moves={game.moves}
+          {...{ factory, moves, floorOf, books, time, label, hall, view }}
+          covered={isMoneyOpen ? PANEL_WIDTH : 0}
           onLost={lose}
         />
       )}

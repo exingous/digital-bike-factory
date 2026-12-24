@@ -232,7 +232,6 @@ export function latest<Item>(
 export type Results = {
   late: number[]; // the minute each order became late
   finished: number[]; // the minute each bike was finished
-  blocked: [from: number, to: number][]; // one machine stood still
 };
 
 /** What the page counts on the day that opens at the minute `morning`, to know the numbers of any
@@ -241,31 +240,10 @@ export function resultsOf(factory: Factory, moves: Moves, morning: number): Resu
   const closes = morning + factory.numbers.open_minutes;
   const late: number[] = [];
   const finished: number[] = [];
-  const blocked: Results["blocked"] = [];
-  for (const { deadline, gone, moves: steps } of moves.orders) {
+  for (const { deadline, gone } of moves.orders) {
     if (gone < morning) continue; // not here today
     if (gone <= closes) finished.push(gone);
     if (gone > deadline) late.push(Math.max(deadline + 1, morning));
-    steps.forEach((move, place) => {
-      if (move.what !== "stuck") return;
-      const start = Math.max(move.minute, morning);
-      const end = Math.min(steps[place + 1]?.minute ?? closes, closes);
-      blocked.push(...withoutRepairs(start, end, moves.repairs[move.machine]));
-    });
   }
-  return { late, finished, blocked };
-}
-
-/** What is left of the time from `start` to `end` without the times when the machine was broken:
- * then it would have stood still anyway. */
-function withoutRepairs(start: number, end: number, repairs: Broken[]): Results["blocked"] {
-  const spans: Results["blocked"] = [];
-  let left = start;
-  for (const { from, until } of repairs) {
-    if (from >= end || until <= left) continue;
-    spans.push([left, from]);
-    left = until;
-  }
-  spans.push([left, end]);
-  return spans.filter(([from, to]) => from < to);
+  return { late, finished };
 }

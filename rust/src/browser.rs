@@ -4,6 +4,7 @@ use crate::choices::{Repair, Trio};
 use crate::durations;
 use crate::factory::Factory;
 use crate::from_js::{FromJs, key};
+use crate::money::Entry;
 use crate::network::Network;
 use crate::rules::Rule;
 use crate::simulator::{self, BlockedBike, Event, What};
@@ -90,6 +91,26 @@ impl Simulation {
     /// over: before that, all the rent and a penalty for each order not finished are already in it.
     pub fn profit(&self) -> Option<f64> {
         self.0.profit()
+    }
+
+    /// What has come in and gone out until this minute, as 5 numbers each, one after the other like in
+    /// `log`: the minute, the reason, the cents, and the order and the machine, or -1. Empty for a
+    /// factory file without money.
+    pub fn money(&self, until: u32) -> Vec<i32> {
+        let entries = self.0.entries_until(until.into()).unwrap_or_default();
+        let place = |place: Option<usize>| place.map_or(-1, |place| place as i32);
+        let numbers = entries.into_iter().flat_map(|entry| {
+            let Entry { minute, reason, .. } = entry;
+            let about = [place(entry.order), place(entry.machine)];
+            [
+                minute as i32,
+                reason as i32,      // its place in the list of money.rs, from 0
+                entry.cents as i32, // enough for 21 million dollars
+                about[0],
+                about[1],
+            ]
+        });
+        numbers.collect()
     }
 
     /// The way that a cart takes between two signs of the map, like "w" and "P1": row and column of

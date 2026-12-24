@@ -16,6 +16,7 @@ import { shape } from "./draw.ts";
 import { FlatPicture } from "./FlatPicture.tsx";
 import { paint } from "./hall/colours.ts";
 import type { View } from "./hall/view.ts";
+import { type Books, inMoney, newsOf } from "./money.ts";
 import type { Moves } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 import type { Time } from "./time.ts";
@@ -40,12 +41,14 @@ export type PictureProps = {
 };
 
 type StageProps = Omit<PictureProps, "chosen" | "picture" | "onDrawn"> & {
+  books: Books;
+  covered: number; // pixels at the right, by a panel
   hall?: typeof View; // no 3D: undefined
   view: RefObject<View | null>; // for the buttons that move the camera
   onLost: () => void; // the browser took the 3D away
 };
 
-export function Stage({ hall, view, onLost, ...shown }: StageProps) {
+export function Stage({ hall, view, onLost, books, covered, ...shown }: StageProps) {
   const { factory, moves, floorOf, time } = shown;
   const picture = useRef<Picture>(null);
   const signs = useRef<HTMLDivElement>(null);
@@ -55,10 +58,23 @@ export function Stage({ hall, view, onLost, ...shown }: StageProps) {
 
   /** The signs are not in the picture but above it, and go with it. */
   const placeSigns = useCallback(() => {
+    const placed: { sign: HTMLElement; x: number; y: number; width: number }[] = [];
     for (const sign of signs.current?.children ?? []) {
       if (!(sign instanceof HTMLElement) || picture.current === null) continue;
       const [x, y] = picture.current.onScreen(sign.dataset.of ?? "");
       sign.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      const { width } = sign.dataset;
+      if (width !== undefined) placed.push({ sign, x, y, width: Number(width) });
+    }
+    // Those that would touch another one get short.
+    for (const one of placed) {
+      const touches = placed.some(
+        (other) =>
+          other !== one &&
+          Math.abs(other.x - one.x) < (other.width + one.width) / 2 &&
+          Math.abs(other.y - one.y) < SIGN_HEIGHT,
+      );
+      one.sign.toggleAttribute("data-short", touches);
     }
   }, []);
   useLayoutEffect(placeSigns);
@@ -77,13 +93,23 @@ export function Stage({ hall, view, onLost, ...shown }: StageProps) {
       onPointerDown={point}
       onPointerLeave={({ pointerType }) => pointerType === "mouse" && setChosen(undefined)}
     >
-      {hall ? (
-        <Hall hall={hall} view={view} onLost={onLost} {...drawn} />
-      ) : (
-        <FlatPicture {...drawn} />
-      )}
+      {hall ? <Hall {...{ hall, view, onLost, covered }} {...drawn} /> : <FlatPicture {...drawn} />}
       <div className="signs" ref={signs}>
         {hall && signsOf(factory, floor).map((sign) => <SignAbove key={sign.of} {...sign} />)}
+        {!isCalm() &&
+          time.speed <= FAST &&
+          newsOf(factory, moves, books, Math.max(NEWS * time.speed, 1)).map(
+            ({ key, of, cents }) => (
+              <div
+                key={key}
+                className={`sign news${cents < 0 ? " cost" : ""}`}
+                data-of={of}
+                aria-hidden="true"
+              >
+                <span>{`${cents < 0 ? "" : "+"}${inMoney(factory, cents)}`}</span>
+              </div>
+            ),
+          )}
         <Chooser {...{ factory, chosen, setChosen }}>
           {chosen && sentence(factory, moves, floor, chosen)}
         </Chooser>
@@ -92,17 +118,28 @@ export function Stage({ hall, view, onLost, ...shown }: StageProps) {
   );
 }
 
+const NEWS = 2; // seconds that an amount rises: as in page.css
+const FAST = 1; // minutes in a second. Faster, too many amounts would rise at once.
+
+const SIGN_HEIGHT = 24; // pixels
+
 function SignAbove(sign: Sign) {
+  const { of, kind, text, short } = sign;
+  const isColour = kind === "new colour";
+  // About as wide as its long text, in pixels. To measure it in each picture would be slow.
+  const width = 20 + 7 * text.length + (isColour ? 48 : 0);
   return (
-    <div className={`sign ${sign.kind}`} data-of={sign.of}>
-      {sign.kind === "new colour" ? (
-        <span>
-          <i style={{ background: paint(sign.from) }} /> →{" "}
-          <i style={{ background: paint(sign.to) }} /> {sign.to}
-        </span>
-      ) : (
-        <span>{sign.text}</span>
-      )}
+    <div className={`sign ${kind}`} data-of={of} data-width={width}>
+      <span>
+        {isColour && (
+          <>
+            <i style={{ background: paint(sign.from) }} /> →{" "}
+            <i style={{ background: paint(sign.to) }} />{" "}
+          </>
+        )}
+        <b className="long">{text}</b>
+        <b className="short">{short}</b>
+      </span>
     </div>
   );
 }
@@ -156,18 +193,20 @@ function Chooser(props: {
   );
 }
 
-// What covers the 3D picture: the title above it and the time below it. A panel at the side only has
-// to add its width here, and the factory moves out of its way.
-const COVERED = { left: 0, right: 0, top: 120, bottom: 20 };
+// What covers the 3D picture: the title above it and the time below it.
+const COVERED = { left: 0, top: 120, bottom: 20 };
 
 /** The factory in 3D. It is drawn up to 60 times a second, and React has nothing to do with that. */
-function Hall(props: PictureProps & Required<Pick<StageProps, "hall" | "view" | "onLost">>) {
+function Hall(
+  props: PictureProps & Required<Pick<StageProps, "hall" | "view" | "onLost" | "covered">>,
+) {
   const { factory, moves, floorOf, time, label, chosen, picture, onDrawn } = props;
-  const { hall, view, onLost } = props;
+  const { hall, view, onLost, covered } = props;
   const { listen } = time;
   const canvas = useRef<HTMLCanvasElement>(null);
   const shown = useRef({ moves, floorOf, chosen });
   shown.current = { moves, floorOf, chosen };
+  const right = useRef(covered);
 
   useEffect(() => {
     const { current } = canvas;
@@ -176,7 +215,8 @@ function Hall(props: PictureProps & Required<Pick<StageProps, "hall" | "view" | 
     view.current = scene;
     picture.current = scene;
     const page = document.documentElement;
-    const fit = () => scene.resize(window.innerWidth, window.innerHeight, COVERED);
+    const fit = () =>
+      scene.resize(window.innerWidth, window.innerHeight, { ...COVERED, right: right.current });
     fit();
     window.addEventListener("resize", fit);
     current.addEventListener("webglcontextlost", onLost);
@@ -209,9 +249,16 @@ function Hall(props: PictureProps & Required<Pick<StageProps, "hall" | "view" | 
     };
   }, [hall, factory, listen, view, picture, onDrawn, onLost]);
 
+  // The factory moves out of the way of a panel.
+  useEffect(() => {
+    if (right.current === covered) return;
+    right.current = covered;
+    view.current?.eye.cover({ ...COVERED, right: covered }, !isCalm());
+  }, [view, covered]);
+
   useEffect(() => {
     const press = (event: globalThis.KeyboardEvent) => {
-      const isBusy = (event.target as Element).closest("input, select, dialog");
+      const isBusy = (event.target as Element).closest("input, select, dialog, aside");
       const eye = view.current?.eye;
       if (eye === undefined || isBusy || event.metaKey || event.ctrlKey) return;
       if (event.key === "0" || event.key === "Home") eye.goHome(!isCalm());

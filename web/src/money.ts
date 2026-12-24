@@ -1,0 +1,172 @@
+// What a week has earned until one minute, and what that is made of. rust/src/money.rs works out every
+// amount (D-045); here they are only put together. No drawing and no React here.
+
+import { MINUTES_PER_DAY, type Moves } from "./moves.ts";
+import type { Entry, Factory, Reason, Week } from "./simulator.ts";
+
+/** Everything is in cents. What goes out is below 0. */
+export type Books = {
+  minute: number;
+  earned: number;
+  entries: Entry[]; // they add up to `earned`
+  /** The materials of the bikes that are not finished. They count when the bike is sold: until then
+   * they are not lost, they stand in the factory. */
+  inWork: Entry[];
+};
+
+/** `isOver`: a bike that is not finished now is never sold, so its materials are lost. */
+export function booksOf(all: Entry[], minute: number, isOver: boolean): Books {
+  const sold = new Set(all.filter(({ reason }) => reason === "sale").map(({ order }) => order));
+  const isInWork = ({ reason, order }: Entry) =>
+    reason === "materials" && !isOver && !sold.has(order);
+  const entries = all.filter((entry) => !isInWork(entry));
+  return { minute, earned: sum(entries), entries, inWork: all.filter(isInWork) };
+}
+
+export const sum = (entries: { cents: number }[]) =>
+  entries.reduce((cents, entry) => cents + entry.cents, 0);
+
+/** One line of the panel. Its parts add up to it. */
+export type Line = { name: string; about: string; cents: number; parts: Part[] };
+export type Part = { name: string; cents: number };
+
+type Kind = {
+  name: string;
+  about: string;
+  reasons: Reason[];
+  partOf: (entry: Entry) => string;
+  counted?: "bike" | "change" | "breakdown"; // to say how many, where that helps
+};
+
+const PARTS = 5; // the largest ones have their own row
+
+/** What came in and what went out, the largest first. */
+export function linesOf(factory: Factory, week: Week, books: Books): { in: Line[]; out: Line[] } {
+  const numberOf = (group: Entry[], what: Kind["counted"]) =>
+    what === "bike"
+      ? group.reduce((bikes, { order = 0 }) => bikes + week.orders[order].quantity, 0)
+      : group.length;
+  const [first, ...others] = kindsOf(factory, week).map(({ reasons, partOf, counted, ...kind }) => {
+    const entries = books.entries.filter(({ reason }) => reasons.includes(reason));
+    const groups = new Map<string, Entry[]>();
+    for (const entry of entries) {
+      const name = partOf(entry);
+      const group = groups.get(name);
+      if (group) group.push(entry);
+      else groups.set(name, [entry]);
+    }
+    const parts = [...groups]
+      .map(([name, group]) => ({
+        name: counted ? `${name}, ${count(numberOf(group, counted), counted)}` : name,
+        cents: sum(group),
+      }))
+      .sort(largestFirst);
+    const small = parts.splice(parts.length > PARTS + 1 ? PARTS : parts.length);
+    if (small.length > 0) parts.push({ name: `${small.length} others`, cents: sum(small) });
+    return { ...kind, cents: sum(entries), parts };
+  });
+  return { in: [first], out: others.sort(largestFirst) };
+}
+
+function kindsOf(factory: Factory, week: Week): Kind[] {
+  const { machines, areas, models, numbers } = factory;
+  const { money, machine_steps } = numbers;
+  const { each_hour, at_most } = money.late_order_costs_percent;
+  const dollars = (cents: number) => inMoney(factory, cents, cents % 100 ? 2 : 0);
+  const orderOf = ({ order = 0 }: Entry) => week.orders[order];
+  const modelOf = (entry: Entry) => models[orderOf(entry).model];
+  const machineOf = ({ machine = 0 }: Entry) => machines[machine].name;
+  const dayOf = (minute: number) => week.weekdays[Math.floor(minute / MINUTES_PER_DAY)];
+  return [
+    {
+      name: "Bikes sold",
+      about: `A bike is sold when it is finished. A rush order pays ${money.rush_order_pays_percent_more}% more.`,
+      reasons: ["sale"],
+      partOf: modelOf,
+      counted: "bike",
+    },
+    {
+      name: "Materials",
+      about: "Frames, wheels and all the other parts of the bikes that were sold.",
+      reasons: ["materials"],
+      partOf: modelOf,
+      counted: "bike",
+    },
+    {
+      name: "Wages",
+      about: "They grow with every minute that the factory is open, whoever runs it.",
+      reasons: ["wages", "work after the shift"],
+      partOf: ({ reason, minute }) => (reason === "wages" ? dayOf(minute) : "Work after a shift"),
+    },
+    {
+      name: "Rent, wear and office",
+      about: "They grow with every minute that the factory is open, whoever runs it.",
+      reasons: ["rent", "wear of the machines", "insurance and office"],
+      partOf: ({ reason }) => reason[0].toUpperCase() + reason.slice(1),
+    },
+    {
+      name: "Late orders",
+      about: `Each hour late costs ${each_hour}% of the price, at most ${at_most}%. An order that is never finished costs ${at_most}%.`,
+      reasons: ["late"],
+      partOf: (entry) =>
+        `Bike ${(entry.order ?? 0) + 1}, due ${dayOf(orderOf(entry).deadline).slice(0, 3)}`,
+    },
+    {
+      name: "Paint thrown away",
+      about: `Each change of colour costs ${dollars(money.paint_for_a_colour_change)}.`,
+      reasons: ["paint"],
+      partOf: machineOf,
+      counted: "change",
+    },
+    {
+      name: "Repair parts",
+      about: "The larger the breakdown, the dearer the parts.",
+      reasons: ["repair parts"],
+      partOf: machineOf,
+      counted: "breakdown",
+    },
+    {
+      name: "Energy",
+      about: `A machine at work costs ${dollars(money.energy_for_a_machine_hour)} an hour, counted at the end of each job.`,
+      reasons: ["energy"],
+      partOf: ({ machine = 0 }) => areas[machine_steps[machine]].step,
+    },
+  ];
+}
+
+const largestFirst = (one: { cents: number }, other: { cents: number }) =>
+  Math.abs(other.cents) - Math.abs(one.cents);
+
+const count = (number: number, what: string) => `${number} ${what}${number === 1 ? "" : "s"}`;
+
+/** "$1,234" or "−$1,234", rounded like in `bikefactory money`. */
+export function inMoney({ currency }: Factory, cents: number, decimals = 0): string {
+  const number = new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+    roundingMode: "halfEven",
+  } as Intl.NumberFormatOptions).format(Math.abs(cents) / 100);
+  return `${cents < 0 && /[1-9]/.test(number) ? "−" : ""}${currency}${number}`;
+}
+
+/** An amount that rises from its place in the factory. */
+export type News = { key: string; of: string; cents: number };
+
+/** What was earned or lost in the last minutes, at the machine where it happened. The money of the page
+ * goes up or down by this much at that moment. */
+export function newsOf(factory: Factory, moves: Moves, books: Books, minutes: number): News[] {
+  return books.entries.flatMap(({ reason, minute, cents, order, machine }): News[] => {
+    if (minute <= books.minute - minutes) return [];
+    if (reason === "sale" && order !== undefined) {
+      const materials = books.entries.filter(
+        (entry) => entry.order === order && entry.reason === "materials",
+      );
+      const last = moves.orders[order].moves.findLast(({ what }) => what === "works");
+      if (last?.what !== "works") return [];
+      const of = factory.machines[last.machine].sign;
+      return [{ key: `sale ${order}`, of, cents: cents + sum(materials) }];
+    }
+    if ((reason !== "paint" && reason !== "repair parts") || machine === undefined) return [];
+    return [{ key: `${reason} ${machine} ${minute}`, of: factory.machines[machine].sign, cents }];
+  });
+}

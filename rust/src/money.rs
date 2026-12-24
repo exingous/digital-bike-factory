@@ -1,8 +1,10 @@
 //! What a run earns and spends (D-045), entry by entry. Every number comes from the factory file.
 //! All amounts are whole numbers of cents, so they add up to the same everywhere.
 
+use crate::choices::Trio;
 use crate::factory::{FactoryNumbers, MINUTES_PER_DAY, Order};
 use crate::floor::Bike;
+use crate::score::open_minutes_until;
 use crate::simulator::{Event, What};
 
 /// The money of the factory file, in cents.
@@ -39,6 +41,8 @@ pub struct EachDay {
     pub insurance_and_office: u64,
 }
 
+/// The website knows a reason by its place here, so a new one needs its name in `REASONS` of
+/// web/src/simulator.ts.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Reason {
     /// The only one that brings money.
@@ -68,8 +72,14 @@ pub struct Entry {
 }
 
 impl MoneyNumbers {
-    /// Every amount of a run that is over. `bikes` are all those of the run, in order of arrival.
-    /// `finished` and `minutes_late` are in the order of the day file.
+    /// Every amount of a run that is over, or what is true at the minute `now` of it: then nothing that
+    /// happens later is looked at. Most amounts count at the moment when it happens. Only wages, rent
+    /// and the other costs of each day, and the penalty of a late order, grow minute by minute.
+    ///
+    /// `bikes` are all those of the run, in order of arrival. `finished` and `minutes_late` are in the
+    /// order of the day file, and as they are `now`.
+    // Clippy asks for 7 arguments at most. A struct only for this call would be longer.
+    #[allow(clippy::too_many_arguments)]
     pub fn entries(
         &self,
         factory: &FactoryNumbers,
@@ -78,26 +88,49 @@ impl MoneyNumbers {
         finished: &[Option<u64>],
         minutes_late: &[u64],
         closes: u64,
+        now: Option<u64>,
     ) -> Vec<Entry> {
-        let mut entries = self.of_the_work(factory, bikes, log);
+        let happened = log.partition_point(|event| now.is_none_or(|now| event.minute <= now));
+        let mut entries = self.of_the_work(factory, bikes, &log[..happened], now);
         for bike in bikes {
-            let end = finished[bike.number];
-            entries.extend(self.of_the_customer(bike, end, minutes_late[bike.number], closes));
+            let (end, late) = (finished[bike.number], minutes_late[bike.number]);
+            entries.extend(self.of_the_customer(bike, end, late, closes, now));
         }
-        entries.extend(self.of_each_day(bikes, closes));
+        entries.extend(self.of_each_day(bikes, closes, factory.open_minutes, now));
         entries
     }
 
-    /// What the jobs and the breakdowns of the log cost. A job counts when it ends or stops. After a
-    /// breakdown the rest is another job, with its own start and end, so no minute counts twice.
-    fn of_the_work(&self, factory: &FactoryNumbers, bikes: &[Bike], log: &[Event]) -> Vec<Entry> {
+    /// What the jobs and the breakdowns of the log cost. After a breakdown the rest of a job is
+    /// another job, with its own start and end, so no minute counts twice.
+    fn of_the_work(
+        &self,
+        factory: &FactoryNumbers,
+        bikes: &[Bike],
+        log: &[Event],
+        now: Option<u64>,
+    ) -> Vec<Entry> {
         let mut entries = Vec::new();
-        let mut last_start = vec![0; factory.machine_steps.len()]; // on each machine
+        let mut at_work = vec![None; factory.machine_steps.len()]; // the job on each machine
         let mut is_begun = vec![false; bikes.len()];
+        let mut begin = |entries: &mut Vec<Entry>, start: u64, trio: &Trio| {
+            let Bike { number, order, .. } = &bikes[trio.bike];
+            let mut book = |reason, cents| {
+                let minute = start + trio.paint_change_minutes;
+                entries.push(goes_out(minute, reason, cents).of(*number).at(trio.machine));
+            };
+            if trio.paint_change_minutes > 0 {
+                book(Reason::Paint, self.paint_for_a_colour_change);
+            }
+            if !is_begun[trio.bike] {
+                is_begun[trio.bike] = true;
+                let materials = order.quantity * self.materials[order.model];
+                book(Reason::Materials, materials);
+            }
+        };
         for event in log {
             let trio = match event.what {
                 What::Start(trio) => {
-                    last_start[trio.machine] = event.minute;
+                    at_work[trio.machine] = Some((event.minute, trio));
                     continue;
                 }
                 What::Breakdown(broken) => {
@@ -109,28 +142,25 @@ impl MoneyNumbers {
                 What::End(trio) | What::Pause(trio) => trio,
                 _ => continue,
             };
-            let (start, end) = (last_start[trio.machine], event.minute);
-            let Bike { number, order, .. } = &bikes[trio.bike];
-            let mut book = |minute, reason, cents| {
-                let entry = goes_out(minute, reason, cents);
-                entries.push(entry.of(*number).at(trio.machine));
+            let Some((start, _)) = at_work[trio.machine].take() else {
+                continue; // can't be: what ends has started
             };
+            let end = event.minute;
             // If the machine broke before the work began, during the change of colour, then it still has
             // the old colour and the bike is as before (D-026). So nothing was used or thrown away
             // yet: that counts when the job is started again.
             if end > start + trio.paint_change_minutes {
-                if trio.paint_change_minutes > 0 {
-                    book(start, Reason::Paint, self.paint_for_a_colour_change);
-                }
-                if !is_begun[trio.bike] {
-                    is_begun[trio.bike] = true;
-                    let materials = order.quantity * self.materials[order.model];
-                    book(start, Reason::Materials, materials);
-                }
+                begin(&mut entries, start, &trio);
             }
+            let mut book = |reason, cents| {
+                let number = bikes[trio.bike].number;
+                entries.push(goes_out(end, reason, cents).of(number).at(trio.machine));
+            };
             let minutes = end - start;
-            let energy = minutes_at(minutes, self.energy_for_a_machine_hour);
-            book(end, Reason::Energy, energy);
+            book(
+                Reason::Energy,
+                minutes_at(minutes, self.energy_for_a_machine_hour),
+            );
             // Nobody starts a job outside their shift, but a started one is finished (D-022).
             let after = minutes
                 - factory.workers[trio.worker]
@@ -138,20 +168,28 @@ impl MoneyNumbers {
                     .minutes_within(start, end);
             if after > 0 {
                 let wage = minutes_at(after, self.hour_of_work_after_the_shift);
-                book(end, Reason::WorkAfterTheShift, wage);
+                book(Reason::WorkAfterTheShift, wage);
+            }
+        }
+        // The jobs that go on now.
+        for (start, trio) in at_work.into_iter().flatten() {
+            if now.is_some_and(|now| now >= start + trio.paint_change_minutes) {
+                begin(&mut entries, start, &trio);
             }
         }
         entries
     }
 
-    /// What the customer pays, less the penalty. An order that is not finished brings nothing and costs
-    /// the highest penalty, also if it is not due yet.
+    /// What the customer pays, less the penalty. An order that is not finished when the run is over
+    /// brings nothing and costs the highest penalty, also if it is not due yet. Before that, it costs
+    /// what its delay costs until now.
     fn of_the_customer(
         &self,
         bike: &Bike,
         finished: Option<u64>,
         minutes_late: u64,
         closes: u64,
+        now: Option<u64>,
     ) -> Vec<Entry> {
         let Order {
             model,
@@ -167,16 +205,20 @@ impl MoneyNumbers {
         let price = divided(quantity * self.prices[model] * (100 + more), 100);
         let LatePenalty { each_hour, at_most } = self.late_order_costs_percent;
         let highest = divided(price * at_most, 100);
-        let Some(minute) = finished else {
-            return vec![goes_out(closes, Reason::Late, highest).of(bike.number)];
+        let mut entries = Vec::new();
+        if let Some(minute) = finished {
+            let sale = Entry {
+                cents: price as i64,
+                ..goes_out(minute, Reason::Sale, 0)
+            };
+            entries.push(sale.of(bike.number));
+        }
+        let penalty = match finished.or(now) {
+            None => highest,
+            Some(_) => divided(price * each_hour * minutes_late, 100 * 60).min(highest),
         };
-        let sale = Entry {
-            cents: price as i64,
-            ..goes_out(minute, Reason::Sale, 0)
-        };
-        let mut entries = vec![sale.of(bike.number)];
-        if minutes_late > 0 {
-            let penalty = divided(price * each_hour * minutes_late, 100 * 60).min(highest);
+        if penalty > 0 {
+            let minute = finished.or(now).unwrap_or(closes);
             entries.push(goes_out(minute, Reason::Late, penalty).of(bike.number));
         }
         entries
@@ -185,7 +227,13 @@ impl MoneyNumbers {
     /// What is paid whatever happens, for each day until the last one that brought a new order. The
     /// days after it only finish what is left, so that a run can be judged. In a real factory new
     /// orders would come then, and pay for them.
-    fn of_each_day(&self, bikes: &[Bike], closes: u64) -> Vec<Entry> {
+    fn of_each_day(
+        &self,
+        bikes: &[Bike],
+        closes: u64,
+        open_minutes: u64,
+        now: Option<u64>,
+    ) -> Vec<Entry> {
         // `bikes` are in order of arrival. A run without any order pays for all its days.
         let last_order = bikes.last().map_or(closes, |bike| bike.order.release);
         let days = last_order.min(closes - 1) / MINUTES_PER_DAY + 1;
@@ -196,8 +244,16 @@ impl MoneyNumbers {
             (Reason::WearOfTheMachines, each_day.wear_of_the_machines),
             (Reason::InsuranceAndOffice, each_day.insurance_and_office),
         ];
-        let on = |day| in_a_day.map(|(why, cents)| goes_out(day * MINUTES_PER_DAY, why, cents));
-        (0..days).flat_map(on).collect()
+        let on = |day| {
+            let morning = day * MINUTES_PER_DAY;
+            // The part of the day that is over, in opening minutes.
+            let over = now.map_or(open_minutes, |now| {
+                open_minutes_until(now.saturating_sub(morning), open_minutes).min(open_minutes)
+            });
+            in_a_day.map(|(why, cents)| goes_out(morning, why, divided(cents * over, open_minutes)))
+        };
+        let has_begun = |day: &u64| now.is_none_or(|now| day * MINUTES_PER_DAY < now);
+        (0..days).take_while(has_begun).flat_map(on).collect()
     }
 }
 

@@ -266,8 +266,8 @@ def test_a_breakdown_makes_nobody_pay_twice_for_the_same_paint_materials_or_minu
     entries, shown = played(factory, red, blue, breakdowns=breakdowns)
     assert [(e.minute, e.reason, e.cents) for e in entries if e.order == "day 1 O2"] == [
         (65, "energy", -50),
-        (75, "paint", -30_00),  # once: the first time, the machine still had its red paint
-        (75, "materials", -450_00),
+        (83, "paint", -30_00),  # once: the first time, the machine still had its red paint
+        (83, "materials", -450_00),
         (103, "energy", -2_80),
         (153, "energy", -4_00),
         (153, "sale", 600_00),
@@ -341,12 +341,13 @@ def _from_the_journeys(factory: Factory, days: list[Day], run: Simulation) -> li
                 an_hour = Fraction(str(money.hour_of_work_after_the_shift))
                 pay(visit.end, "work after the shift", an_hour * after / 60, *this)
             if len(minutes) > visit.paint_change_minutes:  # the work itself has begun
+                begins = visit.start + visit.paint_change_minutes
                 if visit.paint_change_minutes:
                     paint = Fraction(str(money.paint_for_a_colour_change))
-                    pay(visit.start, "paint", paint, *this)
+                    pay(begins, "paint", paint, *this)
                 if not begun:
                     materials = Fraction(str(one.materials)) * order.quantity
-                    pay(visit.start, "materials", materials, *this)
+                    pay(begins, "materials", materials, *this)
                 begun = True
         more = money.rush_order_pays_percent_more if order.rush else 0
         price = Fraction(str(one.price)) * order.quantity * (100 + more) / 100

@@ -34,11 +34,11 @@ uv run bikefactory show paint                                 # what the network
 make bench        # how long a day and a week take to make up and to play
 ```
 
-The website is in `web/` and goes online from main by itself: the factory in 3D, a menu for who runs it, the
-result next to that of the expert rule, and another week with one click. Phones, and computers without 3D, get
-a flat picture. Your browser plays the week with the same Rust simulator that Python uses. `make demo` opens it
-on your computer. After a change of the network, the factory or the rules, `make website-files` writes the
-files it needs again.
+The website is in `web/` and goes online from main by itself: the factory in 3D, a menu for who runs it, what
+it has earned this week next to the expert rule, and another week with one click. A click on the money shows
+what it is made of. Phones, and computers without 3D, get a flat picture. Your browser plays the week with the
+same Rust simulator that Python uses. `make demo` opens it on your computer. After a change of the network, the
+factory or the rules, `make website-files` writes the files it needs again.
 
 ![The factory at 15:45, run by the neural network](docs/website.jpg)
 

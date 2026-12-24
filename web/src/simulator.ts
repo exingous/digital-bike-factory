@@ -13,6 +13,8 @@ export type Factory = {
   squares: string[][]; // the map: rows of signs
   machines: { sign: string; name: string }[];
   areas: { sign: string; step: string }[]; // one before each step
+  models: string[];
+  currency: string; // "$"
   numbers: {
     machine_steps: number[];
     base_minutes: (number | null)[][]; // of each model, for each step; null: skips it
@@ -26,6 +28,13 @@ export type Factory = {
     } | null;
     open_minutes: number; // each day
     paint_step: number;
+    /** In cents. Rust works with it; the page only says how much something costs. */
+    money: {
+      rush_order_pays_percent_more: number;
+      late_order_costs_percent: { each_hour: number; at_most: number };
+      paint_for_a_colour_change: number;
+      energy_for_a_machine_hour: number;
+    };
   };
 };
 
@@ -37,7 +46,14 @@ export type Week = {
   week: number;
   weekdays: string[];
   colours: string[];
-  orders: { model: number; release: number; deadline: number; colour: number; rush: boolean }[];
+  orders: {
+    model: number;
+    quantity: number;
+    release: number;
+    deadline: number;
+    colour: number;
+    rush: boolean;
+  }[];
   percents: unknown;
   breakdowns: unknown;
   days: number;
@@ -123,12 +139,39 @@ export function waysOf(simulation: Simulation): FindWay {
   };
 }
 
+/** One amount, as in rust/src/money.rs. */
+export type Entry = {
+  minute: number;
+  reason: Reason;
+  cents: number; // above 0 it comes in, below 0 it goes out
+  order?: number;
+  machine?: number;
+};
+
+// In the order of `Reason` in rust/src/money.rs.
+const REASONS = [
+  "sale",
+  "materials",
+  "late",
+  "paint",
+  "energy",
+  "repair parts",
+  "work after the shift",
+  "wages",
+  "rent",
+  "wear of the machines",
+  "insurance and office",
+] as const;
+export type Reason = (typeof REASONS)[number];
+const NUMBERS_PER_ENTRY = 5;
+
 export type PlayedWeek = {
   events: Event[];
+  /** What has come in and gone out until this minute, with nothing from the time after it. */
+  moneyUntil: (minute: number) => Entry[];
   score: number;
   colourChanges: number;
-  // In the currency of the factory file, if it has one. Of the whole week: while a day is still being
-  // played, it can't be asked (see `profit` in rust/src/browser.rs).
+  // In the currency of the factory file, if it has one. Of the whole week.
   profit?: number;
 };
 
@@ -148,21 +191,38 @@ export async function playWeek(
     ? { ...(method.rule as NetworkRule), save_paint: savePaint }
     : method.rule;
   const run = start.copy();
-  try {
-    for (let choices = CHOICES_AT_ONCE; !run.isOver(); choices += CHOICES_AT_ONCE) {
-      run.play(rule, choices);
-      await new Promise((goOn) => setTimeout(goOn));
-      if (!isWanted()) return undefined;
+  for (let choices = CHOICES_AT_ONCE; !run.isOver(); choices += CHOICES_AT_ONCE) {
+    run.play(rule, choices);
+    await new Promise((goOn) => setTimeout(goOn));
+    if (!isWanted()) {
+      run.free();
+      return undefined;
     }
-    return {
-      events: readEvents(run.log()),
-      score: run.score() ?? 0,
-      colourChanges: run.colourChanges(),
-      profit: run.profit(),
-    };
-  } finally {
-    run.free(); // the browser doesn't clean up Rust's memory by itself
   }
+  // Rust keeps the run, to say what is true at any minute of it. The browser frees its memory when
+  // nobody holds `moneyUntil` any more.
+  return {
+    events: readEvents(run.log()),
+    moneyUntil: (minute) => readEntries(run.money(minute)),
+    score: run.score() ?? 0,
+    colourChanges: run.colourChanges(),
+    profit: run.profit(),
+  };
+}
+
+/** Gives the numbers of `money()` in rust/src/browser.rs their names back. */
+function readEntries(numbers: Int32Array): Entry[] {
+  const place = (number: number) => (number < 0 ? undefined : number);
+  return Array.from({ length: numbers.length / NUMBERS_PER_ENTRY }, (_, n) => {
+    const first = n * NUMBERS_PER_ENTRY;
+    return {
+      minute: numbers[first],
+      reason: REASONS[numbers[first + 1]],
+      cents: numbers[first + 2],
+      order: place(numbers[first + 3]),
+      machine: place(numbers[first + 4]),
+    };
+  });
 }
 
 // In the order of `event_numbers` in rust/src/browser.rs.

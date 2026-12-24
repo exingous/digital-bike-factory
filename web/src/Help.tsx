@@ -70,7 +70,13 @@ export function Help(props: { factory: Factory; week: number; isFlat: boolean })
           who is better.
         </p>
         <p>
-          The numbers count from {clock(factory, 0)}. Late are all orders that missed their
+          The money counts from Monday morning. Wages, rent and what a late order costs grow with
+          every minute; all other amounts count when they happen, and the materials of a bike when
+          it is sold. At the end of the week a bike that is not finished brings nothing, and its
+          materials are lost. All prices are made up.
+        </p>
+        <p>
+          The other numbers count from {clock(factory, 0)}. Late are all orders that missed their
           deadline, also those of the days before that were still here this morning. In the
           simulator nobody needs time to walk: the picture shows them walking within the same
           minute. From midnight to {clock(factory, 0)} the factory is closed, and the page skips it.

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import get_args
 
 from bikefactory.factory import Factory, load_factory, minute_of_day
+from bikefactory.money import money_of
 from bikefactory.orders import orders_in_a_row
 from bikefactory.rules import ABOUT, RuleName, method_called
 from bikefactory.runs import Runs
@@ -39,6 +40,8 @@ def website_files() -> Mapping[str, str]:
             "ordersPerDay": factory.orders_per_day,
             "squares": [row.split() for row in factory.map.squares],
             "machines": _machines(factory, signs),
+            "models": list(factory.models),
+            "currency": money_of(factory).currency,
             "areas": [{"sign": signs[step].lower(), "step": step} for step in factory.steps],
             "numbers": numbers[WEEKS[0]]["factory"],
         },
