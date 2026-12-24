@@ -474,10 +474,11 @@ def test_a_bike_waits_beside_its_machine_for_a_cart_and_the_next_one_on_the_mach
 def test_a_free_cart_takes_the_nearest_bike_even_after_closing_or_from_a_broken_machine(
     factory: Factory,
 ) -> None:
-    # Open for 15 minutes a day. O1 is welded, O2 cut and O3 painted in the first of them.
+    # Open for the 15 minutes before midnight, when a day ends for the simulator too: minute 15 is
+    # the last closing if nothing follows. O1 is welded, O2 cut and O3 painted from minute 0.
     short_day = with_one_cart(
         with_a_mechanic(factory),
-        shifts={"Day": {"start": "08:00", "end": "08:15"}},
+        shifts={"Day": {"start": "23:45", "end": "24:00"}},
         models={
             "City": {"minutes": {"Weld": 10, "Paint": 5}},
             "Kids": {"minutes": {"Cut": 12, "Paint": 5}},
@@ -492,25 +493,25 @@ def test_a_free_cart_takes_the_nearest_bike_even_after_closing_or_from_a_broken_
         },
     )
     day = orders(short_day, {"model": "City"}, {"model": "Kids"}, {"model": "Cargo"})
-    tomorrow = orders(short_day)
-    run = Simulation(
-        short_day,
-        [day, tomorrow],
-        {f"day 1 {order}": percents for order, percents in as_planned(short_day, day).items()},
-        [Breakdown(14, "cut", "small", 60)],
-    )
-    run.play()
+    percents = as_planned(short_day, day)
+    breakdown = [Breakdown(14, "cut", "small", 60)]
+    only_today = Simulation(short_day, day, percents, breakdown)
+    percents = {f"day 1 {order}": steps for order, steps in percents.items()}
+    with_tomorrow = Simulation(short_day, [day, orders(short_day)], percents, breakdown)
 
     # At 16 the cart brings O1 to p: 2.5 minutes to W1 and 3 with the bike. O2 has waited at C1
     # since 12, and O3 at P1 since 13, but P1 is only 3 squares away and C1 is 10.
     # From a it is 6 minutes to C1, which is broken, and 5 more to p.
-    assert rides(run) == [
-        (10, "day 1 O1", 150, 180, 13, 16),
-        (16, "day 1 O3", 90, 150, 18, 20),
-        (20, "day 1 O2", 360, 300, 26, 31),
-    ]
-    # Nobody is there after 08:15, so the next jobs start the next morning. One machine paints.
-    starts = [e.minute for e in run.log() if e.what == "start"]
+    # No job runs any more and everybody has left at 15, but every bike with a place gets there.
+    for run, name in ((only_today, ""), (with_tomorrow, "day 1 ")):
+        run.play()
+        assert rides(run) == [
+            (10, f"{name}O1", 150, 180, 13, 16),
+            (16, f"{name}O3", 90, 150, 18, 20),
+            (20, f"{name}O2", 360, 300, 26, 31),
+        ]
+    # The next jobs start when somebody is there again, a day later. One machine paints.
+    starts = [e.minute for e in with_tomorrow.log() if e.what == "start"]
     assert starts == [0, 0, 0, 1440, 1440, 1445]
 
 

@@ -29,7 +29,7 @@ import os, signal, sys
 from bikefactory.cli import main
 signal.signal(signal.SIGINT, signal.default_int_handler)  # tests in the background ignore Ctrl+C
 code = main(["train", "network", *sys.argv[1:]])
-print("niceness", os.nice(0))
+print("niceness", os.getpriority(os.PRIO_PROCESS, 0))
 sys.exit(code)
 """
 
@@ -224,7 +224,9 @@ def test_a_training_can_be_read_while_it_is_saved_again(
 
 def test_a_training_lets_other_programs_go_first(stopped: Stopped) -> None:
     # 0 is a usual program, 19 the most patient one. The tests may already be patient themselves.
-    assert int(stopped.second.split("niceness ")[1]) >= min(os.nice(0) + 10, 19)
+    # Not `os.nice(0)`: on a Mac that fails for a program that is already as patient as possible.
+    here = os.getpriority(os.PRIO_PROCESS, 0)
+    assert int(stopped.second.split("niceness ")[1]) >= min(here + 10, 19)
 
 
 def test_learning_can_go_on_from_a_trained_network_in_another_factory(

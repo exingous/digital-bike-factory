@@ -216,6 +216,13 @@ def test_a_bike_that_would_block_its_machine_waits_and_one_that_frees_another_go
     assert order_of(cutting | one_place, first, city, kids) == "first kids city"
     assert order_of(cutting, first, city, kids) == "first city kids"
     assert order_of(cutting | one_place, first, city, kids | {"deadline": 880}) == "first city"
+    # The same with a cart: at 500 the first bike is still on its way, but its place is taken.
+    a_cart = {
+        "map": json.loads(factory.model_dump_json())["map"],
+        "carts": {"number": 1, "promised_minutes_per_ride": 1},
+    }
+    assert order_of(cutting | one_place | a_cart, first, city, kids) == "first kids city"
+    assert order_of(cutting | a_cart, first, city, kids) == "first city kids"
 
     # Ana has cut two bikes before 480, when Ben comes to weld. The second is still on the saw,
     # because the first has the only place. The Cargo is half an hour more pressing, 0.5 marks, but
