@@ -103,6 +103,7 @@ def test_every_comparison_on_test_weeks_is_kept_with_its_commit_settings_and_see
     assert main(["compare", "--weeks", "20"]) == 0
     shown = capsys.readouterr().out
     assert "not a result" not in shown
+    assert "neural network is left out" in shown
     assert "results/runs.tsv" in shown
     assert Path("results/runs.tsv").read_text("utf-8").startswith(first)
 

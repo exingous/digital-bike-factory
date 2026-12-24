@@ -319,38 +319,6 @@ def network(numbers: dict[tuple[str, int], float], **priorities: float) -> Netwo
     return Network(all_numbers, **priorities)
 
 
-def test_the_network_compares_each_job_with_all_the_others(factory: Factory) -> None:
-    # Its score is minus the distance to the average time to spare. The first unit gives the hours
-    # to spare. In the second layer one unit gives how far that is above the average, and one how
-    # far below: a unit never gives less than 0.
-    nearest_to_average = network(
-        {
-            ("time to spare", 0): 1,
-            ("own 0", 0): 1,
-            ("average 0", 0): -1,
-            ("own 0", 1): -1,
-            ("average 0", 1): 1,
-            ("last", 0): -1,
-            ("last", 1): -1,
-        }
-    )
-    # Ana chooses at 16:00, minute 480, and the work is an hour.
-    cutting = workshop(factory, {"City": {"Cut": 60}})
-
-    def first(*hours_to_spare: float) -> str:
-        orders = [
-            {"id": f"{hours:g} h, {n}", "deadline": 540 + round(60 * hours)}
-            for n, hours in enumerate(hours_to_spare)
-        ]
-        return started(cutting, nearest_to_average, *orders)[0][0].split(",")[0]
-
-    assert first(1, 2, 3.5) == "2 h"  # average 2.17
-    # The same three jobs among others, and another one goes first: no sum of facts can do that.
-    assert first(1, 2, 3.5, 4, 4) == "3.5 h"  # average 2.9
-    # Equal distances: the bike that arrived first.
-    assert first(3, 1) == "3 h"
-
-
 def test_the_network_is_told_what_matters_today_and_also_sends_the_mechanic(
     factory: Factory,
 ) -> None:

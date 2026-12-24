@@ -244,6 +244,7 @@ def _compare(args: argparse.Namespace) -> str:
     return (
         _warning(factory, methods)
         + _render_comparison(comparison, args.all_pairs)
+        + "\n\nThe neural network is left out until its real training (story E12-S07)."
         + f"\n\nAdded {added} lines to {runs_file}, for commit {commit[:7]}"
         + (changes if uncommitted == "yes" else "")
         + "."
