@@ -548,3 +548,14 @@ carts, because with enough of them the order is worth 0.2 to 0.3 points.
 Consequences: + jams for real reasons, a reason to place machines well / − it does not make the clever methods win
 by more; with 3 carts the factory suffers, with 2 it collapses, so the number is checked again in E12-S05 · Revisit
 if: that check shows another number, or the market (E13) sells carts.
+
+## D-036 · The map is a grid of squares of 6 metres
+Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M3)
+Options: A) only distances between machines  B) a grid of squares  C) free positions in metres
+Decision: B. A square is 6 x 6 m: a machine with its worker and a bike, or a waiting area, or an aisle, a door or a wall.
+Distances follow the aisles, at 60 m a minute, the pace of somebody walking.
+Why: the simulator, the brain and the visitor understand the same squares, and a machine can be moved with a
+mouse. Finer squares would change nothing: distances wrong by up to 6 m at random moved the score by at most 0.16.
+Rejected: A, nothing to draw and no reason why a machine doesn't fit; C, overlaps and turning machines become a project of their own.
+Consequences: + easy to draw, check and rearrange / − all machines look equally large · Revisit if: the market (E13)
+sells machines of different sizes.
