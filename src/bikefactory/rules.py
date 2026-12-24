@@ -167,8 +167,9 @@ def _fingerprint(content: str) -> str:
 
 
 def _factory_fingerprint(factory: Factory) -> str:
-    """Of what the file says, not of its spaces and line breaks."""
-    return _fingerprint(factory.model_dump_json())
+    """Of what the file says, not of its spaces and line breaks. Without the money: everybody still
+    learns to win points, so another price changes nothing for them (until E15-S04)."""
+    return _fingerprint(factory.model_dump_json(exclude={"money"}))
 
 
 def _facts_fingerprint() -> str:

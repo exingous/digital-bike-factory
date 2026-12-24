@@ -1,5 +1,30 @@
 {
   "$defs": {
+    "BikeMoney": {
+      "additionalProperties": false,
+      "description": "Of one bike of this model.",
+      "properties": {
+        "materials": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Materials",
+          "type": "number"
+        },
+        "price": {
+          "gt": 0,
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Price",
+          "type": "number"
+        }
+      },
+      "required": [
+        "price",
+        "materials"
+      ],
+      "title": "BikeMoney",
+      "type": "object"
+    },
     "Breakdown": {
       "additionalProperties": false,
       "description": "One size of breakdown (D-023). The mechanic is free during the wait for a part.",
@@ -80,6 +105,36 @@
       "title": "Deadlines",
       "type": "object"
     },
+    "EachDay": {
+      "additionalProperties": false,
+      "properties": {
+        "insurance_and_office": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Insurance And Office",
+          "type": "number"
+        },
+        "rent": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Rent",
+          "type": "number"
+        },
+        "wear_of_the_machines": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Wear Of The Machines",
+          "type": "number"
+        }
+      },
+      "required": [
+        "rent",
+        "wear_of_the_machines",
+        "insurance_and_office"
+      ],
+      "title": "EachDay",
+      "type": "object"
+    },
     "FactoryMap": {
       "additionalProperties": false,
       "description": "Where everything stands (D-036), as a drawing. rust/src/map.rs reads and checks it.",
@@ -124,6 +179,30 @@
         "squares"
       ],
       "title": "FactoryMap",
+      "type": "object"
+    },
+    "LatePenalty": {
+      "additionalProperties": false,
+      "description": "In percent of what the customer pays.",
+      "properties": {
+        "at_most": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "At Most",
+          "type": "integer"
+        },
+        "each_hour": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Each Hour",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "each_hour",
+        "at_most"
+      ],
+      "title": "LatePenalty",
       "type": "object"
     },
     "Machine": {
@@ -182,6 +261,100 @@
         "minutes"
       ],
       "title": "Model",
+      "type": "object"
+    },
+    "Money": {
+      "additionalProperties": false,
+      "description": "What everything costs and brings (D-045).",
+      "properties": {
+        "bikes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/BikeMoney"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Bikes",
+          "type": "object"
+        },
+        "currency": {
+          "minLength": 1,
+          "title": "Currency",
+          "type": "string"
+        },
+        "each_day": {
+          "$ref": "#/$defs/EachDay"
+        },
+        "energy_for_a_machine_hour": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Energy For A Machine Hour",
+          "type": "number"
+        },
+        "hour_of_work_after_the_shift": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Hour Of Work After The Shift",
+          "type": "number"
+        },
+        "late_order_costs_percent": {
+          "$ref": "#/$defs/LatePenalty"
+        },
+        "paint_for_a_colour_change": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Paint For A Colour Change",
+          "type": "number"
+        },
+        "repair_parts": {
+          "additionalProperties": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Repair Parts",
+          "type": "object"
+        },
+        "rush_order_pays_percent_more": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Rush Order Pays Percent More",
+          "type": "integer"
+        },
+        "wages_an_hour": {
+          "$ref": "#/$defs/Wages"
+        },
+        "where_from": {
+          "additionalProperties": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Where From",
+          "type": "object"
+        }
+      },
+      "required": [
+        "currency",
+        "bikes",
+        "rush_order_pays_percent_more",
+        "late_order_costs_percent",
+        "paint_for_a_colour_change",
+        "energy_for_a_machine_hour",
+        "repair_parts",
+        "hour_of_work_after_the_shift",
+        "wages_an_hour",
+        "each_day",
+        "where_from"
+      ],
+      "title": "Money",
       "type": "object"
     },
     "NewOrders": {
@@ -342,6 +515,30 @@
       "title": "TimesTheWork",
       "type": "object"
     },
+    "Wages": {
+      "additionalProperties": false,
+      "description": "All that an hour of their shift costs the factory.",
+      "properties": {
+        "mechanic": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Mechanic",
+          "type": "number"
+        },
+        "worker": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Worker",
+          "type": "number"
+        }
+      },
+      "required": [
+        "worker",
+        "mechanic"
+      ],
+      "title": "Wages",
+      "type": "object"
+    },
     "Worker": {
       "additionalProperties": false,
       "properties": {
@@ -433,6 +630,17 @@
       },
       "title": "Models",
       "type": "object"
+    },
+    "money": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Money"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "new_orders": {
       "anyOf": [

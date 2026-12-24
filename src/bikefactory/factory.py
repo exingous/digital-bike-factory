@@ -221,6 +221,68 @@ class Carts(_Record):
     promised_minutes_per_ride: Annotated[int, Field(strict=True, ge=0)]
 
 
+def _in_whole_cents(amount: float) -> float:
+    if round(amount, 2) != amount:
+        raise ValueError(f"{amount} is not a whole number of cents")
+    return amount
+
+
+Percent = Annotated[int, Field(strict=True, ge=0, le=100)]
+# In the currency of the file. The limit catches a slip of the keyboard, and keeps every sum exact.
+Amount = Annotated[
+    float,
+    Field(strict=True, ge=0, le=1_000_000, allow_inf_nan=False),
+    AfterValidator(_in_whole_cents),
+]
+
+
+class BikeMoney(_Record):
+    """Of one bike of this model."""
+
+    price: Annotated[Amount, Field(gt=0)]
+    materials: Amount
+
+
+class LatePenalty(_Record):
+    """In percent of what the customer pays."""
+
+    each_hour: Percent  # that the factory is open
+    at_most: Percent  # also what an order costs that is never finished
+
+
+class Wages(_Record):
+    """All that an hour of their shift costs the factory."""
+
+    worker: Amount
+    mechanic: Amount
+
+
+class EachDay(_Record):
+    rent: Amount
+    wear_of_the_machines: Amount
+    insurance_and_office: Amount
+
+
+class Money(_Record):
+    """What everything costs and brings (D-045)."""
+
+    currency: Name  # as it stands before an amount: "$"
+    # Comes in.
+    bikes: Frozen[BikeMoney]  # of each model
+    rush_order_pays_percent_more: Percent
+    # Goes out, and depends on the choices.
+    late_order_costs_percent: LatePenalty
+    paint_for_a_colour_change: Amount  # it is thrown away
+    energy_for_a_machine_hour: Amount  # of a machine at work
+    repair_parts: FrozenOrEmpty[Amount]  # of each size of breakdown
+    hour_of_work_after_the_shift: Amount  # of a worker who ends a job, on top of the wages
+    # Goes out whatever happens.
+    wages_an_hour: Wages
+    each_day: EachDay
+    # One for each entry above but the currency: "invented", or where it was found.
+    where_from: Frozen[Name]
+
+
 class Factory(_Record):
     shifts: Frozen[Shift]
     orders_per_day: Count
@@ -244,6 +306,9 @@ class Factory(_Record):
     mechanics: FrozenOrEmpty[Mechanic]
     breakdowns: FrozenOrEmpty[Breakdown]  # size -> how often in the whole factory, how long
     score: Score
+    # Without it the factory plays all the same, and nobody can say what it earns. Not written out
+    # then, as above.
+    money: Money | None = Field(default=None, exclude_if=lambda money: money is None)
 
     @property
     def opens(self) -> str:
@@ -269,6 +334,7 @@ class Factory(_Record):
             *_repairs_without_mechanic(self),
             *_impossible_new_orders(self),
             *_wrong_map(self),
+            *_wrong_money(self),
         ]
         if errors:
             raise ValueError("\n".join(errors))
@@ -388,6 +454,32 @@ def _wrong_map(factory: Factory) -> list[str]:
     except ValueError as error:
         return [f"map.squares: {mistake}" for mistake in str(error).splitlines()]
     return []
+
+
+def _wrong_money(factory: Factory) -> list[str]:
+    if factory.money is None:
+        return []
+    errors = []
+    for field, given, needed, what in (
+        ("bikes", factory.money.bikes, factory.models, "model"),
+        ("repair_parts", factory.money.repair_parts, factory.breakdowns, "size of breakdown"),
+    ):
+        errors += [f"money.{field}.{name}: is missing" for name in needed if name not in given]
+        errors += [f"money.{field}.{name}: unknown {what}" for name in given if name not in needed]
+    numbers = [name for name in Money.model_fields if name not in ("currency", "where_from")]
+    said = factory.money.where_from
+    errors += [
+        f"money.where_from.{name}: is missing. Say where it was found, or that it is invented"
+        for name in numbers
+        if name not in said
+    ]
+    errors += [f"money.where_from.{name}: unknown entry" for name in said if name not in numbers]
+    if factory.money.paint_for_a_colour_change and not factory.paint_change.minutes:
+        errors.append(
+            "money.paint_for_a_colour_change: must be 0, because paint_change.minutes is 0: then "
+            "nobody can see in a run that the colour was changed, and nothing would be paid"
+        )
+    return errors
 
 
 def floor_map(factory: Factory) -> bikefactory_core.FloorMap:

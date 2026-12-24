@@ -59,6 +59,42 @@ def test_show_factory_says_who_and_what_does_each_step_and_how_fast(capsys: Outp
     ]
 
 
+def test_show_money_says_what_everything_brings_and_costs_and_that_it_is_invented(
+    capsys: Output,
+) -> None:
+    assert main(["show", "money"]) == 0
+    shown = capsys.readouterr().out
+    lines = [" ".join(line.split()) for line in shown.splitlines()]
+
+    assert max(len(line) for line in shown.splitlines()) <= 80
+    # A Road bike leaves 600 - 450 = $150, a quarter of 600. It takes 91 base minutes, so that is
+    # 150 x 60 / 91 = $98.90 an hour.
+    assert "Road $600 $450 $150 25% 1h31 $99" in lines
+    assert len(table(shown, "Model")[1:]) == 12 + 2  # every model, and two lines of explanation
+    assert "A rush order pays 15% more." in lines
+    assert "Late order 5% of its price for each opening hour, 50% at most" in lines  # D-045
+    # Everybody works 8 hours: 40 x 8 x $30 + 2 x 8 x $36 = $10,176. With 3,000 + 3,800 + 6,000 for
+    # the rest, a day costs $22,976 before anybody has built a bike.
+    assert "Wages $10,176: 40 workers at $30 an hour, 2 mechanics at $36" in lines
+    assert "Together $22,976" in lines
+    sources = lines[lines.index("WHERE THE NUMBERS COME FROM") + 1 :]
+    assert sum("invented" in line for line in sources) == 9  # all the entries of the file
+
+
+def test_a_factory_file_without_money_still_plays(tmp_path: Path, capsys: Output) -> None:
+    data = json.loads(Path("data/tiny-factory.json").read_text(encoding="utf-8"))
+    del data["money"]
+    file = tmp_path / "factory.json"
+    file.write_text(json.dumps(data), encoding="utf-8")
+
+    assert main(["run", "data/days/sample-day.json", "--factory", str(file)]) == 0
+    without = capsys.readouterr().out
+    assert main(["show", "money", "--factory", str(file)]) == 2
+    assert 'no "money"' in capsys.readouterr().err
+    assert main(["run", "data/days/sample-day.json", *TINY]) == 0
+    assert capsys.readouterr().out.splitlines()[1:] == without.splitlines()[1:]
+
+
 def test_show_factory_prints_the_settled_large_factory_in_a_normal_terminal(
     capsys: Output,
 ) -> None:
