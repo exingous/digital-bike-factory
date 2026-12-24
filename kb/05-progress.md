@@ -42,10 +42,15 @@ Every price and cost is in data/factory.json (`show money`), and `money` says wh
 earns $11,700 with the network, $11,800 with the genetic algorithm (a tie: both still play for points), $6,500 with the expert rule, and
 loses $158,000 with "closest deadline first".
 Leo handed Claude the choices of M1 to M3; each one is in kb/04 with its Why.
+Measured (E15-S01): refusing orders earns most, converting a machine helps in weeks with a large breakdown, moving one brings nothing (D-048).
+Next: refusing (E15-S03), converting (E15-S02), then 220 orders a day and a short training for profit (E15-S04, D-049).
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-24 · A rare choice can't be learned by throwing dice: a random conversion costs thousands, so the first lesson is "never". Ask the network
+  only when the answer could be yes, and measure what a throw of dice costs before any training.
+- 2026-12-24 · Let a slow player try everything in made-up futures before building a new choice: it says how much there is to win at most.
 - 2026-12-24 · One network beats one genetic algorithm in about 6 weeks of 10, not in 85%: that number was 5 against 5, on averages. A visitor sees
   one week, so the page must not promise that the network wins it.
 - 2026-12-24 · Follow the advice a report gives. "240 bikes a day stop the losses" was right arithmetic, and playing it lost five times more.

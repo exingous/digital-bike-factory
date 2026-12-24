@@ -3093,6 +3093,35 @@
             "model": "opus",
             "tokens": 314000
           }
+        },
+        {
+          "id": "E11-S08",
+          "title": "Make every late hour count",
+          "type": "feature",
+          "user_story": "As Leo, I want a late bike to cost something from the first minute, so that the brain does not play with a few minutes.",
+          "description": "D-049. The number stays in the factory file. Results that are quoted in the README and kb/05 are worked out again.",
+          "acceptance_criteria": [
+            "A bike that is 1 minute late costs 5% of its price, 61 minutes 10%, never more than 50%",
+            "The command, the page and Rust say the same to the cent, also while the day plays",
+            "A profit that is quoted anywhere is the new one"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E11-S06"
+          ],
+          "priority": "must",
+          "size": "S",
+          "estimate": {
+            "tokens": 60000,
+            "model": "opus",
+            "why": "engine: mistakes are hard to notice",
+            "effort": "xhigh"
+          },
+          "tags": [],
+          "check": "`bikefactory money --week 3 --rule network --order ...` on a late order",
+          "status": "todo"
         }
       ]
     },
@@ -3133,14 +3162,21 @@
           },
           "tags": [],
           "check": "research_notes/layout/README.md",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              71
+            ],
+            "model": "opus",
+            "tokens": 99000
+          }
         },
         {
           "id": "E15-S02",
           "title": "Convert a machine to another step",
           "type": "feature",
           "user_story": "As a visitor, I want the brain to turn one machine into another when that helps, so that a breakdown is not only waited out.",
-          "description": "Example of Leo: the bending table breaks; a cutting table is set up for bending, which takes time, and later perhaps set back. E15-S01 says what is worth building; moving a machine is part of this story only if it pays there.",
+          "description": "D-048 says which machines, when it is offered, the minutes and the cost; research_notes/layout has the measurements. Built after E15-S03. Switched off in data/factory.json until E15-S04. Moving a machine is not built: it earns nothing.",
           "acceptance_criteria": [
             "Which machines can become which, the minutes and the cost are in the factory file; a paint booth can't become a welding table",
             "The machine stands still while it is converted, somebody does the work, it costs money, and the log says so",
@@ -3152,8 +3188,7 @@
           "decision": null,
           "resolves": [],
           "depends_on": [
-            "E15-S01",
-            "E11-S03"
+            "E15-S03"
           ],
           "priority": "must",
           "size": "L",
@@ -3172,7 +3207,7 @@
           "title": "Refuse an order that would lose money",
           "type": "feature",
           "user_story": "As Leo, I want the brain to sell fewer bikes when that earns more, so that it runs a business and not only a queue.",
-          "description": "The simplest rule that works: the customer hears it at once, and nothing is paid or lost except the sale. After saying yes, a late bike costs.",
+          "description": "D-048, and \"What I would build\" in research_notes/layout/README.md: what the brain should see, and the rule by hand for the expert rule. Switched off in data/factory.json until E15-S04, so that the published methods still fit the factory.",
           "acceptance_criteria": [
             "An order can be refused when it arrives; a refused order brings no money, and no penalty beyond what the file says",
             "The report says how many were refused and what that did to the profit",
@@ -3182,7 +3217,7 @@
           "decision": null,
           "resolves": [],
           "depends_on": [
-            "E11-S03",
+            "E11-S08",
             "E15-S01"
           ],
           "priority": "must",
@@ -3202,12 +3237,14 @@
           "title": "Teach the AI the new choices",
           "type": "feature",
           "user_story": "As Leo, I want every method to play for profit with all the choices, so that the comparison is fair.",
-          "description": "New facts for conversions, refusals and money (D-029 says how facts are chosen). One short training only, to show that it learns (D-032).",
+          "description": "Switches on in data/factory.json: refusing, converting, 220 orders a day (D-048, D-049). New facts for conversions, refusals and money (D-029 says how facts are chosen). One short training only, to show that it learns (D-032). The website and the training room get the new network, so that everything fits together again. The slider for saving paint (D-033) goes if it has no use left.",
           "acceptance_criteria": [
             "The network and the genetic algorithm learn for profit (D-046)",
             "The expert rule gets a sensible way to convert and to refuse, tuned on tuning weeks",
             "One short training from nothing earns more than the network of E12-S07 on the same tuning weeks, with the margin of error, or the report says plainly that it does not",
-            "It says how much of the gain comes from conversions and from refusals, measured by forbidding them"
+            "It says how much of the gain comes from conversions and from refusals, measured by forbidding them",
+            "It says how many accepted orders are late, and how many cheap bikes wait 10 hours or more (D-046, D-049)",
+            "If the network does not learn to convert, the simple rule does it for every method, and that is said"
           ],
           "subtasks": [],
           "decision": null,
@@ -3255,6 +3292,35 @@
           },
           "tags": [],
           "check": "`bikefactory advise`",
+          "status": "todo"
+        },
+        {
+          "id": "E15-S06",
+          "title": "Pay for an express part",
+          "type": "feature",
+          "user_story": "As Leo, I want the brain to pay more for a part that comes sooner, so that a broken paint booth does not ruin a week.",
+          "description": "Q20 in kb/03: Leo chooses first. Measured in research_notes/layout: a paint booth broken for 46 hours costs about $37,800, for 4 hours about $6,200.",
+          "acceptance_criteria": [
+            "When a machine breaks for long, the brain chooses between the usual part and an express one, with their prices and hours in the factory file",
+            "It is worth it for some steps and not for others, so it is a real choice, measured on tuning weeks"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E08-S04",
+            "E15-S04"
+          ],
+          "priority": "could",
+          "size": "M",
+          "estimate": {
+            "tokens": 110000,
+            "model": "opus",
+            "why": "well-defined feature",
+            "effort": "high"
+          },
+          "tags": [],
+          "check": "`bikefactory run --week N` names the express parts",
           "status": "todo"
         }
       ]
