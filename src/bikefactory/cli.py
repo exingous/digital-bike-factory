@@ -345,16 +345,15 @@ def _compare(args: argparse.Namespace) -> str:
         str(args.factory)
     )  # now: somebody may change a file while the weeks are played
     # From naive to the one on trial: the last one is compared with all the others.
-    # The network joins them when it has been trained for real (D-032).
-    methods = [method_called(name) for name in ABOUT if name != "network"]
+    methods = [method_called(name) for name in ABOUT]
     comparison = compare(factory, methods, args.pool, args.weeks, args.cores, say=_say)
     added = add_to_runs(comparison, str(args.factory), version)
     commit, uncommitted = version
     changes = ",\nwith uncommitted changes, so nobody can repeat it exactly from that commit"
     return (
         _warning(factory, methods)
+        + _beginner(methods[-1])
         + _render_comparison(comparison, args.all_pairs)
-        + "\n\nThe neural network is left out until its real training (story E12-S07)."
         + f"\n\nAdded {added} lines to {runs_file}, for commit {commit[:7]}"
         + (changes if uncommitted == "yes" else "")
         + "."

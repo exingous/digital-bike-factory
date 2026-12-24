@@ -78,7 +78,7 @@ def clone(quiet: Factory, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pa
     """A clean clone to run commands in, with one comparison already in results/runs.tsv."""
     monkeypatch.chdir(tmp_path)
     Path("data").mkdir()
-    for trained in ("expert-rule.json", "genetic-algorithm.json"):
+    for trained in ("expert-rule.json", "genetic-algorithm.json", "network.json"):
         shutil.copy(ROOT / "data" / trained, "data")
     shutil.copy(ROOT / ".gitignore", ".")
     Path("data/factory.json").write_text(quiet.model_dump_json(exclude_none=True), "utf-8")
@@ -103,20 +103,19 @@ def test_every_comparison_on_test_weeks_is_kept_with_its_commit_settings_and_see
     assert main(["compare", "--weeks", "20"]) == 0
     shown = capsys.readouterr().out
     assert "not a result" not in shown
-    assert "neural network is left out" in shown
     assert "results/runs.tsv" in shown
     assert Path("results/runs.tsv").read_text("utf-8").startswith(first)
 
     lines = lines_of("results/runs.tsv")
-    # 3 kinds of weeks, each with 5 methods and 5 x 4 / 2 pairs.
-    assert [line["pool"] for line in lines] == ["test"] * 90
+    # 3 kinds of weeks, each with 6 methods and 6 x 5 / 2 pairs.
+    assert [line["pool"] for line in lines] == ["test"] * 126
     commits = [git("rev-parse", "HEAD~1"), git("rev-parse", "HEAD")]
-    assert [line["commit"] for line in lines] == [commits[0]] * 45 + [commits[1]] * 45
+    assert [line["commit"] for line in lines] == [commits[0]] * 63 + [commits[1]] * 63
     assert {line["uncommitted_changes"] for line in lines} == {"no"}
 
-    pairs = {(line["kind"], line["method"], line["against"]) for line in lines[:45]}
-    assert ("hard", "expert rule", "quickest first") in pairs
-    assert len(pairs) == 45
+    pairs = {(line["kind"], line["method"], line["against"]) for line in lines[:63]}
+    assert ("hard", "neural network", "genetic algorithm") in pairs
+    assert len(pairs) == 63
     expert = next(line for line in lines if line["method"] == "expert rule")
     tuned = load_expert(ROOT / "data/expert-rule.json").rule
     assert isinstance(tuned, ExpertSettings)
@@ -135,7 +134,7 @@ def test_a_comparison_on_tuning_weeks_is_kept_apart_and_leaves_the_clone_clean(
 
     lines = lines_of("results/tuning.tsv")
     assert lines[0].keys() == lines_of("results/runs.tsv")[0].keys()
-    assert [line["pool"] for line in lines] == ["tuning"] * 45
+    assert [line["pool"] for line in lines] == ["tuning"] * 63
     # `bikefactory tune` plays tuning weeks 1 to 640: they would flatter the expert rule.
     assert {int(line["first_week"]) > 640 for line in lines} == {True}
 
