@@ -99,7 +99,9 @@
       <p><strong>How honest is it?</strong> Everybody plays the same 100 made-up weeks (time in the factory and
         colour changes: 20 of them). These weeks also pick the best
         generation of the network, and picked that of the genetic algorithm, so both best scores flatter a little. The
-        official comparison comes later, on weeks that nobody has met.</p>
+        official comparison is another one, on weeks that nobody has met.</p>
+      <p><strong>And luck?</strong> This is one training. With other random numbers it would start lower or higher, and may end
+        a little better or worse. A lead of a few tenths of a point can be luck.</p>
     </section>
   </div>
 </main>
@@ -312,15 +314,19 @@ function show(answer) {
   if (following) { play_stop(); shown = last(); }
   $('shown').hidden = $('below').hidden = false;
 
+  // The file doesn't say when a training ends, only how long each generation took. The first one
+  // only plays the judging weeks, so the next takes several times as long.
   const usual = data.generations[last()].seconds, silent = data.seconds_since_the_last;
-  const live = silent < Math.max(4 * usual, 10);
+  const live = silent < Math.max((last() ? 3 : 15) * usual, 10);
+  const maybeTheLast = last() >= data.usual_generations;
   const notes = [];
   if (!data.same_factory) notes.push('This training is about another factory than the one this page was opened with, or older ' +
     'than a change of the program. So there are no lines to compare with. Open it with --factory and the right file.');
   const strangers = others().filter(other => !other.suits).map(other => 'the ' + other.name);
   if (strangers.length) notes.push('Made for another factory, so maybe not at their best here: ' + strangers.join(' and ') + '.');
-  status(live ? 'It is learning: generation ' + last() + ' has just come in.'
-    : 'Nothing new for ' + longer(silent) + ': this training has ended, or was stopped.', live, notes.join('\n'));
+  status(live && maybeTheLast ? 'Generation ' + last() + ' has come in. A training usually ends by now.'
+    : live ? 'It is learning: generation ' + last() + ' has just come in.'
+    : 'Nothing new for ' + longer(silent) + ': this training has ended, or was stopped.', live && !maybeTheLast, notes.join('\n'));
   draw();
 }
 function play_stop() { playing = false; clearTimeout(timer); }
