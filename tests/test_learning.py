@@ -68,7 +68,7 @@ def test_what_a_week_is_worth_depends_on_what_counts_today() -> None:
     week = Summary(score=90, on_time=0.9, hours_in_factory=4, colour_changes=400)
     numbers = (0.0,)
     assert worth(week, Network(numbers)) == 90
-    # D-033: at 1, an hour costs 10 points and 100 colour changes cost 5.
+    # At 1, an hour costs 10 points and 100 colour changes cost 5.
     assert worth(week, Network(numbers, quick_orders=1)) == 90 - 4 * 10
     assert worth(week, Network(numbers, save_paint=1)) == 90 - 4 * 5
     assert worth(week, Network(numbers, quick_orders=0.5, save_paint=0.1)) == 90 - 20 - 2
@@ -106,7 +106,7 @@ def test_each_change_is_added_and_subtracted_on_the_same_weeks_and_all_others_ar
             assert middle == pytest.approx(before)
             ((quick_orders, save_paint),) = {(who.quick_orders, who.save_paint) for who in networks}
             what_counts[quick_orders > 0, save_paint > 0] += 1
-        # D-033: in 4 of 10 only the points count, in 2 each goal alone, in 2 both.
+        # In 4 of 10 only the points count, in 2 each goal alone, in 2 both.
         assert [what_counts[key] for key in ((0, 0), (1, 0), (0, 1), (1, 1))] == [24, 12, 12, 12]
     # A week is known by how a simple rule plays it.
     results = play_games([(week, "quickest-first") for week in met])

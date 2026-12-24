@@ -39,7 +39,7 @@ WEEKS = 3  # that both copies of a pair play, new ones for each pair
 CHANGE = 0.05  # how large the change of a number typically is
 STEP = 0.02  # how far a number moves in one generation, at most or nearly
 
-# What a week loses besides its points when a priority is 1 (D-033).
+# What a week loses besides its points when a priority is 1.
 POINTS_PER_HOUR = 10  # that an order is in the factory, on average
 POINTS_PER_COLOUR_CHANGE = 0.05
 

@@ -252,12 +252,13 @@ The same network chooses the repairs. It is small, 1,248 numbers ([D-031](../kb/
 
 [`rust/src/network.rs`](../rust/src/network.rs) runs it, in training, in this command and in the browser.
 
-Two priorities say what matters besides the points, from 0 (not at all, the default) to 1
-([D-033](../kb/04-decisions.md)): `--quick-orders` for orders that leave the factory quickly, and
+Two priorities say what matters besides the points, from 0 (not at all, the default) to 1:
+`--quick-orders` for orders that leave the factory quickly, and
 `--save-paint` for few colour changes. **So far they do nothing useful.** The network in the repository was told
 about them in its one short training, and with a priority at 1 it chooses otherwise a few times in a
 hundred, but on 300 weeks neither the hours nor the colour changes got better. Saving paint will get a
-learning step of its own, after the main training on the final factory.
+learning step of its own, after the main training on the final factory
+([D-033](../kb/04-decisions.md)).
 
 ### How it learns
 
