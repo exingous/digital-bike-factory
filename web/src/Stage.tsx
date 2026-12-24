@@ -14,6 +14,7 @@ import {
 import type { Floor } from "./day.ts";
 import { shape } from "./draw.ts";
 import { FlatPicture } from "./FlatPicture.tsx";
+import type { Covered } from "./hall/camera.ts";
 import { paint } from "./hall/colours.ts";
 import type { View } from "./hall/view.ts";
 import { type Books, inMoney, newsOf } from "./money.ts";
@@ -40,15 +41,21 @@ export type PictureProps = {
   onDrawn: () => void;
 };
 
+/** What covers the 3D picture above and below, in pixels. */
+export type Edges = Pick<Covered, "top" | "bottom">;
+const EDGES = { top: 120, bottom: 20 }; // the title, and the time
+
 type StageProps = Omit<PictureProps, "chosen" | "picture" | "onDrawn"> & {
   books: Books;
   covered: number; // pixels at the right, by a panel
+  edges?: Edges;
   hall?: typeof View; // no 3D: undefined
   view: RefObject<View | null>; // for the buttons that move the camera
   onLost: () => void; // the browser took the 3D away
 };
 
-export function Stage({ hall, view, onLost, books, covered, ...shown }: StageProps) {
+export function Stage(props: StageProps) {
+  const { hall, view, onLost, books, covered, edges = EDGES, ...shown } = props;
   const { factory, moves, floorOf, time } = shown;
   const picture = useRef<Picture>(null);
   const signs = useRef<HTMLDivElement>(null);
@@ -93,7 +100,11 @@ export function Stage({ hall, view, onLost, books, covered, ...shown }: StagePro
       onPointerDown={point}
       onPointerLeave={({ pointerType }) => pointerType === "mouse" && setChosen(undefined)}
     >
-      {hall ? <Hall {...{ hall, view, onLost, covered }} {...drawn} /> : <FlatPicture {...drawn} />}
+      {hall ? (
+        <Hall {...{ hall, view, onLost, covered, edges }} {...drawn} />
+      ) : (
+        <FlatPicture {...drawn} />
+      )}
       <div className="signs" ref={signs}>
         {hall && signsOf(factory, floor).map((sign) => <SignAbove key={sign.of} {...sign} />)}
         {!isCalm() &&
@@ -193,15 +204,13 @@ function Chooser(props: {
   );
 }
 
-// What covers the 3D picture: the title above it and the time below it.
-const COVERED = { left: 0, top: 120, bottom: 20 };
-
 /** The factory in 3D. It is drawn up to 60 times a second, and React has nothing to do with that. */
 function Hall(
-  props: PictureProps & Required<Pick<StageProps, "hall" | "view" | "onLost" | "covered">>,
+  props: PictureProps &
+    Required<Pick<StageProps, "hall" | "view" | "onLost" | "covered" | "edges">>,
 ) {
   const { factory, moves, floorOf, time, label, chosen, picture, onDrawn } = props;
-  const { hall, view, onLost, covered } = props;
+  const { hall, view, onLost, covered, edges } = props;
   const { listen } = time;
   const canvas = useRef<HTMLCanvasElement>(null);
   const shown = useRef({ moves, floorOf, chosen });
@@ -216,7 +225,11 @@ function Hall(
     picture.current = scene;
     const page = document.documentElement;
     const fit = () =>
-      scene.resize(window.innerWidth, window.innerHeight, { ...COVERED, right: right.current });
+      scene.resize(window.innerWidth, window.innerHeight, {
+        ...edges,
+        left: 0,
+        right: right.current,
+      });
     fit();
     window.addEventListener("resize", fit);
     current.addEventListener("webglcontextlost", onLost);
@@ -247,14 +260,14 @@ function Hall(
       delete page.dataset.ui;
       delete page.dataset.near;
     };
-  }, [hall, factory, listen, view, picture, onDrawn, onLost]);
+  }, [hall, factory, listen, view, picture, onDrawn, onLost, edges]);
 
   // The factory moves out of the way of a panel.
   useEffect(() => {
     if (right.current === covered) return;
     right.current = covered;
-    view.current?.eye.cover({ ...COVERED, right: covered }, !isCalm());
-  }, [view, covered]);
+    view.current?.eye.cover({ ...edges, left: 0, right: covered }, !isCalm());
+  }, [view, covered, edges]);
 
   useEffect(() => {
     const press = (event: globalThis.KeyboardEvent) => {
@@ -282,6 +295,18 @@ function Hall(
 
 /** A phone: there the flat factory is easier to read, and loads faster. */
 export const SMALL_SCREEN = window.matchMedia("(max-width: 760px), (max-height: 480px)");
+
+/** The 3D is the largest part of the page, so it comes by itself. Not on a phone, and not on a computer
+ * without a graphics chip: that is too slow, but ?view=3d in the address asks for it. */
+export function loadHall(): Promise<typeof View> | undefined {
+  const view = new URLSearchParams(window.location.search).get("view");
+  if (view === "flat" || SMALL_SCREEN.matches) return undefined;
+  const options = { failIfMajorPerformanceCaveat: view !== "3d" };
+  const canvas = document.createElement("canvas");
+  const test = canvas.getContext("webgl2", options) as WebGL2RenderingContext | null;
+  test?.getExtension("WEBGL_lose_context")?.loseContext(); // a browser has only a few
+  return test ? import("./hall/view.ts").then((file) => file.View) : undefined;
+}
 
 /** Visitors can ask their system for less movement. */
 export const isCalm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
