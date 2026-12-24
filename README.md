@@ -103,6 +103,7 @@ that does nothing useful. Saving paint will get a learning step of its own, on t
 uv run bikefactory compare          # plays them all again, and adds its lines to results/runs.tsv
 uv run bikefactory train genetic    # evolves the genetic algorithm again, in a few minutes
 uv run bikefactory train network    # the network learns again, from nothing, in about half an hour
+uv run bikefactory show training    # in another terminal: a page that shows it learning, live or afterwards
 ```
 
 The same code and factory file give the same numbers. `git restore results/runs.tsv` removes the lines

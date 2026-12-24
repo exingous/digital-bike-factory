@@ -291,6 +291,13 @@ not at all. So it can be read while the training runs, and the training can be s
 - `--cores 2` leaves more of the computer free. Without it, half of the cores are used. The number
   changes nothing in the result, and other programs always go first.
 
+`uv run bikefactory show training` opens a page on this computer that follows this file, also before the
+training begins and after it ended; `--training FILE` for another one. It shows the score rise, plays the
+whole training again on demand, and says when the network passes the expert rule and the genetic algorithm.
+These two play the same 100 judging weeks when the page starts, for about 5 seconds on one core. If the
+training was made for another factory or other facts, the page doesn't compare. Not noticed, as above: a
+change of the Rust code. The page only reads, so the training doesn't notice it.
+
 | In the file | |
 |---|---|
 | `about` | what decides the result: seed, start, fingerprints of the factory and the facts, sizes of the steps, what the goals are worth. A training that differs in one of them needs a file of its own |
