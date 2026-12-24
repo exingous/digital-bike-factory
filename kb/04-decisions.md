@@ -598,3 +598,19 @@ Why: in the sketch a jam is seen at once, 12 waiting bikes still look like bikes
 Rejected: B, not sketched: 30 machines to draw by hand, and the front ones hide the back ones; C, left out by D-019 and heavy on a phone; points of
 light, because a bike factory without bikes could be any factory.
 Consequences: + light, one canvas, works on a phone / − flat · Revisit if: visitors don't see what blocks what (E06-S09).
+
+## D-039 · One page: two factories, the same day, two brains
+Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M3)
+Options: A) one page, the factory in the centre and everything around it  B) pages for Factory, Brain, Training and What-if
+Decision: A, with two factories side by side (on a phone one above the other), always on the same day and the same clock.
+- Each side has a menu: who decides. The simple rules, the expert rule, the genetic algorithm, or the network after any round of its learning.
+- It opens playing, "closest deadline first" against the trained network, and the sentence above names the expert rule and its result too.
+- The learning: a curve under the factories. A click on a round puts that network on the left side, so the visitor sees it play badly, then better.
+- The choice: a click on a machine opens the options, their scores and the reason, beside that factory.
+- What if: buttons above. A change hits both factories, or only the right one, which then shows before and after. With the slider for saving paint (D-033).
+Why: in the sketch of D-038 the difference between two brains was clear without a word: 47 machine hours blocked against 1. One idea, two factories to
+compare, carries the learning, the what-ifs and the proof, so there is nothing to find and little to explain.
+Rejected: B, visitors miss the pages they don't open; one factory only (docs/preview.html), because a visitor can't know if what they see is good.
+Consequences: + one part of the page, used twice / − two weeks to play in the browser, and small squares on a laptop · Revisit if: a phone can't
+play both smoothly, or visitors ask which side is the AI (E06-S08).
+Honest use: the simple rule is a weak opponent. Whoever sees it must also see the expert rule's number at once.

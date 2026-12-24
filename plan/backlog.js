@@ -3039,7 +3039,7 @@ window.BACKLOG = {
       "A curve shows the score per training round, with the expert rule and the genetic algorithm as lines",
       "Choosing a round replays the same day with that round's network",
       "Untrained and trained can run side by side",
-      "If a family of networks was trained, the page shows the generations and which network survived"
+      "It says that 5 networks were trained and that the middle one plays (D-037)"
      ],
      "subtasks": [],
      "decision": null,
