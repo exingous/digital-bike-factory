@@ -37,7 +37,7 @@ def a_day(*lines: dict[str, object]) -> dict[str, object]:
 
 def factory_with(**changes: object) -> dict[str, Any]:
     tiny: dict[str, Any] = json.loads(TINY.read_text(encoding="utf-8"))
-    return tiny | changes
+    return tiny | {"money": None} | changes  # it knows no price for other models or breakdowns
 
 
 def with_a_mechanic(**changes: object) -> Factory:

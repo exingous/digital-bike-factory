@@ -41,6 +41,7 @@ def workshop(tiny: Factory, minutes: dict[str, dict[str, int]], **changes: objec
     every order is there when they choose first; the mechanic comes at 08:00."""
     data = json.loads(tiny.model_dump_json()) | {
         "map": None,  # some of these factories have other machines
+        "money": None,  # it has a price for each model
         "shifts": {
             "Day": {"start": "08:00", "end": "16:00"},
             "Evening": {"start": "16:00", "end": "24:00"},

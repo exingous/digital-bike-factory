@@ -45,8 +45,8 @@ def as_planned(factory: Factory, day: Day) -> Variation:
 
 
 def edited(factory: Factory, **changes: object) -> Factory:
-    # Without the map: some of these factories have other machines.
-    data = json.loads(factory.model_dump_json()) | {"map": None}
+    # Without the map and the money: some of these factories have other machines and models.
+    data = json.loads(factory.model_dump_json()) | {"map": None, "money": None}
     return Factory.model_validate(data | changes)
 
 

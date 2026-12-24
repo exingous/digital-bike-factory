@@ -148,5 +148,41 @@
       "wait_for_part_hours": { "shortest": 22, "longest": 70 }
     }
   },
-  "score": { "rush_order_counts": 3, "late_order_wins": 0.5, "hours_late_to_win_nothing": 8 }
+  "score": { "rush_order_counts": 3, "late_order_wins": 0.5, "hours_late_to_win_nothing": 8 },
+  "money": {
+    "currency": "$",
+    "bikes": {
+      "City":       { "price":  320, "materials": 240 },
+      "Kids":       { "price":  160, "materials": 125 },
+      "Road":       { "price":  600, "materials": 450 },
+      "Gravel":     { "price":  560, "materials": 410 },
+      "Mountain":   { "price":  540, "materials": 400 },
+      "E-City":     { "price":  780, "materials": 590 },
+      "E-Mountain": { "price": 1200, "materials": 900 },
+      "Cargo":      { "price":  840, "materials": 635 },
+      "Folding":    { "price":  400, "materials": 300 },
+      "Tandem":     { "price":  680, "materials": 540 },
+      "BMX":        { "price":  210, "materials": 155 },
+      "Race":       { "price": 1000, "materials": 720 }
+    },
+    "rush_order_pays_percent_more": 15,
+    "late_order_costs_percent": { "each_hour": 5, "at_most": 50 },
+    "paint_for_a_colour_change": 30,
+    "energy_for_a_machine_hour": 4.80,
+    "repair_parts": { "small": 100, "medium": 400, "large": 2500 },
+    "hour_of_work_after_the_shift": 45,
+    "wages_an_hour": { "worker": 30, "mechanic": 36 },
+    "each_day": { "rent": 3000, "wear_of_the_machines": 3800, "insurance_and_office": 6000 },
+    "where_from": {
+      "bikes": "invented: sold to shops, and about a quarter of the price is left after the materials",
+      "rush_order_pays_percent_more": "invented",
+      "late_order_costs_percent": "invented: 5 hours late, and an average bike has nothing left",
+      "paint_for_a_colour_change": "invented",
+      "energy_for_a_machine_hour": "invented",
+      "repair_parts": "invented",
+      "hour_of_work_after_the_shift": "invented: one and a half times the wage",
+      "wages_an_hour": "invented: what an hour costs the factory, with all that comes on top of the pay",
+      "each_day": "invented: so that a normal week earns a little with good choices, and loses with bad ones"
+    }
+  }
 }

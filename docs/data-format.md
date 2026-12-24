@@ -32,6 +32,7 @@ that one:
 uv run bikefactory show factory
 uv run bikefactory show factory --factory data/tiny-factory.json --minutes
 uv run bikefactory show floor
+uv run bikefactory show money
 uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factory.json
 ```
 
@@ -68,6 +69,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `score.rush_order_counts` | points of a rush order, integer, > 0; any other order counts 1 | `3` |
 | `score.late_order_wins` | the most a late order can win, as a share of its points, 0 to 1 | `0.5` |
 | `score.hours_late_to_win_nothing` | integer, > 0; that share melts away evenly until then | `8` |
+| `money` | optional: what everything [brings and costs](#the-money); without it the factory plays the same | see below |
 
 A large breakdown lasts 1 to 3 days in total: 22 to 70 hours of waiting plus 2 hours of work.
 The wait runs on the clock, also while the factory is closed: 70 hours from Monday 10:00 end on
@@ -75,6 +77,27 @@ Thursday at 08:00. Only the hands-on work stops for the night.
 `"breakdowns": {}` means that machines never break; only then can `mechanics` be empty too.
 
 [How a run is scored](#how-a-run-is-scored) says how the `score` numbers are used.
+
+## The money
+
+`bikefactory show money` prints it all ([D-045](../kb/04-decisions.md)). Every number is invented, and
+`where_from` says so for each entry; a number that was found somewhere gets its source there. Amounts have at
+most two decimals and stay below 1,000,000. Percents are whole numbers from 0 to 100. A missing entry is an
+error, and so is a price for a model that the factory does not build.
+
+| Field of `money` | Meaning | Example |
+|---|---|---|
+| `currency` | the sign before each amount | `"$"` |
+| `bikes.<model>.price`, `.materials` | what a finished bike brings, and what is used as soon as work on it begins; each model needs both | `{"price": 600, "materials": 450}` |
+| `rush_order_pays_percent_more` | on top of the price | `15` |
+| `late_order_costs_percent.each_hour`, `.at_most` | percent of what the customer pays, for each hour that the factory is open; an order that is never finished costs the most | `{"each_hour": 5, "at_most": 50}` |
+| `paint_for_a_colour_change` | the paint that is thrown away; 0 if `paint_change.minutes` is 0 | `30` |
+| `energy_for_a_machine_hour` | of a machine at work | `4.80` |
+| `repair_parts.<size>` | for each size of breakdown; `{}` without breakdowns | `{"small": 100, ...}` |
+| `hour_of_work_after_the_shift` | for a worker who ends a job after the shift, on top of the wages | `45` |
+| `wages_an_hour.worker`, `.mechanic` | paid for the hours of their shift, busy or not | `{"worker": 30, "mechanic": 36}` |
+| `each_day.rent`, `.wear_of_the_machines`, `.insurance_and_office` | paid every day | `3000`, `3800`, `6000` |
+| `where_from.<entry>` | text: "invented", or where the number was found; one for each entry above except `currency` | `"invented"` |
 
 ## Day file
 

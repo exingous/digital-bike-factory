@@ -115,6 +115,48 @@ def test_a_time_or_speed_that_makes_no_sense_is_refused(tmp_path: Path) -> None:
     )
 
 
+def test_money_that_is_missing_or_impossible_is_refused_with_every_reason(tmp_path: Path) -> None:
+    impossible = read_json("data/factory.json")
+    impossible["money"]["bikes"]["City"]["price"] = 0
+    impossible["money"]["bikes"]["Kids"]["materials"] = -125  # each Kids bike would bring more
+    impossible["money"]["energy_for_a_machine_hour"] = 4.805  # nobody can pay half a cent
+    impossible["money"]["late_order_costs_percent"]["at_most"] = 500  # a zero too many
+    del impossible["money"]["wages_an_hour"]["mechanic"]
+    missing = read_json("data/factory.json")
+    del missing["money"]["bikes"]["Cargo"]
+    missing["money"]["bikes"]["Cargoo"] = {"price": 840, "materials": 635}
+    del missing["money"]["repair_parts"]["large"]
+    del missing["money"]["where_from"]["each_day"]  # found or invented? nobody would know
+    missing["paint_change"]["minutes"] = 0  # then no colour change is ever seen, or paid
+
+    problems: list[tuple[Any, list[tuple[str, ...]]]] = [
+        (
+            impossible,
+            [
+                ("money.bikes.City.price", "greater than 0"),
+                ("money.bikes.Kids.materials",),
+                ("money.energy_for_a_machine_hour", "cents"),
+                ("money.late_order_costs_percent.at_most", "100"),
+                ("money.wages_an_hour.mechanic", "required"),
+            ],
+        ),
+        (
+            missing,
+            [
+                ("money.bikes.Cargo:", "missing"),
+                ("money.bikes.Cargoo:", "unknown model"),
+                ("money.repair_parts.large", "missing"),
+                ("money.where_from.each_day", "invented"),
+                ("money.paint_for_a_colour_change", "must be 0"),
+            ],
+        ),
+    ]
+    for data, reasons in problems:
+        with pytest.raises(FactoryError) as refused:
+            load_factory(save(tmp_path, data))
+        assert_each_is_explained(str(refused.value), reasons)
+
+
 def test_a_worker_written_twice_is_refused_instead_of_losing_skills(tmp_path: Path) -> None:
     # Plain JSON reading keeps only the last "Chloé", without a word.
     text = (ROOT / "data/tiny-factory.json").read_text(encoding="utf-8")

@@ -38,5 +38,31 @@
   },
   "mechanics": {},
   "breakdowns": {},
-  "score": { "rush_order_counts": 3, "late_order_wins": 0.5, "hours_late_to_win_nothing": 8 }
+  "score": { "rush_order_counts": 3, "late_order_wins": 0.5, "hours_late_to_win_nothing": 8 },
+  "money": {
+    "currency": "$",
+    "bikes": {
+      "City": { "price": 200, "materials": 140 },
+      "Kids": { "price": 100, "materials":  70 }
+    },
+    "rush_order_pays_percent_more": 20,
+    "late_order_costs_percent": { "each_hour": 5, "at_most": 50 },
+    "paint_for_a_colour_change": 0,
+    "energy_for_a_machine_hour": 3,
+    "repair_parts": {},
+    "hour_of_work_after_the_shift": 15,
+    "wages_an_hour": { "worker": 10, "mechanic": 12 },
+    "each_day": { "rent": 50, "wear_of_the_machines": 30, "insurance_and_office": 20 },
+    "where_from": {
+      "bikes": "invented: round numbers, to check a day by hand",
+      "rush_order_pays_percent_more": "invented",
+      "late_order_costs_percent": "invented",
+      "paint_for_a_colour_change": "none: here a change of colour takes no time either",
+      "energy_for_a_machine_hour": "invented: 5 cents a minute",
+      "repair_parts": "none: here machines never break",
+      "hour_of_work_after_the_shift": "invented: 25 cents a minute",
+      "wages_an_hour": "invented",
+      "each_day": "invented"
+    }
+  }
 }
