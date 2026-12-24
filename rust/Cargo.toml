@@ -16,6 +16,10 @@ python = ["dep:pyo3"]
 browser = ["dep:wasm-bindgen"]
 
 [dependencies]
+# exp and the logarithm in plain Rust. Those of the standard library come from the computer, and
+# their last digit is not the same on a Mac, on Linux and in a browser. Clippy refuses them: see
+# clippy.toml.
+libm = "0.2"
 # abi3: one build works for every Python from 3.12 on, so 3.13 needs nothing special.
 pyo3 = { version = "0.30.1", features = ["abi3-py312"], optional = true }
 # Exact ("="), because the `wasm-bindgen` command must be the same version. The Makefile

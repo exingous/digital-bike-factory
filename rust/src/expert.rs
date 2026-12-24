@@ -93,9 +93,9 @@ fn marks_of_bike(settings: &ExpertSettings, factory: &Factory, floor: &Floor, bi
     } else {
         -settings.hour_to_spare_costs * to_spare / 60.0
     };
-    // `ln` is the natural logarithm. A job never has 0 minutes left, whose logarithm is not a
+    // `log` is the natural logarithm. A job never has 0 minutes left, whose logarithm is not a
     // number to count with.
-    points.ln() - settings.long_job_costs * work.here.ln() + pressing
+    libm::log(points) - settings.long_job_costs * libm::log(work.here) + pressing
 }
 
 /// `step` is the one the bike waits for.
