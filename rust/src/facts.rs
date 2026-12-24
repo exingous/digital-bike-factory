@@ -15,7 +15,7 @@ pub struct WorkLeft {
     pub in_all: f64,
 }
 
-/// `None` for a bike that is not waiting: it is in work or finished.
+/// `None` for a bike that is not waiting for a step: it is in work, blocked or finished.
 pub fn work_left(factory: &Factory, bike: &Bike) -> Option<WorkLeft> {
     let (step, here) = match bike.state {
         BikeState::WaitingFor { step } => (step, factory.base_minutes(step, &bike.order)?),
@@ -28,7 +28,9 @@ pub fn work_left(factory: &Factory, bike: &Bike) -> Option<WorkLeft> {
             let speed = factory.numbers.workers[worker].speeds[step]?;
             (step, minutes_left as f64 * speed)
         }
-        BikeState::InWork { .. } | BikeState::Finished { .. } => return None,
+        BikeState::InWork { .. } | BikeState::Blocked { .. } | BikeState::Finished { .. } => {
+            return None;
+        }
     };
     Some(WorkLeft {
         here,
@@ -241,7 +243,7 @@ impl Moment<'_> {
             match machine.state {
                 MachineState::Free => step.free_machines += 1.0,
                 MachineState::Broken(_) => step.broken_machines += 1.0,
-                MachineState::InWork => {}
+                MachineState::InWork | MachineState::Blocked => {}
             }
         }
     }
@@ -261,11 +263,16 @@ impl Moment<'_> {
         }
     }
 
-    /// The step that a bike is in work at counts as done.
+    /// The step that a bike is in work at counts as done. A blocked bike counts in the same way:
+    /// its later steps are still to do, but it waits at none of them yet.
     fn count_bike(&mut self, bike: &Bike) {
         let to_do = match bike.state {
             BikeState::Finished { .. } => return,
             BikeState::InWork { step } => self.factory.work_after(step, &bike.order),
+            BikeState::Blocked { machine, .. } => {
+                let step = self.factory.numbers.machine_steps[machine];
+                self.factory.work_after(step, &bike.order)
+            }
             BikeState::WaitingFor { step } | BikeState::Paused { step, .. } => {
                 self.count_waiting_bike(bike, step)
             }
@@ -381,6 +388,9 @@ impl Moment<'_> {
             {
                 self.factory.base_minutes(step, &bike.order)
             }
+            BikeState::Blocked { next_step, .. } if next_step <= step => {
+                self.factory.base_minutes(step, &bike.order)
+            }
             _ => None, // the step is done, or a worker is at it
         };
         let unfinished = self.floor.unfinished.iter();
@@ -424,7 +434,7 @@ mod tests {
     use super::*;
     use crate::choices::{possible_repairs, possible_trios};
     use crate::factory::{FactoryNumbers, Order, Shift, Worker};
-    use crate::floor::{Broken, Machine};
+    use crate::floor::{Area, Broken, Machine};
     use crate::score::ScoreRules;
 
     const RED: Option<usize> = Some(0);
@@ -455,6 +465,7 @@ mod tests {
                 worker(morning, [None, Some(1.3), Some(1.0), None]),      // busy
                 worker(evening, [Some(1.0), Some(1.3), Some(1.0), None]), // not there yet
             ],
+            places: vec![None, None, Some(1), None],
             mechanics: vec![morning],
             open_minutes: 960,
             paint_step: 1,
@@ -476,6 +487,17 @@ mod tests {
             minutes_left: 10,
             worker: 1,
         };
+        // Bike 2 has the only place before assemble, so bike 7 is still on its paint machine.
+        let blocked = BikeState::Blocked {
+            machine: 6,
+            next_step: 2,
+            since: NOW - 5,
+        };
+        let area = |places, taken, blocked| Area {
+            places,
+            taken,
+            blocked,
+        };
         let bikes = [
             // model, quantity, state, colour, rush, deadline          time left - work left
             (0, 1, waiting(1), BLUE, true, NOW + 100), //              100 - (30 + 40) = 30
@@ -485,7 +507,7 @@ mod tests {
             (0, 1, waiting(1), BLUE, false, 1440 + 960), //            900 - (30 + 40) = 830
             (0, 1, BikeState::Finished { minute: 800 }, RED, true, 700),
             (1, 2, waiting(0), None, false, NOW + 120), //             120 - 2 x (10 + 20 + 5) = 50
-            (0, 1, BikeState::InWork { step: 1 }, BLUE, false, NOW + 60), // 60 - 40 = 20
+            (0, 1, blocked, BLUE, false, NOW + 30),     // done at paint: 30 - 40, late too
             (1, 1, waiting(3), None, false, NOW + 100), //             100 - 5 = 95
         ];
         let bikes = bikes.into_iter().enumerate().map(
@@ -523,10 +545,16 @@ mod tests {
                 machine(broken(900, 45), BLUE), // yesterday at 23:00
                 machine(MachineState::Free, None),
                 machine(broken(1440 + 30, 90), None),
-                machine(MachineState::InWork, BLUE),
+                machine(MachineState::Blocked, BLUE),
                 machine(MachineState::Free, None),
             ],
             worker_is_busy: vec![false, false, true, true, false],
+            areas: vec![
+                area(None, 0, vec![]),
+                area(None, 3, vec![]),
+                area(Some(1), 1, vec![7]),
+                area(None, 1, vec![]),
+            ],
         }
     }
 
@@ -562,9 +590,10 @@ mod tests {
             ("work waiting at the next step", 20.0 / 2.0 / 60.0),
             ("free machines at the next step", 1.0 / 3.0),
             ("share of broken machines at the next step", 0.5),
-            // 70 + 48 + 25 + 70 + 70 + 70 + 40 + 5, without the jobs going on at cut and paint
+            // 70 + 48 + 25 + 70 + 70 + 70 + 40 + 5: without the job going on at cut, and with all
+            // that the blocked bike still needs
             ("all the work in the factory", 398.0 / 6000.0),
-            ("late bikes in the factory", 2.0 / 30.0),
+            ("late bikes in the factory", 3.0 / 30.0),
             ("time left in the shift", 420.0 / 480.0),
         ];
 
@@ -596,7 +625,7 @@ mod tests {
                 ("colour change needed", 1.0),
                 ("bikes waiting for the new colour", 2.0 / 5.0),
                 ("bikes waiting for the colour that is lost", 1.0 / 5.0),
-                // One is free and one is at work. The third is broken.
+                // One is free and one is blocked. The third is broken.
                 ("machines already in the new colour", 2.0),
             ],
         );

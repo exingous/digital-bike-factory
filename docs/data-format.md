@@ -48,6 +48,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `paint_change.step` | the step where changing colour takes time | `"Paint"` |
 | `paint_change.minutes` | whole minutes, 0 or more | `8` |
 | `steps` | step names in production order | `["Cut", "Bend", ...]` |
+| `waiting_places_per_machine.<step>` | optional: how many bikes can wait before the step, for each of its machines, integer, > 0; a step left out has no limit ([below](#room-between-the-steps)) | `{"Weld": 2, ...}` |
 | `machines[].id` | machine name, unique | `"cut-1"` |
 | `machines[].step` | the step it performs; a step may have several machines | `"Cut"` |
 | `models.<model>.minutes.<step>` | base time for one bike, whole minutes, > 0; a step left out is skipped | `{"Cut": 5, "Weld": 8, ...}` |
@@ -275,6 +276,40 @@ only for whoever develops. No one writes in them by hand. Per kind of week there
   10 minutes left at speed 1.0 take 13 at 0.8. If the colour was still being changed, the work
   had not begun: the bike and the colour of the machine are as they were before.
 
+## Room between the steps
+
+`"waiting_places_per_machine": {"Weld": 2}` with 5 welding machines means that 10 bikes can wait
+before Weld ([D-030](../kb/04-decisions.md)). An order of two bikes is one batch and takes one
+place. An order waits on paper until its first job starts, and takes no place before that. So a
+limit on a step where every bike begins would change nothing, and is refused.
+
+- **Blocked**: a job ends and the next area is full. The worker is free, but the bike stays on the
+  machine, which can do nothing else.
+- **Who gets a free place**: when a waiting bike is started, the bike that has been blocked the
+  longest takes its place, in the same minute. Of those blocked since the same minute, the one that
+  arrived first. When several jobs end in the same minute and there is one place, it goes to the bike
+  that arrived first, too.
+- **Put aside**: a bike whose machine breaks in the middle of a job goes back to the area before that
+  step, even if it is full. It counts there, so nobody else gets in until there is a free place.
+- **A blocked machine can break.** Its bike still leaves when it gets a place. If the repair ends
+  first, the machine is blocked again.
+
+Example: one place before Weld, one machine to cut (24 minutes) and one to weld (72). O1 is welded
+from 08:24 to 09:36, O2 takes the place at 08:48, O3 is cut by 09:12 and blocks the machine. At 09:36
+O2 is started, O3 gets the place, and O4 can be cut.
+
+The factory can't stay stuck for ever: bikes only move forward, the last step always lets them out,
+and every step has a worker who can do it.
+
+`bikefactory run` shows it in three ways. Two of them only appear if the factory file has limits:
+
+- **The machines of each step**: busy, blocked, broken and idle are shares of the hours with a shift on
+  and add up to 100%, give or take rounding. A machine that is blocked and broken counts as broken.
+- **The worst jams**: a jam is a time when, without a break, at least one bike was blocked before the
+  same step. **Lost** adds up what its blocked machines lost, in hours with a shift on. The machines
+  are often those of earlier steps, up to several steps back.
+- **The journey of an order** (`--order`) says until when it was blocked.
+
 ## Breakdowns and several days
 
 The breakdowns of a run are drawn from a seed before it starts, from the numbers above: at any
@@ -297,7 +332,9 @@ Factory file:
 
 - names are not only whitespace, and stay unique after NFC normalisation
 - a shift ends after it starts, and does not go past midnight
-- every step named by a machine, model, worker or `paint_change` is listed in `steps`
+- every step named by a machine, model, worker, `paint_change` or `waiting_places_per_machine` is
+  listed in `steps`
+- a step in `waiting_places_per_machine` is one that some bike reaches from an earlier step
 - every shift named by a worker or a mechanic is listed in `shifts`
 - `steps` and `machines[].id` have no duplicates
 - every step that a bike needs has at least one machine and one worker

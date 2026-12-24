@@ -11,9 +11,9 @@ a neural network learns to choose, from nothing, only by running the factory aga
 
 > **Status: early.** A prototype showed that the idea works; the real thing is being built.
 > The code here loads, checks and prints the factory, makes up weeks of orders, plays them,
-> with machines that break and mechanics to send, and reports what happened. Four rules can run it,
-> from naive to expert, and so can a genetic algorithm that found out by itself how to choose. One
-> command compares them on the same weeks.
+> with machines that break, mechanics to send and little room between the steps, and reports what
+> happened and where it jammed. Four rules can run it, from naive to expert, and so can a genetic
+> algorithm that found out by itself how to choose. One command compares them on the same weeks.
 > Full plan: [plan/ROADMAP.md](plan/ROADMAP.md).
 
 You need [uv](https://docs.astral.sh/uv/), [Rust](https://rustup.rs) (with rustup) and
@@ -25,7 +25,7 @@ uv run bikefactory show factory
 uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factory.json
 uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.json
 uv run bikefactory run data/days/sample-day.json --order O1   # one order, step by step
-uv run bikefactory run --week 3 --rule expert                 # a made-up week of 1000 orders
+uv run bikefactory run --week 3 --rule expert                 # a made-up week of 1000 orders, and its jams
 uv run bikefactory compare --pool tuning --weeks 50           # five ways to choose, side by side
 uv run bikefactory show genetic                               # what the genetic algorithm learned
 make bench        # how long a day and a week take to make up and to play
@@ -40,7 +40,8 @@ make rust-page
 ## The idea
 
 1. **A simulated factory** plays a whole day in milliseconds, with paint colour changes,
-   breakdowns that need a mechanic, rush orders and workers who each know only some steps.
+   breakdowns that need a mechanic, rush orders and workers who each know only some steps. Only a few
+   bikes can wait before each step: when there is no place, a finished bike blocks its machine.
 2. **A genetic algorithm** learns how much each fact matters when choosing a job. It is the opponent to beat.
 3. **A neural network learns from nothing, by reinforcement.** Many slightly changed copies run the same
    weeks, and the network moves towards the changes that did better. It has several goals to balance.
@@ -48,6 +49,11 @@ make rust-page
    from beginner to expert, and what happens when you break a machine.
 
 ## Results today
+
+**These numbers are from the factory before the room between its steps was limited.** With 2 places
+per machine it is harder, and everybody will be tuned, trained and measured again there. To play it as
+it was, remove `waiting_places_per_machine` from a copy of `data/factory.json` and give it with
+`--factory`.
 
 No neural network yet: these are the four rules that it will be compared with. Each one played the
 same 300 test weeks of 1000 orders, which nothing was tuned on. The score is the share of the points
@@ -69,7 +75,8 @@ factory and its weeks are invented.
 uv run bikefactory compare    # plays them all again, and adds its lines to results/runs.tsv
 ```
 
-The same code gives the same numbers. `git restore results/runs.tsv` removes the lines you added.
+The same code and factory file give the same numbers. `git restore results/runs.tsv` removes the lines
+you added.
 
 The genetic algorithm has not played the test weeks yet, so it is not in the table. On 200 tuning
 weeks, which are for use during development and which neither side was trained on, it scored 95.9

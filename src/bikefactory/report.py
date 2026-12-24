@@ -3,18 +3,21 @@
 Every number comes from results.py: this module only lays out text.
 """
 
+from collections import Counter
 from collections.abc import Sequence
 from functools import partial
 
 from bikefactory.factory import DataError, Factory
 from bikefactory.orders import Day, Order, orders_in_a_row
 from bikefactory.results import Downtime, OrderResult, RunNumbers, Visit, run_numbers, visits
-from bikefactory.simulator import Event, JobEvent, Simulation
+from bikefactory.simulator import BlockedEvent, Event, JobEvent, Simulation
 from bikefactory.text import clock, duration, table
 
 # So that a week of 1000 orders still fits on a screen.
 MOST_ROWS_LISTED = 4
 MOST_STOPPED_JOBS_NAMED = 3
+MOST_JAMS_LISTED = 3
+MOST_BLOCKED_MACHINES_NAMED = 3
 
 
 def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
@@ -24,6 +27,7 @@ def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     at = partial(clock, day_start=factory.opens, several_days=len(days) > 1)
     parts = [_headline(factory, numbers, len(days)), *_orders(factory, numbers, log, at)]
     parts.append(_steps(factory, numbers))
+    parts += _jams(factory, numbers, at)
     parts += _breakdowns(factory, numbers, log, at)
     return "\n\n".join(parts)
 
@@ -66,15 +70,21 @@ def journey(factory: Factory, days: Sequence[Day], run: Simulation, order_id: st
             at(visit.start),
             at(visit.end),
             duration(visit.end - visit.start),
-            _note(visit),
+            _note(visit, at),
         ]
         for visit in seen
     ]
     headers = ["Step", "Machine", "Worker", "Waited", "Start", "End", "Took", ""]
-    return "\n\n".join([head, table(headers, rows, gap=2), end])
+    parts = [head, table(headers, rows, gap=2)]
+    if any(visit.left != visit.end for visit in seen):
+        parts.append(
+            "Blocked: the job was done, but no place was free before the next step, so the bike\n"
+            "stayed on its machine. That time is also part of the next wait."
+        )
+    return "\n\n".join([*parts, end])
 
 
-def _note(visit: Visit) -> str:
+def _note(visit: Visit, at: partial[str]) -> str:
     notes = []
     if visit.rest:
         notes.append("the rest")
@@ -82,6 +92,10 @@ def _note(visit: Visit) -> str:
         notes.append(f"{visit.paint_change_minutes} min colour change first")
     if visit.broke:
         notes.append("machine broke")
+    if visit.left is None:
+        notes.append("then blocked")
+    elif visit.left > visit.end:
+        notes.append(f"then blocked until {at(visit.left)}")
     return ", ".join(notes)
 
 
@@ -91,13 +105,18 @@ def _stands_at(factory: Factory, order: Order, log: Sequence[Event]) -> str:
         (
             event
             for event in reversed(log)
-            if isinstance(event, JobEvent) and event.trio.order == order.id
+            if (isinstance(event, JobEvent) and event.trio.order == order.id)
+            or (isinstance(event, BlockedEvent) and event.order == order.id)
         ),
         None,
     )
     needed = [step for step in factory.steps if step in factory.models[order.model].minutes]
     if last is None:
         return f"not started, {needed[0]} is first"
+    if isinstance(last, BlockedEvent):
+        if last.what == "blocked":
+            return f"blocked on {last.machine}, no place before {last.next_step}"
+        return f"waiting for {last.next_step}"
     # The run only ends when every started job has ended or was stopped by a breakdown.
     if last.what == "pause":
         return f"{last.trio.step} was stopped by a breakdown"
@@ -177,15 +196,55 @@ def _more(listed: Sequence[object], what: str) -> str:
 
 
 def _steps(factory: Factory, numbers: RunNumbers) -> str:
+    """In production order: a jam shows as blocked machines before a busy step."""
     machines = [machine.step for machine in factory.machines]
-    busiest = sorted(numbers.busy.steps.items(), key=lambda item: -item[1])
+    limited = bool(factory.waiting_places_per_machine)
     rows = [
-        [step, machines.count(step), f"{share:.0%}"] for step, share in busiest[:MOST_ROWS_LISTED]
+        [
+            step,
+            machines.count(step),
+            f"{did.busy:.0%}",
+            *([f"{did.blocked:.0%}"] if limited else []),
+            f"{did.broken:.0%}",
+            f"{did.idle:.0%}",
+        ]
+        for step, did in numbers.busy.steps.items()
     ]
+    headers = ["Step", "Machines", "Busy", *(["Blocked"] if limited else []), "Broken", "Idle"]
     return (
-        "Busiest steps: share of the hours with a shift on that their machines spent on jobs,\n"
-        "colour changes included\n" + table(["Step", "Machines", "Busy"], rows)
+        "What the machines of each step did, as shares of the hours with a shift on.\n"
+        "Busy: with a job, colour changes included."
+        + (" Blocked: done, no place for the bike." if limited else "")
+        + "\n"
+        + table(headers, rows)
     )
+
+
+def _jams(factory: Factory, numbers: RunNumbers, at: partial[str]) -> list[str]:
+    if not factory.waiting_places_per_machine:
+        return []
+    jams = numbers.jams
+    if not jams:
+        return ["Jams: none. No machine lost time because its bike had no place to go."]
+    before = Counter[str]()
+    for jam in jams:
+        before[jam.before] += jam.all_lost
+    worst = ", ".join(f"{step} {duration(lost)}" for step, lost in before.most_common())
+    rows = []
+    for jam in jams[:MOST_JAMS_LISTED]:
+        machines = sorted(jam.lost, key=lambda machine: -jam.lost[machine])
+        named = ", ".join(machines[:MOST_BLOCKED_MACHINES_NAMED])
+        if len(machines) > MOST_BLOCKED_MACHINES_NAMED:
+            named += f" and {len(machines) - MOST_BLOCKED_MACHINES_NAMED} more"
+        rows.append([jam.before, at(jam.start), at(jam.end), duration(jam.all_lost), named])
+    return [
+        f"Blocked machines stood still for {duration(before.total())} in the whole run, also the "
+        "days without\nnew orders, because no place was free before:\n"
+        f"{worst}.\n"
+        "The worst jams (lost = the hours of all blocked machines added up, with a shift on):\n"
+        + table(["Before", "From", "Until", "Lost", "Blocked machines, longest first"], rows)
+        + (f"\n... and {len(jams) - len(rows)} more jams" if len(jams) > len(rows) else "")
+    ]
 
 
 def _breakdowns(

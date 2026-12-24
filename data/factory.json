@@ -19,6 +19,9 @@
   "step_time_variation_percent": 20,
   "paint_change": { "step": "Paint", "minutes": 8 },
   "steps": ["Cut", "Bend", "Weld", "Sand", "Paint", "Decals", "Wheels", "Drivetrain", "Assemble", "Test"],
+  "waiting_places_per_machine": {
+    "Bend": 2, "Weld": 2, "Sand": 2, "Paint": 2, "Decals": 2, "Wheels": 2, "Drivetrain": 2, "Assemble": 2, "Test": 2
+  },
   "machines": [
     { "id": "cut-1", "step": "Cut" },
     { "id": "cut-2", "step": "Cut" },

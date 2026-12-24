@@ -15,6 +15,38 @@ pub struct Floor {
     pub unfinished: Vec<usize>,
     pub machines: Vec<Machine>,
     pub worker_is_busy: Vec<bool>,
+    /// The waiting area before each step.
+    pub areas: Vec<Area>,
+}
+
+impl Floor {
+    /// Also true for a machine that broke after its bike was done.
+    pub fn holds_a_blocked_bike(&self, here: usize) -> bool {
+        let mut blocked = self.areas.iter().flat_map(|area| &area.blocked);
+        blocked.any(|&bike| match self.bikes[bike].state {
+            BikeState::Blocked { machine, .. } => machine == here,
+            _ => false,
+        })
+    }
+}
+
+/// Where bikes wait for one step (D-030).
+#[derive(Clone, Debug)]
+pub struct Area {
+    /// How many bikes fit. `None`: no limit.
+    pub places: Option<usize>,
+    /// How many are here. More than `places` if some were put aside because their machine broke.
+    /// An order waits on paper until its first job starts, so it is not counted before that.
+    pub taken: usize,
+    /// The bikes that are blocked on a machine because this area is full, as places in
+    /// `Floor::bikes`. The first one gets the next place.
+    pub blocked: Vec<usize>,
+}
+
+impl Area {
+    pub fn has_room(&self) -> bool {
+        self.places.is_none_or(|places| self.taken < places)
+    }
 }
 
 /// One order on the floor: one bike, or two that move together (D-010).
@@ -34,6 +66,13 @@ pub enum BikeState {
     },
     InWork {
         step: usize,
+    },
+    /// Done at this machine since that minute, but still on it: the area before its next step is
+    /// full.
+    Blocked {
+        machine: usize,
+        next_step: usize,
+        since: u64,
     },
     /// Its machine broke in the middle of a job. Everybody can see how much is left:
     /// `minutes_left` for a worker as fast as `worker`, who had started it.
@@ -58,6 +97,9 @@ pub struct Machine {
 pub enum MachineState {
     Free,
     InWork,
+    /// Its bike is done and has nowhere to go. A blocked machine that breaks is `Broken`, and the
+    /// state of the bike still says where it is.
+    Blocked,
     Broken(Broken),
 }
 

@@ -157,6 +157,7 @@ mod tests {
             machine_steps: vec![0, 0, 1, 1],
             base_minutes: vec![vec![Some(10.0), Some(10.0)]],
             workers: vec![worker(), worker()],
+            places: vec![None, None],
             mechanics: vec![shift(960), shift(900)],
             open_minutes: 960,
             paint_step: 0,
@@ -210,6 +211,7 @@ mod tests {
                 machine(broken, None),
             ],
             worker_is_busy: vec![false; 2],
+            areas: Vec::new(), // no rule looks at them yet
         }
     }
 }

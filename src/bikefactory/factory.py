@@ -206,6 +206,12 @@ class Factory(_Record):
     step_time_variation_percent: Annotated[float, Field(strict=True, ge=0, le=100)]
     paint_change: PaintChange
     steps: Annotated[tuple[Name, ...], Field(min_length=1)]  # in production order
+    # Step -> how many bikes can wait before it, for each of its machines (D-030). A step left out
+    # has no limit. Without any, the field is not written out: the fingerprint of such a factory
+    # (rules.py) stays the one it had before this field existed.
+    waiting_places_per_machine: FrozenOrEmpty[Count] = Field(
+        default_factory=lambda: FrozenMap({}), exclude_if=lambda places: not places
+    )
     machines: tuple[Machine, ...]
     models: Frozen[Model]
     workers: Frozen[Worker]
@@ -217,6 +223,13 @@ class Factory(_Record):
     def opens(self) -> str:
         return min(shift.start for shift in self.shifts.values())
 
+    def waiting_places(self, step: str) -> int | None:
+        """How many bikes can wait before this step; None: no limit."""
+        per_machine = self.waiting_places_per_machine.get(step)
+        if per_machine is None:
+            return None
+        return per_machine * sum(machine.step == step for machine in self.machines)
+
     @model_validator(mode="after")
     def _check_references(self) -> "Factory":
         errors = [
@@ -225,6 +238,7 @@ class Factory(_Record):
             *_people_sharing_a_name(self),
             *_unknown_steps(self),
             *_unknown_shifts(self),
+            *_limits_that_change_nothing(self),
             *_bikes_that_cannot_be_built(self),
             *_repairs_without_mechanic(self),
             *_impossible_new_orders(self),
@@ -249,6 +263,7 @@ def _people_sharing_a_name(factory: Factory) -> list[str]:
 
 def _unknown_steps(factory: Factory) -> list[str]:
     used = [("paint_change.step", factory.paint_change.step)]
+    used += [(f"waiting_places_per_machine.{s}", s) for s in factory.waiting_places_per_machine]
     used += [(f"machines.{n}.step", m.step) for n, m in enumerate(factory.machines)]
     for name, model in factory.models.items():
         used += [(f"models.{name}.minutes.{step}", step) for step in model.minutes]
@@ -265,6 +280,20 @@ def _unknown_shifts(factory: Factory) -> list[str]:
         f"{path}.shift: unknown shift '{shift}' (known: {known})"
         for path, shift in used
         if shift not in factory.shifts
+    ]
+
+
+def _limits_that_change_nothing(factory: Factory) -> list[str]:
+    routes = [
+        [step for step in factory.steps if step in model.minutes]
+        for model in factory.models.values()
+    ]
+    reached = {step for route in routes for step in route[1:]}
+    return [
+        f"waiting_places_per_machine.{step}: no bike comes to '{step}' from another step, and an "
+        "order waits on paper until its first job starts, so a limit would change nothing"
+        for step in factory.waiting_places_per_machine
+        if step in factory.steps and step not in reached
     ]
 
 

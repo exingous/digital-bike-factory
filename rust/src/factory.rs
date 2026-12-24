@@ -17,6 +17,9 @@ pub struct FactoryNumbers {
     /// Minutes for one bike: `base_minutes[model][step]`, `None` if the model skips the step.
     pub base_minutes: Vec<Vec<Option<f64>>>,
     pub workers: Vec<Worker>,
+    /// How many bikes can wait before each step, for all its machines together (D-030). `None`:
+    /// no limit.
+    pub places: Vec<Option<usize>>,
     /// Mechanics only differ by their shift.
     pub mechanics: Vec<Shift>,
     /// How long the factory is open each day: from the first shift to midnight.

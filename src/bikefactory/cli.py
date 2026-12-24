@@ -71,6 +71,19 @@ def _by_step(factory: Factory, header: str, rows: Mapping[str, Mapping[str, floa
     )
 
 
+def _room(factory: Factory) -> str:
+    places = {step: factory.waiting_places(step) for step in factory.steps}
+    if not any(places.values()):
+        return "Any number of bikes can wait before a step."
+    room = ", ".join(f"{step} {places[step] or 'no limit'}" for step in places)
+    return textwrap.fill(
+        f"How many bikes can wait before each step: {room}. If there is no place, a finished bike "
+        "stays on its machine, which can do nothing else meanwhile. Orders that nobody has started "
+        "take no place.",
+        80,
+    )
+
+
 def _shifts(factory: Factory) -> str:
     rows = [
         [
@@ -144,6 +157,7 @@ def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
         f"{len(factory.mechanics)} mechanics",
         _shifts(factory),
         "Steps, in order, and how many workers of each shift can do them:\n" + _steps(factory),
+        _room(factory),
         "Base minutes per bike (- = the bike skips this step):\n"
         + _by_step(factory, "Model", models),
         f"Typical variation around these times: {factory.step_time_variation_percent:g}%\n"

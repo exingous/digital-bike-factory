@@ -391,6 +391,17 @@
       "title": "Steps",
       "type": "array"
     },
+    "waiting_places_per_machine": {
+      "additionalProperties": {
+        "exclusiveMinimum": 0,
+        "type": "integer"
+      },
+      "propertyNames": {
+        "minLength": 1
+      },
+      "title": "Waiting Places Per Machine",
+      "type": "object"
+    },
     "workers": {
       "additionalProperties": {
         "$ref": "#/$defs/Worker"

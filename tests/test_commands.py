@@ -70,6 +70,11 @@ def test_show_factory_prints_the_settled_large_factory_in_a_normal_terminal(
         "Morning 08:00 to 16:00 20 Victor",
         "Evening 16:00 to 24:00 20 Wanda",
     ]
+    # D-030: 2 places for each machine of the step.
+    assert (
+        "each step: Cut no limit, Bend 4, Weld 10, Sand 6, Paint 6, Decals 4, Wheels 6, "
+        "Drivetrain 6, Assemble 8, Test 4."
+    ) in " ".join(shown.split())
     assert "Colour change at Paint: 8 minutes" in shown  # D-022
     assert "variation around these times: 20%" in shown  # D-022
     assert table(shown, "Size") == [  # D-023; a large one is 1 to 3 days, 2 h of it work
