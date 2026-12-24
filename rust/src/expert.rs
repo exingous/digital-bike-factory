@@ -5,9 +5,10 @@
 //! 2. A bike that must move now to be on time comes first, one with time to spare can wait, and
 //!    one that is already too late lets the others pass.
 //! 3. A fast worker earns more, and a change of colour costs.
+//! 4. A bike whose next area is full can wait, and one that frees a blocked machine goes first.
 //!
-//! The textbook multiplies its parts and knows nothing of workers. Here they are added up, as
-//! logarithms: that gives the same order, and marks that can be shown.
+//! The textbook multiplies its parts and knows nothing of workers or of room. Here they are added
+//! up, as logarithms: that gives the same order, and marks that can be shown.
 
 use crate::choices::Trio;
 use crate::factory::Factory;
@@ -33,6 +34,10 @@ pub struct ExpertSettings {
     pub paint_change_minute_costs: f64,
     /// Won for each 0.1 of the worker's speed at this step.
     pub speed_wins: f64,
+    /// Lost by a bike if no place is free before its next step: it would block its machine.
+    pub next_area_full_costs: f64,
+    /// Won for each machine that is blocked until bikes like this one make room, 3 at most.
+    pub blocked_machine_wins: f64,
 }
 
 /// The place of the job with the most marks. Of equal ones, the bike that arrived first, then
@@ -52,7 +57,9 @@ pub fn choose_job(
     for (place, trio) in trios.iter().enumerate() {
         if trio.bike != bike {
             bike = trio.bike;
-            for_the_bike = marks_of_bike(settings, factory, floor, &floor.bikes[bike]);
+            let step = factory.numbers.machine_steps[trio.machine];
+            for_the_bike = marks_of_bike(settings, factory, floor, &floor.bikes[bike])
+                + marks_of_room(settings, factory, floor, &floor.bikes[bike], step);
         }
         let marks = for_the_bike + marks_of_worker_and_machine(settings, factory, trio);
         if marks > most || (marks == most && names(trio) < names(&trios[best])) {
@@ -89,6 +96,27 @@ fn marks_of_bike(settings: &ExpertSettings, factory: &Factory, floor: &Floor, bi
     // `ln` is the natural logarithm. A job never has 0 minutes left, whose logarithm is not a
     // number to count with.
     points.ln() - settings.long_job_costs * work.here.ln() + pressing
+}
+
+/// `step` is the one the bike waits for.
+fn marks_of_room(
+    settings: &ExpertSettings,
+    factory: &Factory,
+    floor: &Floor,
+    bike: &Bike,
+    step: usize,
+) -> f64 {
+    let mut marks = 0.0;
+    let next = factory.next_step(bike.order.model, step + 1);
+    if next.is_some_and(|next| !floor.areas[next].has_room()) {
+        marks -= settings.next_area_full_costs;
+    }
+    // An order on paper takes no place, so starting it frees none.
+    if bike.stands_in_area(factory) {
+        let blocked = floor.areas[step].blocked.len().min(3);
+        marks += settings.blocked_machine_wins * blocked as f64;
+    }
+    marks
 }
 
 fn marks_of_worker_and_machine(settings: &ExpertSettings, factory: &Factory, trio: &Trio) -> f64 {

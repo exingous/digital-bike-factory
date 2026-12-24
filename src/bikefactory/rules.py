@@ -32,6 +32,8 @@ class ExpertSettings(_Record):
     too_late_costs: _Marks
     paint_change_minute_costs: _Marks
     speed_wins: _Marks
+    next_area_full_costs: _Marks
+    blocked_machine_wins: _Marks
 
 
 _Weight = Annotated[float, Field(strict=True, allow_inf_nan=False)]
@@ -79,7 +81,7 @@ ABOUT: Mapping[RuleName, About] = {
     "oldest-first": About("oldest first", "the bike that arrived first"),
     "closest-deadline": About("closest deadline first", "the bike due first"),
     "quickest-first": About("quickest first", "the bike whose next step is the shortest"),
-    "expert": About("expert rule", "points, urgency, speed and colour weighed"),
+    "expert": About("expert rule", "points, urgency, speed, colour and room weighed"),
     "genetic": About(
         "genetic algorithm",
         "facts weighed (`bikefactory show genetic`)",

@@ -368,7 +368,7 @@ impl Simulation {
             colour_before: machine.colour,
         });
 
-        if stands_in_area(factory, bike) {
+        if bike.stands_in_area(factory) {
             self.floor.areas[step].taken -= 1;
         }
         bike.state = BikeState::InWork { step };
@@ -547,7 +547,7 @@ impl Simulation {
             bike.state = job.bike_before;
             self.floor.machines[trio.machine].colour = job.colour_before;
         }
-        if stands_in_area(&self.inputs.factory, bike) {
+        if bike.stands_in_area(&self.inputs.factory) {
             let step = self.inputs.factory.numbers.machine_steps[trio.machine];
             self.floor.areas[step].taken += 1;
         }
@@ -581,16 +581,6 @@ fn state_from(factory: &Factory, order: &Order, step: usize, minute: u64) -> Bik
     match factory.next_step(order.model, step) {
         Some(step) => BikeState::WaitingFor { step },
         None => BikeState::Finished { minute },
-    }
-}
-
-/// Does the bike take a place in a waiting area? An order that nobody has started is only on
-/// paper.
-fn stands_in_area(factory: &Factory, bike: &Bike) -> bool {
-    match bike.state {
-        BikeState::WaitingFor { step } => factory.next_step(bike.order.model, 0) != Some(step),
-        BikeState::Paused { .. } => true,
-        _ => false,
     }
 }
 

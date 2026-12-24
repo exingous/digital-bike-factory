@@ -22,6 +22,8 @@ EXPERT = ExpertSettings(
     too_late_costs=3,
     paint_change_minute_costs=0.1,
     speed_wins=1,
+    next_area_full_costs=1,
+    blocked_machine_wins=1,
 )
 SIMPLE: list[Rule] = ["oldest-first", "closest-deadline", "quickest-first"]
 
@@ -168,6 +170,56 @@ def test_the_expert_rule_prefers_fast_people_and_saves_colour_changes(factory: F
     assert normal == [("red", "Fast"), ("calm red", "Fast"), ("blue", "Fast")]
     rush = started(painting, EXPERT, red, blue | {"rush": True}, calm_red)
     assert rush == [("red", "Fast"), ("blue", "Fast"), ("calm red", "Fast")]
+
+
+def test_a_bike_that_would_block_its_machine_waits_and_one_that_frees_another_goes_first(
+    factory: Factory,
+) -> None:
+    def order_of(
+        changes: dict[str, object], *orders: dict[str, object], rule: Rule = EXPERT
+    ) -> str:
+        minutes = {
+            "City": {"Cut": 20, "Weld": 20},
+            "Kids": {"Cut": 20, "Paint": 20},
+            "Cargo": {"Weld": 20},
+        }
+        starts = started(workshop(factory, minutes, **changes), rule, *orders)
+        return " ".join(order for order, _ in starts)
+
+    one_place: dict[str, object] = {"waiting_places_per_machine": {"Weld": 1}}
+
+    def worker(shift: str, *steps: str) -> dict[str, object]:
+        return {"shift": shift, "speed": dict.fromkeys(steps, 1.0)}
+
+    # Ana cuts from 480 on, and nobody welds. The first bike takes the only place before Weld, so
+    # another City would block the saw. The Kids goes to Paint: with half an hour more to spare it
+    # has 0.5 marks less, and the full area costs the City 1. With 80 minutes more it has 1.33
+    # marks less: the City goes first, and then the saw is blocked until the end.
+    cutting: dict[str, object] = {
+        "workers": {"Ana": worker("Evening", "Cut"), "Ben": worker("Day", "Weld", "Paint")}
+    }
+    first: dict[str, object] = {"id": "first", "release": 480, "deadline": 700}
+    city: dict[str, object] = {"id": "city", "release": 480, "deadline": 800}
+    kids: dict[str, object] = {"id": "kids", "release": 480, "deadline": 830, "model": "Kids"}
+    assert order_of(cutting | one_place, first, city, kids) == "first kids city"
+    assert order_of(cutting, first, city, kids) == "first city kids"
+    assert order_of(cutting | one_place, first, city, kids | {"deadline": 880}) == "first city"
+
+    # Ana has cut two bikes before 480, when Ben comes to weld. The second is still on the saw,
+    # because the first has the only place. The Cargo is half an hour more pressing, 0.5 marks, but
+    # its order is only on paper: welding it would free no place. Welding the first one does: 1.
+    welding: dict[str, object] = {
+        "workers": {"Ana": worker("Day", "Cut", "Paint"), "Ben": worker("Evening", "Weld")}
+    }
+    one: dict[str, object] = {"id": "one", "deadline": 900}
+    two: dict[str, object] = {"id": "two", "deadline": 900}
+    cargo: dict[str, object] = {"id": "cargo", "model": "Cargo", "deadline": 870}
+    # Weights for that fact alone say the same: the others are equal, so the oldest, the Cargo.
+    frees: Rule = only({"blocked machines that wait for the place of this bike": 1})
+    for rule in (EXPERT, frees):
+        limited = order_of(welding | one_place, cargo, one, two, rule=rule)
+        assert limited == "one two one cargo two"
+        assert order_of(welding, cargo, one, two, rule=rule) == "one two cargo one two"
 
 
 def test_every_rule_sends_the_mechanic_to_the_shortest_repair(factory: Factory) -> None:
