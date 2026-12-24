@@ -68,6 +68,18 @@ impl Shift {
         }
     }
 
+    /// How many of the minutes between these two fall in this shift, on any day.
+    pub fn minutes_within(&self, start: u64, end: u64) -> u64 {
+        let on = |day: u64| {
+            let morning = day * MINUTES_PER_DAY;
+            let (comes, goes) = (morning + self.start, morning + self.end);
+            goes.min(end).saturating_sub(comes.max(start))
+        };
+        (start / MINUTES_PER_DAY..=end / MINUTES_PER_DAY)
+            .map(on)
+            .sum()
+    }
+
     /// When the shift that is going on at `minute` ends.
     pub fn end_after(&self, minute: u64) -> u64 {
         minute - minute % MINUTES_PER_DAY + self.end
