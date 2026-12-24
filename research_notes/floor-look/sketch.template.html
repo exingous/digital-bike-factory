@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Factory floor sketch</title>
+<style>
+:root{color-scheme:dark;--paper:#0d4a86;--deep:#083761;--line:#cfe6ff;--ink:#f4faff;--jam:#ff5a36}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 "Barlow","Avenir Next","Segoe UI",sans-serif;overflow-x:clip}
+main{padding:clamp(16px,2.4vw,36px);max-width:1760px;margin:auto}
+h1{font-size:clamp(30px,3.6vw,50px);line-height:1.05;margin:0 0 6px;font-weight:600;letter-spacing:-.01em;text-wrap:balance}
+p{margin:0;max-width:68ch}
+.floors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,2vw,32px);margin-top:22px}
+@media(max-width:900px){.floors{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:22px;margin:0;font-weight:600}
+canvas{display:block;width:100%;aspect-ratio:15/8}
+.nums{display:flex;gap:28px;margin:8px 0 0;font-variant-numeric:tabular-nums}
+.nums b{display:block;font-size:34px;line-height:1.1;font-weight:600}
+.bar{position:sticky;bottom:0;display:flex;gap:16px;align-items:center;background:var(--deep);margin:22px calc(-1*clamp(16px,2.4vw,36px)) 0;padding:12px clamp(16px,2.4vw,36px)}
+button{font:inherit;font-weight:600;color:var(--deep);background:var(--line);border:0;border-radius:4px;min-height:44px;padding:0 20px}
+input{flex:1;accent-color:var(--line);min-height:44px}
+output{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;width:4ch;margin-right:8px}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.key{display:flex;flex-wrap:wrap;gap:6px 26px;margin-top:16px;align-items:center}
+.key canvas{display:inline-block;width:34px;height:28px;aspect-ratio:auto;vertical-align:middle;margin-right:6px}
+</style>
+</head>
+<body>
+<main>
+<h1>The same Wednesday, run by two different brains</h1>
+<p>Same orders, same workers, same breakdowns. Only who decides is different. Sketch of the look, from a real run of week 3.</p>
+<div class="floors" id="floors"></div>
+<div class="key" id="key"></div>
+<div class="bar"><button id="play">Pause</button><output id="clock">08:00</output><input id="time" type="range" min="0" max="959" value="0" aria-label="Time of day"></div>
+</main>
+<script>
+{
+const D=/*DATA*/;
+const [WAITS,WORKS,STUCK,OUTSIDE,RIDES,GONE,NOT_STARTED,PAUSED]=[0,1,2,3,4,5,6,7];
+const PAINT={red:'#ff6b81',blue:'#58b4ff',green:'#5fe0a0',black:'#10151b',white:'#ffffff'},BARE='#a9bccd';
+const R=D.squares.length,C=D.squares[0].length,at={};
+D.squares.forEach((row,y)=>row.forEach((s,x)=>at[s]={x,y}));
+const M=D.machines.map(s=>at[s]),A=D.areas.map(s=>at[s]);
+const open=(x,y)=>['.','IN','OUT'].includes(D.squares[y]?.[x]);
+const known={};
+// The shortest way along the aisles, as a list of squares.
+function way(a,b){
+  const k=[a.x,a.y,b.x,b.y].join();if(known[k])return known[k];
+  const from={[a.x+','+a.y]:null},todo=[a];
+  while(todo.length){const p=todo.shift();if(p.x==b.x&&p.y==b.y){const w=[];let q=p;while(q){w.unshift(q);q=from[q.x+','+q.y]}return known[k]=w}
+    for(const[i,j]of[[1,0],[-1,0],[0,1],[0,-1]]){const q={x:p.x+i,y:p.y+j},n=q.x+','+q.y;if(n in from||!(open(q.x,q.y)||(q.x==b.x&&q.y==b.y)))continue;from[n]=p;todo.push(q)}}
+  return known[k]=[a,b];
+}
+function along(w,f){const s=Math.min(Math.max(f,0),1)*(w.length-1),i=Math.min(Math.floor(s),w.length-2);if(w.length<2)return w[0];const a=w[i],b=w[i+1],g=s-i;return{x:a.x+(b.x-a.x)*g,y:a.y+(b.y-a.y)*g}}
+function bike(g,x,y,s,colour,rush,late){
+  g.save();g.translate(x,y);g.lineCap=g.lineJoin='round';
+  const r=s*.24;
+  for(const[c,w]of[['#062a4d',s*.2],[colour,s*.095]]){
+    g.strokeStyle=c;g.lineWidth=Math.max(w,1);g.beginPath();
+    g.moveTo(-s*.34+r,s*.14);g.arc(-s*.34,s*.14,r,0,7);g.moveTo(s*.34+r,s*.14);g.arc(s*.34,s*.14,r,0,7);
+    g.moveTo(-s*.34,s*.14);g.lineTo(-s*.12,-s*.2);g.lineTo(s*.22,-s*.2);g.lineTo(0,s*.14);g.lineTo(-s*.34,s*.14);
+    g.moveTo(0,s*.14);g.lineTo(-s*.12,-s*.2);g.moveTo(s*.34,s*.14);g.lineTo(s*.2,-s*.32);g.stroke();
+  }
+  if(colour==PAINT.black){g.strokeStyle='#cfe6ff';g.lineWidth=Math.max(s*.025,.6);g.beginPath();g.arc(-s*.34,s*.14,r*1.25,0,7);g.moveTo(s*.34+r*1.25,s*.14);g.arc(s*.34,s*.14,r*1.25,0,7);g.stroke()}
+  if(rush){g.fillStyle='#fff';g.beginPath();g.moveTo(-s*.14,-s*.28);g.lineTo(-s*.14,-s*.72);g.lineTo(s*.2,-s*.6);g.lineTo(-s*.14,-s*.46);g.fill()}
+  if(late){g.fillStyle='#fff';g.font=`700 ${s*.5}px sans-serif`;g.textAlign='center';g.fillText('!',s*.5,-s*.24)}
+  g.restore();
+}
+const sides=D.sides.map(side=>{
+  const el=document.createElement('section');
+  el.innerHTML=`<h2></h2><canvas role="img"></canvas><div class="nums"><div><b></b>late orders</div><div><b></b>machine hours blocked</div><div><b></b>bikes finished</div></div>`;
+  el.querySelector('h2').textContent=side.name;floors.append(el);
+  const c=el.querySelector('canvas');c.setAttribute('aria-label','Factory floor, '+side.name);
+  side.stuck=[];
+  for(const o of side.orders){o.p.forEach((m,i)=>{if(m[1]==STUCK)side.stuck.push([Math.max(m[0],0),Math.min(o.p[i+1]?.[0]??960,960)])});const e=o.p.at(-1);o.end=e[1]==GONE?e[0]:1e9}
+  const paint=D.steps.indexOf('Paint');
+  for(const o of side.orders){let t=1e9;for(const m of o.p){const step=[WORKS,STUCK,OUTSIDE,PAUSED,RIDES].includes(m[1])?D.areas.indexOf(D.machines[m[2]][0].toLowerCase()):m[2];
+    if(m[1]!=NOT_STARTED&&m[1]!=GONE&&(step>paint||(step==paint&&[STUCK,OUTSIDE,RIDES].includes(m[1])))){t=m[0];break}}o.painted=t}
+  return{side,c,b:[...el.querySelectorAll('b')]};
+});
+function draw(S,t){
+  const{side,c}=S,w=c.clientWidth,d=Math.min(devicePixelRatio||1,2);if(c.width!=w*d|0){c.width=w*d;c.height=w*d*R/C}
+  const g=c.getContext('2d'),q=w/C;g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,w);
+  const mid=p=>[(p.x+.5)*q,(p.y+.5)*q];
+  g.strokeStyle='rgba(207,230,255,.16)';g.lineWidth=1;g.beginPath();
+  for(let x=0;x<=C;x++){g.moveTo(x*q,0);g.lineTo(x*q,R*q)}for(let y=0;y<=R;y++){g.moveTo(0,y*q);g.lineTo(C*q,y*q)}g.stroke();
+  g.strokeStyle='#f4faff';g.lineWidth=Math.max(q*.05,1.5);g.strokeRect(q*.8,q*.8,(C-1.6)*q,(R-1.6)*q);
+  g.fillStyle='#0d4a86';for(const s of['IN','OUT'])g.fillRect(q*.6,at[s].y*q+q*.1,q*.4,q*.8);
+  g.fillStyle='#f4faff';g.font=`600 ${Math.max(q*.2,9)}px Barlow,Avenir Next,Segoe UI,sans-serif`;g.textAlign='center';
+  g.fillText('In',q*.42,(at.IN.y+.56)*q);g.fillText('Out',q*.42,(at.OUT.y+.56)*q);
+  // Who is where now.
+  const now=M.map(()=>({})),wait=D.steps.map(()=>[]),road=[];
+  let late=0,done=0;
+  for(const o of side.orders){
+    let m=null;for(const x of o.p){if(x[0]<=t)m=x;else break}
+    if(o.d<Math.min(t,o.end))late++;if(o.end<=t&&o.end>=0)done++;
+    if(!m)continue;o.now=m;const k=m[1];
+    if(k==WAITS)wait[m[2]].push(o);else if(k==WORKS||k==STUCK||k==PAUSED)now[m[2]].on=o;else if(k==OUTSIDE)now[m[2]].out=o;else if(k==RIDES)road.push(o);
+  }
+  const col=o=>t>=o.painted?PAINT[o.c]:BARE,isLate=o=>o.d<t;
+  D.steps.forEach((s,i)=>{const p=A[i],x=p.x*q,y=p.y*q,full=wait[i].length>=2*D.machines.filter(m=>m[0]==D.areas[i].toUpperCase()).length;
+    g.setLineDash([q*.08,q*.07]);g.strokeStyle=full?'#ff5a36':'rgba(207,230,255,.75)';g.lineWidth=full?2:1.2;g.strokeRect(x+q*.06,y+q*.06,q*.88,q*.88);g.setLineDash([]);
+    const n=wait[i].length,k=n<=4?2:3,u=q*.84/k;wait[i].slice(0,k*k).forEach((o,j)=>bike(g,x+q*.08+(j%k+.5)*u,y+q*.12+(Math.floor(j/k)+.5)*u,u*.72,col(o),o.r,false));
+  });
+  M.forEach((p,i)=>{const x=p.x*q,y=p.y*q,{on,out}=now[i],stuck=on&&on.now[1]==STUCK,down=side.broken.some(b=>b[0]==i&&b[1]<=t&&t<b[2]);
+    if(stuck){const age=Math.min((t-on.now[0])/60,1),r=q*(.75+.35*age),h=g.createRadialGradient(x+q/2,y+q/2,q*.3,x+q/2,y+q/2,r);h.addColorStop(0,'rgba(255,90,54,.75)');h.addColorStop(1,'rgba(255,90,54,0)');g.fillStyle=h;g.fillRect(x-q,y-q,3*q,3*q)}
+    g.fillStyle=stuck?'#ff5a36':on&&!down?'#2a76bd':'#0a3e70';g.beginPath();g.roundRect(x+q*.07,y+q*.07,q*.86,q*.86,q*.08);g.fill();
+    g.strokeStyle='#cfe6ff';g.lineWidth=1.2;g.stroke();
+    if(down){g.strokeStyle='#fff';g.lineWidth=q*.07;g.beginPath();g.moveTo(x+q*.25,y+q*.38);g.lineTo(x+q*.75,y+q*.82);g.moveTo(x+q*.75,y+q*.38);g.lineTo(x+q*.25,y+q*.82);g.stroke()}
+    g.fillStyle='#f4faff';g.font=`600 ${Math.max(q*.17,7)}px Barlow,Avenir Next,Segoe UI,sans-serif`;g.textAlign='left';
+    if(q>44){const s=D.steps[D.areas.indexOf(D.machines[i][0].toLowerCase())];g.fillText(s=='Drivetrain'?'Drive '+D.machines[i][1]:s+' '+D.machines[i][1],x+q*.13,y+q*.25,q*.76)}
+    if(on&&!down)bike(g,x+q*.5,y+q*.62,q*.5,col(on),on.r,isLate(on));
+    if(out){const s=open(p.x,p.y-1)?-1:1;bike(g,x+q*.78,(p.y+.5+s*.62)*q,q*.3,col(out),out.r,false)}
+  });
+  const last={};for(const r of side.rides)if(r[1]<=t)last[r[0]]=r;
+  for(let n=1;n<=4;n++){const r=last[n];if(!r)continue;const[,sent,fetch,arrive,m,s]=r;let p;
+    if(t<fetch){const before=side.rides.filter(z=>z[0]==n&&z[1]<sent).at(-1);p=along(way(before?A[before[5]]:M[m],M[m]),(t-sent)/Math.max(fetch-sent,1))}
+    else p=along(way(M[m],A[s]),(t-fetch)/Math.max(arrive-fetch,1));
+    const[x,y]=mid(p);g.fillStyle='#f4faff';g.beginPath();g.roundRect(x-q*.3,y+q*.16,q*.6,q*.1,q*.04);g.fill();
+    const o=road.find(o=>o.now[2]==m&&o.now[3]==s&&o.now[0]==fetch);if(o&&t<arrive)bike(g,x,y-q*.05,q*.44,col(o),o.r,false)}
+  const hot=side.stuck.reduce((a,[f,e])=>a+Math.max(Math.min(e,t)-f,0),0)/60;
+  [late,Math.round(hot),done].forEach((v,i)=>S.b[i].textContent=v);
+}
+for(const[text,f]of[['bare, then painted in its colour',g=>{bike(g,9,15,15,BARE);bike(g,26,15,15,PAINT.red)}],['rush order: a flag',g=>bike(g,17,18,22,BARE,true)],['late: an exclamation mark',g=>bike(g,14,16,22,BARE,false,true)],
+ ['blocked: done, but no room to leave',g=>{g.fillStyle='#ff5a36';g.fillRect(4,2,26,24);bike(g,17,14,17,BARE)}],['broken',g=>{g.fillStyle='#0a3e70';g.fillRect(4,2,26,24);g.strokeStyle='#fff';g.lineWidth=2.5;g.moveTo(10,7);g.lineTo(24,21);g.moveTo(24,7);g.lineTo(10,21);g.stroke()}]]){
+  const s=document.createElement('span'),c=document.createElement('canvas');c.width=68;c.height=56;s.append(c,text);key.append(s);const g=c.getContext('2d');g.scale(2,2);f(g)}
+let t=+(new URLSearchParams(location.search).get('t')||0),run=!location.search.includes('t=')&&!matchMedia('(prefers-reduced-motion:reduce)').matches,was=0;
+const clock=document.getElementById('clock'),time=document.getElementById('time'),play=document.getElementById('play');
+const show=()=>{sides.forEach(S=>draw(S,t));const m=Math.floor(t);clock.textContent=String(8+Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');time.value=t;play.textContent=run?'Pause':'Play'};
+play.onclick=()=>{run=!run;if(t>=959)t=0;show()};time.oninput=()=>{t=+time.value;run=false;show()};
+new ResizeObserver(show).observe(floors);
+requestAnimationFrame(function tick(n){if(run){t=Math.min(t+Math.min(n-was,100)*.008,959);if(t>=959)run=false;show()}was=n;requestAnimationFrame(tick)});
+}
+</script>
+</body>
+</html>
