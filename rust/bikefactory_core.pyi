@@ -60,6 +60,9 @@ _BlockedEvent = tuple[int, Literal["blocked", "moved on"], _Blocked, None]
 _RepairEvent = tuple[int, Literal["sent", "stopped", "repaired"], _Repair, int | None]
 _BreakdownEvent = tuple[int, Literal["breakdown"], _Breakdown, None]
 
+# Score, share of the orders on time, hours in the factory, colour changes.
+_Summary = tuple[float, float, float, int]
+
 class _Network(TypedDict):
     numbers: Sequence[float]  # in the order of src/network.rs
     quick_orders: float
@@ -73,12 +76,9 @@ def facts() -> list[tuple[str, str, float, float, float]]:
     """What the AI sees of a job, then of a repair (src/facts.rs): name, group, what the number is
     divided by, lowest and highest value."""
 
-def play_many(runs: Sequence[Simulation], rules: Sequence[_Rule]) -> list[list[float]]:
-    """`scores[rule][run]`. Plays copies of the runs, on all cores at once."""
-
-def play_games(runs: Sequence[Simulation], rules: Sequence[_Rule]) -> list[float]:
-    """The score of the first run played with the first rule, of the second with the second, and so
-    on. Also with copies, on all cores."""
+def play_games(runs: Sequence[Simulation], rules: Sequence[_Rule], cores: int) -> list[_Summary]:
+    """The first run played with the first rule, the second with the second, and so on. Plays copies
+    of the runs, on several cores at once."""
 
 def network_first_sizes() -> list[float]:
     """How large each number of a new network should typically be (src/network.rs)."""
@@ -122,4 +122,5 @@ class Simulation:
     def minutes_late(self) -> list[int]: ...
     def on_time(self) -> list[bool]: ...
     def score(self) -> float | None: ...
+    def summary(self) -> _Summary | None: ...
     def log(self) -> list[_JobEvent | _BlockedEvent | _RepairEvent | _BreakdownEvent]: ...

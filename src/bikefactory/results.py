@@ -22,6 +22,7 @@ from bikefactory.simulator import (
     JobEvent,
     RepairEvent,
     Simulation,
+    Summary,
 )
 
 Span = tuple[int, int]  # from this minute to that one
@@ -114,7 +115,7 @@ class Jam:
 
 @dataclass(frozen=True)
 class RunNumbers:
-    score: float | None  # None: no orders
+    summary: Summary | None  # None: no orders
     orders: tuple[OrderResult, ...]
     average_minutes_late: float  # over all orders: 0 for one on time
     busy: Busy
@@ -132,7 +133,7 @@ def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNu
     downtimes = _downtimes(end, log)
     blocks = _blocks(end, log, downtimes)
     return RunNumbers(
-        run.score(),
+        run.summary(),
         tuple(
             OrderResult(order, finished[order.id], on_time[order.id], late[order.id])
             for order in orders

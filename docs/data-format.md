@@ -134,6 +134,9 @@ possible x 100.
   worker who stayed to end the job, is on time.
 - **Average lateness** is over all orders: 0 for one on time, and for one that is not finished
   the time until the last closing.
+- **Time in the factory** goes from the arrival of an order until it is finished, counting only the
+  minutes the factory is open. An order that is not finished counts until the last closing.
+- **Colour changes** are the jobs that started with one.
 - **Busy** is the share of the shift hours spent on jobs, colour changes included. For machines,
   the hours when any shift is there; for workers, their own shift. Work after the shift's end
   doesn't count. The days after the last new order don't count either: they only finish what

@@ -3,7 +3,6 @@
 import json
 from pathlib import Path
 
-from bikefactory.comparison import play_week
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
 from bikefactory.rules import (
@@ -15,8 +14,8 @@ from bikefactory.rules import (
     load_expert,
     new_network,
 )
-from bikefactory.runs import training
-from bikefactory.simulator import Breakdown, JobEvent, Simulation
+from bikefactory.runs import Runs, training
+from bikefactory.simulator import Breakdown, JobEvent, Simulation, average, play_many
 from bikefactory.tuning import tune
 
 ROOT = Path(__file__).parents[1]
@@ -373,8 +372,8 @@ def test_the_network_is_told_what_matters_today_and_also_sends_the_mechanic(
 def test_the_expert_rule_is_far_ahead_of_the_others() -> None:
     large = load_factory(ROOT / "data/factory.json")
     rules = [load_expert(ROOT / "data/expert-rule.json").rule, *SIMPLE]
-    for number in range(1001, 1005):  # weeks it was not tuned on
-        expert, *others = play_week(large, rules, "tuning", number)
+    weeks = Runs(large, "tuning").started(range(1001, 1005))  # it was not tuned on these
+    for expert, *others in zip(*play_many(weeks, rules), strict=True):
         assert expert.score > max(other.score for other in others) + 10
 
 
@@ -391,6 +390,6 @@ def test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_w
 
     # Without any round, tuning gives the settings it starts from.
     rules = [quick(1, rounds=0), settings]
-    weeks = [play_week(large, rules, "tuning", number) for number in range(1001, 1005)]
-    before, after = (sum(week[place].score for week in weeks) for place in (0, 1))
+    weeks = Runs(large, "tuning").started(range(1001, 1005))
+    before, after = (average(played).score for played in play_many(weeks, rules))
     assert after > before

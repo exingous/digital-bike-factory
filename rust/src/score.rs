@@ -1,4 +1,5 @@
-//! The score of a run (D-027). Its three numbers come from the factory file.
+//! The score of a run (D-027), and the other goals (D-033). The three numbers of the score come
+//! from the factory file.
 
 use crate::factory::MINUTES_PER_DAY;
 
@@ -39,12 +40,22 @@ pub fn open_minutes_until(minute: u64, open_each_day: u64) -> u64 {
     minute / MINUTES_PER_DAY * open_each_day + today
 }
 
-/// How late something done at `minute` is, in minutes that the factory was open. Due at 23:50
-/// and done at 08:10 the next day is 20 minutes: the night doesn't count.
-pub fn minutes_late(deadline: u64, minute: u64, open_each_day: u64) -> u64 {
+/// How long the factory was open between two moments. Due at 23:50 and done at 08:10 the next day
+/// is 20 minutes late: the night doesn't count.
+pub fn open_minutes_between(from: u64, to: u64, open_each_day: u64) -> u64 {
     let open_until = |minute| open_minutes_until(minute, open_each_day);
     // `saturating_sub` stops at 0 instead of going below: early is not late.
-    open_until(minute).saturating_sub(open_until(deadline))
+    open_until(to).saturating_sub(open_until(from))
+}
+
+/// A run in a few numbers.
+pub struct Summary {
+    pub score: f64,
+    /// Share of the orders.
+    pub on_time: f64,
+    /// How long an order was in the factory, on average, in hours that it was open.
+    pub hours_in_factory: f64,
+    pub colour_changes: usize,
 }
 
 /// Points won out of 100 possible ones, or `None` without any order.

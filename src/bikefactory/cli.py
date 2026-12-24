@@ -7,6 +7,7 @@ genetic.py: this module and report.py only lay out text.
 
 import argparse
 import dataclasses
+import os
 import sys
 import textwrap
 import time
@@ -48,7 +49,7 @@ from bikefactory.rules import (
 )
 from bikefactory.runs import WEEK, Kind, Pool, PoolError, Run, Runs, training
 from bikefactory.schema import SCHEMA_DIR, stale_schemas, write_schemas
-from bikefactory.simulator import draw_breakdowns, draw_variation
+from bikefactory.simulator import HALF_OF_THE_CORES, draw_breakdowns, draw_variation
 from bikefactory.text import clock, table
 from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND, tune
 from bikefactory.workload import eligible_workers, raw_load
@@ -235,9 +236,7 @@ def _compare(args: argparse.Namespace) -> str:
     # From naive to the one on trial: the last one is compared with all the others.
     # The network joins them when it has been trained for real (D-032).
     methods = [method_called(name) for name in ABOUT if name != "network"]
-    comparison = compare(
-        factory, methods, args.pool, args.weeks, say=lambda line: print(line, file=sys.stderr)
-    )
+    comparison = compare(factory, methods, args.pool, args.weeks, args.cores, say=_say)
     added = add_to_runs(comparison, str(args.factory), version)
     commit, uncommitted = version
     changes = ",\nwith uncommitted changes, so nobody can repeat it exactly from that commit"
@@ -307,6 +306,16 @@ def _render_comparison(comparison: Comparison, all_pairs: bool) -> str:
 _VERDICTS = {"better": "better", "worse": "worse", "tie": "a tie"}
 
 
+def _say(line: str) -> None:
+    """How far it is. Not on stdout, which is for the answer."""
+    print(line, file=sys.stderr)
+
+
+def _let_others_go_first() -> None:
+    """Low priority: this program only gets the time that other programs leave."""
+    os.nice(10)
+
+
 def _check_folder_of(file: Path) -> None:
     """Better before a long search than after."""
     if not file.parent.is_dir():
@@ -317,7 +326,8 @@ def _tune(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
     _check_folder_of(args.save)
     began = time.perf_counter()
-    settings = tune(factory, args.seed, say=lambda line: print(line, file=sys.stderr))
+    _let_others_go_first()
+    settings = tune(factory, args.seed, cores=args.cores, say=_say)
     took = time.perf_counter() - began
     weeks = f"tuning weeks 1 to {ROUNDS * WEEKS_A_ROUND}"
     tuned = {"factory": str(args.factory), "on": weeks, "seed": args.seed}
@@ -330,7 +340,8 @@ def _train_genetic(args: argparse.Namespace) -> str:
     expert = load_expert()
     _check_folder_of(args.save)
     began = time.perf_counter()
-    evolved = evolve(factory, args.seed, say=lambda line: print(line, file=sys.stderr))
+    _let_others_go_first()
+    evolved = evolve(factory, args.seed, cores=args.cores, say=_say)
     took = time.perf_counter() - began
     trained = {
         "factory": str(args.factory),
@@ -339,7 +350,7 @@ def _train_genetic(args: argparse.Namespace) -> str:
     }
     save_genetic(evolved.weights, args.save, factory, trained)
     weeks = UNSEEN_WEEKS
-    result = duel(factory, evolved.weights, expert.rule, weeks)
+    result = duel(factory, evolved.weights, expert.rule, weeks, args.cores)
     gap = result.difference
     first, last = evolved.scores[0], evolved.scores[-1]
     return _warning(factory, [expert]) + (
@@ -531,6 +542,13 @@ def _one_or_more(text: str) -> int:
     return int(text)
 
 
+def _cores(text: str) -> int:
+    has = os.cpu_count() or 1
+    if _one_or_more(text) > has:
+        raise argparse.ArgumentTypeError(f"this computer has {has}, got {text}")
+    return int(text)
+
+
 def _from_0_to_1(text: str) -> float:
     try:
         number = float(text)
@@ -555,6 +573,16 @@ def _add_factory_option(command: argparse.ArgumentParser) -> None:
         default=DEFAULT_FACTORY,
         metavar="PATH",
         help="factory file (default: data/factory.json)",
+    )
+
+
+def _add_cores_option(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        "--cores",
+        type=_cores,
+        default=HALF_OF_THE_CORES,
+        metavar="N",
+        help=f"how many cores of the computer to use (default: half of them, {HALF_OF_THE_CORES})",
     )
 
 
@@ -663,6 +691,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="also compare the other methods with each other (always written in the file)",
     )
+    _add_cores_option(compare_)
     _add_factory_option(compare_)
     compare_.set_defaults(handler=_compare)
 
@@ -675,6 +704,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="FILE",
         help=f"where the settings go (default: {EXPERT_FILE})",
     )
+    _add_cores_option(tune_)
     _add_factory_option(tune_)
     tune_.set_defaults(handler=_tune)
 
@@ -691,6 +721,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="FILE",
         help=f"where the weights go (default: {GENETIC_FILE})",
     )
+    _add_cores_option(evolved)
     _add_factory_option(evolved)
     evolved.set_defaults(handler=_train_genetic)
 

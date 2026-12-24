@@ -13,6 +13,7 @@ mod bikefactory_core {
     use crate::network::{self, Network, Priorities};
     use crate::play_many::Game;
     use crate::rules::Rule;
+    use crate::score::Summary;
     use crate::simulator::{self, BlockedBike, What};
     use crate::weighted_sum::Weights;
     use pyo3::exceptions::PyValueError;
@@ -62,43 +63,43 @@ mod bikefactory_core {
         Ok(network.scores(are_repairs, &facts))
     }
 
-    /// `scores[rule][run]`, played on all cores. The runs themselves stay as they are.
-    #[pyfunction]
-    fn play_many(
-        py: Python<'_>,
-        runs: Vec<PyRef<'_, Simulation>>,
-        rules: Vec<PythonRule>,
-    ) -> PyResult<Vec<Vec<f64>>> {
-        let rules = into_rules(rules)?;
-        let starts: Vec<&simulator::Simulation> = runs.iter().map(|run| &run.0).collect();
-        // Python has one lock, and only the thread that holds it may run Python. We hold it
-        // here. `detach` puts it down while we play, because no Python is needed for that, and
-        // takes it back at the end. Rust refuses to compile this if a Python object gets in.
-        py.detach(|| crate::play_many::play_many(&starts, &rules))
-            .map_err(PyValueError::new_err)
-    }
+    /// Score, share of the orders on time, hours in the factory, colour changes.
+    type SummaryNumbers = (f64, f64, f64, usize);
 
-    /// The first run with the first rule, the second with the second, and so on.
+    /// The first run with the first rule, the second with the second, and so on. The runs
+    /// themselves stay as they are.
     #[pyfunction]
     fn play_games(
         py: Python<'_>,
         runs: Vec<PyRef<'_, Simulation>>,
         rules: Vec<PythonRule>,
-    ) -> PyResult<Vec<f64>> {
+        cores: usize,
+    ) -> PyResult<Vec<SummaryNumbers>> {
+        let rules: Result<Vec<Rule>, String> =
+            rules.into_iter().map(PythonRule::into_rule).collect();
+        let rules = rules.map_err(PyValueError::new_err)?;
         if runs.len() != rules.len() {
             let message = format!("{} runs for {} rules", runs.len(), rules.len());
             return Err(PyValueError::new_err(message));
         }
-        let rules = into_rules(rules)?;
         let starts = runs.iter().map(|run| &run.0);
         let games: Vec<Game> = starts.zip(&rules).collect();
-        py.detach(|| crate::play_many::play_games(&games))
-            .map_err(PyValueError::new_err)
+        // Python has one lock, and only the thread that holds it may run Python. We hold it
+        // here. `detach` puts it down while we play, because no Python is needed for that, and
+        // takes it back at the end. Rust refuses to compile this if a Python object gets in.
+        let played = py
+            .detach(|| crate::play_many::play_games(&games, cores))
+            .map_err(PyValueError::new_err)?;
+        Ok(played.into_iter().map(summary_numbers).collect())
     }
 
-    fn into_rules(rules: Vec<PythonRule>) -> PyResult<Vec<Rule>> {
-        let rules: Result<_, String> = rules.into_iter().map(PythonRule::into_rule).collect();
-        rules.map_err(PyValueError::new_err)
+    fn summary_numbers(run: Summary) -> SummaryNumbers {
+        (
+            run.score,
+            run.on_time,
+            run.hours_in_factory,
+            run.colour_changes,
+        )
     }
 
     /// Order, worker, machine, planned minutes, paint change minutes.
@@ -236,6 +237,10 @@ mod bikefactory_core {
 
         fn score(&self) -> Option<f64> {
             self.0.score()
+        }
+
+        fn summary(&self) -> Option<SummaryNumbers> {
+            self.0.summary().map(summary_numbers)
         }
 
         /// Minute, what happened, to what, and for a choice the number of options.

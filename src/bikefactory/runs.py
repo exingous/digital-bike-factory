@@ -7,7 +7,7 @@ seed, so no number of one pool can give a run of another.
 
 import os
 import random
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Literal, get_args
@@ -96,6 +96,10 @@ class Runs:
             draw_variation(self.factory, all_days, seed),
             draw_breakdowns(self.factory, seed, days),  # nothing new breaks on the last day
         )
+
+    def started(self, numbers: Iterable[int], kind: Kind = "normal") -> list[Simulation]:
+        """The weeks with these numbers, each at its first choice."""
+        return [self.run(number, kind).start() for number in numbers]
 
 
 def _day(factory: Factory, day_id: str, number: int, kind: Kind, luck: random.Random) -> Day:

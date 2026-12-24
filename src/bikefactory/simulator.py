@@ -4,7 +4,9 @@ the names back on what it answers.
 """
 
 import copy
+import os
 import random
+import statistics
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
@@ -141,23 +143,51 @@ def draw_breakdowns(factory: Factory, seed: int | str, days: int = 1) -> tuple[B
     return tuple(sorted(breakdowns, key=lambda breakdown: breakdown.minute))
 
 
-def play_many(runs: Sequence["Simulation"], rules: Sequence[Rule]) -> list[list[float]]:
-    """The score of each rule on each run: `scores[rule][run]`. The runs stay as they are.
+@dataclass(frozen=True)
+class Summary:
+    """A run in a few numbers, or the average of several."""
 
-    One call plays them all in Rust, on every core of the computer, so this is what training
-    uses. The answer doesn't depend on the number of cores.
+    score: float
+    on_time: float  # share of the orders
+    # How long an order was there, on average, counting opening hours only. An unfinished one is
+    # there until the last closing time of the run, which is longer than finishing it.
+    hours_in_factory: float
+    colour_changes: float
+
+
+def average(played: Sequence[Summary]) -> Summary:
+    return Summary(
+        statistics.fmean(run.score for run in played),
+        statistics.fmean(run.on_time for run in played),
+        statistics.fmean(run.hours_in_factory for run in played),
+        statistics.fmean(run.colour_changes for run in played),
+    )
+
+
+# How many to use for long work, so that the computer can still be used for something else.
+HALF_OF_THE_CORES = max((os.cpu_count() or 1) // 2, 1)
+
+
+def play_games(
+    games: Sequence[tuple["Simulation", Rule]], cores: int = HALF_OF_THE_CORES
+) -> list[Summary]:
+    """How each game went: a run, and who plays it. The runs stay as they are.
+
+    One call plays them all in Rust, on several cores at once, so everything that needs many weeks
+    uses this. The answer doesn't depend on the number of cores.
     """
-    return bikefactory_core.play_many(
-        [run._core for run in runs], [_for_rust(rule) for rule in rules]
+    played = bikefactory_core.play_games(
+        [run._core for run, _ in games], [_for_rust(rule) for _, rule in games], cores
     )
+    return [Summary(*numbers) for numbers in played]
 
 
-def play_games(games: Sequence[tuple["Simulation", Rule]]) -> list[float]:
-    """The score of each game: a run, and who plays it. Like `play_many`, when not everybody plays
-    everything, as while a network learns."""
-    return bikefactory_core.play_games(
-        [run._core for run, _ in games], [_for_rust(rule) for _, rule in games]
-    )
+def play_many(
+    runs: Sequence["Simulation"], rules: Sequence[Rule], cores: int = HALF_OF_THE_CORES
+) -> list[list[Summary]]:
+    """Every rule plays every run: `played[rule][run]`."""
+    played = iter(play_games([(run, rule) for rule in rules for run in runs], cores))
+    return [[next(played) for _ in runs] for _ in rules]
 
 
 def _for_rust(rule: Rule) -> "bikefactory_core._Rule":
@@ -336,6 +366,11 @@ class Simulation:
         """Points won out of 100 (D-027), or None for a run without orders. An order that is not
         finished wins nothing, so before the end this is the score if nobody worked on."""
         return self._core.score()
+
+    def summary(self) -> Summary | None:
+        """The run in a few numbers, or None for a run without orders."""
+        numbers = self._core.summary()
+        return None if numbers is None else Summary(*numbers)
 
     def _named_trio(self, trio: tuple[int, int, int, int, int]) -> Trio:
         order, worker, place, planned_minutes, paint_change_minutes = trio
