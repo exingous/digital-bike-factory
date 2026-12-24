@@ -104,15 +104,15 @@ In `results/runs.tsv`, only the lines of the final comparison belong to this fac
 before carts carried the bikes, the first 60 even before the room between the steps was limited.
 
 To train without the terminal, `make studio` builds a page and opens it, only on your own computer: start a network
-from nothing or train a saved one further, for some generations or some hours, and see what it brings. Afterwards
-`uv run bikefactory studio` is enough.
+from nothing or train a saved one further, for some generations or some hours, and watch the newest one run the
+factory, badly at first, then better and better. Without training anything, it shows how the published network learned.
+Afterwards `uv run bikefactory studio` is enough.
 
 ```sh
 uv run bikefactory tune             # tunes the expert rule again, in 2 minutes
 uv run bikefactory train all        # the 5 networks and 5 genetic algorithms, in about 3 hours; can be stopped
 uv run bikefactory train network    # one network learns, from nothing, in about 20 minutes
 uv run bikefactory train genetic    # evolves one genetic algorithm, in about 10 minutes
-uv run bikefactory show training    # a page that shows how the published network learned, without training
 ```
 
 The same code and factory file give the same numbers. `bikefactory compare --pool tuning` compares six ways to choose

@@ -19,8 +19,7 @@ Official results in this factory: expert rule 90.3 (86.3% on time), genetic algo
 Those are the bars for the network. The neural network (D-031: small and simple) learned from nothing in one short training of 23 minutes
 (`train network`, D-032): from 58 to 92.7 on the weeks that follow its progress. Its start was lucky: the middle one of 20 random
 networks scores 28. On 300 other tuning weeks: network 93.2, genetic algorithm 92.1, expert rule 90.2. One training, not on test
-weeks. Its two priorities did nothing: D-033 says what comes instead. `show training` opens a page that shows it learning,
-live or again. M2 is complete (`v0.2`). Next: the floor (E12), and only
+weeks. Its two priorities did nothing: D-033 says what comes instead. The training room shows it learning. M2 is complete (`v0.2`). Next: the floor (E12), and only
 then the one big training and the official comparison (D-032).
 The factory has a map (D-036, `show floor`), and 4 carts carry the bikes from step to step (D-035): `run` says how far, how busy the
 carts were and what blocked machines waited for. All results above are from before the carts.
@@ -36,7 +35,8 @@ The website is online, https://exingous.github.io/digital-bike-factory/, publish
 the numbers, first of all what the week has earned until this minute, stand next to the expert rule's, and a click shows what the money is made of. "New week" plays another of 12 weeks made for the website, live in the browser, event for event as in Python.
 New direction since 2026-12-24 (D-042): one large factory in 3D (D-043), money (D-045) and profit as the only goal (D-046), machines that
 can be converted, a training room on the own computer (D-044). `make studio` opens the training room: start or continue
-a training by generations or hours, and see its curve (the 3D factory comes into it with E17-S02).
+a training by generations or hours, and watch each new
+network run the 3D factory in a new week while it learns; an earlier generation plays the same week, and one click puts a network in the local website's menu.
 Then everybody is trained and judged once more (E11-S05).
 Every price and cost is in data/factory.json (`show money`), and `money` says what a week earned and why. On tuning weeks 5001 to 5100, a normal week
 earns $9,500 with the network and with the genetic algorithm (a tie: both still play for points), $3,100 with the expert rule, and

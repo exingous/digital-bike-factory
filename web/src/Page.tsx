@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { BRAINS } from "./brains.ts";
-import { clock, type Floor, type Numbers, numbersAt, rememberFloors, type State } from "./day.ts";
+import { clock, type Floor, rememberFloors, type State } from "./day.ts";
 import { Legend } from "./FlatPicture.tsx";
 import { Help } from "./Help.tsx";
 import type { View } from "./hall/view.ts";
 import { MoneyPanel } from "./MoneyPanel.tsx";
-import { inMoney } from "./money.ts";
-import { MINUTES_PER_DAY, resultsOf } from "./moves.ts";
+import { MINUTES_PER_DAY } from "./moves.ts";
+import { Results } from "./Results.tsx";
 import { PANEL_WIDTH, SidePanel } from "./SidePanel.tsx";
 import { isCalm, SMALL_SCREEN, Stage } from "./Stage.tsx";
 import type { Factory, Method } from "./simulator.ts";
@@ -14,19 +14,13 @@ import { type Time, useTime } from "./time.ts";
 import type { Choice, Game, Weeks } from "./weeks.ts";
 
 // Wednesday, far enough from the empty factory of Monday morning. Soon the evening shift comes.
-const START = 2 * MINUTES_PER_DAY + 7 * 60 + 45;
+export const START = 2 * MINUTES_PER_DAY + 7 * 60 + 45;
 // Minutes of the factory in one second.
 const SPEEDS = [
   { speed: 0.25, name: "1×" },
   { speed: 1, name: "4×" },
   { speed: 4, name: "16×" },
   { speed: 16, name: "64×" },
-];
-
-/** What is counted today, next to the money. */
-const COUNTED: { name: string; value: (numbers: Numbers) => string }[] = [
-  { name: "bikes done today", value: ({ finished }) => String(finished) },
-  { name: "orders late today", value: ({ late }) => String(late) },
 ];
 
 export function Page(props: {
@@ -47,11 +41,6 @@ export function Page(props: {
   const [isMoneyOpen, setMoneyOpen] = useState(false);
   const { moves } = game.who;
   const floorOf = useMemo(() => rememberFloors(factory, moves), [factory, moves]);
-  const both = [game.who, game.rival];
-  const results = useMemo(
-    () => [game.who, game.rival].map(({ moves }) => resultsOf(factory, moves, morning)),
-    [factory, game, morning],
-  );
   const [books, rivalBooks] = useMemo(
     () => [game.who, game.rival].map(({ booksAt }) => booksAt(now)),
     [game, now],
@@ -81,47 +70,15 @@ export function Page(props: {
           </h1>
           <p>{problem ?? BRAINS[wanted.who].about}</p>
         </div>
-        <table>
-          <caption className="hidden">
-            Until {game.week.weekdays[day]}, {clock(factory, now - morning)}
-          </caption>
-          <thead>
-            <tr>
-              <td />
-              <th scope="col">earned this week</th>
-              {COUNTED.map(({ name }) => (
-                <th key={name} scope="col">
-                  {name}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {both.map(({ method }, row) => (
-              <tr key={method.name} className={row === 0 ? "runs" : "rival"}>
-                <th scope="row">{method.title}</th>
-                <td>
-                  {row === 0 ? (
-                    <button
-                      type="button"
-                      className="money"
-                      title="What came in, and what went out"
-                      aria-expanded={isMoneyOpen}
-                      onClick={() => setMoneyOpen(!isMoneyOpen)}
-                    >
-                      {inMoney(factory, books.earned)}
-                    </button>
-                  ) : (
-                    inMoney(factory, rivalBooks.earned)
-                  )}
-                </td>
-                {COUNTED.map((counted) => (
-                  <td key={counted.name}>{counted.value(numbersAt(results[row], now))}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <Results
+          {...{ factory, now }}
+          weekday={game.week.weekdays[day]}
+          rows={[
+            { ...game.who, title: game.who.method.title, books },
+            { ...game.rival, title: game.rival.method.title, books: rivalBooks },
+          ]}
+          panel={{ isOpen: isMoneyOpen, press: () => setMoneyOpen(!isMoneyOpen) }}
+        />
       </header>
       {isMoneyOpen && (
         <SidePanel title="The money of this week, so far" onClose={() => setMoneyOpen(false)}>
@@ -186,23 +143,25 @@ function useGame(weeks: Weeks, first: Game) {
 
 /** The 3D comes after the rest of the page. Until then: null. If it can't come, or while the window is
  * too small for it: undefined. */
-function useHall(coming?: Promise<typeof View>) {
+export function useHall(coming?: Promise<typeof View>, tooSmall = SMALL_SCREEN) {
   const [hall, setHall] = useState<typeof View | null | undefined>(coming && null);
   const lose = useCallback(() => setHall(undefined), []);
   useEffect(() => {
     // React calls a function that it is given, and a class is one: so a function that gives the class.
     coming?.then((View) => setHall(() => View), lose);
   }, [coming, lose]);
-  const isSmall = useSyncExternalStore(whenItsSizeChanges, () => SMALL_SCREEN.matches);
+  const whenItChanges = useCallback(
+    (tell: () => void) => {
+      tooSmall.addEventListener("change", tell);
+      return () => tooSmall.removeEventListener("change", tell);
+    },
+    [tooSmall],
+  );
+  const isSmall = useSyncExternalStore(whenItChanges, () => tooSmall.matches);
   return { hall: isSmall ? undefined : hall, lose };
 }
 
-const whenItsSizeChanges = (tell: () => void) => {
-  SMALL_SCREEN.addEventListener("change", tell);
-  return () => SMALL_SCREEN.removeEventListener("change", tell);
-};
-
-function TimeBar(props: { factory: Factory; time: Time; weekdays: string[]; day: number }) {
+export function TimeBar(props: { factory: Factory; time: Time; weekdays: string[]; day: number }) {
   const { factory, time, weekdays, day } = props;
   const { open_minutes } = factory.numbers;
   const minute = time.now % MINUTES_PER_DAY;
@@ -274,7 +233,7 @@ function TimeBar(props: { factory: Factory; time: Time; weekdays: string[]; day:
   );
 }
 
-function CameraButtons({ view }: { view: React.RefObject<View | null> }) {
+export function CameraButtons({ view }: { view: React.RefObject<View | null> }) {
   const buttons = [
     { name: "Come nearer", drawing: "M8 3v10M3 8h10", press: () => view.current?.eye.zoom(0.8) },
     { name: "Go farther", drawing: "M3 8h10", press: () => view.current?.eye.zoom(1.25) },
@@ -305,7 +264,7 @@ function CameraButtons({ view }: { view: React.RefObject<View | null> }) {
 }
 
 /** The picture for somebody who can't see it. */
-function inWords({ machines, workers }: Floor, now: string): string {
+export function inWords({ machines, workers }: Floor, now: string): string {
   const count = (...states: State[]) =>
     machines.filter(({ state }) => states.includes(state)).length;
   const onShift = workers.filter((worker) => worker.onShift);

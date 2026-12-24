@@ -1,39 +1,5 @@
-/* Only what this page has besides shared.css. */
-main {
-  display: grid;
-  grid-template: "header nav" auto "said nav" auto "curve nav" minmax(240px, 1fr) "footer nav" auto / minmax(
-      0,
-      1fr
-    ) 310px;
-  gap: 14px var(--edge);
-  height: 100dvh;
-  min-height: 620px;
-  padding: var(--edge);
-}
-main.alone {
-  display: block;
-  max-width: 560px;
-}
-header {
-  display: flex;
-  grid-area: header;
-  justify-content: space-between;
-  gap: 16px 40px;
-}
-header h1 {
-  min-width: 0;
-}
-h1 strong {
-  display: block;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-h2 {
-  display: flex;
-  justify-content: space-between;
-  padding: 0 12px 8px;
-  font-size: 15px;
-}
+/* Only what this page has besides shared.css and page.css: a panel with the trainings at the right,
+ * and the curve above the time. */
 b {
   font-weight: 600;
 }
@@ -44,58 +10,122 @@ code {
   font-size: 13px;
   white-space: nowrap;
 }
-dl {
-  display: flex;
-  gap: 34px;
-  margin: 0;
-}
-dl div {
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
-}
-dd {
-  margin: 0;
-  font-size: clamp(28px, 3vw, 42px);
-  font-weight: 500;
-  letter-spacing: -0.03em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-dt {
-  margin-top: 6px;
+small {
   color: var(--quiet);
   font-size: 13px;
+  font-weight: 400;
 }
-.said {
-  grid-area: said;
-  max-width: 95ch;
-  min-height: 2.8em; /* the curve doesn't move when a sentence gets longer */
-  color: var(--quiet);
-  text-wrap: pretty;
+main {
+  --side: 330px;
 }
-.said span {
-  color: var(--ink);
+main.alone {
+  display: block;
+  max-width: 560px;
+  padding: var(--edge);
 }
 
-.curve {
+aside h2 {
   display: flex;
-  grid-area: curve;
+  justify-content: space-between;
+  padding: 0 12px 8px;
+  font-size: 15px;
+}
+
+/* Who runs the factory, and what it has reached. */
+header > div {
+  flex: 1;
+}
+header p {
+  max-width: 52ch;
+  min-height: 2.9em; /* nothing moves when a sentence gets longer */
+}
+h1 strong {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* A new generation has taken over. */
+@media (prefers-reduced-motion: no-preference) {
+  h1 strong {
+    animation: new 1.2s;
+  }
+}
+@keyframes new {
+  from {
+    background: var(--accent);
+    box-shadow: 0 0 0 6px var(--accent);
+    color: var(--sky);
+  }
+}
+.reached {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 14px;
+  margin: 6px 0 0;
+  padding: 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+.reached li:first-child b {
+  font-size: 22px;
+}
+
+/* The curve, and below it the time of the week. */
+footer {
   flex-direction: column;
-  min-width: 0;
-  min-height: 0;
+  align-items: stretch;
+  gap: 4px;
+  padding: 8px 12px 10px;
+}
+.time {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.keep {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.keep input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
 }
 .above {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  min-height: 34px;
+  min-height: 36px;
+}
+.above h2 {
+  flex: 1;
+  padding: 0 4px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.above button {
+  min-height: 32px;
+  font-size: 14px;
+}
+.above .choice {
+  margin-left: 10px;
+}
+.names {
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  list-style: none;
+}
+.sample {
+  width: 28px;
+  height: 8px;
 }
 .place {
   position: relative;
-  flex: 1;
-  min-height: 0;
+  height: clamp(110px, 17vh, 170px);
 }
 .place > svg {
   position: absolute;
@@ -103,16 +133,21 @@ dt {
   width: 100%;
   height: 100%;
   touch-action: pan-y;
+  cursor: pointer;
 }
-svg text {
+.place > input {
+  position: absolute;
+  background: var(--rule);
+}
+.place text {
   fill: var(--quiet);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-svg .label {
+.place .label {
   font-size: 14px;
 }
-svg .value {
+.place .value {
   fill: var(--ink);
   font-weight: 600;
 }
@@ -128,7 +163,7 @@ svg .value {
 }
 .dot {
   fill: var(--accent);
-  stroke: var(--sky);
+  stroke: #fff;
   stroke-width: 2;
 }
 .other {
@@ -142,16 +177,19 @@ svg .value {
 .dotted {
   stroke-dasharray: 2 4;
 }
-svg .pointed line {
+:is(.pointed, .playing) line {
   stroke: var(--quiet);
+}
+.playing line {
+  stroke-dasharray: 2 3;
 }
 output.pointed {
   position: absolute;
   top: -10px;
   padding: 3px 9px;
   border-radius: 7px;
-  background: #fff;
-  box-shadow: 0 2px 8px rgb(20 40 40 / 0.18);
+  background: var(--ink);
+  color: var(--sky);
   font-size: 13px;
   pointer-events: none;
   transform: translateX(-50%);
@@ -159,40 +197,139 @@ output.pointed {
 }
 .empty {
   position: absolute;
-  inset: 45% 0 auto;
-  color: var(--quiet);
+  inset: 35% 0 auto;
   text-align: center;
 }
 .empty span {
   padding: 2px 10px;
-  background: var(--sky);
-}
-.names {
-  margin: 0;
-  padding: 0;
-  font-size: 13px;
-  list-style: none;
-}
-.sample {
-  width: 28px;
-  height: 8px;
+  background: var(--panel);
 }
 
-footer {
+/* The panel: all trainings, the chosen one, and to train it. */
+aside {
   display: flex;
-  grid-area: footer;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 var(--edge) var(--edge);
+  padding: 14px 8px;
+}
+aside ul {
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  list-style: none;
+}
+.item {
+  display: grid;
+  place-items: center start;
+  font-weight: 400;
+  text-align: left;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  width: 100%;
+  padding: 7px 12px;
+  border-radius: 11px;
+}
+.item :is(b, span) {
+  overflow-wrap: anywhere;
+}
+.item output {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.item span {
+  grid-column: 1 / -1;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.said > p {
+  color: var(--quiet);
+}
+.said > p span {
+  color: var(--ink);
+}
+.item[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--sky);
+}
+.item[aria-pressed="true"] span {
+  color: inherit;
+  opacity: 0.8;
+}
+.live {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .live {
+    animation: pulse 1.6s infinite;
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+details {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+summary {
+  padding: 6px 12px;
+  color: var(--quiet);
+  font-size: 13px;
+  cursor: pointer;
+}
+.said,
+.train {
+  padding: 12px 12px 0;
+  border-top: 1px solid var(--rule);
+  font-size: 14px;
+}
+.said button {
+  background: var(--rule);
+  font-size: 14px;
+}
+.said button.wide {
+  width: 100%;
+  margin-top: 10px;
+}
+.in-menu li {
+  display: flex;
   align-items: center;
-  gap: 12px 20px;
-  padding: 14px 16px;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
 }
-footer > p {
-  flex: 1 1 100%;
+.in-menu button {
+  flex: none;
 }
-footer > [role="alert"],
+[role="alert"],
 .failed {
   padding-left: 10px;
   border-left: 3px solid var(--ink);
+}
+.train {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.train > p {
+  flex: 1 1 100%;
+}
+.train .main {
+  min-width: 100px;
+  min-height: 42px;
+  margin-left: auto;
+}
+.train .main:disabled {
+  opacity: 0.6;
 }
 form {
   display: flex;
@@ -217,20 +354,28 @@ fieldset {
 legend {
   padding: 0;
 }
-input:not([type="radio"]) {
+fieldset > .choice label {
+  display: flex;
+  align-items: center;
+  color: var(--ink);
+}
+form .field {
   display: block;
+  width: 100%;
   height: 42px;
   padding: 0 12px;
   border: 1px solid var(--rule);
   border-radius: 11px;
-  background: #fff;
+  background: var(--panel);
   color: var(--ink);
-  font: inherit;
   font-size: 16px;
   font-variant-numeric: tabular-nums;
 }
-fieldset input[type="number"] {
+form .number {
   width: 104px;
+}
+form > .name {
+  flex: 1 1 170px;
 }
 form select {
   display: block;
@@ -239,37 +384,8 @@ form select {
   color: var(--ink);
   font-size: 16px;
 }
-.name {
-  flex: 1 1 170px;
-}
-.name input {
-  width: 100%;
-}
-small {
-  color: var(--quiet);
-  font-size: 13px;
-  font-weight: 400;
-}
-footer small {
+form > small {
   flex: 1 1 100%;
-}
-button.main {
-  min-width: 112px;
-  min-height: 42px;
-  margin-left: auto;
-}
-button.main:disabled {
-  opacity: 0.6;
-}
-fieldset .choice {
-  color: var(--ink);
-}
-.above .choice {
-  margin-left: auto;
-}
-fieldset .choice label {
-  display: flex;
-  align-items: center;
 }
 .progress {
   display: flex;
@@ -277,7 +393,7 @@ fieldset .choice label {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 6px 20px;
-  min-width: 0;
+  min-width: 100%;
   font-variant-numeric: tabular-nums;
 }
 progress {
@@ -299,107 +415,39 @@ progress::-moz-progress-bar {
   background: var(--accent);
 }
 
-nav {
-  grid-area: nav;
-  min-height: 0;
-  padding: 16px 8px;
+/* The 3D factory lies behind everything, and Stage.tsx knows what covers it. */
+.in-3d :is(header, footer) {
+  width: auto;
+  max-width: none;
+  margin-right: calc(var(--side) + var(--edge));
+}
+.in-3d aside {
+  position: fixed;
+  z-index: 1;
+  inset: 14px 14px 14px auto;
+  width: var(--side);
+  margin: 0;
   overflow-y: auto;
 }
-.item {
-  display: grid;
-  place-items: center start;
-  font-weight: 400;
-  text-align: left;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 12px;
-  width: 100%;
-  padding: 9px 12px;
-  border-radius: 11px;
-}
-.item[aria-pressed]:hover {
-  background: rgb(23 48 47 / 0.06);
-}
-.item[aria-pressed="true"] {
-  background: var(--ink);
-  color: #fff;
-}
-.item :is(b, span) {
-  overflow-wrap: anywhere;
-}
-.item output {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.item span {
-  grid-column: 1 / -1;
-  color: var(--quiet);
-  font-size: 13px;
-}
-.item[aria-pressed="true"] span {
-  color: inherit;
-  opacity: 0.8;
-}
-.live {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 7px;
-  border-radius: 50%;
-  background: currentColor;
-  animation: pulse 1.6s infinite;
-}
-@keyframes pulse {
-  50% {
-    opacity: 0.25;
-  }
-}
-details {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--rule);
-}
-summary {
-  padding: 6px 12px;
-  color: var(--quiet);
-  font-size: 13px;
-  cursor: pointer;
-}
-nav ul {
-  margin: 0;
-  padding: 0;
-  font-size: 14px;
-  list-style: none;
+.in-3d nav {
+  flex: 1 1 130px;
+  min-height: 130px;
+  overflow-y: auto;
 }
 
-@media (max-width: 900px) {
-  main {
-    grid-template: "header" auto "said" auto "curve" 340px "footer" auto "nav" auto / minmax(0, 1fr);
-    height: auto;
-  }
+/* One column, that can be scrolled: the flat factory. */
+.flat footer {
+  position: static;
 }
 @media (max-width: 760px) {
-  header {
-    flex-direction: column;
+  .above,
+  .time {
+    flex-wrap: wrap;
   }
-  dl {
-    justify-content: space-between;
-    gap: 12px;
-  }
-  dt {
-    font-size: 12px;
-  }
-  .progress {
+  .above h2 {
     flex-basis: 100%;
   }
-  form > * {
-    flex: 1 1 auto;
-  }
-  form select {
-    width: 100%;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .live {
-    animation: none;
+  .place {
+    height: 200px;
   }
 }

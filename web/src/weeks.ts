@@ -23,6 +23,23 @@ export type Choice = { week: number; who: string };
 export type Game = { choice: Choice; week: Week; who: Played; rival: Played };
 export type Played = { method: Method; moves: Moves; booksAt: (minute: number) => Books };
 
+/** `start`: the week before the first choice. No answer as soon as it is no longer wanted. */
+export async function letPlay(
+  factory: Factory,
+  week: Week,
+  start: Simulation,
+  method: Method,
+  isWanted: () => boolean,
+): Promise<Played | undefined> {
+  const run = await playWeek(start, method, 0, isWanted);
+  if (run === undefined) return undefined;
+  const moves = movesOf(factory, week, run.events, waysOf(start));
+  const { moneyUntil } = run;
+  const closes = (week.days - 1) * MINUTES_PER_DAY + factory.numbers.open_minutes;
+  const booksAt = (minute: number) => booksOf(moneyUntil(minute), minute, minute >= closes);
+  return { method, moves, booksAt };
+}
+
 export async function read<Content>(file: string): Promise<Content> {
   const answer = await fetch(file);
   if (!answer.ok) throw new Error(`${file}: ${answer.status}`);
@@ -55,19 +72,14 @@ export class Weeks {
   async play(choice: Choice, isWanted = () => true): Promise<Game | undefined> {
     const open = await this.weekOf(choice.week);
     const { week, start, played } = open;
-    const closes = (week.days - 1) * MINUTES_PER_DAY + this.factory.numbers.open_minutes;
     const both: Played[] = [];
     for (const name of [choice.who, rivalOf(choice.who)]) {
       let one = played.get(name);
       if (one === undefined) {
         const method = this.methods.find((method) => method.name === name);
         if (method === undefined) throw new Error(`nobody is called ${name}`);
-        const run = await playWeek(start, method, 0, isWanted);
-        if (run === undefined) return undefined;
-        const moves = movesOf(this.factory, week, run.events, waysOf(start));
-        const { moneyUntil } = run;
-        const booksAt = (minute: number) => booksOf(moneyUntil(minute), minute, minute >= closes);
-        one = { method, moves, booksAt };
+        one = await letPlay(this.factory, week, start, method, isWanted);
+        if (one === undefined) return undefined;
         played.set(name, one);
       }
       both.push(one);

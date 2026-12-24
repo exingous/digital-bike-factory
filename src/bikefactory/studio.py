@@ -4,8 +4,9 @@ It does what `bikefactory train network` does, with the same functions and the s
 goes on with what the other began. The training is a program of its own: closing the page doesn't
 stop it. It ends together with this one, so that nothing goes on training unseen.
 
-The page is web/training.html. It asks for `/state` every second or two, and sends `/start` and
-`/stop`. Everything it shows is read from the files.
+The page is web/training.html. It asks for `/state` every second or two, and sends `/start`, `/stop`
+and `/menu`. Everything it shows is read from the files. The browser plays the factory by itself: it
+gets the numbers of one network at a time, and weeks that no training uses.
 """
 
 import errno
@@ -29,7 +30,10 @@ from multiprocessing.process import BaseProcess
 from pathlib import Path
 from threading import RLock, Thread
 from typing import Any
+from urllib.parse import parse_qsl, urlsplit
 from urllib.request import urlopen
+
+import bikefactory_core
 
 from bikefactory.factory import DataError, Factory, _load
 from bikefactory.genetic import JUDGING_WEEKS, Evolution
@@ -44,10 +48,12 @@ from bikefactory.learning import (
     learn,
     load_training,
 )
-from bikefactory.rules import Method, _with_fingerprints
+from bikefactory.my_networks import MY_NETWORKS, in_menu, put_in_menu, take_from_menu
+from bikefactory.rules import COURSE_FILE, Method, Network, _with_fingerprints
 from bikefactory.runs import Runs
-from bikefactory.simulator import HALF_OF_THE_CORES, average, play_many
+from bikefactory.simulator import HALF_OF_THE_CORES, average, play_many, rule_for_rust
 from bikefactory.training_file import alone, in_training, let_others_go_first, save_training
+from bikefactory.website_files import factory_for_page, week_for_page
 
 PAGE = Path("web/dist")  # relative to the repository root; `npm run build` in web/ writes it
 PORT = 8017  # always the same, so that the address can be kept
@@ -71,11 +77,21 @@ class _Running:
 
 
 class Room:
-    """All the trainings of a folder, and at most one that is going on."""
+    """All the trainings of a folder, and at most one that is going on. `published`: how the network
+    of the website learned, to watch it too. `menu`: where the website finds more networks."""
 
-    def __init__(self, factory: Factory, folder: Path, others: Sequence[Method]) -> None:
+    def __init__(
+        self,
+        factory: Factory,
+        folder: Path,
+        others: Sequence[Method],
+        published: Path | None = None,
+        menu: Path = MY_NETWORKS,
+    ) -> None:
         self.factory = factory
         self.folder = folder
+        self._published = published
+        self._menu = menu
         self._made_for = _with_fingerprints({}, factory).items()
         self._others: list[dict[str, Any]] | None = None  # until they have played
         self._read_before: dict[Path, tuple[object, dict[str, Any]]] = {}
@@ -115,7 +131,58 @@ class Room:
                     busy - {self._name(self._running.file)} if self._running else busy
                 ),
                 "ended": self._ended,
+                "in_menu": in_menu(self._menu),
             }
+
+    def floor(self) -> dict[str, object] | None:
+        """What the page needs to show the factory at work. Without a map there is nothing to draw,
+        and without money the page can't count."""
+        if self.factory.map is None or self.factory.money is None:
+            return None
+        return factory_for_page(self.factory)
+
+    def week(self, number: object) -> dict[str, object]:
+        """Like those of the public website: nobody learns from them, or is judged on them."""
+        return week_for_page(self.factory, _whole(number, "the week", 1_000_000_000))
+
+    def network(self, name: object, generation: object) -> dict[str, Any]:
+        """One generation: its numbers, and how it did on the weeks that all generations play."""
+        training, place = self._generation(name, generation)
+        played = training.generations[place]
+        try:  # Rust knows how many numbers it needs
+            bikefactory_core.network_scores(played.numbers, 0, False, [])
+        except ValueError as problem:
+            raise DataError(f"This network can't play here: {problem}") from problem
+        return {
+            "rule": rule_for_rust(Network(played.numbers)),
+            "value": training.worth(played),
+            "on_time": played.on_time,
+            "hours": played.hours_in_factory,
+            "colour_changes": played.colour_changes,
+        }
+
+    def menu(self, asked: Mapping[str, Any]) -> None:
+        """Puts this `generation` of a `training` in the menu of the website on this computer, or
+        without a generation takes the training out of it."""
+        name, generation = asked.get("training"), asked.get("generation")
+        with self._lock:
+            if generation is None:
+                take_from_menu(self._menu, str(name))
+            else:
+                training, place = self._generation(name, generation)
+                put_in_menu(self._menu, str(name), training, place)
+
+    def _generation(self, name: object, generation: object) -> tuple[Training, int]:
+        """Reads the file again, which takes some 15 ms. To remember all networks of all trainings
+        would fill the memory for nothing."""
+        file = next((file for file in self._files() if self._name(file) == name), None)
+        if file is None:
+            raise DataError("This training is not there any more")
+        training = _load(file, Training, DataError)
+        place = _whole(generation, "the generation", training.learned, least=0)
+        if not training.generations[place].numbers:
+            raise DataError("The network of this generation was not kept")
+        return training, place
 
     def start(self, asked: Mapping[str, Any]) -> None:
         """`go_on`: the name of a saved training, or nothing for a new one. `name`: of a new one, or
@@ -217,14 +284,19 @@ class Room:
         }
 
     def _trainings(self) -> list[dict[str, Any]]:
-        """The newest first."""
+        """The newest first, and at the end the published one."""
         found = []
-        for file in self.folder.rglob("*.json"):
+        for file in self._files():
             try:
-                found.append((file.stat().st_mtime, self._read(file)))
+                when = 0 if file == self._published else file.stat().st_mtime
+                found.append((when, self._read(file)))
             except FileNotFoundError:
                 continue  # deleted right now
         return [training for _, training in sorted(found, key=lambda each: -each[0])]
+
+    def _files(self) -> list[Path]:
+        published = [self._published] if self._published else []
+        return [*self.folder.rglob("*.json"), *published]
 
     def _read(self, file: Path) -> dict[str, Any]:
         """Only again when it has changed: with all the networks, a file can be large."""
@@ -253,6 +325,8 @@ class Room:
             refused = (
                 "Here a trained network learned to save paint. The training room can't do that"
             )
+        elif file == self._published:
+            refused = "It is the network of the website, and only some of its generations were kept"
         elif not same_factory:
             refused = "It learned in another factory, or before the program changed"
         else:
@@ -261,12 +335,14 @@ class Room:
             except DataError as why:
                 refused = str(why)
         values = [training.worth(generation) for generation in training.generations]
+        kept = [place for place, each in enumerate(training.generations) if each.numbers]
         return {
             "kind": "saving paint" if training.price else "network",
             "learned": training.learned,
             "result": aim(training.generations[training.best]),
             "values": [round(value, 3) for value in values],
             "best": training.best,
+            "kept": None if len(kept) == len(values) else kept,  # None: every generation can play
             "seconds": sum(training.seconds),
             "took": training.seconds,
             "seed": seed,
@@ -292,6 +368,8 @@ class Room:
         return self.folder / f"{name}.json"
 
     def _name(self, file: Path) -> str:
+        if file == self._published:
+            return file.with_suffix("").as_posix()
         return file.relative_to(self.folder).with_suffix("").as_posix()
 
 
@@ -326,9 +404,9 @@ def _new_seed(trainings: Sequence[Mapping[str, Any]]) -> int:
     return next(seed for seed in range(1, len(used) + 2) if seed not in used)
 
 
-def _whole(number: object, what: str, most: int) -> int:
-    if not isinstance(number, int) or isinstance(number, bool) or not 1 <= number <= most:
-        raise DataError(f"The number of {what} must be a whole number from 1 to {most}")
+def _whole(number: object, what: str, most: int, least: int = 1) -> int:
+    if not isinstance(number, int) or isinstance(number, bool) or not least <= number <= most:
+        raise DataError(f"The number of {what} must be a whole number from {least} to {most}")
     return number
 
 
@@ -382,14 +460,22 @@ def room_server(room: Room, page: Path = PAGE, port: int = 0) -> ThreadingHTTPSe
         def do_GET(self) -> None:
             if not self._is_from_here():
                 return
-            if self.path == "/state":
-                self._send("application/json", _json(room.state()))
+            path, asked = urlsplit(self.path).path, dict(parse_qsl(urlsplit(self.path).query))
+            number = int(asked["number"]) if asked.get("number", "").isdecimal() else None
+            answers: dict[str, Callable[[], object]] = {
+                "/state": room.state,
+                "/factory": room.floor,
+                "/week": lambda: room.week(number),
+                "/network": lambda: room.network(asked.get("training"), number),
+            }
+            if path in answers:
+                self._answer(answers[path])
                 return
             # Only what is in the folder can be asked for, so no address leads out of it.
             files = {
                 f"/{f.relative_to(page).as_posix()}": f for f in page.rglob("*") if f.is_file()
             }
-            file = files.get("/training.html" if self.path == "/" else self.path)
+            file = files.get("/training.html" if path == "/" else path)
             if file is None:
                 self.send_error(404)
             else:
@@ -409,6 +495,8 @@ def room_server(room: Room, page: Path = PAGE, port: int = 0) -> ThreadingHTTPSe
                     room.start(asked)
                 elif self.path == "/stop":
                     room.stop()
+                elif self.path == "/menu":
+                    room.menu(asked)
                 else:
                     self.send_error(404)
                     return
@@ -418,6 +506,12 @@ def room_server(room: Room, page: Path = PAGE, port: int = 0) -> ThreadingHTTPSe
                 self.send_error(400)
             else:
                 self._send("application/json", _json(room.state()))
+
+        def _answer(self, ask: Callable[[], object]) -> None:
+            try:
+                self._send("application/json", _json(ask()))
+            except (DataError, FileNotFoundError) as problem:
+                self._send("application/json", _json({"problem": str(problem)}), 400)
 
         def _is_from_here(self) -> bool:
             """Any website that is open in the browser can send something to this address, and can
@@ -466,7 +560,7 @@ def training_room(
         say(f"The training room is already open: {address}")
         webbrowser.open(address)
         return
-    room = Room(factory, folder, others)
+    room = Room(factory, folder, others, published=COURSE_FILE)
     try:
         server = room_server(room, port=PORT)
     except OSError as problem:

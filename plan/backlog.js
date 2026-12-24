@@ -3492,7 +3492,13 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`uv run bikefactory studio`",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       72
+      ],
+      "model": "opus"
+     }
     }
    ]
   },
