@@ -10,10 +10,10 @@ from pathlib import Path
 
 import bikefactory_core
 import pytest
-from before_carts import large_without_carts
 
 from bikefactory.cli import main
 from bikefactory.comparison import FIRST_WEEK
+from bikefactory.factory import load_factory
 from bikefactory.genetic import (
     JUDGING_WEEKS,
     UNSEEN_WEEKS,
@@ -27,7 +27,7 @@ from bikefactory.simulator import Simulation, Summary, play_many
 from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND
 
 ROOT = Path(__file__).parents[1]
-LARGE = large_without_carts()  # what the scores below were measured in
+LARGE = load_factory(ROOT / "data/factory.json")
 
 # A training small enough for a test, in a program of its own.
 TRAIN = """
@@ -102,8 +102,8 @@ def test_the_score_rises_because_the_best_candidates_go_on(watched: Watched) -> 
     scores = watched.evolved.scores
     assert len(watched.lines) == len(scores) == GENERATIONS
     assert scores[watched.evolved.generation - 1] == max(scores)
-    # The first generation is random, and its best one scores 60. Always taking the best of 60
-    # random ones never got above 69 (3 seeds), and mixing any candidates instead of the best 75.
+    # From 59 to 84. The best of 60 random candidates, again and again, never got above 75 in 8
+    # generations (3 seeds), and neither did mixing any candidates instead of the best ones.
     assert scores[-1] > 78
 
 
@@ -196,14 +196,14 @@ def test_a_method_made_for_another_factory_plays_with_a_warning(
         assert "Score: " in shown
         return shown
 
-    same = tmp_path / "same.json"
-    same.write_text(LARGE.model_dump_json(exclude_none=True), "utf-8")
-    before = json.loads(same.read_text("utf-8"))
-    now = json.loads((ROOT / "data/factory.json").read_text("utf-8"))
+    same = ROOT / "data/factory.json"
+    now = json.loads(same.read_text("utf-8"))
+    swap = {"C1": "T1", "T1": "C1"}
+    moved = [" ".join(swap.get(x, x) for x in row.split()) for row in now["map"]["squares"]]
     others = {
-        "slower to change the colour": before | {"paint_change": {"step": "Paint", "minutes": 9}},
-        "with a map": before | {"map": now["map"]},
-        "with carts": now,
+        "slower to change the colour": now | {"paint_change": {"step": "Paint", "minutes": 9}},
+        "without carts": {key: now[key] for key in now if key != "carts"},
+        "two machines changed places": now | {"map": now["map"] | {"squares": moved}},
     }
     titles = {
         "genetic": "genetic algorithm",

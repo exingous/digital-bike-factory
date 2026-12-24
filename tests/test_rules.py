@@ -3,8 +3,6 @@
 import json
 from pathlib import Path
 
-from before_carts import large_without_carts
-
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
 from bikefactory.rules import (
@@ -445,7 +443,7 @@ def test_the_network_is_told_what_matters_today_and_also_sends_the_mechanic(
 
 
 def test_the_expert_rule_and_the_trained_network_are_far_ahead_of_the_others() -> None:
-    large = large_without_carts()  # they were made for it
+    large = load_factory(ROOT / "data/factory.json")
     good = [load_expert(ROOT / "data/expert-rule.json"), load_network(ROOT / "data/network.json")]
     weeks = Runs(large, "tuning").started(range(1001, 1005))  # nobody learned from these
     played = play_many(weeks, [*(method.rule for method in good), *SIMPLE])
