@@ -1,11 +1,19 @@
-import { useCallback, useId, useRef, useState } from "react";
-import { clock, floorAt, numbersAt } from "./day.ts";
-import { drawFloor, SIGNS, shape } from "./draw.ts";
-import type { Moves } from "./moves.ts";
-import { Picture } from "./Picture.tsx";
+import { useId, useMemo, useRef, useState } from "react";
+import { clock, type Floor, floorAt, numbersAt, type State } from "./day.ts";
+import { SIGNS } from "./draw.ts";
+import { MINUTES_PER_DAY, type Moves, resultsOf } from "./moves.ts";
+import { FloorPicture, Sign } from "./Picture.tsx";
 import { canSavePaint, type Factory, type Method, type Week } from "./simulator.ts";
+import { type Time, useTime } from "./time.ts";
 
-const FIRST_MINUTE = 9 * 60; // of the day, counted from the opening: the evening shift is at work
+const FIRST_MINUTE = 7 * 60 + 45; // of the day, from the opening: soon the evening shift comes
+// Minutes of the factory in one second.
+const SPEEDS = [
+  { speed: 0.25, name: "Slow" },
+  { speed: 1, name: "Normal" },
+  { speed: 4, name: "Fast" },
+  { speed: 16, name: "Fastest" },
+];
 
 /** The whole week, as one method played it. */
 export type Played = Moves & { score: number; colourChanges: number };
@@ -26,8 +34,7 @@ const ABOUT: Record<string, string> = {
     "A rule from research, tuned for this factory. It weighs points, urgency, speed, colour and room.",
   genetic:
     "It weighs all it can see of a job. The weights come from trying many and keeping the best.",
-  network:
-    "A small AI that learned from nothing, by playing many weeks. The slider asks it to save paint too.",
+  network: "A small AI that learned only by playing.",
 };
 
 export function Page(props: {
@@ -39,33 +46,31 @@ export function Page(props: {
   second: Opening;
   expert: Played;
 }) {
-  const { factory, week, methods, play, first, second } = props;
-  const [minute, setMinute] = useState(FIRST_MINUTE);
-  const time = clock(factory, minute);
-  const expert = numbersAt(props.expert.results, minute);
-  const shared = { factory, methods, play, minute };
+  const { factory, week, methods, play, first, second, expert } = props;
+  const [day, setDay] = useState(week.morning / MINUTES_PER_DAY); // 0 is Monday
+  const morning = day * MINUTES_PER_DAY;
+  const time = useTime(FIRST_MINUTE, factory.numbers.open_minutes, 1);
+  const results = useMemo(() => resultsOf(factory, expert, morning), [factory, expert, morning]);
+  const { late, blockedHours, finished } = numbersAt(results, morning + time.minute);
+  const shared = { factory, methods, play, morning, time };
   return (
     <>
       <main>
-        <h1>The same {week.weekday} in two factories: you choose who runs them</h1>
+        <h1>The same {week.weekdays[day]} in two factories: you choose who runs them</h1>
         <p>
           A simulated bike factory: {factory.machines.length} machines,{" "}
-          {factory.numbers.workers.length} workers and {factory.ordersPerDay} new orders a day. Both
-          factories get the same orders, the same workers and the same breakdowns. Only who decides
-          what to do next can differ.
+          {factory.numbers.workers.length} workers, {factory.ordersPerDay} new orders a day. Both
+          sides get the same orders, workers and breakdowns: only who decides can differ.
         </p>
         <p>
-          The simple rules are easy opponents. A strong one is the expert rule, known from research
-          and tuned for this factory. On this day, by {time}, the expert rule has{" "}
-          <strong>
-            {expert.late} late {expert.late === 1 ? "order" : "orders"}
-          </strong>
-          , <strong>{expert.blockedHours.toFixed(1)} machine hours blocked</strong> and{" "}
-          <strong>
-            {expert.finished} {expert.finished === 1 ? "bike" : "bikes"} finished
-          </strong>
-          . In the whole week it wins <strong>{props.expert.score.toFixed(1)} of 100 points</strong>{" "}
-          with {props.expert.colourChanges} changes of paint colour.
+          The simple rules are easy opponents. A strong one is the <strong>expert rule</strong>,
+          known from research and tuned for this factory.
+          <span className="expert">
+            By {clock(factory, time.minute)} it has <strong>{late}</strong> late{" "}
+            {late === 1 ? "order" : "orders"}, <strong>{blockedHours.toFixed(1)}</strong> machine
+            hours blocked and <strong>{finished}</strong> {finished === 1 ? "bike" : "bikes"}{" "}
+            finished.
+          </span>
         </p>
         <div className="factories">
           <FactoryRunBy name="Factory 1" opening={first} {...shared} />
@@ -74,34 +79,90 @@ export function Page(props: {
         <ul className="signs">
           {SIGNS.map(({ text, drawing }) => (
             <li key={text}>
-              <Picture label="" heightPerWidth={28 / 34} draw={drawing} />
+              <Sign draw={drawing} />
               {text}
             </li>
           ))}
         </ul>
         <p className="small">
-          This is one example: {week.weekday} of made-up week {week.week}, played by the simulator
-          in your browser. No method learned from this week or was tuned on it. Another week can end
-          differently, so this is no general result. Bikes finished and hours blocked count from{" "}
-          {clock(factory, 0)}. Late are all orders that missed their deadline, also those from the
-          days before that were still in the factory this morning. Points: an order on time wins all
-          its points, a late one half of them at most, and rush orders count 3 times.
+          Between two whole minutes, only the drawing moves: the simulator counts whole minutes.
+          Carts take the shortest way along the aisles, at{" "}
+          {factory.numbers.carts?.metres_per_minute} metres a minute, and a square is{" "}
+          {factory.numbers.carts?.map.metres_per_square} metres wide. Workers and the mechanic need
+          no time to walk in this simulation, so they appear at their next machine at once. Normal
+          speed shows one minute of the factory in a second, slow a quarter of a minute, fast 4 and
+          fastest 16.
+        </p>
+        <p className="small">
+          This is one example: made-up week {week.week}, played by the simulator in your browser. No
+          method learned from this week or was tuned on it. Another week can end differently, so
+          this is no general result. Bikes finished and hours blocked count from {clock(factory, 0)}
+          . Late are all orders that missed their deadline, also those from the days before that
+          were still in the factory this morning. Points: an order on time wins all its points, a
+          late one half of them at most, and rush orders count 3 times. In the whole week the expert
+          rule wins {expert.score.toFixed(1)} of 100 points, with {expert.colourChanges} changes of
+          paint colour.
         </p>
       </main>
-      <div className="time">
-        <output htmlFor="time">{time}</output>
-        <input
-          id="time"
-          type="range"
-          min={0}
-          max={factory.numbers.open_minutes}
-          value={minute}
-          aria-label="Time of day"
-          aria-valuetext={time}
-          onChange={(event) => setMinute(event.target.valueAsNumber)}
-        />
-      </div>
+      <TimeBar {...{ factory, time, day, setDay }} weekdays={week.weekdays} />
     </>
+  );
+}
+
+function TimeBar(props: {
+  factory: Factory;
+  time: Time;
+  weekdays: string[];
+  day: number;
+  setDay: (day: number) => void;
+}) {
+  const { factory, time, weekdays, day, setDay } = props;
+  const now = clock(factory, time.minute);
+  const letGo = () => time.hold(false);
+  return (
+    <div className="time">
+      <button type="button" onClick={time.toggle}>
+        {time.playing ? "Pause" : "Play"}
+      </button>
+      <span className="clock">{now}</span>
+      <input
+        type="range"
+        min={0}
+        max={factory.numbers.open_minutes}
+        value={time.minute}
+        aria-label="Time of day"
+        // A screen reader reads each new text aloud, so while it plays there is one an hour.
+        aria-valuetext={time.playing ? `playing, after ${now.slice(0, 2)}:00` : now}
+        onChange={(event) => time.goTo(event.target.valueAsNumber)}
+        onPointerDown={() => time.hold(true)}
+        onPointerUp={letGo}
+        onPointerCancel={letGo}
+        onBlur={letGo}
+      />
+      <select
+        aria-label="Day"
+        value={weekdays[day]}
+        onChange={(event) => setDay(event.target.selectedIndex)}
+      >
+        {weekdays.map((name) => (
+          <option key={name}>{name}</option>
+        ))}
+      </select>
+      <fieldset className="speeds">
+        <legend>Speed</legend>
+        {SPEEDS.map(({ speed, name }) => (
+          <label key={name}>
+            <input
+              type="radio"
+              name="speed"
+              checked={time.speed === speed}
+              onChange={() => time.setSpeed(speed)}
+            />
+            {name}
+          </label>
+        ))}
+      </fieldset>
+    </div>
   );
 }
 
@@ -111,9 +172,10 @@ function FactoryRunBy(props: {
   factory: Factory;
   methods: Method[];
   play: Play;
-  minute: number;
+  morning: number;
+  time: Time;
 }) {
-  const { name, opening, factory, methods, play, minute } = props;
+  const { name, opening, factory, methods, play, morning, time } = props;
   const id = useId();
   const [choice, setChoice] = useState({ method: opening.method, savePaint: 0 });
   // Until the week of a new choice is played, the page shows the one before, and dims it.
@@ -126,17 +188,15 @@ function FactoryRunBy(props: {
     const week = await play(next.method, next.savePaint, isWanted);
     if (week !== undefined && isWanted()) setShown({ played: week, by: next });
   }
-  const floor = floorAt(factory, played, minute);
-  const { late, blockedHours, finished } = numbersAt(played.results, minute);
-  const { columns, rows } = shape(factory);
-  const draw = useCallback(
-    (pen: CanvasRenderingContext2D, width: number) =>
-      drawFloor(pen, factory, floorAt(factory, played, minute), width),
-    [factory, played, minute],
+  const now = morning + time.minute;
+  const floorOf = useMemo(
+    () => rememberLast((minute) => floorAt(factory, played, minute)),
+    [factory, played],
   );
-  const busy = floor.machines.filter((machine) => machine.bike && machine.blockedFor === undefined);
-  const blocked = floor.machines.filter((machine) => machine.blockedFor !== undefined);
-  const broken = floor.machines.filter((machine) => machine.broken);
+  const floor = floorOf(now);
+  const results = useMemo(() => resultsOf(factory, played, morning), [factory, played, morning]);
+  const { late, blockedHours, finished } = numbersAt(results, now);
+  const label = inWords(floor, clock(factory, time.minute));
   return (
     <section aria-label={name} aria-busy={by !== choice}>
       <div className="brain">
@@ -154,6 +214,28 @@ function FactoryRunBy(props: {
             </option>
           ))}
         </select>
+      </div>
+      <FloorPicture {...{ factory, floorOf, morning, time, label }} moves={played} />
+      <dl>
+        <div>
+          <dt>late orders</dt>
+          <dd>{late}</dd>
+        </div>
+        <div>
+          <dt>machine hours blocked</dt>
+          <dd>{blockedHours.toFixed(1)}</dd>
+        </div>
+        <div>
+          <dt>bikes finished</dt>
+          <dd>{finished}</dd>
+        </div>
+      </dl>
+      <div className="about">
+        <p>
+          {ABOUT[choice.method.name]} Whole week:{" "}
+          <strong>{played.score.toFixed(1)} of 100 points</strong>,{" "}
+          <strong>{played.colourChanges}</strong> colour changes.
+        </p>
         {canSavePaint(choice.method) && (
           <div className="paint">
             <label htmlFor={`${id}paint`}>Save paint</label>
@@ -170,30 +252,29 @@ function FactoryRunBy(props: {
           </div>
         )}
       </div>
-      <p>{ABOUT[choice.method.name]}</p>
-      <Picture
-        label={`The factory floor at ${clock(factory, minute)}: ${busy.length} machines at work, ${blocked.length} blocked, ${broken.length} broken.`}
-        heightPerWidth={rows / columns}
-        draw={draw}
-      />
-      <dl>
-        <div>
-          <dt>late orders</dt>
-          <dd>{late}</dd>
-        </div>
-        <div>
-          <dt>machine hours blocked</dt>
-          <dd>{blockedHours.toFixed(1)}</dd>
-        </div>
-        <div>
-          <dt>bikes finished</dt>
-          <dd>{finished}</dd>
-        </div>
-      </dl>
-      <p>
-        The whole week: <strong>{played.score.toFixed(1)} of 100 points</strong>,{" "}
-        <strong>{played.colourChanges}</strong> changes of paint colour.
-      </p>
     </section>
   );
+}
+
+/** The picture for somebody who can't see it. */
+function inWords({ machines, workers }: Floor, now: string): string {
+  const count = (...states: State[]) =>
+    machines.filter(({ state }) => states.includes(state)).length;
+  const onShift = workers.filter((worker) => worker.onShift);
+  const free = onShift.filter((worker) => worker.machine === undefined);
+  return (
+    `The factory floor at ${now}: ${count("works", "changes colour")} machines at work, ` +
+    `${count("blocked")} blocked, ` +
+    `${count("waits for part", "waits for mechanic", "in repair")} broken, ` +
+    `${free.length} of ${onShift.length} workers free.`
+  );
+}
+
+/** Asked for the same minute again, it gives the same answer without working it out. */
+function rememberLast<Answer>(ask: (minute: number) => Answer): (minute: number) => Answer {
+  let last: { minute: number; answer: Answer } | undefined;
+  return (minute) => {
+    if (last?.minute !== minute) last = { minute, answer: ask(minute) };
+    return last.answer;
+  };
 }

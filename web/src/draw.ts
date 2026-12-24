@@ -1,90 +1,104 @@
-// Draws one factory on a canvas, as it is at one minute (D-038). Plain TypeScript, no React.
+// Draws one factory (D-038), on two canvases that lie on each other. `drawFloor` draws all that only
+// changes at a whole minute. `drawMotion` draws what moves in between, up to 60 times a second.
+// Plain TypeScript, no React.
 
-import type { Bike, Floor } from "./day.ts";
+import { cartsAt, exitSpot } from "./carts.ts";
+import { type Area, bikeOf, type Floor, type Machine, type Person, type State } from "./day.ts";
+import {
+  BUSY,
+  DARK,
+  DEEP,
+  drawBike,
+  drawCart,
+  drawCross,
+  drawHourglass,
+  drawMechanic,
+  drawOrders,
+  drawParcel,
+  drawPerson,
+  font,
+  INK,
+  LINE,
+  type Look,
+  PAPER,
+  PERSON,
+  type Pen,
+  paint,
+  TROUBLE,
+} from "./figures.ts";
+import { MINUTES_PER_DAY, type Moves } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 
-const PAPER = "#0d4a86";
-const DARK = "#0a3e70";
-const BUSY = "#2a76bd";
-const LINE = "#cfe6ff";
-const INK = "#f4faff";
-const TROUBLE = "#ff5a36"; // only for machines and areas without room
-const BARE_METAL = "#a9bccd";
-const PAINT: Record<string, string> = {
-  red: "#ff6b81",
-  blue: "#58b4ff",
-  green: "#5fe0a0",
-  black: "#10151b",
-  white: "#ffffff",
-};
-const FONT = '"Avenir Next", "Segoe UI", system-ui, sans-serif';
-
-type Pen = CanvasRenderingContext2D;
-
 // The outer ring of the map is wall. Only a strip of it is shown, so that the squares are larger.
-const CUT = 0.75;
+const CUT = 0.9;
+const ROOM = 0.92; // the height of the break room, below the hall
 export const shape = (factory: Factory) => ({
   columns: factory.squares[0].length - 2 * CUT,
-  rows: factory.squares.length - 2 * CUT,
+  rows: factory.squares.length - 2 * CUT + ROOM,
 });
 
+const NAMED = 42; // pixels. In a smaller square nobody could read a name.
+
 /** Makes the canvas as sharp as the screen, and gives a pen that counts in CSS pixels. */
-export function penFor(canvas: HTMLCanvasElement, width: number, height: number): Pen | null {
+export function penFor(
+  canvas: HTMLCanvasElement | null,
+  width: number,
+  height: number,
+): Pen | undefined {
+  if (canvas === null) return undefined;
   const sharp = Math.min(window.devicePixelRatio || 1, 3);
-  canvas.width = Math.round(width * sharp);
-  canvas.height = Math.round(height * sharp);
-  const pen = canvas.getContext("2d");
-  pen?.scale(sharp, sharp);
+  const [across, down] = [Math.round(width * sharp), Math.round(height * sharp)];
+  if (canvas.width !== across || canvas.height !== down) {
+    canvas.width = across;
+    canvas.height = down;
+  }
+  const pen = canvas.getContext("2d") ?? undefined;
+  pen?.setTransform(sharp, 0, 0, sharp, 0, 0);
+  pen?.clearRect(0, 0, width, height);
   return pen;
 }
 
-export function drawFloor(pen: Pen, factory: Factory, floor: Floor, width: number): void {
-  const size = width / shape(factory).columns; // of a square, in pixels
+/** Moves the pen, so that it counts from the corner of the map, and gives the size of a square. */
+function onTheMap(pen: Pen, factory: Factory, width: number): number {
+  const size = width / shape(factory).columns;
   pen.translate(-CUT * size, -CUT * size);
-  const at = new Map<string, [x: number, y: number]>();
+  return size;
+}
+
+/** The upper left corner of each thing on the map, in squares. */
+function corners(factory: Factory): Map<string, [x: number, y: number]> {
+  const at = new Map<string, [number, number]>();
   factory.squares.forEach((row, y) => {
     row.forEach((sign, x) => {
       at.set(sign, [x, y]);
     });
   });
+  return at;
+}
+
+export function drawFloor(pen: Pen, factory: Factory, floor: Floor, width: number): void {
+  const size = onTheMap(pen, factory, width);
+  const at = corners(factory);
   const corner = (sign: string): [number, number] => {
     const [x, y] = at.get(sign) ?? [0, 0];
     return [x * size, y * size];
   };
-  // The height of what stands in the aisle, which runs above or below each machine and area.
-  const aisle = (sign: string): number => {
-    const [x, y] = at.get(sign) ?? [0, 0];
-    return (y + (factory.squares[y + 1]?.[x] === "." ? 1.2 : -0.32)) * size;
-  };
-
-  drawBuilding(pen, factory, corner, size);
-  factory.areas.forEach(({ sign }, step) => {
-    const [x, y] = corner(sign);
-    drawArea(pen, x, y, size, floor.areas[step]);
+  drawBuilding(pen, factory, corner, size, floor.minute % MINUTES_PER_DAY);
+  factory.areas.forEach(({ sign, step }, number) => {
+    const places = factory.numbers.places[number];
+    drawArea(pen, ...corner(sign), size, step, floor.areas[number], places);
   });
   // The glow first, so that it never covers a neighbour.
-  factory.machines.forEach(({ sign }, place) => {
-    const { blockedFor, broken } = floor.machines[place];
-    if (blockedFor !== undefined && !broken) glow(pen, ...corner(sign), size, blockedFor);
+  factory.machines.forEach(({ sign }, number) => {
+    const { state, stuckFor } = floor.machines[number];
+    if (state === "blocked") glow(pen, ...corner(sign), size, stuckFor ?? 0);
   });
-  factory.machines.forEach(({ sign, name }, place) => {
-    const [x, y] = corner(sign);
-    const machine = floor.machines[place];
-    drawMachine(pen, x, y, size, name, machine);
-    if (machine.beside) {
-      drawBike(pen, x + size * 0.76, aisle(sign), size * 0.34, machine.beside);
-    }
+  factory.machines.forEach(({ sign, name }, number) => {
+    const machine = floor.machines[number];
+    const worker = machine.job && floor.workers[machine.job.worker];
+    drawMachine(pen, ...corner(sign), size, name, machine, floor.minute, worker);
   });
-  // Several carts can stand at one place: side by side.
-  const here = new Map<string, number>();
-  for (const cart of floor.carts) {
-    const { sign } = (cart.at === "machine" ? factory.machines : factory.areas)[cart.place];
-    const others = here.get(sign) ?? 0;
-    here.set(sign, others + 1);
-    const [x] = corner(sign);
-    const across = [0.27, 0.73, 0.5, 0.04][others % 4];
-    drawCart(pen, x + size * across, aisle(sign), size * 0.4, cart.bike);
-  }
+  drawBreakRoom(pen, factory, floor, size);
 }
 
 function drawBuilding(
@@ -92,34 +106,41 @@ function drawBuilding(
   factory: Factory,
   corner: (sign: string) => [number, number],
   size: number,
+  minuteOfDay: number,
 ): void {
   const columns = factory.squares[0].length;
   const rows = factory.squares.length;
-  pen.strokeStyle = "rgba(207,230,255,.14)";
+  const wall = 0.95 * size;
+  const [across, down] = [columns * size - 2 * wall, rows * size - 2 * wall];
+  // It gets darker from the afternoon on.
+  const night = Math.min(Math.max((minuteOfDay - 420) / 360, 0), 1);
+  pen.fillStyle = `rgba(5,30,58,${0.12 + 0.36 * night})`;
+  pen.fillRect(wall, wall, across, down);
+  pen.strokeStyle = "rgba(207,230,255,.12)";
   pen.lineWidth = 1;
   pen.beginPath();
-  for (let x = 1; x < columns; x++) {
-    pen.moveTo(x * size, size);
-    pen.lineTo(x * size, (rows - 1) * size);
+  for (let x = 2; x < columns - 1; x++) {
+    pen.moveTo(x * size, wall);
+    pen.lineTo(x * size, wall + down);
   }
-  for (let y = 1; y < rows; y++) {
-    pen.moveTo(size, y * size);
-    pen.lineTo((columns - 1) * size, y * size);
+  for (let y = 2; y < rows - 1; y++) {
+    pen.moveTo(wall, y * size);
+    pen.lineTo(wall + across, y * size);
   }
   pen.stroke();
   // The walls, with a gap for each door.
   pen.strokeStyle = INK;
   pen.lineWidth = Math.max(size * 0.05, 1.5);
-  pen.strokeRect(size * 0.88, size * 0.88, (columns - 1.76) * size, (rows - 1.76) * size);
-  pen.font = `600 ${Math.max(size * 0.24, 9)}px ${FONT}`;
+  pen.strokeRect(wall, wall, across, down);
+  pen.font = font(Math.max(size * 0.24, 9));
   pen.textAlign = "left";
-  pen.textBaseline = "middle";
+  pen.textBaseline = "alphabetic";
   for (const door of ["IN", "OUT"]) {
     const [, y] = corner(door);
     pen.fillStyle = PAPER;
-    pen.fillRect(size * 0.75, y + size * 0.1, size * 0.3, size * 0.8);
+    pen.fillRect(size * 0.8, y + size * 0.1, size * 0.18, size * 0.8);
     pen.fillStyle = INK;
-    pen.fillText(door === "IN" ? "In" : "Out", size * 1.1, y + size * 0.5);
+    pen.fillText(door === "IN" ? "In" : "Out", size * 1.06, y + size * 0.32);
   }
 }
 
@@ -128,181 +149,348 @@ function drawArea(
   x: number,
   y: number,
   size: number,
-  area: Floor["areas"][number],
+  step: string,
+  { onPaper, slots, full }: Area,
+  places: number | null, // null: no limit
 ): void {
-  pen.strokeStyle = area.full ? TROUBLE : "rgba(207,230,255,.75)";
-  pen.lineWidth = area.full ? Math.max(size * 0.06, 2) : 1.2;
-  pen.setLineDash(area.full ? [] : [size * 0.08, size * 0.07]);
-  pen.strokeRect(x + size * 0.07, y + size * 0.07, size * 0.86, size * 0.86);
+  pen.strokeStyle = full ? TROUBLE : "rgba(207,230,255,.6)";
+  pen.lineWidth = full ? Math.max(size * 0.06, 2) : 1;
+  pen.setLineDash(full ? [] : [size * 0.08, size * 0.07]);
+  pen.strokeRect(x + size * 0.06, y + size * 0.06, size * 0.88, size * 0.88);
   pen.setLineDash([]);
-  const across = Math.max(Math.ceil(Math.sqrt(area.bikes.length)), 2);
-  const room = (size * 0.82) / across;
-  area.bikes.forEach((bike, place) => {
-    const column = place % across;
-    const row = Math.floor(place / across);
-    drawBike(
-      pen,
-      x + size * 0.09 + (column + 0.5) * room,
-      y + size * 0.11 + (row + 0.5) * room,
-      room * 0.76,
-      bike,
-    );
-  });
+  const isPaper = places === null;
+  const named = size >= NAMED && step !== "";
+  if (named) {
+    pen.font = font(size * 0.23, 500);
+    pen.textAlign = "left";
+    pen.textBaseline = "alphabetic";
+    pen.fillStyle = LINE;
+    pen.fillText(isPaper ? "Orders" : step, x + size * 0.12, y + size * 0.28, size * 0.76);
+  }
+  if (isPaper && onPaper > 0) {
+    drawOrders(pen, x + size * 0.28, y + size * (named ? 0.62 : 0.5), size * 0.38);
+    pen.font = font(size * (onPaper < 100 ? 0.36 : 0.26), 700);
+    pen.textAlign = "center";
+    pen.fillStyle = INK;
+    pen.fillText(String(onPaper), x + size * 0.7, y + size * (named ? 0.75 : 0.63));
+  }
+  // A rack: the bikes stand close together, each in its slot. More than fit only after a breakdown.
+  const count = Math.max(places ?? 0, slots.length);
+  const rows = named ? 2 : count > 6 ? 3 : 2;
+  const across = Math.ceil(count / rows);
+  const [wide, high] = [(size * 0.84) / across, (size * (named ? 0.6 : 0.84)) / rows];
+  const bikeSize = Math.min(wide * 1.45, high * 1.05, size * 0.4);
+  for (let slot = 0; slot < count; slot++) {
+    const middleX = x + size * 0.08 + ((slot % across) + 0.5) * wide;
+    const middleY = y + size * 0.95 - (rows - Math.floor(slot / across) - 0.5) * high;
+    const bike = slots[slot];
+    if (typeof bike === "object") {
+      drawBike(pen, middleX, middleY, bikeSize, bike);
+      continue;
+    }
+    pen.beginPath();
+    pen.arc(middleX, middleY, bike === "kept" ? size * 0.055 : size * 0.022, 0, 7);
+    pen.fillStyle = "rgba(207,230,255,.55)";
+    pen.strokeStyle = LINE;
+    pen.lineWidth = 1.2;
+    if (bike === "kept") pen.stroke();
+    else pen.fill();
+  }
 }
 
 function glow(pen: Pen, x: number, y: number, size: number, minutes: number): void {
-  const radius = size * (0.75 + 0.35 * Math.min(minutes / 60, 1)); // grows for an hour
+  const radius = size * (0.75 + 0.4 * Math.min(minutes / 60, 1)); // grows for an hour
   const [middleX, middleY] = [x + size / 2, y + size / 2];
   const light = pen.createRadialGradient(middleX, middleY, size * 0.3, middleX, middleY, radius);
-  light.addColorStop(0, "rgba(255,90,54,.75)");
+  light.addColorStop(0, "rgba(255,90,54,.8)");
   light.addColorStop(1, "rgba(255,90,54,0)");
   pen.fillStyle = light;
   pen.fillRect(x - size, y - size, 3 * size, 3 * size);
 }
+
+const GROUND: Record<State, string> = {
+  idle: DARK,
+  works: BUSY,
+  "changes colour": BUSY,
+  blocked: TROUBLE,
+  "waits for part": DEEP,
+  "waits for mechanic": DEEP,
+  "in repair": DEEP,
+};
 
 function drawMachine(
   pen: Pen,
   x: number,
   y: number,
   size: number,
-  name: string,
-  machine: Floor["machines"][number],
+  name: string, // "Weld 4", or nothing in the legend
+  { state, bike, job, partArrives }: Machine,
+  minute: number,
+  worker?: Person,
 ): void {
-  const { bike, blockedFor, broken } = machine;
-  pen.fillStyle = broken ? DARK : blockedFor !== undefined ? TROUBLE : bike ? BUSY : DARK;
+  const named = size >= NAMED && name !== "";
+  const [step, number] = name.split(" ");
+  pen.fillStyle = GROUND[state];
   pen.strokeStyle = LINE;
   pen.lineWidth = 1.2;
   pen.beginPath();
-  pen.roundRect(x + size * 0.07, y + size * 0.07, size * 0.86, size * 0.86, size * 0.08);
+  pen.roundRect(x + size * 0.05, y + size * 0.05, size * 0.9, size * 0.9, size * 0.09);
   pen.fill();
   pen.stroke();
-  const named = size >= 42; // smaller, and nobody could read it
+  pen.textBaseline = "alphabetic";
   if (named) {
-    pen.fillStyle = INK;
-    pen.font = `600 ${size * 0.19}px ${FONT}`;
+    pen.textAlign = "right";
+    pen.font = font(size * 0.56, 700);
+    pen.fillStyle = "rgba(207,230,255,.17)";
+    pen.fillText(number, x + size * 0.9, y + size * 0.87);
     pen.textAlign = "left";
-    pen.textBaseline = "alphabetic";
-    pen.fillText(name, x + size * 0.12, y + size * 0.27, size * 0.76);
+    pen.font = font(size * 0.255);
+    pen.fillStyle = INK;
+    pen.fillText(step, x + size * 0.11, y + size * 0.28, size * 0.78);
   }
-  const middle = y + size * (named ? 0.64 : 0.54);
-  if (bike) drawBike(pen, x + size * 0.5, middle, size * (named ? 0.5 : 0.6), bike);
-  if (broken) drawCross(pen, x + size * 0.5, middle, size * 0.24);
-}
-
-export function drawCross(pen: Pen, x: number, y: number, half: number): void {
-  pen.strokeStyle = "#ffffff";
-  pen.lineWidth = half * 0.32;
-  pen.beginPath();
-  pen.moveTo(x - half, y - half);
-  pen.lineTo(x + half, y + half);
-  pen.moveTo(x + half, y - half);
-  pen.lineTo(x - half, y + half);
-  pen.stroke();
-}
-
-function drawCart(pen: Pen, x: number, y: number, size: number, bike: Bike | undefined): void {
-  if (bike) drawBike(pen, x, y - size * 0.12, size * 0.85, bike);
-  pen.fillStyle = INK;
-  pen.beginPath();
-  pen.roundRect(x - size * 0.5, y + size * 0.24, size, size * 0.14, size * 0.05);
-  pen.fill();
-  for (const wheel of [-0.3, 0.3]) {
-    pen.beginPath();
-    pen.arc(x + size * wheel, y + size * 0.45, size * 0.09, 0, 7);
-    pen.fill();
+  const middle = y + size * (named ? 0.62 : 0.5);
+  const wide = size * (named ? 0.5 : 0.54);
+  if (state === "changes colour" && job?.newColour) {
+    drawNewColour(pen, x, middle, size, job.newColour, named);
+  } else if (bike) {
+    drawBike(pen, x + size * (worker ? 0.39 : 0.49), middle, wide, bike);
+  }
+  if (worker) {
+    drawPerson(pen, x + size * 0.79, middle + size * 0.02, size * 0.38, !worker.onShift);
+  }
+  if (GROUND[state] !== DEEP) return;
+  drawCross(pen, x + size * 0.35, middle, size * 0.19);
+  const side = x + size * 0.76;
+  if (state === "in repair") {
+    drawMechanic(pen, side - size * 0.07, middle + size * 0.02, size * 0.36);
+  } else if (state === "waits for mechanic") {
+    drawHourglass(pen, side, middle, size * 0.34);
+  } else {
+    drawParcel(pen, side, middle - size * 0.04, size * 0.26);
+    if (!named || partArrives === undefined) return;
+    pen.font = font(size * 0.21);
+    pen.textAlign = "center";
+    pen.fillStyle = INK;
+    pen.fillText(`${Math.ceil((partArrives - minute) / 60)} h`, side, y + size * 0.88);
   }
 }
 
-/** A bike of this width, around this point. */
-export function drawBike(
+/** From which colour to which, in words where there is room for them. */
+function drawNewColour(
   pen: Pen,
   x: number,
-  y: number,
+  middle: number,
   size: number,
-  bike: Omit<Bike, "number">,
+  { from, to }: { from: string; to: string },
+  named: boolean,
 ): void {
-  const colour = bike.colour === null ? BARE_METAL : (PAINT[bike.colour] ?? BARE_METAL);
-  const wheel = size * 0.24;
-  const back = -size * 0.34;
-  const front = size * 0.34;
-  const ground = size * 0.14;
-  const top = -size * 0.2;
-  pen.save();
-  pen.translate(x, y);
-  pen.lineCap = "round";
-  pen.lineJoin = "round";
-  // Twice: a wide dark line, then the colour on it, so that it can be seen on any ground.
-  const outline = bike.colour === "black" ? LINE : "#062a4d";
-  for (const [ink, thick] of [
-    [outline, size * (bike.colour === "black" ? 0.16 : 0.2)],
-    [colour, Math.max(size * 0.095, 1)],
-  ] as const) {
-    pen.strokeStyle = ink;
-    pen.lineWidth = thick;
-    pen.beginPath();
-    for (const middle of [back, front]) {
-      pen.moveTo(middle + wheel, ground);
-      pen.arc(middle, ground, wheel, 0, 7);
-    }
-    pen.moveTo(back, ground);
-    pen.lineTo(-size * 0.12, top);
-    pen.lineTo(size * 0.22, top);
-    pen.lineTo(0, ground);
-    pen.lineTo(back, ground);
-    pen.moveTo(0, ground);
-    pen.lineTo(-size * 0.12, top);
-    pen.moveTo(front, ground);
-    pen.lineTo(size * 0.2, -size * 0.32);
-    pen.stroke();
+  if (named) {
+    pen.textAlign = "left";
+    pen.font = font(size * 0.23, 700);
+    pen.lineJoin = "round";
+    pen.lineWidth = size * 0.05;
+    [from, `\u2192 ${to}`].forEach((word, line) => {
+      const y = middle + size * (0.23 * line - 0.03);
+      const colour = [from, to][line];
+      pen.strokeStyle = colour === "black" ? LINE : DEEP;
+      pen.strokeText(word, x + size * 0.11, y, size * 0.5);
+      pen.fillStyle = paint(colour);
+      pen.fillText(word, x + size * 0.11, y, size * 0.5);
+    });
+    return;
   }
-  pen.fillStyle = "#ffffff";
-  if (bike.rush) {
+  pen.lineWidth = 1;
+  pen.strokeStyle = LINE;
+  [from, to].forEach((colour, place) => {
+    pen.fillStyle = paint(colour);
     pen.beginPath();
-    pen.moveTo(-size * 0.2, -size * 0.26);
-    pen.lineTo(-size * 0.2, -size * 0.7);
-    pen.lineTo(size * 0.14, -size * 0.58);
-    pen.lineTo(-size * 0.2, -size * 0.44);
+    pen.arc(x + size * (0.2 + 0.36 * place), middle, size * 0.1, 0, 7);
     pen.fill();
-  }
-  if (bike.late) {
-    pen.font = `800 ${size * 0.55}px ${FONT}`;
-    pen.textAlign = "center";
-    pen.textBaseline = "alphabetic";
-    pen.fillText("!", size * 0.46, -size * 0.18);
-  }
-  pen.restore();
+    pen.stroke();
+  });
+  pen.beginPath();
+  pen.moveTo(x + size * 0.33, middle - size * 0.09);
+  pen.lineTo(x + size * 0.42, middle);
+  pen.lineTo(x + size * 0.33, middle + size * 0.09);
+  pen.stroke();
 }
 
-const plain = { colour: null, rush: false, late: false };
-const numbered = { ...plain, number: 0 };
+/** Below the hall: everybody on shift has a spot here. It is empty while they are at a machine. */
+function drawBreakRoom(pen: Pen, factory: Factory, floor: Floor, size: number): void {
+  const left = 0.95 * size;
+  const top = (factory.squares.length - 0.95 + 0.12) * size;
+  const wide = (factory.squares[0].length - 1.9) * size;
+  const high = 0.74 * size;
+  pen.fillStyle = "rgba(5,30,58,.4)";
+  pen.beginPath();
+  pen.roundRect(left, top, wide, high, size * 0.1);
+  pen.fill();
+  const middle = top + high / 2;
+  const spot = (x: number, person: Person, draw: typeof drawPerson | typeof drawMechanic) => {
+    if (person.machine === undefined) {
+      draw(pen, x, middle, size * 0.46);
+      return;
+    }
+    pen.fillStyle = PERSON;
+    pen.globalAlpha = 0.45;
+    pen.beginPath();
+    pen.arc(x, middle + size * 0.12, size * 0.04, 0, 7);
+    pen.fill();
+    pen.globalAlpha = 1;
+  };
+  const workers = floor.workers.filter((worker) => worker.onShift);
+  const free = workers.filter((worker) => worker.machine === undefined);
+  const long = size >= NAMED;
+  const room = size * 3.35;
+  pen.font = font(long ? size * 0.26 : 11);
+  pen.textAlign = "left";
+  pen.textBaseline = "middle";
+  pen.fillStyle = INK;
+  const words = `${free.length} free${long ? ` worker${free.length === 1 ? "" : "s"}` : ""}`;
+  pen.fillText(workers.length > 0 ? words : "closed", left + size * 0.2, middle, room);
+  const pitch = (wide - room - size * 1.7) / Math.max(workers.length, 1);
+  workers.forEach((worker, place) => {
+    spot(left + room + (place + 0.5) * pitch, worker, drawPerson);
+  });
+  floor.mechanics.forEach((mechanic) => {
+    if (mechanic.onShift) spot(left + wide - size * 0.7, mechanic, drawMechanic);
+  });
+}
 
-/** One small picture for the legend: `drawing` gets a pen and works on 34 by 28 pixels. */
+/** What moves between two minutes: the carts, and how far each job is. `speed` is in minutes of the
+ * factory a second: the faster, the longer the line that a cart leaves behind. */
+export function drawMotion(
+  pen: Pen,
+  factory: Factory,
+  moves: Moves,
+  floor: Floor,
+  now: number,
+  speed: number,
+  width: number,
+): void {
+  const size = onTheMap(pen, factory, width);
+  const at = corners(factory);
+  factory.machines.forEach(({ sign }, number) => {
+    const { job, repaired } = floor.machines[number];
+    const [x, y] = at.get(sign) ?? [0, 0];
+    if (job) {
+      drawBar(pen, (x + 0.12) * size, (y + 0.86) * size, size, (now - job.from) / job.minutes);
+      const age = (now - job.from) / Math.max(speed * 0.5, 0.2);
+      if (age < 1 && speed <= 2) {
+        // It has just started: the machine lights up.
+        pen.fillStyle = `rgba(255,255,255,${0.3 * (1 - age) ** 2})`;
+        pen.beginPath();
+        pen.roundRect((x + 0.05) * size, (y + 0.05) * size, size * 0.9, size * 0.9, size * 0.09);
+        pen.fill();
+      }
+    }
+    if (repaired !== undefined) {
+      drawBar(pen, (x + 0.12) * size, (y + 0.86) * size, size, repaired);
+    }
+  });
+
+  const carts = cartsAt(factory, moves.rides, now);
+  const riding = new Set(carts.map((cart) => cart.carries));
+  factory.machines.forEach(({ sign }, number) => {
+    const { beside } = floor.machines[number];
+    if (beside === undefined || riding.has(beside.number)) return;
+    const [x, y] = exitSpot(factory, sign);
+    drawBike(pen, x * size, y * size, size * 0.4, beside);
+  });
+  drawTrails(pen, factory, moves, now, speed, size);
+  for (const { at, carries } of carts) {
+    const bike = carries === undefined ? undefined : bikeOf(moves.orders[carries], floor.minute);
+    drawCart(pen, at[0] * size, at[1] * size, size * 0.44, bike);
+  }
+}
+
+function drawBar(pen: Pen, x: number, y: number, size: number, share: number): void {
+  pen.fillStyle = "rgba(6,42,77,.7)";
+  pen.fillRect(x, y, size * 0.76, size * 0.05);
+  pen.fillStyle = INK;
+  pen.fillRect(x, y, size * 0.76 * Math.min(share, 1), size * 0.05);
+}
+
+// Of a trail, in minutes: a cart drives over less than one square in it, so the line has its corners.
+const PIECE = 0.09;
+
+/** Where each cart was a moment ago, as a fading line. */
+function drawTrails(
+  pen: Pen,
+  factory: Factory,
+  moves: Moves,
+  now: number,
+  speed: number,
+  size: number,
+): void {
+  const pieces = Math.ceil(Math.min(speed * 0.45, 2.2) / PIECE);
+  const moments = Array.from({ length: pieces + 1 }, (_, n) => now - n * PIECE);
+  const places = moments.map((moment) => cartsAt(factory, moves.rides, moment));
+  pen.lineCap = "butt";
+  moves.rides.forEach((_, cart) => {
+    for (let piece = pieces; piece > 0; piece--) {
+      const [from, to] = [places[piece][cart], places[piece - 1][cart]];
+      if (from.at[0] === to.at[0] && from.at[1] === to.at[1]) continue;
+      const order = to.carries === undefined ? undefined : moves.orders[to.carries];
+      const colour = order ? bikeOf(order, now).colour : null;
+      pen.strokeStyle = colour === null || colour === "black" ? LINE : paint(colour);
+      pen.globalAlpha = (order ? 0.6 : 0.25) * (1 - piece / (pieces + 1));
+      pen.lineWidth = size * (order ? 0.16 : 0.08);
+      pen.beginPath();
+      pen.moveTo(from.at[0] * size, (from.at[1] + 0.15) * size);
+      pen.lineTo(to.at[0] * size, (to.at[1] + 0.15) * size);
+      pen.stroke();
+    }
+  });
+  pen.globalAlpha = 1;
+}
+
+const plain: Look = { colour: null, rush: false, late: false };
+const bare = { ...plain, number: 0 };
+const machine = (pen: Pen, state: State, more?: Partial<Machine>) =>
+  drawMachine(pen, 1, -3, 34, "", { state, ...more }, 0);
+const area = (pen: Pen, slots: Area["slots"], full: boolean) =>
+  drawArea(pen, 1, -3, 34, "", { onPaper: 0, slots, full }, 4);
+/** One small picture for the legend: `drawing` gets a pen and works on 36 by 28 pixels. */
 export const SIGNS: { text: string; drawing: (pen: Pen) => void }[] = [
   {
-    text: "bare metal, then painted",
+    text: "bike: bare metal, then painted",
     drawing: (pen) => {
-      drawBike(pen, 9, 15, 15, plain);
-      drawBike(pen, 25, 15, 15, { ...plain, colour: "red" });
+      drawBike(pen, 9, 15, 16, plain);
+      drawBike(pen, 26, 15, 16, { ...plain, colour: "red" });
     },
   },
   { text: "rush order", drawing: (pen) => drawBike(pen, 17, 18, 22, { ...plain, rush: true }) },
-  { text: "late", drawing: (pen) => drawBike(pen, 14, 17, 22, { ...plain, late: true }) },
+  { text: "late order", drawing: (pen) => drawBike(pen, 14, 17, 22, { ...plain, late: true }) },
+  { text: "orders that nobody has started", drawing: (pen) => drawOrders(pen, 16, 15, 20) },
+  { text: "cart", drawing: (pen) => drawCart(pen, 18, 13, 28, { ...plain, colour: "blue" }) },
+  { text: "worker, below the hall when free", drawing: (pen) => drawPerson(pen, 18, 14, 24) },
+  {
+    text: "worker finishing a job after the shift",
+    drawing: (pen) => drawPerson(pen, 18, 14, 24, true),
+  },
+  { text: "mechanic, below the hall when free", drawing: (pen) => drawMechanic(pen, 15, 14, 24) },
+  {
+    text: "changing the paint colour",
+    drawing: (pen) => {
+      const newColour = { from: "red", to: "green", until: 8 };
+      const job = { from: 0, until: 8, minutes: 8, worker: 0, newColour };
+      machine(pen, "changes colour", { job });
+    },
+  },
   {
     text: "blocked: done, but no room to leave",
-    drawing: (pen) =>
-      drawMachine(pen, 3, 0, 28, "", { bike: numbered, blockedFor: 0, broken: false }),
+    drawing: (pen) => machine(pen, "blocked", { bike: bare }),
   },
+  { text: "broken, waits for a part", drawing: (pen) => machine(pen, "waits for part") },
   {
-    text: "broken",
-    drawing: (pen) => drawMachine(pen, 3, 0, 28, "", { broken: true }),
+    text: "broken, waits for the mechanic",
+    drawing: (pen) => machine(pen, "waits for mechanic"),
   },
+  { text: "being repaired", drawing: (pen) => machine(pen, "in repair") },
   {
-    text: "waiting area",
-    drawing: (pen) => drawArea(pen, 3, 0, 28, { bikes: [numbered], full: false }),
+    text: "waiting area; a ring is a place kept for a bike on its way",
+    drawing: (pen) => area(pen, [bare, "kept"], false),
   },
-  {
-    text: "full, with the bikes on their way",
-    drawing: (pen) => drawArea(pen, 3, 0, 28, { bikes: [], full: true }),
-  },
-  { text: "cart", drawing: (pen) => drawCart(pen, 17, 14, 30, { ...numbered, colour: "blue" }) },
+  { text: "full waiting area", drawing: (pen) => area(pen, [bare, bare, bare, "kept"], true) },
 ];
