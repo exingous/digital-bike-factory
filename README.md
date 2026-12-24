@@ -24,7 +24,7 @@ make setup
 uv run bikefactory show factory
 uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factory.json
 uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.json
-uv run bikefactory run data/days/sample-day.json --order O1   # one order, step by step
+uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.json --order O1   # one order
 uv run bikefactory run --week 3 --rule expert                 # a made-up week of 1000 orders, and its jams
 uv run bikefactory compare --pool tuning --weeks 50           # five ways to choose, side by side
 uv run bikefactory show genetic                               # what the genetic algorithm learned
@@ -73,7 +73,11 @@ with seeds 1, 2 and 3 scored 92.1, 92.3 and 91.9, against 90.2 for the expert ru
 is judged (story E12-S07, on the final factory), several trainings will play the test weeks.
 
 Both see which waiting areas are full and which machines are blocked. On the same development weeks that
-is worth 0.7 to 0.9 points to the expert rule and 0.4 to 0.7 to the genetic algorithm, over 3 seeds each.
+is worth 0.7 to 0.9 points to the expert rule and 0.4 to 0.7 to the genetic algorithm, over 3 seeds each
+(measured once with throwaway code, so no command repeats it).
+
+The expert rule could still be a little better: it sends the mechanic to the shortest repair and does not look at
+blocked machines there. Doing so gave it 0.2 to 0.3 points on development weeks. It will, before the final comparison.
 
 ```sh
 uv run bikefactory compare          # plays them all again, and adds its lines to results/runs.tsv
