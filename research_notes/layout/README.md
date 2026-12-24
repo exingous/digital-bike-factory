@@ -1,6 +1,12 @@
 # Which changes earn money? (E15-S01)
 24 December 2026. Throwaway code. It answers what E15-S02 and E15-S03 should build.
 
+> **All dollars below are from before E11-S08,** when a late bike paid by the minute. Now each hour begun counts whole
+> (D-049), so late bikes cost more. Played again on the same 300 weeks, with the same rules by hand: the published
+> network earns $8,540 a week instead of $9,884. Refusing brings +$5,283 ± 1,110, converting +$3,105 ± 1,159, both
+> +$6,538 ± 1,434, and converting on top of refusing +$1,255 ± 463. The story below: −$40,985 by waiting, +$13,609 with
+> the conversion. No conclusion changes.
+
 ## The answer
 A normal week leaves the published network **$9,884** of profit. Two simple rules written by hand, on top of it:
 
