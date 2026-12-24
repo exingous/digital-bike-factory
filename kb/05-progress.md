@@ -31,12 +31,11 @@ These weeks are used up now. The network has a slider for saving paint (D-033, `
 The big training is done and judged (E12-S07, results/final-comparison.md), on 300 normal test weeks: 5 networks 93.0,
 5 genetic algorithms 92.3 (network +0.70 ± 0.35, a win), expert 90.6 (+2.40 ± 0.39). In calm weeks network and genetic tie.
 Network 3 and genetic algorithm 5, the middle ones, are published.
-The website: a blueprint with little bikes (D-038), two factories side by side (D-039), React and a canvas on GitHub Pages (D-040),
-what-ifs as surprises (D-041). It is online, https://exingous.github.io/digital-bike-factory/, published by CI from main;
-`make demo` opens it here. A visitor chooses who runs each factory, and their browser plays the week with the Rust simulator, event for
-event as in Python. It plays by itself, day after day: carts on their ways, workers, mechanic,
-jams, at four speeds. A test compares the screen with Python's log at every minute. Not yet: why it jams, and the network's choices.
-Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 with its Why.
+The website is online, https://exingous.github.io/digital-bike-factory/, published by CI from main; `make demo` opens it here. React and a
+canvas (D-040), two flat factories, the week played in the browser by the Rust simulator, event for event as in Python.
+New direction since 2026-12-24 (D-042): one large factory in 3D (D-043), money (D-045) and profit as the only goal (D-046), machines that
+can be converted, a training room on the own computer (D-044). Then everybody is trained and judged once more (E11-S05).
+Leo handed Claude the choices of M1 to M3; each one is in kb/04 with its Why.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 

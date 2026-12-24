@@ -37,8 +37,8 @@ window.BACKLOG = {
    },
    {
     "id": "M3",
-    "title": "The floor and the show",
-    "description": "The factory gets a map, where bikes travel and get stuck; then the one big training and the honest judgement; then a public website to watch, question and break it; README and v1.0."
+    "title": "The real factory and the show",
+    "description": "The factory gets a map, then money (a late bike costs), machines that can be converted and moved, and orders that can be refused. The brain plays for profit. You see it all in one large 3D factory, train networks from a page on your own computer and watch each new one play; then the final training, the judgement and v1.0."
    },
    {
     "id": "M4",
@@ -51,14 +51,9 @@ window.BACKLOG = {
     "description": "After v1.0: workers with stats, shifts and breaks, who can be assigned to a place and a time."
    },
    {
-    "id": "M6",
-    "title": "The money",
-    "description": "After v1.0: everything the factory earns and spends, and whether it is profitable."
-   },
-   {
     "id": "M7",
     "title": "The machine market",
-    "description": "After v1.0: with a budget, the brain buys, moves and sells machines to build a better factory, and visitors try to beat it."
+    "description": "Right after v1.0: with the money it earned, the brain buys, moves and sells machines to build a better factory, and visitors try to beat it."
    }
   ],
   "version": "2026-12-22",
@@ -2420,7 +2415,7 @@ window.BACKLOG = {
    "id": "E12",
    "phase": "M3",
    "title": "The floor: every metre counts",
-   "goal": "The factory stands on a map with limited room. Bikes travel from machine to machine, each model by its own route, and a full waiting area blocks the machine before it. Then everybody is trained once more, for real, and judged.",
+   "goal": "The factory stands on a map with limited room. Bikes travel from machine to machine, each model by its own route, and a full waiting area blocks the machine before it. Then everybody is trained once more, and judged by points; the judgement by profit is in E11.",
    "showcase_value": "Explains at a glance why running a factory is hard: a choice at one machine causes a jam three machines further.",
    "kb_refs": [
     "kb/04 D-030"
@@ -2823,6 +2818,567 @@ window.BACKLOG = {
       "decision"
      ],
      "check": "kb/04 has the entry",
+     "status": "done",
+     "result": {
+      "prs": [
+       64
+      ],
+      "model": "opus"
+     }
+    }
+   ]
+  },
+  {
+   "id": "E11",
+   "phase": "M3",
+   "title": "The money: the brain plays for profit",
+   "goal": "Everything the factory earns and spends is counted, so that Leo and visitors see whether it is profitable, why, and what would make it more so.",
+   "showcase_value": "Turns 'more bikes on time' into the number every company cares about: profit.",
+   "kb_refs": [
+    "kb/04 D-045",
+    "kb/04 D-046"
+   ],
+   "stories": [
+    {
+     "id": "E11-S01",
+     "title": "Decide what money is counted and how",
+     "type": "decision",
+     "user_story": "As Leo, I want to choose this with its consequences in front of me: Which money goes in and out, and how detailed is it?",
+     "description": "No extra notes.",
+     "acceptance_criteria": [
+      "Leo sees each option with a concrete consequence, and chooses",
+      "kb/04 records the choice and its Why; answered questions leave kb/03"
+     ],
+     "subtasks": [],
+     "decision": {
+      "question": "Which money goes in and out, and how detailed is it?",
+      "options": [
+       {
+        "label": "A) Money that changes with the day: sales, late penalties, materials, wages, energy, repairs",
+        "pros": "Shows directly what the brain's choices earn or cost",
+        "cons": "Not the whole factory: it can look profitable when it isn't"
+       },
+       {
+        "label": "B) Everything: A, plus rent, wear of the machines, insurance, storage, delivery, office costs, loan interest and taxes, spread per day",
+        "pros": "The true answer to 'are we profitable?'",
+        "cons": "About 15 numbers to find and defend, all invented or taken from public averages"
+       },
+       {
+        "label": "C) B, plus cash over time: invoices paid late, loans, buying machines",
+        "pros": "A small business simulator",
+        "cons": "A project of its own"
+       }
+      ],
+      "recommendation": "B: Leo asked for all the money. Show the costs that choices can change apart from the fixed ones, so that it stays easy to read.",
+      "blocks": [
+       "E11-S02"
+      ]
+     },
+     "resolves": [],
+     "depends_on": [],
+     "priority": "should",
+     "size": "S",
+     "estimate": {
+      "tokens": 60000,
+      "model": "opus",
+      "why": "needs judgement with Leo",
+      "effort": "high"
+     },
+     "tags": [
+      "decision"
+     ],
+     "check": "kb/04 has the entry",
+     "status": "done",
+     "result": {
+      "prs": [
+       64
+      ],
+      "model": "opus"
+     }
+    },
+    {
+     "id": "E11-S02",
+     "title": "Describe all the money in one file",
+     "type": "feature",
+     "user_story": "As Leo, I want every price and cost in one readable file with where it comes from, so that I can check and change them.",
+     "description": "D-045 has the list and the size of the numbers. The numbers go in data/factory.json (D-008), so that a file with money is still one factory. The tiny factory gets round numbers that can be worked out by hand.",
+     "acceptance_criteria": [
+      "In: the price of each bike model, and what a rush order pays on top",
+      "Out, changed by choices: materials, late penalties, paint thrown away at a colour change, energy, repair parts, work after the shift",
+      "Out, whatever happens: wages, rent, wear of the machines, insurance and office",
+      "Each number says if it is invented or where it was found; the currency is in the file",
+      "A missing or impossible number is refused with the reason"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E11-S01"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 110000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "`bikefactory show money`",
+     "status": "todo"
+    },
+    {
+     "id": "E11-S03",
+     "title": "Work out the profit of a run",
+     "type": "feature",
+     "user_story": "As Leo, I want to see what the factory earned and spent, so that I know if it is profitable.",
+     "description": "Worked out in Rust, because training needs it for every week played. The browser gets it too. Profit does not change how anybody plays yet: play stays the same, event for event.",
+     "acceptance_criteria": [
+      "A small day worked out by hand gives the same profit",
+      "The report shows sales, each kind of cost, and the profit per day, per bike and per model",
+      "Every amount can be traced to what happened in the event log, and nothing is counted twice",
+      "It says how many bikes a day are needed to stop losing money"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E11-S02"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 200000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "`bikefactory money` on a week",
+     "status": "todo"
+    },
+    {
+     "id": "E11-S04",
+     "title": "Decide what the brain aims for",
+     "type": "decision",
+     "user_story": "As Leo, I want to choose this with its consequences in front of me: Does the network aim for bikes on time, or for profit?",
+     "description": "No extra notes.",
+     "acceptance_criteria": [
+      "Leo sees each option with a concrete consequence, and chooses",
+      "kb/04 records the choice and its Why; answered questions leave kb/03"
+     ],
+     "subtasks": [],
+     "decision": {
+      "question": "Does the network aim for bikes on time, or for profit?",
+      "options": [
+       {
+        "label": "A) Keep bikes on time, and report the profit",
+        "pros": "Nothing to train again",
+        "cons": "The brain may choose something expensive without knowing"
+       },
+       {
+        "label": "B) Aim for profit; late penalties make lateness cost money",
+        "pros": "The real goal of a factory, in one number",
+        "cons": "It may let a cheap bike be late to earn more; must be trained again"
+       },
+       {
+        "label": "C) Train both and compare them",
+        "pros": "Shows a real dilemma: happy customers or more money",
+        "cons": "Two trainings and one more thing to explain"
+       }
+      ],
+      "recommendation": "C: the difference between the two brains is the most interesting result of this epic.",
+      "blocks": [
+       "E11-S05"
+      ]
+     },
+     "resolves": [],
+     "depends_on": [],
+     "priority": "should",
+     "size": "S",
+     "estimate": {
+      "tokens": 60000,
+      "model": "opus",
+      "why": "needs judgement with Leo",
+      "effort": "high"
+     },
+     "tags": [
+      "decision"
+     ],
+     "check": "kb/04 has the entry",
+     "status": "done",
+     "result": {
+      "prs": [
+       64
+      ],
+      "model": "opus"
+     }
+    },
+    {
+     "id": "E11-S05",
+     "title": "Train once more, for profit, and judge honestly",
+     "type": "feature",
+     "user_story": "As Leo, I want to know what a brain that thinks about money earns, so that its value is an amount of money.",
+     "description": "As E12-S07 (train all, publish, judge), with profit as the goal (D-046) and new test weeks. The rules of D-037 stay, except that the headline is money. Leo starts the big training. The report also says what aiming for profit costs in bikes on time, against the networks of E12-S07.",
+     "acceptance_criteria": [
+      "5 networks and 5 genetic algorithms, the same practice, judged once on test weeks nobody has played",
+      "The report says plainly win, tie or loss in profit against the genetic algorithm and the expert rule, with the margin of error, and shows bikes on time beside it",
+      "The genetic algorithm and the expert rule also know the money: they are tuned for profit, so the comparison is fair"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E15-S04",
+      "E11-S03"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 200000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "Read the new comparison table",
+     "status": "todo"
+    },
+    {
+     "id": "E11-S06",
+     "title": "Show the money on the website",
+     "type": "feature",
+     "user_story": "As a visitor, I want to watch the money during the day, so that I understand what a choice costs.",
+     "description": "No extra notes.",
+     "acceptance_criteria": [
+      "The profit so far moves with the day, with what came in and what went out",
+      "Clicking an amount shows what it is made of",
+      "A what-if shows its cost in money, for example a machine broken for two days"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E11-S03",
+      "E16-S02"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 200000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "Break a machine for two days and read what it costs",
+     "status": "todo"
+    }
+   ]
+  },
+  {
+   "id": "E15",
+   "phase": "M3",
+   "title": "A factory that changes itself",
+   "goal": "When a machine breaks or a step falls behind, the brain can convert another machine, move one, or refuse an order, if that earns more money.",
+   "showcase_value": "The AI does more than sort jobs: it rebuilds the floor to make money, and you see it happen.",
+   "kb_refs": [
+    "kb/04 D-042",
+    "kb/04 D-046"
+   ],
+   "stories": [
+    {
+     "id": "E15-S01",
+     "title": "Measure which changes are worth it",
+     "type": "research",
+     "user_story": "As Leo, I want to know which changes of the factory really earn money, so that we build those and not others.",
+     "description": "Throwaway code, as for the floor (research_notes/floor). Large breakdowns are where converting should pay.",
+     "acceptance_criteria": [
+      "Converting a machine to another step, moving one, and refusing orders are each tried in the simulator, on tuning weeks, with the margin of error",
+      "It says how much each is worth and when, with one example told as a story",
+      "It says how often the brain should be asked, and what that costs in training time",
+      "A clear recommendation, with prices and minutes for each change"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 110000,
+      "model": "opus",
+      "why": "easy to fool ourselves",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "research_notes/layout/README.md",
+     "status": "todo"
+    },
+    {
+     "id": "E15-S02",
+     "title": "Convert a machine to another step",
+     "type": "feature",
+     "user_story": "As a visitor, I want the brain to turn one machine into another when that helps, so that a breakdown is not only waited out.",
+     "description": "Example of Leo: the bending table breaks; a cutting table is set up for bending, which takes time, and later perhaps set back. E15-S01 says what is worth building; moving a machine is part of this story only if it pays there.",
+     "acceptance_criteria": [
+      "Which machines can become which, the minutes and the cost are in the factory file; a paint booth can't become a welding table",
+      "The machine stands still while it is converted, somebody does the work, it costs money, and the log says so",
+      "The brain chooses it among the other choices, and may choose to do nothing",
+      "The checker of the rules (tests/rule_check.py) knows the new rule, over many random days",
+      "Without conversions in the file, play is the same as before, event for event"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E15-S01",
+      "E11-S03"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 200000,
+      "model": "opus",
+      "why": "engine: mistakes are hard to notice",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`bikefactory run --week N` names the conversions",
+     "status": "todo"
+    },
+    {
+     "id": "E15-S03",
+     "title": "Refuse an order that would lose money",
+     "type": "feature",
+     "user_story": "As Leo, I want the brain to sell fewer bikes when that earns more, so that it runs a business and not only a queue.",
+     "description": "The simplest rule that works: the customer hears it at once, and nothing is paid or lost except the sale. After saying yes, a late bike costs.",
+     "acceptance_criteria": [
+      "An order can be refused when it arrives; a refused order brings no money, and no penalty beyond what the file says",
+      "The report says how many were refused and what that did to the profit",
+      "Bikes on time count accepted orders, and the refused ones are always shown beside it"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E11-S03",
+      "E15-S01"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 110000,
+      "model": "opus",
+      "why": "engine: mistakes are hard to notice",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`bikefactory run --week N` counts the refused orders",
+     "status": "todo"
+    },
+    {
+     "id": "E15-S04",
+     "title": "Teach the AI the new choices",
+     "type": "feature",
+     "user_story": "As Leo, I want every method to play for profit with all the choices, so that the comparison is fair.",
+     "description": "New facts for conversions, refusals and money (D-029 says how facts are chosen). One short training only, to show that it learns (D-032).",
+     "acceptance_criteria": [
+      "The network and the genetic algorithm learn for profit (D-046)",
+      "The expert rule gets a sensible way to convert and to refuse, tuned on tuning weeks",
+      "One short training from nothing earns more than the network of E12-S07 on the same tuning weeks, with the margin of error, or the report says plainly that it does not",
+      "It says how much of the gain comes from conversions and from refusals, measured by forbidding them"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E15-S02",
+      "E15-S03"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 200000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`bikefactory compare --pool tuning` shows profit",
+     "status": "todo"
+    },
+    {
+     "id": "E15-S05",
+     "title": "Say what to do next",
+     "type": "feature",
+     "user_story": "As a factory owner, I want to ask 'this is what I have, what can I do next?', so that the simulator is useful to me.",
+     "description": "It tries one change at a time in the simulator: a machine converted for good, one more worker able to do a step, one more cart, one more machine. Not learning, but measuring; E13 later lets the brain buy.",
+     "acceptance_criteria": [
+      "One command and one panel on the page list the best changes, each with the extra profit a week and its margin of error",
+      "Changes that don't clearly pay are said not to",
+      "Each comes with one plain sentence: why it helps"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E15-S04"
+     ],
+     "priority": "should",
+     "size": "M",
+     "estimate": {
+      "tokens": 110000,
+      "model": "opus",
+      "why": "well-defined feature",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "`bikefactory advise`",
+     "status": "todo"
+    }
+   ]
+  },
+  {
+   "id": "E16",
+   "phase": "M3",
+   "title": "The factory in 3D",
+   "goal": "One large, beautiful factory in 3D, where you see every machine, worker, bike and cart at work and can turn and zoom.",
+   "showcase_value": "The first impression: a real factory at work, not a page of icons.",
+   "kb_refs": [
+    "kb/04 D-043"
+   ],
+   "stories": [
+    {
+     "id": "E16-S01",
+     "title": "Sketch the factory in 3D",
+     "type": "research",
+     "user_story": "As Leo, I want to see a real day in 3D before we build it, so that I can say if this is the look I had in mind.",
+     "description": "Throwaway page that plays a real day of the simulator, like research_notes/floor-look. Three.js.",
+     "acceptance_criteria": [
+      "A real day plays in 3D: machines with a shape of their own for each step, workers, bikes, carts, a jam",
+      "It can be turned and zoomed, and still reads as a factory from the first view",
+      "It says how fast it draws on this Mac and how large the download is"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 110000,
+      "model": "opus",
+      "why": "design judgement",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "open research_notes/floor-3d/",
+     "status": "todo"
+    },
+    {
+     "id": "E16-S02",
+     "title": "Build the 3D factory into the website",
+     "type": "feature",
+     "user_story": "As a visitor, I want one large 3D factory that fills the screen, so that I see the work and not icons.",
+     "description": "Replaces the two small flat factories (D-043). The code that knows where everything is at each minute (day.ts, moves.ts, carts.ts) stays. The flat view stays for phones and computers without 3D.",
+     "acceptance_criteria": [
+      "One factory fills the first screen; a clean, professional frame around it",
+      "Everything the flat view tells can still be seen: bare and painted bikes, late and rush, blocked, broken, being repaired, changing colour, full areas",
+      "A switch changes who runs the factory at the same minute of the same day, and the difference between two brains is shown in numbers",
+      "The camera can be moved with mouse, touch and keyboard, and goes back with one click",
+      "A new made-up week can be played with one click, live in the browser; the first one is no longer always the same",
+      "The screen agrees with Python's log at every minute, as today; it stays smooth on this Mac"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E16-S01"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 200000,
+      "model": "opus",
+      "why": "the first thing everybody sees",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`make demo`",
+     "status": "todo"
+    }
+   ]
+  },
+  {
+   "id": "E17",
+   "phase": "M3",
+   "title": "The training room",
+   "goal": "A page on your own computer where you start, continue and stop trainings, by generations or by hours, and watch each new network run the factory.",
+   "showcase_value": "Machine learning you can hold in your hands: press start and watch a brain get better.",
+   "kb_refs": [
+    "kb/04 D-044"
+   ],
+   "stories": [
+    {
+     "id": "E17-S01",
+     "title": "Train from a page",
+     "type": "feature",
+     "user_story": "As Leo, I want to start a training from a page, for some generations or some hours, and to continue an older one, so that I train without the terminal.",
+     "description": "One command opens it. A small Python server on this computer only (D-044), around the training functions that exist: `train network` can already stop and continue. The look is that of the website.",
+     "acceptance_criteria": [
+      "Start from nothing or continue a saved training; choose generations or hours, and how many cores",
+      "Stop at any moment without losing a finished generation; closing the page does not stop the training",
+      "The page shows the curve growing, the time left, and what this training has reached against the genetic algorithm and the expert rule",
+      "All trainings on this computer are listed, with their length and result",
+      "Nobody else on the network can reach it"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E12-S07"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 200000,
+      "model": "opus",
+      "why": "well-defined feature",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "`uv run bikefactory studio`",
+     "status": "todo"
+    },
+    {
+     "id": "E17-S02",
+     "title": "Watch the newest network at work",
+     "type": "feature",
+     "user_story": "As Leo, I want to see each new network run the factory while it learns, so that I see it get better in real time.",
+     "description": "The 3D factory of E16 in the training room. A new week each time, so nothing is recorded.",
+     "acceptance_criteria": [
+      "The factory is always run by the newest generation, and changes to the next one by itself",
+      "Any earlier generation can be chosen and played on the same week, to compare",
+      "A trained network can be given to the website's menu of this computer with one click"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E17-S01",
+      "E16-S02"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 110000,
+      "model": "opus",
+      "why": "well-defined feature",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "`uv run bikefactory studio`",
      "status": "todo"
     }
    ]
@@ -3046,7 +3602,9 @@ window.BACKLOG = {
      "depends_on": [
       "E06-S04",
       "E05-S05",
-      "E12-S07"
+      "E12-S07",
+      "E16-S02",
+      "E15-S04"
      ],
      "priority": "must",
      "size": "L",
@@ -3065,11 +3623,11 @@ window.BACKLOG = {
      "title": "Show the AI learning",
      "type": "feature",
      "user_story": "As a visitor, I want to slide from the untrained AI to the trained one, so that I see learning happen.",
-     "description": "No extra notes.",
+     "description": "The public page shows trainings that were made before (D-044); the training room (E17) is where you train yourself.",
      "acceptance_criteria": [
       "A curve shows the score per training round, with the expert rule and the genetic algorithm as lines",
       "Choosing a round replays the same day with that round's network",
-      "Untrained and trained can run side by side",
+      "Untrained and trained can be compared at the same minute of the same day",
       "It says that 5 networks were trained and that the middle one plays (D-037)"
      ],
      "subtasks": [],
@@ -3078,7 +3636,8 @@ window.BACKLOG = {
      "depends_on": [
       "E06-S04",
       "E05-S05",
-      "E12-S07"
+      "E12-S07",
+      "E16-S02"
      ],
      "priority": "must",
      "size": "L",
@@ -3110,7 +3669,8 @@ window.BACKLOG = {
      "depends_on": [
       "E06-S04",
       "E07-S02",
-      "E05-S05"
+      "E05-S05",
+      "E16-S02"
      ],
      "priority": "must",
      "size": "L",
@@ -3294,7 +3854,8 @@ window.BACKLOG = {
      "decision": null,
      "resolves": [],
      "depends_on": [
-      "E06-S04"
+      "E06-S04",
+      "E16-S02"
      ],
      "priority": "must",
      "size": "M",
@@ -3396,7 +3957,8 @@ window.BACKLOG = {
      "depends_on": [
       "E07-S01",
       "E02-S05",
-      "E02-S08"
+      "E02-S08",
+      "E15-S04"
      ],
      "priority": "must",
      "size": "M",
@@ -3430,7 +3992,7 @@ window.BACKLOG = {
      "description": "No extra notes.",
      "acceptance_criteria": [
       "One sentence, one GIF, one results table, one link, then details",
-      "Every number comes from results/runs.tsv",
+      "Every result comes from a file in results/ written by code",
       "It says what is not proven: simulated data, one factory, our own days"
      ],
      "subtasks": [],
@@ -3438,7 +4000,8 @@ window.BACKLOG = {
      "resolves": [],
      "depends_on": [
       "E12-S08",
-      "E06-S08"
+      "E06-S08",
+      "E11-S05"
      ],
      "priority": "must",
      "size": "M",
@@ -3466,7 +4029,8 @@ window.BACKLOG = {
      "decision": null,
      "resolves": [],
      "depends_on": [
-      "E12-S08"
+      "E12-S08",
+      "E11-S05"
      ],
      "priority": "must",
      "size": "M",
@@ -3494,7 +4058,8 @@ window.BACKLOG = {
      "decision": null,
      "resolves": [],
      "depends_on": [
-      "E12-S07"
+      "E12-S07",
+      "E11-S05"
      ],
      "priority": "must",
      "size": "S",
@@ -3919,269 +4484,6 @@ window.BACKLOG = {
    ]
   },
   {
-   "id": "E11",
-   "phase": "M6",
-   "title": "The money: is the factory profitable?",
-   "goal": "Everything the factory earns and spends is counted, so that Leo and visitors see whether it is profitable, why, and what would make it more so.",
-   "showcase_value": "Turns 'more bikes on time' into the number every company cares about: profit.",
-   "kb_refs": [
-    "kb/01"
-   ],
-   "stories": [
-    {
-     "id": "E11-S01",
-     "title": "Decide what money is counted and how",
-     "type": "decision",
-     "user_story": "As Leo, I want to choose this with its consequences in front of me: Which money goes in and out, and how detailed is it?",
-     "description": "No extra notes.",
-     "acceptance_criteria": [
-      "Leo sees each option with a concrete consequence, and chooses",
-      "kb/04 records the choice and its Why; answered questions leave kb/03"
-     ],
-     "subtasks": [],
-     "decision": {
-      "question": "Which money goes in and out, and how detailed is it?",
-      "options": [
-       {
-        "label": "A) Money that changes with the day: sales, late penalties, materials, wages, energy, repairs",
-        "pros": "Shows directly what the brain's choices earn or cost",
-        "cons": "Not the whole factory: it can look profitable when it isn't"
-       },
-       {
-        "label": "B) Everything: A, plus rent, wear of the machines, insurance, storage, delivery, office costs, loan interest and taxes, spread per day",
-        "pros": "The true answer to 'are we profitable?'",
-        "cons": "About 15 numbers to find and defend, all invented or taken from public averages"
-       },
-       {
-        "label": "C) B, plus cash over time: invoices paid late, loans, buying machines",
-        "pros": "A small business simulator",
-        "cons": "A project of its own"
-       }
-      ],
-      "recommendation": "B: Leo asked for all the money. Show the costs that choices can change apart from the fixed ones, so that it stays easy to read.",
-      "blocks": [
-       "E11-S02"
-      ]
-     },
-     "resolves": [],
-     "depends_on": [
-      "E08-S04"
-     ],
-     "priority": "should",
-     "size": "S",
-     "estimate": {
-      "tokens": 60000,
-      "model": "opus",
-      "why": "needs judgement with Leo",
-      "effort": "high"
-     },
-     "tags": [
-      "decision"
-     ],
-     "check": "kb/04 has the entry",
-     "status": "todo"
-    },
-    {
-     "id": "E11-S02",
-     "title": "Describe all the money in one file",
-     "type": "feature",
-     "user_story": "As Leo, I want every price and cost in one readable file with where it comes from, so that I can check and change them.",
-     "description": "No extra notes.",
-     "acceptance_criteria": [
-      "In: the sale price of each bike model, and extra for rush orders",
-      "Out: materials per model, wages of workers and mechanics, evening and overtime pay, energy per machine, paint, repairs and parts, late penalties, storage, delivery, and the fixed costs (rent, machine wear, insurance, office, interest, taxes)",
-      "Each number says whether it is invented or where it was found; the currency is in the file",
-      "A missing or impossible number is refused with the reason"
-     ],
-     "subtasks": [],
-     "decision": null,
-     "resolves": [],
-     "depends_on": [
-      "E11-S01"
-     ],
-     "priority": "should",
-     "size": "M",
-     "estimate": {
-      "tokens": 110000,
-      "model": "opus",
-      "why": "touches the simulator, the AI or the published numbers",
-      "effort": "high"
-     },
-     "tags": [],
-     "check": "`bikefactory show money`",
-     "status": "todo"
-    },
-    {
-     "id": "E11-S03",
-     "title": "Work out the profit of a run",
-     "type": "feature",
-     "user_story": "As Leo, I want to see what the factory earned and spent, so that I know if it is profitable.",
-     "description": "No extra notes.",
-     "acceptance_criteria": [
-      "A small day worked out by hand gives the same profit",
-      "The report shows sales, each kind of cost, and the profit per day, per bike and per model",
-      "Every amount can be traced to what happened in the event log, and nothing is counted twice",
-      "It says how many bikes a day are needed to stop losing money"
-     ],
-     "subtasks": [],
-     "decision": null,
-     "resolves": [],
-     "depends_on": [
-      "E11-S02"
-     ],
-     "priority": "should",
-     "size": "L",
-     "estimate": {
-      "tokens": 200000,
-      "model": "opus",
-      "why": "touches the simulator, the AI or the published numbers",
-      "effort": "high"
-     },
-     "tags": [],
-     "check": "`bikefactory money` on a week",
-     "status": "todo"
-    },
-    {
-     "id": "E11-S04",
-     "title": "Decide what the brain aims for",
-     "type": "decision",
-     "user_story": "As Leo, I want to choose this with its consequences in front of me: Does the network aim for bikes on time, or for profit?",
-     "description": "No extra notes.",
-     "acceptance_criteria": [
-      "Leo sees each option with a concrete consequence, and chooses",
-      "kb/04 records the choice and its Why; answered questions leave kb/03"
-     ],
-     "subtasks": [],
-     "decision": {
-      "question": "Does the network aim for bikes on time, or for profit?",
-      "options": [
-       {
-        "label": "A) Keep bikes on time, and report the profit",
-        "pros": "Nothing to train again",
-        "cons": "The brain may choose something expensive without knowing"
-       },
-       {
-        "label": "B) Aim for profit; late penalties make lateness cost money",
-        "pros": "The real goal of a factory, in one number",
-        "cons": "It may let a cheap bike be late to earn more; must be trained again"
-       },
-       {
-        "label": "C) Train both and compare them",
-        "pros": "Shows a real dilemma: happy customers or more money",
-        "cons": "Two trainings and one more thing to explain"
-       }
-      ],
-      "recommendation": "C: the difference between the two brains is the most interesting result of this epic.",
-      "blocks": [
-       "E11-S05"
-      ]
-     },
-     "resolves": [],
-     "depends_on": [
-      "E11-S03"
-     ],
-     "priority": "should",
-     "size": "S",
-     "estimate": {
-      "tokens": 60000,
-      "model": "opus",
-      "why": "needs judgement with Leo",
-      "effort": "high"
-     },
-     "tags": [
-      "decision"
-     ],
-     "check": "kb/04 has the entry",
-     "status": "todo"
-    },
-    {
-     "id": "E11-S05",
-     "title": "Train and judge a brain that knows money",
-     "type": "feature",
-     "user_story": "As Leo, I want to know what a brain that thinks about money earns, so that its value is an amount of money.",
-     "description": "No extra notes.",
-     "acceptance_criteria": [
-      "It is compared with the other methods on runs it never saw, in profit and in bikes on time, with the margin of error",
-      "A tie is called a tie"
-     ],
-     "subtasks": [],
-     "decision": null,
-     "resolves": [],
-     "depends_on": [
-      "E11-S04"
-     ],
-     "priority": "should",
-     "size": "L",
-     "estimate": {
-      "tokens": 200000,
-      "model": "opus",
-      "why": "touches the simulator, the AI or the published numbers",
-      "effort": "high"
-     },
-     "tags": [],
-     "check": "Read the new comparison table",
-     "status": "todo"
-    },
-    {
-     "id": "E11-S06",
-     "title": "Show the money on the website",
-     "type": "feature",
-     "user_story": "As a visitor, I want to watch the money during the day, so that I understand what a choice costs.",
-     "description": "No extra notes.",
-     "acceptance_criteria": [
-      "The profit so far moves with the day, with what came in and what went out",
-      "Clicking an amount shows what it is made of",
-      "A what-if shows its cost in money, for example a machine broken for two days"
-     ],
-     "subtasks": [],
-     "decision": null,
-     "resolves": [],
-     "depends_on": [
-      "E11-S03"
-     ],
-     "priority": "should",
-     "size": "L",
-     "estimate": {
-      "tokens": 200000,
-      "model": "opus",
-      "why": "touches the simulator, the AI or the published numbers",
-      "effort": "high"
-     },
-     "tags": [],
-     "check": "Break a machine for two days and read what it costs",
-     "status": "todo"
-    },
-    {
-     "id": "E11-S07",
-     "title": "Ask if an investment pays off",
-     "type": "feature",
-     "user_story": "As Leo, I want to try a second mechanic, another machine or more workers, so that I know if it earns more than it costs.",
-     "description": "If the machine market exists (E13), buying a machine reuses it, with its coins turned into money.",
-     "acceptance_criteria": [
-      "The change is run over many weeks and gives the extra profit with its margin of error",
-      "For a purchase, it says after how many weeks it is paid back, or that it never is"
-     ],
-     "subtasks": [],
-     "decision": null,
-     "resolves": [],
-     "depends_on": [
-      "E11-S03"
-     ],
-     "priority": "could",
-     "size": "M",
-     "estimate": {
-      "tokens": 110000,
-      "model": "opus",
-      "why": "touches the simulator, the AI or the published numbers",
-      "effort": "high"
-     },
-     "tags": [],
-     "check": "Try a sixth welding machine and a second mechanic per shift",
-     "status": "todo"
-    }
-   ]
-  },
-  {
    "id": "E13",
    "phase": "M7",
    "title": "The machine market: a brain that builds its factory",
@@ -4251,7 +4553,7 @@ window.BACKLOG = {
      "title": "Decide what a machine costs",
      "type": "decision",
      "user_story": "As Leo, I want to choose this with its consequences in front of me: What stops the brain from buying everything?",
-     "description": "No extra notes.",
+     "description": "D-045 gives real money before this story, so coins are no longer needed (option B). No extra notes.",
      "acceptance_criteria": [
       "Leo sees each option with a concrete consequence, and chooses",
       "kb/04 records the choice and its Why; answered questions leave kb/03"
@@ -4276,7 +4578,7 @@ window.BACKLOG = {
         "cons": "Buying is always good until the floor is full, which is not a real choice"
        }
       ],
-      "recommendation": "A first; when E11 exists, the coins become money and the budget becomes profit.",
+      "recommendation": "B: the money exists since E11, so a machine must pay itself back.",
       "blocks": [
        "E13-S03"
       ]
@@ -4305,7 +4607,7 @@ window.BACKLOG = {
      "title": "Open the machine market",
      "type": "feature",
      "user_story": "As Leo, I want a shop window of machines that differ for good reasons, so that choosing one is a real decision.",
-     "description": "Ideas: new (dear, reliable), second-hand (cheap, breaks more often), fast, small, one that does two steps, and an automatic one that works without a worker. All invented, and the file says so.",
+     "description": "Ideas: new (dear, reliable), second-hand (cheap, breaks more often), fast, small, one that does two steps, and an automatic one that works without a worker. All invented, and the file says so. From the old E11-S07: for a purchase, say after how many weeks it is paid back, or that it never is.",
      "acceptance_criteria": [
       "Each offer has a price, a size on the map, a speed, how often it breaks, and the days until delivery",
       "Every week there are other offers, and a used machine can be sold for less than it cost; same seed, same offers",

@@ -2,9 +2,9 @@
 
 Watch a neural network learn to run a simulated bike factory (30 machines, 40 workers in 2
 shifts, 200 orders/day), then break the factory and see how it copes. It starts from nothing
-and learns by reinforcement, with several goals; a genetic algorithm is the opponent to beat.
+and learns by reinforcement, to make the most profit (D-046); a genetic algorithm is the opponent to beat.
 Portfolio project for recruiters: one great page, easy to understand, honest numbers. Small
-beats big (D-019).
+beats big (D-019). What v1.0 must be, in Leo's words: D-042.
 
 ## How we work
 - Work goes through `/work`: it says what could be worked on, we talk if needed, a worker

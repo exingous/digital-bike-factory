@@ -2,4 +2,4 @@
 
 Each needs Leo's choice before the story named. Once decided, delete it here; its entry in kb/04-decisions.md records it (`Resolves: Q#`). Numbers are never reused.
 
-6. **If the network only ties with the genetic algorithm, as in the prototype (E12-S08).** What is then the headline?
+None today.

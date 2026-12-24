@@ -1,4 +1,4 @@
-// Draws one factory (D-038), on two canvases that lie on each other. `drawFloor` draws all that only
+// Draws one factory (the flat view, D-043), on two canvases that lie on each other. `drawFloor` draws all that only
 // changes at a whole minute. `drawMotion` draws what moves in between, up to 60 times a second.
 // Plain TypeScript, no React.
 

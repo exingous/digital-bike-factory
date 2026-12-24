@@ -169,14 +169,13 @@ Consequences: + learning is visible from the very first bad day / − it needs v
 or the genetic algorithm, or the floor map (E12) makes weeks too slow to play.
 
 ## D-019 · Small project, one great page
-Status: accepted · 2026-12-22 · Decided by: Leo (direction), Claude (which epics) · Replaces D-003
+Status: accepted · 2026-12-22 · Decided by: Leo (direction), Claude (which epics) · Replaces D-003 · Changed by D-042
 Context: The old roadmap had 195 stories in 23 epics. Leo wants a small project that is easy
 to understand, deep underneath and interesting for recruiters.
-Decision: 3 stages to v1.0, more after it (D-030 added a floor map and a machine market), one public page: watch the factory, question the
+Decision: 3 stages to v1.0, more after it, one public page: watch the factory, question the
 AI, see it learn, break things. Dropped: API server and database, exact solver, forecasting,
-predictive maintenance, 3D, evolved formulas, bigger-factory studies. The live twin is optional
-after v1.0. Leo added two later epics: E10, workers with stats, shifts and breaks,
-assigned to a place and a time; and E11, all the money of the factory.
+predictive maintenance, evolved formulas, bigger-factory studies. The live twin is optional
+after v1.0, and so are workers with stats, shifts and breaks (E10). 3D and money, first left out or late, are in v1.0 (D-042).
 Why: a visitor gives the project a minute, and one finished page beats ten half-built parts.
 Rejected: keeping the old epics as "later", because a long list hides what matters; git has them.
 Consequences: + every story serves the page or the proof / − fewer technologies to list
@@ -353,7 +352,8 @@ on the same 60 weeks, in no order. So one shift, which is easy to say and still 
 Rejected: A because a score below zero puzzles visitors, for the same ranking; B because an order
 1 minute late would count like one never finished, so late orders would be abandoned.
 Consequences: + bounded, one disaster can't hide a good week / − two numbers to choose (3 times, 8 h)
-· Revisit if: E11 gives late orders a real cost in money.
+· Its "Revisit if" (late orders cost money) fired on 2026-12-24: D-046 makes profit the goal. The points stay the goal of
+everything trained before E15-S04, and leave the code when nothing uses them any more.
 
 ## D-028 · What a normal week looks like
 Status: accepted · 2026-12-22 · Decided by: Claude (Leo handed over the choices of M1 and M2) · Resolves: Q5, Q8, Q20
@@ -443,9 +443,7 @@ a factory so complex that the network beats every simple rule, and wants to see 
 Decision:
 - A map where bikes travel and get stuck (E12), a market where the brain buys, moves and sells machines
   (E13), and a contest against the brain on screen (E14).
-- Order, chosen by Leo: the floor is built in M3, before the website; the market is stage M7, after v1.0.
-  Rejected: all before v1.0 (15 more stories before anyone sees the page); all after it (the factory would be
-  drawn twice and the AI trained again).
+- Order, chosen by Leo: the floor is built in M3, before the website; the market is stage M7, right after v1.0 (D-042).
 - First step, measured and adopted (E04-S03, E04-S04): 2 bikes can wait per machine of a step, and a full area
   blocks the machine before it. The rule fixed beforehand: only if the network's lead clearly grows.
   Throwaway code, 300 unseen weeks, everybody tuned or trained again, one training each; scores:
@@ -612,36 +610,6 @@ margin of the weeks alone, as until now (it says nothing about the next training
 Consequences: + a result that can be defended / − about 3 hours of training, and a wide margin with only 5 trainings each ·
 Revisit if: the factory changes again before the website is out.
 
-## D-038 · The floor looks like a blueprint, with real little bikes
-Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M3)
-Options: A) a plan seen from above, every bike a point of light  B) a small world seen at an angle  C) real 3D
-Decision: A, but with small drawn bikes instead of points: white lines on blueprint blue. A sketch plays a real day (research_notes/floor-look).
-- A bike is bare metal until Paint, then it has its colour. So the paint on the floor, and what the slider for saving paint does, can be seen.
-- Orange is only for trouble with room: a blocked machine glows, more the longer it lasts, and a full waiting area gets an orange border.
-- No meaning by colour alone: rush has a flag, late an exclamation mark, broken a cross, and a blocked machine is filled.
-- Machines have their name; on a phone, below about 45 pixels a square, only the picture.
-Why: in the sketch a jam is seen at once, 12 waiting bikes still look like bikes, and the squares are those of the map (D-036).
-Rejected: B, not sketched: 30 machines to draw by hand, and the front ones hide the back ones; C, left out by D-019 and heavy on a phone; points of
-light, because a bike factory without bikes could be any factory.
-Consequences: + light, one canvas, works on a phone / − flat · Revisit if: visitors don't see what blocks what (E06-S09).
-
-## D-039 · One page: two factories, the same day, two brains
-Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M3)
-Options: A) one page, the factory in the centre and everything around it  B) pages for Factory, Brain, Training and What-if
-Decision: A, with two factories side by side (on a phone one above the other), always on the same day and the same clock.
-- Each side has a menu: who decides. The simple rules, the expert rule, the genetic algorithm, or the network after any round of its learning.
-- It opens playing, "closest deadline first" against the trained network, and the sentence above names the expert rule and its result too.
-  At 15:45, just before the evening shift comes. After midnight the next day follows, so an open page stays alive and a jam carries over.
-- The learning: a curve under the factories. A click on a round puts that network on the left side, so the visitor sees it play badly, then better.
-- The choice: a click on a machine opens the options, their scores and the reason, beside that factory.
-- What if: buttons above. A change hits both factories, or only the right one, which then shows before and after. With the slider for saving paint (D-033).
-Why: in the sketch of D-038 the difference between two brains was clear without a word: 47 machine hours blocked against 1. One idea, two factories to
-compare, carries the learning, the what-ifs and the proof, so there is nothing to find and little to explain.
-Rejected: B, visitors miss the pages they don't open; one factory only (docs/preview.html), because a visitor can't know if what they see is good.
-Consequences: + one part of the page, used twice / − two weeks to play in the browser, and small squares on a laptop · Revisit if: a phone can't
-play both smoothly, or visitors ask which side is the AI (E06-S08).
-Honest use: the simple rule is a weak opponent. Whoever sees it must also see the expert rule's number at once.
-
 ## D-040 · The website: TypeScript, React and a canvas, on GitHub Pages
 Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M3)
 Options: A) TypeScript + Svelte + canvas, on GitHub Pages  B) the same with React  C) a Python app (Streamlit) on a free server
@@ -664,3 +632,72 @@ weeks the AI learned from (D-023), so it has met surprises.
 Rejected: B, minutes of waiting, and it would answer another question, what the best possible brain could do.
 Consequences: + instant, fair to all methods / − the AI may do badly on events it never met, like a missing worker; then the page says so ·
 Revisit if: a factory with more or fewer machines for good is wanted (E13): that is a new factory, not a surprise.
+
+## D-042 · v1.0 is the factory Leo has in mind
+Status: accepted · 2026-12-24 · Decided by: Leo
+Context: The page showed two small flat factories, always the same week, playing for points. Leo: too many icons, hard to see, feels
+recorded, and the goal of a factory is money.
+Options: A) finish v1.0 as planned, then change  B) turn now: 3D, money, changes of the layout and a training page belong to v1.0,
+buying machines comes right after  C) everything before v1.0, the machine market too
+Decision: B.
+- The factory can change itself: convert a machine to another step, move one, refuse an order. Converting is one example; what
+  is built is what a measurement shows to be worth it (E15-S01).
+- More training must be worth it. In the big training the second half of the generations added 0.1 to 0.8 points: the network had
+  little left to learn. More kinds of choices give it more.
+Why: the next stories would have been built on a page and a goal that Leo does not want, then built again.
+Rejected: A for that reason; C because nothing would be finished for a long time.
+Consequences: + the project looks like its idea / − v1.0 comes later, and the final training is made once more (about 3 hours)
+· Revisit if: E15-S01 finds no change that earns money.
+
+## D-043 · One large factory in real 3D
+Status: accepted · 2026-12-24 · Decided by: Leo (3D, one large factory), Claude (details) · Replaces D-038 (flat blueprint) and D-039 (two factories side by side)
+Options: A) drawn at an angle, from a fixed place  B) real 3D that can be turned and zoomed
+Decision: B, with one factory that fills the screen, and a shape of its own for each kind of machine.
+- A switch changes who runs it, at the same minute of the same day: the simple rules, the expert rule, the genetic algorithm, the
+  network, or the network after any round of its learning. The difference between two brains is told in numbers.
+- What stays from before: a bike is bare metal until Paint, then it has its colour. Orange is only for trouble with room. No meaning by
+  colour alone. "Closest deadline first" is a weak opponent, so whoever sees it also sees the expert rule's result.
+- It must not feel recorded: a new made-up week with one click, played live in the browser.
+- A phone or a computer without 3D gets the flat view that exists.
+Why: beside each other, a machine was about 50 pixels wide, so it could only be an icon. A factory is a place, and one sees a place in 3D.
+Rejected: A, lighter, but one can't look behind a machine, and drawing 30 machines by hand is no less work.
+Consequences: + the first impression is a real factory / − one more library (Three.js), more to download, two views to keep right ·
+Revisit if: it is not smooth on an ordinary laptop, or visitors can't tell what blocks what (E06-S09).
+
+## D-044 · Training happens on your own computer, from a page
+Status: accepted · 2026-12-24 · Decided by: Leo
+Options: A) a page served by a small program on the own computer  B) in the visitor's browser  C) on a server
+Decision: A. One command opens the training room: start from nothing or continue, choose generations or hours, watch each new network
+run the factory. The public website shows trainings that were made before, and lets a visitor play any of their rounds.
+Why: full speed (one network took about 20 minutes on 4 cores), nothing to pay and nothing to guard.
+Rejected: B, probably slower, not measured; C, costs money and care every month.
+Consequences: + training becomes something you do and see / − a visitor must install the project to train · Revisit if: visitors ask to train.
+
+## D-045 · Which money is counted
+Status: accepted · 2026-12-24 · Decided by: Leo (all the money, a late bike costs), Claude (the list and the numbers, Leo asked not to be waited for)
+Options: A) only money that changes with the day  B) everything a factory pays, day by day  C) B, plus invoices paid late and loans
+Decision: B, in two groups, because only the first one judges the brain.
+- Changed by choices: the price of a finished bike, and more for a rush order; materials; a late penalty; paint thrown away at each colour
+  change; energy of machines at work; repair parts; work after the end of a shift; later, conversions.
+- Paid whatever happens: wages, rent, wear of the machines, insurance and office.
+- Late penalty: 5% of the price for each opening hour late, at most half of the price. An order that is not finished when the run ends brings
+  nothing, costs the highest penalty, and its materials are lost if work on it had begun.
+- Size of the numbers: the factory sells to shops, so a bike leaves about a quarter of its price after materials. With good choices a week
+  earns money, with bad ones it loses. All invented, in dollars, and the file says so.
+Example: a bike sells for $600, its materials cost $450. On time it leaves $150. 2 h late: 2 x $30 less, so $90. 5 h late: $0. 10 h late or
+more: $300 less, a loss of $150. Refusing it would have been better.
+Why: a thin margin and a real penalty make a late bike, wasted paint and a refused order real choices.
+Rejected: A, can look profitable when it isn't; C, a project of its own. No tax and no loan interest: profit before tax is what is compared.
+Consequences: + every choice has a price / − about 40 invented numbers · Revisit if: one cost decides everything, or changes nobody's choices.
+
+## D-046 · The brain plays for profit
+Status: accepted · 2026-12-24 · Decided by: Leo
+Options: A) points for bikes on time, profit only reported  B) profit; a late bike costs money  C) train both and compare
+Decision: B, for every method alike: the network, the genetic algorithm, and the expert rule is tuned for it. Bikes on time are always shown
+beside it. The networks of E12-S07, which play for points, are measured in money once, so we see what the new goal changes.
+Why: it is the real goal of a factory in one number, and it already contains the others: late bikes, wasted paint, too many orders.
+Rejected: A, the brain would choose something expensive without knowing; C, twice the training for a question the old networks answer.
+Consequences: + one goal that anybody understands / − all is trained again; the slider for saving paint (D-033) may lose its use, E15-S04
+decides · Revisit if: the brain earns more in a way that nobody would accept, like letting cheap orders wait forever.
+
+## D-047 · The headline: the network wins, by a little · accepted · 2026-12-24 · Decided by: Claude (rule fixed before in D-037) · Resolves: Q6 — "It beats the genetic algorithm by 0.70 ± 0.35 points and the expert rule by 2.40 ± 0.39; in calm weeks it only ties with the genetic algorithm." Why: that is what the test weeks say, and the tie belongs in the same sentence. Rejected: only the win. Revisit if: E11-S05 judges the brain that plays for profit; its result then becomes the headline.
