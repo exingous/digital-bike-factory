@@ -106,7 +106,7 @@ function kindsOf(factory: Factory, week: Week): Kind[] {
     },
     {
       name: "Late orders",
-      about: `Each hour late costs ${each_hour}% of the price, at most ${at_most}%. An order that is never finished costs ${at_most}%.`,
+      about: `Being late costs ${each_hour}% of the price at once and ${each_hour}% more after each hour, at most ${at_most}%. An order that is never finished costs ${at_most}%.`,
       reasons: ["late"],
       partOf: (entry) =>
         `Bike ${(entry.order ?? 0) + 1}, due ${dayOf(orderOf(entry).deadline).slice(0, 3)}`,

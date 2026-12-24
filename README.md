@@ -40,7 +40,7 @@ what it is made of. Phones, and computers without 3D, get a flat picture. Your b
 same Rust simulator that Python uses. `make demo` opens it on your computer. After a change of the network, the
 factory or the rules, `make website-files` writes the files it needs again.
 
-![The factory at 15:45, run by the neural network](docs/website.jpg)
+![The factory at 15:50, run by the neural network](docs/website.jpg)
 
 To see the first piece of Rust run in your browser; it goes on until you press Ctrl+C:
 

@@ -27,7 +27,7 @@ pub struct MoneyNumbers {
 #[derive(Clone, Copy)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct LatePenalty {
-    /// An hour that the factory is open.
+    /// An hour that the factory is open. One that has begun counts whole (D-049).
     pub each_hour: u64,
     pub at_most: u64,
 }
@@ -74,7 +74,8 @@ pub struct Entry {
 impl MoneyNumbers {
     /// Every amount of a run that is over, or what is true at the minute `now` of it: then nothing that
     /// happens later is looked at. Most amounts count at the moment when it happens. Only wages, rent
-    /// and the other costs of each day, and the penalty of a late order, grow minute by minute.
+    /// and the other costs of each day grow minute by minute, and the penalty of a late order hour by
+    /// hour.
     ///
     /// `bikes` are all those of the run, in order of arrival. `finished` and `minutes_late` are in the
     /// order of the day file, and as they are `now`.
@@ -215,7 +216,10 @@ impl MoneyNumbers {
         }
         let penalty = match finished.or(now) {
             None => highest,
-            Some(_) => divided(price * each_hour * minutes_late, 100 * 60).min(highest),
+            Some(_) => {
+                let hours_begun = minutes_late.div_ceil(60);
+                divided(price * each_hour * hours_begun, 100).min(highest)
+            }
         };
         if penalty > 0 {
             let minute = finished.or(now).unwrap_or(closes);

@@ -88,12 +88,13 @@ def money_at(this: Played, now: int) -> Counter[Reason]:
         elif entry.reason != "late":
             totals[entry.reason] += entry.cents if entry.minute <= now else 0
     percent = money.late_order_costs_percent
-    for order in this.orders:  # what its delay costs until now
+    for order in this.orders:  # what its delay costs until now, each hour that has begun
         end = finished[order.id]
         late = open_until(now if end is None else min(end, now)) - open_until(order.deadline)
         more = money.rush_order_pays_percent_more if order.rush else 0
         price = _nearest(cents(money.bikes[order.model].price) * order.quantity * (100 + more), 100)
-        penalty = _nearest(price * percent.each_hour * max(late, 0), 60 * 100)
+        hours = -(-max(late, 0) // 60)
+        penalty = _nearest(price * percent.each_hour * hours, 100)
         totals["late"] -= min(penalty, _nearest(price * percent.at_most, 100))
     return totals
 

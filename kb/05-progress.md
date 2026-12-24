@@ -39,8 +39,8 @@ a training by generations or hours, and watch each new
 network run the 3D factory in a new week while it learns; an earlier generation plays the same week, and one click puts a network in the local website's menu.
 Then everybody is trained and judged once more (E11-S05).
 Every price and cost is in data/factory.json (`show money`), and `money` says what a week earned and why. On tuning weeks 5001 to 5100, a normal week
-earns $11,700 with the network, $11,800 with the genetic algorithm (a tie: both still play for points), $6,500 with the expert rule, and
-loses $158,000 with "closest deadline first".
+earns $9,500 with the network and with the genetic algorithm (a tie: both still play for points), $3,100 with the expert rule, and
+loses $177,000 with "closest deadline first".
 Leo handed Claude the choices of M1 to M3; each one is in kb/04 with its Why.
 Measured (E15-S01): refusing orders earns most, converting a machine helps in weeks with a large breakdown, moving one brings nothing (D-048).
 Next: refusing (E15-S03), converting (E15-S02), then 220 orders a day and a short training for profit (E15-S04, D-049).
