@@ -3274,7 +3274,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "open research_notes/floor-3d/",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       66
+      ],
+      "model": "opus",
+      "tokens": 297000
+     }
     },
     {
      "id": "E16-S02",
