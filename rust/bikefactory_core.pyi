@@ -58,6 +58,13 @@ class _BreakdownToCome(TypedDict):
     hands_on_minutes: int
     wait_for_part_minutes: int
 
+class _Run(TypedDict):
+    factory: _Factory
+    orders: Sequence[_Order]
+    percents: Sequence[Sequence[int]]
+    breakdowns: Sequence[_BreakdownToCome]
+    days: int
+
 # Order, worker, machine, planned minutes, paint change minutes.
 _Trio = tuple[int, int, int, int, int]
 # Machine, mechanic, size, broken since, minutes left.
