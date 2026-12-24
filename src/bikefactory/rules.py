@@ -209,7 +209,9 @@ def load_network(path: Path = NETWORK_FILE) -> Method:
     file = _load(path, _NetworkFile, DataError)
     how = file.trained
     if how.get("facts_fingerprint") != _facts_fingerprint():
-        raise DataError(f"{path}: made for other facts. {_FACTS_HAVE_CHANGED}.")
+        raise DataError(
+            f"{path}: made for other facts. {_FACTS_HAVE_CHANGED}: `bikefactory train network`"
+        )
     try:  # Rust knows how many numbers it needs, and which are too large to count with
         bikefactory_core.network_scores(file.numbers, 0, 0, False, [])
     except ValueError as error:
@@ -228,8 +230,8 @@ def save_network(
 
 
 def _with_fingerprints(
-    trained: Mapping[str, str | int], factory: Factory
-) -> Mapping[str, str | int]:
+    trained: Mapping[str, str | int | float], factory: Factory
+) -> Mapping[str, str | int | float]:
     return {
         **trained,
         "factory_fingerprint": _factory_fingerprint(factory),

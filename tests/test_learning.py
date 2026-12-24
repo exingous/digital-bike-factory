@@ -1,0 +1,200 @@
+"""How the neural network learns, and how a training is stopped, continued and kept."""
+
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import dataclass
+from itertools import batched
+from pathlib import Path
+
+import pytest
+
+from bikefactory.cli import main
+from bikefactory.factory import Factory, load_factory
+from bikefactory.learning import Training, begin, learn, load_training, worth
+from bikefactory.rules import Network, load_network
+from bikefactory.runs import PoolError, Runs
+from bikefactory.simulator import Simulation, Summary, play_games
+
+ROOT = Path(__file__).parents[1]
+
+# The command in a program of its own, that says at the end how much it lets others go first.
+TRAIN = """
+import os, signal, sys
+from bikefactory.cli import main
+signal.signal(signal.SIGINT, signal.default_int_handler)  # tests in the background ignore Ctrl+C
+code = main(["train", "network", *sys.argv[1:]])
+print("niceness", os.nice(0))
+sys.exit(code)
+"""
+
+
+@pytest.fixture(scope="module")
+def small_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The tiny factory with weeks of 60 orders: more than it can finish in time."""
+    tiny = json.loads((ROOT / "data/tiny-factory.json").read_text("utf-8"))
+    large = json.loads((ROOT / "data/factory.json").read_text("utf-8"))
+    few = {"waiting_at_opening": 3, "last_arrival": "15:00"}
+    changes = {"orders_per_day": 12, "new_orders": large["new_orders"] | few}
+    changes |= {"paint_change": {"step": "Paint", "minutes": 10}}
+    changes |= {"waiting_places_per_machine": {"Weld": 2, "Paint": 2, "Assemble": 2}}
+    file = tmp_path_factory.mktemp("small") / "factory.json"
+    file.write_text(json.dumps(tiny | changes), "utf-8")
+    return file
+
+
+@pytest.fixture(scope="module")
+def small(small_file: Path) -> Factory:
+    return load_factory(small_file)
+
+
+def test_the_network_learns_from_nothing_to_play_well(small: Factory) -> None:
+    *_, training = learn(small, begin(small, seed=1), generations=8, judging_weeks=range(641, 681))
+    scores = [generation.score for generation in training.generations]
+    assert len(scores) == 9  # and the first one is the network that has learned nothing
+    assert scores[training.best] == max(scores)
+    # From 68 to 85, and to 85 with seeds 2 and 3 too. With steps of 0 it stays at 68, with steps
+    # the other way it falls to 49, and steps that luck decides gave at most 78 with 6 seeds.
+    assert scores[0] < 70
+    assert scores[-1] > 82
+
+
+def test_what_a_week_is_worth_depends_on_what_counts_today() -> None:
+    week = Summary(score=90, on_time=0.9, hours_in_factory=4, colour_changes=400)
+    numbers = (0.0,)
+    assert worth(week, Network(numbers)) == 90
+    # D-033: at 1, an hour costs 10 points and 100 colour changes cost 5.
+    assert worth(week, Network(numbers, quick_orders=1)) == 90 - 4 * 10
+    assert worth(week, Network(numbers, save_paint=1)) == 90 - 4 * 5
+    assert worth(week, Network(numbers, quick_orders=0.5, save_paint=0.1)) == 90 - 20 - 2
+
+
+def test_each_change_is_added_and_subtracted_on_the_same_weeks_and_all_others_are_new(
+    small: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[Sequence[tuple[Simulation, Network]]] = []
+
+    def watch(games: Sequence[tuple[Simulation, Network]], cores: int) -> list[Summary]:
+        calls.append(games)
+        return play_games(games, cores)
+
+    monkeypatch.setattr("bikefactory.learning.play_games", watch)
+    stood_at = []
+    for training in learn(small, begin(small, 1), generations=2, judging_weeks=range(641, 663)):
+        stood_at.append(training.now.numbers)
+        with pytest.raises(PoolError):  # as long as it learns, there are no test weeks
+            Runs(small, "test").run(1)
+
+    judging, learning = calls[::2], calls[1::2]  # judged first, then in turn
+    assert [len(learning), len(judging)] == [2, 3]
+    assert {(who.quick_orders, who.save_paint) for games in judging for _, who in games} == {(0, 0)}
+    met: list[Simulation] = []
+    for before, games in zip(stood_at, learning, strict=False):
+        what_counts = Counter[tuple[int, int]]()
+        for pair in batched(games, 6):
+            weeks, networks = zip(*pair, strict=True)
+            assert weeks[:3] == weeks[3:]
+            met += weeks[:3]
+            added, subtracted = networks[0], networks[3]
+            assert added.numbers != before
+            middle = [(a + b) / 2 for a, b in zip(added.numbers, subtracted.numbers, strict=True)]
+            assert middle == pytest.approx(before)
+            ((quick_orders, save_paint),) = {(who.quick_orders, who.save_paint) for who in networks}
+            what_counts[quick_orders > 0, save_paint > 0] += 1
+        # D-033: in 4 of 10 only the points count, in 2 each goal alone, in 2 both.
+        assert [what_counts[key] for key in ((0, 0), (1, 0), (0, 1), (1, 1))] == [24, 12, 12, 12]
+    # A week is known by how a simple rule plays it.
+    results = play_games([(week, "quickest-first") for week in met])
+    assert len(set(results)) == len(results) == 2 * 60 * 3
+
+
+@dataclass
+class Stopped:
+    """A training that was stopped with Ctrl+C, and then went on in another launch."""
+
+    file: Path
+    network_file: Path
+    first: str  # what was shown before it was stopped, and what it says then
+    second: str  # what was shown when it went on
+
+
+def launch(*arguments: object) -> subprocess.Popen[str]:
+    command = [sys.executable, "-c", TRAIN, *map(str, arguments)]
+    pipe = subprocess.PIPE
+    return subprocess.Popen(command, cwd=ROOT, stdout=pipe, stderr=subprocess.STDOUT, text=True)
+
+
+@pytest.fixture(scope="module")
+def stopped(small_file: Path) -> Stopped:
+    file, network_file = small_file.with_name("training.json"), small_file.with_name("network.json")
+    options = ["--factory", small_file, "--training", file, "--save", network_file, "--seed", "3"]
+
+    first = launch(*options, "--generations", 500, "--cores", 2)
+    assert first.stdout is not None
+    shown = []
+    for line in first.stdout:
+        shown.append(line)
+        if re.match(r"\s+1\s", line):  # generation 1 is over, so it is in the middle of the next
+            break
+    first.send_signal(signal.SIGINT)  # Ctrl+C
+    shown += first.stdout
+    assert first.wait() == 130
+
+    second = launch(*options, "--generations", 4, "--cores", 1)
+    output, _ = second.communicate()
+    assert second.returncode == 0, output
+    return Stopped(file, network_file, "".join(shown), output)
+
+
+def without_times(training: Training) -> list[object]:
+    return [generation.model_copy(update={"seconds": 0}) for generation in training.generations]
+
+
+def test_a_training_that_was_stopped_goes_on_as_if_it_had_not_been(
+    small: Factory, stopped: Stopped
+) -> None:
+    assert "goes on from there" in stopped.first
+    assert len(re.findall(r"(?m)^ +1 ", stopped.first + stopped.second)) == 1  # played only once
+    saved = load_training(stopped.file, begin(small, seed=3))
+    # Never stopped, on another number of cores, in another program.
+    *_, straight = learn(small, begin(small, seed=3), generations=4, cores=3)
+    assert without_times(saved) == without_times(straight)
+    assert saved.now == straight.now
+    assert load_network(stopped.network_file).rule == Network(saved.generations[saved.best].numbers)
+
+
+def test_a_training_lets_other_programs_go_first(stopped: Stopped) -> None:
+    # 0 is a usual program, 19 the most patient one. The tests may already be patient themselves.
+    assert int(stopped.second.split("niceness ")[1]) >= min(os.nice(0) + 10, 19)
+
+
+def test_learning_can_go_on_from_a_trained_network_in_another_factory(
+    small_file: Path, stopped: Stopped, capsys: pytest.CaptureFixture[str]
+) -> None:
+    content = json.loads(small_file.read_text("utf-8"))
+    content["paint_change"]["minutes"] = 20
+    other_file = small_file.with_name("other-factory.json")
+    other_file.write_text(json.dumps(content), "utf-8")
+    trained = load_network(stopped.network_file).rule
+    assert isinstance(trained, Network)
+
+    # In the same file the two trainings would get mixed up.
+    files = {
+        "--factory": other_file,
+        "--start-from": stopped.network_file,
+        "--training": stopped.file,
+        "--save": stopped.network_file,
+    }
+    options = [str(part) for option in files.items() for part in option]
+    assert main(["train", "network", *options]) == 2
+    assert "--training" in capsys.readouterr().err
+
+    other = load_factory(other_file)
+    *_, further = learn(other, begin(other, 3, trained), generations=1, judging_weeks=[641])
+    assert further.generations[0].numbers == trained.numbers
+    assert further.generations[1].numbers != trained.numbers

@@ -1,8 +1,8 @@
-"""Command line: `bikefactory show factory|day|genetic`, `run`, `compare`, `tune`, `train genetic`
-and `schema` (D-012).
+"""Command line: `bikefactory show factory|day|genetic`, `run`, `compare`, `tune`,
+`train genetic|network` and `schema` (D-012).
 
-Every number comes from the loaders, workload.py, the Rust code, results.py, comparison.py and
-genetic.py: this module and report.py only lay out text.
+Every number comes from the loaders, workload.py, the Rust code, results.py, comparison.py,
+genetic.py and learning.py: this module and report.py only lay out text.
 """
 
 import argparse
@@ -24,9 +24,21 @@ from bikefactory.comparison import (
     ComparedPool,
     Comparison,
     compare,
+    difference,
 )
 from bikefactory.factory import DataError, Factory, load_factory
 from bikefactory.genetic import UNSEEN_WEEKS, duel, evolve, points_lost_without
+from bikefactory.learning import (
+    GENERATIONS,
+    GOAL_WEEKS,
+    Training,
+    begin,
+    learn,
+    load_training,
+    play_unseen_weeks,
+    save_training,
+)
+from bikefactory.learning import UNSEEN_WEEKS as UNSEEN_BY_THE_NETWORK
 from bikefactory.orders import Day, day_text, load_day
 from bikefactory.records import RUNS_FILES, add_to_runs, check_runs_file, code_version
 from bikefactory.report import journey, summary
@@ -43,13 +55,21 @@ from bikefactory.rules import (
     Weights,
     load_expert,
     load_genetic,
+    load_network,
     method_called,
     save_expert,
     save_genetic,
+    save_network,
 )
 from bikefactory.runs import WEEK, Kind, Pool, PoolError, Run, Runs, training
 from bikefactory.schema import SCHEMA_DIR, stale_schemas, write_schemas
-from bikefactory.simulator import HALF_OF_THE_CORES, draw_breakdowns, draw_variation
+from bikefactory.simulator import (
+    HALF_OF_THE_CORES,
+    Summary,
+    average,
+    draw_breakdowns,
+    draw_variation,
+)
 from bikefactory.text import clock, table
 from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND, tune
 from bikefactory.workload import eligible_workers, raw_load
@@ -61,6 +81,10 @@ Handler = Callable[[argparse.Namespace], str]
 
 class CheckFailed(Exception):
     """A check found a problem: exit code 1, with the message on stderr."""
+
+
+class Stopped(Exception):
+    """Somebody pressed Ctrl+C where that is fine: exit code 130, as usual for it."""
 
 
 class UsageError(Exception):
@@ -364,6 +388,112 @@ def _train_genetic(args: argparse.Namespace) -> str:
     )
 
 
+def _train_network(args: argparse.Namespace) -> str:
+    factory = load_factory(args.factory)
+    opponents = [load_expert(), load_genetic()]
+    _check_folder_of(args.save)
+    file = args.training or Path(f"trainings/network-seed-{args.seed}.json")
+    start = load_network(args.start_from).rule if args.start_from else None
+    assert start is None or isinstance(start, Network)
+    begun = begin(factory, args.seed, start)
+    if file.exists():
+        begun = load_training(file, begun)
+        _say(f"{file} already has {len(begun.generations) - 1} generations.")
+    _let_others_go_first()
+    if len(begun.generations) <= args.generations:
+        _say(_LEARNING)
+    training = begun
+    try:
+        for training in learn(factory, begun, args.generations, cores=args.cores):
+            save_training(training, file)
+            _say(_generation(training))
+    except KeyboardInterrupt:
+        raise Stopped(
+            f"\nStopped. All the generations shown above are in {file}.\n"
+            "The same command goes on from there, as if it had never been stopped."
+        ) from None
+
+    first, last = training.generations[0], training.generations[-1]
+    best = Network(training.generations[training.best].numbers)
+    trained = {
+        "factory": str(args.factory),
+        "seed": args.seed,
+        "started_from": training.about["started_from"],
+        "generation": training.best,
+    }
+    save_network(best, args.save, factory, trained)
+    minutes = sum(generation.seconds for generation in training.generations) / 60
+    return (
+        _warning(factory, opponents)
+        + f"{len(training.generations) - 1} generations in {minutes:.0f} minutes: from a score of "
+        f"{first.score:.1f} before it learned\nanything to {last.score:.1f} after the last one. "
+        f"The best, generation {training.best}, is in\n{args.save}, and all of them in {file}.\n\n"
+        + _exam(play_unseen_weeks(factory, best, opponents, args.cores))
+        + "\n\nThis was one training. With another seed it can end a little better or worse.\n"
+        "See it work: `bikefactory run --week 3 --rule network`."
+    )
+
+
+_LEARNING = f"""
+After each generation the network plays the same tuning weeks. Hours: how long an
+order is in the factory, on average, nights left out. Hours and colour changes are
+shown twice, on the first {GOAL_WEEKS} of these weeks: when only the points count, and when that
+goal counts as much as it can. Ctrl+C stops, and the same command goes on later.
+
+            Score out of 100   Hours in the factory         Colour changes a week
+Generation     now  best yet   only points  quick orders    only points  save paint"""
+
+
+def _generation(training: Training) -> str:
+    """The line of the last one."""
+    last, best = training.generations[-1], training.generations[training.best]
+    hours, quick_hours = last.hours_in_factory
+    changes, saving_changes = last.colour_changes
+    return (
+        f"{len(training.generations) - 1:>10}{last.score:>8.1f}{best.score:>10.1f}"
+        f"{hours:>14.2f}{quick_hours:>14.2f}{changes:>15.0f}{saving_changes:>12.0f}"
+    )
+
+
+def _exam(played: Mapping[str, Sequence[Summary]]) -> str:
+    """How the network plays weeks it has never met, against the others and with each priority.
+    `played` as learning.py gives it."""
+    averages = []
+    for name, weeks in played.items():
+        mean = average(weeks)
+        hours, changes = f"{mean.hours_in_factory:.2f}", f"{mean.colour_changes:.0f}"
+        averages.append([name, f"{mean.score:.1f}", f"{mean.on_time:.1%}", hours, changes])
+
+    network, quick, saving, *others = played
+    # What to say, two of those who played, and the goal that decides who is better.
+    pairs = [(f"against {other}", network, other, "score") for other in others]
+    pairs += [("if quick orders count", quick, network, "hours_in_factory")]
+    pairs += [("if saving paint counts", saving, network, "colour_changes")]
+    rows = []
+    for what, one, other, deciding in pairs:
+        gaps = {
+            goal: difference(
+                [getattr(week, goal) for week in played[one]],
+                [getattr(week, goal) for week in played[other]],
+            )
+            for goal in ("score", "hours_in_factory", "colour_changes")
+        }
+        verdict = _VERDICTS[gaps[deciding].verdict]
+        if deciding != "score":  # the fewer, the better
+            verdict = {"better": "worse", "worse": "better"}.get(verdict, verdict)
+        cells = [f"{gap.average:+.2f} ± {gap.margin:.2f}" for gap in gaps.values()]
+        rows.append([what, *cells, verdict])
+    return (
+        f"On {len(UNSEEN_BY_THE_NETWORK)} tuning weeks that no training used "
+        f"({UNSEEN_BY_THE_NETWORK[0]} to {UNSEEN_BY_THE_NETWORK[-1]}):\n"
+        + table(["", "Score", "On time", "Hours", "Colour changes"], averages)
+        + "\n\nThe difference it makes, week by week, ± its margin of error:\n"
+        + table(["The network", "Score", "Hours", "Colour changes", "Verdict"], rows)
+        + "\n\nVerdict: on the score against the others, and on its own goal for quick orders\n"
+        "(hours) and saving paint (colour changes). A tie: the margin includes zero."
+    )
+
+
 def _warning(factory: Factory, methods: Sequence[Method]) -> str:
     """Empty if all is well. Not an error: how the AI copes with a changed factory is worth
     trying, but nobody should do it without knowing."""
@@ -373,7 +503,8 @@ def _warning(factory: Factory, methods: Sequence[Method]) -> str:
     return (
         f"WARNING: not made for this factory: {', '.join(strangers)}. The factory file is\n"
         "another one, or has changed since, so they may choose badly. To make them again:\n"
-        "`bikefactory tune` for the expert rule, `bikefactory train genetic`.\n\n"
+        "`bikefactory tune` for the expert rule, `bikefactory train genetic`, and\n"
+        "`bikefactory train network`.\n\n"
     )
 
 
@@ -725,6 +856,40 @@ def build_parser() -> argparse.ArgumentParser:
     _add_factory_option(evolved)
     evolved.set_defaults(handler=_train_genetic)
 
+    learned = whom.add_parser(
+        "network", help="the neural network: it starts from nothing and learns by playing weeks"
+    )
+    learned.add_argument("--seed", type=int, default=1, help="same seed, same network (default: 1)")
+    learned.add_argument(
+        "--generations",
+        type=_one_or_more,
+        default=GENERATIONS,
+        metavar="N",
+        help=f"stop when it has N; more than before goes on from there (default: {GENERATIONS})",
+    )
+    learned.add_argument(
+        "--start-from",
+        type=Path,
+        metavar="FILE",
+        help=f"begin with a trained network, like {NETWORK_FILE}, instead of from nothing",
+    )
+    learned.add_argument(
+        "--training",
+        type=Path,
+        metavar="FILE",
+        help="where every generation goes (default: trainings/network-seed-1.json for seed 1)",
+    )
+    learned.add_argument(
+        "--save",
+        type=Path,
+        default=NETWORK_FILE,
+        metavar="FILE",
+        help=f"where the best network goes (default: {NETWORK_FILE})",
+    )
+    _add_cores_option(learned)
+    _add_factory_option(learned)
+    learned.set_defaults(handler=_train_network)
+
     schema = commands.add_parser("schema", help="write the JSON Schemas of the data files")
     schema.add_argument(
         "--check", action="store_true", help="write nothing; exit 1 if a schema file is stale"
@@ -751,6 +916,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except CheckFailed as failure:
         print(failure, file=sys.stderr)
         return 1
+    except Stopped as stopped:
+        print(stopped, file=sys.stderr)
+        return 130
     except (
         DataError,
         UsageError,

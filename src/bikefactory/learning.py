@@ -1,0 +1,248 @@
+"""The neural network learns from nothing, only by running the factory (D-018, D-033).
+
+Nobody tells it which choice was good. In each generation it tries 60 small random changes of its
+numbers. One copy of the network adds a change, another one subtracts it, and both play the same
+weeks. If the first did better, the change helps; if the second did, its opposite helps. Then the
+network takes one small step towards everything that helped. This is known as evolution strategies.
+
+Three kinds of weeks, never the same ones: it learns on training weeks, picks the best generation
+on the tuning weeks that also judge the genetic algorithm, and is compared on tuning weeks 2001 to
+2300. The test weeks are out of reach in here.
+"""
+
+import json
+import math
+import random
+import statistics
+import time
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import replace
+from itertools import batched
+from pathlib import Path
+
+from bikefactory.factory import DataError, Factory, _load, _Record
+from bikefactory.genetic import JUDGING_WEEKS
+from bikefactory.rules import Method, Network, _fingerprint, _with_fingerprints, new_network
+from bikefactory.runs import Runs, training
+from bikefactory.simulator import (
+    HALF_OF_THE_CORES,
+    Simulation,
+    Summary,
+    average,
+    play_games,
+    play_many,
+)
+
+GENERATIONS = 150
+PAIRS = 60  # of copies: one adds a change, the other subtracts it
+WEEKS = 3  # that both copies of a pair play, new ones for each pair
+CHANGE = 0.05  # how large the change of a number typically is
+STEP = 0.02  # how far a number moves in one generation, at most or nearly
+
+# What a week loses besides its points when a priority is 1 (D-033).
+POINTS_PER_HOUR = 10  # that an order is in the factory, on average
+POINTS_PER_COLOUR_CHANGE = 0.05
+
+# Which priorities count in 10 pairs: quick orders, saving paint. One that counts is drawn between
+# 0 and 1. In 4 of 10 only the points count, because that is how the network is compared.
+WHAT_COUNTS = [(0, 0)] * 4 + [(1, 0)] * 2 + [(0, 1)] * 2 + [(1, 1)] * 2
+
+NOTHING = "nothing"  # where a training starts: random numbers
+GOAL_WEEKS = 20  # the first judging weeks are also played with each priority at 1
+UNSEEN_WEEKS = range(2001, 2301)  # tuning weeks that nobody learned from or was picked on
+
+
+class Generation(_Record):
+    """The network after a generation, and how it plays the judging weeks."""
+
+    score: float  # when only the points count, and so is `on_time`
+    on_time: float  # share of the orders
+    # On fewer weeks: when only the points count, and when the priority of this goal is 1.
+    hours_in_factory: tuple[float, float]
+    colour_changes: tuple[float, float]
+    seconds: float  # that the generation took
+    numbers: tuple[float, ...]
+
+
+class Position(_Record):
+    """Where the network stands, and how it has been moving. With this memory, known as Adam, luck
+    that pushes back and forth cancels out, and a direction that keeps helping is followed."""
+
+    numbers: tuple[float, ...]
+    direction: tuple[float, ...]  # average over the last 10 generations or so
+    square: tuple[float, ...]  # average of its square, over the last 100 or so
+
+
+class Training(_Record):
+    """All that is needed to go on with it, to watch it, and to show it again later."""
+
+    about: Mapping[str, str | int | float]  # what decides how it goes: all the rest follows
+    now: Position
+    generations: tuple[Generation, ...] = ()  # the first has learned nothing yet
+
+    @property
+    def best(self) -> int:
+        scores = [generation.score for generation in self.generations]
+        return scores.index(max(scores))
+
+
+def begin(factory: Factory, seed: int, start: Network | None = None) -> Training:
+    """A new training, from random numbers, or from a network that learned something before."""
+    numbers = tuple((start or new_network(seed)).numbers)
+    about: dict[str, str | int | float] = {
+        "seed": seed,
+        "started_from": f"network {_fingerprint(json.dumps(numbers))}" if start else NOTHING,
+        "pairs": PAIRS,
+        "weeks_a_pair": WEEKS,
+        "size_of_a_change": CHANGE,
+        "size_of_a_step": STEP,
+        "points_per_hour": POINTS_PER_HOUR,
+        "points_per_colour_change": POINTS_PER_COLOUR_CHANGE,
+    }
+    nothing = (0.0,) * len(numbers)
+    return Training(
+        about=_with_fingerprints(about, factory),
+        now=Position(numbers=numbers, direction=nothing, square=nothing),
+    )
+
+
+def learn(
+    factory: Factory,
+    so_far: Training,
+    generations: int = GENERATIONS,
+    judging_weeks: Iterable[int] = JUDGING_WEEKS,
+    cores: int = HALF_OF_THE_CORES,
+) -> Iterator[Training]:
+    """Goes on until there are this many generations, and gives the whole training after each one:
+    it can be saved and stopped at any of them."""
+    with training(factory) as runs:  # from here on, no test week can be made
+        judging = Runs(factory, "tuning").started(judging_weeks)
+        while len(so_far.generations) <= generations:
+            began = time.perf_counter()
+            now = _after_a_step(so_far, runs, cores) if so_far.generations else so_far.now
+            judged = _judged(now.numbers, judging, cores, began)
+            so_far = Training(
+                about=so_far.about, now=now, generations=(*so_far.generations, judged)
+            )
+            yield so_far
+
+
+def _after_a_step(so_far: Training, runs: Runs, cores: int) -> Position:
+    """All the luck of a generation comes from its number, not from what was drawn before. So a
+    training that was stopped goes on exactly as if it had not been."""
+    number, now = len(so_far.generations), so_far.now
+    about = so_far.about
+    luck = random.Random(f"network {about['seed']} from {about['started_from']}, {number}")
+    changes = []
+    games: list[tuple[Simulation, Network]] = []
+    for pair in range(PAIRS):
+        change = [luck.gauss(0, 1) for _ in now.numbers]
+        quick_orders, save_paint = (
+            counts * luck.random() for counts in WHAT_COUNTS[pair % len(WHAT_COUNTS)]
+        )
+        weeks = runs.started(luck.randrange(10**9) for _ in range(WEEKS))
+        for size in (CHANGE, -CHANGE):
+            numbers = [old + size * new for old, new in zip(now.numbers, change, strict=True)]
+            games += [(week, Network(numbers, quick_orders, save_paint)) for week in weeks]
+        changes.append(change)
+
+    played = zip(play_games(games, cores), games, strict=True)
+    results = [worth(week, network) for week, (_, network) in played]
+    copies = [statistics.fmean(weeks) for weeks in batched(results, WEEKS)]
+    gains = [added - subtracted for added, subtracted in batched(copies, 2)]
+    # Only which changes helped more than others counts, not by how many points.
+    typical = math.sqrt(statistics.fmean(gain**2 for gain in gains)) or 1.0
+    helped = [
+        math.sumprod(gains, of_one_number) / typical / PAIRS
+        for of_one_number in zip(*changes, strict=True)
+    ]
+
+    direction = [0.9 * old + 0.1 * new for old, new in zip(now.direction, helped, strict=True)]
+    square = [0.99 * old + 0.01 * new**2 for old, new in zip(now.square, helped, strict=True)]
+    # The memory began with zeros. This makes up for them as long as they still count.
+    fill, fill_square = 1 / (1 - 0.9**number), 1 / (1 - 0.99**number)
+    steps = [
+        STEP * fill * mean / (math.sqrt(fill_square * mean_square) + 1e-8)
+        for mean, mean_square in zip(direction, square, strict=True)
+    ]
+    # Four decimals are enough. They are also what plays, so the file holds exactly what is judged.
+    moved = [round(old + step, 4) for old, step in zip(now.numbers, steps, strict=True)]
+    return Position(numbers=tuple(moved), direction=tuple(direction), square=tuple(square))
+
+
+def worth(week: Summary, network: Network) -> float:
+    """What the network learns to raise: the points, minus what the other goals cost, as far as
+    they count today. An unfinished order has no points and the longest time in the factory."""
+    return (
+        week.score
+        - network.quick_orders * POINTS_PER_HOUR * week.hours_in_factory
+        - network.save_paint * POINTS_PER_COLOUR_CHANGE * week.colour_changes
+    )
+
+
+def _judged(
+    numbers: tuple[float, ...], weeks: Sequence[Simulation], cores: int, began: float
+) -> Generation:
+    """Always on the same weeks, so that the generations can be compared."""
+    points_only, quick, saving = play_many(weeks[:GOAL_WEEKS], _with_each_goal(numbers), cores)
+    others = play_games([(week, Network(numbers)) for week in weeks[GOAL_WEEKS:]], cores)
+    everywhere, usual = average(points_only + others), average(points_only)
+    return Generation(
+        score=everywhere.score,
+        on_time=everywhere.on_time,
+        hours_in_factory=(usual.hours_in_factory, average(quick).hours_in_factory),
+        colour_changes=(usual.colour_changes, average(saving).colour_changes),
+        seconds=round(time.perf_counter() - began, 1),
+        numbers=numbers,
+    )
+
+
+def _with_each_goal(numbers: Sequence[float]) -> list[Network]:
+    """Only the points count, then also quick orders, then also saving paint instead."""
+    network = Network(numbers)
+    return [network, replace(network, quick_orders=1), replace(network, save_paint=1)]
+
+
+def play_unseen_weeks(
+    factory: Factory,
+    network: Network,
+    others: Sequence[Method],
+    cores: int = HALF_OF_THE_CORES,
+) -> dict[str, list[Summary]]:
+    """How the network plays weeks that nobody has used before when only the points count, with
+    each priority at 1, and how the others play the same weeks."""
+    names = ["network", "network, quick orders count", "network, saving paint counts"]
+    rules = [*_with_each_goal(network.numbers), *(other.rule for other in others)]
+    weeks = Runs(factory, "tuning").started(UNSEEN_WEEKS)
+    played = play_many(weeks, rules, cores)
+    return dict(zip([*names, *(other.name for other in others)], played, strict=True))
+
+
+def save_training(training: Training, path: Path) -> None:
+    """The old file stays until the new one is complete. So it can always be read, also when the
+    computer stops right now."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    unfinished = path.with_name(path.name + ".new")
+    unfinished.write_text(training.model_dump_json() + "\n", encoding="utf-8")
+    unfinished.replace(path)
+
+
+def load_training(path: Path, asked: Training) -> Training:
+    """What `save_training` wrote, to go on with it. An error if it is not the one asked for."""
+    saved = _load(path, Training, DataError)
+    was, wanted = dict(saved.about), dict(asked.about)
+    if wanted["started_from"] == NOTHING:
+        wanted["started_from"] = was.get(
+            "started_from", NOTHING
+        )  # nobody has to say again where it started
+    odd = [
+        f"{name.replace('_', ' ')} is {was.get(name)}, not {wanted.get(name)}"
+        for name in was | wanted
+        if was.get(name) != wanted.get(name)
+    ]
+    if odd:
+        raise DataError(
+            f"{path} holds another training:\n  {'\n  '.join(odd)}\n"
+            "Give the new one a file of its own: --training FILE"
+        )
+    return saved
