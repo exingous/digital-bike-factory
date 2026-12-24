@@ -2818,7 +2818,13 @@
             "decision"
           ],
           "check": "kb/04 has the entry",
-          "status": "done"
+          "status": "done",
+          "result": {
+            "prs": [
+              64
+            ],
+            "model": "opus"
+          }
         }
       ]
     },
@@ -2882,7 +2888,13 @@
             "decision"
           ],
           "check": "kb/04 has the entry",
-          "status": "done"
+          "status": "done",
+          "result": {
+            "prs": [
+              64
+            ],
+            "model": "opus"
+          }
         },
         {
           "id": "E11-S02",
@@ -2994,7 +3006,13 @@
             "decision"
           ],
           "check": "kb/04 has the entry",
-          "status": "done"
+          "status": "done",
+          "result": {
+            "prs": [
+              64
+            ],
+            "model": "opus"
+          }
         },
         {
           "id": "E11-S05",
