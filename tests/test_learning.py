@@ -8,7 +8,7 @@ import signal
 import subprocess
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import batched
 from pathlib import Path
 
@@ -185,7 +185,8 @@ def test_the_best_network_is_kept_and_what_is_shown_is_how_it_plays(
     saved = load_training(stopped.file, begin(small, seed=3))
     *_, good, last = saved.generations
     judged = Summary(last.score, last.on_time, last.hours_in_factory, last.colour_changes)
-    assert judged == plays(last.numbers, range(641, 741))
+    # Nobody learns for profit yet, so a training doesn't keep it.
+    assert judged == replace(plays(last.numbers, range(641, 741)), profit=None)
 
     # Here the last generation was the best one. So make it a bad one, and end again.
     generations = (*saved.generations[:-1], last.model_copy(update={"score": 0.0}))

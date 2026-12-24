@@ -5,7 +5,7 @@ import random
 
 from pydantic import ValidationError
 
-from bikefactory.factory import Factory
+from bikefactory.factory import Factory, Money
 from bikefactory.orders import Day
 from bikefactory.simulator import Breakdown, Event, JobEvent, Simulation, Variation, draw_breakdowns
 
@@ -32,7 +32,7 @@ def small_factory(luck: random.Random) -> Factory:
             workers[f"{shift} {number}"] = {"shift": shift, "speed": speed}
     workers["Early 0"]["speed"] = dict.fromkeys(steps, 1.0)  # so that every bike can be built
     little_room = luck.random() < 0.7  # the others have no limit at all
-    return Factory.model_validate(
+    factory = Factory.model_validate(
         {
             "shifts": shifts,
             "orders_per_day": 10,
@@ -86,6 +86,29 @@ def small_factory(luck: random.Random) -> Factory:
             },
         }
     )
+    return factory.model_copy(update={"money": odd_prices(factory)})
+
+
+def odd_prices(factory: Factory) -> Money:
+    """So that nearly every amount has to be rounded."""
+    prices = {
+        "currency": "$",
+        "bikes": {
+            "City": {"price": 99.95, "materials": 74.33},
+            "Kids": {"price": 49.99, "materials": 38.07},
+            "Cargo": {"price": 201.49, "materials": 0},
+        },
+        "rush_order_pays_percent_more": 13,
+        "late_order_costs_percent": {"each_hour": 7, "at_most": 33},
+        "paint_for_a_colour_change": 3.21 if factory.paint_change.minutes else 0,
+        "energy_for_a_machine_hour": 4.87,
+        "repair_parts": {"small": 10.01, "large": 99.99},
+        "hour_of_work_after_the_shift": 31.13,
+        "wages_an_hour": {"worker": 20.57, "mechanic": 23.99},
+        "each_day": {"rent": 11.11, "wear_of_the_machines": 7.77, "insurance_and_office": 5.55},
+    }
+    where_from = dict.fromkeys(list(prices)[1:], "invented")
+    return Money.model_validate(prices | {"where_from": where_from})
 
 
 def cramped(luck: random.Random, factory: Factory) -> Factory:

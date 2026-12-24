@@ -37,12 +37,16 @@ New direction since 2026-12-24 (D-042): one large factory in 3D (D-043), money (
 can be converted, a training room on the own computer (D-044). `make studio` opens the training room: start or continue
 a training by generations or hours, and see its curve (the 3D factory comes into it with E17-S02).
 Then everybody is trained and judged once more (E11-S05).
+Every price and cost is in data/factory.json (`show money`), and `money` says what a week earned and why. On tuning weeks 5001 to 5100, a normal week
+earns $11,700 with the network, $11,800 with the genetic algorithm (a tie: both still play for points), $6,500 with the expert rule, and
+loses $158,000 with "closest deadline first".
 A sketch in 3D plays a real day (research_notes/floor-3d, open sketch.html): daylight that turns into evening. E16-S02 builds it into web/.
 Leo handed Claude the choices of M1 to M3; each one is in kb/04 with its Why.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-24 · Follow the advice a report gives. "240 bikes a day stop the losses" was right arithmetic, and playing it lost five times more.
 - 2026-12-24 · The training used at first (seed 1) was one of the best of the 5: +1.49 over the genetic algorithm, against +0.70
   on average. One training flatters or insults; only several tell. And the second half of a training adds under 1 point.
 - 2026-12-24 · When a training misses its bar, ask first if the design can reach it at all, without training: a few minutes with a

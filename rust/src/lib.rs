@@ -11,6 +11,7 @@ pub mod factory;
 pub mod facts;
 pub mod floor;
 pub mod map;
+pub mod money;
 pub mod network;
 pub mod play_many;
 pub mod rules;

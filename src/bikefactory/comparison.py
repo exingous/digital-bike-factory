@@ -25,9 +25,9 @@ class Difference:
     """How much more one method scores than another on the same weeks. Rounded to what a reader
     sees, the margin upwards, so that the verdict always fits the printed numbers."""
 
-    average: float  # points of score per week
+    average: float  # per week: points of score, or money
     margin: float  # 95%: the long-run difference is within average ± margin
-    won: float  # share of the weeks; a week with equal scores is won by nobody
+    won: float  # share of the weeks; an equal week is won by nobody
     lost: float
 
     @property
@@ -66,6 +66,14 @@ class Comparison:
 
     def difference(self, kind: Kind, method: Method, other: Method) -> Difference:
         return difference(self.scores(kind, method), self.scores(kind, other))
+
+    def profit_difference(self, kind: Kind, method: Method, other: Method) -> Difference | None:
+        """In whole dollars, or whatever the factory file counts in; None if it has no money."""
+        mine, theirs = (
+            [week.profit for week in self.played(kind, who) if week.profit is not None]
+            for who in (method, other)
+        )
+        return difference(mine, theirs, decimals=0) if mine else None
 
     def pairs(self, kind: Kind) -> list[Claim]:
         """Every method against each one that comes before it in the list."""
@@ -119,11 +127,11 @@ def compare(
     return Comparison(pool, tuple(methods), weeks[0], len(weeks), results)
 
 
-def difference(scores: Sequence[float], others: Sequence[float]) -> Difference:
+def difference(scores: Sequence[float], others: Sequence[float], decimals: int = 2) -> Difference:
     """Subtracts week by week first. A hard week is hard for both, and that cancels out: what is
     left to doubt is only how much the gap itself changes from one week to the next."""
     gaps = [mine - other for mine, other in zip(scores, others, strict=True)]
-    return _rounded(gaps, _margins_wide(len(gaps)) * _error(gaps))
+    return _rounded(gaps, _margins_wide(len(gaps)) * _error(gaps), decimals)
 
 
 def difference_of_averages(
@@ -154,10 +162,11 @@ def _error(numbers: Sequence[float]) -> float:
     return statistics.stdev(numbers) / math.sqrt(len(numbers))
 
 
-def _rounded(gaps: Sequence[float], margin: float) -> Difference:
+def _rounded(gaps: Sequence[float], margin: float, decimals: int = 2) -> Difference:
+    parts = 10**decimals
     return Difference(
-        average=round(statistics.fmean(gaps), 2),
-        margin=math.ceil(round(margin * 100, 6)) / 100,
+        average=round(statistics.fmean(gaps), decimals),
+        margin=math.ceil(round(margin * parts, 6)) / parts,
         won=sum(gap > 0 for gap in gaps) / len(gaps),
         lost=sum(gap < 0 for gap in gaps) / len(gaps),
     )

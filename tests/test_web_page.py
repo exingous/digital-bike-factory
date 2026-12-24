@@ -242,9 +242,10 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
                 assert in_browser == in_python, where
             summary = here.summary()
             assert summary is not None
-            assert (there["score"], there["colourChanges"]) == (
+            assert (there["score"], there["colourChanges"], there["profit"]) == (
                 summary.score,
                 summary.colour_changes,
+                summary.profit,
             )
     assert len(seen) == 12  # every kind of event was compared
 

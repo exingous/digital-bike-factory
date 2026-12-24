@@ -12,6 +12,7 @@ mod bikefactory_core {
     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
     use crate::facts::{Fact, JOB_FACTS, REPAIR_FACTS};
     use crate::map;
+    use crate::money::Reason;
     use crate::network::{self, Network};
     use crate::play_many::Game;
     use crate::rules::Rule;
@@ -67,8 +68,8 @@ mod bikefactory_core {
         Ok(network.scores(are_repairs, &facts))
     }
 
-    /// Score, share of the orders on time, hours in the factory, colour changes.
-    type SummaryNumbers = (f64, f64, f64, usize);
+    /// Score, share of the orders on time, hours in the factory, colour changes, profit.
+    type SummaryNumbers = (f64, f64, f64, usize, Option<f64>);
 
     /// The first run with the first rule, the second with the second, and so on. The runs
     /// themselves stay as they are.
@@ -103,8 +104,12 @@ mod bikefactory_core {
             run.on_time,
             run.hours_in_factory,
             run.colour_changes,
+            run.profit,
         )
     }
+
+    /// Minute, reason, cents, order, machine.
+    type EntryNumbers = (u64, &'static str, i64, Option<usize>, Option<usize>);
 
     /// Order, worker, machine, planned minutes, paint change minutes.
     type TrioNumbers = (usize, usize, usize, u64, u64);
@@ -266,6 +271,21 @@ mod bikefactory_core {
             self.0.summary().map(summary_numbers)
         }
 
+        fn entries(&self) -> Option<Vec<EntryNumbers>> {
+            let entries = self.0.entries()?.into_iter();
+            let numbers = entries.map(|entry| {
+                let reason = reason_name(entry.reason);
+                (
+                    entry.minute,
+                    reason,
+                    entry.cents,
+                    entry.order,
+                    entry.machine,
+                )
+            });
+            Some(numbers.collect())
+        }
+
         /// Minute, what happened, to what, and for a choice the number of options.
         fn log(&self) -> Vec<(u64, &str, Subject, Option<usize>)> {
             let job = |trio: &Trio| Subject::Job(self.trio_numbers(trio));
@@ -326,6 +346,22 @@ mod bikefactory_core {
                 ride.fetches,
                 ride.arrives,
             )
+        }
+    }
+
+    fn reason_name(reason: Reason) -> &'static str {
+        match reason {
+            Reason::Sale => "sale",
+            Reason::Materials => "materials",
+            Reason::Late => "late",
+            Reason::Paint => "paint",
+            Reason::Energy => "energy",
+            Reason::RepairParts => "repair parts",
+            Reason::WorkAfterTheShift => "work after the shift",
+            Reason::Wages => "wages",
+            Reason::Rent => "rent",
+            Reason::WearOfTheMachines => "wear of the machines",
+            Reason::InsuranceAndOffice => "insurance and office",
         }
     }
 

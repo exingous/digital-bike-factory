@@ -522,6 +522,7 @@ mod tests {
                 late_order_wins: 0.5,
                 hours_late_to_win_nothing: 8,
             },
+            money: None,
         };
         Factory::new(numbers).unwrap()
     }
