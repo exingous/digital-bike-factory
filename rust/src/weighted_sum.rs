@@ -1,31 +1,52 @@
 //! Chooses by a sum: each fact of an option (see `facts.rs`) times the weight of that fact. The
-//! highest sum wins. The genetic algorithm finds the weights.
+//! highest sum wins. An order is accepted if its sum is 0 or more. The genetic algorithm finds the
+//! weights.
 
 use crate::choices::{Repair, Trio};
-use crate::factory::Factory;
-use crate::facts::{Fact, JOB_FACTS, Moment, REPAIR_FACTS};
+use crate::factory::{Factory, Order};
+use crate::facts::{Fact, JOB_FACTS, Moment, ORDER_FACTS, REPAIR_FACTS};
 use crate::floor::Floor;
+use crate::offer::Offer;
 
 pub struct Weights {
     job: Vec<f64>,
     repair: Vec<f64>,
+    /// Empty if they were learned where no order can be refused: then every order is accepted.
+    order: Vec<f64>,
 }
 
 impl Weights {
-    /// One weight per fact: those of `JOB_FACTS`, then those of `REPAIR_FACTS`. One too few would
-    /// leave a fact out without a word, so that is an error. So is a weight that is not a real
-    /// number, as from a training gone wrong: such sums can't be compared.
+    /// One weight per fact: those of `JOB_FACTS`, then those of `REPAIR_FACTS`, and maybe those of
+    /// `ORDER_FACTS`. One too few would leave a fact out without a word, so that is an error. So is a
+    /// weight that is not a real number, as from a training gone wrong: such sums can't be compared.
     pub fn new(mut all: Vec<f64>) -> Result<Weights, String> {
         let facts = JOB_FACTS.len() + REPAIR_FACTS.len();
-        if all.len() != facts {
-            return Err(format!("{} weights for {facts} facts", all.len()));
+        let with_orders = facts + ORDER_FACTS.len();
+        if all.len() != facts && all.len() != with_orders {
+            let given = all.len();
+            return Err(format!(
+                "{given} weights for {facts} facts, or {with_orders} with orders"
+            ));
         }
         if let Some(place) = all.iter().position(|weight| !weight.is_finite()) {
             return Err(format!("weight {place} is {}, not a number", all[place]));
         }
+        let order = all.split_off(facts);
         let repair = all.split_off(JOB_FACTS.len());
-        Ok(Weights { job: all, repair })
+        Ok(Weights {
+            job: all,
+            repair,
+            order,
+        })
     }
+}
+
+pub fn accepts(weights: &Weights, factory: &Factory, floor: &Floor, order: &Order) -> bool {
+    if weights.order.is_empty() {
+        return true;
+    }
+    let offer = Offer::new(factory, floor, order);
+    sum(&weights.order, ORDER_FACTS, &offer) >= 0.0
 }
 
 pub fn choose_job(weights: &Weights, factory: &Factory, floor: &Floor, trios: &[Trio]) -> usize {

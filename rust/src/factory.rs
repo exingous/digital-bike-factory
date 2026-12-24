@@ -31,6 +31,8 @@ pub struct FactoryNumbers {
     pub paint_step: usize,
     pub paint_change_minutes: u64,
     pub score: ScoreRules,
+    /// Is somebody asked, for each order that arrives, whether to accept it (D-048)?
+    pub orders_can_be_refused: bool,
     /// `None`: the factory file has no money, so nobody can say what a run earns.
     pub money: Option<MoneyNumbers>,
 }

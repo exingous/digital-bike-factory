@@ -9,11 +9,15 @@
 //!
 //! The textbook multiplies its parts and knows nothing of workers or of room. Here they are added
 //! up, as logarithms: that gives the same order, and marks that can be shown.
+//!
+//! It also refuses orders, if the factory may (D-048). The textbook has nothing for that: see
+//! `accepts`.
 
 use crate::choices::Trio;
-use crate::factory::Factory;
+use crate::factory::{Factory, Order};
 use crate::facts::work_left;
 use crate::floor::{Bike, Floor};
+use crate::offer::Offer;
 use crate::score::open_minutes_until;
 
 /// How much each thing counts, in marks. Found by `bikefactory tune`, in `data/expert-rule.json`.
@@ -39,6 +43,38 @@ pub struct ExpertSettings {
     pub next_area_full_costs: f64,
     /// Won for each machine that is blocked until bikes like this one make room, 3 at most.
     pub blocked_machine_wins: f64,
+
+    // Whether an order is worth its work. First a guess of how long it will take, in three parts:
+    /// its own work, times this,
+    pub new_work_takes_times: f64,
+    /// the time that its busiest step needs for the work ahead, times this,
+    pub busiest_step_delays_times: f64,
+    /// and all the work in the factory for each worker, times this.
+    pub other_work_delays_times: f64,
+    /// Then what a minute of work brings to the other orders, in the currency of the factory file: this
+    /// for each hour of work that every worker has ahead,
+    pub busy_minute_costs: f64,
+    /// after the first hours. With so few ahead there is time for everything.
+    pub hours_ahead_are_normal: f64,
+}
+
+/// Is this order worth its work? It has to leave something after the materials and the penalty for the
+/// delay that has to be expected, and in a full factory at least what the same minutes bring to
+/// the other orders. Without money in the factory file nobody can say, so every order is accepted.
+pub fn accepts(settings: &ExpertSettings, factory: &Factory, floor: &Floor, order: &Order) -> bool {
+    let Some(money) = &factory.numbers.money else {
+        return true;
+    };
+    let offer = Offer::new(factory, floor, order);
+    let will_take = settings.new_work_takes_times * offer.work
+        + settings.busiest_step_delays_times * offer.busy_for_3_hours * 180.0
+        + settings.other_work_delays_times * offer.work_per_worker;
+    let minutes_late = (will_take - offer.time_left).max(0.0).round() as u64;
+    let left = offer.left() - money.penalty(offer.price, minutes_late) as f64 / 100.0;
+
+    let too_many_hours = offer.work_per_worker / 60.0 - settings.hours_ahead_are_normal;
+    let a_minute = settings.busy_minute_costs * too_many_hours.max(0.0);
+    left >= a_minute * offer.work
 }
 
 /// The place of the job with the most marks. Of equal ones, the bike that arrived first, then

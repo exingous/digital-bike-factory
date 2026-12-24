@@ -27,8 +27,7 @@ _Marks = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
 
 
 class ExpertSettings(_Record):
-    """How much each thing counts for the expert rule, in marks. rust/src/expert.rs explains
-    each one."""
+    """How much each thing counts for the expert rule. rust/src/expert.rs explains each one."""
 
     work_takes_times: _Marks
     long_job_costs: _Marks
@@ -39,6 +38,12 @@ class ExpertSettings(_Record):
     speed_wins: _Marks
     next_area_full_costs: _Marks
     blocked_machine_wins: _Marks
+    # Whether an order is worth its work (D-048). Not in marks: times, dollars and hours.
+    new_work_takes_times: _Marks
+    busiest_step_delays_times: _Marks
+    other_work_delays_times: _Marks
+    busy_minute_costs: _Marks
+    hours_ahead_are_normal: _Marks
 
 
 _Weight = Annotated[float, Field(strict=True, allow_inf_nan=False)]
@@ -46,6 +51,13 @@ _Weight = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 # What the AI sees of a job and of a repair (D-029): the group of each fact, by its name. The only
 # list of them is in rust/src/facts.rs.
 FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.facts()}
+# And of an order that has just arrived, in a factory that can refuse it (D-048).
+ORDER_FACTS: Mapping[str, str] = {name: "order" for name, *_ in bikefactory_core.order_facts()}
+
+
+def facts_in(factory: Factory) -> Mapping[str, str]:
+    """What the AI sees in this factory."""
+    return {**FACTS, **(ORDER_FACTS if factory.orders_can_be_refused else {})}
 
 
 _FACTS_HAVE_CHANGED = "The facts have changed since the training, so train again"
@@ -54,20 +66,20 @@ _OTHER_FACTS = f"{_FACTS_HAVE_CHANGED}: `bikefactory train genetic`"
 
 class Weights(RootModel[Mapping[str, _Weight]]):
     """How much each fact counts for whoever chooses by their sum: above 0, more of it is better.
-    rust/src/weighted_sum.rs does the sum."""
+    rust/src/weighted_sum.rs does the sum. Without the facts about orders it accepts them all."""
 
     model_config = ConfigDict(frozen=True)
 
     @model_validator(mode="after")
     def _one_for_each_fact(self) -> "Weights":
         odd = self.root.keys() ^ FACTS.keys()
-        if odd:
+        if odd and odd != ORDER_FACTS.keys():
             raise ValueError(f"missing or unknown: {', '.join(sorted(odd))}. {_OTHER_FACTS}")
         return self
 
     def in_order(self) -> list[float]:
         """As Rust wants them: only the numbers, in the order of its list."""
-        return [self.root[name] for name in FACTS]
+        return [self.root[name] for name in (*FACTS, *ORDER_FACTS) if name in self.root]
 
 
 @dataclass(frozen=True)
@@ -79,10 +91,10 @@ class Network:
     save_paint: float = 0  # how much few colour changes count: from 0, not at all, to 1 (D-033)
 
 
-def new_network(seed: int) -> Network:
-    """Random numbers: it has learned nothing."""
+def new_network(seed: int, with_orders: bool = False) -> Network:
+    """Random numbers: it has learned nothing. `with_orders`: for a factory that can refuse some."""
     luck = random.Random(f"new network {seed}")
-    sizes = bikefactory_core.network_first_sizes()
+    sizes = bikefactory_core.network_first_sizes(with_orders)
     return Network(tuple(round(luck.gauss(0, size), 4) for size in sizes))
 
 
@@ -172,10 +184,16 @@ def _factory_fingerprint(factory: Factory) -> str:
     return _fingerprint(factory.model_dump_json(exclude={"money"}))
 
 
-def _facts_fingerprint() -> str:
+def _facts_fingerprint(with_orders: bool) -> str:
     """Of the names, groups, scales and limits. A fact that gets another meaning needs another
     name: that can't be seen from here."""
-    return _fingerprint(json.dumps(bikefactory_core.facts()))
+    about_orders = bikefactory_core.order_facts() if with_orders else []
+    return _fingerprint(json.dumps(bikefactory_core.facts() + about_orders))
+
+
+def _knows_todays_facts(trained: Mapping[str, str | int]) -> bool:
+    known = _facts_fingerprint(with_orders=False), _facts_fingerprint(with_orders=True)
+    return trained.get("facts_fingerprint") in known
 
 
 class _ExpertFile(_Record):
@@ -215,7 +233,7 @@ def load_genetic(path: Path = GENETIC_FILE) -> Method:
     """The sum of facts with the weights that `bikefactory train genetic` wrote."""
     file = _load(path, _GeneticFile, DataError)
     how = file.trained
-    if how.get("facts_fingerprint") != _facts_fingerprint():
+    if not _knows_todays_facts(how):
         raise DataError(f"{path}: another scale or limit. {_OTHER_FACTS}")
     made_for = str(how.get("factory_fingerprint", "unknown"))
     settings = settings_of(file.weights)
@@ -238,7 +256,7 @@ def load_network_and_note(path: Path) -> tuple[Method, Mapping[str, str | int]]:
     """Also how it was trained. Both come from one reading, so they belong together."""
     file = _load(path, _NetworkFile, DataError)
     how = file.trained
-    if how.get("facts_fingerprint") != _facts_fingerprint():
+    if not _knows_todays_facts(how):
         raise DataError(
             f"{path}: made for other facts. {_FACTS_HAVE_CHANGED}: `bikefactory train network`"
         )
@@ -281,7 +299,7 @@ def _with_fingerprints(
     return {
         **trained,
         "factory_fingerprint": _factory_fingerprint(factory),
-        "facts_fingerprint": _facts_fingerprint(),
+        "facts_fingerprint": _facts_fingerprint(factory.orders_can_be_refused),
     }
 
 

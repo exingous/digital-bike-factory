@@ -1,6 +1,7 @@
-"""Checks a finished run against the rules of the floor (D-021 to D-023, D-025, D-030, D-035).
+"""Checks a finished run against the rules of the floor (D-021 to D-023, D-025, D-030, D-035,
+D-048).
 
-Independent of the simulator: it reads only what was offered at each choice, the log, the
+Independent of the simulator: it reads only what was asked and offered at each choice, the log, the
 factory, the orders, the variation and the breakdowns, and works everything out again, slowly:
 also the metres, from the drawing.
 It replays the log minute by minute, so `Replay` always holds what the lines before say.
@@ -20,6 +21,7 @@ from bikefactory.simulator import (
     BreakdownEvent,
     Event,
     JobEvent,
+    OrderEvent,
     Repair,
     RepairEvent,
     Ride,
@@ -32,6 +34,8 @@ DAY = 24 * 60
 
 # What the simulator said at one choice: the minute, and what could start.
 Offer = tuple[int, Sequence[Trio] | Sequence[Repair]]
+# An order that it asked about: the minute, its name, and whether it was accepted.
+Answer = tuple[int, str, bool]
 
 
 def check_run(
@@ -40,12 +44,13 @@ def check_run(
     variation: Variation,
     breakdowns: Sequence[Breakdown],
     offers: list[Offer],
+    answers: list[Answer],
     log: list[Event],
     finished: Mapping[str, int | None],
 ) -> "Replay":
     """Fails at the first minute that breaks a rule."""
     replay = Replay(factory, days, variation, breakdowns)
-    offers_left = iter(offers)
+    offers_left, answers_left = iter(offers), iter(answers)
     # Every minute when something may have become possible.
     minutes = {event.minute for event in log} | {b.minute for b in breakdowns}
     minutes |= {b.minute + b.wait_for_part_minutes for b in breakdowns}
@@ -62,12 +67,19 @@ def check_run(
         # What nobody chooses comes first.
         happened: list[Event] = []
         while position < len(log) and log[position].minute == minute:
-            if log[position].what in ("choice", "sent"):
+            if log[position].what in ("refused", "choice", "sent"):
                 break
             happened.append(log[position])
             position += 1
         expected = list(replay.without_a_choice(minute))
         assert Counter(happened) == Counter(expected), f"expected {expected}, got {happened}"
+        for order in replay.to_answer(minute):
+            asked_at, name, accepted = next(answers_left)
+            assert (asked_at, name) == (minute, order), "asked too late, or not in order of arrival"
+            if not accepted:
+                replay.refuse(minute, order)
+                assert log[position] == OrderEvent(minute, "refused", order)
+                position += 1
         while position < len(log) and log[position].minute == minute:
             event = log[position]
             now, options = next(offers_left)
@@ -96,6 +108,7 @@ def check_run(
         assert not replay.possible_trios(minute), f"minute {minute}: a job could still start"
     assert position == len(log)
     assert next(offers_left, None) is None, "a choice is missing in the log"
+    assert next(answers_left, None) is None, "it asked about an order that nobody can refuse"
     assert not replay.jobs, "a started job was not finished"
     assert not replay.on_the_way, "the carts stopped before every bike with a place was there"
     assert finished == replay.finished
@@ -195,6 +208,19 @@ class Replay:
             self.factory.opens,
         )
         return minute // DAY * DAY + parse_time(shift.end, opens)
+
+    # Orders that can be refused (D-048).
+
+    def to_answer(self, minute: int) -> list[str]:
+        """The orders that arrive now. After the last closing nobody answers any more."""
+        if not self.factory.orders_can_be_refused or minute >= self.last_midnight:
+            return []
+        return [name for name in self.arrival if self.orders[name].release == minute]
+
+    def refuse(self, minute: int, order: str) -> None:
+        self.steps_left[order] = []  # nobody works on it, and it is never finished
+        self.seen["order refused"] += 1
+        self.seen["order refused while nobody is there"] += not self.somebody_is_here(minute)
 
     # What happens without a choice.
 

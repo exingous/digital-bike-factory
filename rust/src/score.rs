@@ -16,6 +16,7 @@ pub struct ScoreRules {
 /// How one order ended.
 pub struct Outcome {
     pub rush: bool,
+    /// Never for a refused order.
     pub finished: bool,
     pub minutes_late: u64,
 }
@@ -51,14 +52,15 @@ pub fn open_minutes_between(from: u64, to: u64, open_each_day: u64) -> u64 {
 /// A run in a few numbers.
 pub struct Summary {
     pub score: f64,
-    /// Share of the orders.
+    /// Share of the accepted orders. Always said together with `refused`.
     pub on_time: f64,
-    /// How long an order was in the factory, on average, in hours that it was open.
+    /// How long an accepted order was in the factory, on average, in hours that it was open.
     pub hours_in_factory: f64,
     pub colour_changes: usize,
     /// In the currency of the factory file (D-045), of a run that is over: see `Simulation::profit`.
     /// `None` if it has no money.
     pub profit: Option<f64>,
+    pub refused: usize,
 }
 
 /// Points won out of 100 possible ones, or `None` without any order.

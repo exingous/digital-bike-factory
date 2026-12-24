@@ -1,10 +1,11 @@
 //! What can be worked out from what whoever chooses may see. `work_left` is for any rule. The
-//! two lists of facts are what the AI sees (D-029): the genetic algorithm weighs them, and the
-//! network reads the same ones.
+//! lists of facts are what the AI sees (D-029): the genetic algorithm weighs them, and the network
+//! reads the same ones.
 
 use crate::choices::{Repair, Trio};
 use crate::factory::Factory;
 use crate::floor::{Bike, BikeState, Floor, MachineState};
+use crate::offer::Offer;
 use crate::score::open_minutes_until;
 
 /// The work left on a bike that waits, in base minutes: at speed 1.0, whoever does it.
@@ -33,13 +34,38 @@ pub fn work_left(factory: &Factory, bike: &Bike) -> Option<WorkLeft> {
         BikeState::InWork { .. }
         | BikeState::Blocked { .. }
         | BikeState::OnTheWay { .. }
-        | BikeState::Finished { .. } => return None,
+        | BikeState::Finished { .. }
+        | BikeState::Refused => return None,
     };
     Some(WorkLeft {
         here,
         in_all: here + factory.work_after(step, &bike.order),
         ways: factory.ways_after(step, &bike.order),
     })
+}
+
+/// The work still to come at each step, in base minutes: of the bikes that wait there and of those
+/// that are not there yet. A job that a worker is at counts no more.
+pub fn work_ahead(factory: &Factory, floor: &Floor) -> Vec<f64> {
+    let mut ahead = vec![0.0; floor.areas.len()];
+    for &place in &floor.unfinished {
+        let bike = &floor.bikes[place];
+        let next = match bike.state {
+            BikeState::WaitingFor { step } | BikeState::Paused { step, .. } => {
+                ahead[step] += work_left(factory, bike).map_or(0.0, |work| work.here);
+                step + 1
+            }
+            BikeState::InWork { step } => step + 1,
+            BikeState::Blocked { next_step, .. } | BikeState::OnTheWay { next_step, .. } => {
+                next_step
+            }
+            BikeState::Finished { .. } | BikeState::Refused => continue,
+        };
+        for (step, ahead) in ahead.iter_mut().enumerate().skip(next) {
+            *ahead += factory.base_minutes(step, &bike.order).unwrap_or(0.0);
+        }
+    }
+    ahead
 }
 
 /// One thing the AI sees about each option. `Of` stands for what the options are: `Job` for a fact
@@ -135,6 +161,22 @@ pub static REPAIR_FACTS: &[Fact<Mending>] = &[
     fact("repair", "share of free machines at its step", |repair| repair.here.free_share(), 1.0, YES_OR_NO),
     fact("repair", "share of broken machines at its step", |repair| repair.here.broken_share(), 1.0, YES_OR_NO),
     fact("repair", "blocked machines that wait for a place before its step", |repair| repair.here.blocked_before, 3.0, (0.0, 2.0)),
+];
+
+/// What is known about an order that has just arrived, and can be refused (D-048). The last one is
+/// the same for every order: the sum of the genetic algorithm needs it to say how much is enough.
+#[rustfmt::skip]
+pub static ORDER_FACTS: &[Fact<Offer>] = &[
+    fact("order", "left of its price after the materials", Offer::left, 100.0, (-1.0, 5.0)),
+    fact("order", "left after the materials, for each minute of its work", |offer| offer.left() / offer.work, 1.0, (-1.0, 5.0)),
+    fact("order", "it is a rush order", |offer| yes(offer.rush), 1.0, YES_OR_NO),
+    fact("order", "its work", |offer| offer.work, HOUR, (0.0, 4.0)),
+    fact("order", "its time to spare after work and ways", Offer::to_spare, HOUR, (-2.0, 6.0)),
+    fact("order", "its time to spare, compared with its work", |offer| offer.to_spare() / offer.work, 1.0, (-1.0, 4.0)),
+    fact("order", "how busy its busiest step is for 3 hours", |offer| offer.busy_for_3_hours, 1.0, (0.0, 4.0)),
+    fact("order", "how busy its busiest step is for 12 hours", |offer| offer.busy_for_12_hours, 1.0, (0.0, 4.0)),
+    fact("order", "all the work in the factory for each worker", |offer| offer.work_per_worker, 2.0 * HOUR, (0.0, 4.0)),
+    fact("order", "always 1", |_| 1.0, 1.0, YES_OR_NO),
 ];
 
 fn yes(it_is: bool) -> f64 {
@@ -305,7 +347,7 @@ impl Moment<'_> {
             (work, factory.ways_after(step, &bike.order))
         };
         let (work, ways) = match bike.state {
-            BikeState::Finished { .. } => return,
+            BikeState::Finished { .. } | BikeState::Refused => return,
             BikeState::InWork { step } => after(step),
             BikeState::Blocked { machine, .. } | BikeState::OnTheWay { machine, .. } => {
                 after(factory.numbers.machine_steps[machine])
@@ -412,34 +454,8 @@ impl Moment<'_> {
             minutes: repair.minutes_left as f64,
             broken_for: -self.minutes_until(repair.broken_since),
             here,
-            work_to_come: self.work_to_come(step) / here.machines.max(1.0),
+            work_to_come: work_ahead(self.factory, self.floor)[step] / here.machines.max(1.0),
         }
-    }
-
-    fn work_to_come(&self, step: usize) -> f64 {
-        let work_of = |bike: &Bike| match bike.state {
-            BikeState::WaitingFor { step: at } | BikeState::Paused { step: at, .. }
-                if at == step =>
-            {
-                work_left(self.factory, bike).map(|work| work.here)
-            }
-            BikeState::WaitingFor { step: at }
-            | BikeState::Paused { step: at, .. }
-            | BikeState::InWork { step: at }
-                if at < step =>
-            {
-                self.factory.base_minutes(step, &bike.order)
-            }
-            BikeState::Blocked { next_step, .. } | BikeState::OnTheWay { next_step, .. }
-                if next_step <= step =>
-            {
-                self.factory.base_minutes(step, &bike.order)
-            }
-            _ => None, // the step is done, or a worker is at it
-        };
-        let unfinished = self.floor.unfinished.iter();
-        let bikes = unfinished.map(|&place| &self.floor.bikes[place]);
-        bikes.filter_map(work_of).sum()
     }
 
     /// The most work that waits for one free worker at another step this worker knows.
@@ -481,6 +497,7 @@ mod tests {
     use crate::factory::{FactoryNumbers, Order, Shift, Worker};
     use crate::floor::{Area, Broken, Leg, Machine};
     use crate::map::Drawing;
+    use crate::money::{EachDay, LatePenalty, MoneyNumbers};
     use crate::score::ScoreRules;
 
     const RED: Option<usize> = Some(0);
@@ -522,6 +539,7 @@ mod tests {
                 late_order_wins: 0.5,
                 hours_late_to_win_nothing: 8,
             },
+            orders_can_be_refused: false,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -803,6 +821,80 @@ mod tests {
                 ),
             ],
         );
+    }
+
+    #[test]
+    fn what_the_ai_sees_of_a_new_order_is_what_can_be_counted_on_the_floor() {
+        let (mut numbers, floor) = (factory().numbers, floor());
+        numbers.money = Some(MoneyNumbers {
+            prices: vec![100_00, 50_00],
+            materials: vec![75_00, 60_00], // the second one is sold at a loss
+            rush_order_pays_percent_more: 20,
+            late_order_costs_percent: LatePenalty {
+                each_hour: 5,
+                at_most: 50,
+            },
+            paint_for_a_colour_change: 0,
+            energy_for_a_machine_hour: 0,
+            repair_parts: vec![0],
+            hour_of_work_after_the_shift: 0,
+            each_day: EachDay {
+                wages: 0,
+                rent: 0,
+                wear_of_the_machines: 0,
+                insurance_and_office: 0,
+            },
+        });
+        let factory = Factory::new(numbers).unwrap();
+        let order = |model, quantity, rush, deadline| Order {
+            model,
+            quantity,
+            release: NOW,
+            deadline,
+            colour: RED,
+            rush,
+        };
+        // Work ahead: 20 minutes at cut, 98 at paint and 300 at assemble, as for the repairs, and
+        // 5 + 2 x 5 + 5 at test. Who works 480 of the 960 minutes counts half: 2.5 workers.
+        let at_test = 20.0;
+        let work_per_worker = (20.0 + 98.0 + 300.0 + at_test) / 2.5;
+
+        // Two bikes, 2 x (20 + 30 + 40) minutes. In: 240. Assemble is the busiest: one of its two
+        // machines is back in 90 minutes.
+        check(
+            ORDER_FACTS,
+            &Offer::new(&factory, &floor, &order(0, 2, true, NOW + 300)),
+            &[
+                ("left of its price after the materials", 0.9),
+                (
+                    "left after the materials, for each minute of its work",
+                    90.0 / 180.0,
+                ),
+                ("it is a rush order", 1.0),
+                ("its work", 180.0 / 60.0),
+                ("its time to spare after work and ways", 120.0 / 60.0),
+                ("its time to spare, compared with its work", 120.0 / 180.0),
+                (
+                    "how busy its busiest step is for 3 hours",
+                    300.0 / (180.0 + 90.0),
+                ),
+                (
+                    "how busy its busiest step is for 12 hours",
+                    300.0 / (720.0 + 630.0),
+                ),
+                (
+                    "all the work in the factory for each worker",
+                    work_per_worker / 120.0,
+                ),
+                ("always 1", 1.0),
+            ],
+        );
+        // Due at 01:00, when the factory is closed: like midnight, in 900 minutes.
+        let night = Offer::new(&factory, &floor, &order(1, 1, false, 2 * 1440 - 420));
+        let left = ("left of its price after the materials", -0.1);
+        let to_spare = ("its time to spare after work and ways", 6.0); // 900 - 35: the limit
+        check(ORDER_FACTS, &night, &[left, to_spare]);
+        assert_eq!(night.time_left, 900.0);
     }
 
     #[test]

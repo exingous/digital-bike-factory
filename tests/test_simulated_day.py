@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 from random_days import cramped, small_breakdowns, small_day, small_factory, with_carts
-from rule_check import Offer, check_run
+from rule_check import Answer, Offer, check_run
 
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
@@ -18,6 +18,7 @@ from bikefactory.simulator import (
     BlockedEvent,
     Breakdown,
     JobEvent,
+    OrderEvent,
     RideEvent,
     Simulation,
     Variation,
@@ -89,7 +90,7 @@ def story_of(machine: str, played: Simulation) -> list[tuple[int, str]]:
             where = event.trio.machine
         elif isinstance(event, BlockedEvent):
             where = event.machine
-        elif isinstance(event, RideEvent):
+        elif isinstance(event, OrderEvent | RideEvent):
             continue
         else:
             where = (event.breakdown if event.what == "breakdown" else event.repair).machine
@@ -555,10 +556,23 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
             factory = with_carts(random.Random(f"carts {seed}"), factory)
         variation = draw_variation(factory, days, seed)
         breakdowns = small_breakdowns(luck, factory, days, variation)
+        if can_refuse := seed % 3 == 0:
+            factory = factory.model_copy(update={"orders_can_be_refused": True})
         played = Simulation(factory, days, variation, breakdowns)
         offers: list[Offer] = []
+        answers: list[Answer] = []
         picks = []
-        while options := played.repairs() or played.trios():
+        while (order := played.offer()) or played.repairs() or played.trios():
+            options = played.repairs() or played.trios()
+            if order:
+                assert can_refuse and not options  # what is possible depends on the answer
+                now = played.now
+                if seed % 2:
+                    played.answer(accept=luck.random() < 0.7)
+                else:
+                    played.play(rules[seed // 2 % 4], stop_at=len(offers) + len(answers) + 1)
+                answers.append((now, order, not played.refused()[order]))
+                continue
             offers.append((played.now, options))
             assert not (played.repairs() and played.trios())  # the mechanic is sent first
             if seed % 2:  # any choice at all must respect the rules
@@ -566,10 +580,11 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
                 picks.append(options[place])
                 (played.send_mechanic if played.repairs() else played.choose)(place)
             else:
-                played.play(rules[seed // 2 % 4], stop_at=len(offers))
+                played.play(rules[seed // 2 % 4], stop_at=len(offers) + len(answers))
         log = played.log()
 
-        replay = check_run(factory, days, variation, breakdowns, offers, log, played.finished())
+        finished = played.finished()
+        replay = check_run(factory, days, variation, breakdowns, offers, answers, log, finished)
         if seed % 2:
             chosen = [
                 event.trio if event.what == "choice" else event.repair
@@ -579,11 +594,13 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
             assert chosen == picks
 
         met += replay.seen
-        met["bike unfinished"] += None in played.finished().values()
+        refused = played.refused()
+        met["bike unfinished"] += any(finished[o] is None and not refused[o] for o in finished)
+        met["order refused by the expert rule"] += seed % 8 == 6 and any(refused.values())
         met["machine broken at the end"] += bool(replay.broken)
         met["bike blocked at the end"] += bool(replay.blocked)
-    # All 23 rare situations were met several times, or the days are too easy to prove much.
-    assert len(met) == 23 and min(met.values()) >= 5, met
+    # All 26 rare situations were met several times, or the days are too easy to prove much.
+    assert len(met) == 26 and min(met.values()) >= 5, met
 
 
 def test_the_same_seeds_give_the_same_log_and_another_seed_changes_times_or_breakdowns() -> None:
@@ -599,9 +616,12 @@ def test_the_same_seeds_give_the_same_log_and_another_seed_changes_times_or_brea
     assert first.log() != other_breakdowns.log()
 
 
-def two_large_days(times_seed: int = 7, breakdowns_seed: int = 7) -> Simulation:
+def two_large_days(
+    times_seed: int = 7, breakdowns_seed: int = 7, can_refuse: bool = False
+) -> Simulation:
     """Always the same orders; the seeds draw the step times and the breakdowns."""
     factory = load_factory(ROOT / "data/factory.json")
+    factory = factory.model_copy(update={"orders_can_be_refused": can_refuse})
     days = Runs(factory, "tuning").run(1, days=2).days[:2]
     return Simulation(
         factory,
@@ -638,6 +658,31 @@ def test_a_run_stopped_at_a_choice_and_copied_can_go_on_differently() -> None:
     assert original.log() == same.log() == log
     assert different.log() != log
     assert original.log()[: len(before)] == different.log()[: len(before)] == before
+
+
+def test_who_accepts_every_order_plays_as_in_a_factory_that_can_refuse_none() -> None:
+    must_accept = two_large_days(can_refuse=False)
+    must_accept.play()
+    assert must_accept.offer() is None
+
+    may_refuse = two_large_days(can_refuse=True)
+    asked = []
+    while may_refuse.offer() or may_refuse.trios() or may_refuse.repairs():
+        if order := may_refuse.offer():
+            asked.append(order)
+            may_refuse.answer(accept=True)
+        else:  # one choice of the same rule
+            may_refuse.play(stop_at=len(asked) + _choices_in(may_refuse) + 1)
+
+    assert may_refuse.log() == must_accept.log()
+    assert may_refuse.summary() == must_accept.summary()
+    assert sorted(asked) == sorted(may_refuse.finished())  # it was asked once about each order
+    with pytest.raises(ValueError, match="no order waits for an answer"):
+        may_refuse.answer(accept=False)
+
+
+def _choices_in(run: Simulation) -> int:
+    return sum(event.what in ("choice", "sent") for event in run.log())
 
 
 def test_real_times_are_right_on_average_and_vary_as_the_factory_file_says() -> None:

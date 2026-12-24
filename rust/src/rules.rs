@@ -3,7 +3,7 @@
 
 use crate::choices::{Repair, Trio};
 use crate::expert::{self, ExpertSettings};
-use crate::factory::Factory;
+use crate::factory::{Factory, Order};
 use crate::facts::work_left;
 use crate::floor::Floor;
 use crate::network::Network;
@@ -36,6 +36,17 @@ impl Rule {
             "closest-deadline" => Ok(Rule::ClosestDeadline),
             "quickest-first" => Ok(Rule::QuickestFirst),
             _ => Err(format!("unknown rule '{name}'")),
+        }
+    }
+
+    /// Is this order accepted, which has just arrived? Only asked where orders can be refused (D-048).
+    /// The simple rules know nothing of money: they accept them all.
+    pub fn accepts(&self, factory: &Factory, floor: &Floor, order: &Order) -> bool {
+        match self {
+            Rule::Expert(settings) => expert::accepts(settings, factory, floor, order),
+            Rule::WeightedSum(weights) => weighted_sum::accepts(weights, factory, floor, order),
+            Rule::Network(network) => network.accepts(factory, floor, order),
+            Rule::OldestFirst | Rule::ClosestDeadline | Rule::QuickestFirst => true,
         }
     }
 
@@ -142,6 +153,11 @@ mod tests {
             speed_wins: 1.0,
             next_area_full_costs: 1.0,
             blocked_machine_wins: 1.0,
+            new_work_takes_times: 1.0,
+            busiest_step_delays_times: 1.0,
+            other_work_delays_times: 1.0,
+            busy_minute_costs: 1.0,
+            hours_ahead_are_normal: 1.0,
         };
         let facts = JOB_FACTS.len() + REPAIR_FACTS.len();
         let rules = [
@@ -198,7 +214,7 @@ mod tests {
 
     /// Row, unit, number; see `Network::new`. The others are 0.
     fn network(numbers: &[(usize, usize, f32)]) -> Network {
-        let mut all = vec![0.0; first_sizes().len()];
+        let mut all = vec![0.0; first_sizes(false).len()];
         for (row, unit, number) in numbers {
             all[row * 16 + unit] = *number;
         }
@@ -227,6 +243,7 @@ mod tests {
                 late_order_wins: 0.5,
                 hours_late_to_win_nothing: 8,
             },
+            orders_can_be_refused: false,
             money: None,
         };
         Factory::new(numbers).unwrap()

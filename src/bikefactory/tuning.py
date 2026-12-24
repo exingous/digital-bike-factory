@@ -27,6 +27,15 @@ _START = {
     "next_area_full_costs": (1.0, 1.0),
     "blocked_machine_wins": (0.3, 1.0),
 }
+# The same for whether an order is worth its work, found by hand in E15-S01. Where no order can be
+# refused they change nothing, so there they stay as they are.
+_START_FOR_ORDERS = {
+    "new_work_takes_times": (0.914, 0.3),
+    "busiest_step_delays_times": (0.877, 0.3),
+    "other_work_delays_times": (0.32, 1.0),
+    "busy_minute_costs": (0.346, 1.0),
+    "hours_ahead_are_normal": (1.17, 1.0),
+}
 
 
 def tune(
@@ -39,11 +48,15 @@ def tune(
 ) -> ExpertSettings:
     """Each round draws settings around the best ones so far, lets them all play the same weeks,
     and moves to the average of those that did best. The draws get closer and closer.
+
+    The best is the highest score, not yet the highest profit (E15-S04). A refused order wins no
+    points.
     """
     luck = random.Random(f"expert rule {seed}")
     # On a logarithmic scale: twice as much is as far as half as much, and nothing gets below 0.
-    middle = {name: math.log(value) for name, (value, _) in _START.items()}
-    spread = {name: width for name, (_, width) in _START.items()}
+    start = _START | (_START_FOR_ORDERS if factory.orders_can_be_refused else {})
+    middle = {name: math.log(value) for name, (value, _) in start.items()}
+    spread = {name: width for name, (_, width) in start.items()}
     for number in range(rounds):
         candidates = [
             {name: luck.gauss(middle[name], spread[name]) for name in middle}
@@ -70,4 +83,5 @@ def tune(
 def _settings(logarithms: dict[str, float]) -> ExpertSettings:
     """Three digits are enough, and can be read."""
     values = {name: float(f"{math.exp(value):.3g}") for name, value in logarithms.items()}
-    return ExpertSettings.model_validate(values)
+    unchanged = {name: value for name, (value, _) in _START_FOR_ORDERS.items()}
+    return ExpertSettings.model_validate(unchanged | values)

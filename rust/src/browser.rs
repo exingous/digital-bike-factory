@@ -74,7 +74,7 @@ impl Simulation {
 
     #[wasm_bindgen(js_name = isOver)]
     pub fn is_over(&self) -> bool {
-        self.0.repairs().is_empty() && self.0.trios().is_empty()
+        self.0.is_over()
     }
 
     /// Points won out of 100, or `undefined` for a run without orders.
@@ -176,6 +176,7 @@ impl Simulation {
             What::Sent { repair, options } => (9, *options, repair_numbers(repair)),
             What::Stopped(repair) => (10, 0, repair_numbers(repair)),
             What::Repaired(repair) => (11, 0, repair_numbers(repair)),
+            What::Refused { bike } => (12, 0, vec![self.order(*bike)]),
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;

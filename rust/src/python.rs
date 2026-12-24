@@ -10,7 +10,7 @@ mod bikefactory_core {
     use crate::durations;
     use crate::expert::ExpertSettings;
     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
-    use crate::facts::{Fact, JOB_FACTS, REPAIR_FACTS};
+    use crate::facts::{Fact, JOB_FACTS, ORDER_FACTS, REPAIR_FACTS};
     use crate::map;
     use crate::money::Reason;
     use crate::network::{self, Network};
@@ -38,6 +38,12 @@ mod bikefactory_core {
         jobs.chain(REPAIR_FACTS.iter().map(fact_numbers)).collect()
     }
 
+    /// Those about an order that has just arrived, which only count where it can be refused.
+    #[pyfunction]
+    fn order_facts() -> Vec<FactNumbers> {
+        ORDER_FACTS.iter().map(fact_numbers).collect()
+    }
+
     fn fact_numbers<Of>(fact: &Fact<Of>) -> FactNumbers {
         let (lowest, highest) = fact.limits;
         (fact.name, fact.group, fact.divided_by, lowest, highest)
@@ -45,8 +51,8 @@ mod bikefactory_core {
 
     /// How large each number of a new network should typically be.
     #[pyfunction]
-    fn network_first_sizes() -> Vec<f64> {
-        network::first_sizes()
+    fn network_first_sizes(with_orders: bool) -> Vec<f64> {
+        network::first_sizes(with_orders)
     }
 
     /// The first and the last of the numbers that belong to saving paint, the last not included.
@@ -68,8 +74,9 @@ mod bikefactory_core {
         Ok(network.scores(are_repairs, &facts))
     }
 
-    /// Score, share of the orders on time, hours in the factory, colour changes, profit.
-    type SummaryNumbers = (f64, f64, f64, usize, Option<f64>);
+    /// Score, share of the accepted orders on time, hours in the factory, colour changes, profit,
+    /// refused orders.
+    type SummaryNumbers = (f64, f64, f64, usize, Option<f64>, usize);
 
     /// The first run with the first rule, the second with the second, and so on. The runs
     /// themselves stay as they are.
@@ -105,6 +112,7 @@ mod bikefactory_core {
             run.hours_in_factory,
             run.colour_changes,
             run.profit,
+            run.refused,
         )
     }
 
@@ -130,6 +138,8 @@ mod bikefactory_core {
     /// What an event is about. Python gets the numbers inside, without this wrapping.
     #[derive(IntoPyObject)]
     enum Subject {
+        #[pyo3(transparent)]
+        Order(usize),
         #[pyo3(transparent)]
         Job(TrioNumbers),
         #[pyo3(transparent)]
@@ -229,6 +239,15 @@ mod bikefactory_core {
             self.0.floor().now
         }
 
+        /// The order that waits for an answer.
+        fn offer(&self) -> Option<usize> {
+            self.0.offer().map(|bike| bike.number)
+        }
+
+        fn answer(&mut self, accept: bool) -> PyResult<()> {
+            self.0.answer(accept).map_err(PyValueError::new_err)
+        }
+
         fn trios(&self) -> Vec<TrioNumbers> {
             let trios = self.0.trios().iter();
             trios.map(|trio| self.trio_numbers(trio)).collect()
@@ -253,6 +272,10 @@ mod bikefactory_core {
 
         fn finish_minutes(&self) -> Vec<Option<u64>> {
             self.0.finish_minutes()
+        }
+
+        fn refused(&self) -> Vec<bool> {
+            self.0.refused()
         }
 
         fn minutes_late(&self) -> Vec<u64> {
@@ -295,6 +318,7 @@ mod bikefactory_core {
             let mut events = Vec::new();
             for event in self.0.log() {
                 let (what, subject, options) = match &event.what {
+                    What::Refused { bike } => ("refused", Subject::Order(self.order(*bike)), None),
                     What::Choice { trio, options } => ("choice", job(trio), Some(*options)),
                     What::Start(trio) => ("start", job(trio), None),
                     What::Pause(trio) => ("pause", job(trio), None),

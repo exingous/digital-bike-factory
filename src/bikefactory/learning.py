@@ -70,9 +70,10 @@ class Generation(_Record):
     """The network after a generation, and how it plays the judging weeks."""
 
     score: float
-    on_time: float  # share of the orders
+    on_time: float  # share of the accepted orders
     hours_in_factory: float
     colour_changes: float
+    refused: float = 0  # orders
     seconds: float  # that the generation took
     numbers: tuple[float, ...]  # empty where `course` left them out
 
@@ -162,7 +163,9 @@ def _begun(
 ) -> Training:
     numbers = tuple(
         0.0 if place in _FOR_PAINT else number
-        for place, number in enumerate((start or new_network(seed)).numbers)
+        for place, number in enumerate(
+            (start or new_network(seed, factory.orders_can_be_refused)).numbers
+        )
     )
     about: dict[str, str | int | float] = {
         "seed": seed,
@@ -258,6 +261,7 @@ def _judged(network: Network, weeks: Sequence[Simulation], cores: int, began: fl
         on_time=played.on_time,
         hours_in_factory=played.hours_in_factory,
         colour_changes=played.colour_changes,
+        refused=played.refused,
         seconds=round(time.perf_counter() - began, 1),
         numbers=tuple(network.numbers),
     )

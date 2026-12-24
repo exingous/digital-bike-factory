@@ -78,6 +78,15 @@ class Ride:
 
 
 @dataclass(frozen=True)
+class OrderEvent:
+    """This order was refused when it arrived (D-048). One that is accepted is not in the log."""
+
+    minute: int  # since the first morning
+    what: Literal["refused"]
+    order: str
+
+
+@dataclass(frozen=True)
 class JobEvent:
     minute: int  # since the first morning
     what: Literal["choice", "start", "pause", "end"]  # pause: the machine broke
@@ -120,7 +129,7 @@ class BreakdownEvent:
     breakdown: Breakdown
 
 
-Event = JobEvent | BlockedEvent | RideEvent | RepairEvent | BreakdownEvent
+Event = OrderEvent | JobEvent | BlockedEvent | RideEvent | RepairEvent | BreakdownEvent
 
 
 def draw_variation(factory: Factory, days: Day | Sequence[Day], seed: int | str) -> Variation:
@@ -179,15 +188,16 @@ class Summary:
     """A run in a few numbers, or the average of several."""
 
     score: float
-    on_time: float  # share of the orders
-    # How long an order was there, on average, counting opening hours only. An unfinished one is
-    # there until the last closing time of the run, which is longer than finishing it.
+    on_time: float  # share of the accepted orders: say it together with `refused`
+    # How long an accepted order was there, on average, counting opening hours only. An unfinished
+    # one is there until the last closing time of the run, which is longer than finishing it.
     hours_in_factory: float
     colour_changes: float
     # What came in less what went out, in the currency of the factory file; None if it has no money.
     # Only of a run that is over: before that it already holds the rent of all days, and the highest
     # penalty of each order that is not finished, even of those that have not arrived.
     profit: float | None = None
+    refused: float = 0  # orders
 
 
 def average(played: Sequence[Summary]) -> Summary:
@@ -198,6 +208,7 @@ def average(played: Sequence[Summary]) -> Summary:
         statistics.fmean(run.hours_in_factory for run in played),
         statistics.fmean(run.colour_changes for run in played),
         statistics.fmean(profits) if profits else None,
+        statistics.fmean(run.refused for run in played),
     )
 
 
@@ -290,6 +301,7 @@ def run_for_rust(
                 "late_order_wins": factory.score.late_order_wins,
                 "hours_late_to_win_nothing": factory.score.hours_late_to_win_nothing,
             },
+            "orders_can_be_refused": factory.orders_can_be_refused,
             "money": money_for_rust(factory),
         },
         "orders": [
@@ -326,10 +338,11 @@ def colours_of(orders: Sequence[Order]) -> list[str | None]:
 class Simulation:
     """One day, or several in a row, that stops at every choice.
 
-    `repairs()` lists the broken machines a mechanic can go to now and `send_mechanic(place)`
-    picks one. When there are none, `trios()` lists the jobs that can start and `choose(place)`
-    picks one. Both run on to the next choice; when both lists are empty, the run is over.
-    `play()` lets the built-in rules do it.
+    `offer()` is an order that has just arrived and `answer(accept)` accepts or refuses it, if
+    this factory may refuse orders. When there is none, `repairs()` lists the broken machines a
+    mechanic can go to now and `send_mechanic(place)` picks one. When there are none, `trios()`
+    lists the jobs that can start and `choose(place)` picks one. All run on to the next choice;
+    when there is none of the three, the run is over. `play()` lets the built-in rules do it.
     """
 
     def __init__(
@@ -354,6 +367,16 @@ class Simulation:
         """Minutes since the first morning."""
         return self._core.now()
 
+    def offer(self) -> str | None:
+        """The order that has just arrived and waits for an answer. These choices come first, one
+        order at a time. Always None in a factory that has to accept them all."""
+        order = self._core.offer()
+        return None if order is None else self._orders[order]
+
+    def answer(self, accept: bool) -> None:
+        """Accept the order of `offer()`, or refuse it."""
+        self._core.answer(accept)
+
     def repairs(self) -> list[Repair]:
         """Where a mechanic can go now. These choices come before the jobs of the same minute."""
         return [self._named_repair(repair) for repair in self._core.repairs()]
@@ -363,7 +386,8 @@ class Simulation:
         self._core.send_mechanic(place)
 
     def trios(self) -> list[Trio]:
-        """The jobs that can start now; empty while there is a repair to choose."""
+        """The jobs that can start now; empty while there is an order to answer or a repair to
+        choose."""
         return [self._named_trio(trio) for trio in self._core.trios()]
 
     def choose(self, place: int) -> None:
@@ -371,8 +395,9 @@ class Simulation:
         self._core.choose(place)
 
     def play(self, rule: Rule = "closest-deadline", stop_at: int | None = None) -> None:
-        """Let a rule choose the jobs and the repairs (rust/src/rules.rs). Goes on to the end of
-        the run, or until `stop_at` choices of both kinds have been made since the start."""
+        """Let a rule answer the orders and choose the repairs and the jobs (rust/src/rules.rs).
+        Goes on to the end of the run, or until `stop_at` choices of all kinds have been made since
+        the start."""
         self._core.play(rule_for_rust(rule), stop_at)
 
     def copy(self) -> "Simulation":
@@ -390,7 +415,9 @@ class Simulation:
         """Everything that happened so far, in order."""
         events: list[Event] = []
         for event in self._core.log():
-            if event[1] == "breakdown":
+            if event[1] == "refused":
+                events.append(OrderEvent(event[0], event[1], self._orders[event[2]]))
+            elif event[1] == "breakdown":
                 minute, what, breakdown, _ = event
                 events.append(BreakdownEvent(minute, what, self._named_breakdown(breakdown)))
             elif event[1] == "cart sent":
@@ -418,9 +445,13 @@ class Simulation:
         """The minute each order was finished, or None for one that is not."""
         return dict(zip(self._orders, self._core.finish_minutes(), strict=True))
 
+    def refused(self) -> dict[str, bool]:
+        """Which orders were refused when they arrived."""
+        return dict(zip(self._orders, self._core.refused(), strict=True))
+
     def minutes_late(self) -> dict[str, int]:
-        """How late each order is, counting opening hours only (D-027); 0 if it is on time. An
-        order that is not finished is late until the last closing time of the run."""
+        """How late each order is, counting opening hours only (D-027); 0 if it is on time or
+        refused. An order that is not finished is late until the last closing time of the run."""
         return dict(zip(self._orders, self._core.minutes_late(), strict=True))
 
     def on_time(self) -> dict[str, bool]:
@@ -428,8 +459,8 @@ class Simulation:
         return dict(zip(self._orders, self._core.on_time(), strict=True))
 
     def score(self) -> float | None:
-        """Points won out of 100 (D-027), or None for a run without orders. An order that is not
-        finished wins nothing, so before the end this is the score if nobody worked on."""
+        """Points won out of 100 (D-027), or None for a run without orders. An order that is refused
+        or not finished wins nothing, so before the end this is the score if nobody worked on."""
         return self._core.score()
 
     def summary(self) -> Summary | None:

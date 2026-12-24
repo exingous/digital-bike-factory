@@ -13,6 +13,7 @@ pub mod floor;
 pub mod map;
 pub mod money;
 pub mod network;
+pub mod offer;
 pub mod play_many;
 pub mod rules;
 pub mod score;

@@ -46,6 +46,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `new_orders.colours` | paint colours, each as likely | `["red", "blue", ...]` |
 | `new_orders.rush_percent` | how many orders are rush orders, on average, 0 to 100 | `10` |
 | `new_orders.deadline_times_the_work.calm`, `.normal`, `.hard`, `.rush` | `shortest` and `longest` time from arrival to deadline, as a multiple of the work: the base minutes of the bike, and with carts the way | `{"shortest": 1.5, "longest": 4.0}` |
+| `orders_can_be_refused` | optional, `false` if left out: whether an order can be [refused](#refusing-an-order) when it arrives | `false` |
 | `step_time_variation_percent` | typical gap between a real step time and its average, 0 to 100 | `20` |
 | `paint_change.step` | the step where changing colour takes time | `"Paint"` |
 | `paint_change.minutes` | whole minutes, 0 or more | `8` |
@@ -98,6 +99,29 @@ error, and so is a price for a model that the factory does not build.
 | `wages_an_hour.worker`, `.mechanic` | paid for the hours of their shift, busy or not | `{"worker": 30, "mechanic": 36}` |
 | `each_day.rent`, `.wear_of_the_machines`, `.insurance_and_office` | paid every day | `3000`, `3800`, `6000` |
 | `where_from.<entry>` | text: "invented", or where the number was found; one for each entry above except `currency` | `"invented"` |
+
+## Refusing an order
+
+With `"orders_can_be_refused": true` somebody is asked, for each order that arrives, whether the factory takes it
+([D-048](../kb/04-decisions.md)). `data/factory.json` still says `false`: the published methods learned to take
+them all.
+
+- **When**: in the minute when the order arrives, before any other choice of that minute. Several orders of one
+  minute are answered one after the other, in the order of the file, so the answer to one can count on those
+  before it. So it is for the orders that wait at the opening, and for one that arrives while nobody is on
+  shift: the office answers at once. After the last closing of a run nobody is asked: such an order is not
+  finished, as always. The answer is final.
+- **Money**: a refused order brings nothing and costs nothing: no sale, no materials, no penalty. Wages and rent
+  stay the same. They are paid until the last day that brought an order, refused or not.
+- **On time** counts the accepted orders only, and the number of refused ones always stands beside it. Lateness and
+  the time in the factory count the accepted ones too.
+- **The score** counts a refused order like one that is never finished: it could have won points, and wins none. So
+  nobody gets a better score just by refusing what is hard.
+- **All the work in the factory**, the queues and every other fact know nothing of a refused order. Nobody sees an
+  order that has not been answered yet, except the one that is asked about.
+
+Who refuses what: see [the rules](#the-rules). `bikefactory run` and `bikefactory money` say how many orders were
+refused, and play the same run again with every order accepted, to say what refusing did to the profit.
 
 ## Day file
 
@@ -159,8 +183,8 @@ A saved day holds the orders only. Played from its file, the step times and brea
 possible x 100.
 
 - An order on time wins 1 point. A late one wins half a point at most, and less the later it is:
-  0.375 at 2 h late, 0 from 8 h on. An order that is not finished wins 0, even if it is not due
-  yet. A rush order counts 3 times.
+  0.375 at 2 h late, 0 from 8 h on. An order that is not finished or was [refused](#refusing-an-order)
+  wins 0, even if it is not due yet. A rush order counts 3 times.
 - **Late** counts the minutes the factory is open, from the first shift to midnight. Due at 23:50
   and finished at 08:10 the next day is 20 minutes late. Due at 24:00 and finished at 00:07, by a
   worker who stayed to end the job, is on time.
@@ -252,6 +276,16 @@ that a cart usually needs to fetch the bike and to bring it to the next area. Th
 map, as the average over the machines of the step and over all the areas that a cart may come from. In this factory
 that is 1.4 to 2.0 minutes, depending on the steps; in played weeks a ride takes 1.5 on average, the wait for a cart
 included. Without carts it is 0.
+
+**Where [orders can be refused](#refusing-an-order)**, the first three rules accept them all. The expert rule asks
+whether an order is worth its work. It guesses how late the bike would be: 0.914 times its own work, plus 0.877 of
+the time that its busiest step needs for the work ahead, plus 0.32 of all the work in the factory for each worker,
+less the time until the deadline. The price, less the materials and the penalty for that delay, must leave
+something. In a full factory it must leave at least what the same minutes of work bring to the other orders: $0.346
+a minute for each hour of work that every worker has ahead, after the first 1.17 hours. So a quiet factory takes
+every order that earns something, and a full one keeps its hours for the bikes that leave the most. The genetic
+algorithm and the network get ten facts for the same question, and accept an order if their sum or score is 0 or
+more. Those that learned without these facts accept every order.
 
 `data/expert-rule.json` holds how much each thing counts. `bikefactory tune` writes it: it tries
 many settings on tuning weeks, keeps the best ones, tries others close to them, and so on. The

@@ -287,6 +287,9 @@ class Factory(_Record):
     shifts: Frozen[Shift]
     orders_per_day: Count
     new_orders: NewOrders | None = None  # without it, no days can be generated
+    # Each order is accepted or refused when it arrives (D-048). If not, the field is not written
+    # out, for the reason that `waiting_places_per_machine` gives.
+    orders_can_be_refused: bool = Field(default=False, strict=True, exclude_if=lambda can: not can)
     step_time_variation_percent: Annotated[float, Field(strict=True, ge=0, le=100)]
     paint_change: PaintChange
     steps: Annotated[tuple[Name, ...], Field(min_length=1)]  # in production order
