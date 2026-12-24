@@ -110,7 +110,9 @@ def test_the_network_of_the_file_plays_and_only_with_the_facts_it_learned(
     assert "train again" in capsys.readouterr().err
 
 
-def test_the_slider_saves_paint_and_at_0_the_network_plays_as_if_it_had_never_learned_to() -> None:
+def test_the_slider_saves_paint_and_at_0_the_network_plays_as_if_it_had_never_learned_to(
+    capsys: Output,
+) -> None:
     network = load_network(ROOT / NETWORK_FILE).rule
     assert isinstance(network, Network)
     first, end = bikefactory_core.network_numbers_for_saving_paint()
@@ -130,6 +132,16 @@ def test_the_slider_saves_paint_and_at_0_the_network_plays_as_if_it_had_never_le
     assert points.colour_changes - paint.colour_changes > 40
     assert points.score - paint.score < 2
     assert points.colour_changes > half.colour_changes > paint.colour_changes
+
+    # The option of the command is that slider.
+    shutil.copy(ROOT / NETWORK_FILE, NETWORK_FILE)
+    start = Runs(LARGE, "tuning").run(1001).start()
+    (asked_to,) = play_games([(start, Network(network.numbers, save_paint=1))])
+    assert main([*RUN, "--save-paint", "1"]) == 0
+    shown = capsys.readouterr().out
+    assert f"Score: {asked_to.score:.1f} of 100" in shown
+    assert f"Colour changes: {asked_to.colour_changes:.0f}\n" in shown
+    assert "this changes nothing" not in shown
 
 
 def test_each_game_has_its_own_week_network_and_priority() -> None:

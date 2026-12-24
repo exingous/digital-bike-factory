@@ -340,6 +340,9 @@ The generations go in `trainings/network-paint-seed-1.json`: the name of the net
 A file that holds the training of another network is refused, not written over. The command can be stopped and goes
 on like the main training. `show training` doesn't show this step.
 
+A network made for another factory is refused at the start. If the file to write in has changed when the step
+ends, for example because another training put its network there, it is left alone and the command says so.
+
 In the network file, `trained` says how the main training went, and `saving_paint` how the 16 numbers were
 made: `seed`, `generation` and `points_per_colour_change`. A file without `saving_paint` is fine: its slider
 changes nothing, and `run` says so. `train network` makes such a file, also when it starts from a network

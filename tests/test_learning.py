@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -35,7 +36,7 @@ TRAIN = """
 import os, signal, sys
 from bikefactory.cli import main
 signal.signal(signal.SIGINT, signal.default_int_handler)  # tests in the background ignore Ctrl+C
-code = main(["train", "network", *sys.argv[1:]])
+code = main(["train", *sys.argv[1:]])
 print("niceness", os.getpriority(os.PRIO_PROCESS, 0))
 sys.exit(code)
 """
@@ -123,8 +124,8 @@ class Stopped:
     second: str  # what was shown when it went on
 
 
-def launch(*arguments: object) -> subprocess.Popen[str]:
-    command = [sys.executable, "-c", TRAIN, *map(str, arguments)]
+def launch(*arguments: object, whom: str = "network") -> subprocess.Popen[str]:
+    command = [sys.executable, "-c", TRAIN, whom, *map(str, arguments)]
     pipe = subprocess.PIPE
     return subprocess.Popen(command, cwd=ROOT, stdout=pipe, stderr=subprocess.STDOUT, text=True)
 
@@ -284,6 +285,10 @@ def test_a_trained_network_learns_to_save_paint_with_16_numbers_of_its_own(
     learned = training.best_network.numbers
     assert (*learned[:first], *learned[end:]) == (*trained.numbers[:first], *trained.numbers[end:])
 
+    last, judging = training.generations[-1], Runs(calm, "tuning").started(range(641, 681))
+    asked_to = average(play_games([(week, Network(last.numbers, 1)) for week in judging]))
+    assert last.colour_changes == asked_to.colour_changes  # it learns with the slider at 1
+
     weeks = Runs(calm, "tuning").started(range(3001, 3201))
     before, after = (
         average(play_games([(week, Network(learned, slider)) for week in weeks]))
@@ -294,52 +299,116 @@ def test_a_trained_network_learns_to_save_paint_with_16_numbers_of_its_own(
     assert before.colour_changes - after.colour_changes > 2
 
 
+def content(file: Path) -> dict[str, object]:
+    found: dict[str, object] = json.loads(file.read_text("utf-8"))
+    return found
+
+
 def test_saving_paint_can_be_taught_to_any_network_file_and_mixes_up_none(
+    small: Factory,
     small_file: Path,
     stopped: Stopped,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    def content(file: Path) -> dict[str, object]:
-        found: dict[str, object] = json.loads(file.read_text("utf-8"))
-        return found
-
     monkeypatch.chdir(tmp_path)
     ours, theirs = Path("ours/network.json"), Path("theirs/network.json")
     for file in ours, theirs:
         file.parent.mkdir()
     ours.write_text(stopped.network_file.read_text("utf-8"), "utf-8")
-    before = content(ours)
-    save_network(new_network(5), theirs, load_factory(small_file), {"seed": 5})
-    not_taught = content(theirs)
+    save_network(new_network(5), theirs, small, {"seed": 5})
+    before, not_taught = content(ours), content(theirs)
     assert load_network(theirs).rule == new_network(5)  # a file without the second step is fine
 
-    teach = ["train", "paint", "--factory", str(small_file), "--generations"]
-    assert main([*teach, "1", "--network", str(ours)]) == 0
+    # The main training ends with the command for this step. Only the copy is taught here.
+    advice = re.search(r"`bikefactory (train paint .*)`", stopped.second)
+    assert advice
+    teach = shlex.split(advice[1])
+    assert str(stopped.network_file) in teach
+    assert main([*teach, "--network", str(ours), "--generations", "1"]) == 0
     # The same command goes on, though the file now holds a network that took the step before.
-    assert main([*teach, "3", "--network", str(ours)]) == 0
+    assert main([*teach, "--network", str(ours), "--generations", "3"]) == 0
+    training_file = Path("trainings/network-paint-seed-1.json")
+    training = load_training(training_file, begin_saving_paint(small, 1, network_of(ours)))
+    assert len(training.generations) == 4
+    # Pretend that the last generation plays badly: the best one is kept, not the last.
+    *good, last = training.generations
+    generations = (*good, last.model_copy(update={"score": 0.0}))
+    training = training.model_copy(update={"generations": generations})
+    save_training(training, training_file)
+    capsys.readouterr()
+    assert main([*teach, "--network", str(ours), "--generations", "3"]) == 0
     table = capsys.readouterr().out.split("The slider for")[-1]
+    taught = network_of(ours)
+    assert taught == training.best_network != Network(last.numbers)
     after = content(ours)
     assert after["trained"] == before["trained"]
     assert isinstance(after["saving_paint"], dict)
     assert after["saving_paint"].items() >= {"seed": 1, "points_per_colour_change": 0.05}.items()
-    taught = load_network(ours).rule
-    assert isinstance(taught, Network)
-    begun = begin_saving_paint(load_factory(small_file), 1, taught)
-    training = load_training(Path("trainings/network-paint-seed-1.json"), begun)
-    assert len(training.generations) == 4
-    assert training.best_network == taught
     # What it knows about saving paint fits only its other numbers, so a new training forgets it.
-    forgot = begin(load_factory(small_file), 1, taught).now
-    assert not can_save_paint(Network(forgot.numbers))
-    # What was said at the end can be seen again at any time.
+    assert not can_save_paint(Network(begin(small, 1, taught).now.numbers))
+
+    # The table at the end, which can be seen again at any time, is how it plays the weeks.
     assert main(["show", "paint", "--network", str(ours), "--factory", str(small_file)]) == 0
     assert capsys.readouterr().out.split("The slider for")[-1] == table
+    weeks = Runs(small, "tuning").started(range(4301, 4601))
+    points, *asked_to = (
+        average(play_games([(week, Network(taught.numbers, slider)) for week in weeks]))
+        for slider in (0, 0.5, 1)
+    )
+    for slider, paint in zip(("0.5", "1"), asked_to, strict=True):
+        saved = points.colour_changes - paint.colour_changes
+        row = rf"{slider} +{paint.colour_changes:.0f} +{paint.score:.1f} +{paint.on_time:.1%} +"
+        row += rf"{saved:.2f} ± \S+ +{points.score - paint.score:.2f} ± "
+        assert re.search(rf"(?m)^{row}", table), (row, table)
 
     # Another network with the same name: its step would go in the same file, so it is refused.
-    kept = Path("trainings/network-paint-seed-1.json").read_text("utf-8")
-    assert main([*teach, "1", "--network", str(theirs)]) == 2
+    kept = training_file.read_text("utf-8")
+    teach_theirs = [*teach, "--network", str(theirs), "--generations", "1"]
+    assert main(teach_theirs) == 2
     assert "--training" in capsys.readouterr().err
-    assert Path("trainings/network-paint-seed-1.json").read_text("utf-8") == kept
+    assert training_file.read_text("utf-8") == kept
+    # With files of its own it works, and the network it came from stays as it is.
+    assert main([*teach_theirs, "--training", "theirs.json", "--save", "taught.json"]) == 0
     assert content(theirs) == not_taught
+    assert content(Path("taught.json"))["trained"] == not_taught["trained"]
+
+    # A network from another factory is refused before it learns.
+    elsewhere = ["--factory", str(ROOT / "data/factory.json"), "--training", "elsewhere.json"]
+    assert main([*teach_theirs, *elsewhere]) == 2
+    assert "not made for" in capsys.readouterr().err
+    assert not Path("elsewhere.json").exists()
+
+
+def network_of(file: Path) -> Network:
+    network = load_network(file).rule
+    assert isinstance(network, Network)
+    return network
+
+
+@pytest.mark.parametrize("save", ["network.json", "taught.json"])
+def test_a_network_that_arrives_while_another_one_learns_to_save_paint_is_not_lost(
+    small: Factory, small_file: Path, stopped: Stopped, tmp_path: Path, save: str
+) -> None:
+    file = tmp_path / "network.json"
+    file.write_text(stopped.network_file.read_text("utf-8"), "utf-8")
+    first = content(file)
+    options = ["--factory", small_file, "--network", file, "--save", tmp_path / save]
+    options += ["--training", tmp_path / "training.json", "--generations", 30]
+    command = launch(*options, whom="paint")
+    assert command.stdout is not None
+    for line in command.stdout:
+        if re.match(r"\s+1\s", line):
+            break
+    save_network(new_network(5), file, small, {"seed": 5})
+    arrived = content(file)
+    shown = command.stdout.read()
+
+    assert content(file) == arrived
+    if save == "network.json":
+        assert command.wait() == 2
+        assert "left alone" in shown
+    else:  # nothing is in the way, and the note is that of the network that learned
+        assert command.wait() == 0
+        assert content(tmp_path / save)["trained"] == first["trained"]

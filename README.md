@@ -98,25 +98,26 @@ with the table above.
 **A slider makes the network save paint**, `run --rule network --save-paint 0..1`. At 0 it plays for the points only, as in
 the table above. On 300 other development weeks:
 
-| Slider | Colour changes a week | Score | Changes saved | Points lost |
-|---|---|---|---|---|
-| 0 | 392 | 93.4 | | |
-| 0.5 | 351 | 93.1 | 41.2 ± 1.8 | 0.38 ± 0.11 |
-| 1 | 322 | 92.3 | **70.3 ± 1.9** | 1.13 ± 0.13 |
+| Slider | Colour changes a week | On time | Score | Changes saved | Points lost |
+|---|---|---|---|---|---|
+| 0 | 392 | 91.6% | 93.4 | | |
+| 0.5 | 351 | 91.0% | 93.1 | 41.2 ± 1.8 | 0.38 ± 0.11 |
+| 1 | 322 | 89.9% | 92.3 | **70.3 ± 1.9** | 1.13 ± 0.13 |
 
 The margins cover the luck of the weeks. For the luck of this second step: two more, on the same network with random seeds 2
 and 3, saved 65 and 72 changes at 1, for 0.9 and 1.2 points. Seed 1 was chosen beforehand.
 
 This is the second design. In the first one the slider pushed every possible job alike, and it saved only
 7.7 ± 1.5 changes where at least 40 were asked for beforehand. Now it changes how much a needed colour change counts.
+No command repeats the 7.7: the first design is no longer in the code.
 
 ```sh
 uv run bikefactory tune             # tunes the expert rule again, in 2 minutes
 uv run bikefactory train genetic    # evolves the genetic algorithm again, in a few minutes
 uv run bikefactory train network    # the network learns again, from nothing, in about 20 minutes,
                                     # and then meets the two others on the weeks of the table
-uv run bikefactory train paint      # then its second step, saving paint, in about 10 minutes
 uv run bikefactory show training    # in another terminal: a page that shows it learning, live or afterwards
+uv run bikefactory train paint      # when that has ended: its second step, saving paint, in about 10 minutes
 ```
 
 The same code and factory file give the same numbers. `bikefactory compare --pool tuning` compares the first five

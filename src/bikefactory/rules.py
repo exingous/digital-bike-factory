@@ -210,6 +210,11 @@ def save_genetic(
 
 def load_network(path: Path = NETWORK_FILE) -> Method:
     """The network of the file, for points only: saving paint counts 0."""
+    return load_network_and_note(path)[0]
+
+
+def load_network_and_note(path: Path) -> tuple[Method, Mapping[str, str | int]]:
+    """Also how it was trained. Both come from one reading, so they belong together."""
     file = _load(path, _NetworkFile, DataError)
     how = file.trained
     if how.get("facts_fingerprint") != _facts_fingerprint():
@@ -223,7 +228,7 @@ def load_network(path: Path = NETWORK_FILE) -> Method:
     numbers = f"numbers with fingerprint {_fingerprint(json.dumps(file.numbers))}"
     made_for = str(how.get("factory_fingerprint", "unknown"))
     network = Network(file.numbers)
-    return Method(ABOUT["network"].title, network, numbers, how.get("seed", ""), made_for)
+    return Method(ABOUT["network"].title, network, numbers, how.get("seed", ""), made_for), how
 
 
 def save_network(
@@ -233,14 +238,14 @@ def save_network(
     _save(path, {"trained": how, "numbers": network.numbers})
 
 
-def add_saving_paint(
-    network: Network, source: Path, path: Path, learned: Mapping[str, str | int | float]
+def save_painter(
+    network: Network,
+    path: Path,
+    trained: Mapping[str, str | int],
+    learned: Mapping[str, str | int | float],
 ) -> None:
-    """Writes the network of the file `source`, after it learned to save paint, to `path`. How its
-    other numbers were made stays as it was."""
-    file = _load(source, _NetworkFile, DataError)
-    content = {"trained": file.trained, "saving_paint": learned, "numbers": network.numbers}
-    _save(path, content)
+    """A network that also learned to save paint. `trained` is the note it had before that."""
+    _save(path, {"trained": trained, "saving_paint": learned, "numbers": network.numbers})
 
 
 def can_save_paint(network: Network) -> bool:

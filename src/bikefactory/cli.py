@@ -8,6 +8,7 @@ genetic.py and learning.py: this module and report.py only lay out text.
 import argparse
 import dataclasses
 import os
+import shlex
 import signal
 import sys
 import textwrap
@@ -59,15 +60,16 @@ from bikefactory.rules import (
     Rule,
     RuleName,
     Weights,
-    add_saving_paint,
     can_save_paint,
     load_expert,
     load_genetic,
     load_network,
+    load_network_and_note,
     method_called,
     save_expert,
     save_genetic,
     save_network,
+    save_painter,
 )
 from bikefactory.runs import WEEK, Kind, Pool, PoolError, Run, Runs, training
 from bikefactory.schema import SCHEMA_DIR, stale_schemas, write_schemas
@@ -491,7 +493,7 @@ def _train_network(args: argparse.Namespace) -> str:
         + _exam(play_unseen_weeks(factory, best, opponents, args.cores))
         + "\n\nThis was one training. With another seed it can end a little better or worse.\n"
         "See it work: `bikefactory run --week 3 --rule network`. It can't save paint yet: that is\n"
-        f"a second, short step, `bikefactory train paint{_with_network(args.save)}`."
+        f"a second, short step, `{_teach_paint(args.save, args.factory)}`."
     )
 
 
@@ -519,10 +521,16 @@ def _trained(
 
 
 def _train_paint(args: argparse.Namespace) -> str:
-    factory, method = load_factory(args.factory), load_network(args.network)
-    assert isinstance(method.rule, Network)
-    save = args.save or args.network
+    factory, save = load_factory(args.factory), args.save or args.network
     _check_folder_of(save)
+    there_before = _content(save)
+    method, trained = load_network_and_note(args.network)
+    assert isinstance(method.rule, Network)
+    if not method.is_made_for(factory):
+        raise DataError(
+            f"{args.network} was not made for the factory of {args.factory}: give its own with "
+            "--factory, or first train the network in this one"
+        )
     file = args.training or Path(f"trainings/{args.network.stem}-paint-seed-{args.seed}.json")
     begun = begin_saving_paint(factory, args.seed, method.rule)
     training = _trained(factory, begun, file, args, _LEARNING_PAINT)
@@ -532,15 +540,24 @@ def _train_paint(args: argparse.Namespace) -> str:
         "generation": training.best,
         "points_per_colour_change": training.price,
     }
-    add_saving_paint(best, args.network, save, learned)
+    if _content(save) != there_before:  # it took minutes: maybe another training has ended there
+        raise DataError(
+            f"{save} has changed while this ran, so it was left alone.\nTo get what was learned, "
+            f"in seconds: the same command with --training {file},\nthe network of before as "
+            "--network, and a new --save FILE"
+        )
+    save_painter(best, save, trained, learned)
     minutes = sum(generation.seconds for generation in training.generations) / 60
     return (
-        _warning(factory, [method])
-        + f"{len(training.generations) - 1} generations in {minutes:.0f} minutes. The best, "
+        f"{len(training.generations) - 1} generations in {minutes:.0f} minutes. The best, "
         f"generation {training.best}, is in\n{save}, and all of them in {file}.\n"
         "Only its numbers for saving paint are new: with the slider at 0 it plays as before.\n\n"
         + _slider(factory, best, args.cores)
     )
+
+
+def _content(file: Path) -> bytes | None:
+    return file.read_bytes() if file.exists() else None
 
 
 _LEARNING_PAINT = f"""
@@ -556,7 +573,7 @@ def _show_paint(args: argparse.Namespace) -> str:
     factory, method = load_factory(args.factory), load_network(args.network)
     assert isinstance(method.rule, Network)
     if not can_save_paint(method.rule):
-        return f"{_CANNOT_SAVE_PAINT}: `bikefactory train paint{_with_network(args.network)}`."
+        return f"{_CANNOT_SAVE_PAINT}: `{_teach_paint(args.network, args.factory)}`."
     return _warning(factory, [method]) + _slider(factory, method.rule, args.cores)
 
 
@@ -565,9 +582,11 @@ _CANNOT_SAVE_PAINT = (
 )
 
 
-def _with_network(file: Path) -> str:
-    """The option, unless it is not needed."""
-    return "" if file == NETWORK_FILE else f" --network {file}"
+def _teach_paint(network: Path, factory: str | Path) -> str:
+    """The command for it, with the options that this network needs."""
+    options = [] if network == NETWORK_FILE else ["--network", str(network)]
+    options += [] if Path(factory) == DEFAULT_FACTORY else ["--factory", str(factory)]
+    return shlex.join(["bikefactory", "train", "paint", *options])
 
 
 def _slider(factory: Factory, network: Network, cores: int) -> str:
