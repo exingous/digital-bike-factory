@@ -96,8 +96,8 @@ That is 3.01 ± 0.26 points ahead of the expert rule and 1.14 ± 0.23 ahead of t
 learned from fewer weeks (21,600 played, against 54,000). It is not a final result: another seed may end better or
 worse. The network joins the table above when it is trained for real.
 
-What did not work yet: the network is also told when quick orders or little paint matter more. That should
-change how it runs the factory, and so far it makes no difference that these weeks can show.
+What did not work yet: the network is also told when quick orders or little paint matter more, and so far
+that does nothing useful. Saving paint will get a learning step of its own, on the final factory.
 
 ```sh
 uv run bikefactory compare          # plays them all again, and adds its lines to results/runs.tsv

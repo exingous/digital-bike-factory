@@ -251,7 +251,8 @@ Two priorities say what matters besides the points, from 0 (not at all, the defa
 ([D-033](../kb/04-decisions.md)): `--quick-orders` for orders that leave the factory quickly, and
 `--save-paint` for few colour changes. **So far they do nothing useful.** The network in the repository was told
 about them in its one short training, and with a priority at 1 it chooses otherwise a few times in a
-hundred, but on 300 weeks neither the hours nor the colour changes got better.
+hundred, but on 300 weeks neither the hours nor the colour changes got better. Saving paint will get a
+learning step of its own, after the main training on the final factory.
 
 ### How it learns
 
