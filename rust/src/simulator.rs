@@ -9,7 +9,7 @@ use crate::choices::{Repair, Trio, broken_machines, possible_repairs, possible_t
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
 use crate::floor::{Area, Bike, BikeState, Broken, Floor, Machine, MachineState, MechanicAtWork};
 use crate::rules::Rule;
-use crate::score::{self, Outcome};
+use crate::score::{self, Outcome, Summary};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -186,14 +186,35 @@ impl Simulation {
     /// How late each order is, in the order of the day file, counting opening hours only
     /// (D-027). An unfinished one is late until the last closing time of the run.
     pub fn minutes_late(&self) -> Vec<u64> {
+        self.open_minutes_since(|order| order.deadline)
+    }
+
+    /// How long each order was in the factory, from its arrival until it was finished, in the
+    /// order of the day file. An unfinished one is there until the last closing time of the run.
+    /// So nobody gets a better number by leaving a bike unfinished: finishing it any time before
+    /// that takes less.
+    pub fn minutes_in_factory(&self) -> Vec<u64> {
+        self.open_minutes_since(|order| order.release)
+    }
+
+    /// The minutes that the factory was open, from a moment of each order until it was finished.
+    fn open_minutes_since(&self, moment: impl Fn(&Order) -> u64) -> Vec<u64> {
         let finished = self.finish_minutes();
         let open_each_day = self.inputs.factory.numbers.open_minutes;
-        let mut late = vec![0; finished.len()];
+        let mut minutes = vec![0; finished.len()];
         for bike in &self.inputs.coming {
             let done = finished[bike.number].unwrap_or(self.inputs.closes);
-            late[bike.number] = score::minutes_late(bike.order.deadline, done, open_each_day);
+            minutes[bike.number] =
+                score::open_minutes_between(moment(&bike.order), done, open_each_day);
         }
-        late
+        minutes
+    }
+
+    /// How often a job started with a change of the paint colour.
+    pub fn colour_changes(&self) -> usize {
+        let changes =
+            |event: &&Event| matches!(event.what, What::Start(t) if t.paint_change_minutes > 0);
+        self.log.iter().filter(changes).count()
     }
 
     /// Which orders were finished on time, in the order of the day file.
@@ -205,6 +226,19 @@ impl Simulation {
     /// the run: the score if nothing more were finished.
     pub fn score(&self) -> Option<f64> {
         score::score(&self.inputs.factory.numbers.score, &self.outcomes())
+    }
+
+    /// The run in a few numbers, or `None` for a run without orders.
+    pub fn summary(&self) -> Option<Summary> {
+        let orders = self.inputs.coming.len() as f64;
+        let on_time = self.on_time().into_iter().filter(|&yes| yes).count();
+        let minutes: u64 = self.minutes_in_factory().iter().sum();
+        Some(Summary {
+            score: self.score()?, // `?`: without a score, `None` is also the answer here
+            on_time: on_time as f64 / orders,
+            hours_in_factory: minutes as f64 / 60.0 / orders,
+            colour_changes: self.colour_changes(),
+        })
     }
 
     /// How each order ended, in the order of the day file.

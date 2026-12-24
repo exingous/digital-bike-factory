@@ -125,11 +125,12 @@ def _stands_at(factory: Factory, order: Order, log: Sequence[Event]) -> str:
 
 def _headline(factory: Factory, numbers: RunNumbers, days: int) -> str:
     """The score, and the few numbers to compare two methods by."""
-    if numbers.score is None:
+    if numbers.summary is None:
         return "No score: this run has no orders."
     total = len(numbers.orders)
     on_time = sum(result.on_time for result in numbers.orders)
     average = duration(round(numbers.average_minutes_late))
+    stay = duration(round(numbers.summary.hours_in_factory * 60))
     busy, rules = numbers.busy, factory.score
     if busy.days == days:
         busy_days = ""
@@ -137,9 +138,11 @@ def _headline(factory: Factory, numbers: RunNumbers, days: int) -> str:
         first = "day 1" if busy.days == 1 else f"days 1 to {busy.days}"
         busy_days = f"\n      ({first} only: no new orders came after)"
     return (
-        f"Score: {numbers.score:.1f} of 100\n"
+        f"Score: {numbers.summary.score:.1f} of 100\n"
         f"On time: {on_time} of {total} orders, {on_time / total:.1%}\n"
         f"Average lateness: {average} (0 if on time; if not finished, until the run ended)\n"
+        f"Time in the factory: {stay} per order on average, from its arrival, nights left out\n"
+        f"Colour changes: {numbers.summary.colour_changes:.0f}\n"
         f"Busy: machines {busy.machines:.0%}, workers {busy.workers:.0%} of their shift hours"
         f"{busy_days}\n\n"
         f"On time wins 1 point, a rush order {rules.rush_order_counts}. Late wins at most "

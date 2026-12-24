@@ -15,7 +15,7 @@ from bikefactory.comparison import FIRST_WEEK, Difference, difference
 from bikefactory.factory import Factory
 from bikefactory.rules import FACTS, Rule, Weights
 from bikefactory.runs import Runs, training
-from bikefactory.simulator import Simulation, play_many
+from bikefactory.simulator import HALF_OF_THE_CORES, Simulation, average, play_many
 
 GENERATIONS = 60
 CANDIDATES = 60
@@ -45,6 +45,7 @@ def evolve(
     generations: int = GENERATIONS,
     weeks: int = WEEKS,
     judging_weeks: Iterable[int] = JUDGING_WEEKS,
+    cores: int = HALF_OF_THE_CORES,
     say: Callable[[str], None] = print,
 ) -> Evolved:
     """In each generation all the candidates play the same weeks, so that nobody wins by luck, and
@@ -54,17 +55,17 @@ def evolve(
     scores: list[float] = []
     candidates = [_changed([0.0] * len(FACTS), 1.0, luck) for _ in range(CANDIDATES)]
     with training(factory) as runs:  # from here on, no test week can be made
-        judging = _tuning_weeks(factory, judging_weeks)
+        judging = Runs(factory, "tuning").started(judging_weeks)
         for number in range(generations):
-            met = [runs.run(luck.randrange(10**9)).start() for _ in range(weeks)]
-            won = _average_scores(met, [_weights(candidate) for candidate in candidates])
+            met = runs.started(luck.randrange(10**9) for _ in range(weeks))
+            won = _average_scores(met, [_weights(each) for each in candidates], cores)
             ranking = sorted(range(CANDIDATES), key=lambda place: -won[place])
             parents = [candidates[place] for place in ranking[:PARENTS]]
 
             # Playing 6 weeks well can be luck. The best one of each generation plays 100 others,
             # always the same, and these scores can be compared from generation to generation.
             leaders.append(_weights(parents[0]))
-            scores += _average_scores(judging, leaders[-1:])
+            scores += _average_scores(judging, leaders[-1:], cores)
             say(
                 f"generation {number + 1} of {generations}: {scores[-1]:.1f} on "
                 f"{len(judging)} tuning weeks, best so far {max(scores):.1f}"
@@ -94,13 +95,16 @@ def _weights(candidate: Candidate) -> Weights:
     return Weights(dict(zip(FACTS, candidate, strict=True)))
 
 
-def _tuning_weeks(factory: Factory, numbers: Iterable[int]) -> list[Simulation]:
-    pool = Runs(factory, "tuning")
-    return [pool.run(number).start() for number in numbers]
+def _average_scores(runs: Sequence[Simulation], rules: Sequence[Rule], cores: int) -> list[float]:
+    return [average(played).score for played in play_many(runs, rules, cores)]
 
 
-def _average_scores(runs: Sequence[Simulation], rules: Sequence[Rule]) -> list[float]:
-    return [statistics.fmean(scores) for scores in play_many(runs, rules)]
+def _scores(
+    factory: Factory, weeks: Sequence[int], rules: Sequence[Rule], cores: int
+) -> list[list[float]]:
+    """Of each rule on each of these tuning weeks."""
+    met = Runs(factory, "tuning").started(weeks)
+    return [[week.score for week in played] for played in play_many(met, rules, cores)]
 
 
 @dataclass(frozen=True)
@@ -110,13 +114,19 @@ class Duel:
     difference: Difference
 
 
-def duel(factory: Factory, rule: Rule, other: Rule, weeks: Sequence[int]) -> Duel:
-    mine, theirs = play_many(_tuning_weeks(factory, weeks), [rule, other])
+def duel(
+    factory: Factory,
+    rule: Rule,
+    other: Rule,
+    weeks: Sequence[int],
+    cores: int = HALF_OF_THE_CORES,
+) -> Duel:
+    mine, theirs = _scores(factory, weeks, [rule, other], cores)
     return Duel(statistics.fmean(mine), statistics.fmean(theirs), difference(mine, theirs))
 
 
 def points_lost_without(
-    factory: Factory, weights: Weights, weeks: Sequence[int]
+    factory: Factory, weights: Weights, weeks: Sequence[int], cores: int = HALF_OF_THE_CORES
 ) -> dict[str, Difference]:
     """What each group of facts is worth, and then each fact, by name.
 
@@ -129,7 +139,7 @@ def points_lost_without(
     without = [
         Weights(dict(weights.root) | dict.fromkeys(names, 0.0)) for names in ignored.values()
     ]
-    with_all, *others = play_many(_tuning_weeks(factory, weeks), [weights, *without])
+    with_all, *others = _scores(factory, weeks, [weights, *without], cores)
     return {
         what: difference(with_all, scores) for what, scores in zip(ignored, others, strict=True)
     }

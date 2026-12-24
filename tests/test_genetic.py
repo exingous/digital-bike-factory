@@ -23,7 +23,7 @@ from bikefactory.genetic import (
 )
 from bikefactory.rules import GENETIC_FILE, Rule, Weights, load_expert, load_genetic
 from bikefactory.runs import PoolError, Runs
-from bikefactory.simulator import Simulation, play_many
+from bikefactory.simulator import Simulation, Summary, play_many
 from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND
 
 ROOT = Path(__file__).parents[1]
@@ -40,18 +40,19 @@ print(evolved.weights.model_dump_json())
 
 
 def test_many_weeks_played_at_once_end_like_one_after_the_other() -> None:
-    runs = [Runs(LARGE, "tuning").run(number).start() for number in (1001, 1002, 1003)]
+    runs = Runs(LARGE, "tuning").started((1001, 1002, 1003))
     rules = ["quickest-first", load_expert(ROOT / "data/expert-rule.json").rule]
     one_by_one = []
     for rule in rules:
         for run in runs:
             played = run.copy()
             played.play(rule)
-            one_by_one.append(played.score())
+            one_by_one.append(played.summary())
     assert len(set(one_by_one)) == 6
-    at_once = play_many(runs, rules)
-    assert [score for scores in at_once for score in scores] == one_by_one
-    assert play_many(runs, rules) == at_once  # the runs are still at their first choice
+    at_once = play_many(runs, rules, cores=1)
+    assert [week for played in at_once for week in played] == one_by_one
+    # The runs are still at their first choice, and the number of cores changes nothing.
+    assert play_many(runs, rules, cores=3) == at_once
 
 
 @dataclass
@@ -86,14 +87,14 @@ def watched() -> Iterator[Watched]:
             test_weeks_are_closed()  # already while the judging weeks are made
             yield number
 
-    def watch(runs: Sequence[Simulation], rules: Sequence[Rule]) -> list[list[float]]:
-        *scores, weeks = play_many(runs, [*rules, "quickest-first"])
-        played.append((len(rules), tuple(weeks)))
-        return scores
+    def watch(runs: Sequence[Simulation], rules: Sequence[Rule], cores: int) -> list[list[Summary]]:
+        *results, weeks = play_many(runs, [*rules, "quickest-first"], cores)
+        played.append((len(rules), tuple(week.score for week in weeks)))
+        return results
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("bikefactory.genetic.play_many", watch)
-        evolved = evolve(LARGE, 2, GENERATIONS, 2, judging_weeks(), say)
+        evolved = evolve(LARGE, 2, GENERATIONS, 2, judging_weeks(), say=say)
     yield Watched(evolved, lines, played)
 
 
@@ -113,8 +114,8 @@ def test_candidates_meet_the_same_weeks_and_each_generation_new_ones(watched: Wa
     met = [week for weeks in learning for week in weeks]
     assert len(set(met)) == len(met) == GENERATIONS * 2
 
-    pool = Runs(LARGE, "tuning")
-    judges = play_many([pool.run(number).start() for number in (641, 642)], ["quickest-first"])[0]
+    met_by_judges = Runs(LARGE, "tuning").started((641, 642))
+    judges = [week.score for week in play_many(met_by_judges, ["quickest-first"])[0]]
     assert judging == {tuple(judges)}  # the same two for every generation
     assert not set(met) & set(judges)
 

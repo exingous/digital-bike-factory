@@ -4,12 +4,11 @@ import math
 import random
 import statistics
 from collections.abc import Callable
-from concurrent.futures import ProcessPoolExecutor
-from functools import partial
 
-from bikefactory.comparison import play_week
 from bikefactory.factory import Factory
 from bikefactory.rules import ExpertSettings
+from bikefactory.runs import Runs
+from bikefactory.simulator import HALF_OF_THE_CORES, average, play_many
 
 ROUNDS = 20
 WEEKS_A_ROUND = 32  # new ones each round
@@ -35,6 +34,7 @@ def tune(
     seed: int,
     rounds: int = ROUNDS,
     weeks: int = WEEKS_A_ROUND,
+    cores: int = HALF_OF_THE_CORES,
     say: Callable[[str], None] = print,
 ) -> ExpertSettings:
     """Each round draws settings around the best ones so far, lets them all play the same weeks,
@@ -44,31 +44,26 @@ def tune(
     # On a logarithmic scale: twice as much is as far as half as much, and nothing gets below 0.
     middle = {name: math.log(value) for name, (value, _) in _START.items()}
     spread = {name: width for name, (_, width) in _START.items()}
-    with ProcessPoolExecutor() as processes:
-        for number in range(rounds):
-            candidates = [
-                {name: luck.gauss(middle[name], spread[name]) for name in middle}
-                for _ in range(CANDIDATES)
-            ]
-            rules = [_settings(candidate) for candidate in candidates]
-            first = number * weeks + 1
-            play = partial(play_week, factory, rules, "tuning")
-            by_week = list(processes.map(play, range(first, first + weeks)))
-            scores = [
-                statistics.fmean(result.score for result in results)
-                for results in zip(*by_week, strict=True)
-            ]
-            ranking = sorted(range(CANDIDATES), key=lambda place: -scores[place])
-            best = [candidates[place] for place in ranking[:KEPT]]
-            for name in middle:
-                values = [candidate[name] for candidate in best]
-                middle[name] = statistics.fmean(values)
-                # Half of the old spread stays: a few lucky ones must not end the search early.
-                spread[name] = (spread[name] + statistics.stdev(values)) / 2
-            say(
-                f"round {number + 1} of {rounds}: the best {KEPT} of {CANDIDATES} score "
-                f"{statistics.fmean(scores[place] for place in ranking[:KEPT]):.1f}"
-            )
+    for number in range(rounds):
+        candidates = [
+            {name: luck.gauss(middle[name], spread[name]) for name in middle}
+            for _ in range(CANDIDATES)
+        ]
+        rules = [_settings(candidate) for candidate in candidates]
+        first = number * weeks + 1
+        met = Runs(factory, "tuning").started(range(first, first + weeks))
+        scores = [average(played).score for played in play_many(met, rules, cores)]
+        ranking = sorted(range(CANDIDATES), key=lambda place: -scores[place])
+        best = [candidates[place] for place in ranking[:KEPT]]
+        for name in middle:
+            values = [candidate[name] for candidate in best]
+            middle[name] = statistics.fmean(values)
+            # Half of the old spread stays: a few lucky ones must not end the search early.
+            spread[name] = (spread[name] + statistics.stdev(values)) / 2
+        say(
+            f"round {number + 1} of {rounds}: the best {KEPT} of {CANDIDATES} score "
+            f"{statistics.fmean(scores[place] for place in ranking[:KEPT]):.1f}"
+        )
     return _settings(middle)
 
 

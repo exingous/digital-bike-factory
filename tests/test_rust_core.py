@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from bikefactory_core import facts, minutes_for_job, network_scores, play_many
+from bikefactory_core import facts, minutes_for_job, network_scores, play_games
 
 from bikefactory.rules import new_network
 
@@ -99,9 +99,9 @@ def test_weights_that_are_not_numbers_are_refused_instead_of_played() -> None:
     # A network whose training went wrong ends with these. No sum with them can be the highest.
     for broken in (float("nan"), float("inf"), float("-inf")):
         with pytest.raises(ValueError, match="not a number"):
-            play_many([], [[1.0] * (len(facts()) - 1) + [broken]])
+            play_games([], [[1.0] * (len(facts()) - 1) + [broken]], 1)
     # Numbers so large that their sums could be infinite are refused too.
     for broken in (float("nan"), float("inf"), 1e30, 1e300):
         numbers = (*new_network(1).numbers[:-1], broken)
         with pytest.raises(ValueError, match="number 1247 of the network"):
-            play_many([], [{"numbers": numbers, "quick_orders": 0, "save_paint": 0}])
+            play_games([], [{"numbers": numbers, "quick_orders": 0, "save_paint": 0}], 1)

@@ -57,7 +57,7 @@ def test_all_methods_play_the_same_weeks_and_a_result_can_be_seen_again_with_run
         assert (same.average, same.margin, same.won, same.lost) == (0, 0, 0, 0)
         assert same.verdict == "tie"
         for number in (1, 20):
-            result = comparison.results[kind][number - 1][0]
+            result = comparison.results[kind][0][number - 1]
             week = ["--week", str(number), "--kind", kind, "--pool", "test"]
             rule = ["--rule", "quickest-first", "--factory", str(factory_file)]
             assert main(["run", *week, *rule]) == 0

@@ -65,13 +65,36 @@ def test_a_small_day_with_a_rush_order_gets_the_score_worked_out_by_hand(
 ) -> None:
     # Won 1 + 1.3125 + 0.375 + 1 = 3.6875 of 3 + 5 = 8 points: 46.09.
     # Lateness (60 + 120 + 60) / 6 orders = 40 minutes.
+    # In the factory: O1 120 minutes, O2 210, O3 360, O4 480, and O5 and O6 until midnight, when the
+    # run ends: 960 each. Together 3090 / 6 orders = 515 minutes = 8h35.
     # The order of the file changes nothing.
     for orders in (SMALL_DAY, SMALL_DAY[::-1]):
         shown = report(tmp_path, capsys, a_day(*orders))
         assert "Score: 46.1 of 100" in shown
         assert "On time: 2 of 6 orders, 33.3%" in shown
         assert any(line.startswith("Average lateness: 40 min") for line in shown)
+        assert any(line.startswith("Time in the factory: 8h35 per order") for line in shown)
         assert "Not finished: 2, 1 of them past their deadline" in shown
+
+
+def test_the_other_goals_count_hours_in_the_factory_and_changes_of_colour() -> None:
+    colour_change = {"paint_change": {"step": "Cut", "minutes": 8}}
+    factory = Factory.model_validate(one_worker(10) | colour_change)
+    colours = ["red", "blue", "green", "green", "red"]
+    orders: list[dict[str, object]] = [
+        {"id": colour + str(place), "deadline": f"{10 + place}:00", "colour": colour}
+        for place, colour in enumerate(colours)
+    ]
+    day = Day.model_validate(a_day(*orders), context={"factory": factory})
+    played = Simulation(factory, day, {order.id: {"Cut": 100} for order in day.orders})
+    played.play()
+
+    # Ana has two machines, and their first colours cost nothing: red at 08:10, blue at 08:20. Then
+    # one is changed to green, 08:38 and 08:48, and one to red, 09:06. All were there at 08:00.
+    summary = played.summary()
+    assert summary is not None
+    assert summary.hours_in_factory == pytest.approx((10 + 20 + 38 + 48 + 66) / 60 / 5)
+    assert summary.colour_changes == 2
 
 
 def test_the_days_that_only_finish_what_is_left_do_not_make_everybody_look_idle(

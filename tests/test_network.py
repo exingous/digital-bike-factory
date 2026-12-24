@@ -37,11 +37,12 @@ def test_without_a_trained_network_a_new_one_plays_and_says_so(capsys: Output) -
 
     week = Runs(LARGE, "tuning").run(1001).start()
     numbers = new_network(1).numbers
-    told, swapped, not_told = play_games(
+    played = play_games(
         [(week, Network(numbers, *priorities)) for priorities in ((0.25, 0.5), (0.5, 0.25), (0, 0))]
     )
-    assert f"Score: {told:.1f} of 100" in shown  # so what it says to count did count
-    assert f"{told:.1f}" not in (f"{swapped:.1f}", f"{not_told:.1f}")
+    told, *others = (f"{summary.score:.1f}" for summary in played)  # swapped, and not told
+    assert f"Score: {told} of 100" in shown  # so what it says to count did count
+    assert told not in others
 
 
 def scores_by_hand(
@@ -88,7 +89,7 @@ def test_the_network_of_the_file_plays_and_only_with_the_facts_it_learned(
     network = new_network(7)
     save_network(network, NETWORK_FILE, LARGE, {"seed": 7})
     week = Runs(LARGE, "tuning").run(1001).start()
-    score = play_games([(week, network)])[0]
+    score = play_games([(week, network)])[0].score
     assert main(RUN) == 0
     shown = capsys.readouterr().out
     assert f"Score: {score:.1f} of 100" in shown
@@ -112,8 +113,7 @@ def test_the_network_of_the_file_plays_and_only_with_the_facts_it_learned(
 
 
 def test_each_game_has_its_own_week_network_and_priorities() -> None:
-    pool = Runs(LARGE, "tuning")
-    weeks = [pool.run(number).start() for number in (1001, 1002)]
+    weeks = Runs(LARGE, "tuning").started((1001, 1002))
     numbers = new_network(1).numbers
     games = [
         (weeks[0], new_network(1)),
@@ -126,6 +126,6 @@ def test_each_game_has_its_own_week_network_and_priorities() -> None:
     for week, network in games:
         played = week.copy()
         played.play(network)
-        one_by_one.append(played.score())
+        one_by_one.append(played.summary())
     assert len(set(one_by_one)) == 5
     assert play_games(games) == one_by_one
