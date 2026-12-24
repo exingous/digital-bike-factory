@@ -13,11 +13,15 @@ pub struct Weights {
 
 impl Weights {
     /// One weight per fact: those of `JOB_FACTS`, then those of `REPAIR_FACTS`. One too few would
-    /// leave a fact out without a word, so that is an error.
+    /// leave a fact out without a word, so that is an error. So is a weight that is not a real
+    /// number, as from a training gone wrong: such sums can't be compared.
     pub fn new(mut all: Vec<f64>) -> Result<Weights, String> {
         let facts = JOB_FACTS.len() + REPAIR_FACTS.len();
         if all.len() != facts {
             return Err(format!("{} weights for {facts} facts", all.len()));
+        }
+        if let Some(place) = all.iter().position(|weight| !weight.is_finite()) {
+            return Err(format!("weight {place} is {}, not a number", all[place]));
         }
         let repair = all.split_off(JOB_FACTS.len());
         Ok(Weights { job: all, repair })

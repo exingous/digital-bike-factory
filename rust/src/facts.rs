@@ -45,9 +45,9 @@ pub struct Fact<Of> {
     number: fn(&Of) -> f64,
     /// The number is divided by this, always the same: a trained AI must find its facts as it
     /// learned them.
-    divided_by: f64,
+    pub divided_by: f64,
     /// Then it is kept between these two, so that a rare extreme does not drown the rest.
-    limits: (f64, f64),
+    pub limits: (f64, f64),
 }
 
 impl<Of> Fact<Of> {
@@ -431,28 +431,29 @@ mod tests {
     const BLUE: Option<usize> = Some(1);
     const NOW: u64 = 1440 + 60; // 09:00 on the second day: 1020 opening minutes since the start
 
-    /// Three steps: cut (1 machine), paint (3, one broken), assemble (2, one broken).
+    /// Four steps: cut (1 machine), paint (4, one broken), assemble (2, one broken), test (1).
     fn factory() -> Factory {
         let morning = Shift { start: 0, end: 480 };
         let evening = Shift {
             start: 480,
             end: 960,
         };
-        let worker = |shift, speeds: [Option<f64>; 3]| Worker {
+        let worker = |shift, speeds: [Option<f64>; 4]| Worker {
             shift,
             speeds: speeds.to_vec(),
         };
         let numbers = FactoryNumbers {
-            machine_steps: vec![0, 1, 1, 1, 2, 2],
+            machine_steps: vec![0, 1, 1, 1, 2, 2, 1, 3],
             base_minutes: vec![
-                vec![Some(20.0), Some(30.0), Some(40.0)],
-                vec![Some(10.0), None, Some(20.0)],
+                vec![Some(20.0), Some(30.0), Some(40.0), None],
+                vec![Some(10.0), None, Some(20.0), Some(5.0)],
             ],
             workers: vec![
-                worker(morning, [None, Some(1.0), Some(1.25)]),
-                worker(morning, [Some(1.0), Some(0.8), None]),
-                worker(morning, [Some(1.0), Some(1.3), Some(1.0)]), // busy
-                worker(evening, [Some(1.0), Some(1.3), Some(1.0)]), // not there yet
+                worker(morning, [None, Some(1.0), Some(1.25), Some(1.0)]),
+                worker(morning, [Some(1.0), Some(0.8), None, None]),
+                worker(morning, [Some(1.0), Some(1.3), Some(1.0), None]), // busy
+                worker(morning, [None, Some(1.3), Some(1.0), None]),      // busy
+                worker(evening, [Some(1.0), Some(1.3), Some(1.0), None]), // not there yet
             ],
             mechanics: vec![morning],
             open_minutes: 960,
@@ -479,11 +480,13 @@ mod tests {
             // model, quantity, state, colour, rush, deadline          time left - work left
             (0, 1, waiting(1), BLUE, true, NOW + 100), //              100 - (30 + 40) = 30
             (0, 1, paused, RED, false, 900), //    yesterday 23:00:   -120 - (8 + 40) = -168
-            (1, 1, waiting(2), None, false, 2 * 1440 + 30), // day 3:  930 - 20 = 910
+            (1, 1, waiting(2), None, false, 2 * 1440 + 30), // day 3:  930 - 25 = 905
             (0, 1, BikeState::InWork { step: 0 }, RED, false, NOW + 60), // 60 - (30 + 40): late
             (0, 1, waiting(1), BLUE, false, 1440 + 960), //            900 - (30 + 40) = 830
             (0, 1, BikeState::Finished { minute: 800 }, RED, true, 700),
-            (1, 2, waiting(0), None, false, NOW + 120), //             120 - 2 x (10 + 20) = 60
+            (1, 2, waiting(0), None, false, NOW + 120), //             120 - 2 x (10 + 20 + 5) = 50
+            (0, 1, BikeState::InWork { step: 1 }, BLUE, false, NOW + 60), // 60 - 40 = 20
+            (1, 1, waiting(3), None, false, NOW + 100), //             100 - 5 = 95
         ];
         let bikes = bikes.into_iter().enumerate().map(
             |(number, (model, quantity, state, colour, rush, deadline))| Bike {
@@ -512,7 +515,7 @@ mod tests {
         Floor {
             now: NOW,
             bikes: bikes.collect(),
-            unfinished: vec![0, 1, 2, 3, 4, 6],
+            unfinished: vec![0, 1, 2, 3, 4, 6, 7, 8],
             machines: vec![
                 machine(MachineState::InWork, None),
                 machine(MachineState::Free, RED),
@@ -520,8 +523,10 @@ mod tests {
                 machine(broken(900, 45), BLUE), // yesterday at 23:00
                 machine(MachineState::Free, None),
                 machine(broken(1440 + 30, 90), None),
+                machine(MachineState::InWork, BLUE),
+                machine(MachineState::Free, None),
             ],
-            worker_is_busy: vec![false, false, true, false],
+            worker_is_busy: vec![false, false, true, true, false],
         }
     }
 
@@ -543,25 +548,24 @@ mod tests {
                 |trio: &&Trio| (trio.bike, trio.worker, trio.machine) == (bike, worker, machine);
             moment.job(trios.iter().find(is_it).unwrap())
         };
-        // The same for both jobs, which are at paint.
+        // The same for both jobs at paint.
         let floor_facts = [
-            // (30 + 8 + 30) minutes on 3 machines
-            ("work waiting at this step", 68.0 / 3.0 / 60.0),
+            // (30 + 8 + 30) minutes on 4 machines
+            ("work waiting at this step", 68.0 / 4.0 / 60.0),
             // 3 points x exp(-30 / 30), 1 point too late, 1 point with 830 minutes: almost 0
             (
                 "pressing work at this step",
-                (3.0 * 0.367879 + 1.0) / 3.0 / 3.0,
+                (3.0 * 0.367879 + 1.0) / 4.0 / 3.0,
             ),
             ("free workers at this step", 2.0 / 4.0),
             ("free machines at this step", 2.0 / 3.0),
             ("work waiting at the next step", 20.0 / 2.0 / 60.0),
             ("free machines at the next step", 1.0 / 3.0),
             ("share of broken machines at the next step", 0.5),
-            // 70 + 48 + 20 + 70 (the job going on at cut is not counted) + 70 + 60
-            ("all the work in the factory", 338.0 / 6000.0),
+            // 70 + 48 + 25 + 70 + 70 + 70 + 40 + 5, without the jobs going on at cut and paint
+            ("all the work in the factory", 398.0 / 6000.0),
             ("late bikes in the factory", 2.0 / 30.0),
             ("time left in the shift", 420.0 / 480.0),
-            ("number of steps the worker knows", 2.0 / 3.0),
         ];
 
         // The slow worker paints the blue rush bike on the red machine.
@@ -586,12 +590,14 @@ mod tests {
                     3.0 / 46.0 * 0.22313 / 0.2,
                 ),
                 ("speed at this step", 0.8),
+                ("number of steps the worker knows", 2.0 / 3.0),
                 ("slower than the best free worker", 0.2), // the 1.3 are busy or not there
                 ("work waiting at the worker's other steps", 0.0), // cut has no free machine
                 ("colour change needed", 1.0),
                 ("bikes waiting for the new colour", 2.0 / 5.0),
                 ("bikes waiting for the colour that is lost", 1.0 / 5.0),
-                ("machines already in the new colour", 1.0), // the other blue one is broken
+                // One is free and one is at work. The third is broken.
+                ("machines already in the new colour", 2.0),
             ],
         );
 
@@ -613,13 +619,34 @@ mod tests {
                 ("half done, its machine broke", 1.0),
                 ("points won per minute, more if pressing", 1.0 / 8.0 / 0.2),
                 ("speed at this step", 1.0),
+                ("number of steps the worker knows", 3.0 / 3.0),
                 ("slower than the best free worker", 0.0),
-                // 10 minutes per machine at assemble, for this one free worker who knows it
+                // The larger of 10 minutes per machine at assemble and 5 at test
                 ("work waiting at the worker's other steps", 10.0 / 30.0),
                 ("colour change needed", 0.0),
                 ("bikes waiting for the new colour", 1.0 / 5.0),
                 ("bikes waiting for the colour that is lost", 0.0),
                 ("machines already in the new colour", 0.0),
+            ],
+        );
+
+        // The last step of a bike: nothing comes next.
+        check(
+            JOB_FACTS,
+            &job(8, 0, 7),
+            &[
+                ("time to spare", 95.0 / 60.0),
+                ("work left", 5.0 / 60.0),
+                ("steps left", 1.0 / 5.0),
+                ("work waiting at this step", 5.0 / 60.0),
+                ("free workers at this step", 1.0 / 4.0),
+                ("free machines at this step", 1.0 / 3.0),
+                ("work waiting at the next step", 0.0),
+                ("free machines at the next step", 0.0),
+                ("share of broken machines at the next step", 0.0),
+                // The larger of 10 at assemble, and at paint 17 for each of 2 free workers
+                ("work waiting at the worker's other steps", 10.0 / 30.0),
+                ("bikes waiting for the new colour", 0.0),
             ],
         );
     }
@@ -636,15 +663,15 @@ mod tests {
             &[
                 ("length of the repair", 45.0 / 120.0),
                 ("time since it broke", 120.0 / 960.0), // the night doesn't count
-                ("work waiting at its step", 68.0 / 3.0 / 60.0),
+                ("work waiting at its step", 68.0 / 4.0 / 60.0),
                 (
                     "pressing work at its step",
-                    (3.0 * 0.367879 + 1.0) / 3.0 / 3.0,
+                    (3.0 * 0.367879 + 1.0) / 4.0 / 3.0,
                 ),
                 // The 68 that wait, and 30 for the bike that is being cut.
-                ("all the work still to come at its step", 98.0 / 3.0 / 480.0),
-                ("share of free machines at its step", 2.0 / 3.0),
-                ("share of broken machines at its step", 1.0 / 3.0),
+                ("all the work still to come at its step", 98.0 / 4.0 / 480.0),
+                ("share of free machines at its step", 2.0 / 4.0),
+                ("share of broken machines at its step", 1.0 / 4.0),
             ],
         );
         check(
@@ -653,10 +680,10 @@ mod tests {
             &[
                 ("length of the repair", 90.0 / 120.0),
                 ("time since it broke", 30.0 / 960.0),
-                // 20 that wait, 4 x 40, and 2 x 20 for the order of two
+                // 20 that wait, 5 x 40, and 2 x 20 for the order of two
                 (
                     "all the work still to come at its step",
-                    220.0 / 2.0 / 480.0,
+                    260.0 / 2.0 / 480.0,
                 ),
                 ("share of broken machines at its step", 0.5),
             ],

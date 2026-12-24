@@ -59,8 +59,9 @@ _BreakdownEvent = tuple[int, Literal["breakdown"], _Breakdown, None]
 # A name, the settings of the expert rule (src/expert.rs), or one weight for each of `facts()`.
 _Rule = str | Mapping[str, float] | Sequence[float]
 
-def facts() -> list[tuple[str, str]]:
-    """What the AI sees of a job, then of a repair (src/facts.rs): name and group of each."""
+def facts() -> list[tuple[str, str, float, float, float]]:
+    """What the AI sees of a job, then of a repair (src/facts.rs): name, group, what the number is
+    divided by, lowest and highest value."""
 
 def play_many(runs: Sequence[Simulation], rules: Sequence[_Rule]) -> list[list[float]]:
     """`scores[rule][run]`. Plays copies of the runs, on all cores at once."""

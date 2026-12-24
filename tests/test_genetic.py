@@ -4,16 +4,27 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
+import bikefactory_core
 import pytest
 
 from bikefactory.cli import main
+from bikefactory.comparison import FIRST_WEEK
 from bikefactory.factory import load_factory
-from bikefactory.genetic import evolve, points_lost_without
-from bikefactory.rules import GENETIC_FILE, Weights, load_expert, load_genetic
+from bikefactory.genetic import (
+    JUDGING_WEEKS,
+    UNSEEN_WEEKS,
+    Evolved,
+    evolve,
+    points_lost_without,
+)
+from bikefactory.rules import GENETIC_FILE, Rule, Weights, load_expert, load_genetic
 from bikefactory.runs import PoolError, Runs
-from bikefactory.simulator import play_many
+from bikefactory.simulator import Simulation, play_many
+from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND
 
 ROOT = Path(__file__).parents[1]
 LARGE = load_factory(ROOT / "data/factory.json")
@@ -43,18 +54,76 @@ def test_many_weeks_played_at_once_end_like_one_after_the_other() -> None:
     assert play_many(runs, rules) == at_once  # the runs are still at their first choice
 
 
-def test_the_score_rises_over_the_generations_and_no_test_week_can_be_met() -> None:
-    lines = []
+@dataclass
+class Watched:
+    """A training, with everything that was played in it."""
 
-    def say(line: str) -> None:
-        lines.append(line)
+    evolved: Evolved
+    lines: list[str]
+    # One pair per call: how many candidates played, and which weeks. A week is known by the score
+    # of a simple rule on it.
+    played: list[tuple[int, tuple[float, ...]]]
+
+
+GENERATIONS = 8
+
+
+@pytest.fixture(scope="module")
+def watched() -> Iterator[Watched]:
+    lines: list[str] = []
+    played = []
+
+    def test_weeks_are_closed() -> None:
         with pytest.raises(PoolError):
             Runs(LARGE, "test").run(1)
 
-    evolved = evolve(LARGE, 1, 6, 1, [641, 642], say)
-    assert len(lines) == len(evolved.scores) == 6
-    assert max(evolved.scores[3:]) > evolved.scores[0] + 5
-    assert evolved.scores[evolved.generation - 1] == max(evolved.scores)
+    def say(line: str) -> None:
+        test_weeks_are_closed()
+        lines.append(line)
+
+    def judging_weeks() -> Iterator[int]:
+        for number in (641, 642):
+            test_weeks_are_closed()  # already while the judging weeks are made
+            yield number
+
+    def watch(runs: Sequence[Simulation], rules: Sequence[Rule]) -> list[list[float]]:
+        *scores, weeks = play_many(runs, [*rules, "quickest-first"])
+        played.append((len(rules), tuple(weeks)))
+        return scores
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("bikefactory.genetic.play_many", watch)
+        evolved = evolve(LARGE, 2, GENERATIONS, 2, judging_weeks(), say)
+    yield Watched(evolved, lines, played)
+
+
+def test_the_score_rises_because_the_best_candidates_go_on(watched: Watched) -> None:
+    scores = watched.evolved.scores
+    assert len(watched.lines) == len(scores) == GENERATIONS
+    assert scores[watched.evolved.generation - 1] == max(scores)
+    # The first generation is random, and its best one scores 72. Always taking the best of 60
+    # random ones never got above 82 (3 seeds), and mixing any candidates instead of the best 85.
+    assert scores[-1] > 88
+
+
+def test_candidates_meet_the_same_weeks_and_each_generation_new_ones(watched: Watched) -> None:
+    learning = [weeks for candidates, weeks in watched.played if candidates > 1]
+    judging = {weeks for candidates, weeks in watched.played if candidates == 1}
+    assert [candidates for candidates, _ in watched.played if candidates > 1] == [60] * GENERATIONS
+    met = [week for weeks in learning for week in weeks]
+    assert len(set(met)) == len(met) == GENERATIONS * 2
+
+    pool = Runs(LARGE, "tuning")
+    judges = play_many([pool.run(number).start() for number in (641, 642)], ["quickest-first"])[0]
+    assert judging == {tuple(judges)}  # the same two for every generation
+    assert not set(met) & set(judges)
+
+
+def test_what_picks_the_best_and_what_compares_it_were_met_by_nobody_before() -> None:
+    tuned = range(1, ROUNDS * WEEKS_A_ROUND + 1)
+    weeks = [*tuned, *JUDGING_WEEKS, *UNSEEN_WEEKS]
+    assert len(set(weeks)) == len(weeks)
+    assert min(FIRST_WEEK["tuning"], *UNSEEN_WEEKS) > max(*tuned, *JUDGING_WEEKS)
 
 
 def test_the_same_seed_gives_the_same_weights_in_another_launch(tmp_path: Path) -> None:
@@ -85,16 +154,54 @@ def test_a_fact_is_worth_the_points_that_ignoring_it_costs() -> None:
     assert (same_for_all_jobs.average, same_for_all_jobs.won, same_for_all_jobs.lost) == (0, 0, 0)
 
 
-def test_weights_for_another_list_of_facts_are_refused(
+def copy_of_the_weights(folder: Path, **changes: float) -> Path:
+    content = json.loads((ROOT / GENETIC_FILE).read_text("utf-8"))
+    content["weights"] |= changes
+    file = folder / "weights.json"
+    file.write_text(json.dumps(content), "utf-8")
+    return file
+
+
+def test_weights_for_other_facts_are_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(ROOT)
-    old = json.loads(GENETIC_FILE.read_text("utf-8"))
-    old["weights"]["the weather"] = old["weights"].pop("rush order")
-    file = tmp_path / "old.json"
-    file.write_text(json.dumps(old), "utf-8")
 
-    assert main(["show", "genetic", "--weights", str(file)]) == 2
-    error = capsys.readouterr().err
-    assert "rush order, the weather" in error
-    assert "bikefactory train genetic" in error
+    def refused(file: Path) -> str:
+        assert main(["show", "genetic", "--weights", str(file)]) == 2
+        error = capsys.readouterr().err
+        assert "bikefactory train genetic" in error
+        return error
+
+    assert "the weather" in refused(copy_of_the_weights(tmp_path, **{"the weather": 1.0}))
+
+    # The same names, but one number of one fact is another: its scale, or one of its limits.
+    first, *others = bikefactory_core.facts()
+    for place in (2, 3, 4):
+        changed = [*first]
+        changed[place] = 0.5
+        monkeypatch.setattr(bikefactory_core, "facts", lambda changed=changed: [changed, *others])
+        refused(GENETIC_FILE)
+
+
+def test_a_method_made_for_another_factory_plays_with_a_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(ROOT)
+
+    def run(rule: str, factory: Path) -> str:
+        assert main(["run", "--week", "3", "--rule", rule, "--factory", str(factory)]) == 0
+        shown = capsys.readouterr().out
+        assert "Score: " in shown
+        return shown
+
+    content = json.loads(Path("data/factory.json").read_text("utf-8"))
+    same = tmp_path / "same.json"  # only the spaces and line breaks differ
+    same.write_text(json.dumps(content), "utf-8")
+    content["paint_change"]["minutes"] = 9
+    other = tmp_path / "other.json"
+    other.write_text(json.dumps(content), "utf-8")
+    for rule, title in (("genetic", "genetic algorithm"), ("expert", "expert rule")):
+        assert "WARNING" not in run(rule, same)
+        assert f"WARNING: not made for this factory: {title}" in run(rule, other)
+    assert "WARNING" not in run("quickest-first", other)  # it learned nothing

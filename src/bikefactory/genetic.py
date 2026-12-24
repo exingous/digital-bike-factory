@@ -8,7 +8,7 @@ tuned on 1 to 640. The test weeks are out of reach in here.
 
 import random
 import statistics
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
 from bikefactory.comparison import FIRST_WEEK, Difference, difference
@@ -25,7 +25,9 @@ WEEKS = 6  # that each candidate plays, new ones for each generation
 # How much a weight changes at random: large steps to explore, then small ones to settle.
 FIRST_CHANGE, LAST_CHANGE = 0.3, 0.07
 
+# Tuning weeks. `bikefactory tune` fits the expert rule to 1 to 640.
 JUDGING_WEEKS = range(641, 741)
+UNSEEN_WEEKS = range(FIRST_WEEK["tuning"], FIRST_WEEK["tuning"] + 200)  # met by neither
 
 Candidate = tuple[float, ...]  # one weight per fact, in the order of FACTS
 
@@ -42,17 +44,17 @@ def evolve(
     seed: int,
     generations: int = GENERATIONS,
     weeks: int = WEEKS,
-    judging_weeks: Sequence[int] = JUDGING_WEEKS,
+    judging_weeks: Iterable[int] = JUDGING_WEEKS,
     say: Callable[[str], None] = print,
 ) -> Evolved:
     """In each generation all the candidates play the same weeks, so that nobody wins by luck, and
     the next generation gets new ones, so that nobody learns a week by heart."""
     luck = random.Random(f"genetic algorithm {seed}")
-    judging = _tuning_weeks(factory, judging_weeks)
     leaders: list[Weights] = []
     scores: list[float] = []
     candidates = [_changed([0.0] * len(FACTS), 1.0, luck) for _ in range(CANDIDATES)]
-    with training(factory) as runs:
+    with training(factory) as runs:  # from here on, no test week can be made
+        judging = _tuning_weeks(factory, judging_weeks)
         for number in range(generations):
             met = [runs.run(luck.randrange(10**9)).start() for _ in range(weeks)]
             won = _average_scores(met, [_weights(candidate) for candidate in candidates])
@@ -92,19 +94,13 @@ def _weights(candidate: Candidate) -> Weights:
     return Weights(dict(zip(FACTS, candidate, strict=True)))
 
 
-def _tuning_weeks(factory: Factory, numbers: Sequence[int]) -> list[Simulation]:
+def _tuning_weeks(factory: Factory, numbers: Iterable[int]) -> list[Simulation]:
     pool = Runs(factory, "tuning")
     return [pool.run(number).start() for number in numbers]
 
 
 def _average_scores(runs: Sequence[Simulation], rules: Sequence[Rule]) -> list[float]:
     return [statistics.fmean(scores) for scores in play_many(runs, rules)]
-
-
-def unseen_weeks(weeks: int) -> range:
-    """Tuning weeks that neither the training nor the expert rule has met."""
-    first = FIRST_WEEK["tuning"]
-    return range(first, first + weeks)
 
 
 @dataclass(frozen=True)

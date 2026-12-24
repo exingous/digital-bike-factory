@@ -209,6 +209,16 @@ comparisons on tuning weeks start at 1001, so neither side is judged on weeks it
 
 The same seed gives the same weights on the same computer, whatever its number of cores.
 
+Weights only mean something with the facts and the factory they were trained with, so
+`data/genetic-algorithm.json` keeps a fingerprint of both, and `data/expert-rule.json` one of the factory:
+
+- **Another list of facts, or another scale or limit**: the weights are refused, and must be trained again.
+- **Another factory file, or another number in it**: it plays, with a warning in the output of
+  `run`, `compare`, `train genetic` and `show genetic`, because trying a changed factory with the
+  same method is a fair question. `bikefactory tune` and `bikefactory train genetic` adapt them.
+
+Not noticed: a change of the Rust code that gives a fact another meaning under the same name.
+
 ## Comparing methods
 
 ```sh

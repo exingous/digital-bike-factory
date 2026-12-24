@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 import bikefactory_core
 from pydantic import ConfigDict, Field, RootModel, model_validator
 
-from bikefactory.factory import DataError, _load, _Record
+from bikefactory.factory import DataError, Factory, _load, _Record
 
 RuleName = Literal["oldest-first", "closest-deadline", "quickest-first", "expert", "genetic"]
 # Relative to the repository root.
@@ -38,7 +38,12 @@ _Weight = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 
 # What the AI sees of a job and of a repair (D-029): the group of each fact, by its name. The only
 # list of them is in rust/src/facts.rs.
-FACTS: Mapping[str, str] = dict(bikefactory_core.facts())
+FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.facts()}
+
+
+_OTHER_FACTS = (
+    "The facts have changed since the training, so train again: `bikefactory train genetic`"
+)
 
 
 class Weights(RootModel[Mapping[str, _Weight]]):
@@ -51,10 +56,7 @@ class Weights(RootModel[Mapping[str, _Weight]]):
     def _one_for_each_fact(self) -> "Weights":
         odd = self.root.keys() ^ FACTS.keys()
         if odd:
-            raise ValueError(
-                f"missing or unknown: {', '.join(sorted(odd))}. The list of facts has changed "
-                "since the training, so train again: `bikefactory train genetic`"
-            )
+            raise ValueError(f"missing or unknown: {', '.join(sorted(odd))}. {_OTHER_FACTS}")
         return self
 
     def in_order(self) -> list[float]:
@@ -95,6 +97,28 @@ class Method:
     rule: Rule
     settings: str = ""  # in full, or a fingerprint when there are too many to read
     seed: str | int = ""  # of the training or tuning; most rules have none
+    made_for: str | None = None  # fingerprint of the factory of that training or tuning
+
+    def is_made_for(self, factory: Factory) -> bool:
+        """False if it learned in another factory: it still plays, but maybe badly. Rules that
+        learned nothing suit any factory."""
+        return self.made_for is None or self.made_for == _factory_fingerprint(factory)
+
+
+def _fingerprint(content: str) -> str:
+    """Short, and different as soon as anything in the content is."""
+    return hashlib.sha256(content.encode()).hexdigest()[:12]
+
+
+def _factory_fingerprint(factory: Factory) -> str:
+    """Of what the file says, not of its spaces and line breaks."""
+    return _fingerprint(factory.model_dump_json())
+
+
+def _facts_fingerprint() -> str:
+    """Of the names, groups, scales and limits. A fact that gets another meaning needs another
+    name: that can't be seen from here."""
+    return _fingerprint(json.dumps(bikefactory_core.facts()))
 
 
 class _ExpertFile(_Record):
@@ -111,28 +135,38 @@ def load_expert(path: Path = EXPERT_FILE) -> Method:
     """The expert rule with the settings that `bikefactory tune` wrote."""
     file = _load(path, _ExpertFile, DataError)
     settings = ", ".join(f"{name}={value}" for name, value in file.settings)
-    return Method(ABOUT["expert"].title, file.settings, settings, file.tuned.get("seed", ""))
+    how = file.tuned
+    made_for = str(how.get("factory_fingerprint", "unknown"))
+    return Method(ABOUT["expert"].title, file.settings, settings, how.get("seed", ""), made_for)
 
 
-def save_expert(settings: ExpertSettings, path: Path, tuned: Mapping[str, str | int]) -> None:
-    _save(path, {"tuned": dict(tuned), "settings": settings.model_dump()})
+def save_expert(
+    settings: ExpertSettings, path: Path, factory: Factory, tuned: Mapping[str, str | int]
+) -> None:
+    how = {**tuned, "factory_fingerprint": _factory_fingerprint(factory)}
+    _save(path, {"tuned": how, "settings": settings.model_dump()})
 
 
 def load_genetic(path: Path = GENETIC_FILE) -> Method:
     """The sum of facts with the weights that `bikefactory train genetic` wrote."""
     file = _load(path, _GeneticFile, DataError)
-    numbers = json.dumps(file.weights.in_order())
-    fingerprint = hashlib.sha256(numbers.encode()).hexdigest()[:12]
-    return Method(
-        ABOUT["genetic"].title,
-        file.weights,
-        f"weights with fingerprint {fingerprint}",
-        file.trained.get("seed", ""),
-    )
+    how = file.trained
+    if how.get("facts_fingerprint") != _facts_fingerprint():
+        raise DataError(f"{path}: another scale or limit. {_OTHER_FACTS}")
+    weights = f"weights with fingerprint {_fingerprint(json.dumps(file.weights.in_order()))}"
+    made_for = str(how.get("factory_fingerprint", "unknown"))
+    return Method(ABOUT["genetic"].title, file.weights, weights, how.get("seed", ""), made_for)
 
 
-def save_genetic(weights: Weights, path: Path, trained: Mapping[str, str | int]) -> None:
-    _save(path, {"trained": dict(trained), "weights": weights.model_dump()})
+def save_genetic(
+    weights: Weights, path: Path, factory: Factory, trained: Mapping[str, str | int]
+) -> None:
+    how = {
+        **trained,
+        "factory_fingerprint": _factory_fingerprint(factory),
+        "facts_fingerprint": _facts_fingerprint(),
+    }
+    _save(path, {"trained": how, "weights": weights.model_dump()})
 
 
 def _save(path: Path, content: Mapping[str, object]) -> None:

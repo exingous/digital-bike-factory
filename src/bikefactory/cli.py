@@ -24,7 +24,7 @@ from bikefactory.comparison import (
     compare,
 )
 from bikefactory.factory import DataError, Factory, load_factory
-from bikefactory.genetic import duel, evolve, points_lost_without, unseen_weeks
+from bikefactory.genetic import UNSEEN_WEEKS, duel, evolve, points_lost_without
 from bikefactory.orders import Day, day_text, load_day
 from bikefactory.records import RUNS_FILES, add_to_runs, check_runs_file, code_version
 from bikefactory.report import journey, summary
@@ -33,6 +33,7 @@ from bikefactory.rules import (
     EXPERT_FILE,
     FACTS,
     GENETIC_FILE,
+    Method,
     RuleName,
     Weights,
     load_expert,
@@ -222,7 +223,8 @@ def _compare(args: argparse.Namespace) -> str:
     commit, uncommitted = version
     changes = ",\nwith uncommitted changes, so nobody can repeat it exactly from that commit"
     return (
-        _render_comparison(comparison, args.all_pairs)
+        _warning(factory, methods)
+        + _render_comparison(comparison, args.all_pairs)
         + f"\n\nAdded {added} lines to {runs_file}, for commit {commit[:7]}"
         + (changes if uncommitted == "yes" else "")
         + "."
@@ -299,7 +301,7 @@ def _tune(args: argparse.Namespace) -> str:
     took = time.perf_counter() - began
     weeks = f"tuning weeks 1 to {ROUNDS * WEEKS_A_ROUND}"
     tuned = {"factory": str(args.factory), "on": weeks, "seed": args.seed}
-    save_expert(settings, args.save, tuned)
+    save_expert(settings, args.save, factory, tuned)
     return f"Tuned on {weeks} in {took:.0f} s. Wrote {args.save}."
 
 
@@ -315,12 +317,12 @@ def _train_genetic(args: argparse.Namespace) -> str:
         "seed": args.seed,
         "generation": evolved.generation,
     }
-    save_genetic(evolved.weights, args.save, trained)
-    weeks = unseen_weeks(200)
+    save_genetic(evolved.weights, args.save, factory, trained)
+    weeks = UNSEEN_WEEKS
     result = duel(factory, evolved.weights, expert.rule, weeks)
     gap = result.difference
     first, last = evolved.scores[0], evolved.scores[-1]
-    return (
+    return _warning(factory, [expert]) + (
         f"Trained in {took:.0f} s: from {first:.1f} in the first generation to {last:.1f} in the "
         f"last.\nKept the best, of generation {evolved.generation}, in {args.save}.\n\n"
         f"On {len(weeks)} tuning weeks that no training used ({weeks[0]} to {weeks[-1]}):\n"
@@ -331,11 +333,25 @@ def _train_genetic(args: argparse.Namespace) -> str:
     )
 
 
+def _warning(factory: Factory, methods: Sequence[Method]) -> str:
+    """Empty if all is well. Not an error: how the AI copes with a changed factory is worth
+    trying, but nobody should do it without knowing."""
+    strangers = [method.name for method in methods if not method.is_made_for(factory)]
+    if not strangers:
+        return ""
+    return (
+        f"WARNING: not made for this factory: {', '.join(strangers)}. The factory file is\n"
+        "another one, or has changed since, so they may choose badly. To make them again:\n"
+        "`bikefactory tune` for the expert rule, `bikefactory train genetic`.\n\n"
+    )
+
+
 def _show_genetic(args: argparse.Namespace) -> str:
-    weights = load_genetic(args.weights).rule
+    factory, method = load_factory(args.factory), load_genetic(args.weights)
+    weights = method.rule
     assert isinstance(weights, Weights)
-    weeks = unseen_weeks(60)
-    lost = points_lost_without(load_factory(args.factory), weights, weeks)
+    weeks = UNSEEN_WEEKS[:60]  # enough to see what matters most
+    lost = points_lost_without(factory, weights, weeks)
 
     def points(what: str) -> str:
         return f"{lost[what].average:.2f} ± {lost[what].margin:.2f}"
@@ -354,7 +370,8 @@ def _show_genetic(args: argparse.Namespace) -> str:
             sign = "a plus" if weights.root[name] > 0 else "a minus"
             facts.append([name, FACTS[name], sign, points(name)])
     parts = [
-        "What the genetic algorithm learned. For each job or repair that could start it\n"
+        _warning(factory, [method])
+        + "What the genetic algorithm learned. For each job or repair that could start it\n"
         "adds up the facts, each times its weight, and it starts the highest sum.\n\n"
         "Lost: points of score per week when it ignores that fact, ± the margin of error,\n"
         f"on tuning weeks {weeks[0]} to {weeks[-1]}. Facts work together, and one can replace\n"
@@ -379,7 +396,8 @@ def _run(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
     run, title = _made_up_run(factory, args) if args.week is not None else _own_run(factory, args)
     played = run.start()
-    played.play(method_called(args.rule).rule)
+    method = method_called(args.rule)
+    played.play(method.rule)
     if args.order is not None:
         text = journey(factory, run.days, played, args.order)
     else:
@@ -388,6 +406,7 @@ def _run(args: argparse.Namespace) -> str:
             f"Jobs, {ABOUT[args.rule].title}: {ABOUT[args.rule].jobs}.\n"
             f"Mechanic: {ABOUT[args.rule].repairs}.\n\n"
         ) + summary(factory, run.days, played)
+    text = _warning(factory, [method]) + text
     return text if args.save is None else f"{text}\n\n{_save(run, Path(args.save))}"
 
 

@@ -9,7 +9,7 @@ mod bikefactory_core {
     use crate::durations;
     use crate::expert::ExpertSettings;
     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
-    use crate::facts::{JOB_FACTS, REPAIR_FACTS};
+    use crate::facts::{Fact, JOB_FACTS, REPAIR_FACTS};
     use crate::rules::Rule;
     use crate::simulator::{self, What};
     use crate::weighted_sum::Weights;
@@ -22,12 +22,19 @@ mod bikefactory_core {
         durations::minutes_for_job(base_minutes, speed).map_err(PyValueError::new_err)
     }
 
-    /// Name and group of each fact, in the order of the weights: about a job, then a repair.
+    /// Name, group, what it is divided by, lowest and highest value.
+    type FactNumbers = (&'static str, &'static str, f64, f64, f64);
+
+    /// The facts in the order of the weights: about a job, then about a repair.
     #[pyfunction]
-    fn facts() -> Vec<(&'static str, &'static str)> {
-        let jobs = JOB_FACTS.iter().map(|fact| (fact.name, fact.group));
-        let repairs = REPAIR_FACTS.iter().map(|fact| (fact.name, fact.group));
-        jobs.chain(repairs).collect()
+    fn facts() -> Vec<FactNumbers> {
+        let jobs = JOB_FACTS.iter().map(fact_numbers);
+        jobs.chain(REPAIR_FACTS.iter().map(fact_numbers)).collect()
+    }
+
+    fn fact_numbers<Of>(fact: &Fact<Of>) -> FactNumbers {
+        let (lowest, highest) = fact.limits;
+        (fact.name, fact.group, fact.divided_by, lowest, highest)
     }
 
     /// `scores[rule][run]`, played on all cores. The runs themselves stay as they are.

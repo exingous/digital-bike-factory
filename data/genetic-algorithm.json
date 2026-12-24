@@ -2,7 +2,9 @@
   "trained": {
     "factory": "data/factory.json",
     "seed": 1,
-    "generation": 58
+    "generation": 58,
+    "factory_fingerprint": "9fe64fb983bf",
+    "facts_fingerprint": "1bbc02ee430e"
   },
   "weights": {
     "time to spare": -0.245,
