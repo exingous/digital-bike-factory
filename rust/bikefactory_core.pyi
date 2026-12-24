@@ -60,8 +60,14 @@ _BlockedEvent = tuple[int, Literal["blocked", "moved on"], _Blocked, None]
 _RepairEvent = tuple[int, Literal["sent", "stopped", "repaired"], _Repair, int | None]
 _BreakdownEvent = tuple[int, Literal["breakdown"], _Breakdown, None]
 
-# A name, the settings of the expert rule (src/expert.rs), or one weight for each of `facts()`.
-_Rule = str | Mapping[str, float] | Sequence[float]
+class _Network(TypedDict):
+    numbers: Sequence[float]  # in the order of src/network.rs
+    quick_orders: float
+    save_paint: float
+
+# A name, the settings of the expert rule (src/expert.rs), one weight for each of `facts()`, or a
+# network.
+_Rule = str | Mapping[str, float] | Sequence[float] | _Network
 
 def facts() -> list[tuple[str, str, float, float, float]]:
     """What the AI sees of a job, then of a repair (src/facts.rs): name, group, what the number is
@@ -69,6 +75,23 @@ def facts() -> list[tuple[str, str, float, float, float]]:
 
 def play_many(runs: Sequence[Simulation], rules: Sequence[_Rule]) -> list[list[float]]:
     """`scores[rule][run]`. Plays copies of the runs, on all cores at once."""
+
+def play_games(runs: Sequence[Simulation], rules: Sequence[_Rule]) -> list[float]:
+    """The score of the first run played with the first rule, of the second with the second, and so
+    on. Also with copies, on all cores."""
+
+def network_first_sizes() -> list[float]:
+    """How large each number of a new network should typically be (src/network.rs)."""
+
+def network_scores(
+    numbers: Sequence[float],
+    quick_orders: float,
+    save_paint: float,
+    are_repairs: bool,
+    facts: Sequence[float],
+) -> list[float]:
+    """The score the network gives each option of one choice. `facts`: all those of the first
+    option, then of the second, and so on, already divided and limited."""
 
 def minutes_for_job(base_minutes: float, speed: float) -> int:
     """Whole minutes for a job: base minutes / worker speed, rounded up (D-009).

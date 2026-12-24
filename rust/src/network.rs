@@ -1,0 +1,235 @@
+//! The neural network: small, and the same one for the jobs and for the mechanic (D-031).
+//!
+//! 1. First layer: each option is read alone, by 16 units. A unit multiplies each thing it reads by
+//!    a number of its own, and adds up. Below 0 it gives 0: without this bend, two layers could do
+//!    no more than one sum.
+//! 2. The average of what the units gave for all the options is put beside each option. This is
+//!    how an option is compared with the others.
+//! 3. Second layer: 16 other units read those 32 values.
+//! 4. One last sum gives the score of the option. The highest wins.
+//!
+//! Learning is changing the numbers, and Python does that. The network only runs here, in training
+//! as on the web page. It only adds and multiplies, which gives the same digits on every computer.
+
+use crate::choices::{Repair, Trio};
+use crate::factory::Factory;
+use crate::facts::{JOB_FACTS, Moment, REPAIR_FACTS};
+use crate::floor::Floor;
+
+/// In each of the two layers.
+const UNITS: usize = 16;
+
+/// One value for each unit of a layer. Or, in a network, how much one thing that is read counts
+/// for each of them.
+type Units = [f32; UNITS];
+
+/// The largest number a network may have. So large is useless, but a training gone wrong gets
+/// there, and then the sums could pass the largest `f32` and not be comparable any more. With this
+/// limit they stay below 10^24, and an `f32` goes to 10^38.
+const LARGEST: f32 = 1e6;
+
+/// The two goals that can count besides the points, from 0 (not at all) to 1 (D-033).
+pub struct Priorities {
+    /// Orders leave the factory quickly.
+    pub quick_orders: f32,
+    /// Few colour changes.
+    pub save_paint: f32,
+}
+
+pub struct Network {
+    /// First layer: for each fact about a job, how much it counts for each unit.
+    job_facts: Vec<Units>,
+    repair_facts: Vec<Units>,
+    /// What the units have before they read any fact: their own start, and the things that are
+    /// the same for all the options of a choice.
+    job_start: Units,
+    repair_start: Units,
+    /// Second layer: for each unit of the first one, what it gave for the option itself, and its
+    /// average over all the options.
+    own: Vec<Units>,
+    average: Vec<Units>,
+    second_start: Units,
+    /// The sum of the second layer that is the score. It has no start: that would add the same to
+    /// all the options.
+    last: Units,
+}
+
+impl Network {
+    /// `numbers` are rows of 16, one number per unit, in this order:
+    /// - first layer: a row per fact about a job, then per fact about a repair, then for "it is a
+    ///   repair", for quick orders and for saving paint, and the start of the units;
+    /// - second layer: a row per unit of the first layer, then per average, and the start;
+    /// - the last sum.
+    pub fn new(numbers: &[f32], priorities: &Priorities) -> Result<Network, String> {
+        let needed = first_sizes().len();
+        if numbers.len() != needed {
+            return Err(format!(
+                "{} numbers for a network of {needed}",
+                numbers.len()
+            ));
+        }
+        // Also true for NaN, "not a number", which is never in a range.
+        if let Some(place) = numbers
+            .iter()
+            .position(|n| !(-LARGEST..=LARGEST).contains(n))
+        {
+            let wrong = numbers[place];
+            return Err(format!(
+                "number {place} of the network is {wrong}, not between -{LARGEST} and {LARGEST}"
+            ));
+        }
+        let Priorities {
+            quick_orders,
+            save_paint,
+        } = *priorities;
+        let from_0_to_1 = |priority| (0.0..=1.0).contains(&priority);
+        if !from_0_to_1(quick_orders) || !from_0_to_1(save_paint) {
+            return Err(format!(
+                "a priority goes from 0 to 1: quick orders {quick_orders}, saving paint {save_paint}"
+            ));
+        }
+
+        let (rows, _) = numbers.as_chunks::<UNITS>();
+        let mut rows = rows.iter().copied();
+        // Each call takes the rows that follow those of the call before.
+        let mut take = |count| -> Vec<Units> { rows.by_ref().take(count).collect() };
+        let job_facts = take(JOB_FACTS.len());
+        let repair_facts = take(REPAIR_FACTS.len());
+        let for_all = take(4);
+        let own = take(UNITS);
+        let average = take(UNITS);
+        let ends = take(2);
+
+        let mut job_start = for_all[3];
+        add(&mut job_start, quick_orders, &for_all[1]);
+        add(&mut job_start, save_paint, &for_all[2]);
+        let mut repair_start = job_start;
+        add(&mut repair_start, 1.0, &for_all[0]); // yes, it is a repair
+        Ok(Network {
+            job_facts,
+            repair_facts,
+            job_start,
+            repair_start,
+            own,
+            average,
+            second_start: ends[0],
+            last: ends[1],
+        })
+    }
+
+    pub fn choose_job(&self, factory: &Factory, floor: &Floor, trios: &[Trio]) -> usize {
+        if trios.len() == 1 {
+            return 0; // nothing to compare: saves time
+        }
+        let moment = Moment::new(factory, floor);
+        let order = in_order_of(trios, |trio| (trio.bike, trio.worker, trio.machine));
+        let mut facts = Vec::with_capacity(trios.len() * JOB_FACTS.len());
+        for &place in &order {
+            let job = moment.job(&trios[place]);
+            facts.extend(JOB_FACTS.iter().map(|fact| fact.of(&job) as f32));
+        }
+        order[first_highest(&self.scores(false, &facts))]
+    }
+
+    pub fn choose_repair(&self, factory: &Factory, floor: &Floor, repairs: &[Repair]) -> usize {
+        if repairs.len() == 1 {
+            return 0;
+        }
+        let moment = Moment::new(factory, floor);
+        let order = in_order_of(repairs, |repair| (repair.machine, repair.mechanic));
+        let mut facts = Vec::with_capacity(repairs.len() * REPAIR_FACTS.len());
+        for &place in &order {
+            let repair = moment.repair(&repairs[place]);
+            facts.extend(REPAIR_FACTS.iter().map(|fact| fact.of(&repair) as f32));
+        }
+        order[first_highest(&self.scores(true, &facts))]
+    }
+
+    /// The score of each option of one choice: all jobs, or all repairs. `facts` holds those of
+    /// the first option, then those of the second, and so on. The facts of the other kind are 0,
+    /// and 0 times anything adds nothing, so they are left out.
+    pub fn scores(&self, are_repairs: bool, facts: &[f32]) -> Vec<f32> {
+        let (start, counts) = if are_repairs {
+            (&self.repair_start, &self.repair_facts)
+        } else {
+            (&self.job_start, &self.job_facts)
+        };
+        let first: Vec<Units> = facts
+            .chunks_exact(counts.len())
+            .map(|option| bend(read(start, option, counts)))
+            .collect();
+
+        let mut average = [0.0; UNITS];
+        for units in &first {
+            add(&mut average, 1.0 / first.len() as f32, units);
+        }
+        // The average is the same for all the options, so the second layer reads it only once.
+        let start = read(&self.second_start, &average, &self.average);
+        let score = |own: &Units| -> f32 {
+            let second = bend(read(&start, own, &self.own));
+            let parts = second.iter().zip(&self.last);
+            parts.map(|(value, count)| value * count).sum()
+        };
+        first.iter().map(score).collect()
+    }
+}
+
+/// The places of the options, sorted by names. Adding decimals in another order can change the
+/// last digit of an average, and that can change the choice. So the network reads the options in
+/// this order, whatever the order of the list.
+fn in_order_of<T, Names: Ord>(options: &[T], names: impl Fn(&T) -> Names) -> Vec<usize> {
+    let mut places: Vec<usize> = (0..options.len()).collect();
+    places.sort_by_key(|&place| names(&options[place]));
+    places
+}
+
+/// Of equal ones, the first: the bike that arrived first, then the first worker and machine of
+/// the factory file.
+fn first_highest(scores: &[f32]) -> usize {
+    let mut best = 0;
+    for place in 1..scores.len() {
+        if scores[place] > scores[best] {
+            best = place;
+        }
+    }
+    best
+}
+
+/// What the 16 units of a layer have after reading these values: their start, plus each value
+/// times how much it counts for them.
+fn read(start: &Units, values: &[f32], counts: &[Units]) -> Units {
+    let mut units = *start;
+    for (&value, counts) in values.iter().zip(counts) {
+        add(&mut units, value, counts);
+    }
+    units
+}
+
+fn add(units: &mut Units, value: f32, counts: &Units) {
+    for (unit, count) in units.iter_mut().zip(counts) {
+        *unit += value * count;
+    }
+}
+
+/// Known as ReLU. Not `max(0.0)`: of 0 and -0, that may give either, as the computer likes.
+fn bend(units: Units) -> Units {
+    units.map(|sum| if sum > 0.0 { sum } else { 0.0 })
+}
+
+/// How large each number of a new network should typically be, in the order of `Network::new`. A
+/// unit that reads n values adds up n products, so each gets 1/√n: then the sum is about as large
+/// as one value, whatever the layer. The starts begin at 0.
+pub fn first_sizes() -> Vec<f64> {
+    let inputs = JOB_FACTS.len() + REPAIR_FACTS.len() + 3;
+    let one_of = |n: usize| 1.0 / (n as f64).sqrt();
+    let rows = [
+        (inputs, one_of(inputs)),
+        (1, 0.0),
+        (2 * UNITS, one_of(2 * UNITS)),
+        (1, 0.0),
+        (1, one_of(UNITS)),
+    ];
+    rows.into_iter()
+        .flat_map(|(rows, size)| vec![size; rows * UNITS])
+        .collect()
+}
