@@ -21,6 +21,8 @@ Those are the bars for the network. The neural network (D-031: small and simple)
 algorithm 92.1, expert rule 90.2. One training, not on test weeks. Its two priorities did nothing: D-033 says what comes instead.
 Then the floor map (E12), and only
 then the one big training and the official comparison (D-032).
+The factory has a map (D-036): `bikefactory show floor` draws it from data/factory.json, with the metres between any two
+things. Nothing uses it yet: carts come with E12-S05 (D-035).
 Not yet: playing a day in the browser.
 Leo handed Claude the choices of M1 and M2 on 2026-12-22; each one is in kb/04 with its Why.
 

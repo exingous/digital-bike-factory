@@ -2601,7 +2601,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory show floor`",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       51
+      ],
+      "model": "opus",
+      "tokens": 190951
+     }
     },
     {
      "id": "E12-S05",

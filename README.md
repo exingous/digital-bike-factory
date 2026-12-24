@@ -23,6 +23,7 @@ You need [uv](https://docs.astral.sh/uv/), [Rust](https://rustup.rs) (with rustu
 ```sh
 make setup
 uv run bikefactory show factory
+uv run bikefactory show floor                                 # the map: where every machine stands
 uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factory.json
 uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.json
 uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.json --order O1   # one order

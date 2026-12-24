@@ -8,6 +8,7 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Annotated, Any, Self, TypeVar
 
+import bikefactory_core
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -199,6 +200,19 @@ class Score(_Record):
     hours_late_to_win_nothing: Count  # that share melts away evenly until then
 
 
+class FactoryMap(_Record):
+    """Where everything stands (D-036), as a drawing. rust/src/map.rs reads and checks it."""
+
+    metres_per_square: Annotated[int, Field(strict=True, gt=0, le=1000)]
+    metres_per_minute: Annotated[int, Field(strict=True, gt=0, le=1000)]  # the pace of a cart
+    signs: Frozen[Name]  # letter in the drawing -> step
+    # One text per row, one sign per square. How many spaces are between them means nothing.
+    squares: Annotated[
+        tuple[Annotated[str, AfterValidator(lambda row: " ".join(row.split()))], ...],
+        Field(min_length=1),
+    ]
+
+
 class Factory(_Record):
     shifts: Frozen[Shift]
     orders_per_day: Count
@@ -213,6 +227,8 @@ class Factory(_Record):
         default_factory=lambda: FrozenMap({}), exclude_if=lambda places: not places
     )
     machines: tuple[Machine, ...]
+    # Without a map the field is not written out, for the same reason.
+    map: FactoryMap | None = Field(default=None, exclude_if=lambda drawn: drawn is None)
     models: Frozen[Model]
     workers: Frozen[Worker]
     mechanics: FrozenOrEmpty[Mechanic]
@@ -242,6 +258,7 @@ class Factory(_Record):
             *_bikes_that_cannot_be_built(self),
             *_repairs_without_mechanic(self),
             *_impossible_new_orders(self),
+            *_wrong_map(self),
         ]
         if errors:
             raise ValueError("\n".join(errors))
@@ -332,6 +349,50 @@ def _impossible_new_orders(factory: Factory) -> list[str]:
             f"{factory.opens}"
         )
     return errors
+
+
+def _wrong_map(factory: Factory) -> list[str]:
+    if factory.map is None:
+        return []
+    signs = factory.map.signs
+    errors = [
+        f"map.signs.{sign}: a sign is one letter from A to Z"
+        for sign in signs
+        if not re.fullmatch("[A-Z]", sign)
+    ]
+    errors += [
+        f"map.signs.{sign}: unknown step '{step}'"
+        for sign, step in signs.items()
+        if step not in factory.steps
+    ]
+    given = list(signs.values())
+    errors += [
+        f"map.signs: step '{step}' needs one letter, and has {given.count(step)}"
+        for step in factory.steps
+        if given.count(step) != 1
+    ]
+    if errors or any(machine.step not in factory.steps for machine in factory.machines):
+        return errors  # the drawing can't be read without them
+    try:
+        floor_map(factory)
+    except ValueError as error:
+        return [f"map.squares: {mistake}" for mistake in str(error).splitlines()]
+    return []
+
+
+def floor_map(factory: Factory) -> bikefactory_core.FloorMap:
+    """The map, ready to be asked for distances. ValueError without one, or if it has mistakes."""
+    if factory.map is None:
+        raise ValueError("this factory has no map")
+    letters = {step: letter for letter, step in factory.map.signs.items()}
+    return bikefactory_core.FloorMap(
+        {
+            "rows": factory.map.squares,
+            "metres_per_square": factory.map.metres_per_square,
+            "steps": [(letters[step], step) for step in factory.steps],
+            "machines": [(m.id, factory.steps.index(m.step)) for m in factory.machines],
+        }
+    )
 
 
 class DataError(ValueError):

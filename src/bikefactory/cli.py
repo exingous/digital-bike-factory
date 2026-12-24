@@ -1,4 +1,4 @@
-"""Command line: `bikefactory show factory|day|genetic`, `run`, `compare`, `tune`,
+"""Command line: `bikefactory show factory|floor|day|genetic`, `run`, `compare`, `tune`,
 `train genetic|network` and `schema` (D-012).
 
 Every number comes from the loaders, workload.py, the Rust code, results.py, comparison.py,
@@ -26,7 +26,7 @@ from bikefactory.comparison import (
     compare,
     difference,
 )
-from bikefactory.factory import DataError, Factory, load_factory
+from bikefactory.factory import DataError, Factory, FactoryMap, floor_map, load_factory
 from bikefactory.genetic import UNSEEN_WEEKS, duel, evolve, points_lost_without
 from bikefactory.learning import (
     GENERATIONS,
@@ -217,6 +217,56 @@ def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
 
 def _show_factory(args: argparse.Namespace) -> str:
     return _render_factory(load_factory(args.factory), args.minutes)
+
+
+def _show_floor(args: argparse.Namespace) -> str:
+    factory = load_factory(args.factory)
+    if factory.map is None:
+        raise DataError(f'{args.factory}: this factory has no map (no "map" in the file)')
+    rows = [row.split() for row in factory.map.squares]
+    metres = factory.map.metres_per_square
+    title = f"The floor of {args.factory}: {len(rows[0])} x {len(rows)} squares of {metres} m."
+    if args.start is None:
+        return f"{title}\n\n{_drawing(rows)}\n\n{_legend(factory, factory.map)}"
+    floor = floor_map(factory)
+    try:
+        ways = [
+            [sign if sign in "#." else floor.metres(args.start, sign) for sign in row]
+            for row in rows
+        ]
+    except ValueError as error:
+        raise UsageError(f"--from {args.start}: {error} on the map, like C1, w or IN") from error
+    return (
+        f"{title}\nMetres from {args.start} to everything else, along the aisles:\n\n"
+        f"{_drawing(ways)}"
+    )
+
+
+def _drawing(rows: Sequence[Sequence[object]]) -> str:
+    """With the numbers of rows and columns, which the error messages use too."""
+    numbered = [["", *range(1, len(rows[0]) + 1)]]
+    numbered += [[number, *row] for number, row in enumerate(rows, start=1)]
+    return "\n".join(" ".join(f"{cell!s:3}" for cell in row).rstrip() for row in numbered)
+
+
+def _legend(factory: Factory, drawn: FactoryMap) -> str:
+    signs = floor_map(factory).signs()  # the machines first, then the area of each step
+    areas = signs[len(factory.machines) :]
+    rows = []
+    for step, area in zip(factory.steps, areas, strict=False):  # after them come the doors
+        named = [
+            f"{sign} {machine.id}"
+            for sign, machine in zip(signs, factory.machines, strict=False)
+            if machine.step == step
+        ]
+        rows.append([step, area, ", ".join(named)])
+    return (
+        "#    wall\n.    aisle: carts drive here, at "
+        f"{drawn.metres_per_minute} m a minute\n"
+        "IN   door where frames come in\nOUT  door where finished bikes leave\n\n"
+        "Capitals are machines, small letters the areas where bikes wait for the step:\n"
+        + table(["Step", "Area", "Machines"], rows)
+    )
 
 
 def _render_day(factory: Factory, day: Day, factory_file: str | Path) -> str:
@@ -736,6 +786,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="add how long each worker takes on each bike (wide for the large factory)",
     )
     factory.set_defaults(handler=_show_factory)
+
+    floor = what.add_parser("floor", help="draw the map: where everything stands, and how far")
+    _add_factory_option(floor)
+    floor.add_argument(
+        "--from",
+        dest="start",
+        metavar="SIGN",
+        help="show the metres from this sign of the map, like C1, to everything else",
+    )
+    floor.set_defaults(handler=_show_floor)
 
     day = what.add_parser("day", help="print a day's orders and raw load")
     day.add_argument("file", metavar="FILE", help="day file, e.g. data/days/*.json")
