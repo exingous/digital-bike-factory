@@ -11,6 +11,7 @@ use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
 use crate::floor::{
     Area, Bike, BikeState, Broken, Cart, Floor, Leg, Machine, MachineState, MechanicAtWork,
 };
+use crate::money::Entry;
 use crate::rules::Rule;
 use crate::score::{self, Outcome, Summary};
 use std::sync::Arc;
@@ -258,7 +259,29 @@ impl Simulation {
             on_time: on_time as f64 / orders,
             hours_in_factory: minutes as f64 / 60.0 / orders,
             colour_changes: self.colour_changes(),
+            profit: self.profit(),
         })
+    }
+
+    /// Every amount that came in or went out (D-045), of a run that is over. `None` if the factory
+    /// file has no money.
+    pub fn entries(&self) -> Option<Vec<Entry>> {
+        let Inputs {
+            factory,
+            coming,
+            closes,
+            ..
+        } = &*self.inputs;
+        let (finished, late) = (self.finish_minutes(), self.minutes_late());
+        let numbers = &factory.numbers;
+        let money = numbers.money.as_ref()?;
+        Some(money.entries(numbers, coming, &self.log, &finished, &late, *closes))
+    }
+
+    /// What came in, less what went out, in the currency of the factory file.
+    pub fn profit(&self) -> Option<f64> {
+        let cents: i64 = self.entries()?.iter().map(|entry| entry.cents).sum();
+        Some(cents as f64 / 100.0)
     }
 
     /// How each order ended, in the order of the day file.
@@ -909,6 +932,7 @@ mod tests {
                 late_order_wins: 0.5,
                 hours_late_to_win_nothing: 8,
             },
+            money: None,
         };
         Factory::new(numbers).unwrap()
     }

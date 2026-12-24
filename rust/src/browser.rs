@@ -86,6 +86,11 @@ impl Simulation {
         self.0.colour_changes()
     }
 
+    /// What the run earned, or `undefined` for a factory file without money.
+    pub fn profit(&self) -> Option<f64> {
+        self.0.profit()
+    }
+
     /// The way that a cart takes between two signs of the map, like "w" and "P1": row and column of
     /// each square, one after the other. As long as the metres in the log. Empty without carts.
     pub fn way(&self, from: &str, to: &str) -> Result<Vec<u32>, JsError> {

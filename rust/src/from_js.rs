@@ -6,6 +6,7 @@ use crate::carts::CartNumbers;
 use crate::expert::ExpertSettings;
 use crate::factory::{Breakdown, FactoryNumbers, Order, Shift, Worker};
 use crate::map::Drawing;
+use crate::money::{EachDay, LatePenalty, MoneyNumbers};
 use crate::score::ScoreRules;
 use wasm_bindgen::convert::TryFromJsValue;
 use wasm_bindgen::prelude::*;
@@ -58,7 +59,8 @@ by_name!(FactoryNumbers {
     open_minutes,
     paint_step,
     paint_change_minutes,
-    score
+    score,
+    money
 });
 by_name!(Worker { shift, speeds });
 by_name!(Shift { start, end });
@@ -77,6 +79,24 @@ by_name!(ScoreRules {
     rush_order_counts,
     late_order_wins,
     hours_late_to_win_nothing
+});
+by_name!(MoneyNumbers {
+    prices,
+    materials,
+    rush_order_pays_percent_more,
+    late_order_costs_percent,
+    paint_for_a_colour_change,
+    energy_for_a_machine_hour,
+    repair_parts,
+    hour_of_work_after_the_shift,
+    each_day
+});
+by_name!(LatePenalty { each_hour, at_most });
+by_name!(EachDay {
+    wages,
+    rent,
+    wear_of_the_machines,
+    insurance_and_office
 });
 by_name!(Order {
     model,

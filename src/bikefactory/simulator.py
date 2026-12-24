@@ -14,6 +14,7 @@ from typing import Literal
 import bikefactory_core
 
 from bikefactory.factory import Factory, map_for_rust
+from bikefactory.money import Entry, money_for_rust
 from bikefactory.orders import (
     MINUTES_PER_DAY,
     Day,
@@ -183,14 +184,18 @@ class Summary:
     # there until the last closing time of the run, which is longer than finishing it.
     hours_in_factory: float
     colour_changes: float
+    # What came in less what went out, in the currency of the factory file; None if it has no money.
+    profit: float | None = None
 
 
 def average(played: Sequence[Summary]) -> Summary:
+    profits = [run.profit for run in played if run.profit is not None]
     return Summary(
         statistics.fmean(run.score for run in played),
         statistics.fmean(run.on_time for run in played),
         statistics.fmean(run.hours_in_factory for run in played),
         statistics.fmean(run.colour_changes for run in played),
+        statistics.fmean(profits) if profits else None,
     )
 
 
@@ -283,6 +288,7 @@ def run_for_rust(
                 "late_order_wins": factory.score.late_order_wins,
                 "hours_late_to_win_nothing": factory.score.hours_late_to_win_nothing,
             },
+            "money": money_for_rust(factory),
         },
         "orders": [
             {
@@ -428,6 +434,25 @@ class Simulation:
         """The run in a few numbers, or None for a run without orders."""
         numbers = self._core.summary()
         return None if numbers is None else Summary(*numbers)
+
+    def entries(self) -> list[Entry] | None:
+        """Every amount that came in or went out, by time, of a run that is over; None if the factory
+        file has no money. rust/src/money.rs works them out, for everybody."""
+        entries = self._core.entries()
+        if entries is None:
+            return None
+        machines = self._factory.machines
+        named = (
+            Entry(
+                minute,
+                reason,
+                cents,
+                None if order is None else self._orders[order],
+                None if machine is None else machines[machine].id,
+            )
+            for minute, reason, cents, order, machine in entries
+        )
+        return sorted(named, key=lambda entry: entry.minute)
 
     def _named_trio(self, trio: tuple[int, int, int, int, int]) -> Trio:
         order, worker, place, planned_minutes, paint_change_minutes = trio

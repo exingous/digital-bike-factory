@@ -3,6 +3,7 @@
 
 use crate::carts::{CartNumbers, Carts};
 use crate::durations::{ExactSpeed, minutes_for_job, minutes_for_rest};
+use crate::money::MoneyNumbers;
 use crate::score::ScoreRules;
 
 pub const MINUTES_PER_DAY: u64 = 24 * 60;
@@ -30,6 +31,8 @@ pub struct FactoryNumbers {
     pub paint_step: usize,
     pub paint_change_minutes: u64,
     pub score: ScoreRules,
+    /// `None`: the factory file has no money, so nobody can say what a run earns.
+    pub money: Option<MoneyNumbers>,
 }
 
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
