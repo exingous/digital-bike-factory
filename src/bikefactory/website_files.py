@@ -6,18 +6,31 @@ web/src/simulator.ts describes the files.
 """
 
 import json
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import get_args
 
 import bikefactory_core
 
-from bikefactory.factory import Factory, load_factory, minute_of_day
+from bikefactory.factory import DataError, Factory, _load, load_factory, minute_of_day
+from bikefactory.genetic import JUDGING_WEEKS
+from bikefactory.learning import AIM, Training, aim
 from bikefactory.money import money_of
 from bikefactory.orders import orders_in_a_row
-from bikefactory.rules import ABOUT, RuleName, method_called
+from bikefactory.rules import (
+    ABOUT,
+    COURSE_FILE,
+    NETWORK_FILE,
+    Network,
+    RuleName,
+    load_expert,
+    load_genetic,
+    load_network_and_note,
+    method_called,
+)
 from bikefactory.runs import Run, Runs
-from bikefactory.simulator import colours_of, rule_for_rust, run_for_rust
+from bikefactory.simulator import average, colours_of, play_many, rule_for_rust, run_for_rust
 
 # Relative to the repository root.
 FACTORY = Path("data/factory.json")
@@ -42,9 +55,42 @@ def website_files() -> Mapping[str, str]:
             for name in get_args(RuleName)
         ],
     }
+    files["learning.json"] = learning_for_page(factory)
     files |= {f"week-{week}.json": week_for_page(factory, week) for week in WEEKS}
     return {
         name: json.dumps(content, separators=(",", ":")) + "\n" for name, content in files.items()
+    }
+
+
+def learning_for_page(factory: Factory) -> dict[str, object]:
+    """How the network of the website learned, and the networks from before its training was over.
+    Only who asks for it loads this file, 33 kB."""
+    training = _load(COURSE_FILE, Training, DataError)
+    _, note = load_network_and_note(NETWORK_FILE)
+    one_of = re.search(r"the middle one of (\d+)", str(note.get("chosen")))
+    # The same weeks as in the training, so that these two are lines on its curve.
+    weeks = Runs(factory, "tuning").started(JUDGING_WEEKS)
+    others = load_genetic(), load_expert()
+    pairs, weeks_a_pair = int(training.about["pairs"]), int(training.about["weeks_a_pair"])
+    played = play_many(weeks, [other.rule for other in others])
+    return {
+        "aim": AIM,
+        "values": [round(training.worth(each), 3) for each in training.generations],
+        "others": [
+            {"name": other.name, "value": round(aim(average(how)), 3)}
+            for other, how in zip(others, played, strict=True)
+        ],
+        "weeks": len(JUDGING_WEEKS),
+        "weeksPerGeneration": 2 * pairs * weeks_a_pair,
+        "seconds": sum(training.seconds),
+        "networks": int(one_of[1]) if one_of else 1,
+        "published": training.best,
+        # A later one that was kept is no step on the way to the published one.
+        "generations": [
+            {"generation": number, "rule": rule_for_rust(Network(each.numbers))}
+            for number, each in enumerate(training.generations[: training.best + 1])
+            if each.numbers
+        ],
     }
 
 
