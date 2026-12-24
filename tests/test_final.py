@@ -8,17 +8,20 @@ import shutil
 import statistics
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
 
 from bikefactory.cli import main
-from bikefactory.comparison import difference_of_averages
+from bikefactory.comparison import Comparison, difference_of_averages
 from bikefactory.factory import Factory, load_factory
-from bikefactory.final import BigTraining
-from bikefactory.rules import Network, Rule, load_genetic, load_network
-from bikefactory.runs import Runs
+from bikefactory.final import PARTS, BigTraining, Final, Players
+from bikefactory.final_report import report
+from bikefactory.genetic import begin_evolution
+from bikefactory.learning import begin
+from bikefactory.rules import Method, Network, Rule, load_genetic, load_network
+from bikefactory.runs import Kind, Runs
 from bikefactory.simulator import Summary, average, play_many
 
 ROOT = Path(__file__).parents[1]
@@ -53,6 +56,106 @@ def test_a_win_is_larger_than_the_luck_of_the_weeks_and_of_the_trainings_togethe
     # √(0.1537 + 2.78² x 0.005) = √(0.1537 + 0.0386) = 0.4385, rounded up.
     win = difference_of_averages(networks(0.5), [level])
     assert (win.average, win.margin, win.verdict) == (0.5, 0.44, "better")
+
+
+def made_up_report(averages: Mapping[Kind, tuple[float, float, float]]) -> str:
+    """If the 5 networks, the 5 genetic algorithms and the expert rule had these average scores."""
+    names = {"networks": "network {}", "genetics": "genetic {}", "beginners": "beginner {}"}
+    names |= {"half": "{} at 0.5", "full": "{} at 1"}
+    five = {
+        group: tuple(Method(name.format(seed), "oldest-first") for seed in range(1, 6))
+        for group, name in names.items()
+    }
+    expert, quickest = (
+        Method("expert rule", "oldest-first"),
+        Method("quickest first", "oldest-first"),
+    )
+
+    def weeks(score: float, colour_changes: float = 0) -> list[Summary]:
+        """An easy one and a hard one. As many orders on time as points, to see it in the report."""
+        return [Summary(score + luck, score / 100, 5.0, colour_changes) for luck in (-10, 10)]
+
+    results = {}
+    for kind, (network, genetic, rule) in averages.items():
+        results[kind] = [weeks(rule), weeks(rule - 30)]
+        # The 5 trainings of a method are 0.2, 0.2, 0, 0.1 and 0.1 from their average.
+        for score, changes in (
+            (genetic, 0),
+            (network, 100),
+            (network - 60, 0),
+            (network - 1.5, 60),
+            (network - 2.5, 40),
+        ):
+            results[kind] += [weeks(score + luck, changes) for luck in (-0.2, 0.2, 0, 0.1, -0.1)]
+    who = Players(
+        five["networks"],
+        five["genetics"],
+        five["beginners"],
+        {0.5: five["half"], 1.0: five["full"]},
+    )
+    methods = (expert, quickest, *who.genetics, *who.networks, *who.beginners)
+    methods += (*five["half"], *five["full"])
+    final = Final(Comparison("test", methods, 301, 2, results), who, expert, (quickest,))
+    return report(final, [who.networks[2], who.genetics[4]], "Played with commit abc.", None)
+
+
+def test_the_report_says_who_wins_against_whom_and_in_which_weeks() -> None:
+    # Against each opponent, each kind of week ends in another way. The weeks add no luck here, and
+    # that of the trainings is as above: error² = 0.005 for 5 of them. So the margin is
+    # 2.78 x √(0.005 + 0.005) = 0.278 against 5 others, and 2.78 x √0.005 = 0.197 against one.
+    normal, calm, hard = (80.0, 81.0, 78.0), (90.0, 89.9, 93.0), (70.0, 66.0, 70.1)
+    text = made_up_report({"normal": normal, "calm": calm, "hard": hard})
+    rows = [
+        [cell.strip() for cell in line.strip("|").split("|")]
+        for line in text.splitlines()
+        if line.startswith("|")
+    ]
+    assert [row for row in rows if row[-1].startswith("**")] == [
+        ["normal", "average of 5 genetic algorithms", "-1.00 ± 0.28", "0.0%", "**loss**"],
+        ["normal", "expert rule", "+2.00 ± 0.20", "100.0%", "**win**"],
+        ["calm", "average of 5 genetic algorithms", "+0.10 ± 0.28", "100.0%", "**tie**"],
+        ["calm", "expert rule", "-3.00 ± 0.20", "0.0%", "**loss**"],
+        ["hard", "average of 5 genetic algorithms", "+4.00 ± 0.28", "100.0%", "**win**"],
+        ["hard", "expert rule", "-0.10 ± 0.20", "0.0%", "**tie**"],
+    ]
+    for row in (
+        ["", "normal", "on time", "calm", "on time", "hard", "on time"],
+        ["network 1", "79.80", "79.8%", "89.80", "89.8%", "69.80", "69.8%"],
+        ["network 3 (published)", "80.00", "80.0%", "90.00", "90.0%", "70.00", "70.0%"],
+        ["genetic 2", "81.20", "81.2%", "90.10", "90.1%", "66.20", "66.2%"],
+        ["genetic 5 (published)", "80.90", "80.9%", "89.80", "89.8%", "65.90", "65.9%"],
+        ["expert rule", "78.00", "78.0%", "93.00", "93.0%", "70.10", "70.1%"],
+        ["quickest first", "48.00", "48.0%", "63.00", "63.0%", "40.10", "40.1%"],
+        ["beginner 1", "19.80", "19.8%", "29.80", "29.8%", "9.80", "9.8%"],
+        # The slider: colour changes at 0, 0.5 and 1, then what 0.5 and 1 save, and what they cost.
+        ["**average of the 5**", "100", "60", "40", "40.00", "60.00", "1.50", "2.50"],
+    ):
+        assert row in rows
+    assert text.count("(published)") == 2
+
+    def headline(text: str) -> str:
+        return text[: text.index("5 neural networks and 5 genetic algorithms learned")]
+
+    assert "loses against the genetic algorithm: -1.00 ± 0.28 points." in headline(text)
+    assert "wins against the expert rule: +2.00 ± 0.20 points." in headline(text)
+    # It is about the normal weeks, so with other normal weeks it is another one.
+    second = headline(made_up_report({"normal": calm, "calm": hard, "hard": normal}))
+    assert "and the genetic algorithm tie: +0.10 ± 0.28 points." in second
+    assert "loses against the expert rule: -3.00 ± 0.20 points." in second
+    third = headline(made_up_report({"normal": hard, "calm": normal, "hard": calm}))
+    assert "wins against the genetic algorithm: +4.00 ± 0.28 points." in third
+    assert "and the expert rule tie: -0.10 ± 0.20 points." in third
+
+
+def test_networks_and_genetic_algorithms_practise_the_same_number_of_weeks() -> None:
+    factory = load_factory(ROOT / "data/factory.json")
+    network, genetic = begin(factory, 1).about, begin_evolution(factory, 1).about
+    # A pair is two networks. Both play its weeks.
+    a_generation = 2 * int(network["pairs"]) * int(network["weeks_a_pair"])
+    assert PARTS["network"] * a_generation == 54_000
+    a_generation = int(genetic["candidates"]) * int(genetic["weeks_a_candidate"])
+    assert int(genetic["generations"]) * a_generation == 54_000
+    assert PARTS["genetic"] == genetic["generations"]
 
 
 def git(*arguments: str) -> str:
