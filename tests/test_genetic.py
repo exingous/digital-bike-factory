@@ -24,6 +24,7 @@ from bikefactory.genetic import (
 )
 from bikefactory.rules import (
     GENETIC_FILE,
+    SOONER_FACTS,
     Rule,
     Weights,
     load_expert,
@@ -159,6 +160,17 @@ def test_a_fact_is_worth_the_profit_that_ignoring_it_costs() -> None:
     assert worth["bike"].average > 5_000  # $13,229: without the deadlines it is lost
     same_for_all_jobs = worth["late bikes in the factory"]
     assert (same_for_all_jobs.average, same_for_all_jobs.won, same_for_all_jobs.lost) == (0, 0, 0)
+
+    # The same where vans come, for one that orders them all.
+    assert LARGE.express_parts
+    allowed = LARGE.express_parts.model_copy(update={"allowed": True})
+    with_vans = LARGE.model_copy(update={"express_parts": allowed})
+    always = "sooner for money: always 1"
+    orders_all = Weights({**weights.root, **dict.fromkeys(SOONER_FACTS, 0.0), always: 1.0})
+    worth = lost_without(with_vans, orders_all, range(1001, 1005))
+    assert worth[always] == worth["sooner for money"]
+    # $1,863: one van won $4,894 in the first week, and one $2,558 in the third.
+    assert worth[always].average > 1_000
 
 
 def copy_of_the_weights(folder: Path, **changes: float) -> Path:
