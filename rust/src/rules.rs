@@ -164,29 +164,12 @@ mod tests {
     fn the_order_in_which_the_choices_are_listed_changes_nothing() {
         let factory = factory();
         let floor = floor();
-        let expert = ExpertSettings {
-            work_takes_times: 2.0,
-            long_job_costs: 1.0,
-            hour_to_spare_costs: 1.0,
-            must_go_now_wins: 1.0,
-            too_late_costs: 1.0,
-            paint_change_minute_costs: 0.1,
-            speed_wins: 1.0,
-            next_area_full_costs: 1.0,
-            blocked_machine_wins: 1.0,
-            new_work_takes_times: 1.0,
-            busiest_step_delays_times: 1.0,
-            other_work_delays_times: 1.0,
-            busy_minute_costs: 1.0,
-            hours_ahead_are_normal: 1.0,
-            conversion_must_ease: 1.0,
-        };
         let facts = JOB_FACTS.len() + REPAIR_FACTS.len();
         let rules = [
             Rule::OldestFirst,
             Rule::ClosestDeadline,
             Rule::QuickestFirst,
-            Rule::Expert(expert),
+            Rule::Expert(expert()),
             // Without weights all options are equal, and with these a few are.
             Rule::WeightedSum(Weights::new(vec![0.0; facts]).unwrap()),
             Rule::WeightedSum(Weights::new(vec![0.1; facts]).unwrap()),
@@ -210,6 +193,40 @@ mod tests {
                 repairs[rule.choose_repair(&factory, &floor, &repairs)],
                 repair
             );
+        }
+    }
+
+    #[test]
+    fn the_expert_repairs_a_converted_machine_for_its_step_of_now() {
+        let (factory, mut floor) = (factory(), floor());
+        let expert = Rule::Expert(expert());
+        let first = |floor: &Floor| {
+            let repairs = possible_repairs(&factory, floor);
+            repairs[expert.choose_repair(&factory, floor, &repairs)].machine
+        };
+        // Machines 2 and 3 are broken, and other machines are blocked because of their step.
+        assert_eq!(first(&floor), 2);
+        floor.machines[2].step = 0; // nothing is blocked there
+        assert_eq!(first(&floor), 3);
+    }
+
+    fn expert() -> ExpertSettings {
+        ExpertSettings {
+            work_takes_times: 2.0,
+            long_job_costs: 1.0,
+            hour_to_spare_costs: 1.0,
+            must_go_now_wins: 1.0,
+            too_late_costs: 1.0,
+            paint_change_minute_costs: 0.1,
+            speed_wins: 1.0,
+            next_area_full_costs: 1.0,
+            blocked_machine_wins: 1.0,
+            new_work_takes_times: 1.0,
+            busiest_step_delays_times: 1.0,
+            other_work_delays_times: 1.0,
+            busy_minute_costs: 1.0,
+            hours_ahead_are_normal: 1.0,
+            conversion_must_ease: 1.0,
         }
     }
 

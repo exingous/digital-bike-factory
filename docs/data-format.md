@@ -139,8 +139,9 @@ off: the published methods never learned it.
 | `missed_after_hours` | a broken machine is missed if it stays broken for so many opening hours or more, > 0 | `12` |
 
 - **What is offered**: something only to a step that has fewer machines than usual, because one is missed or was
-  converted. Then it is one machine at most: a free one of the same family, from the step that will be the least
-  busy without it for the next 12 hours. That step must keep another machine that is not broken.
+  converted. Then it is one machine at most: a free one of the same family. Of the steps that have one, it
+  comes from the step that will be the least busy without it for the next 12 hours. That step must keep another
+  machine that works: not a broken one, nor one that is still being converted.
 - **When**: once each morning and once after each breakdown, after the repairs are chosen and before the jobs. If
   no mechanic or no machine is free, or the mechanic's shift ends too soon, the question stays open until one is. One
   answer closes it, and "convert nothing" is always a possible one. That one is not in the log.

@@ -843,6 +843,25 @@ mod tests {
                 ),
             ],
         );
+
+        // If it was converted, what counts is the step of now: 5 minutes wait for a test, and all the
+        // work still to come there is 5 + 3 x 5. So it is one of 2 machines, and the other is free.
+        let mut converted = floor.clone();
+        converted.machines[5].step = 3;
+        check(
+            REPAIR_FACTS,
+            &Moment::new(&factory, &converted).repair(&repairs[1]),
+            &[
+                ("work waiting at its step", 5.0 / 2.0 / 60.0),
+                ("all the work still to come at its step", 20.0 / 2.0 / 480.0),
+                ("share of free machines at its step", 0.5),
+                ("share of broken machines at its step", 0.5),
+                (
+                    "blocked machines that wait for a place before its step",
+                    0.0,
+                ),
+            ],
+        );
     }
 
     /// Of the 90 minutes at an assemble machine, a mechanic has done 60.
@@ -936,6 +955,7 @@ mod tests {
     fn what_the_ai_sees_of_a_conversion_is_what_can_be_counted_on_the_floor() {
         let (mut numbers, mut floor) = (factory().numbers, floor_with_a_repair_going_on());
         numbers.mechanics = vec![numbers.mechanics[0]; 3];
+        numbers.machine_steps.push(2); // one more to assemble, with a job
         numbers.conversions = Some(ConversionRules {
             families: vec![vec![0, 2, 3]],
             minutes: 60,
@@ -954,6 +974,9 @@ mod tests {
             conversion,
             until: NOW + 10,
         };
+        let mut with_a_job = floor.machines[4].clone();
+        with_a_job.state = MachineState::InWork;
+        floor.machines.push(with_a_job);
         let only_one = |floor: &Floor| {
             let missing = steps_that_miss_a_machine(&factory, floor);
             let possible = possible_conversions(&factory, floor, &missing);
@@ -962,8 +985,8 @@ mod tests {
         };
 
         // Work ahead: 300 minutes at assemble and 20 at test, as for a new order. Without any machine,
-        // test counts as a quarter of one. Machine 4 would leave assemble with the one that is ready in
-        // 10 minutes and the one that is repaired in 30.
+        // test counts as a quarter of one. Machine 4 would leave assemble with the one that has a job,
+        // the one that is ready in 10 minutes and the one that is repaired in 30.
         let (offered, facts) = only_one(&floor);
         let becomes_a_test_bench = Conversion {
             mechanic: 2,
@@ -988,11 +1011,11 @@ mod tests {
                 ),
                 (
                     "how busy the old step is without the machine for 3 hours",
-                    300.0 / (170.0 + 150.0),
+                    300.0 / (180.0 + 170.0 + 150.0),
                 ),
                 (
                     "how busy the old step is without the machine for 12 hours",
-                    300.0 / (710.0 + 690.0),
+                    300.0 / (720.0 + 710.0 + 690.0),
                 ),
                 (
                     "blocked machines that wait for a place before the new step",
@@ -1003,6 +1026,11 @@ mod tests {
                 ("a conversion: always 1", 1.0),
             ],
         );
+
+        // Without that one nothing could be offered: the conversion of machine 7 can still fail.
+        let last = floor.machines.pop().unwrap();
+        assert_eq!(possible_conversions(&factory, &floor, &[3]), []);
+        floor.machines.push(last);
 
         // Then it is ready, and machine 4 has a job: the one that was converted can go back.
         floor.machines[7].state = MachineState::Free;

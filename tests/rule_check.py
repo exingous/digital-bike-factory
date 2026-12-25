@@ -260,11 +260,16 @@ class Replay:
         return left + sum(m % DAY < closes for m in range(minute, part_arrives))
 
     def can_give(self, step: str) -> list[str]:
-        """The free machines of a step, if another one that is not broken stays there."""
+        """The free machines of a step, if another one stays there that works: not a broken one, nor
+        one that is still being converted."""
         all_there = [machine for machine, its in self.step_of.items() if its == step]
-        that_work = [machine for machine in all_there if machine not in self.broken]
-        busy = self.busy()
-        return [m for m in that_work if m not in busy] if len(that_work) > 1 else []
+        that_work = [m for m in all_there if m not in self.broken and m not in self.conversions]
+        free = [machine for machine in that_work if machine not in self.busy()]
+        if len(that_work) > 1:
+            return free
+        is_converted = any(machine in self.conversions for machine in all_there)
+        self.seen["last machine stays while another is converted"] += bool(free) and is_converted
+        return []
 
     def possible_conversions(self, minute: int) -> dict[str, dict[str, list[str]]]:
         """For each step that misses a machine: which ones of each other step could become one."""
@@ -317,6 +322,8 @@ class Replay:
 
     def check_conversions(self, minute: int, conversions: Sequence[Conversion]) -> None:
         """One for each step that misses a machine, from the step that is less busy after it."""
+        rules = self.factory.conversions
+        assert rules
         possible = self.possible_conversions(minute)
         assert [conversion.new_step for conversion in conversions] == list(possible)
         for conversion in conversions:
@@ -326,6 +333,13 @@ class Replay:
             busy = {step: self.busy_without_one(minute, step) for step in from_steps}
             assert busy[conversion.old_step] <= min(busy.values()) + 1e-9, (conversion, busy)
             self.seen["conversion from the step that is less busy"] += len(set(busy.values())) > 1
+            self.seen["another family has a step that is less busy"] += any(
+                conversion.new_step not in family
+                and self.can_give(step)
+                and self.busy_without_one(minute, step) < min(busy.values())
+                for family in rules.families
+                for step in family
+            )
         self.seen["conversion for one step or another"] += len(conversions) > 1
         self.seen["conversion possible only later"] += minute > self.asked_since
         self.may_convert = False

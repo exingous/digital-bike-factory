@@ -19,7 +19,7 @@ from rule_check import Answer, Offer, check_run
 
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
-from bikefactory.rules import Rule, load_expert
+from bikefactory.rules import ExpertSettings, Rule, load_expert
 from bikefactory.runs import Runs
 from bikefactory.simulator import (
     BlockedEvent,
@@ -555,7 +555,9 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
     met: Counter[str] = Counter()
     large = load_factory(ROOT / "data/factory.json")
     rules: list[Rule] = ["oldest-first", "closest-deadline", "quickest-first"]
-    rules.append(load_expert(ROOT / "data/expert-rule.json").rule)
+    expert = load_expert(ROOT / "data/expert-rule.json").rule
+    assert isinstance(expert, ExpertSettings)
+    rules.append(expert.model_copy(update={"conversion_must_ease": 0}))  # it converts more often
     for seed in range(400):
         luck = random.Random(seed)
         factory = large if seed < 4 else small_factory(luck)
@@ -568,7 +570,7 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
         breakdowns = small_breakdowns(luck, factory, days, variation)
         if can_refuse := seed % 3 == 0:
             factory = factory.model_copy(update={"orders_can_be_refused": True})
-        if can_convert := seed % 5 < 3:
+        if can_convert := seed % 5 < 4:
             factory = with_conversions(random.Random(f"conversions {seed}"), factory)
         played = Simulation(factory, days, variation, breakdowns)
         offers: list[Offer] = []
@@ -625,8 +627,8 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
         )
         met["machine broken at the end"] += bool(replay.broken)
         met["bike blocked at the end"] += bool(replay.blocked)
-    # All 33 rare situations were met several times, or the days are too easy to prove much.
-    assert len(met) == 33 and min(met.values()) >= 5, met
+    # All 35 rare situations were met several times, or the days are too easy to prove much.
+    assert len(met) == 35 and min(met.values()) >= 5, met.most_common()
 
 
 def test_the_same_seeds_give_the_same_log_and_another_seed_changes_times_or_breakdowns() -> None:

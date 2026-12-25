@@ -89,11 +89,16 @@ pub fn possible_conversions(
 /// What a step loses with one of its machines.
 const WITHOUT_ONE: [f64; 2] = [-60.0 * HOURS[0], -60.0 * HOURS[1]];
 
-/// The first free machine of a step, if another one that is not broken stays there.
+/// The first free machine of a step, if another one that works stays there: not a broken one, nor one
+/// that is still being converted, because that can fail.
 fn free_machine(floor: &Floor, step: usize) -> Option<usize> {
     let works = |machine: &usize| {
         let this = &floor.machines[*machine];
-        this.step == step && !matches!(this.state, MachineState::Broken(_))
+        let is_out = matches!(
+            this.state,
+            MachineState::Broken(_) | MachineState::Converting { .. }
+        );
+        this.step == step && !is_out
     };
     let that_work: Vec<usize> = (0..floor.machines.len()).filter(works).collect();
     let is_free = |machine: &usize| floor.machines[*machine].state == MachineState::Free;
