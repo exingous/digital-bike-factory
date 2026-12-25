@@ -20,6 +20,7 @@ from bikefactory.simulator import (
     BreakdownEvent,
     ConversionEvent,
     Event,
+    ExpressEvent,
     JobEvent,
     RepairEvent,
     Ride,
@@ -154,6 +155,7 @@ class RunNumbers:
     travel: Travel | None  # None: no carts, or not one ride
     downtimes: tuple[Downtime, ...]  # by the time of the breakdown
     converted: tuple[Converted, ...]
+    vans: tuple[ExpressEvent, ...]  # each one that was offered, ordered or not
 
 
 def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNumbers:
@@ -180,6 +182,7 @@ def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNu
         _travel(factory, busy_days, log, finished),
         downtimes,
         _converted(log),
+        tuple(event for event in log if isinstance(event, ExpressEvent)),
     )
 
 
@@ -463,6 +466,8 @@ def _downtimes(end_of_run: int, log: Sequence[Event]) -> tuple[Downtime, ...]:
             stories.append(latest[event.breakdown.machine])
         elif isinstance(event, RepairEvent):
             latest[event.repair.machine].append(event)
+        elif isinstance(event, ExpressEvent):
+            latest[event.part.machine].append(event)
     return tuple(_downtime(story, end_of_run) for story in stories)
 
 
@@ -470,11 +475,15 @@ def _downtime(story: Sequence[Event], end_of_run: int) -> Downtime:
     first = story[0]
     assert isinstance(first, BreakdownEvent)
     breakdown = first.breakdown
+    part_there = breakdown.minute + breakdown.wait_for_part_minutes
+    for event in story[1:]:
+        if isinstance(event, ExpressEvent) and event.what == "express part":
+            part_there = event.part.arrives
     came = [event.minute for event in story[1:] if event.what == "sent"]
     left = [event.minute for event in story[1:] if event.what in ("stopped", "repaired")]
     repaired = story[-1].minute if story[-1].what == "repaired" else None
     out = (end_of_run if repaired is None else repaired) - breakdown.minute
-    part_wait = min(breakdown.wait_for_part_minutes, out)
+    part_wait = min(part_there - breakdown.minute, out)
     work = sum(end - start for start, end in zip(came, left, strict=True))
     return Downtime(
         breakdown.machine,
