@@ -2,6 +2,7 @@
 
 import {
   type Conversion,
+  type Express,
   type Job,
   latest,
   MINUTES_PER_DAY,
@@ -39,6 +40,7 @@ export type Machine = {
   stuck?: Stuck; // the bike on it is done
   beside?: Bike; // waits here for a cart
   partArrives?: number;
+  express?: Express; // a van brings that part, or has brought it
   repaired?: number; // from 0 to 1
 };
 
@@ -91,7 +93,9 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
     }
     const broken = latest(moves.repairs[number], minute, ({ from }) => from);
     if (broken !== undefined && minute < broken.until) {
-      const { partArrives, visits } = broken;
+      const { partArrives, visits, express } = broken;
+      machine.partArrives = partArrives;
+      machine.express = express;
       const visit = visits.find(({ from, until }) => from <= minute && minute < until);
       if (visit) {
         machine.state = "in repair";
@@ -99,7 +103,6 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
         floor.mechanics[visit.mechanic].machine = number;
       } else {
         machine.state = minute < partArrives ? "waits for part" : "waits for mechanic";
-        machine.partArrives = partArrives;
       }
     }
     const conversion = latest(moves.conversions[number], minute, ({ from }) => from);
