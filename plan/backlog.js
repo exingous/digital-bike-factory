@@ -3467,14 +3467,21 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory run --week N` names who was called in",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       83
+      ],
+      "model": "opus",
+      "tokens": 509000
+     }
     },
     {
      "id": "E15-S11",
      "title": "The network takes every choice itself",
      "type": "feature",
      "user_story": "As Leo, I want the network to get only the objective and the rules of the game, so that everything it does is its own idea.",
-     "description": "D-052. What goes: a mechanic who stays by rule (rust/src/stays.rs), the filters is_missed and least_hours_won for vans and calls, the single machine picked for a conversion, and the rule by hand that answers for a network or a genetic algorithm that never learned. What stays is what is possible and what it costs. The expert rule keeps its own answers as an opponent. To make learning possible, change the training and not the game: what the untrained network starts with, how long, which weeks. Measure first what random answers cost for each question. Waiting on purpose touches every choice of a job: measure how much slower a week plays.",
+     "description": "D-052. What goes: a mechanic who stays by rule (rust/src/stays.rs), the filters is_missed and least_hours_won for vans and calls, the single machine picked for a conversion, and the rule by hand that answers for a network or a genetic algorithm that never learned. What stays is what is possible and what it costs. The expert rule keeps its own answers as an opponent. To make learning possible, change the training and not the game: what the untrained network starts with, how long, which weeks. Measure first what random answers cost for each question. Waiting on purpose touches every choice of a job: measure how much slower a week plays. From PR 83: the older facts (how busy a step is, which step misses a machine: works_again_in in rust/src/outlook.rs) forget the queue before the mechanic; without_help in rust/src/mechanics.rs knows it. Correct them here, because every method is trained again anyway. And a weighted sum that learned from the facts about vans and calls decided no better than the rule by hand (+$3 ± 10 a week): maybe the facts lack something.",
      "acceptance_criteria": [
       "At the end of a shift the network says for each repair in hand whether the mechanic stays, wherever law and hours allow it",
       "A van, a call and a conversion are asked whenever they are possible, for every machine that qualifies, and no is always an answer",
