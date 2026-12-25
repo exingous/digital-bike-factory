@@ -35,7 +35,8 @@ type Kind = {
   about: string;
   reasons: Reason[];
   partOf: (entry: Entry) => string;
-  counted?: "bike" | "change" | "breakdown" | "conversion" | "van" | "repair"; // to say how many, where that helps
+  // To say how many, where that helps.
+  counted?: "bike" | "change" | "breakdown" | "conversion" | "van" | "repair" | "call";
 };
 
 const PARTS = 5; // the largest ones have their own row
@@ -76,7 +77,7 @@ export function linesOf(
 
 function kindsOf(factory: Factory, week: Week, moves: Moves): Kind[] {
   const { machines, areas, models, numbers } = factory;
-  const { money, conversions, express_parts, mechanic_stays } = numbers;
+  const { money, conversions, express_parts, mechanic_stays, mechanic_called_in } = numbers;
   const { each_hour, at_most } = money.late_order_costs_percent;
   const dollars = (cents: number) => inMoney(factory, cents, cents % 100 ? 2 : 0);
   const orderOf = ({ order = 0 }: Entry) => week.orders[order];
@@ -103,6 +104,14 @@ function kindsOf(factory: Factory, week: Week, moves: Moves): Kind[] {
     reasons: ["mechanic who stays"],
     partOf: machineOf,
     counted: "repair",
+  };
+  const hoursPaid = (mechanic_called_in?.paid_at_least_minutes ?? 0) / 60;
+  const calledIn: Kind = {
+    name: "Mechanics called in",
+    about: `A mechanic who comes from home for a repair costs ${dollars(mechanic_called_in?.price_of_an_hour ?? 0)} an hour, for ${count(hoursPaid, "hour")} at least.`,
+    reasons: ["mechanic called in"],
+    partOf: machineOf,
+    counted: "call",
   };
   return [
     {
@@ -162,6 +171,7 @@ function kindsOf(factory: Factory, week: Week, moves: Moves): Kind[] {
     ...(conversions ? [converted] : []),
     ...(express_parts ? [express] : []),
     ...(mechanic_stays ? [stays] : []),
+    ...(mechanic_called_in ? [calledIn] : []),
   ];
 }
 
@@ -199,15 +209,16 @@ export function newsOf(factory: Factory, moves: Moves, books: Books, minutes: nu
     }
     const isShown = ["paint", "repair parts", "mechanic who stays"].includes(reason);
     if (!isShown || machine === undefined) return [];
-    // An express part is ordered in the same minute: one amount, or they would cover each other.
-    const express = books.entries.filter(
+    // An express part is ordered in the same minute, and a mechanic is called in then: one amount, or
+    // they would cover each other.
+    const help = books.entries.filter(
       (entry) =>
         reason === "repair parts" &&
-        entry.reason === "express part" &&
+        (entry.reason === "express part" || entry.reason === "mechanic called in") &&
         entry.machine === machine &&
         entry.minute === minute,
     );
     const of = factory.machines[machine].sign;
-    return [{ key: `${reason} ${machine} ${minute}`, of, cents: cents + sum(express) }];
+    return [{ key: `${reason} ${machine} ${minute}`, of, cents: cents + sum(help) }];
   });
 }

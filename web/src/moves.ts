@@ -67,10 +67,12 @@ export type Broken = {
   until: number; // Infinity: not repaired this week
   partArrives: number; // the same as `from` if no part is needed
   express?: Express; // a van brings the part
+  call?: Call; // somebody comes from home to repair it
   visits: Visit[];
 };
 
-/** Of a mechanic. `staysFrom`: then the shift ended, and the mechanic stays until it is done. */
+/** Of a mechanic. `staysFrom`: then the shift ended, and the mechanic stays until it is done, as
+ * everybody does who was called in. */
 type Visit = {
   from: number;
   until: number;
@@ -82,6 +84,15 @@ type Visit = {
 export type Express = {
   insteadOf: number; // then the usual part would arrive
   byHand: boolean; // the method has never learned this, so the expert rule ordered it
+};
+
+/** A mechanic who is at home was called in for one repair. */
+export type Call = {
+  mechanic: number;
+  arrives: number;
+  insteadOf: number; // then one on shift would have had time, as far as anybody knew
+  repairMinutes: number;
+  byHand: boolean; // as above
 };
 
 /** A mechanic turns the machine into one for another step. */
@@ -243,6 +254,13 @@ export function movesOf(factory: Factory, week: Week, events: Event[], findWay: 
         broken.express = { insteadOf: event.insteadOf, byHand: event.byHand };
         break;
       }
+      case "called in": {
+        const { mechanic, arrives, insteadOf, repairMinutes, byHand } = event;
+        const call = { mechanic, arrives, insteadOf, repairMinutes, byHand };
+        repairs[machine][repairs[machine].length - 1].call = call;
+        break;
+      }
+      case "came in":
       case "sent": {
         const { mechanic, minutesLeft } = event;
         const visit = { from: minute, until: NEVER, mechanic, minutesLeft };

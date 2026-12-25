@@ -3,7 +3,7 @@
 
 import { type Bike, bikeOf, clock, type Floor } from "./day.ts";
 import { inMoney } from "./money.ts";
-import { latest, MINUTES_PER_DAY } from "./moves.ts";
+import { type Call, latest, MINUTES_PER_DAY } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 import {
   bikeIn,
@@ -30,7 +30,7 @@ const hours = (minutes: number) =>
 
 export function signsOf(factory: Factory, { machines, minute }: Floor): Sign[] {
   return machines.flatMap((machine, number): Sign[] => {
-    const { step, state, job, stuck, conversion, express, partArrives = minute } = machine;
+    const { step, state, job, stuck, conversion, express, call, partArrives = minute } = machine;
     const of = factory.machines[number].sign;
     const broken = (text: string, short = "Broken"): Sign => ({ of, kind: "broken", text, short });
     switch (state) {
@@ -44,6 +44,7 @@ export function signsOf(factory: Factory, { machines, minute }: Floor): Sign[] {
           broken(`Broken, ${express ? "express part" : "part"} in ${hours(partArrives - minute)}`),
         ];
       case "waits for mechanic":
+        if (call) return [broken(`Broken, mechanic in ${hours(call.arrives - minute)}`)];
         return [broken("Broken, waits")];
       case "in repair":
         return [broken("In repair", "In repair")];
@@ -143,7 +144,7 @@ function aboutArea({ factory, floor }: Here, step: number): string {
 function aboutMachine(here: Here, machine: number): string {
   const { factory, moves, floor } = here;
   const { name } = factory.machines[machine];
-  const { step: number, bike, job, stuck, express } = floor.machines[machine];
+  const { step: number, bike, job, stuck, express, call } = floor.machines[machine];
   const van = express ? `${aboutExpress(here, machine)} ` : "";
   const reason = reasonOf(factory, moves, floor, machine);
   const at = (minute: number) => when(here, minute, "at ");
@@ -166,6 +167,7 @@ function aboutMachine(here: Here, machine: number): string {
       return `${name} is broken. ${comes.trimEnd()}${leftOn(factory, bike, stuck)}`;
     }
     case "waits for mechanic": {
+      if (call) return `${name} is broken. ${aboutCall(here, call)}${leftOn(factory, bike, stuck)}`;
       const mechanic =
         reason.busyAt !== undefined
           ? `The mechanic is still busy at ${factory.machines[reason.busyAt].name}.`
@@ -176,10 +178,11 @@ function aboutMachine(here: Here, machine: number): string {
     }
     case "in repair": {
       const { minutesAfterShift: more, mayStay } = reason;
+      const help = call ? `${aboutCall(here, call)} ` : van;
       const end = reason.isDone
         ? `The mechanic repairs it until ${when(here, reason.until)}${more ? aboutStaying(factory, more) : ""}.`
         : `The mechanic is at work, but goes home ${at(reason.until)}, before it is done${mayStay ? ", unless another repair waits then" : ""}.`;
-      return `${name} is broken. ${van}${end}${leftOn(factory, bike, stuck)}`;
+      return `${name} is broken. ${help}${end}${leftOn(factory, bike, stuck)}`;
     }
     case "in conversion":
       return `A mechanic turns ${name} into a machine for ${step} until ${when(here, reason.until)}, because ${step} is short of machines.`;
@@ -231,6 +234,25 @@ function aboutExpress(here: Here, machine: number): string {
       ? `A van brought it ${arrives}. The usual part would have come ${usual}.`
       : `A van brings it ${arrives}, and only then the mechanic can start. The usual part comes ${usual}.`;
   return `${ordered} for ${price} more. ${van}`;
+}
+
+/** Who was called in, for how much, and what it wins. */
+function aboutCall(here: Here, call: Call): string {
+  const { factory, floor } = here;
+  const { mechanics, mechanic_called_in } = factory.numbers;
+  const { paid_at_least_minutes = 0, price_of_an_hour = 0 } = mechanic_called_in ?? {};
+  const paid = Math.max(call.repairMinutes, paid_at_least_minutes);
+  const cents = Math.round((paid * price_of_an_hour) / 60);
+  const price = inMoney(factory, cents, cents % 100 ? 2 : 0);
+  const who = `the mechanic whose shift begins at ${clock(factory, mechanics[call.mechanic].start)}`;
+  const called = call.byHand
+    ? `The expert rule called in ${who}`
+    : `${capital(who)} was called in from home`;
+  const arrives = when(here, call.arrives, "at ");
+  const comes = call.arrives <= floor.minute ? `came ${arrives}` : `comes ${arrives}`;
+  const { minute } = floor;
+  const wait = call.arrives <= minute ? "it would have waited" : "it would wait";
+  return `${called} for ${price}, and ${comes}. Without that ${wait} until about ${when(here, call.insteadOf)}.`;
 }
 
 /** Its name still says what it was. */
@@ -391,7 +413,8 @@ export function shortly(here: Here, reason: Reason): string {
     case "waits for part":
       return `broken, part comes ${when(here, reason.until, "at ")}`;
     case "waits for mechanic":
-      return "broken, waits for the mechanic";
+      if (reason.comesAt === undefined) return "broken, waits for the mechanic";
+      return `broken, a mechanic comes ${when(here, reason.comesAt, "at ")}`;
     case "in repair":
       return `in repair ${reason.isDone ? "until" : "after"} ${when(here, reason.until)}`;
     case "in conversion":

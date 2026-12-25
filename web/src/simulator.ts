@@ -35,6 +35,8 @@ export type Factory = {
     /** Whoever has a repair in hand when the shift ends stays, if so little is missing. In cents, on top
      * of the wages. Missing: everybody goes home. */
     mechanic_stays?: { at_most_minutes: number; price_of_an_hour: number };
+    /** One who is at home can be called in for a repair. In cents. Missing: nobody is called. */
+    mechanic_called_in?: { paid_at_least_minutes: number; price_of_an_hour: number };
     /** In cents. Rust works with it; the page only says how much something costs. */
     money: {
       prices: number[]; // of each model
@@ -81,6 +83,7 @@ export type Event = { minute: number } & (
   | RepairEvent
   | ConversionEvent
   | ExpressEvent
+  | CallEvent
   | OrderEvent
 );
 type OrderEvent = { what: "refused"; order: number }; // nothing is logged for an accepted one
@@ -120,7 +123,8 @@ type RepairEvent =
       waitForPartMinutes: number;
     }
   | {
-      what: "sent" | "stopped" | "stays" | "repaired"; // stays: after the shift, for the minutes left
+      // Stays: after the shift, for the minutes left. Came in: somebody who was called in from home.
+      what: "sent" | "stopped" | "stays" | "came in" | "repaired";
       machine: number;
       mechanic: number;
       size: number;
@@ -146,6 +150,17 @@ type ExpressEvent = {
   arrives: number; // the van
   insteadOf: number; // then the usual part arrives
   byHand: boolean; // the method has never learned this, so the expert rule answered
+};
+
+/** A mechanic who is at home could come for this repair: somebody called, or did not want to. */
+type CallEvent = {
+  what: "called in" | "not called in";
+  machine: number;
+  mechanic: number;
+  arrives: number;
+  insteadOf: number; // then one on shift would have time, as far as anybody knows now
+  repairMinutes: number;
+  byHand: boolean; // as for an express part
 };
 
 /** The week on Monday morning, before the first choice. */
@@ -195,6 +210,7 @@ const REASONS = [
   "express part",
   "work after the shift",
   "mechanic who stays",
+  "mechanic called in",
   "conversion",
   "wages",
   "rent",
@@ -288,6 +304,9 @@ const KINDS = [
   "express part",
   "usual part",
   "stays",
+  "called in",
+  "not called in",
+  "came in",
 ] as const;
 const NUMBERS_PER_EVENT = 11;
 
@@ -370,6 +389,19 @@ function readEvents(log: Uint32Array): Event[] {
           arrives: about(1),
           insteadOf: about(2),
           byHand: about(3) === 1,
+        });
+        break;
+      case "called in":
+      case "not called in":
+        events.push({
+          minute,
+          what,
+          machine: about(0),
+          mechanic: about(1),
+          arrives: about(2),
+          insteadOf: about(3),
+          repairMinutes: about(4),
+          byHand: about(5) === 1,
         });
         break;
       default:
