@@ -1,6 +1,7 @@
 //! What a web page sees. No rules here, only the passage.
 
 use crate::choices::{Repair, Trio};
+use crate::conversion::Conversion;
 use crate::durations;
 use crate::factory::Factory;
 use crate::from_js::{FromJs, key};
@@ -177,6 +178,12 @@ impl Simulation {
             What::Stopped(repair) => (10, 0, repair_numbers(repair)),
             What::Repaired(repair) => (11, 0, repair_numbers(repair)),
             What::Refused { bike } => (12, 0, vec![self.order(*bike)]),
+            What::Converting {
+                conversion,
+                options,
+            } => (13, *options, conversion_numbers(conversion)),
+            What::Converted(conversion) => (14, 0, conversion_numbers(conversion)),
+            What::NotConverted(conversion) => (15, 0, conversion_numbers(conversion)),
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;
@@ -198,6 +205,7 @@ impl Simulation {
             self.order(trio.bike),
             trio.worker as u64,
             trio.machine as u64,
+            trio.step as u64,
             trio.planned_minutes,
             trio.paint_change_minutes,
         ]
@@ -219,6 +227,15 @@ fn repair_numbers(repair: &Repair) -> Vec<u64> {
         repair.size as u64,
         repair.broken_since,
         repair.minutes_left,
+    ]
+}
+
+fn conversion_numbers(conversion: &Conversion) -> Vec<u64> {
+    vec![
+        conversion.machine as u64,
+        conversion.mechanic as u64,
+        conversion.from as u64,
+        conversion.to as u64,
     ]
 }
 

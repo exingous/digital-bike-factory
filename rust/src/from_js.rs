@@ -3,6 +3,7 @@
 //! saved as a file and handed over by the page, as it is.
 
 use crate::carts::CartNumbers;
+use crate::conversion::ConversionRules;
 use crate::expert::ExpertSettings;
 use crate::factory::{Breakdown, FactoryNumbers, Order, Shift, Worker};
 use crate::map::Drawing;
@@ -61,7 +62,13 @@ by_name!(FactoryNumbers {
     paint_change_minutes,
     score,
     orders_can_be_refused,
+    conversions,
     money
+});
+by_name!(ConversionRules {
+    families,
+    minutes,
+    missed_after_minutes
 });
 by_name!(Worker { shift, speeds });
 by_name!(Shift { start, end });
@@ -90,6 +97,7 @@ by_name!(MoneyNumbers {
     energy_for_a_machine_hour,
     repair_parts,
     hour_of_work_after_the_shift,
+    conversion_of_a_machine,
     each_day
 });
 by_name!(LatePenalty { each_hour, at_most });
@@ -128,7 +136,8 @@ by_name!(ExpertSettings {
     busiest_step_delays_times,
     other_work_delays_times,
     busy_minute_costs,
-    hours_ahead_are_normal
+    hours_ahead_are_normal,
+    conversion_must_ease
 });
 
 impl FromJs for f64 {

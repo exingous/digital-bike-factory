@@ -5,6 +5,7 @@
 
 pub mod carts;
 pub mod choices;
+pub mod conversion;
 pub mod durations;
 pub mod expert;
 pub mod factory;
@@ -14,6 +15,7 @@ pub mod map;
 pub mod money;
 pub mod network;
 pub mod offer;
+pub mod outlook;
 pub mod play_many;
 pub mod rules;
 pub mod score;

@@ -71,6 +71,14 @@ def test_a_factory_that_could_not_build_its_bikes_is_refused_with_every_reason(
     del data["models"]["Kids"]["minutes"]["Paint"]  # allowed: Kids just skips it
     # Orders wait on paper before their first step, so a limit there would silently do nothing.
     data["waiting_places_per_machine"] = {"Cut": 2, "Welding": 2, "Assemble": 2}
+    # Paint needs a booth, there is no Test, and a machine for Cut can't belong to two families.
+    families = [["Cut", "Paint"], ["Cut", "Test"]]
+    data["conversions"] = {
+        "allowed": True,
+        "families": families,
+        "minutes": 60,
+        "missed_after_hours": 12,
+    }
     data["breakdowns"]["small"] = {  # and nobody to repair anything
         "average_per_day": 5,
         "hands_on_minutes": {"shortest": 30, "longest": 60},
@@ -89,7 +97,11 @@ def test_a_factory_that_could_not_build_its_bikes_is_refused_with_every_reason(
             ("no worker", "Cut", "City, Kids"),
             ("no machine", "Paint", "City"),
             ("duplicate", "cut"),
-            ("no mechanic",),
+            ("break down", "no mechanic"),
+            ("can be converted", "no mechanic"),
+            ("conversions.families", "'Paint' can't become another one"),
+            ("conversions.families", "unknown step", "Test"),
+            ("conversions.families", "duplicate", "Cut"),
         ],
     )
     paint = next(line for line in str(refused.value).splitlines() if "no machine" in line)

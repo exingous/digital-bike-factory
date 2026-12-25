@@ -2,6 +2,7 @@
 //! ("Ana" is worker 0) before they get here.
 
 use crate::carts::{CartNumbers, Carts};
+use crate::conversion::ConversionRules;
 use crate::durations::{ExactSpeed, minutes_for_job, minutes_for_rest};
 use crate::money::MoneyNumbers;
 use crate::score::ScoreRules;
@@ -14,7 +15,7 @@ pub const MINUTES_PER_DAY: u64 = 24 * 60;
 /// The factory file (D-008). A step, a machine, a model or a worker is its place in the list.
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct FactoryNumbers {
-    /// The step of each machine.
+    /// The usual step of each machine. One that was converted has another one: see `Machine::step`.
     pub machine_steps: Vec<usize>,
     /// Minutes for one bike: `base_minutes[model][step]`, `None` if the model skips the step.
     pub base_minutes: Vec<Vec<Option<f64>>>,
@@ -33,6 +34,8 @@ pub struct FactoryNumbers {
     pub score: ScoreRules,
     /// Is somebody asked, for each order that arrives, whether to accept it (D-048)?
     pub orders_can_be_refused: bool,
+    /// `None`: no machine can be converted.
+    pub conversions: Option<ConversionRules>,
     /// `None`: the factory file has no money, so nobody can say what a run earns.
     pub money: Option<MoneyNumbers>,
 }
@@ -124,7 +127,8 @@ pub struct Factory {
     planned: Vec<Vec<Vec<Option<u64>>>>,
     /// Base minutes of all the steps after this one, for one bike: `later[model][step]`.
     later: Vec<Vec<f64>>,
-    /// The usual minutes of all the ways after this step: `ways[model][step]`.
+    /// The usual minutes of all the ways after this step, with each machine at its usual step:
+    /// `ways[model][step]`.
     ways: Vec<Vec<f64>>,
 }
 
@@ -196,6 +200,14 @@ impl Factory {
     ) -> Option<u64> {
         let (before, after) = (self.speeds[before][step]?, self.speeds[worker][step]?);
         Some(minutes_for_rest(minutes_left, before, after))
+    }
+
+    /// The step that a model needs before this one.
+    pub fn step_before(&self, model: usize, step: usize) -> usize {
+        let minutes = &self.numbers.base_minutes[model];
+        // `unwrap_or` can't be needed: a bike that goes to its next step has done one.
+        let is_needed = |earlier: &usize| minutes[*earlier].is_some();
+        (0..step).rev().find(is_needed).unwrap_or(0)
     }
 
     /// The first step a model needs, looking from `step` on. `None`: nothing left to do.

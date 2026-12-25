@@ -221,6 +221,17 @@ class Carts(_Record):
     promised_minutes_per_ride: Annotated[int, Field(strict=True, ge=0)]
 
 
+class Conversions(_Record):
+    """A mechanic can turn a machine into one for another step (D-048), while that step misses a
+    machine: one is broken for long, or was converted itself. What it costs is in `Money`."""
+
+    allowed: Annotated[bool, Field(strict=True)]
+    # Steps whose machines can become each other. A machine of any other step stays what it is.
+    families: tuple[Annotated[tuple[Name, ...], Field(min_length=2)], ...]
+    minutes: Count  # of a mechanic, before the end of the shift
+    missed_after_hours: Count  # a machine that is still broken for so many opening hours
+
+
 def _in_whole_cents(amount: float) -> float:
     if round(amount, 2) != amount:
         raise ValueError(f"{amount} is not a whole number of cents")
@@ -276,6 +287,7 @@ class Money(_Record):
     energy_for_a_machine_hour: Amount  # of a machine at work
     repair_parts: FrozenOrEmpty[Amount]  # of each size of breakdown
     hour_of_work_after_the_shift: Amount  # of a worker who ends a job, on top of the wages
+    conversion_of_a_machine: Amount  # its parts
     # Goes out whatever happens.
     wages_an_hour: Wages
     each_day: EachDay
@@ -290,6 +302,10 @@ class Factory(_Record):
     # Each order is accepted or refused when it arrives (D-048). If not, the field is not written
     # out, for the reason that `waiting_places_per_machine` gives.
     orders_can_be_refused: bool = Field(default=False, strict=True, exclude_if=lambda can: not can)
+    # The same for these, if they are not allowed.
+    conversions: Conversions | None = Field(
+        default=None, exclude_if=lambda conversions: not (conversions and conversions.allowed)
+    )
     step_time_variation_percent: Annotated[float, Field(strict=True, ge=0, le=100)]
     paint_change: PaintChange
     steps: Annotated[tuple[Name, ...], Field(min_length=1)]  # in production order
@@ -317,6 +333,15 @@ class Factory(_Record):
     def opens(self) -> str:
         return min(shift.start for shift in self.shifts.values())
 
+    @property
+    def machines_can_be_converted(self) -> bool:
+        return self.conversions is not None and self.conversions.allowed
+
+    @property
+    def has_more_choices(self) -> bool:
+        """Than which job and which repair comes next."""
+        return self.orders_can_be_refused or self.machines_can_be_converted
+
     def waiting_places(self, step: str) -> int | None:
         """How many bikes can wait before this step; None: no limit."""
         per_machine = self.waiting_places_per_machine.get(step)
@@ -335,6 +360,7 @@ class Factory(_Record):
             *_limits_that_change_nothing(self),
             *_bikes_that_cannot_be_built(self),
             *_repairs_without_mechanic(self),
+            *_impossible_conversions(self),
             *_impossible_new_orders(self),
             *_wrong_map(self),
             *_wrong_money(self),
@@ -410,6 +436,26 @@ def _repairs_without_mechanic(factory: Factory) -> list[str]:
     if factory.mechanics or not any(b.average_per_day for b in factory.breakdowns.values()):
         return []
     return ["mechanics: machines break down but there is no mechanic to repair them"]
+
+
+def _impossible_conversions(factory: Factory) -> list[str]:
+    if factory.conversions is None:
+        return []
+    steps = [step for family in factory.conversions.families for step in family]
+    errors = _duplicates("conversions.families", steps)
+    errors += [
+        f"conversions.families: unknown step '{step}'"
+        for step in steps
+        if step not in factory.steps
+    ]
+    if factory.paint_change.step in steps:
+        errors.append(
+            f"conversions.families: a machine for '{factory.paint_change.step}' can't become "
+            "another one, nor another one that"
+        )
+    if factory.conversions.allowed and not factory.mechanics:
+        errors.append("mechanics: machines can be converted but there is no mechanic to do it")
+    return errors
 
 
 def _impossible_new_orders(factory: Factory) -> list[str]:

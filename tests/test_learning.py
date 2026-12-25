@@ -16,7 +16,7 @@ import pytest
 from bikefactory_core import network_numbers_for_saving_paint
 
 from bikefactory.cli import main
-from bikefactory.factory import DataError, Factory, load_factory
+from bikefactory.factory import Conversions, DataError, Factory, load_factory
 from bikefactory.genetic import begin_evolution
 from bikefactory.learning import (
     Training,
@@ -27,7 +27,7 @@ from bikefactory.learning import (
 )
 from bikefactory.rules import (
     FACTS,
-    ORDER_FACTS,
+    MORE_FACTS,
     Network,
     can_save_paint,
     load_network,
@@ -275,7 +275,7 @@ def test_learning_can_go_on_from_a_trained_network_in_another_factory(
             load_training(path, asked)
 
 
-def test_where_orders_can_be_refused_a_training_learns_that_too_and_must_start_from_nothing(
+def test_with_more_to_choose_a_training_learns_that_too_and_must_start_from_nothing(
     small_file: Path, stopped: Stopped, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # Half of the orders are bikes that are sold at a loss, and the expert rule refuses those.
@@ -291,15 +291,23 @@ def test_where_orders_can_be_refused_a_training_learns_that_too_and_must_start_f
     assert " refused" in expert
     trained = load_network(network_file).rule
     assert isinstance(trained, Network)
-    assert len(trained.numbers) == len(new_network(1).numbers) + 16 * len(ORDER_FACTS)
+    assert len(trained.numbers) == len(new_network(1).numbers) + 16 * len(MORE_FACTS)
     refusing = load_factory(refusing_file)
     first = begin_evolution(refusing, 1).candidates[0]
-    assert len(first) == len(FACTS) + len(ORDER_FACTS)
+    assert len(first) == len(FACTS) + len(MORE_FACTS)
+    # Where machines can be converted it is the same, unless that is switched off.
+    for allowed, network in (True, trained), (False, new_network(1)):
+        rules = Conversions(
+            allowed=allowed, families=(("Cut", "Assemble"),), minutes=60, missed_after_hours=12
+        )
+        changes = {"orders_can_be_refused": False, "conversions": rules}
+        begun = begin(refusing.model_copy(update=changes), seed=1)
+        assert len(begun.now.numbers) == len(network.numbers)
 
     # The facts of one don't fit the other, so neither can go on in the other factory.
     for factory, start, says in (
-        (refusing_file, stopped.network_file, "never learned to refuse"),
-        (small_file, network_file, "no order can be refused"),
+        (refusing_file, stopped.network_file, "never learned to refuse orders or convert"),
+        (small_file, network_file, "in this factory it can do neither"),
     ):
         both = ["--factory", str(factory), "--start-from", str(start)]
         assert main(["train", "network", *both, *training, "--save", str(network_file)]) == 2

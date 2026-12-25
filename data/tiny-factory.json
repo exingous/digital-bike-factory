@@ -51,6 +51,7 @@
     "energy_for_a_machine_hour": 3,
     "repair_parts": {},
     "hour_of_work_after_the_shift": 15,
+    "conversion_of_a_machine": 20,
     "wages_an_hour": { "worker": 10, "mechanic": 12 },
     "each_day": { "rent": 50, "wear_of_the_machines": 30, "insurance_and_office": 20 },
     "where_from": {
@@ -61,6 +62,7 @@
       "energy_for_a_machine_hour": "invented: 5 cents a minute",
       "repair_parts": "none: here machines never break",
       "hour_of_work_after_the_shift": "invented: 25 cents a minute",
+      "conversion_of_a_machine": "invented",
       "wages_an_hour": "invented",
       "each_day": "invented"
     }

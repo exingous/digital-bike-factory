@@ -35,6 +35,7 @@ _START_FOR_ORDERS = {
     "other_work_delays_times": (0.32, 1.0),
     "busy_minute_costs": (0.346, 1.0),
     "hours_ahead_are_normal": (1.17, 1.0),
+    "conversion_must_ease": (0.3, 0.5),
 }
 
 

@@ -14,7 +14,9 @@ import bikefactory_core
 from bikefactory.factory import DataError, Factory, Money
 from bikefactory.orders import MINUTES_PER_DAY, Order
 
-Choice = Literal["materials", "late", "paint", "energy", "repair parts", "work after the shift"]
+Choice = Literal[
+    "materials", "late", "paint", "energy", "repair parts", "work after the shift", "conversion"
+]
 EveryDay = Literal["wages", "rent", "wear of the machines", "insurance and office"]
 Reason = Literal["sale"] | Choice | EveryDay
 BY_CHOICE: tuple[Reason, ...] = get_args(Choice)
@@ -189,6 +191,7 @@ def money_for_rust(factory: Factory) -> "bikefactory_core._Money | None":
         "energy_for_a_machine_hour": cents(money.energy_for_a_machine_hour),
         "repair_parts": [cents(money.repair_parts[size]) for size in factory.breakdowns],
         "hour_of_work_after_the_shift": cents(money.hour_of_work_after_the_shift),
+        "conversion_of_a_machine": cents(money.conversion_of_a_machine),
         "each_day": {
             "wages": wages_a_day(factory),
             "rent": cents(money.each_day.rent),

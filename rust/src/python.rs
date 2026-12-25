@@ -7,10 +7,11 @@ use pyo3::prelude::*;
 mod bikefactory_core {
     use crate::carts::Ride;
     use crate::choices::{Repair, Trio};
+    use crate::conversion::Conversion;
     use crate::durations;
     use crate::expert::ExpertSettings;
     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
-    use crate::facts::{Fact, JOB_FACTS, ORDER_FACTS, REPAIR_FACTS};
+    use crate::facts::{CONVERSION_FACTS, Fact, JOB_FACTS, ORDER_FACTS, REPAIR_FACTS};
     use crate::map;
     use crate::money::Reason;
     use crate::network::{self, Network};
@@ -38,10 +39,14 @@ mod bikefactory_core {
         jobs.chain(REPAIR_FACTS.iter().map(fact_numbers)).collect()
     }
 
-    /// Those about an order that has just arrived, which only count where it can be refused.
+    /// Those about an order that has just arrived, then about a conversion. They only count where orders
+    /// can be refused or machines converted.
     #[pyfunction]
-    fn order_facts() -> Vec<FactNumbers> {
-        ORDER_FACTS.iter().map(fact_numbers).collect()
+    fn more_facts() -> Vec<FactNumbers> {
+        let orders = ORDER_FACTS.iter().map(fact_numbers);
+        orders
+            .chain(CONVERSION_FACTS.iter().map(fact_numbers))
+            .collect()
     }
 
     fn fact_numbers<Of>(fact: &Fact<Of>) -> FactNumbers {
@@ -51,8 +56,8 @@ mod bikefactory_core {
 
     /// How large each number of a new network should typically be.
     #[pyfunction]
-    fn network_first_sizes(with_orders: bool) -> Vec<f64> {
-        network::first_sizes(with_orders)
+    fn network_first_sizes(with_more: bool) -> Vec<f64> {
+        network::first_sizes(with_more)
     }
 
     /// The first and the last of the numbers that belong to saving paint, the last not included.
@@ -119,11 +124,14 @@ mod bikefactory_core {
     /// Minute, reason, cents, order, machine.
     type EntryNumbers = (u64, &'static str, i64, Option<usize>, Option<usize>);
 
-    /// Order, worker, machine, planned minutes, paint change minutes.
-    type TrioNumbers = (usize, usize, usize, u64, u64);
+    /// Order, worker, machine, step, planned minutes, paint change minutes.
+    type TrioNumbers = (usize, usize, usize, usize, u64, u64);
 
     /// Machine, mechanic, size, broken since, minutes left.
     type RepairNumbers = (usize, usize, usize, u64, u64);
+
+    /// Machine, mechanic, old step, new step.
+    type ConversionNumbers = (usize, usize, usize, usize);
 
     /// Order, the machine it is on, the step it has to go to.
     type BlockedNumbers = (usize, usize, usize);
@@ -150,6 +158,8 @@ mod bikefactory_core {
         Repair(RepairNumbers),
         #[pyo3(transparent)]
         Breakdown(BreakdownNumbers),
+        #[pyo3(transparent)]
+        Conversion(ConversionNumbers),
     }
 
     /// How Python says who chooses: a name, the settings of the expert rule, one weight per fact, or
@@ -257,6 +267,15 @@ mod bikefactory_core {
             self.0.repairs().iter().map(repair_numbers).collect()
         }
 
+        fn conversions(&self) -> Vec<ConversionNumbers> {
+            let conversions = self.0.conversions().iter();
+            conversions.map(conversion_numbers).collect()
+        }
+
+        fn convert(&mut self, place: Option<usize>) -> PyResult<()> {
+            self.0.convert(place).map_err(PyValueError::new_err)
+        }
+
         fn choose(&mut self, place: usize) -> PyResult<()> {
             self.0.choose(place).map_err(PyValueError::new_err)
         }
@@ -315,6 +334,7 @@ mod bikefactory_core {
             let blocked = |blocked: &BlockedBike| Subject::Blocked(self.blocked_numbers(blocked));
             let repair = |repair: &Repair| Subject::Repair(repair_numbers(repair));
             let breakdown = |b: &Breakdown| Subject::Breakdown(breakdown_numbers(b));
+            let conversion = |c: &Conversion| Subject::Conversion(conversion_numbers(c));
             let mut events = Vec::new();
             for event in self.0.log() {
                 let (what, subject, options) = match &event.what {
@@ -331,6 +351,12 @@ mod bikefactory_core {
                     What::Sent { repair: r, options } => ("sent", repair(r), Some(*options)),
                     What::Stopped(r) => ("stopped", repair(r), None),
                     What::Repaired(r) => ("repaired", repair(r), None),
+                    What::Converting {
+                        conversion: c,
+                        options,
+                    } => ("converting", conversion(c), Some(*options)),
+                    What::Converted(c) => ("converted", conversion(c), None),
+                    What::NotConverted(c) => ("not converted", conversion(c), None),
                 };
                 events.push((event.minute, what, subject, options));
             }
@@ -350,6 +376,7 @@ mod bikefactory_core {
                 self.order(trio.bike),
                 trio.worker,
                 trio.machine,
+                trio.step,
                 trio.planned_minutes,
                 trio.paint_change_minutes,
             )
@@ -382,6 +409,7 @@ mod bikefactory_core {
             Reason::Energy => "energy",
             Reason::RepairParts => "repair parts",
             Reason::WorkAfterTheShift => "work after the shift",
+            Reason::Conversion => "conversion",
             Reason::Wages => "wages",
             Reason::Rent => "rent",
             Reason::WearOfTheMachines => "wear of the machines",
@@ -397,6 +425,16 @@ mod bikefactory_core {
             repair.broken_since,
             repair.minutes_left,
         )
+    }
+
+    fn conversion_numbers(conversion: &Conversion) -> ConversionNumbers {
+        let Conversion {
+            mechanic,
+            machine,
+            from,
+            to,
+        } = *conversion;
+        (machine, mechanic, from, to)
     }
 
     fn breakdown_numbers(breakdown: &Breakdown) -> BreakdownNumbers {

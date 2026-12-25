@@ -35,7 +35,7 @@ from bikefactory.rules import (
     Network,
     _fingerprint,
     _with_fingerprints,
-    can_refuse,
+    has_more_choices,
     new_network,
 )
 from bikefactory.runs import Runs, training
@@ -157,11 +157,11 @@ def aim(week: Summary | Generation) -> float:
 def begin(factory: Factory, seed: int, start: Network | None = None) -> Training:
     """A new training, from random numbers, or from a network that learned something before. What
     that one knew about saving paint is forgotten: it would not fit the other numbers any more."""
-    if start and can_refuse(start) != factory.orders_can_be_refused:
+    if start and has_more_choices(start) != factory.has_more_choices:
         knows, here = (
-            ("learned which orders to refuse", "no order can be refused")
-            if can_refuse(start)
-            else ("never learned to refuse an order", "orders can be refused")
+            ("learned to refuse orders and convert machines", "it can do neither")
+            if has_more_choices(start)
+            else ("never learned to refuse orders or convert machines", "it has to decide that")
         )
         raise DataError(
             f"The network to start from {knows}, but in this factory {here}. The facts that it "
@@ -182,7 +182,7 @@ def _begun(
     numbers = tuple(
         0.0 if place in _FOR_PAINT else number
         for place, number in enumerate(
-            (start or new_network(seed, factory.orders_can_be_refused)).numbers
+            (start or new_network(seed, factory.has_more_choices)).numbers
         )
     )
     about: dict[str, str | int | float] = {

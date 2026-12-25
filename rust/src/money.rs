@@ -20,6 +20,8 @@ pub struct MoneyNumbers {
     /// For each size of breakdown.
     pub repair_parts: Vec<u64>,
     pub hour_of_work_after_the_shift: u64,
+    /// The parts. The mechanic is paid anyway.
+    pub conversion_of_a_machine: u64,
     pub each_day: EachDay,
 }
 
@@ -53,6 +55,7 @@ pub enum Reason {
     Energy,
     RepairParts,
     WorkAfterTheShift,
+    Conversion,
     Wages,
     Rent,
     WearOfTheMachines,
@@ -139,6 +142,12 @@ impl MoneyNumbers {
                     let parts = self.repair_parts[broken.size];
                     let entry = goes_out(event.minute, Reason::RepairParts, parts);
                     entries.push(entry.at(broken.machine));
+                    continue;
+                }
+                What::Converting { conversion, .. } => {
+                    let parts = self.conversion_of_a_machine;
+                    let entry = goes_out(event.minute, Reason::Conversion, parts);
+                    entries.push(entry.at(conversion.machine));
                     continue;
                 }
                 What::End(trio) | What::Pause(trio) => trio,

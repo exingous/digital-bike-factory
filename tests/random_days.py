@@ -104,6 +104,7 @@ def odd_prices(factory: Factory) -> Money:
         "energy_for_a_machine_hour": 4.87,
         "repair_parts": {"small": 10.01, "large": 99.99},
         "hour_of_work_after_the_shift": 31.13,
+        "conversion_of_a_machine": 17.03,
         "wages_an_hour": {"worker": 20.57, "mechanic": 23.99},
         "each_day": {"rent": 11.11, "wear_of_the_machines": 7.77, "insurance_and_office": 5.55},
     }
@@ -147,6 +148,19 @@ def with_carts(luck: random.Random, factory: Factory) -> Factory:
             return Factory.model_validate(data)
         except ValidationError:
             continue  # something can't be reached: draw another one
+
+
+def with_conversions(luck: random.Random, factory: Factory) -> Factory:
+    """The same factory, where a mechanic can turn a machine into one for another step (D-048)."""
+    data = json.loads(factory.model_dump_json())
+    steps = [step for step in factory.steps if step != factory.paint_change.step]
+    data["conversions"] = {
+        "allowed": True,
+        "families": [luck.sample(steps, luck.randint(2, len(steps)))],
+        "minutes": luck.choice([1, 30, 60, 200]),
+        "missed_after_hours": luck.choice([1, 1, 3, 12]),
+    }
+    return Factory.model_validate(data)
 
 
 def _hall(luck: random.Random, things: list[str]) -> list[str]:

@@ -2,6 +2,7 @@
 //! repairs), and answers with the place of its favourite in that list.
 
 use crate::choices::{Repair, Trio};
+use crate::conversion::Conversion;
 use crate::expert::{self, ExpertSettings};
 use crate::factory::{Factory, Order};
 use crate::facts::work_left;
@@ -78,10 +79,30 @@ impl Rule {
             }
             Rule::Network(network) => network.choose_repair(factory, floor, repairs),
             Rule::Expert(_) => shortest_repair(repairs, |repair| {
-                let step = factory.numbers.machine_steps[repair.machine];
+                let step = floor.machines[repair.machine].step;
                 floor.areas[step].blocked.len()
             }),
             _ => shortest_repair(repairs, |_| 0),
+        }
+    }
+
+    /// The place of the conversion to start (D-048), or `None` to leave all machines as they are. Only
+    /// asked where machines can be converted. The simple rules never do it. `conversions` is never empty.
+    pub fn choose_conversion(
+        &self,
+        factory: &Factory,
+        floor: &Floor,
+        conversions: &[Conversion],
+    ) -> Option<usize> {
+        match self {
+            Rule::Expert(settings) => {
+                expert::choose_conversion(settings, factory, floor, conversions)
+            }
+            Rule::WeightedSum(weights) => {
+                weighted_sum::choose_conversion(weights, factory, floor, conversions)
+            }
+            Rule::Network(network) => network.choose_conversion(factory, floor, conversions),
+            Rule::OldestFirst | Rule::ClosestDeadline | Rule::QuickestFirst => None,
         }
     }
 }
@@ -158,6 +179,7 @@ mod tests {
             other_work_delays_times: 1.0,
             busy_minute_costs: 1.0,
             hours_ahead_are_normal: 1.0,
+            conversion_must_ease: 1.0,
         };
         let facts = JOB_FACTS.len() + REPAIR_FACTS.len();
         let rules = [
@@ -244,6 +266,7 @@ mod tests {
                 hours_late_to_win_nothing: 8,
             },
             orders_can_be_refused: false,
+            conversions: None,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -270,7 +293,8 @@ mod tests {
             },
             state,
         });
-        let machine = |state, colour| Machine {
+        let machine = |step, state, colour| Machine {
+            step,
             state,
             colour,
             exit_spot: None,
@@ -292,10 +316,10 @@ mod tests {
             bikes: bikes.collect(),
             unfinished: (0..15).collect(),
             machines: vec![
-                machine(MachineState::Free, Some(0)),
-                machine(MachineState::Free, Some(1)),
-                machine(broken, None),
-                machine(broken, None),
+                machine(0, MachineState::Free, Some(0)),
+                machine(0, MachineState::Free, Some(1)),
+                machine(1, broken, None),
+                machine(1, broken, None),
             ],
             worker_is_busy: vec![false; 2],
             // No place is free before the second step, and two bikes are blocked because of it.

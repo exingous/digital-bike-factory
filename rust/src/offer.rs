@@ -1,8 +1,8 @@
 //! An order that has just arrived: what can be seen before it is accepted or refused (D-048).
 
 use crate::factory::{Factory, MINUTES_PER_DAY, Order};
-use crate::facts::work_ahead;
-use crate::floor::{Floor, MachineState};
+use crate::floor::Floor;
+use crate::outlook::Outlook;
 use crate::score::open_minutes_until;
 
 /// Time counts opening minutes, and work is in base minutes.
@@ -33,28 +33,12 @@ impl Offer {
         let money = numbers.money.as_ref();
         let open_until = |minute| open_minutes_until(minute, numbers.open_minutes) as f64;
         let now = open_until(floor.now);
-        let ahead = work_ahead(factory, floor);
+        let outlook = Outlook::new(factory, floor);
 
-        // The minutes until each machine works again: 0 for most of them.
-        let is_out = |state| match state {
-            MachineState::Broken(broken) => {
-                (open_until(broken.part_arrives) - now).max(0.0)
-                    + broken.work_left(floor.now) as f64
-            }
-            _ => 0.0,
-        };
-        let busiest = |hours: f64| {
-            let minutes = hours * 60.0;
-            let mut can_do = vec![0.0; ahead.len()];
-            for (machine, &step) in floor.machines.iter().zip(&numbers.machine_steps) {
-                can_do[step] += (minutes - is_out(machine.state)).max(0.0);
-            }
-            let needed =
-                (0..ahead.len()).filter(|&step| factory.base_minutes(step, order).is_some());
-            // If all of its machines are broken, a step counts as a quarter of one: it is not endless.
-            let busy = needed.map(|step| ahead[step] / can_do[step].max(minutes / 4.0));
-            busy.fold(0.0, f64::max)
-        };
+        let steps = 0..outlook.ahead.len();
+        let needed = steps.filter(|&step| factory.base_minutes(step, order).is_some());
+        let busy: Vec<[f64; 2]> = needed.map(|step| outlook.busy(step, [0.0; 2])).collect();
+        let busiest = |n: usize| busy.iter().map(|busy| busy[n]).fold(0.0, f64::max);
 
         let first = factory.next_step(order.model, 0).unwrap_or(0);
         let shifts = numbers.workers.iter().map(|worker| worker.shift);
@@ -70,9 +54,9 @@ impl Offer {
                 + factory.work_after(first, order),
             ways: factory.ways_after(first, order),
             time_left: open_until(order.deadline) - now,
-            busy_for_3_hours: busiest(3.0),
-            busy_for_12_hours: busiest(12.0),
-            work_per_worker: ahead.iter().sum::<f64>() / workers,
+            busy_for_3_hours: busiest(0),
+            busy_for_12_hours: busiest(1),
+            work_per_worker: outlook.ahead.iter().sum::<f64>() / workers,
         }
     }
 

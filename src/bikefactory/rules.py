@@ -44,6 +44,7 @@ class ExpertSettings(_Record):
     other_work_delays_times: _Marks
     busy_minute_costs: _Marks
     hours_ahead_are_normal: _Marks
+    conversion_must_ease: _Marks  # whether a machine is converted (D-048)
 
 
 _Weight = Annotated[float, Field(strict=True, allow_inf_nan=False)]
@@ -51,13 +52,13 @@ _Weight = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 # What the AI sees of a job and of a repair (D-029): the group of each fact, by its name. The only
 # list of them is in rust/src/facts.rs.
 FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.facts()}
-# And of an order that has just arrived, in a factory that can refuse it (D-048).
-ORDER_FACTS: Mapping[str, str] = {name: "order" for name, *_ in bikefactory_core.order_facts()}
+# And of a new order and of a conversion, in a factory that has these choices (D-048).
+MORE_FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.more_facts()}
 
 
 def facts_in(factory: Factory) -> Mapping[str, str]:
     """What the AI sees in this factory."""
-    return {**FACTS, **(ORDER_FACTS if factory.orders_can_be_refused else {})}
+    return {**FACTS, **(MORE_FACTS if factory.has_more_choices else {})}
 
 
 _FACTS_HAVE_CHANGED = "The facts have changed since the training, so train again"
@@ -66,20 +67,21 @@ _OTHER_FACTS = f"{_FACTS_HAVE_CHANGED}: `bikefactory train genetic`"
 
 class Weights(RootModel[Mapping[str, _Weight]]):
     """How much each fact counts for whoever chooses by their sum: above 0, more of it is better.
-    rust/src/weighted_sum.rs does the sum. Without the facts about orders it accepts them all."""
+    rust/src/weighted_sum.rs does the sum. Without `MORE_FACTS` all orders are accepted, and no
+    machine is converted."""
 
     model_config = ConfigDict(frozen=True)
 
     @model_validator(mode="after")
     def _one_for_each_fact(self) -> "Weights":
         odd = self.root.keys() ^ FACTS.keys()
-        if odd and odd != ORDER_FACTS.keys():
+        if odd and odd != MORE_FACTS.keys():
             raise ValueError(f"missing or unknown: {', '.join(sorted(odd))}. {_OTHER_FACTS}")
         return self
 
     def in_order(self) -> list[float]:
         """As Rust wants them: only the numbers, in the order of its list."""
-        return [self.root[name] for name in (*FACTS, *ORDER_FACTS) if name in self.root]
+        return [self.root[name] for name in (*FACTS, *MORE_FACTS) if name in self.root]
 
 
 @dataclass(frozen=True)
@@ -91,16 +93,16 @@ class Network:
     save_paint: float = 0  # how much few colour changes count: from 0, not at all, to 1 (D-033)
 
 
-def new_network(seed: int, with_orders: bool = False) -> Network:
-    """Random numbers: it has learned nothing. `with_orders`: for a factory that can refuse some."""
+def new_network(seed: int, with_more: bool = False) -> Network:
+    """Random numbers: it has learned nothing. `with_more`: for a factory that has more choices."""
     luck = random.Random(f"new network {seed}")
-    sizes = bikefactory_core.network_first_sizes(with_orders)
+    sizes = bikefactory_core.network_first_sizes(with_more)
     return Network(tuple(round(luck.gauss(0, size), 4) for size in sizes))
 
 
-def can_refuse(network: Network) -> bool:
-    """Whether it has numbers for the facts about new orders. One without them accepts them all."""
-    return len(network.numbers) > len(bikefactory_core.network_first_sizes(with_orders=False))
+def has_more_choices(network: Network) -> bool:
+    """Whether it has numbers for `MORE_FACTS`: it can refuse orders and convert machines."""
+    return len(network.numbers) > len(bikefactory_core.network_first_sizes(with_more=False))
 
 
 # Who chooses: the name of a rule without settings, or what the others need.
@@ -191,15 +193,15 @@ def _factory_fingerprint(factory: Factory) -> str:
     return _fingerprint(factory.model_dump_json(exclude={"money"}))
 
 
-def _facts_fingerprint(with_orders: bool) -> str:
+def _facts_fingerprint(with_more: bool) -> str:
     """Of the names, groups, scales and limits. A fact that gets another meaning needs another
     name: that can't be seen from here."""
-    about_orders = bikefactory_core.order_facts() if with_orders else []
-    return _fingerprint(json.dumps(bikefactory_core.facts() + about_orders))
+    more = bikefactory_core.more_facts() if with_more else []
+    return _fingerprint(json.dumps(bikefactory_core.facts() + more))
 
 
 def _knows_todays_facts(trained: Mapping[str, str | int]) -> bool:
-    known = _facts_fingerprint(with_orders=False), _facts_fingerprint(with_orders=True)
+    known = _facts_fingerprint(with_more=False), _facts_fingerprint(with_more=True)
     return trained.get("facts_fingerprint") in known
 
 
@@ -306,7 +308,7 @@ def _with_fingerprints(
     return {
         **trained,
         "factory_fingerprint": _factory_fingerprint(factory),
-        "facts_fingerprint": _facts_fingerprint(factory.orders_can_be_refused),
+        "facts_fingerprint": _facts_fingerprint(factory.has_more_choices),
     }
 
 

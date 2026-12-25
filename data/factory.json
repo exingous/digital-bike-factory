@@ -17,6 +17,12 @@
     }
   },
   "orders_can_be_refused": false,
+  "conversions": {
+    "allowed": false,
+    "families": [["Cut", "Bend", "Sand"], ["Decals", "Wheels", "Drivetrain", "Assemble", "Test"]],
+    "minutes": 60,
+    "missed_after_hours": 12
+  },
   "step_time_variation_percent": 20,
   "paint_change": { "step": "Paint", "minutes": 8 },
   "steps": ["Cut", "Bend", "Weld", "Sand", "Paint", "Decals", "Wheels", "Drivetrain", "Assemble", "Test"],
@@ -172,6 +178,7 @@
     "energy_for_a_machine_hour": 4.80,
     "repair_parts": { "small": 100, "medium": 400, "large": 2500 },
     "hour_of_work_after_the_shift": 45,
+    "conversion_of_a_machine": 400,
     "wages_an_hour": { "worker": 30, "mechanic": 36 },
     "each_day": { "rent": 3000, "wear_of_the_machines": 3800, "insurance_and_office": 6000 },
     "where_from": {
@@ -182,6 +189,7 @@
       "energy_for_a_machine_hour": "invented",
       "repair_parts": "invented",
       "hour_of_work_after_the_shift": "invented: one and a half times the wage",
+      "conversion_of_a_machine": "invented: as much as the parts of a medium repair",
       "wages_an_hour": "invented: what an hour costs the factory, with all that comes on top of the pay",
       "each_day": "invented: so that a normal week earns a little with good choices, and loses with bad ones"
     }
