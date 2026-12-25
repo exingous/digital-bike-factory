@@ -1,19 +1,17 @@
 import { useState } from "react";
 import { type Books, inMoney, type Line, linesOf, sum } from "./money.ts";
+import type { Moves } from "./moves.ts";
 import type { Factory, Week } from "./simulator.ts";
+
+type Player = { title: string; moves: Moves; books: Books };
 
 /** What came in and what went out so far, next to the same of the rival. A line opens to what it is
  * made of. */
-export function MoneyPanel(props: {
-  factory: Factory;
-  week: Week;
-  who: { title: string; books: Books };
-  rival: { title: string; books: Books };
-}) {
+export function MoneyPanel(props: { factory: Factory; week: Week; who: Player; rival: Player }) {
   const { factory, week, who, rival } = props;
   const [opened, setOpened] = useState<string>();
-  const lines = linesOf(factory, week, who.books);
-  const theirs = Object.values(linesOf(factory, week, rival.books)).flat();
+  const lines = linesOf(factory, week, who.moves, who.books);
+  const theirs = Object.values(linesOf(factory, week, rival.moves, rival.books)).flat();
   const inWork = who.books.inWork;
   const group = (title: string, lines: Line[]) => (
     <tbody>

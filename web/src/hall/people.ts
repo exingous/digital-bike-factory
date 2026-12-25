@@ -72,12 +72,10 @@ const colour = new THREE.Color();
 export class People {
   readonly group: THREE.Group;
   private readonly crowds: Crowds;
-  private readonly factory: Factory;
   private readonly models: MachineModel[]; // of each step
   private readonly turns = new Map<string, number>();
 
   constructor(factory: Factory, models: MachineModel[], materials: Materials) {
-    this.factory = factory;
     this.models = models;
     this.crowds = new Crowds(materials);
     this.group = this.crowds.group;
@@ -121,7 +119,7 @@ export class People {
     }
     const { at, ahead } = walkerAt(walk, now - floor.minute);
     const [x, z] = at;
-    const step = machine === undefined ? 0 : this.factory.numbers.machine_steps[machine];
+    const step = machine === undefined ? 0 : floor.machines[machine].step;
     const works = ahead === undefined && machine !== undefined;
     // A worker looks at the bike, a mechanic at the machine, and who is free into the hall.
     let wanted = isMechanic ? 2.6 : 1.95;

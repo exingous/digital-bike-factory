@@ -13,9 +13,16 @@ from pathlib import Path
 from typing import Any, get_args
 
 import pytest
-from random_days import small_breakdowns, small_day, small_factory, with_carts
+from random_days import (
+    small_breakdowns,
+    small_day,
+    small_factory,
+    with_carts,
+    with_conversions,
+)
 from what_happened import (
     Played,
+    energy_of_steps,
     late_orders_at,
     money_at,
     numbers_at,
@@ -28,10 +35,12 @@ from what_happened import (
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import MINUTES_PER_DAY, orders_in_a_row
 from bikefactory.results import run_numbers
-from bikefactory.rules import Network, RuleName, method_called
+from bikefactory.rules import Network, RuleName, method_called, new_network
 from bikefactory.runs import Run, Runs
 from bikefactory.simulator import (
+    Breakdown,
     BreakdownEvent,
+    ConversionEvent,
     Event,
     JobEvent,
     RepairEvent,
@@ -147,7 +156,7 @@ async function play(factory, week, method, moments) {
   );
   const money = [...moments.map(([, now]) => now), WEEK_IS_OVER].map((now) => {
     const books = booksOf(moneyUntil(now), now, now >= WEEK_IS_OVER);
-    return { ...books, lines: Object.values(linesOf(factory, week, books)).flat() };
+    return { ...books, lines: Object.values(linesOf(factory, week, moves, books)).flat() };
   });
   const screen = {};
   let before = {};
@@ -201,10 +210,8 @@ async function play(factory, week, method, moments) {
   console.log(JSON.stringify({ numbers, money, screen, rides, under, steps, routes, late, waits }));
 }
 
-for (const { week, names, moments, canRefuse } of asked) {
-  const here = {
-    ...factory, numbers: { ...factory.numbers, orders_can_be_refused: canRefuse },
-  };
+for (const { week, names, moments, choices } of asked) {
+  const here = { ...factory, numbers: { ...factory.numbers, ...choices } };
   for (const name of names) {
     await play(here, week, methods.find((method) => method.name === name), moments);
   }
@@ -259,9 +266,20 @@ class PlayedTwice(Played):
     page: Any
 
 
-def that_can_refuse(run: Run) -> Run:
-    factory = run.factory.model_copy(update={"orders_can_be_refused": True})
-    return replace(run, factory=factory)
+def with_more_choices(run: Run) -> Run:
+    """Orders can be refused, and machines converted."""
+    assert run.factory.conversions
+    conversions = run.factory.conversions.model_copy(update={"allowed": True})
+    changes = {"orders_can_be_refused": True, "conversions": conversions}
+    return replace(run, factory=run.factory.model_copy(update=changes))
+
+
+def week_of_a_conversion() -> Run:
+    """On Monday at 14:49 the expert rule begins to turn Decals 1 into a drivetrain machine. Here it
+    breaks half an hour later, and the next conversion succeeds."""
+    run = with_more_choices(website_week(7))
+    breaks = Breakdown(439, "decals-1", "small", hands_on_minutes=10)
+    return replace(run, breakdowns=(*run.breakdowns, breaks))
 
 
 def website_week(week: int) -> Run:
@@ -270,20 +288,23 @@ def website_week(week: int) -> Run:
 
 @pytest.fixture(scope="module")
 def played(browser_version: None) -> list[PlayedTwice]:
-    """The first week of the website by all methods, and two others by one. The last one can refuse
-    orders."""
+    """The first week of the website by all methods, and two others by one. In the last one orders
+    are refused, and a machine is converted twice: the first time it breaks."""
     games = [
         (website_week(WEEK), get_args(RuleName)),
         (website_week(WEEKS[-1]), ["network"]),
-        (that_can_refuse(website_week(WEEK_OF_BREAKDOWNS)), ["expert"]),
+        (week_of_a_conversion(), ["expert"]),
     ]
     asked = []
     for run, names in games:
         numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
         colours = colours_of(orders_in_a_row(run.days))
         week = {**numbers, "factory": None, "colours": colours, "weekdays": WEEKDAYS}
-        can_refuse = run.factory.orders_can_be_refused
-        asked.append({"week": week, "names": names, "moments": MOMENTS, "canRefuse": can_refuse})
+        choices = {
+            "orders_can_be_refused": numbers["factory"]["orders_can_be_refused"],
+            "conversions": numbers["factory"]["conversions"],
+        }
+        asked.append({"week": week, "names": names, "moments": MOMENTS, "choices": choices})
     answers = iter(ask_node(ASK_THE_PAGE, asked))
     both = []
     for run, names in games:
@@ -316,8 +337,9 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
     network = method_called("network").rule
     assert isinstance(network, Network)
     rules += [replace(network, save_paint=0.5), replace(network, save_paint=1)]
+    rules.append(new_network(3, with_more=True))  # by chance it refuses some, and converts some
     hard = Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, "hard")
-    runs = [website_week(WEEK), hard, that_can_refuse(hard), *_awkward_runs()]
+    runs = [website_week(WEEK), hard, with_more_choices(hard), *_awkward_runs()]
     asked = [
         {
             "numbers": run_for_rust(run.factory, run.days, run.variation, run.breakdowns),
@@ -349,11 +371,12 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
                 summary.colour_changes,
                 summary.profit,
             )
-    assert len(seen) == 13  # every kind of event was compared
+    assert len(seen) == 16  # every kind of event was compared
 
 
 def _awkward_runs() -> list[Run]:
-    """Small factories: half of them without a map and carts, some without limits."""
+    """Small factories: half of them without a map and carts, some without limits, and half with
+    machines that can be converted, where every machine breaks at noon."""
     runs = []
     for seed in range(20):
         luck = random.Random(seed)
@@ -363,6 +386,9 @@ def _awkward_runs() -> list[Run]:
         days = [small_day(luck, factory) for _ in range(2)]
         variation = draw_variation(factory, days, seed)
         breakdowns = small_breakdowns(luck, factory, days, variation)
+        if seed % 4 < 2:
+            factory = with_conversions(luck, factory)
+            breakdowns += [Breakdown(240, it.id, "small", 1) for it in factory.machines]
         runs.append(Run(factory, tuple(days), variation, tuple(breakdowns)))
     return runs
 
@@ -374,7 +400,7 @@ def _in_numbers(run: Run, log: list[Event]) -> Iterator[dict[str, Any]]:
     lists: dict[str, list[str]] = {
         "order": [order.id for order in orders_in_a_row(run.days)],
         "machine": [machine.id for machine in factory.machines],
-        "next_step": list(factory.steps),
+        **dict.fromkeys(("step", "next_step", "old_step", "new_step"), list(factory.steps)),
         "worker": list(factory.workers),
         "mechanic": list(factory.mechanics),
         "size": list(factory.breakdowns),
@@ -383,7 +409,9 @@ def _in_numbers(run: Run, log: list[Event]) -> Iterator[dict[str, Any]]:
     for event in log:
         numbers: dict[str, Any] = {}
         match event:
-            case JobEvent(trio=about) | RepairEvent(repair=about):
+            case (
+                JobEvent(trio=about) | RepairEvent(repair=about) | ConversionEvent(conversion=about)
+            ):
                 numbers["options"] = event.options or 0
             case RideEvent(ride=about) | BreakdownEvent(breakdown=about) | about:
                 pass
@@ -391,7 +419,6 @@ def _in_numbers(run: Run, log: list[Event]) -> Iterator[dict[str, Any]]:
             first, *others = key.split("_")
             name = first + "".join(word.capitalize() for word in others)
             numbers[name] = places[key][value] if key in places else value
-        numbers.pop("step", None)  # that of the machine
         if isinstance(event, RideEvent):
             numbers["cart"] -= 1  # Python counts carts from 1
         yield numbers | {"minute": event.minute, "what": event.what}
@@ -424,6 +451,9 @@ def test_the_money_on_the_page_is_what_python_counts_and_its_parts_add_up_to_it(
         assert summary is not None
         assert summary.profit is not None
         assert this.page["money"][-1]["earned"] == round(summary.profit * 100)
+        [energy] = [line for line in on_page["lines"] if line["name"] == "Energy"]
+        most = sorted(energy_of_steps(this).items(), key=lambda step: step[1])[:5]
+        assert [(part["name"], part["cents"]) for part in energy["parts"][:5]] == most
 
 
 @pytest.mark.usefixtures("browser_version")
@@ -453,8 +483,8 @@ def test_the_screen_shows_what_happened_at_every_minute(played: list[PlayedTwice
             _compare(this, thing, _each_minute(screen.get(thing, []), minutes), states)
             if thing.startswith("machine"):
                 kinds |= {"new colour" if " to " in state else state for state in set(states)}
-    broken = {"waits for part", "waits for mechanic", "in repair"}
-    assert kinds == {"idle", "works", "new colour", "blocked", *broken}  # all were compared
+    out = {"waits for part", "waits for mechanic", "in repair", "in conversion"}
+    assert kinds == {"idle", "works", "new colour", "blocked", *out}  # all were compared
 
 
 def _each_minute(changes: list[tuple[int, str]], minutes: int) -> list[str]:
@@ -493,7 +523,7 @@ def test_the_reason_why_a_machine_stands_still_is_true_at_every_minute(
                 assert all(this.happened[f"area {step}"][minute].endswith("true") for step in chain)
     assert kinds.keys() == {
         *("works", "changes colour", "blocked", "nobody", "no bike", "closed"),
-        *("waits for part", "waits for mechanic", "in repair"),
+        *("waits for part", "waits for mechanic", "in repair", "in conversion"),
     }
     assert longest >= 4  # jams that go through several steps were compared too
 

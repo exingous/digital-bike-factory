@@ -1,7 +1,7 @@
 // The machines on their places: what each one does now, how far it is, and what is wrong with it.
 
 import * as THREE from "three";
-import type { Machine } from "../day.ts";
+import { looksLike, type Machine } from "../day.ts";
 import { latest, type Moves } from "../moves.ts";
 import type { Factory } from "../simulator.ts";
 import { COLOURS, FLOOR, paint, TROUBLE } from "./colours.ts";
@@ -84,15 +84,15 @@ export class Machinery {
 
   private machine(machine: Machine, number: number, moment: Moment): void {
     const { now, worked, lamps, floor, walks, heat } = moment;
-    const { state, job, repaired } = machine;
+    const { state, job, conversion, repaired } = machine;
     const { crowds } = this;
-    // Asked in each picture, so that a machine can get another step during the week.
-    const step = this.factory.numbers.machine_steps[number];
+    const step = looksLike(machine); // another one after a conversion
     const model = this.models[step];
     const [x, z] = this.places.machines[number];
     const place = placed([x, 0, z]);
     const isBroken = ["waits for part", "waits for mechanic", "in repair"].includes(state);
-    const tint = isBroken ? BROKEN : undefined;
+    const isOut = isBroken || conversion !== undefined;
+    const tint = isOut ? BROKEN : undefined;
     // It moves as soon as its worker is there.
     const walk = job && walks.workers[job.worker];
     const works = state === "works" && walk !== undefined && now - floor.minute >= walk.minutes;
@@ -104,11 +104,12 @@ export class Machinery {
         crowds.add(`mover ${step} ${n}`, own.premultiply(place), tint);
     });
     crowds.add("pad", place, colour.set(state === "blocked" && !heat ? TROUBLE : FLOOR.pad));
-    if (isBroken) crowds.add("fence", place);
+    if (isOut) crowds.add("fence", place);
     if (model.colour) this.colour(machine, number, model.colour.at, now);
 
     // How far it is: a line on the floor in front of it.
-    const share = job ? (now - job.from) / job.minutes : repaired;
+    const since = conversion && (now - conversion.from) / (conversion.planned - conversion.from);
+    const share = job ? (now - job.from) / job.minutes : (since ?? repaired);
     if (share !== undefined) {
       const line = placed([x - 0.42, 0.01, z + 0.435]);
       const long = (part: number) => line.clone().scale(new THREE.Vector3(0.84 * part, 1, 1));
@@ -178,7 +179,7 @@ export class Machinery {
   }
 }
 
-/** Around a broken machine. */
+/** Around a machine that is broken or in conversion. */
 function fence() {
   const model = new Model();
   for (const [x, z] of [

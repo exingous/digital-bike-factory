@@ -198,7 +198,7 @@ export class Bikes {
   draw(moment: Moment): void {
     const { floor, moves, now, worked, camera } = moment;
     if (this.minute !== floor.minute || this.known !== moves) this.sortOut(moves, floor.minute);
-    const { machine_steps, paint_step } = this.factory.numbers;
+    const { paint_step } = this.factory.numbers;
     this.crowds.empty();
     for (const order of this.onFloor) {
       const pose = this.places.bikeAt(order, moment);
@@ -213,7 +213,7 @@ export class Bikes {
         // After a step a place before the next one is kept for it, and the steps between are skipped.
         look.stage = order.places.findLast(({ from }) => from <= now)?.area ?? 0;
       } else {
-        const [step, { job, state }] = [machine_steps[machine], floor.machines[machine]];
+        const { step, job, state } = floor.machines[machine];
         // Of the time without the change of colour.
         const began = job?.newColour?.until ?? job?.from ?? now;
         const share = job ? (now - began) / (job.from + job.minutes - began) : 1;

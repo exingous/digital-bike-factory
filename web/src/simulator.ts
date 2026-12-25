@@ -16,7 +16,7 @@ export type Factory = {
   models: string[];
   currency: string; // "$"
   numbers: {
-    machine_steps: number[];
+    machine_steps: number[]; // as the week begins. A machine can be converted: see `stepAt`
     base_minutes: (number | null)[][]; // of each model, for each step; null: skips it
     workers: { shift: Shift; speeds: (number | null)[] }[]; // for each step; null: does not know it
     mechanics: Shift[];
@@ -29,6 +29,7 @@ export type Factory = {
     open_minutes: number; // each day
     paint_step: number;
     orders_can_be_refused: boolean; // when they arrive
+    conversions: { minutes: number } | null; // null: no machine can be converted
     /** In cents. Rust works with it; the page only says how much something costs. */
     money: {
       prices: number[]; // of each model
@@ -36,6 +37,7 @@ export type Factory = {
       late_order_costs_percent: { each_hour: number; at_most: number };
       paint_for_a_colour_change: number;
       energy_for_a_machine_hour: number;
+      conversion_of_a_machine: number;
     };
   };
 };
@@ -74,6 +76,7 @@ export type Event = { minute: number } & (
   | BlockedEvent
   | RideEvent
   | RepairEvent
+  | ConversionEvent
   | OrderEvent
 );
 type OrderEvent = { what: "refused"; order: number }; // nothing is logged for an accepted one
@@ -82,6 +85,7 @@ type JobEvent = {
   order: number;
   worker: number;
   machine: number;
+  step: number;
   plannedMinutes: number;
   paintChangeMinutes: number;
   options: number; // a choice: among how many; else 0
@@ -120,6 +124,16 @@ type RepairEvent =
       minutesLeft: number;
       options: number; // sent: among how many repairs; else 0
     };
+
+/** A mechanic turns a machine into one for another step (D-048). */
+type ConversionEvent = {
+  what: "converting" | "converted" | "not converted"; // not: the machine broke first
+  machine: number;
+  mechanic: number;
+  oldStep: number;
+  newStep: number;
+  options: number; // converting: among how many; else 0
+};
 
 /** The week on Monday morning, before the first choice. */
 export function openWeek({ numbers }: Pick<Factory, "numbers">, week: Week): Simulation {
@@ -166,6 +180,7 @@ const REASONS = [
   "energy",
   "repair parts",
   "work after the shift",
+  "conversion",
   "wages",
   "rent",
   "wear of the machines",
@@ -249,6 +264,9 @@ const KINDS = [
   "stopped",
   "repaired",
   "refused",
+  "converting",
+  "converted",
+  "not converted",
 ] as const;
 const NUMBERS_PER_EVENT = 11;
 
@@ -271,8 +289,9 @@ function readEvents(log: Uint32Array): Event[] {
           order: about(0),
           worker: about(1),
           machine: about(2),
-          plannedMinutes: about(3),
-          paintChangeMinutes: about(4),
+          step: about(3),
+          plannedMinutes: about(4),
+          paintChangeMinutes: about(5),
           options,
         });
         break;
@@ -307,6 +326,19 @@ function readEvents(log: Uint32Array): Event[] {
         break;
       case "refused":
         events.push({ minute, what, order: about(0) });
+        break;
+      case "converting":
+      case "converted":
+      case "not converted":
+        events.push({
+          minute,
+          what,
+          machine: about(0),
+          mechanic: about(1),
+          oldStep: about(2),
+          newStep: about(3),
+          options,
+        });
         break;
       default:
         events.push({

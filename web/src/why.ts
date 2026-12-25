@@ -22,15 +22,13 @@ export type Reason =
   | { why: "waits for part"; until: number }
   | { why: "waits for mechanic"; busyAt?: number } // at this machine. Nowhere: nobody is there now.
   | { why: "in repair"; until: number; isDone: boolean } // else the mechanic goes home first
+  | { why: "in conversion"; until: number }
   | { why: "nobody"; know: number } // bikes wait, but of those here who know the step, nobody is free
   | { why: "no bike"; onTheWay: number; comes?: number } // comes: with a cart that has it, or fetches it
   | { why: "closed" };
 
 /** The machines of one step, and the waiting area before it. */
 export type Link = { step: number; machines: { machine: number; reason: Reason }[] };
-
-/** Asked at each minute, so that a machine can get another step during the week. */
-export const stepOf = ({ numbers }: Factory, machine: number) => numbers.machine_steps[machine];
 
 /** The bikes that are here, before this step. */
 export const waitingAt = ({ areas }: Floor, step: number): Bike[] =>
@@ -50,12 +48,14 @@ export function reasonOf(factory: Factory, moves: Moves, floor: Floor, machine: 
     }
     case "in repair":
       return repairOf(factory, moves, floor, machine);
+    case "in conversion":
+      return { why: state, until: floor.machines[machine].conversion?.planned ?? floor.minute };
     default:
       if (stuck) {
         const { since, waitsFor, nextStep } = stuck;
         return { why: "blocked", since, waitsFor, nextStep };
       }
-      return whyFree(factory, moves, floor, stepOf(factory, machine));
+      return whyFree(factory, moves, floor, floor.machines[machine].step);
   }
 }
 
@@ -100,10 +100,8 @@ export function chainFrom(factory: Factory, moves: Moves, floor: Floor, first: n
   const steps = [first];
   const links: Link[] = [];
   for (const step of steps) {
-    const machines = factory.machines.flatMap((_, machine) =>
-      stepOf(factory, machine) === step
-        ? [{ machine, reason: reasonOf(factory, moves, floor, machine) }]
-        : [],
+    const machines = floor.machines.flatMap((one, machine) =>
+      one.step === step ? [{ machine, reason: reasonOf(factory, moves, floor, machine) }] : [],
     );
     links.push({ step, machines });
     for (const { reason } of machines) {

@@ -10,6 +10,7 @@ export type Moves = {
   orders: Order[];
   jobs: Job[][]; // of each machine
   repairs: Broken[][]; // of each machine
+  conversions: Conversion[][]; // of each machine
   rides: Ride[][]; // of each cart
   blocks: Block[];
 };
@@ -68,6 +69,17 @@ export type Broken = {
   visits: { from: number; until: number; mechanic: number; minutesLeft: number }[];
 };
 
+/** A mechanic turns the machine into one for another step. */
+export type Conversion = {
+  from: number;
+  until: number;
+  planned: number; // until then, if the machine doesn't break first
+  mechanic: number;
+  oldStep: number;
+  newStep: number;
+  isLost: boolean; // it broke before that, so it stays what it was
+};
+
 export type Ride = {
   sent: number;
   fetches: number;
@@ -82,7 +94,7 @@ export type Ride = {
 const NEVER = Number.POSITIVE_INFINITY;
 
 export function movesOf(factory: Factory, week: Week, events: Event[], findWay: FindWay): Moves {
-  const { machine_steps, base_minutes, carts, paint_step } = factory.numbers;
+  const { base_minutes, carts, paint_step } = factory.numbers;
   const stepsOf = (model: number) =>
     base_minutes[model].flatMap((minutes, step) => (minutes === null ? [] : [step]));
   const orders: Order[] = week.orders.map((order, number) => ({
@@ -101,6 +113,7 @@ export function movesOf(factory: Factory, week: Week, events: Event[], findWay: 
   }));
   const jobs: Job[][] = factory.machines.map(() => []);
   const repairs: Broken[][] = factory.machines.map(() => []);
+  const conversions: Conversion[][] = factory.machines.map(() => []);
   const rides: Ride[][] = Array.from({ length: carts?.number ?? 0 }, () => []);
   const paint = factory.machines.map((): string | undefined => undefined); // on each machine now
   const keepPlace = (order: Order, area: number, from: number) =>
@@ -118,7 +131,7 @@ export function movesOf(factory: Factory, week: Week, events: Event[], findWay: 
         const { worker, plannedMinutes, paintChangeMinutes } = event;
         const minutes = plannedMinutes + paintChangeMinutes;
         const job: Job = { from: minute, until: NEVER, worker, minutes, planned: minutes };
-        if (machine_steps[machine] === paint_step) {
+        if (event.step === paint_step) {
           const [from, to] = [paint[machine], order.colour];
           const until = minute + paintChangeMinutes;
           if (from !== undefined && until > minute) job.newColour = { from, to, until };
@@ -137,7 +150,7 @@ export function movesOf(factory: Factory, week: Week, events: Event[], findWay: 
         if (job.newColour && minute <= job.newColour.until) paint[machine] = job.newColour.from;
         const order = orders[event.order];
         order.moves.push({ minute, what: "waits" }); // put aside, before the same step
-        keepPlace(order, machine_steps[machine], minute);
+        keepPlace(order, event.step, minute);
         break;
       }
       case "end": {
@@ -145,7 +158,7 @@ export function movesOf(factory: Factory, week: Week, events: Event[], findWay: 
         job.until = minute;
         job.minutes = minute - job.from;
         const order = orders[event.order];
-        const step = machine_steps[machine];
+        const { step } = event;
         if (step === paint_step) order.painted = minute;
         const next = order.steps.find((other) => other > step);
         if (next === undefined) {
@@ -222,11 +235,32 @@ export function movesOf(factory: Factory, week: Week, events: Event[], findWay: 
         if (what === "repaired") broken.until = minute;
         break;
       }
+      case "converting": {
+        const { mechanic, oldStep, newStep } = event;
+        const planned = minute + (factory.numbers.conversions?.minutes ?? 0);
+        const about = { mechanic, oldStep, newStep, isLost: false };
+        conversions[machine].push({ from: minute, until: NEVER, planned, ...about });
+        break;
+      }
+      case "converted":
+      case "not converted": {
+        const conversion = conversions[machine][conversions[machine].length - 1];
+        conversion.until = minute;
+        conversion.isLost = what === "not converted";
+        break;
+      }
     }
   }
   giveSlots(orders, factory.areas.length);
   const closes = (week.days - 1) * MINUTES_PER_DAY + factory.numbers.open_minutes; // for the last time
-  return { orders, jobs, repairs, rides, blocks: blocksOf(orders, closes) };
+  return { orders, jobs, repairs, conversions, rides, blocks: blocksOf(orders, closes) };
+}
+
+/** What a machine is for at this minute. During a conversion already its new step, as in Rust. */
+export function stepAt(factory: Factory, moves: Moves, machine: number, minute: number): number {
+  const last = latest(moves.conversions[machine], minute, ({ from }) => from);
+  if (last === undefined) return factory.numbers.machine_steps[machine];
+  return last.isLost && last.until <= minute ? last.oldStep : last.newStep;
 }
 
 function blocksOf(orders: Order[], closes: number): Block[] {
