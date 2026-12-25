@@ -745,7 +745,7 @@ Measured with the new penalty:
 
 | Orders a day | Profit a week, nothing refused | With refusing and converting by hand | Refused |
 |---|---|---|---|
-| 200 | $8,540 | $15,079 | 32 of 1,000 |
+| 200 | $8,540 | $15,079 | 32 of 1,000 (counted with the old penalty) |
 | **220** | -$4,597 | $23,605 | 147 of 1,100 |
 | 240 | -$32,260 | $29,673 | 266 of 1,200 |
 
