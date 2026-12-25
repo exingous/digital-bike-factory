@@ -35,7 +35,7 @@ from what_happened import (
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import MINUTES_PER_DAY, orders_in_a_row
 from bikefactory.results import run_numbers
-from bikefactory.rules import Network, RuleName, method_called, new_network
+from bikefactory.rules import RuleName, method_called, new_network
 from bikefactory.runs import Run, Runs
 from bikefactory.simulator import (
     Breakdown,
@@ -76,10 +76,10 @@ const asked = JSON.parse(readFileSync(0, "utf8"));
 
 # One line for each week and method.
 PLAY_WEEKS = """
-for (const { numbers, games } of asked) {
+for (const { numbers, rules } of asked) {
   const start = openWeek({ numbers: numbers.factory }, numbers);
-  for (const { rule, savePaint } of games) {
-    console.log(JSON.stringify(await playWeek(start, { rule }, savePaint)));
+  for (const rule of rules) {
+    console.log(JSON.stringify(await playWeek(start, { rule })));
   }
 }
 """
@@ -149,7 +149,7 @@ const WEEK_IS_OVER = 5 * 24 * 60 + 960;
 async function play(factory, week, method, moments) {
   const minutes = week.days * 24 * 60;
   const start = openWeek(factory, week);
-  const { events, moneyUntil } = await playWeek(start, method, 0);
+  const { events, moneyUntil } = await playWeek(start, method);
   const moves = movesOf(factory, week, events, waysOf(start));
   const numbers = moments.map(([morning, now]) =>
     numbersAt(resultsOf(factory, moves, morning), now),
@@ -225,7 +225,7 @@ BREAK_EVERYTHING_LATER = """
 const read = (name) => JSON.parse(readFileSync(`src/files/${name}.json`, "utf8"));
 const [factory, methods, week] = [read("factory"), read("methods"), read(`week-${asked.week}`)];
 const rule = methods.find(({ name }) => name === "closest-deadline"); // many late orders
-const real = await playWeek(openWeek(factory, week), rule, 0);
+const real = await playWeek(openWeek(factory, week), rule);
 for (let day = 0; day < week.days; day++) {
   for (let hour = 0; hour < 16; hour++) {
     const now = day * 24 * 60 + hour * 60 + 30;
@@ -233,7 +233,7 @@ for (let day = 0; day < week.days; day++) {
       { minute: now + 1, machine, size: 0, hands_on_minutes: 1, wait_for_part_minutes: 99999 }
     ));
     breakdowns.unshift(...week.breakdowns.filter(({ minute }) => minute <= now));
-    const other = await playWeek(openWeek(factory, { ...week, breakdowns }), rule, 0);
+    const other = await playWeek(openWeek(factory, { ...week, breakdowns }), rule);
     console.log(JSON.stringify({
       now,
       before: JSON.stringify(real.moneyUntil(now)),
@@ -335,19 +335,14 @@ def test_the_files_of_the_website_are_those_of_todays_network_and_factory() -> N
 @pytest.mark.usefixtures("browser_version")
 def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
     rules = [method_called(name).rule for name in get_args(RuleName)]
-    network = method_called("network").rule
-    assert isinstance(network, Network)
-    rules += [replace(network, save_paint=0.5), replace(network, save_paint=1)]
-    rules.append(new_network(2, with_more=True))  # by chance it refuses some, and converts some
+    # By chance they refuse some orders and convert some machines.
+    rules += [new_network(seed, with_more=True) for seed in (2, 5)]
     hard = Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, "hard")
     runs = [website_week(WEEK), hard, with_more_choices(hard), *_awkward_runs()]
     asked = [
         {
             "numbers": run_for_rust(run.factory, run.days, run.variation, run.breakdowns),
-            "games": [
-                {"rule": rule_for_rust(rule), "savePaint": getattr(rule, "save_paint", 0)}
-                for rule in rules
-            ],
+            "rules": [rule_for_rust(rule) for rule in rules],
         }
         for run in runs
     ]

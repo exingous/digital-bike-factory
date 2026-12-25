@@ -17,7 +17,6 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 import pytest
-from bikefactory_core import network_numbers_for_saving_paint
 
 from bikefactory.cli import main
 from bikefactory.factory import DataError, Factory, load_factory
@@ -273,13 +272,11 @@ def test_after_a_clone_one_can_watch_how_the_published_network_learned(
     assert {0, 10, 20, 50, 100, training["best"]} <= {*training["kept"]}
     assert COURSE_FILE.stat().st_size < 200_000  # git keeps every version of it for ever
 
-    # Its best generation is the network in data/, without what that one knows about saving paint.
+    # Its best generation is the network in data/.
     best = room.network(training["name"], training["best"])["rule"]["numbers"]
     published = load_network().rule
     assert isinstance(published, Network)
-    first, end = network_numbers_for_saving_paint()
-    pairs = enumerate(zip(best, published.numbers, strict=True))
-    assert all(old == new for place, (old, new) in pairs if not first <= place < end)
+    assert tuple(best) == published.numbers
     with pytest.raises(DataError, match="was not kept"):
         room.network(training["name"], 101)
     # This file is what `publish` makes of a whole training, where every generation has its numbers.

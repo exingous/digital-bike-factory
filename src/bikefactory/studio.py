@@ -150,12 +150,12 @@ class Room:
         training, place = self._generation(name, generation)
         played = training.generations[place]
         try:  # Rust knows how many numbers it needs
-            bikefactory_core.network_scores(played.numbers, 0, False, [])
+            bikefactory_core.network_scores(played.numbers, False, [])
         except ValueError as problem:
             raise DataError(f"This network can't play here: {problem}") from problem
         return {
             "rule": rule_for_rust(Network(played.numbers)),
-            "value": training.worth(played),
+            "value": aim(played),
             "on_time": played.on_time,
             "refused": played.refused,
             "hours": played.hours_in_factory,
@@ -322,11 +322,7 @@ class Room:
         refused = None
         same_factory = self._made_for <= training.about.items()
         seed = int(training.about["seed"])
-        if training.price:
-            refused = (
-                "Here a trained network learned to save paint. The training room can't do that"
-            )
-        elif file == self._published:
+        if file == self._published:
             refused = "It is the network of the website, and only some of its generations were kept"
         elif not same_factory:
             refused = "It learned in another factory, or before the program changed"
@@ -335,10 +331,10 @@ class Room:
                 check_it_goes_on(file, training, begin(self.factory, seed))
             except DataError as why:
                 refused = str(why)
-        values = [training.worth(generation) for generation in training.generations]
+        values = [aim(generation) for generation in training.generations]
         kept = [place for place, each in enumerate(training.generations) if each.numbers]
         return {
-            "kind": "saving paint" if training.price else "network",
+            "kind": "network",
             "learned": training.learned,
             "result": aim(training.generations[training.best]),
             "values": [round(value, 3) for value in values],

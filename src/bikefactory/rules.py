@@ -86,11 +86,10 @@ class Weights(RootModel[Mapping[str, _Weight]]):
 
 @dataclass(frozen=True)
 class Network:
-    """The neural network, for one game: its numbers, and what matters today besides the points.
-    rust/src/network.rs explains both, runs it, and refuses numbers that it can't count with."""
+    """The numbers of the neural network. rust/src/network.rs explains them, runs it, and refuses
+    numbers that it can't count with."""
 
     numbers: Sequence[float]
-    save_paint: float = 0  # how much few colour changes count: from 0, not at all, to 1 (D-033)
 
 
 def new_network(seed: int, with_more: bool = False) -> Network:
@@ -165,8 +164,7 @@ def settings_of(rule: Rule) -> str:
     """What tells it from others of its kind: in full, or a fingerprint of many numbers."""
     match rule:
         case Network():
-            slider = f", saving paint at {rule.save_paint:g}" if rule.save_paint else ""
-            return f"numbers with fingerprint {_fingerprint(json.dumps(rule.numbers))}{slider}"
+            return f"numbers with fingerprint {_fingerprint(json.dumps(rule.numbers))}"
         case Weights():
             return f"weights with fingerprint {_fingerprint(json.dumps(rule.in_order()))}"
         case ExpertSettings():
@@ -217,8 +215,6 @@ class _GeneticFile(_Record):
 
 class _NetworkFile(_Record):
     trained: Mapping[str, str | int]  # how, for the reader
-    # How the 16 numbers for saving paint were made. Without it they are 0 (D-033).
-    saving_paint: Mapping[str, str | int | float] | None = None
     numbers: tuple[_Weight, ...]
 
 
@@ -257,7 +253,7 @@ def save_genetic(
 
 
 def load_network(path: Path = NETWORK_FILE) -> Method:
-    """The network of the file, for points only: saving paint counts 0."""
+    """The network that `bikefactory train network` wrote."""
     return load_network_and_note(path)[0]
 
 
@@ -270,7 +266,7 @@ def load_network_and_note(path: Path) -> tuple[Method, Mapping[str, str | int]]:
             f"{path}: made for other facts. {_FACTS_HAVE_CHANGED}: `bikefactory train network`"
         )
     try:  # Rust knows how many numbers it needs, and which are too large to count with
-        bikefactory_core.network_scores(file.numbers, 0, False, [])
+        bikefactory_core.network_scores(file.numbers, False, [])
     except ValueError as error:
         raise DataError(f"{path}: {error}") from error
     made_for = str(how.get("factory_fingerprint", "unknown"))
@@ -284,22 +280,6 @@ def save_network(
 ) -> None:
     how = _with_fingerprints(trained, factory)
     _save(path, {"trained": how, "numbers": network.numbers})
-
-
-def save_painter(
-    network: Network,
-    path: Path,
-    trained: Mapping[str, str | int | float],
-    learned: Mapping[str, str | int | float],
-) -> None:
-    """A network that also learned to save paint. `trained` is the note it had before that."""
-    _save(path, {"trained": trained, "saving_paint": learned, "numbers": network.numbers})
-
-
-def can_save_paint(network: Network) -> bool:
-    """False before its second learning step: then the slider changes nothing."""
-    first, end = bikefactory_core.network_numbers_for_saving_paint()
-    return any(network.numbers[first:end])
 
 
 def _with_fingerprints(

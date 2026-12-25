@@ -22,7 +22,7 @@ export type Training = Learned & {
 export type OtherFile =
   | {
       name: string;
-      kind: "genetic algorithm" | "saving paint";
+      kind: "genetic algorithm";
       learned: number;
       result: number;
       seconds: number;

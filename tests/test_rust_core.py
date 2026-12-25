@@ -90,7 +90,7 @@ def test_the_network_gives_the_same_scores_to_the_last_digit_in_python_and_in_th
         options, seen = (3, len(facts()) - jobs) if are_repairs else (40, jobs)
         shown = [luck.uniform(-2, 4) for _ in range(options * seen)]
         numbers = [luck.gauss(0, 0.2) for _ in new_network(seed).numbers]
-        questions.append((numbers, luck.random(), are_repairs, shown))
+        questions.append((numbers, are_repairs, shown))
     answers = [network_scores(*question) for question in questions]
     assert [len(set(scores)) > 1 for scores in answers] == [True] * 20
     assert ask_browser(NETWORK_SCORES, questions) == answers
@@ -105,4 +105,4 @@ def test_weights_that_are_not_numbers_are_refused_instead_of_played() -> None:
     for broken in (float("nan"), float("inf"), 1e30, 1e300):
         numbers = (*new_network(1).numbers[:-1], broken)
         with pytest.raises(ValueError, match=f"number {len(numbers) - 1} of the network"):
-            play_games([], [{"numbers": numbers, "save_paint": 0}], 1)
+            play_games([], [{"numbers": numbers}], 1)

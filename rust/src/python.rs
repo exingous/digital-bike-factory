@@ -60,22 +60,10 @@ mod bikefactory_core {
         network::first_sizes(with_more)
     }
 
-    /// The first and the last of the numbers that belong to saving paint, the last not included.
-    #[pyfunction]
-    fn network_numbers_for_saving_paint() -> (usize, usize) {
-        let numbers = network::numbers_for_saving_paint();
-        (numbers.start, numbers.end)
-    }
-
     /// The score the network gives each option of one choice, see `Network::scores`.
     #[pyfunction]
-    fn network_scores(
-        numbers: Vec<f32>,
-        save_paint: f32,
-        are_repairs: bool,
-        facts: Vec<f32>,
-    ) -> PyResult<Vec<f32>> {
-        let network = Network::new(&numbers, save_paint).map_err(PyValueError::new_err)?;
+    fn network_scores(numbers: Vec<f32>, are_repairs: bool, facts: Vec<f32>) -> PyResult<Vec<f32>> {
+        let network = Network::new(&numbers).map_err(PyValueError::new_err)?;
         Ok(network.scores(are_repairs, &facts))
     }
 
@@ -163,7 +151,7 @@ mod bikefactory_core {
     }
 
     /// How Python says who chooses: a name, the settings of the expert rule, one weight per fact, or
-    /// a network and how much saving paint counts.
+    /// the numbers of a network.
     #[derive(FromPyObject)]
     enum PythonRule {
         #[pyo3(transparent)]
@@ -173,7 +161,7 @@ mod bikefactory_core {
         #[pyo3(transparent)]
         WeightedSum(Vec<f64>),
         #[pyo3(from_item_all)]
-        Network { numbers: Vec<f32>, save_paint: f32 },
+        Network { numbers: Vec<f32> },
     }
 
     impl PythonRule {
@@ -182,12 +170,8 @@ mod bikefactory_core {
                 PythonRule::Simple(name) => Rule::simple(&name),
                 PythonRule::Expert(settings) => Ok(Rule::Expert(settings)),
                 PythonRule::WeightedSum(all) => Weights::new(all).map(Rule::WeightedSum),
-                PythonRule::Network {
-                    numbers,
-                    save_paint,
-                } => {
-                    let network = Network::new(&numbers, save_paint)?;
-                    Ok(Rule::Network(Box::new(network)))
+                PythonRule::Network { numbers } => {
+                    Ok(Rule::Network(Box::new(Network::new(&numbers)?)))
                 }
             }
         }

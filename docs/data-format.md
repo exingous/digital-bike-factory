@@ -396,19 +396,14 @@ uv run bikefactory train network                 # learns again, from nothing
 ```
 
 It gives every possible job a score, and the highest wins; of equal ones, the bike that arrived first.
-The same network chooses the repairs. It is small, 1,232 numbers ([D-031](../kb/04-decisions.md)):
+The same network chooses the repairs. It is small, 1,216 numbers ([D-031](../kb/04-decisions.md)):
 
-1. A first layer of 16 units reads each job alone: the same facts as the genetic algorithm, whether it
-   is a repair, and, if it needs a colour change, how much saving paint counts, see below.
+1. A first layer of 16 units reads each job alone: the same facts as the genetic algorithm, and whether
+   it is a repair.
 2. The average of what the units gave for all the jobs is put beside each job.
 3. A second layer of 16 units reads both, and one last sum gives the score.
 
 [`rust/src/network.rs`](../rust/src/network.rs) runs it, in training, in this command and in the browser.
-
-`run --save-paint`, from 0 (the default) to 1, says how much few colour changes count besides the
-points. 16 of the numbers belong to it: slider × number is added to how much "colour change needed" counts for
-each unit of the first layer. So at 0 they count for nothing, and repairs never notice the slider. They get a
-learning step of their own, see [Saving paint](#saving-paint).
 
 ### How it learns
 
@@ -489,34 +484,6 @@ and so is `now`, so it can be watched but not continued. The best network is in
 `data/network.json`, with the same two fingerprints as the genetic algorithm. If that file is
 missing, `--rule network` plays with a new network that has learned nothing, and says so.
 
-### Saving paint
-
-```sh
-uv run bikefactory train paint   # teaches data/network.json, in about 10 minutes
-uv run bikefactory show paint    # what the slider brings and costs, in about 12 seconds
-```
-
-A second, short step for a trained network ([D-033](../kb/04-decisions.md)). It learns in the same way, with these differences:
-
-- Only the 16 numbers for saving paint move, from 0. All the others stay as they are.
-- The slider is at 1, and each colour change of a week costs 0.05 points. The best generation is the one
-  with the most points left after that.
-- It takes 80 generations, and ends with a table for the slider at 0, 0.5 and 1 on tuning weeks 4301 to 4600,
-  which no training used. `show paint` prints the same table.
-
-`--network FILE` teaches another network, and `--save FILE` puts the result somewhere else than in the file it came from.
-The generations go in `trainings/network-paint-seed-1.json`: the name of the network file, then the seed.
-A file that holds the training of another network is refused, not written over. The command can be stopped and goes
-on like the main training. The training room lists this step, but doesn't show it.
-
-A network made for another factory is refused at the start. If the file to write in has changed when the step
-ends, for example because another training put its network there, it is left alone and the command says so.
-
-In the network file, `trained` says how the main training went, and `saving_paint` how the 16 numbers were
-made: `seed`, `generation` and `points_per_colour_change`. A file without `saving_paint` is fine: its slider
-changes nothing, and `run` says so. `train network` makes such a file, also when it starts from a network
-that could save paint: the old 16 numbers would not fit the new others.
-
 ## The big training and the final comparison
 
 ```sh
@@ -528,10 +495,10 @@ uv run bikefactory judge        # all of them play the test weeks, once
 
 How this is judged was fixed before the training ([D-037](../kb/04-decisions.md)). Each command says what comes next.
 
-**`train all`** does for the seeds 1 to 5 what `train network`, `train paint` and `train genetic` do, with the same
+**`train all`** does for the seeds 1 to 5 what `train network` and `train genetic` do, with the same
 result. It can be stopped at any moment, also by switching off the computer, and the same command goes on. After each
-generation it says which of the 15 parts it is at, and roughly how long all the rest takes. Each part has a file of its own in
-`trainings/final/`: `network-1.json`, `network-1-paint.json`, `genetic-1.json` and so on. `data/` is not touched. A
+generation it says which of the 10 parts it is at, and roughly how long all the rest takes. Each part has a file of its own in
+`trainings/final/`: `network-1.json`, `genetic-1.json` and so on. `data/` is not touched. A
 file in there that belongs to another training is refused at the start: another seed, factory or list of facts, or a longer one.
 
 **After a change of the program that changes how the factory runs or how anybody learns, use a new folder:**
@@ -544,7 +511,7 @@ algorithms and `data/genetic-algorithm.json`. It refuses as soon as `results/run
 test weeks, also one of `compare`: these weeks must not have a say in who is published.
 
 **`judge`** lets all 10, the expert rule and the simple rules play test weeks 301 to 600: normal, calm and hard ones, with the
-networks also as they were before learning, and with the slider for saving paint at 0.5 and 1. No other command compares
+networks also as they were before learning. No other command compares
 anybody on these weeks: `compare` stops at 300. It shows the report, writes it to `results/final-comparison.md`, and then adds
 lines to `results/runs.tsv`. It refuses, before it plays, if
 

@@ -1,6 +1,5 @@
-"""Command line: `bikefactory show factory|floor|money|day|genetic|paint`, `run`,
-`money`, `compare`, `tune`, `train genetic|network|paint|all`, `studio`, `publish`, `judge` and
-`schema` (D-012).
+"""Command line: `bikefactory show factory|floor|money|day|genetic`, `run`, `money`, `compare`,
+`tune`, `train genetic|network|all`, `studio`, `publish`, `judge` and `schema` (D-012).
 
 Every number comes from the loaders, workload.py, the Rust code, results.py, comparison.py,
 genetic.py, learning.py and final.py: this module, report.py, money_report.py and final_report.py
@@ -8,7 +7,6 @@ only lay out text.
 """
 
 import argparse
-import dataclasses
 import os
 import shlex
 import sys
@@ -16,6 +14,7 @@ import textwrap
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import nullcontext
+from dataclasses import replace
 from pathlib import Path
 from typing import get_args
 
@@ -64,16 +63,11 @@ from bikefactory.genetic import (
 )
 from bikefactory.learning import (
     GENERATIONS,
-    PAINT_GENERATIONS,
-    POINTS_PER_COLOUR_CHANGE,
-    SLIDER_WEEKS,
     Training,
     begin,
-    begin_saving_paint,
     course,
     learn,
     load_training,
-    play_slider_weeks,
     play_unseen_weeks,
 )
 from bikefactory.learning import UNSEEN_WEEKS as UNSEEN_BY_THE_NETWORK
@@ -102,17 +96,13 @@ from bikefactory.rules import (
     Rule,
     RuleName,
     Weights,
-    _with_fingerprints,
-    can_save_paint,
     load_expert,
     load_genetic,
     load_network,
-    load_network_and_note,
     method_called,
     save_expert,
     save_genetic,
     save_network,
-    save_painter,
 )
 from bikefactory.runs import WEEK, Kind, Pool, PoolError, Run, Runs, training
 from bikefactory.schema import SCHEMA_DIR, stale_schemas, write_schemas
@@ -589,8 +579,7 @@ def _train_network(args: argparse.Namespace) -> str:
         f"The best, generation {training.best}, is in\n{args.save}, and all of them in {file}.\n\n"
         + _exam(play_unseen_weeks(factory, best, opponents, args.cores))
         + "\n\nThis was one training. With another seed it can end a little better or worse.\n"
-        "See it work: `bikefactory run --week 3 --rule network`. It can't save paint yet: that is\n"
-        f"a second, short step, `{_teach_paint(args.save, args.factory)}`."
+        "See it work: `bikefactory run --week 3 --rule network`."
     )
 
 
@@ -606,37 +595,6 @@ def _trained(
             _say(heading)
         learning = learn(factory, begun, args.generations, cores=args.cores)
         return _to_the_end(learning, file, _generation) or begun
-
-
-def _train_paint(args: argparse.Namespace) -> str:
-    factory, save = load_factory(args.factory), args.save or args.network
-    _check_folder_of(save)
-    there_before = _content(save)
-    method, trained = load_network_and_note(args.network)
-    assert isinstance(method.rule, Network)
-    if not method.is_made_for(factory):
-        raise DataError(
-            f"{args.network} was not made for the factory of {args.factory}: give its own with "
-            "--factory, or first train the network in this one"
-        )
-    file = args.training or Path(f"trainings/{args.network.stem}-paint-seed-{args.seed}.json")
-    begun = begin_saving_paint(factory, args.seed, method.rule)
-    training = _trained(factory, begun, file, args, _LEARNING_PAINT)
-    best = training.best_network
-    if _content(save) != there_before:  # it took minutes: maybe another training has ended there
-        raise DataError(
-            f"{save} has changed while this ran, so it was left alone.\nTo get what was learned, "
-            f"in seconds: the same command with --training {file},\nthe network of before as "
-            "--network, and a new --save FILE"
-        )
-    save_painter(best, save, trained, training.note)
-    minutes = sum(training.seconds) / 60
-    return (
-        f"{training.learned} generations in {minutes:.0f} minutes. The best, "
-        f"generation {training.best}, is in\n{save}, and all of them in {file}.\n"
-        "Only its numbers for saving paint are new: with the slider at 0 it plays as before.\n\n"
-        + _slider(factory, best, args.cores)
-    )
 
 
 def _train_all(args: argparse.Namespace) -> str:
@@ -683,12 +641,11 @@ def _publish(args: argparse.Namespace) -> str:
         choose(factory, five, args.cores) for five in (who.networks, who.genetics)
     )
     network, genetic = networks.middle, genetics.middle
-    main, paint = big.network(int(network.seed)), big.painter(int(network.seed))
+    learned = big.network(int(network.seed))
     evolution = big.genetic(int(genetic.seed))
     about = {"factory": str(args.factory), "chosen": _CHOSEN}
-    trained = _with_fingerprints({**about, **main.note}, factory)
-    save_painter(paint.best_network, NETWORK_FILE, trained, paint.note)
-    save_training(course(main), COURSE_FILE)
+    save_network(learned.best_network, NETWORK_FILE, factory, {**about, **learned.note})
+    save_training(course(learned), COURSE_FILE)
     save_genetic(evolution.best_weights, GENETIC_FILE, factory, {**about, **evolution.note})
     return (
         f"{choice_table(networks, genetics)}\n\n"
@@ -760,68 +717,6 @@ def _judge(args: argparse.Namespace) -> str:
     return (
         f"This report is in {REPORT_FILE}. Added {added} lines to {runs_file},\n"
         f"for commit {version[0][:7]}: don't rebase it away."
-    )
-
-
-def _content(file: Path) -> bytes | None:
-    return file.read_bytes() if file.exists() else None
-
-
-_LEARNING_PAINT = f"""
-After each generation the network plays the same 100 tuning weeks, with saving paint
-at 1. The best generation is the one with the most points after each colour change has
-cost {POINTS_PER_COLOUR_CHANGE}. Ctrl+C stops, and the same command goes on later.
-
-            Score out of 100
-Generation     now   of best   On time   Hours   Colour changes a week"""
-
-
-def _show_paint(args: argparse.Namespace) -> str:
-    factory, method = load_factory(args.factory), load_network(args.network)
-    assert isinstance(method.rule, Network)
-    if not can_save_paint(method.rule):
-        return f"{_CANNOT_SAVE_PAINT}: `{_teach_paint(args.network, args.factory)}`."
-    return _warning(factory, [method]) + _slider(factory, method.rule, args.cores)
-
-
-_CANNOT_SAVE_PAINT = (
-    "This network has not learned to save paint, so the slider changes nothing. To teach it"
-)
-
-
-def _teach_paint(network: Path, factory: str | Path) -> str:
-    """The command for it, with the options that this network needs."""
-    options = [] if network == NETWORK_FILE else ["--network", str(network)]
-    options += [] if Path(factory) == DEFAULT_FACTORY else ["--factory", str(factory)]
-    return shlex.join(["bikefactory", "train", "paint", *options])
-
-
-def _slider(factory: Factory, network: Network, cores: int) -> str:
-    """What saving paint brings and costs."""
-    played = play_slider_weeks(factory, network, cores)
-    before, rows = played[0], []
-    for slider, weeks in played.items():
-        mean, cells = average(weeks), ["", ""]
-        if slider:
-            saved = difference(
-                [week.colour_changes for week in before], [week.colour_changes for week in weeks]
-            )
-            lost = difference([week.score for week in before], [week.score for week in weeks])
-            cells = [f"{gap.average:.2f} ± {gap.margin:.2f}" for gap in (saved, lost)]
-        shown = [
-            f"{mean.colour_changes:.0f}",
-            f"{mean.score:.1f}",
-            on_time(mean.on_time, mean.refused),
-        ]
-        rows.append([f"{slider:g}", *shown, *cells])
-    headers = ["Slider", "Colour changes", "Score", "On time", "Changes saved", "Points lost"]
-    return (
-        "The slider for saving paint, `run --rule network --save-paint 0..1`. Averages of\n"
-        f"{len(SLIDER_WEEKS)} tuning weeks that no training used "
-        f"({SLIDER_WEEKS[0]} to {SLIDER_WEEKS[-1]}), the same for each row:\n"
-        + table(headers, rows)
-        + "\n\n± the margin of error, for the luck of the weeks. It doesn't cover the luck of the\n"
-        "training: another seed can save more or less."
     )
 
 
@@ -967,16 +862,15 @@ def _played(
     run, title = _made_up_run(factory, args) if args.week is not None else _own_run(factory, args)
     played = run.start()
     method = method_called(args.rule)
-    rule, priority = _with_priority(method, args)
-    played.play(rule)
+    played.play(method.rule)
     if args.order is not None:
         text = about_one_order(factory, run.days, played, args.order)
     else:
         text = (
             f"{title}\n"
             f"Jobs, {ABOUT[args.rule].title}: {ABOUT[args.rule].jobs}.\n"
-            f"Mechanic: {ABOUT[args.rule].repairs}.\n{priority}\n"
-        ) + about_the_run(factory, run.days, played, _all_accepted(run, played, rule))
+            f"Mechanic: {ABOUT[args.rule].repairs}.\n\n"
+        ) + about_the_run(factory, run.days, played, _all_accepted(run, played, method.rule))
     return _warning(factory, [method]) + _beginner(method) + text, run
 
 
@@ -986,27 +880,9 @@ def _all_accepted(run: Run, played: Simulation, rule: Rule) -> Simulation | None
     if not any(played.refused().values()):
         return None
     has_to_accept = run.factory.model_copy(update={"orders_can_be_refused": False})
-    other = dataclasses.replace(run, factory=has_to_accept).start()
+    other = replace(run, factory=has_to_accept).start()
     other.play(rule)
     return other
-
-
-def _with_priority(method: Method, args: argparse.Namespace) -> tuple[Rule, str]:
-    """Who plays, and a line that says what else counts for it, if anything does."""
-    if not isinstance(method.rule, Network):
-        _refuse(args, ["save_paint"], "goes with --rule network")
-        return method.rule, ""
-    if not args.save_paint:
-        return method.rule, ""
-    what_it_does = (
-        "On average it gives up\nsome points for fewer colour changes. How many: `bikefactory show "
-        "paint`."
-        if can_save_paint(method.rule)
-        else "It has not learned\nto do that, so this changes nothing."
-    )
-    return dataclasses.replace(method.rule, save_paint=args.save_paint), (
-        f"Told that saving paint counts {args.save_paint:g}, from 0 to 1. {what_it_does}\n"
-    )
 
 
 def _beginner(method: Method) -> str:
@@ -1097,16 +973,6 @@ def _cores(text: str) -> int:
     return int(text)
 
 
-def _from_0_to_1(text: str) -> float:
-    try:
-        number = float(text)
-    except ValueError:
-        number = -1
-    if not 0 <= number <= 1:
-        raise argparse.ArgumentTypeError(f"expected a number from 0 to 1, got {text}")
-    return number
-
-
 def _weeks_to_compare(text: str) -> int:
     if _one_or_more(text) < FEWEST_WEEKS:
         raise argparse.ArgumentTypeError(
@@ -1124,16 +990,6 @@ def _add_factory_option(command: argparse.ArgumentParser) -> None:
     )
 
 
-def _add_network_option(command: argparse.ArgumentParser) -> None:
-    command.add_argument(
-        "--network",
-        type=Path,
-        default=NETWORK_FILE,
-        metavar="FILE",
-        help=f"what `train network` wrote (default: {NETWORK_FILE})",
-    )
-
-
 def _add_final_options(command: argparse.ArgumentParser) -> None:
     """The same for `train all`, `publish` and `judge`."""
     command.add_argument(
@@ -1148,8 +1004,7 @@ def _add_final_options(command: argparse.ArgumentParser) -> None:
         type=_one_or_more,
         metavar="N",
         help="only N for each training, to try `train all`, `publish` and `judge` (default: "
-        f"{PARTS['network']} for a network, then {PARTS['paint']} for saving paint, and "
-        f"{PARTS['genetic']} for a genetic algorithm)",
+        f"{PARTS['network']} for a network and {PARTS['genetic']} for a genetic algorithm)",
     )
     _add_cores_option(command)
     _add_factory_option(command)
@@ -1189,13 +1044,6 @@ def _add_playing_options(command: argparse.ArgumentParser) -> None:
         choices=get_args(RuleName),
         default="closest-deadline",
         help="who chooses the jobs (default: closest-deadline)",
-    )
-    command.add_argument(
-        "--save-paint",
-        type=_from_0_to_1,
-        metavar="0..1",
-        help="for the network: how much few colour changes count. At 0, the default, only the "
-        "points do; towards 1 it gives up some of them to change the colour less often",
     )
     _add_factory_option(command)
     command.add_argument(
@@ -1254,14 +1102,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_factory_option(genetic)
     genetic.set_defaults(handler=_show_genetic)
-
-    paint = what.add_parser(
-        "paint", help="print what the network's slider for saving paint brings and costs"
-    )
-    _add_network_option(paint)
-    _add_cores_option(paint)
-    _add_factory_option(paint)
-    paint.set_defaults(handler=_show_paint)
 
     studio = commands.add_parser(
         "studio", help="open the training room: a page to train networks, and to train them further"
@@ -1400,35 +1240,6 @@ def build_parser() -> argparse.ArgumentParser:
     _add_cores_option(learned)
     _add_factory_option(learned)
     learned.set_defaults(handler=_train_network)
-
-    painter = whom.add_parser(
-        "paint", help="a second, short step for a trained network: it learns to save paint"
-    )
-    _add_network_option(painter)
-    painter.add_argument("--seed", type=int, default=1, help="same seed, same result (default: 1)")
-    painter.add_argument(
-        "--generations",
-        type=_one_or_more,
-        default=PAINT_GENERATIONS,
-        metavar="N",
-        help=f"stop when it has N; more than before goes on (default: {PAINT_GENERATIONS})",
-    )
-    painter.add_argument(
-        "--training",
-        type=Path,
-        metavar="FILE",
-        help="where every generation goes (default: trainings/network-paint-seed-1.json for "
-        "network.json and seed 1)",
-    )
-    painter.add_argument(
-        "--save",
-        type=Path,
-        metavar="FILE",
-        help="where the network goes that can also save paint (default: the file it came from)",
-    )
-    _add_cores_option(painter)
-    _add_factory_option(painter)
-    painter.set_defaults(handler=_train_paint)
 
     everybody = whom.add_parser(
         "all",

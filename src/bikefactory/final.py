@@ -7,7 +7,7 @@ all of them play the test weeks, once. Numbers only; final_report.py writes them
 
 import statistics
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -23,7 +23,7 @@ from bikefactory.comparison import (
 )
 from bikefactory.factory import DataError, Factory, _load
 from bikefactory.genetic import Evolution, begin_evolution, evolve
-from bikefactory.learning import Training, begin, begin_saving_paint, learn
+from bikefactory.learning import Training, begin, learn
 from bikefactory.rules import (
     Method,
     Network,
@@ -38,15 +38,13 @@ from bikefactory.training_file import refuse_another, save_training
 
 SEEDS = range(1, 6)
 CHOOSING_WEEKS = range(4701, 5001)  # normal tuning weeks, for nothing else than the middle one
-SLIDERS = (0.5, 1.0)  # for saving paint, besides 0
 SIMPLE_RULES: tuple[RuleName, ...] = ("oldest-first", "closest-deadline", "quickest-first")
 FOLDER = Path("trainings/final")
 
-Part = Literal["network", "paint", "genetic"]
+Part = Literal["network", "genetic"]
 # What is trained for each seed, one after the other, and for how many generations.
 PARTS: Mapping[Part, int] = {
     "network": learning.GENERATIONS,
-    "paint": learning.PAINT_GENERATIONS,
     "genetic": genetic.GENERATIONS,
 }
 
@@ -66,8 +64,8 @@ class Progress:
 
 
 class BigTraining:
-    """15 trainings: for each of the 5 seeds a network, its second step for saving paint, and a
-    genetic algorithm. Each has a file of its own in the folder."""
+    """10 trainings: for each of the 5 seeds a network and a genetic algorithm, each in a file of
+    its own in the folder."""
 
     def __init__(
         self, factory: Factory, folder: Path | None = None, tried_with: int | None = None
@@ -95,14 +93,7 @@ class BigTraining:
                 yield self._progress(part, seed, trained)
 
     def network(self, seed: int) -> Training:
-        """The main training, for points only."""
         found = self._finished("network", seed)
-        assert isinstance(found, Training)
-        return found
-
-    def painter(self, seed: int) -> Training:
-        """The second step of the same network. With the slider at 0 it plays as before."""
-        found = self._finished("paint", seed)
         assert isinstance(found, Training)
         return found
 
@@ -124,31 +115,19 @@ class BigTraining:
         return self.tried_with or PARTS[part]
 
     def _file(self, part: Part, seed: int) -> Path:
-        names = {"network": f"network-{seed}", "paint": f"network-{seed}-paint"}
-        return self.folder / f"{names.get(part, f'genetic-{seed}')}.json"
+        return self.folder / f"{part}-{seed}.json"
 
     def _asked(self, part: Part, seed: int) -> Training | Evolution:
-        """This training before its first generation: from nothing, and the paint step from the best
-        network of the main training."""
-        match part:
-            case "network":
-                return begin(self.factory, seed)
-            case "paint":
-                return begin_saving_paint(self.factory, seed, self.network(seed).best_network)
-            case "genetic":
-                return begin_evolution(self.factory, seed, self._generations(part))
+        """This training before its first generation: it knows nothing yet."""
+        if part == "network":
+            return begin(self.factory, seed)
+        return begin_evolution(self.factory, seed, self._generations(part))
 
     def _read(self, part: Part, seed: int) -> Training | Evolution:
         """What the file holds. Another training is refused, and so is a longer one: it had more
         chances to find a good generation."""
         file, needed = self._file(part, seed), self._generations(part)
         elsewhere = "a folder of its own: --folder FOLDER"
-        main = self._so_far.get(("network", seed))
-        if part == "paint" and (main is None or main.learned < self._generations("network")):
-            raise DataError(
-                f"{file} is of another training: {self._file('network', seed)} is not finished "
-                f"yet.\nGive the new one {elsewhere}"
-            )
         asked = self._asked(part, seed)
         found = _load(file, type(asked), DataError)
         refuse_another(file, found.about, asked.about, elsewhere)
@@ -202,18 +181,16 @@ class Players:
     networks: tuple[Method, ...]
     genetics: tuple[Method, ...]
     beginners: tuple[Method, ...]  # the networks before they learned anything
-    painters: Mapping[float, tuple[Method, ...]]  # the networks, by slider for saving paint
 
 
 def players(big: BigTraining) -> Players:
-    """An error if one of the 15 trainings is missing or not finished."""
+    """An error if one of the 10 trainings is missing or not finished."""
 
     def network(seed: int, network: Network, what: str = "") -> Method:
         return trained_method(f"neural network {seed}{what}", network, seed, big.factory)
 
-    trained = {seed: big.painter(seed).best_network for seed in SEEDS}
     return Players(
-        networks=tuple(network(seed, trained[seed]) for seed in SEEDS),
+        networks=tuple(network(seed, big.network(seed).best_network) for seed in SEEDS),
         genetics=tuple(
             trained_method(
                 f"genetic algorithm {seed}", big.genetic(seed).best_weights, seed, big.factory
@@ -224,15 +201,6 @@ def players(big: BigTraining) -> Players:
             network(seed, Network(begin(big.factory, seed).now.numbers), " before learning")
             for seed in SEEDS
         ),
-        painters={
-            slider: tuple(
-                network(
-                    seed, replace(trained[seed], save_paint=slider), f", saving paint at {slider:g}"
-                )
-                for seed in SEEDS
-            )
-            for slider in SLIDERS
-        },
     )
 
 
@@ -300,6 +268,5 @@ def play_final(
     weeks = FINAL_WEEKS if pool == "test" else usual_weeks(pool, len(FINAL_WEEKS))
     simple = tuple(method_called(name) for name in SIMPLE_RULES)
     expert = load_expert()
-    painters = [painter for of_one_slider in who.painters.values() for painter in of_one_slider]
-    methods = [*simple, expert, *who.genetics, *who.networks, *who.beginners, *painters]
+    methods = [*simple, expert, *who.genetics, *who.networks, *who.beginners]
     return Final(compare(factory, methods, pool, weeks, cores, say), who, expert, simple)

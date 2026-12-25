@@ -30,7 +30,6 @@ uv run bikefactory run --week 3 --rule network                # a neural network
 uv run bikefactory money --week 3 --rule network              # what that week earned, and what it cost
 uv run bikefactory compare --pool tuning --weeks 50           # six ways to choose, side by side
 uv run bikefactory show genetic                               # what the genetic algorithm learned
-uv run bikefactory show paint                                 # what the network's slider for saving paint does
 make bench        # how long a day and a week take to make up and to play
 ```
 
@@ -65,8 +64,7 @@ make rust-page
    carts carry the bikes along the aisles of a map.
 2. **A genetic algorithm** learns how much each fact matters when choosing a job. It is the opponent to beat.
 3. **A neural network learns from nothing, by reinforcement.** Many slightly changed copies run the same
-   weeks, and the network moves towards the changes that did better. Points come first; then a
-   short second step teaches it to save paint when asked.
+   weeks, and the network moves towards the changes that did better.
 4. **A web page** shows the factory running, why each choice was made, the network going
    from beginner to expert, and what happens when you break a machine.
 
@@ -99,15 +97,6 @@ The factory and its weeks are invented. Every score is in [results/final-compari
 count the usual time of the ways that a bike still has to go. Counting the ways is worth 0.2 points to the
 expert rule and to the genetic algorithm. Also telling these two how far each single job leads gave nothing.
 (Measured once with throwaway code, so no command repeats it. Not tried with the network.)
-
-**A slider makes the network save paint**, `run --rule network --save-paint 0..1`. At 0 it plays for the points only, as in
-the table above. On the same test weeks, average of the 5 networks:
-
-| Slider | Colour changes a week | Changes saved | Points lost |
-|---|---|---|---|
-| 0 | 388 | | |
-| 0.5 | 345 | 42.8 | 0.41 |
-| 1 | 319 | **69.6** | 1.19 |
 
 In `results/runs.tsv`, only the lines of the final comparison belong to this factory. The older ones were played
 before carts carried the bikes, the first 60 even before the room between the steps was limited.

@@ -484,13 +484,11 @@ def test_the_genetic_algorithm_and_the_network_can_refuse_by_the_facts_of_an_ord
         assert refused(factory, rule, enough, too_little) == ""
 
 
-def network(
-    numbers: dict[tuple[str, int], float], save_paint: float = 0, more: bool = False
-) -> Network:
+def network(numbers: dict[tuple[str, int], float], more: bool = False) -> Network:
     """The one that has these numbers and 0 everywhere else, to work its scores out by hand. Each
     number says how much something counts for one of the 16 units that read it. `more`: it also
     reads the facts about new orders and conversions."""
-    read_first = [*FACTS, "a repair", "save paint", "start"]
+    read_first = [*FACTS, "a repair", "start"]
     read_second = [f"{of} {unit}" for of in ("own", "average") for unit in range(16)]
     rows = [*read_first, *read_second, "second start", "last"]  # as in rust/src/network.rs
     rows += [*MORE_FACTS] * more
@@ -498,19 +496,15 @@ def network(
     assert len(all_numbers) == 16 * len(rows)
     for (what, unit), number in numbers.items():
         all_numbers[16 * rows.index(what) + unit] = number
-    return Network(all_numbers, save_paint)
+    return Network(all_numbers)
 
 
-def test_the_network_is_told_what_matters_today_and_also_sends_the_mechanic(
-    factory: Factory,
-) -> None:
+def test_the_same_network_starts_the_jobs_and_sends_the_mechanic(factory: Factory) -> None:
     # Two units of the first layer, passed on by the second, each count against the option:
-    # 0: a colour change (1) + save paint - 1, so nothing at all while save paint is 0;
+    # 0: a colour change;
     # 1: a repair (1) - its length (per 2 hours), so a long repair loses less.
     numbers: dict[tuple[str, int], float] = {
         ("colour change needed", 0): 1,
-        ("save paint", 0): 1,
-        ("start", 0): -1,
         ("a repair", 1): 1,
         ("length of the repair", 1): -1,
     }
@@ -527,12 +521,12 @@ def test_the_network_is_told_what_matters_today_and_also_sends_the_mechanic(
     red: dict[str, object] = {"id": "red", "colour": "red", "deadline": 900}
     blue: dict[str, object] = {"id": "blue", "colour": "blue", "deadline": 900}
     orders = [red, blue, red | {"id": "red again"}]
-
-    def order_of(save_paint: float) -> list[str]:
-        return [order for order, _ in started(painting, network(numbers, save_paint), *orders)]
-
-    assert order_of(save_paint=0) == ["red", "blue", "red again"]  # all equal: as they arrived
-    assert order_of(save_paint=1) == ["red", "red again", "blue"]
+    for numbers_of_it, order_of in (
+        ({}, ["red", "blue", "red again"]),  # all equal: as they arrived
+        (numbers, ["red", "red again", "blue"]),
+    ):
+        jobs = started(painting, network(numbers_of_it), *orders)
+        assert [order for order, _ in jobs] == order_of
 
     # The same network at a broken saw (30 minutes) and a broken paint machine (50).
     two_shifts = workshop(factory, {"City": {"Weld": 40}}, mechanics={"Max": {"shift": "Evening"}})

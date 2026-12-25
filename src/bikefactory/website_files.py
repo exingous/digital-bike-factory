@@ -75,7 +75,7 @@ def learning_for_page(factory: Factory) -> dict[str, object]:
     played = play_many(weeks, [other.rule for other in others])
     return {
         "aim": AIM,
-        "values": [round(training.worth(each), 3) for each in training.generations],
+        "values": [round(aim(each), 3) for each in training.generations],
         "others": [
             {"name": other.name, "value": round(aim(average(how)), 3)}
             for other, how in zip(others, played, strict=True)
