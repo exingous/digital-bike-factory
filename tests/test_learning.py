@@ -15,7 +15,14 @@ from pathlib import Path
 import pytest
 
 from bikefactory.cli import main
-from bikefactory.factory import Conversions, DataError, ExpressParts, Factory, load_factory
+from bikefactory.factory import (
+    Conversions,
+    DataError,
+    ExpressParts,
+    Factory,
+    MechanicCalledIn,
+    load_factory,
+)
 from bikefactory.genetic import begin_evolution, evolve
 from bikefactory.learning import (
     Training,
@@ -34,7 +41,7 @@ from bikefactory.rules import (
     new_network,
 )
 from bikefactory.runs import PoolError, Runs
-from bikefactory.simulator import ExpressEvent, Simulation, Summary, average, play_games
+from bikefactory.simulator import CallEvent, ExpressEvent, Simulation, Summary, average, play_games
 from bikefactory.training_file import save_training
 
 ROOT = Path(__file__).parents[1]
@@ -108,20 +115,37 @@ def test_both_learn_to_refuse_what_is_sold_at_a_loss_though_that_wins_points(
 
 
 @pytest.mark.parametrize("who", ["neural network", "genetic algorithm"])
-def test_both_learn_not_to_order_a_van_that_costs_more_than_it_brings(
-    who: str, small_file: Path, tmp_path: Path
+@pytest.mark.parametrize("help_for_money", ["express part", "called in"])
+def test_both_learn_not_to_pay_more_for_help_than_it_brings(
+    help_for_money: str, who: str, small_file: Path, tmp_path: Path
 ) -> None:
-    """Each step has one machine, one breaks a day, and its part comes in 20 to 40 hours. The expert
-    rule, which answers for an AI that never got this choice, would always order."""
+    """Each step has one machine. One breaks a day, and its part comes in 20 to 40 hours: a van
+    costs $10,000. Or four break a day, and a mechanic from home costs $40,000. The expert rule,
+    which answers for an AI that never got this choice, would always pay."""
     content = json.loads(small_file.read_text("utf-8"))
-    content["mechanics"] = {"Max": {"shift": "Day"}}
-    content["breakdowns"]["large"] = {
-        "average_per_day": 1,
-        "hands_on_minutes": {"shortest": 30, "longest": 60},
-        "wait_for_part_hours": {"shortest": 20, "longest": 40},
-    }
-    content["express_parts"] = {"allowed": True, "there_after_hours": 6, "least_hours_won": 1}
-    content["money"] |= {"repair_parts": {"large": 5}, "express_part": 10_000}
+    if help_for_money == "express part":
+        content["mechanics"] = {"Max": {"shift": "Day"}}
+        content["breakdowns"]["large"] = {
+            "average_per_day": 1,
+            "hands_on_minutes": {"shortest": 30, "longest": 60},
+            "wait_for_part_hours": {"shortest": 20, "longest": 40},
+        }
+        content["express_parts"] = {"allowed": True, "there_after_hours": 6, "least_hours_won": 1}
+        content["money"] |= {"repair_parts": {"large": 5}, "express_part": 10_000}
+    else:
+        content["shifts"]["Late"] = {"start": "16:00", "end": "24:00"}
+        content["mechanics"] = {"Max": {"shift": "Day"}, "Mia": {"shift": "Late"}}
+        content["breakdowns"] = {
+            "small": {"average_per_day": 4, "hands_on_minutes": {"shortest": 60, "longest": 240}}
+        }
+        content["mechanic_called_in"] = {
+            "allowed": True,
+            "there_after_minutes": 60,
+            "least_hours_won": 1,
+            "paid_at_least_hours": 4,
+            "hours_of_rest": 11,
+        }
+        content["money"] |= {"repair_parts": {"small": 5}, "hour_of_a_mechanic_called_in": 10_000}
     file = tmp_path / "factory.json"
     file.write_text(json.dumps(content), "utf-8")
     factory = load_factory(file)
@@ -131,18 +155,23 @@ def test_both_learn_not_to_order_a_van_that_costs_more_than_it_brings(
         for week in weeks:
             week.play(rule)
         events = [event for week in weeks for event in week.log()]
-        return Counter((e.what, e.by_hand) for e in events if isinstance(e, ExpressEvent))
+        about_help = [e for e in events if isinstance(e, ExpressEvent | CallEvent)]
+        return Counter((event.what, event.by_hand) for event in about_help)
 
+    yes, no = {
+        "express part": ("express part", "usual part"),
+        "called in": ("called in", "not called in"),
+    }[help_for_money]
     best: Rule
     if who == "neural network":
-        start = begin(factory, seed=5)
+        start = begin(factory, seed=6)
+        assert answers(Network(start.now.numbers)).keys() == {(yes, False)}  # always, by luck
         *_, training = learn(factory, start, generations=8, judging_weeks=range(641, 661))
-        assert answers(Network(start.now.numbers))["express part", False] == 32  # by luck
         best = training.best_network
     else:
         *_, evolved = evolve(factory, begin_evolution(factory, 5, 8, 2), range(641, 661))
         best = evolved.best_weights
-    assert answers(best) == {("usual part", False): 38}
+    assert answers(best).keys() == {(no, False)}  # False: not left to the expert rule
 
 
 def test_each_change_is_added_and_subtracted_on_the_same_weeks_and_all_others_are_new(
@@ -361,15 +390,26 @@ def test_with_more_to_choose_a_training_learns_that_too_and_must_start_from_noth
         begun = begin(refusing.model_copy(update=changes), seed=1)
         assert len(begun.now.numbers) == len(network.numbers)
 
-    # With vans, one that never learned to order them can't go on, nor one that did without them.
+    # Where parts come by van or mechanics can be called in, it also learns to pay for that. One
+    # that never learned it can't go on there, nor one that did where there is neither.
     vans = ExpressParts(allowed=True, there_after_hours=6, least_hours_won=1)
-    with_vans = refusing.model_copy(update={"express_parts": vans})
-    knows_vans = begin(with_vans, seed=1).now.numbers
-    assert len(knows_vans) == len(trained.numbers) + 16 * len(SOONER_FACTS)
-    with pytest.raises(DataError, match="never learned to pay for express parts, but .* it has to"):
-        begin(with_vans, seed=1, start=trained)
-    with pytest.raises(DataError, match="learned to pay for express parts, but .* there are none"):
-        begin(refusing, seed=1, start=Network(knows_vans))
+    calls = MechanicCalledIn(
+        allowed=True,
+        there_after_minutes=60,
+        least_hours_won=1,
+        paid_at_least_hours=4,
+        hours_of_rest=11,
+    )
+    for name, help_for_money in ("express_parts", vans), ("mechanic_called_in", calls):
+        with_help = refusing.model_copy(update={name: help_for_money})
+        knows_it = begin(with_help, seed=1).now.numbers
+        assert len(knows_it) == len(trained.numbers) + 16 * len(SOONER_FACTS)
+        candidate = begin_evolution(with_help, 1).candidates[0]
+        assert len(candidate) == len(FACTS) + len(MORE_FACTS) + len(SOONER_FACTS)
+        with pytest.raises(DataError, match="never learned to pay for .* it has to decide that"):
+            begin(with_help, seed=1, start=trained)
+        with pytest.raises(DataError, match="learned to pay for .* it can do neither"):
+            begin(refusing, seed=1, start=Network(knows_it))
 
     # The facts of one don't fit the other, so neither can go on in the other factory.
     for factory, start, says in (

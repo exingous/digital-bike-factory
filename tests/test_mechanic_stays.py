@@ -114,6 +114,14 @@ def test_in_the_afternoon_he_only_stays_if_the_next_mechanic_has_another_repair_
         (600, "Mia", "sent", "cut-2"),
         (720, "Mia", "repaired", "cut-2"),
     ]
+    # With a second mechanic in the evening, only one saw is left for the two of them: he goes home.
+    mechanics = {"Max": {"shift": "Day"}, "Mia": {"shift": "Late"}, "Moe": {"shift": "Late"}}
+    run, _ = played(two_shifts(factory, mechanics=mechanics), table, saws[0])
+    assert [event for event in repairs(run) if event[0] == 480] == [
+        (480, "Max", "stopped", "assemble"),
+        (480, "Mia", "sent", "assemble"),
+        (480, "Moe", "sent", "cut-1"),
+    ]
     # A saw that nobody can repair yet, because its part comes at 16:01, is no reason to stay.
     assert from_four_on(Breakdown(460, "cut-1", "large", 10, 21))[:3] == [
         *goes_on[:2],

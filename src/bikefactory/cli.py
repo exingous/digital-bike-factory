@@ -245,6 +245,18 @@ def _mechanic_stays(factory: Factory) -> str:
     )
 
 
+def _mechanic_called_in(factory: Factory) -> str:
+    call = factory.mechanic_called_in
+    if not call or not factory.mechanics_can_be_called_in:
+        return ""
+    return (
+        "When a machine breaks and the mechanic on shift has other repairs to do first,\n"
+        "the other one can be called in from home. He is there after "
+        f"{call.there_after_minutes} minutes, or as soon\nas he has had {call.hours_of_rest} "
+        "hours of rest.\n"
+    )
+
+
 def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
     models = {name: model.minutes for name, model in factory.models.items()}
     parts = [
@@ -274,6 +286,7 @@ def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
             "night, and the mechanic is free meanwhile. Only hands-on work stops for the\n"
             "night: that, or a busy mechanic, makes a repair longer than the total.\n"
             + _mechanic_stays(factory)
+            + _mechanic_called_in(factory)
             + _breakdowns(factory)
         )
     else:
@@ -786,7 +799,11 @@ def _show_genetic(args: argparse.Namespace) -> str:
     more = (
         "\nIt accepts a new order if the sum of its own facts is 0 or more, and converts a\n"
         "machine if that sum is above 0."
-        + (" It pays for an express part by the same rule." if SOONER_FACTS.keys() <= known else "")
+        + (
+            " It pays for an express part, and calls in a\nmechanic, by the same rule."
+            if SOONER_FACTS.keys() <= known
+            else ""
+        )
     )
 
     def in_dollars(what: str) -> str:

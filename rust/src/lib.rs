@@ -3,6 +3,7 @@
 //! The rules are in plain Rust files such as `durations.rs` and `simulator.rs`. `python.rs`
 //! and `browser.rs` only pass numbers in and answers out: no rule is ever written there.
 
+pub mod call_in;
 pub mod carts;
 pub mod choices;
 pub mod conversion;
@@ -13,6 +14,7 @@ pub mod factory;
 pub mod facts;
 pub mod floor;
 pub mod map;
+pub mod mechanics;
 pub mod money;
 pub mod network;
 pub mod offer;
@@ -21,6 +23,7 @@ pub mod play_many;
 pub mod rules;
 pub mod score;
 pub mod simulator;
+pub mod sooner;
 pub mod stays;
 pub mod weighted_sum;
 

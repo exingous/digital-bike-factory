@@ -1,5 +1,5 @@
 //! The neural network: small, and the same one for the jobs, for the mechanic, for new orders, for
-//! conversions and for express parts (D-031).
+//! conversions and for what makes a machine work again sooner (D-031).
 //!
 //! 1. First layer: each option is read alone, by 16 units. A unit multiplies each thing it reads by
 //!    a number of its own, and adds up. Below 0 it gives 0: without this bend, two layers could do
@@ -9,18 +9,18 @@
 //! 3. Second layer: 16 other units read those 32 values.
 //! 4. One last sum gives the score of the option. The highest wins. An order that has just arrived is
 //!    read alone, and accepted if its score is 0 or more. A machine is only converted if the highest
-//!    score is above 0 (D-048), and so is an express part paid for (D-051).
+//!    score is above 0 (D-048), and so is an express part or a mechanic from home paid for (D-051).
 //!
 //! Learning is changing the numbers, and Python does that. The network only runs here, in training
 //! as on the web page. It only adds and multiplies, which gives the same digits on every computer.
 
 use crate::choices::{Repair, Trio};
 use crate::conversion::{Conversion, Exchange};
-use crate::express::{ExpressPart, Sooner};
 use crate::factory::{Factory, Order};
 use crate::facts::{CONVERSION_FACTS, JOB_FACTS, Moment, ORDER_FACTS, REPAIR_FACTS, SOONER_FACTS};
 use crate::floor::Floor;
 use crate::offer::Offer;
+use crate::sooner::Sooner;
 
 /// In each of the two layers.
 const UNITS: usize = 16;
@@ -42,7 +42,7 @@ pub struct Network {
     /// order and leaves every machine as it is.
     order_facts: Vec<Units>,
     conversion_facts: Vec<Units>,
-    /// Empty if it learned where there are no express parts.
+    /// Empty if it learned where nothing makes a machine work again sooner: see `Sooner`.
     sooner_facts: Vec<Units>,
     /// What the units have before they read any fact: their own start, and the things that are
     /// the same for all the options of a choice.
@@ -75,7 +75,7 @@ impl Network {
         if ![needed, with_more, with_sooner].contains(&numbers.len()) {
             return Err(format!(
                 "{} numbers for a network of {needed}, or {with_more} with orders and conversions, or \
-                 {with_sooner} with express parts too",
+                 {with_sooner} with express parts and calls too",
                 numbers.len()
             ));
         }
@@ -182,17 +182,11 @@ impl Network {
     }
 
     /// `None`: it never learned to say.
-    pub fn orders_express(
-        &self,
-        factory: &Factory,
-        floor: &Floor,
-        part: &ExpressPart,
-    ) -> Option<bool> {
+    pub fn pays_for(&self, sooner: &Sooner) -> Option<bool> {
         if self.sooner_facts.is_empty() {
             return None;
         }
-        let of = Sooner::by_express(factory, floor, part);
-        let facts: Vec<f32> = SOONER_FACTS.iter().map(|f| f.of(&of) as f32).collect();
+        let facts: Vec<f32> = SOONER_FACTS.iter().map(|f| f.of(sooner) as f32).collect();
         Some(self.read_options(&[0.0; UNITS], &self.sooner_facts, &facts)[0] > 0.0)
     }
 
@@ -275,8 +269,8 @@ fn bend(units: Units) -> Units {
 /// How large each number of a new network should typically be, in the order of `Network::new`. A
 /// unit that reads n values adds up n products, so each gets 1/√n: then the sum is about as large
 /// as one value, whatever the layer. The starts begin at 0. `with_more`: for a factory where orders can
-/// be refused or machines converted. `with_sooner`: also for one with express parts, which are never
-/// without the rows before them.
+/// be refused or machines converted. `with_sooner`: also for one with express parts or mechanics who are
+/// called in, and these rows are never without the ones before them.
 pub fn first_sizes(with_more: bool, with_sooner: bool) -> Vec<f64> {
     let inputs = JOB_FACTS.len() + REPAIR_FACTS.len() + 1;
     let if_more = |facts: usize| if with_more || with_sooner { facts } else { 0 };

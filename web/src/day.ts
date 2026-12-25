@@ -1,6 +1,7 @@
 // What is true at one whole minute. No drawing and no React here.
 
 import {
+  type Call,
   type Conversion,
   type Express,
   type Job,
@@ -41,6 +42,7 @@ export type Machine = {
   beside?: Bike; // waits here for a cart
   partArrives?: number;
   express?: Express; // a van brings that part, or has brought it
+  call?: Call; // somebody comes from home to repair it, or is at work
   repaired?: number; // from 0 to 1
 };
 
@@ -93,9 +95,10 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
     }
     const broken = latest(moves.repairs[number], minute, ({ from }) => from);
     if (broken !== undefined && minute < broken.until) {
-      const { partArrives, visits, express } = broken;
+      const { partArrives, visits, express, call } = broken;
       machine.partArrives = partArrives;
       machine.express = express;
+      machine.call = call;
       const visit = visits.find(({ from, until }) => from <= minute && minute < until);
       if (visit) {
         machine.state = "in repair";

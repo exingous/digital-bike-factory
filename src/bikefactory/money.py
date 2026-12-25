@@ -23,6 +23,7 @@ Choice = Literal[
     "express part",
     "work after the shift",
     "mechanic who stays",
+    "mechanic called in",
     "conversion",
 ]
 EveryDay = Literal["wages", "rent", "wear of the machines", "insurance and office"]

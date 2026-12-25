@@ -1,0 +1,129 @@
+//! What our own mechanics will do next, if nobody helps them and nothing else breaks. Whoever is asked to
+//! pay for help must know how it would go without (D-051).
+//!
+//! Nothing is added up here: a copy of the floor is played on by its own rules, the same functions that
+//! the simulator uses. So it is known who goes home at 16:00, who stays and what waits in the queue.
+//! Only one thing is a guess: whoever runs the factory chooses which repair goes first. Here it is
+//! always the shortest, as for the simple rules.
+
+use crate::choices::{Repair, broken_machines, possible_repairs};
+use crate::factory::Factory;
+use crate::floor::{Floor, MachineState, MechanicAtWork};
+use crate::rules::shortest_repair;
+use crate::stays::end_shift;
+
+/// What our own mechanics do for each machine, by its place in the factory file. `None`: never, because
+/// there is no mechanic.
+pub struct WithoutHelp {
+    /// When one of them begins with it. For a machine that is not broken it means nothing.
+    pub comes: Vec<Option<u64>>,
+    /// When it works again. For most of them that is now.
+    pub works_again: Vec<Option<u64>>,
+}
+
+/// Plays on until every machine works again.
+pub fn without_help(factory: &Factory, floor: &Floor) -> WithoutHelp {
+    let mut ahead = only_machines(floor);
+    let mut comes = vec![None; ahead.machines.len()];
+    let mut works_again = comes.clone();
+    loop {
+        do_what_is_due(factory, &mut ahead);
+        let now = ahead.now;
+        for (place, machine) in ahead.machines.iter().enumerate() {
+            // `get_or_insert` only writes the first time.
+            match machine.state {
+                MachineState::Broken(broken) if broken.mechanic.is_some() => {
+                    comes[place].get_or_insert(now);
+                }
+                MachineState::Broken(_) | MachineState::Converting { .. } => {}
+                _ => {
+                    works_again[place].get_or_insert(now);
+                }
+            }
+        }
+        let is_all_known = works_again.iter().all(Option::is_some);
+        match next_change(factory, &ahead) {
+            Some(minute) if !is_all_known => ahead.now = minute,
+            _ => return WithoutHelp { comes, works_again },
+        }
+    }
+}
+
+/// A copy with all that the rules about mechanics look at. Copying a week of bikes would take long.
+fn only_machines(floor: &Floor) -> Floor {
+    Floor {
+        machines: floor.machines.clone(),
+        worked_until: floor.worked_until.clone(),
+        bikes: Vec::new(),
+        unfinished: Vec::new(),
+        worker_is_busy: Vec::new(),
+        areas: Vec::new(),
+        carts: Vec::new(),
+        ..*floor // the clock and the two closings
+    }
+}
+
+/// In the order of the simulator: what is done ends, shifts end, and whoever is free begins.
+fn do_what_is_due(factory: &Factory, ahead: &mut Floor) {
+    let now = ahead.now;
+    for machine in &mut ahead.machines {
+        let is_done = match machine.state {
+            MachineState::Broken(broken) => broken.mechanic.is_some() && broken.work_left(now) == 0,
+            MachineState::Converting { until, .. } => until <= now,
+            _ => false,
+        };
+        if is_done {
+            machine.state = MachineState::Free;
+        }
+    }
+    for machine in 0..ahead.machines.len() {
+        end_shift(factory, ahead, machine);
+    }
+    loop {
+        let repairs = possible_repairs(factory, ahead);
+        if repairs.is_empty() {
+            return;
+        }
+        begin(ahead, &repairs[shortest_repair(&repairs, |_| 0)]);
+    }
+}
+
+/// The mechanic begins with this repair now.
+pub fn begin(floor: &mut Floor, repair: &Repair) {
+    if let MachineState::Broken(broken) = &mut floor.machines[repair.machine].state {
+        broken.mechanic = Some(MechanicAtWork {
+            mechanic: repair.mechanic,
+            since: floor.now,
+            until_done: false,
+        });
+    }
+}
+
+/// The next minute in which something changes for the mechanics: one of them comes, is done or goes
+/// home, or a part is there.
+pub fn next_change(factory: &Factory, floor: &Floor) -> Option<u64> {
+    let now = floor.now;
+    let mechanics = &factory.numbers.mechanics;
+    let repairs = broken_machines(floor).filter_map(|(_, broken)| match broken.mechanic {
+        Some(at_work) if at_work.since > now => Some(at_work.since), // on the way
+        Some(at_work) => {
+            let done = at_work.since + broken.minutes_left;
+            let goes_home = mechanics[at_work.mechanic].end_after(at_work.since);
+            Some(if at_work.until_done {
+                done
+            } else {
+                done.min(goes_home)
+            })
+        }
+        None => Some(broken.part_arrives).filter(|&minute| minute > now),
+    });
+    let conversions = floor
+        .machines
+        .iter()
+        .filter_map(|machine| match machine.state {
+            MachineState::Converting { until, .. } => Some(until),
+            _ => None,
+        });
+    let shifts = mechanics.iter().map(|shift| shift.next_start(now));
+    shifts.chain(repairs).chain(conversions).min()
+}

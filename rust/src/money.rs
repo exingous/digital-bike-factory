@@ -57,6 +57,7 @@ pub enum Reason {
     ExpressPart,
     WorkAfterTheShift,
     MechanicStays,
+    MechanicCalledIn,
     Conversion,
     Wages,
     Rent,
@@ -164,6 +165,13 @@ impl MoneyNumbers {
                     let wage = minutes_at(repair.minutes_left, an_hour);
                     let entry = goes_out(event.minute, Reason::MechanicStays, wage);
                     entries.push(entry.at(repair.machine));
+                    continue;
+                }
+                What::CalledIn { call, .. } => {
+                    let rules = factory.mechanic_called_in.as_ref();
+                    let price = rules.map_or(0, |rules| rules.price(&call));
+                    let entry = goes_out(event.minute, Reason::MechanicCalledIn, price);
+                    entries.push(entry.at(call.machine));
                     continue;
                 }
                 What::Converting { conversion, .. } => {
@@ -335,7 +343,7 @@ impl Entry {
 }
 
 /// What some minutes cost, at this price for an hour.
-fn minutes_at(minutes: u64, an_hour: u64) -> u64 {
+pub fn minutes_at(minutes: u64, an_hour: u64) -> u64 {
     divided(minutes * an_hour, 60)
 }
 

@@ -1,5 +1,6 @@
 //! What a web page sees. No rules here, only the passage.
 
+use crate::call_in::Call;
 use crate::choices::{Repair, Trio};
 use crate::conversion::Conversion;
 use crate::durations;
@@ -187,6 +188,9 @@ impl Simulation {
             What::ExpressPart { part, by_hand } => (16, 0, express_numbers(part, *by_hand)),
             What::UsualPart { part, by_hand } => (17, 0, express_numbers(part, *by_hand)),
             What::Stays(repair) => (18, 0, repair_numbers(repair)),
+            What::CalledIn { call, by_hand } => (19, 0, call_numbers(call, *by_hand)),
+            What::NotCalledIn { call, by_hand } => (20, 0, call_numbers(call, *by_hand)),
+            What::CameIn(repair) => (21, 0, repair_numbers(repair)),
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;
@@ -247,6 +251,17 @@ fn express_numbers(part: &ExpressPart, by_hand: bool) -> Vec<u64> {
         part.machine as u64,
         part.arrives,
         part.instead_of,
+        u64::from(by_hand), // 1: yes
+    ]
+}
+
+fn call_numbers(call: &Call, by_hand: bool) -> Vec<u64> {
+    vec![
+        call.machine as u64,
+        call.mechanic as u64,
+        call.arrives,
+        call.instead_of,
+        call.repair_minutes,
         u64::from(by_hand), // 1: yes
     ]
 }

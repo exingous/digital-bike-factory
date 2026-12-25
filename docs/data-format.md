@@ -50,6 +50,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `conversions` | optional: which machines a mechanic can [turn into which](#converting-a-machine), see there | |
 | `express_parts` | optional: when a van can [bring a part sooner](#an-express-part), see there | |
 | `mechanic_stays` | optional: when a mechanic [stays to end a repair](#a-mechanic-who-stays), see there | |
+| `mechanic_called_in` | optional: when the mechanic who is at home can be [called in for a repair](#a-mechanic-who-is-called-in), see there | |
 | `step_time_variation_percent` | typical gap between a real step time and its average, 0 to 100 | `20` |
 | `paint_change.step` | the step where changing colour takes time | `"Paint"` |
 | `paint_change.minutes` | whole minutes, 0 or more | `8` |
@@ -102,6 +103,7 @@ error, and so is a price for a model that the factory does not build.
 | `express_part` | on top of the repair parts, if [a van brings the part](#an-express-part) | `1500` |
 | `hour_of_work_after_the_shift` | for a worker who ends a job after the shift, on top of the wages | `45` |
 | `hour_of_a_mechanic_who_stays` | for a mechanic who [ends a repair after the shift](#a-mechanic-who-stays), on top of the wages | `54` |
+| `hour_of_a_mechanic_called_in` | for a mechanic who [comes from home for a repair](#a-mechanic-who-is-called-in), on top of the wages | `54` |
 | `wages_an_hour.worker`, `.mechanic` | paid for the hours of their shift, busy or not | `{"worker": 30, "mechanic": 36}` |
 | `each_day.rent`, `.wear_of_the_machines`, `.insurance_and_office` | paid every day | `3000`, `3800`, `6000` |
 | `where_from.<entry>` | text: "invented", or where the number was found; one for each entry above except `currency` | `"invented"` |
@@ -174,7 +176,8 @@ in the night, so that a broken paint booth does not ruin a week ([D-051](../kb/0
   of the step must not be able to do the usual work alone. Hours after the closing of the last day that brings orders don't
   count: a factory knows on Friday that nothing new comes on Saturday. The usual work is that of a day with `orders_per_day` orders,
   each model as often as the others, in base minutes. A machine that is out itself counts as one of the others only if it works
-  again before the van is there. In this factory that asks at Bend, Paint, Wheels, Drivetrain, Assemble and Test,
+  again before the van is there, and that includes the time until a mechanic is free for it, as
+  [our own one](#a-mechanic-who-is-called-in) comes for any repair. In this factory that asks at Bend, Paint, Wheels, Drivetrain, Assemble and Test,
   and at the others if two of their machines are out.
 - **Money**: `money.express_part`, paid when it is ordered, on top of the usual price of the part. It stays paid.
 - **At night** the van comes all the same. The repair begins when a mechanic is there, as with the usual part.
@@ -192,8 +195,8 @@ night for 20 minutes of work ([D-051](../kb/04-decisions.md)). It is a rule of t
 | `allowed` | `false` switches it off, and then a run is the same as without this entry | `true` |
 | `at_most_hours` | if more is missing, the mechanic goes home and the repair waits for the next one, whole hours, > 0 | `4` |
 
-- **If nobody can go on with it**, as at midnight, the mechanic always stays. If the next one is free, as at 16:00, only
-  when another broken machine waits that could be repaired now: the next mechanic begins with that one.
+- **If nobody can go on with it**, as at midnight, the mechanic always stays. If others are free, as at 16:00, only
+  when each of them has another broken machine to begin with, one that could be repaired now.
 - **Only this one repair**: then the mechanic goes home. Without the rule, the next one goes on with the minutes left.
 - **Never into the next shift**: the repair must be done when the mechanic's own next shift begins.
 - **Not after the last closing** of a run: nobody would use the machine any more.
@@ -202,6 +205,40 @@ night for 20 minutes of work ([D-051](../kb/04-decisions.md)). It is a rule of t
 - **What an AI sees**: nothing new. A repair that ends in the night counts as done at closing time.
 
 `bikefactory run` lists who stayed, at which machine, for how long, when it was repaired and what that cost.
+
+## A mechanic who is called in
+
+A machine has broken, no part is missing, and the mechanic on shift has other repairs to do first. For more money the
+other one comes from home, does this one repair and goes home again ([D-051](../kb/04-decisions.md)).
+
+| Field of `mechanic_called_in` | Meaning | Example |
+|---|---|---|
+| `allowed` | `false` switches it all off, and then a run is the same as without this entry | `true` |
+| `there_after_minutes` | from the call until the mechanic is there, whole minutes, > 0 | `60` |
+| `least_hours_won` | nobody is asked if the machine works again fewer opening hours sooner than this, whole hours, > 0 | `1` |
+| `paid_at_least_hours` | a shorter repair costs as much as one of so many hours, whole hours, > 0 | `4` |
+| `hours_of_rest` | between two days of work of a mechanic, whole hours, 1 to 23 | `11` |
+
+- **When**: once, in the minute when the machine breaks, as for an [express part](#an-express-part). It is never both: one is
+  for a part that is missing, the other for hands. The answer is final.
+- **When our own one would come**: the simulator plays on what is known at that minute, by the rules of the floor. So it
+  knows the repairs and conversions that go on, what waits, which part arrives when, who goes home and who
+  [stays](#a-mechanic-who-stays). Two things nobody knows: what breaks later, and which repair goes first, because
+  whoever runs the factory chooses that. Here it is the shortest, as for the simple rules.
+  With 60 minutes on the way and 1 hour to win, that means: in 2 hours or later.
+- **Only where the answer matters**: hours after the closing of the last day that brings orders don't count, and nobody is
+  asked if the other machines of the step can do the usual work alone, both as for an express part.
+- **Who can come**: a mechanic who is not on shift, not at work and not called yet. Either after the own shift, or
+  before it: then the mechanic comes when the hours of rest since the last work are over, and is done when the shift begins.
+  In both cases the repair must be done when the factory closes, and the hours of rest must fit before the next day of work.
+- **Once between two rests**: whoever has stayed or was called in does neither again before the next rest. So nobody
+  works for more than 24 hours minus the rest, 13 in this factory. Where nobody can be called in, nothing is said about rest.
+- **Then home**: the hours that are paid at least are a price, not a time to work.
+- **Money**: `money.hour_of_a_mechanic_called_in` for each minute of the repair and at least for `paid_at_least_hours`, paid
+  when somebody calls. In this factory that is $216 for a repair of up to 4 hours.
+
+Who pays: see [the rules](#the-rules). `bikefactory run` lists every time that somebody could have come, with who, when, when our
+own one was expected, the answer, the price, and who decided.
 
 ## Day file
 
@@ -302,6 +339,7 @@ Each amount belongs to one event of the run and is rounded to whole cents (a hal
 | Converted machines | when the mechanic begins, also if a breakdown then stops it |
 | Work after the shift | for the minutes a worker needs to end a job after the shift, on top of the wages |
 | Mechanics who stay | when their shift ends, for all the minutes they stay, on top of the wages |
+| Mechanics called in | when somebody calls, for the whole repair, on top of the wages |
 | Wages, rent, wear of the machines, insurance and office | each day, until the last one with new orders |
 
 - **The day without new orders** at the end of a week has no wages and no rent. It only finishes what is left, so
@@ -378,14 +416,17 @@ conversion, and choose the one with the highest sum or score, if that is above 0
 always go together: whoever learns in a factory with one of the two choices gets all twenty, and can also
 play where both are possible. Those that learned without them convert nothing.
 
-**Where [parts can come by van](#an-express-part)**, the first three rules never pay for it. The expert rule pays if no other
-machine can be converted to the step: converting is cheaper and nearly as quick. In this factory that means a paint booth, or a
-second welding machine. The genetic algorithm and the network get seven facts: how much sooner the
-machine works again (the same opening hours), what that costs, how busy its step is without it for 3 hours, how many hours of
-repairs the mechanic already has to do at other machines (not those that wait for a part themselves), whether another
-machine can be converted, how many machines are blocked before the step, and one that is always 1. They pay if their sum or score is above 0.
-None of the seven says that it is about a part, so the same answer can serve for other help that costs money. For those
-that learned without these facts, the expert rule decides, and `bikefactory run` says so.
+**Where [parts can come by van](#an-express-part) or [mechanics can be called in](#a-mechanic-who-is-called-in)**, the first
+three rules never pay for it. The expert rule always calls in the mechanic. It pays for a van if no other machine can be
+converted to the step: converting is cheaper and nearly as quick. In this factory that means a paint booth, or a second
+welding machine.
+
+To the genetic algorithm and the network both are the same question: pay so much to have this machine back so many hours
+sooner? They get six facts: how much sooner it works again (the same opening hours, more than 16 count as 16), what
+that costs, how busy its step is without it for 3 hours, how busy a usual day keeps the other machines of the step
+(always above 1: else nobody is asked), whether another machine can be converted, and one that is always 1. They pay if their
+sum or score is above 0. None of the six says whether it is about a part or a mechanic. For those that learned without these
+facts, the expert rule decides, and `bikefactory run` says so.
 
 `data/expert-rule.json` holds how much each thing counts. `bikefactory tune` writes it: it tries
 many settings on tuning weeks, keeps the best ones, tries others close to them, and so on. The
@@ -456,7 +497,8 @@ uv run bikefactory train network                 # learns again, from nothing
 It gives every possible job a score, and the highest wins; of equal ones, the bike that arrived first.
 The same network chooses the repairs. It is small: 1,216 numbers ([D-031](../kb/04-decisions.md)), and
 320 more for the facts about [orders to refuse](#refusing-an-order) and [machines to convert](#converting-a-machine).
-One that learns where [parts can come by van](#an-express-part) has 112 more after them:
+One that learns where [parts can come by van](#an-express-part) or [mechanics can be called in](#a-mechanic-who-is-called-in)
+has 96 more after them:
 
 1. A first layer of 16 units reads each job alone: the same facts as the genetic algorithm, and whether
    it is a repair.
@@ -493,7 +535,8 @@ not at all. So it can be read while the training runs, and the training can be s
   network, for example with `--factory` for another factory. The same command goes on with this one
   too, also without `--start-from`. Both factories have [orders to refuse](#refusing-an-order) or
   [machines to convert](#converting-a-machine), or neither has: a network that never learned it can't begin with it, so
-  in such a factory it starts from nothing. The same is true of [express parts](#an-express-part).
+  in such a factory it starts from nothing. The same is true of [express parts](#an-express-part) and
+  [mechanics who are called in](#a-mechanic-who-is-called-in), which are one question to it.
 - Every training, whatever its seed or start, puts its best network in `data/network.json` when it ends, and how it
   learned in `data/network-training.json`: after several, the last one is there. `--save FILE` keeps the network
   somewhere else, and leaves both as they are.
@@ -777,7 +820,8 @@ still broken is ignored. ([D-023](../kb/04-decisions.md))
 
 The wait for the part starts when the machine breaks. A mechanic can only be sent once the part
 is there, then does all the hands-on work. A repair stops when the mechanic's shift ends, and is
-offered again to the next one with its minutes left, unless the mechanic [stays](#a-mechanic-who-stays).
+offered again to the next one with its minutes left, unless the mechanic [stays](#a-mechanic-who-stays). One who was
+[called in](#a-mechanic-who-is-called-in) ends it, and nobody else can take it meanwhile.
 
 A run can be several day files in a row. Its times count from the first morning, so 08:00 on the
 second day is minute 1440, and the ids become `day 1 O1`, `day 2 O1`. What is not finished at

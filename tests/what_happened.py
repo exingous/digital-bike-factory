@@ -16,6 +16,7 @@ from bikefactory.runs import Run
 from bikefactory.simulator import (
     BlockedEvent,
     BreakdownEvent,
+    CallEvent,
     ConversionEvent,
     Event,
     ExpressEvent,
@@ -243,7 +244,7 @@ def what_happened(
         elif isinstance(event, RepairEvent):
             machine = machines[event.repair.machine]
             mechanic = event.repair.mechanic
-            if event.what == "sent":
+            if event.what in ("sent", "came in"):
                 sent[mechanic] = now
                 during(f"machine {machine}", now, minutes, "in repair")
                 continue
@@ -312,6 +313,9 @@ def why_at_each_minute(this: Played, happened: dict[str, list[str]]) -> dict[str
     broken: list[list[str]] = [[""] * minutes for _ in machines]
     comes: list[list[int | None]] = [[None] * minutes for _ in steps]  # the next cart with a bike
     since: dict[str, int] = {}
+    came_in: set[tuple[str, int]] = (
+        set()
+    )  # mechanic and day: then there is no rest left to stay too
     stay = factory.mechanic_stays if factory.mechanics_can_stay else None
     for event in log:
         now = event.minute
@@ -345,16 +349,23 @@ def why_at_each_minute(this: Played, happened: dict[str, list[str]]) -> dict[str
                 row_of[now:] = ["waits for mechanic"] * (minutes - now)
                 for minute in range(now, min(part.arrives, minutes)):
                     row_of[minute] = f"waits for part, until {part.arrives}"
+            case CallEvent(what="called in", call=call):
+                text = f"waits for mechanic, comesAt {call.arrives}"
+                broken[machines[call.machine]][now:] = [text] * (minutes - now)
             case RepairEvent(repair=repair):
                 row_of = broken[machines[repair.machine]]
-                if event.what == "sent":
+                if event.what == "came in":  # and does this one repair, whatever the shifts are
+                    came_in.add((repair.mechanic, now // MINUTES_PER_DAY))
+                    text = f"in repair, until {now + repair.minutes_left}, isDone true"
+                elif event.what == "sent":
                     morning = now // MINUTES_PER_DAY * MINUTES_PER_DAY
                     goes_home = morning + shifts[factory.mechanics[repair.mechanic].shift][1]
                     ends = now + repair.minutes_left
                     after = ends - goes_home
                     is_done = "true" if after <= 0 else "false"
                     text = f"in repair, until {min(ends, goes_home)}, isDone {is_done}"
-                    if stay and 0 < after <= 60 * stay.at_most_hours:
+                    can_stay = stay and (repair.mechanic, now // MINUTES_PER_DAY) not in came_in
+                    if can_stay and stay and 0 < after <= 60 * stay.at_most_hours:
                         # At midnight it is sure, except when nobody will use the machine any more.
                         is_midnight = goes_home - morning == open_minutes(factory)
                         if not is_midnight:
@@ -426,7 +437,9 @@ def why_at_each_minute(this: Played, happened: dict[str, list[str]]) -> dict[str
     for machine, step_at in enumerate(step_of):
         reasons[f"why {machine}"] = []
         for minute, state in enumerate(happened[f"machine {machine}"]):
-            if state == "waits for mechanic":
+            if state == "waits for mechanic" and "comesAt" in broken[machine][minute]:
+                reason = broken[machine][minute]
+            elif state == "waits for mechanic":
                 they = [happened[f"mechanic {n}"][minute] for n in range(len(factory.mechanics))]
                 on_shift = [it.split()[1] for it in they if it.startswith("at") and "," not in it]
                 stay_at = [it.split()[1].strip(",") for it in they if it.endswith(", late")]

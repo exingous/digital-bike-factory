@@ -36,6 +36,7 @@ def summary(
     parts += _breakdowns(factory, numbers, log, at)
     parts += _mechanics_who_stayed(factory, numbers, run, at)
     parts += _express_parts(factory, numbers, at)
+    parts += _mechanics_called_in(factory, numbers, run, at)
     parts += _conversions(factory, numbers, at)
     return "\n\n".join(parts)
 
@@ -441,6 +442,46 @@ def _express_parts(factory: Factory, numbers: RunNumbers, at: partial[str]) -> l
         else ""
     )
     return [f"{text}\n{table(headers, rows)}{_more(numbers.vans, 'offered')}{never_learned}"]
+
+
+def _mechanics_called_in(
+    factory: Factory, numbers: RunNumbers, run: Simulation, at: partial[str]
+) -> list[str]:
+    """Also those who were not wanted, as for the express parts."""
+    if not factory.mechanics_can_be_called_in:
+        return []
+    called = [event for event in numbers.calls if event.what == "called in"]
+    text = f"Mechanics called in from home: {len(called)}, of {len(numbers.calls)} that could have"
+    text += " come"
+    if not numbers.calls:
+        return [text]
+    headers = ["Machine", "Broke", "Mechanic", "There", "Repaired", "Our own one", "Called"]
+    paid: dict[tuple[int, str | None], str] = {}
+    if factory.money:
+        currency = factory.money.currency
+        entries = [e for e in run.entries() or () if e.reason == "mechanic called in"]
+        paid = {(e.minute, e.machine): amount(-e.cents, currency) for e in entries}
+        text += f", for {amount(-sum(e.cents for e in entries), currency)}"
+    rows = [
+        [
+            event.call.machine,
+            at(event.minute),
+            event.call.mechanic,
+            at(event.call.arrives),
+            at(event.call.arrives + event.call.repair_minutes),
+            at(event.call.instead_of),
+            "yes" if event.what == "called in" else "no",
+            *([paid.get((event.minute, event.call.machine), "-")] if factory.money else []),
+            "the expert rule" if event.by_hand else "the method itself",
+        ]
+        for event in numbers.calls[:MOST_ROWS_LISTED]
+    ]
+    headers += ["Paid"] if factory.money else []
+    headers += ["Decided by"]
+    note = "\nOur own one: when the mechanic on shift would have come, as far as one could know."
+    if any(event.by_hand for event in numbers.calls):
+        note += "\nThe expert rule decides for a method that never learned to. It always calls."
+    return [f"{text}\n{table(headers, rows)}{_more(numbers.calls, 'possible calls')}{note}"]
 
 
 def _conversions(factory: Factory, numbers: RunNumbers, at: partial[str]) -> list[str]:

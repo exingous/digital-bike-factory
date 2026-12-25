@@ -13,6 +13,8 @@ pub struct Floor {
     /// The closing of the last day that brings orders. A factory knows on Friday that nothing new
     /// comes on Saturday.
     pub orders_end: u64,
+    /// The last closing of the run. From then on nobody works any more.
+    pub closes: u64,
     /// In order of arrival, the refused orders too. One that waits for an answer is not here yet.
     pub bikes: Vec<Bike>,
     /// The places in `bikes` of those that are still to finish, also in order of arrival. Late in a
@@ -20,6 +22,9 @@ pub struct Floor {
     pub unfinished: Vec<usize>,
     pub machines: Vec<Machine>,
     pub worker_is_busy: Vec<bool>,
+    /// Until when each mechanic last works outside the shift: stays, or was called in (D-051). `None`: never
+    /// yet.
+    pub worked_until: Vec<Option<u64>>,
     /// The waiting area before each step.
     pub areas: Vec<Area>,
     /// Empty in a factory without carts.
@@ -182,15 +187,17 @@ pub struct Broken {
 impl Broken {
     /// The mechanic's work that is left at this minute, also in the middle of it.
     pub fn work_left(&self, now: u64) -> u64 {
-        let done = self.mechanic.map_or(0, |at_work| now - at_work.since);
-        self.minutes_left - done
+        // `saturating_sub` stops at 0: whoever was called in may still be on the way.
+        let done = |at_work: MechanicAtWork| now.saturating_sub(at_work.since);
+        self.minutes_left - self.mechanic.map_or(0, done)
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MechanicAtWork {
     pub mechanic: usize,
+    /// Later than now if he was called in and is on the way.
     pub since: u64,
-    /// The shift is over, and he only stays until this repair is done (D-051).
-    pub stays: bool,
+    /// It is not his shift: he stays, or was called in, and goes home when this repair is done (D-051).
+    pub until_done: bool,
 }

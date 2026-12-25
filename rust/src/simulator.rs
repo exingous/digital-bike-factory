@@ -1,25 +1,29 @@
 //! Plays one or several days, from event to event. No randomness and no files in here (D-020).
 //!
 //! The run stops at every choice. `express_part()` is a part that a machine that has just broken could
-//! get by van, and `order_express()` says yes or no, if this factory has express parts. Or `offer()` is
+//! get by van, and `order_express()` says yes or no, if this factory has express parts. Or `call()` is a
+//! mechanic who could be called in for it, and `call_in()` says yes or no. Or `offer()` is
 //! an order that has just arrived, and `answer()` accepts or refuses it, if this factory may refuse
 //! orders. Or `repairs()` lists the broken machines a mechanic can go to, and `send_mechanic()` picks
 //! one. Or `conversions()` lists the machines that can be turned into one for another step, and
 //! `convert()` picks one, or none. Or `trios()` lists the jobs that can start, and `choose()` picks one.
 //! All of them then run on to the next choice. When there is none, the run is over.
 
+use crate::call_in::{Call, possible_call};
 use crate::carts::{Carts, Ride, next_ride};
-use crate::choices::{Repair, Trio, broken_machines, possible_repairs, possible_trios};
+use crate::choices::{Repair, Trio, possible_repairs, possible_trios};
 use crate::conversion::{Conversion, possible_conversions, steps_that_miss_a_machine};
-use crate::express::{ExpressPart, possible_express_part};
+use crate::express::{self, ExpressPart, possible_express_part};
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
 use crate::floor::{
     Area, Bike, BikeState, Broken, Cart, Floor, Leg, Machine, MachineState, MechanicAtWork,
 };
+use crate::mechanics;
 use crate::money::{Entry, last_day_with_orders};
 use crate::rules::Rule;
 use crate::score::{self, Outcome, Summary};
-use crate::stays::stays;
+use crate::sooner::Sooner;
+use crate::stays::end_shift;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -64,6 +68,18 @@ pub enum What {
         part: ExpressPart,
         by_hand: bool,
     },
+    /// A mechanic who is at home is called in for this machine. `by_hand`: as for an express part.
+    CalledIn {
+        call: Call,
+        by_hand: bool,
+    },
+    /// He could have been, and the machine waits for our own mechanic.
+    NotCalledIn {
+        call: Call,
+        by_hand: bool,
+    },
+    /// He is there, and starts.
+    CameIn(Repair),
     /// The repair was picked among `options`, and the mechanic starts.
     Sent {
         repair: Repair,
@@ -127,9 +143,11 @@ pub struct Simulation {
     running: Vec<RunningJob>,
     /// How many of `Inputs::breakdowns` have had their moment.
     breakdowns_past: usize,
-    /// The machines that broke in this minute, until it is known whether to ask about an express part.
+    /// The machines that broke in this minute, until it is known whether to ask about an express part or
+    /// a call.
     just_broken: Vec<usize>,
     express_part: Option<ExpressPart>,
+    call: Option<Call>,
     repairs: Vec<Repair>,
     /// Is it time to ask about conversions? Each morning and after each breakdown, once: as soon as
     /// there is something to choose.
@@ -183,10 +201,12 @@ impl Simulation {
         let floor = Floor {
             now: 0,
             orders_end: last_day_with_orders(&coming, closes) * MINUTES_PER_DAY + open_minutes,
+            closes,
             bikes: Vec::new(),
             unfinished: Vec::new(),
             machines: factory.numbers.machine_steps.iter().map(machine).collect(),
             worker_is_busy: vec![false; factory.numbers.workers.len()],
+            worked_until: vec![None; factory.numbers.mechanics.len()],
             areas: factory.numbers.places.iter().map(empty_area).collect(),
             carts: vec![cart; how_many],
         };
@@ -204,6 +224,7 @@ impl Simulation {
             breakdowns_past: 0,
             just_broken: Vec::new(),
             express_part: None,
+            call: None,
             repairs: Vec::new(),
             may_convert: false,
             conversions: Vec::new(),
@@ -227,11 +248,18 @@ impl Simulation {
         self.express_part.as_ref()
     }
 
+    /// The mechanic who could be called in for a machine that has just broken (D-051). Asked like
+    /// `express_part`, and never about the same machine: that one lacks a part. Always `None` in a factory
+    /// that calls nobody in.
+    pub fn call(&self) -> Option<&Call> {
+        self.call.as_ref()
+    }
+
     /// The order that has just arrived and waits for an answer. Orders are answered one at a time, in
     /// order of arrival, before the choices below, also when nobody is on shift. Always `None` in a
     /// factory that has to accept them all.
     pub fn offer(&self) -> Option<&Bike> {
-        if self.express_part.is_some() {
+        if self.express_part.is_some() || self.call.is_some() {
             return None; // one question at a time
         }
         // `receive_orders` leaves an order here only if it may be refused.
@@ -247,6 +275,7 @@ impl Simulation {
     /// Nothing is left to choose. Then the run is over.
     pub fn is_over(&self) -> bool {
         self.express_part.is_none()
+            && self.call.is_none()
             && self.offer().is_none()
             && self.repairs.is_empty()
             && self.conversions.is_empty()
@@ -446,6 +475,29 @@ impl Simulation {
         Ok(())
     }
 
+    /// Calls in the mechanic of `call()`, or not, then runs to the next choice.
+    pub fn call_in(&mut self, yes: bool, by_hand: bool) -> Result<(), String> {
+        let Some(call) = self.call else {
+            return Err("nobody could be called in".into());
+        };
+        self.choices_made += 1;
+        if yes {
+            if let MachineState::Broken(broken) = &mut self.floor.machines[call.machine].state {
+                broken.mechanic = Some(MechanicAtWork {
+                    mechanic: call.mechanic,
+                    since: call.arrives,
+                    until_done: true,
+                });
+            }
+            self.floor.worked_until[call.mechanic] = Some(call.arrives + call.repair_minutes);
+            self.record(What::CalledIn { call, by_hand });
+        } else {
+            self.record(What::NotCalledIn { call, by_hand });
+        }
+        self.run_to_next_choice();
+        Ok(())
+    }
+
     /// Accepts the order of `offer()`, or refuses it, then runs to the next choice.
     pub fn answer(&mut self, accept: bool) -> Result<(), String> {
         let Some(bike) = self.offer().cloned() else {
@@ -485,13 +537,7 @@ impl Simulation {
         };
         self.choices_made += 1;
         self.record(What::Sent { repair, options });
-        if let MachineState::Broken(broken) = &mut self.floor.machines[repair.machine].state {
-            broken.mechanic = Some(MechanicAtWork {
-                mechanic: repair.mechanic,
-                since: self.floor.now,
-                stays: false,
-            });
-        }
+        mechanics::begin(&mut self.floor, &repair);
         self.run_to_next_choice();
         Ok(())
     }
@@ -528,8 +574,15 @@ impl Simulation {
         while stop_at.is_none_or(|stop| self.choices_made < stop) {
             let factory = &self.inputs.factory;
             if let Some(part) = &self.express_part {
-                let (yes, by_hand) = rule.orders_express(factory, &self.floor, part);
+                let sooner = Sooner::by_express(factory, &self.floor, part);
+                let yes = express::yes_by_hand(&sooner);
+                let (yes, by_hand) = rule.pays_for(&sooner, yes);
                 self.order_express(yes, by_hand)?;
+            } else if let Some(call) = &self.call {
+                // By hand it is always a yes: it is only asked where our own mechanic comes late.
+                let sooner = Sooner::by_call(factory, &self.floor, call);
+                let (yes, by_hand) = rule.pays_for(&sooner, true);
+                self.call_in(yes, by_hand)?;
             } else if let Some(bike) = self.offer() {
                 self.answer(rule.accepts(factory, &self.floor, &bike.order))?;
             } else if !self.repairs.is_empty() {
@@ -559,17 +612,15 @@ impl Simulation {
 
     fn list_choices(&mut self) {
         self.express_part = None;
+        self.call = None;
         self.repairs = Vec::new();
         self.conversions = Vec::new();
         self.trios = Vec::new();
         if self.floor.now >= self.inputs.closes {
             return; // a very long job can end the morning after the last day: too late
         }
-        self.express_part = self.next_express_part();
-        if self.express_part.is_some() {
-            return; // this too
-        }
-        if self.offer().is_some() {
+        self.ask_about_the_broken_ones();
+        if self.express_part.is_some() || self.call.is_some() || self.offer().is_some() {
             return; // what is possible depends on the answer
         }
         let factory = &self.inputs.factory;
@@ -584,16 +635,15 @@ impl Simulation {
         }
     }
 
-    /// Of the machines that broke in this minute, the next one to ask about. Each is looked at once.
-    fn next_express_part(&mut self) -> Option<ExpressPart> {
-        while !self.just_broken.is_empty() {
+    /// Of the machines that broke in this minute, the next one with a question: about a van if its part is
+    /// missing, else about another mechanic. Each is looked at once.
+    fn ask_about_the_broken_ones(&mut self) {
+        let factory = &self.inputs.factory;
+        while !self.just_broken.is_empty() && self.express_part.is_none() && self.call.is_none() {
             let machine = self.just_broken.remove(0);
-            let part = possible_express_part(&self.inputs.factory, &self.floor, machine);
-            if part.is_some() {
-                return part;
-            }
+            self.express_part = possible_express_part(factory, &self.floor, machine);
+            self.call = possible_call(factory, &self.floor, machine);
         }
-        None
     }
 
     /// Everything that happens in this minute, before the first choice of it. The order
@@ -610,6 +660,8 @@ impl Simulation {
         self.end_jobs();
         self.end_repairs();
         self.end_conversions();
+        self.end_shifts_of_mechanics();
+        self.begin_repairs_of_those_called_in();
         self.break_machines();
         self.receive_orders();
         self.send_carts();
@@ -619,36 +671,12 @@ impl Simulation {
     fn next_change(&self) -> Option<u64> {
         let now = self.floor.now;
         let numbers = &self.inputs.factory.numbers;
-        let workers = numbers.workers.iter().map(|worker| &worker.shift);
-        let shifts = workers.chain(&numbers.mechanics);
-        let repairs =
-            broken_machines(&self.floor).filter_map(|(_, broken)| match broken.mechanic {
-                Some(at_work) => {
-                    let done = at_work.since + broken.minutes_left;
-                    let shift = &numbers.mechanics[at_work.mechanic];
-                    let goes_home = shift.end_after(at_work.since);
-                    Some(if at_work.stays {
-                        done
-                    } else {
-                        done.min(goes_home)
-                    })
-                }
-                None => Some(broken.part_arrives).filter(|&minute| minute > now),
-            });
-        let conversions = self
-            .floor
-            .machines
-            .iter()
-            .filter_map(|machine| match machine.state {
-                MachineState::Converting { until, .. } => Some(until),
-                _ => None,
-            });
+        let shifts = numbers.workers.iter().map(|worker| &worker.shift);
         let arrival = self.inputs.coming.get(self.floor.bikes.len());
         let breakdown = self.inputs.breakdowns.get(self.breakdowns_past);
         let before_closing = shifts
             .map(|shift| shift.next_start(now))
-            .chain(repairs)
-            .chain(conversions)
+            .chain(mechanics::next_change(&self.inputs.factory, &self.floor))
             .chain(arrival.map(|bike| bike.order.release))
             .chain(breakdown.map(|breakdown| breakdown.minute))
             .filter(|&minute| minute <= self.inputs.closes);
@@ -898,58 +926,67 @@ impl Simulation {
         self.record(What::Blocked(leaving));
     }
 
-    /// Ends the repairs that are finished, and stops those whose mechanic goes home. The others go on,
-    /// also after the shift if he stays.
+    /// The repairs that are done. All of them end before anybody is asked to stay, because that depends on
+    /// who is free.
     fn end_repairs(&mut self) {
-        let now = self.floor.now;
         for place in 0..self.floor.machines.len() {
-            // A copy: what changes is written back below.
-            let MachineState::Broken(mut broken) = self.floor.machines[place].state else {
+            let Some((repair, _)) = self.repair_going_on(place) else {
                 continue;
             };
-            let Some(at_work) = broken.mechanic else {
-                continue;
-            };
-            let mechanic = at_work.mechanic;
-            let minutes_left = broken.work_left(now);
-            let factory = &self.inputs.factory;
-            let shift = &factory.numbers.mechanics[mechanic];
-            let shift_goes_on = now < shift.end_after(at_work.since);
-            if minutes_left > 0 && (shift_goes_on || at_work.stays) {
+            if repair.minutes_left > 0 {
                 continue;
             }
-            let repair = Repair {
-                mechanic,
-                machine: place,
-                size: broken.size,
-                broken_since: broken.since,
-                minutes_left,
-            };
-            if minutes_left == 0 {
-                let is_blocked = self.floor.stuck_on(place).is_some();
-                self.floor.machines[place].state = if is_blocked {
-                    MachineState::Blocked
-                } else {
-                    MachineState::Free
-                };
-                self.record(What::Repaired(repair));
-                continue;
-            }
-            // After the last closing nothing begins any more: nobody would use the machine.
-            let is_done_before_the_end = now + minutes_left <= self.inputs.closes;
-            if is_done_before_the_end && stays(factory, &self.floor, shift, minutes_left) {
-                broken.mechanic = Some(MechanicAtWork {
-                    stays: true,
-                    ..at_work
-                });
-                self.record(What::Stays(repair));
+            let is_blocked = self.floor.stuck_on(place).is_some();
+            self.floor.machines[place].state = if is_blocked {
+                MachineState::Blocked
             } else {
-                broken.minutes_left = minutes_left;
-                broken.mechanic = None;
-                self.record(What::Stopped(repair));
-            }
-            self.floor.machines[place].state = MachineState::Broken(broken);
+                MachineState::Free
+            };
+            self.record(What::Repaired(repair));
         }
+    }
+
+    /// A mechanic whose shift ends in the middle of a repair goes home, or stays until it is done.
+    fn end_shifts_of_mechanics(&mut self) {
+        for place in 0..self.floor.machines.len() {
+            let going_on = self.repair_going_on(place);
+            let stays = end_shift(&self.inputs.factory, &mut self.floor, place);
+            if let (Some((repair, _)), Some(stays)) = (going_on, stays) {
+                self.record(if stays {
+                    What::Stays(repair)
+                } else {
+                    What::Stopped(repair)
+                });
+            }
+        }
+    }
+
+    /// Whoever was called in starts in the minute when he is there.
+    fn begin_repairs_of_those_called_in(&mut self) {
+        for place in 0..self.floor.machines.len() {
+            if let Some((repair, at_work)) = self.repair_going_on(place)
+                && at_work.until_done
+                && at_work.since == self.floor.now
+            {
+                self.record(What::CameIn(repair));
+            }
+        }
+    }
+
+    /// What is left of the repair at this machine, and the mechanic who does it, or who is on the way.
+    fn repair_going_on(&self, place: usize) -> Option<(Repair, MechanicAtWork)> {
+        let MachineState::Broken(broken) = self.floor.machines[place].state else {
+            return None;
+        };
+        let at_work = broken.mechanic?;
+        let repair = Repair {
+            mechanic: at_work.mechanic,
+            machine: place,
+            size: broken.size,
+            broken_since: broken.since,
+            minutes_left: broken.work_left(self.floor.now),
+        };
+        Some((repair, at_work))
     }
 
     fn ask_about_conversions(&mut self) {
@@ -1231,6 +1268,7 @@ mod tests {
             conversions: None,
             express_parts: None,
             mechanic_stays: None,
+            mechanic_called_in: None,
             money: None,
         };
         Factory::new(numbers).unwrap()

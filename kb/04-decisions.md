@@ -779,6 +779,8 @@ the rule by hand, +$329 ± 164. It is asked 0.5 times a week. Hours won count on
 right (28 of 346 questions). For Paint one yes brings about $4,900, for Test it costs $3,500.
 The mechanic who stays (E15-S08, switched off until E15-S10) brings the expert rule +$729 ± 205 a week and the network +$318 ± 176. 4 hours at most: 6 earned
 a little more, inside the margins, but would leave 10 hours of rest where the European Union asks for 11.
+The mechanic called in (E15-S09, switched off too) brings the expert rule +$516 ± 180 a week and the network, with the rule by hand, +$222 ± 139; all three
+together +$1,234 ± 272 and +$893 ± 240. A yes is right only a little more than half of the time.
 
 ## D-052 · The network takes every choice, no rule decides for it
 Status: accepted · 2026-12-25 · Decided by: Leo (the principle), Claude (what follows from it) · Changes: D-021, D-035, D-048, D-051 · Resolves: Q22

@@ -1,10 +1,11 @@
 """How the genetic algorithm learns, and what it says it learned."""
 
+import copy
 import json
 import os
 import subprocess
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -13,7 +14,7 @@ import pytest
 
 from bikefactory.cli import main
 from bikefactory.comparison import FIRST_WEEK
-from bikefactory.factory import load_factory
+from bikefactory.factory import Factory, load_factory
 from bikefactory.genetic import (
     JUDGING_WEEKS,
     UNSEEN_WEEKS,
@@ -204,17 +205,40 @@ def test_weights_for_other_facts_are_refused(
 
 
 def test_another_price_makes_another_factory_because_everybody_plays_for_profit() -> None:
-    assert LARGE.money is not None
-    costs = LARGE.money.model_copy(update={"rush_order_pays_percent_more": 16})
-    explained = LARGE.money.model_copy(update={"where_from": {"bikes": "somewhere else"}})
-    for can_refuse in (False, True):
-        factory, other_price, other_words = (
-            LARGE.model_copy(update={"orders_can_be_refused": can_refuse, "money": money})
-            for money in (LARGE.money, costs, explained)
-        )
-        trained = trained_method("somebody", "oldest-first", 1, factory)
-        assert not trained.is_made_for(other_price)
-        assert trained.is_made_for(other_words)
+    """Every number under `money`, whatever it is called. Only the price of something that this
+    factory can't do says nothing: it changes no choice."""
+    only_if_allowed = {
+        "express_part": "express_parts",
+        "hour_of_a_mechanic_who_stays": "mechanic_stays",
+        "hour_of_a_mechanic_called_in": "mechanic_called_in",
+    }
+    content = json.loads((ROOT / "data/factory.json").read_text("utf-8"))
+
+    def places_of_numbers(within: Mapping[str, object], *before: str) -> Iterator[list[str]]:
+        for name, value in within.items():
+            if isinstance(value, Mapping):
+                yield from places_of_numbers(value, *before, name)
+            elif not isinstance(value, str):
+                yield [*before, name]
+
+    prices = list(places_of_numbers(content["money"]))
+    for allowed in (False, True):
+        for name in only_if_allowed.values():
+            content[name]["allowed"] = allowed
+        trained = trained_method("somebody", "oldest-first", 1, Factory.model_validate(content))
+        says_nothing = []
+        for *within, name in prices:
+            other = copy.deepcopy(content)
+            here = other["money"]
+            for step in within:
+                here = here[step]
+            here[name] += 1
+            if trained.is_made_for(Factory.model_validate(other)):
+                says_nothing.append(name)
+        assert says_nothing == ([] if allowed else list(only_if_allowed))
+        other = copy.deepcopy(content)
+        other["money"]["where_from"]["bikes"] = "somewhere else"
+        assert trained.is_made_for(Factory.model_validate(other))
 
 
 def test_a_method_made_for_another_factory_plays_with_a_warning(

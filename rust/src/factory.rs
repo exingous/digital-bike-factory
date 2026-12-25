@@ -1,6 +1,7 @@
 //! The factory and its orders, as numbers. Python turns names into positions in a list
 //! ("Ana" is worker 0) before they get here.
 
+use crate::call_in::CallRules;
 use crate::carts::{CartNumbers, Carts};
 use crate::conversion::ConversionRules;
 use crate::durations::{ExactSpeed, minutes_for_job, minutes_for_rest};
@@ -44,6 +45,9 @@ pub struct FactoryNumbers {
     /// `None`: every mechanic goes home when the shift ends. Left out of those files too.
     #[cfg_attr(feature = "python", pyo3(default))]
     pub mechanic_stays: Option<StayRules>,
+    /// `None`: nobody is called in from home. Left out of those files too.
+    #[cfg_attr(feature = "python", pyo3(default))]
+    pub mechanic_called_in: Option<CallRules>,
     /// `None`: the factory file has no money, so nobody can say what a run earns.
     pub money: Option<MoneyNumbers>,
 }
