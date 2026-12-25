@@ -108,6 +108,13 @@ VISITOR = """
 """
 
 
+class PatientServer(ThreadingHTTPServer):
+    """A browser asks for more files at once than the usual 5 that may wait here. The others were
+    turned away, and then a part of the page was missing."""
+
+    request_queue_size = 100
+
+
 @pytest.fixture(scope="module")
 def website(browser_version: None, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
     """The folder with the built page, while its parent is served."""
@@ -139,7 +146,7 @@ def visit(
             pass
 
     handler = functools.partial(Server, directory=folder.parent)
-    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+    with PatientServer(("127.0.0.1", 0), handler) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         here = f"http://127.0.0.1:{server.server_port}/"
         visitor = VISITOR.replace("STEPS", steps).replace("SEEN", here)
@@ -248,9 +255,10 @@ def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_sam
       slide(curve, {middle});
       await until(() => rowsOf("header tbody")[0][0] === "Generation {middle}" && isPlayed());
       look();
-      // The whole learning by itself, with quicker seconds.
+      // The whole learning by itself, with quicker seconds. They only pass while the factory runs:
+      // on a slow computer it can take longer than such a second to play a week.
       const wait = setInterval;
-      window.setInterval = (tell, time) => wait(tell, time / 10);
+      window.setInterval = (tell, time) => wait(() => isPlayed() && tell(), time / 10);
       const seen = new Set();
       wait(() => isPlayed() && seen.add(one(".show span").textContent.match(/\\d+/)[0]), 10);
       one(".show button").click();
