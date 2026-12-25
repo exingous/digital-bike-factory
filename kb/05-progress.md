@@ -46,11 +46,14 @@ Measured (E15-S01): refusing orders earns most, converting a machine helps in we
 Refusing is built and switched off (E15-S03): with it the expert rule goes from $1,900 to $9,750 a week.
 Converting is built and switched off too (E15-S02): alone it brings the expert rule $3,228 ± 1,245 a week, on top of refusing $1,043 ± 406.
 The 3D floor shows the mechanic at the fenced machine and then the new one. Next: 220 orders a day and a short training for profit (E15-S04, D-049).
-The factory will be able to do what a real one can (D-050): express parts (E15-S06), and what else is worth it is measured first (E15-S07).
+The factory will be able to do what a real one can (D-050). Measured (E15-S07): an express part, a mechanic who finishes his repair and one who is called
+in are worth building (E15-S06, S08, S09); overtime, Saturdays, temporary workers and other firms lose money here (D-051).
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-25 · Judge a rule on weeks that chose nothing: calling in a mechanic brought +$712 on the weeks that chose it and +$304 on fresh ones. And follow
+  each person through the whole log: a mechanic was in two places at once, and that looked like profit.
 - 2026-12-24 · Random test factories must be able to draw what a rule forbids: with one family of machines in each, no test could see a machine leave
   its family. And look at the last minutes after closing: a report crashed there, once in thousands of days.
 - 2026-12-24 · Before a training: check each new fact at a machine that is broken, in repair and nearly done. A fact that is wrong only there changed

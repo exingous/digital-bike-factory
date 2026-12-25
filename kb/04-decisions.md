@@ -760,7 +760,8 @@ that more than about 1 accepted order in 10 is still late, or that refusing hard
 
 ## D-050 · The factory can do what a real one can, express parts first
 Status: accepted · 2026-12-24 · Decided by: Leo (express parts yes, "be realistic for everything a factory could be able to do"), Claude (how) · Resolves: Q20
-Context: Refusing and converting don't help when a paint booth breaks for days: about $37,800, or $6,200 if the part comes after 4 hours.
+Context: Converting can't help when a paint booth breaks for days: with 200 orders and nothing refused that costs about $37,800, or $6,200 if the
+part comes after 4 hours. (With 220 orders and refusing: about $12,700.)
 Options: A) express parts after v1.0  B) express parts before v1.0, and nothing else  C) B, and measure what else a real factory does, then build
 what is a real choice, before the final training
 Decision: C.
@@ -773,3 +774,25 @@ make a longer training worth it (D-042).
 Rejected: A, the network would have to be trained from nothing again; everything without measuring, moving a machine sounded good too and earned nothing.
 Consequences: + more realistic, more to learn / − v1.0 comes later, and the final training waits for the last choice (D-032) · Revisit if: a new choice
 earns less than its margin of error on top of the others.
+
+## D-051 · Three more things the factory can do: an express part, a mechanic who stays, a mechanic called in
+Status: accepted · 2026-12-25 · Decided by: Claude (Leo asked for the means of a real factory, D-050, and not to be waited for)
+Context: E15-S07 measured nine things that real factories do, on top of refusing and converting (research_notes/choices, 600 tuning weeks that chose
+nothing; a week earns $21,838 with the expert rule, $24,454 with the published network):
+
+| | Expert rule | Network | |
+|---|---|---|---|
+| Express part, $1,500, there after 6 hours | +$284 ± 175 | +$264 ± 150 | a choice (E15-S06) |
+| The mechanic finishes the repair he began | +$532 ± 234 | +$262 ± 209 | always pays: a rule (E15-S08) |
+| The other mechanic is called in, $216 | +$304 ± 185 | +$283 ± 125 | a choice (E15-S09) |
+| All three | +$1,074 ± 287 | +$754 ± 246 | |
+
+Decision: build these three before the final training, in this order. Not built: overtime (-$6,657 for 2 hours), Saturdays (-$7,619), temporary workers,
+another firm, a repair firm (all lose); a later delivery date for less money (pays only if customers accept 5% off, and is asked 160 times a week);
+servicing at a warning (always pays, so nothing to decide). The adviser (E15-S05) may name what does not pay.
+Example: week 8543, a paint booth breaks on Wednesday until Saturday. Waiting: $10,630. With the express part it paints again on Thursday: $22,167.
+Why: these are the ones that earn something. Overtime loses because an hour more brings $47 and costs $45: what is refused are the cheapest orders.
+Rejected: a wear model, where servicing would matter: breakdowns would depend on the choices, so two methods would no longer meet the same bad luck.
+Consequences: + answers to the breakdowns that converting can't cure / − small on average ($1 in 30), large in the weeks that matter; the express part
+is asked so rarely that the network may not learn it: then the rule by hand decides, as in D-048 · Revisit if: the prices of the bikes change (D-045), or on
+top of the network of E15-S04 the three together bring nothing.

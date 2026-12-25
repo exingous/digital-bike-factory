@@ -3045,7 +3045,9 @@
             "E15-S04",
             "E11-S03",
             "E15-S06",
-            "E15-S07"
+            "E15-S07",
+            "E15-S08",
+            "E15-S09"
           ],
           "priority": "must",
           "size": "L",
@@ -3293,7 +3295,7 @@
           "title": "Say what to do next",
           "type": "feature",
           "user_story": "As a factory owner, I want to ask 'this is what I have, what can I do next?', so that the simulator is useful to me.",
-          "description": "It tries one change at a time in the simulator: a machine converted for good, one more worker able to do a step, one more cart, one more machine. Not learning, but measuring; E13 later lets the brain buy.",
+          "description": "It tries one change at a time in the simulator: a machine converted for good, one more worker able to do a step, one more cart, one more machine. Not learning, but measuring; E13 later lets the brain buy. What was measured and does not pay (overtime, Saturdays, temporary workers, another firm: research_notes/choices) is worth a line too, and so is what does for good: a third mechanic from 12:00 to 20:00 brings $1,904 a week and costs $1,440.",
           "acceptance_criteria": [
             "One command and one panel on the page list the best changes, each with the extra profit a week and its margin of error",
             "Changes that don't clearly pay are said not to",
@@ -3322,7 +3324,7 @@
           "title": "Pay for an express part",
           "type": "feature",
           "user_story": "As Leo, I want the brain to pay more for a part that comes sooner, so that a broken paint booth does not ruin a week.",
-          "description": "Leo said yes (D-050). Prices, hours and how often it pays: see E15-S07. Measured before in research_notes/layout: a paint booth broken for 46 hours costs about $37,800, for 4 hours about $6,200.",
+          "description": "D-051, measured in research_notes/choices. $1,500 more and the part is there after 6 hours. Asked once, when the machine breaks, only if the other machines of the step can't do the usual work alone and at least an opening hour is won (0.55 times a week; yes is right about once in 11 weeks). By hand: yes if no other machine can be converted to this step, which means paint booths. Since orders can be refused, a paint booth broken for 46 hours costs about $12,700, no longer $37,800.",
           "acceptance_criteria": [
             "When a machine breaks for long, the brain chooses between the usual part and an express one, with their prices and hours in the factory file",
             "It is worth it for some steps and not for others, so it is a real choice, measured on tuning weeks",
@@ -3375,6 +3377,72 @@
           },
           "tags": [],
           "check": "research_notes/choices/README.md",
+          "status": "done",
+          "result": {
+            "prs": [
+              79
+            ],
+            "model": "opus",
+            "tokens": 207000
+          }
+        },
+        {
+          "id": "E15-S08",
+          "title": "The mechanic finishes the repair he began",
+          "type": "feature",
+          "user_story": "As Leo, I want a mechanic to stay for the last part of a repair, as in a real factory, so that a machine doesn't wait all night for 20 minutes of work.",
+          "description": "D-051: it nearly always pays, so it is a rule of the factory and nobody is asked. At midnight always, at 16:00 only if another repair waits. Measured in research_notes/choices.",
+          "acceptance_criteria": [
+            "Who has a repair in hand when the shift ends stays until it is done, if that takes 4 hours at most; the hours and the wage for them are in the factory file",
+            "The log, the money and the page show who stayed and what it cost",
+            "Every method gets the rule, and the rules of the floor hold over many random days"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E15-S06"
+          ],
+          "priority": "must",
+          "size": "S",
+          "estimate": {
+            "tokens": 80000,
+            "model": "opus",
+            "why": "touches the simulator",
+            "effort": "high"
+          },
+          "tags": [],
+          "check": "`bikefactory run --week N` says who stayed",
+          "status": "todo"
+        },
+        {
+          "id": "E15-S09",
+          "title": "Call in the other mechanic",
+          "type": "feature",
+          "user_story": "As Leo, I want the brain to call in the mechanic who is at home when repairs queue, so that it can pay for help when help is worth it.",
+          "description": "D-051. $216: 4 hours at 1.5 times the wage, there within the hour. Asked when a machine breaks, no part is missing and our own mechanic would come in 2 opening hours or later; never if the other one is still busy or would rest less than 11 hours (1.7 times a week). By hand: always yes. It is the question of E15-S06 with other numbers, so one answer of the network may serve both. Trap: in the measurement a mechanic could first be in two places at once.",
+          "acceptance_criteria": [
+            "When repairs queue, the brain can pay for the other mechanic, with the price, the least hours and the rest in the factory file",
+            "Nobody is in two places at once, or works without enough rest, over many random days",
+            "Every method gets the choice, and the page shows the mechanic who was called in"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E15-S06",
+            "E15-S08"
+          ],
+          "priority": "must",
+          "size": "M",
+          "estimate": {
+            "tokens": 110000,
+            "model": "opus",
+            "why": "touches the simulator",
+            "effort": "xhigh"
+          },
+          "tags": [],
+          "check": "`bikefactory run --week N` names who was called in",
           "status": "todo"
         }
       ]
