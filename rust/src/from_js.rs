@@ -5,6 +5,7 @@
 use crate::carts::CartNumbers;
 use crate::conversion::ConversionRules;
 use crate::expert::ExpertSettings;
+use crate::express::ExpressRules;
 use crate::factory::{Breakdown, FactoryNumbers, Order, Shift, Worker};
 use crate::map::Drawing;
 use crate::money::{EachDay, LatePenalty, MoneyNumbers};
@@ -37,14 +38,26 @@ pub fn key<T: FromJs>(object: &JsValue, name: &str) -> Result<T, String> {
     T::from_js(&value).map_err(|problem| format!("{name}: {problem}"))
 }
 
+/// The same, or `None` if there is no such name.
+fn key_or_none<T: FromJs>(object: &JsValue, name: &str) -> Result<Option<T>, String> {
+    if JsValue::from_str(name).js_in(object) {
+        key(object, name)
+    } else {
+        Ok(None)
+    }
+}
+
 // A macro writes code for us. `by_name!(Shift { start, end })` becomes the code that fills a
 // `Shift` from an object with the keys "start" and "end". If a struct gets a new field, this
-// doesn't compile until the field is added here.
+// doesn't compile until the field is added here. After `or none` are the keys that may be missing.
 macro_rules! by_name {
-    ($name:ident { $($field:ident),* }) => {
+    ($name:ident { $($field:ident),* } $(or none { $($maybe:ident),* })?) => {
         impl FromJs for $name {
             fn from_js(object: &JsValue) -> Result<$name, String> {
-                Ok($name { $($field: key(object, stringify!($field))?),* })
+                Ok($name {
+                    $($field: key(object, stringify!($field))?,)*
+                    $($($maybe: key_or_none(object, stringify!($maybe))?,)*)?
+                })
             }
         }
     };
@@ -64,6 +77,12 @@ by_name!(FactoryNumbers {
     orders_can_be_refused,
     conversions,
     money
+} or none { express_parts });
+by_name!(ExpressRules {
+    minutes,
+    least_minutes_won,
+    price,
+    usual_work
 });
 by_name!(ConversionRules {
     families,

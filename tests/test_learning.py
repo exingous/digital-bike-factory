@@ -6,6 +6,7 @@ import re
 import signal
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import batched
@@ -14,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from bikefactory.cli import main
-from bikefactory.factory import Conversions, DataError, Factory, load_factory
+from bikefactory.factory import Conversions, DataError, ExpressParts, Factory, load_factory
 from bikefactory.genetic import begin_evolution, evolve
 from bikefactory.learning import (
     Training,
@@ -26,13 +27,14 @@ from bikefactory.orders import orders_in_a_row
 from bikefactory.rules import (
     FACTS,
     MORE_FACTS,
+    SOONER_FACTS,
     Network,
     Rule,
     load_network,
     new_network,
 )
 from bikefactory.runs import PoolError, Runs
-from bikefactory.simulator import Simulation, Summary, average, play_games
+from bikefactory.simulator import ExpressEvent, Simulation, Summary, average, play_games
 from bikefactory.training_file import save_training
 
 ROOT = Path(__file__).parents[1]
@@ -103,6 +105,44 @@ def test_both_learn_to_refuse_what_is_sold_at_a_loss_though_that_wins_points(
     refused = played.refused()
     orders = orders_in_a_row(week.days)
     assert [order.model for order in orders if refused[order.id]] == ["Kids"] * 29  # all of them
+
+
+@pytest.mark.parametrize("who", ["neural network", "genetic algorithm"])
+def test_both_learn_not_to_order_a_van_that_costs_more_than_it_brings(
+    who: str, small_file: Path, tmp_path: Path
+) -> None:
+    """Each step has one machine, one breaks a day, and its part comes in 20 to 40 hours. The expert
+    rule, which answers for an AI that never got this choice, would always order."""
+    content = json.loads(small_file.read_text("utf-8"))
+    content["mechanics"] = {"Max": {"shift": "Day"}}
+    content["breakdowns"]["large"] = {
+        "average_per_day": 1,
+        "hands_on_minutes": {"shortest": 30, "longest": 60},
+        "wait_for_part_hours": {"shortest": 20, "longest": 40},
+    }
+    content["express_parts"] = {"allowed": True, "there_after_hours": 6, "least_hours_won": 1}
+    content["money"] |= {"repair_parts": {"large": 5}, "express_part": 10_000}
+    file = tmp_path / "factory.json"
+    file.write_text(json.dumps(content), "utf-8")
+    factory = load_factory(file)
+
+    def answers(rule: Rule) -> Counter[tuple[str, bool]]:
+        weeks = Runs(factory, "tuning").started(range(701, 711))
+        for week in weeks:
+            week.play(rule)
+        events = [event for week in weeks for event in week.log()]
+        return Counter((e.what, e.by_hand) for e in events if isinstance(e, ExpressEvent))
+
+    best: Rule
+    if who == "neural network":
+        start = begin(factory, seed=5)
+        *_, training = learn(factory, start, generations=8, judging_weeks=range(641, 661))
+        assert answers(Network(start.now.numbers))["express part", False] == 32  # by luck
+        best = training.best_network
+    else:
+        *_, evolved = evolve(factory, begin_evolution(factory, 5, 8, 2), range(641, 661))
+        best = evolved.best_weights
+    assert answers(best) == {("usual part", False): 38}
 
 
 def test_each_change_is_added_and_subtracted_on_the_same_weeks_and_all_others_are_new(
@@ -320,6 +360,16 @@ def test_with_more_to_choose_a_training_learns_that_too_and_must_start_from_noth
         changes = {"orders_can_be_refused": False, "conversions": rules}
         begun = begin(refusing.model_copy(update=changes), seed=1)
         assert len(begun.now.numbers) == len(network.numbers)
+
+    # With vans, one that never learned to order them can't go on, nor one that did without them.
+    vans = ExpressParts(allowed=True, there_after_hours=6, least_hours_won=1)
+    with_vans = refusing.model_copy(update={"express_parts": vans})
+    knows_vans = begin(with_vans, seed=1).now.numbers
+    assert len(knows_vans) == len(trained.numbers) + 16 * len(SOONER_FACTS)
+    with pytest.raises(DataError, match="never learned to pay for express parts, but .* it has to"):
+        begin(with_vans, seed=1, start=trained)
+    with pytest.raises(DataError, match="learned to pay for express parts, but .* there are none"):
+        begin(refusing, seed=1, start=Network(knows_vans))
 
     # The facts of one don't fit the other, so neither can go on in the other factory.
     for factory, start, says in (

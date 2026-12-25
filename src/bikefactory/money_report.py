@@ -30,6 +30,7 @@ _TITLES = {
     "paint_for_a_colour_change": "Colour change",
     "energy_for_a_machine_hour": "Energy",
     "repair_parts": "Repair parts",
+    "express_part": "Express part",
     "hour_of_work_after_the_shift": "Work after the shift",
     "conversion_of_a_machine": "Converted machine",
     "wages_an_hour": "Wages",
@@ -62,6 +63,7 @@ def price_list(factory: Factory, factory_file: str | Path) -> str:
         "Colour change": f"{shown(money.paint_for_a_colour_change)} of paint thrown away",
         "Energy": f"{shown(money.energy_for_a_machine_hour)} for each hour that a machine works",
         "Repair parts": f"{', '.join(parts)}: by the size of the breakdown" if parts else "none",
+        "Express part": f"{shown(money.express_part)} on top of that, if a van brings the part",
         "Work after the shift": f"{shown(money.hour_of_work_after_the_shift)} an hour, to end a "
         "job that was started in time",
         "Converted machine": f"{shown(money.conversion_of_a_machine)} of parts",
@@ -112,6 +114,7 @@ _REASONS: dict[Reason, str] = {
     "paint": "Paint thrown away",
     "energy": "Energy",
     "repair parts": "Repair parts",
+    "express part": "Express parts",
     "work after the shift": "Work after the shift",
     "conversion": "Converted machines",
     "wages": "Wages",
@@ -156,6 +159,7 @@ def earned(
         # By a breakdown: the machine still has the old colour, so nothing was thrown away yet.
         + (f", {stopped:.0f} stopped" if stopped else ""),
         "repair parts": count(sums.times["repair parts"], "breakdown"),
+        "express part": count(sums.times["express part"], "van"),
         "work after the shift": count(sums.times["work after the shift"], "job"),
         "conversion": count(sums.times["conversion"], "conversion"),
     }
@@ -183,7 +187,8 @@ def _reason_by_reason(sums: Accounts, shown: _Shown, details: Mapping[Reason, st
     def rows(reasons: Sequence[Reason]) -> list[list[str]]:
         return [row(_REASONS[why], sums.totals[why], details.get(why, "")) for why in reasons]
 
-    by_choice = [why for why in BY_CHOICE if why != "conversion" or sums.times[why]]
+    only_if_any = ("conversion", "express part")
+    by_choice = [why for why in BY_CHOICE if why not in only_if_any or sums.times[why]]
     lines = [
         *rows(["sale", *by_choice]),
         row("Left", sums.left),

@@ -48,6 +48,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `new_orders.deadline_times_the_work.calm`, `.normal`, `.hard`, `.rush` | `shortest` and `longest` time from arrival to deadline, as a multiple of the work: the base minutes of the bike, and with carts the way | `{"shortest": 1.5, "longest": 4.0}` |
 | `orders_can_be_refused` | optional, `false` if left out: whether an order can be [refused](#refusing-an-order) when it arrives | `false` |
 | `conversions` | optional: which machines a mechanic can [turn into which](#converting-a-machine), see there | |
+| `express_parts` | optional: when a van can [bring a part sooner](#an-express-part), see there | |
 | `step_time_variation_percent` | typical gap between a real step time and its average, 0 to 100 | `20` |
 | `paint_change.step` | the step where changing colour takes time | `"Paint"` |
 | `paint_change.minutes` | whole minutes, 0 or more | `8` |
@@ -97,6 +98,7 @@ error, and so is a price for a model that the factory does not build.
 | `energy_for_a_machine_hour` | of a machine at work | `4.80` |
 | `repair_parts.<size>` | for each size of breakdown; `{}` without breakdowns | `{"small": 100, ...}` |
 | `conversion_of_a_machine` | paid when a mechanic begins to turn a machine into one for another step | `400` |
+| `express_part` | on top of the repair parts, if [a van brings the part](#an-express-part) | `1500` |
 | `hour_of_work_after_the_shift` | for a worker who ends a job after the shift, on top of the wages | `45` |
 | `wages_an_hour.worker`, `.mechanic` | paid for the hours of their shift, busy or not | `{"worker": 30, "mechanic": 36}` |
 | `each_day.rent`, `.wear_of_the_machines`, `.insurance_and_office` | paid every day | `3000`, `3800`, `6000` |
@@ -152,6 +154,31 @@ a test bench waits two days for its part ([D-048](../kb/04-decisions.md)).
 Who converts what: see [the rules](#the-rules). `bikefactory run` lists every conversion, with the machine, both
 steps, when it began and how it ended. In its table of the steps, a converted machine counts for the step that it was
 at, minute by minute, and for none while the mechanic worked on it.
+
+## An express part
+
+When a machine breaks for long, its usual part comes in one to three days. For more money a van brings one the same day or
+in the night, so that a broken paint booth does not ruin a week ([D-051](../kb/04-decisions.md)).
+
+| Field of `express_parts` | Meaning | Example |
+|---|---|---|
+| `allowed` | `false` switches it all off, and then a run is the same as without this entry | `true` |
+| `there_after_hours` | from the order until the van is there, day and night, whole hours, > 0 | `6` |
+| `least_hours_won` | nobody is asked if the van wins fewer opening hours than this, whole hours, > 0 | `1` |
+
+- **When**: once, in the minute when the machine breaks, before any other choice of that minute. Of two machines that break
+  together, one after the other. The answer is final. A machine that breaks again after its repair is a new question.
+- **Only where the answer matters**: the van must win some opening hours, and the other machines
+  of the step must not be able to do the usual work alone. Hours after the closing of the last day that brings orders don't
+  count: a factory knows on Friday that nothing new comes on Saturday. The usual work is that of a day with `orders_per_day` orders,
+  each model as often as the others, in base minutes. A machine that is out itself counts as one of the others only if it works
+  again before the van is there. In this factory that asks at Bend, Paint, Wheels, Drivetrain, Assemble and Test,
+  and at the others if two of their machines are out.
+- **Money**: `money.express_part`, paid when it is ordered, on top of the usual price of the part. It stays paid.
+- **At night** the van comes all the same. The repair begins when a mechanic is there, as with the usual part.
+
+Who pays: see [the rules](#the-rules). `bikefactory run` lists every van that was offered, with the machine, when the van and
+the usual part are there, the answer, and who decided.
 
 ## Day file
 
@@ -248,6 +275,7 @@ Each amount belongs to one event of the run and is rounded to whole cents (a hal
 | Paint thrown away | when a job starts with a colour change |
 | Energy | for each minute a machine works, colour changes included. Waiting and being blocked cost nothing |
 | Repair parts | when the machine breaks |
+| Express parts | when they are ordered, on top of the repair parts |
 | Converted machines | when the mechanic begins, also if a breakdown then stops it |
 | Work after the shift | for the minutes a worker needs to end a job after the shift, on top of the wages |
 | Wages, rent, wear of the machines, insurance and office | each day, until the last one with new orders |
@@ -326,6 +354,15 @@ conversion, and choose the one with the highest sum or score, if that is above 0
 always go together: whoever learns in a factory with one of the two choices gets all twenty, and can also
 play where both are possible. Those that learned without them convert nothing.
 
+**Where [parts can come by van](#an-express-part)**, the first three rules never pay for it. The expert rule pays if no other
+machine can be converted to the step: converting is cheaper and nearly as quick. In this factory that means a paint booth, or a
+second welding machine. The genetic algorithm and the network get seven facts: how much sooner the
+machine works again (the same opening hours), what that costs, how busy its step is without it for 3 hours, how many hours of
+repairs the mechanic already has to do at other machines (not those that wait for a part themselves), whether another
+machine can be converted, how many machines are blocked before the step, and one that is always 1. They pay if their sum or score is above 0.
+None of the seven says that it is about a part, so the same answer can serve for other help that costs money. For those
+that learned without these facts, the expert rule decides, and `bikefactory run` says so.
+
 `data/expert-rule.json` holds how much each thing counts. `bikefactory tune` writes it: it tries
 many settings on tuning weeks, keeps the best ones, tries others close to them, and so on. The
 same seed gives the same file.
@@ -394,7 +431,8 @@ uv run bikefactory train network                 # learns again, from nothing
 
 It gives every possible job a score, and the highest wins; of equal ones, the bike that arrived first.
 The same network chooses the repairs. It is small: 1,216 numbers ([D-031](../kb/04-decisions.md)), and
-320 more for the facts about [orders to refuse](#refusing-an-order) and [machines to convert](#converting-a-machine):
+320 more for the facts about [orders to refuse](#refusing-an-order) and [machines to convert](#converting-a-machine).
+One that learns where [parts can come by van](#an-express-part) has 112 more after them:
 
 1. A first layer of 16 units reads each job alone: the same facts as the genetic algorithm, and whether
    it is a repair.
@@ -431,7 +469,7 @@ not at all. So it can be read while the training runs, and the training can be s
   network, for example with `--factory` for another factory. The same command goes on with this one
   too, also without `--start-from`. Both factories have [orders to refuse](#refusing-an-order) or
   [machines to convert](#converting-a-machine), or neither has: a network that never learned it can't begin with it, so
-  in such a factory it starts from nothing.
+  in such a factory it starts from nothing. The same is true of [express parts](#an-express-part).
 - Every training, whatever its seed or start, puts its best network in `data/network.json` when it ends, and how it
   learned in `data/network-training.json`: after several, the last one is there. `--save FILE` keeps the network
   somewhere else, and leaves both as they are.

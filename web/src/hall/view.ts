@@ -21,6 +21,7 @@ import { type Moment, Places } from "./moment.ts";
 import { People } from "./people.ts";
 import { Crowd, type Materials, Model, placed } from "./shapes.ts";
 import { Spotlight } from "./spotlight.ts";
+import { Van } from "./van.ts";
 
 const HEAD = 0.5; // above a machine: there its sign stands
 
@@ -80,6 +81,7 @@ export class View {
       new Machinery(factory, places, models, materials),
       new Bikes(factory, places, models, materials),
       new People(factory, models, materials),
+      new Van(factory, materials),
     ];
     this.edge = new Crowd(edge(), materials, 1, false);
     this.spotlight = new Spotlight(factory, materials);

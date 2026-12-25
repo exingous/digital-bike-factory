@@ -1,5 +1,5 @@
 """Checks a finished run against the rules of the floor (D-021 to D-023, D-025, D-030, D-035,
-D-048).
+D-048, D-051).
 
 Independent of the simulator: it reads only what was asked and offered at each choice, the log, the
 factory, the orders, the variation and the breakdowns, and works everything out again, slowly:
@@ -22,6 +22,8 @@ from bikefactory.simulator import (
     Conversion,
     ConversionEvent,
     Event,
+    ExpressEvent,
+    ExpressPart,
     JobEvent,
     OrderEvent,
     Repair,
@@ -38,6 +40,8 @@ DAY = 24 * 60
 Offer = tuple[int, Sequence[Trio] | Sequence[Repair] | Sequence[Conversion]]
 # An order that it asked about: the minute, its name, and whether it was accepted.
 Answer = tuple[int, str, bool]
+# A part that a van could bring: the minute, what was offered, and whether it was ordered.
+Van = tuple[int, ExpressPart, bool]
 
 
 def check_run(
@@ -47,15 +51,17 @@ def check_run(
     breakdowns: Sequence[Breakdown],
     offers: list[Offer],
     answers: list[Answer],
+    vans: list[Van],
     log: list[Event],
     finished: Mapping[str, int | None],
 ) -> "Replay":
     """Fails at the first minute that breaks a rule."""
     replay = Replay(factory, days, variation, breakdowns)
-    offers_left, answers_left = iter(offers), iter(answers)
+    offers_left, answers_left, vans_left = iter(offers), iter(answers), iter(vans)
     # Every minute when something may have become possible.
     minutes = {event.minute for event in log} | {b.minute for b in breakdowns}
     minutes |= {b.minute + b.wait_for_part_minutes for b in breakdowns}
+    minutes |= {part.arrives for _, part, _ in vans}
     minutes |= {order.release for order in replay.orders.values()}
     # `without_a_choice` checks these two, for each ride.
     rides = [event.ride for event in log if isinstance(event, RideEvent)]
@@ -71,10 +77,22 @@ def check_run(
         while position < len(log) and log[position].minute == minute:
             if log[position].what in ("refused", "choice", "sent", "converting"):
                 break
+            if isinstance(log[position], ExpressEvent):
+                break
             happened.append(log[position])
             position += 1
         expected = list(replay.without_a_choice(minute))
         assert Counter(happened) == Counter(expected), f"expected {expected}, got {happened}"
+        for part in replay.parts_by_van(minute):  # before all other choices
+            asked_at, offered, ordered = next(vans_left)
+            assert (asked_at, offered) == (minute, part)
+            said = log[position]
+            assert isinstance(said, ExpressEvent) and (said.minute, said.part) == (minute, part)
+            assert said.what == ("express part" if ordered else "usual part")
+            if ordered:
+                replay.broken[part.machine].part_arrives = part.arrives
+                replay.seen["express part ordered"] += 1
+            position += 1
         for order in replay.to_answer(minute):
             asked_at, name, accepted = next(answers_left)
             assert (asked_at, name) == (minute, order), "asked too late, or not in order of arrival"
@@ -124,6 +142,7 @@ def check_run(
     assert position == len(log)
     assert next(offers_left, None) is None, "a choice is missing in the log"
     assert next(answers_left, None) is None, "it asked about an order that nobody can refuse"
+    assert next(vans_left, None) is None, "it asked about a van that wins nothing"
     assert not replay.jobs, "a started job was not finished"
     assert not replay.on_the_way, "the carts stopped before every bike with a place was there"
     assert finished == replay.finished
@@ -149,6 +168,7 @@ class Cart:
 class Broken:
     breakdown: Breakdown
     minutes_left: int
+    part_arrives: int
 
 
 class Replay:
@@ -162,7 +182,12 @@ class Replay:
         self.factory = factory
         self.variation = variation
         self.breakdowns = breakdowns
-        self.last_midnight = (len(days) - 1) * DAY + parse_time("24:00", factory.opens)
+        midnight = parse_time("24:00", factory.opens)
+        self.last_midnight = (len(days) - 1) * DAY + midnight
+        last_with_orders = max(
+            (n for n, day in enumerate(days) if day.orders), default=len(days) - 1
+        )
+        self.orders_end = last_with_orders * DAY + midnight
         self.orders: dict[str, Order] = {}
         for n, day in enumerate(days):
             for order in day.orders:
@@ -204,6 +229,8 @@ class Replay:
         self.jobs: dict[str, Job] = {}  # by order
         self.rests: dict[str, tuple[int, str]] = {}  # paused order -> minutes left, for whom
         self.broken: dict[str, Broken] = {}  # by machine
+        self.broke_now: list[str] = []
+        self.asked_now = False  # about a van, in this minute
         self.repairs: dict[str, tuple[Repair, int]] = {}  # machine -> repair going on, its start
         self.conversions: dict[str, tuple[Conversion, int]] = {}  # going on: machine -> its end
         self.may_convert = False  # is somebody still to be asked?
@@ -252,12 +279,14 @@ class Replay:
             return self.conversions[machine][1] - minute
         if machine not in self.broken:
             return 0
-        broken, left = self.broken[machine].breakdown, self.broken[machine].minutes_left
+        left = self.broken[machine].minutes_left
         if machine in self.repairs:
             left -= minute - self.repairs[machine][1]
-        part_arrives = broken.minute + broken.wait_for_part_minutes
+        return left + self.open_minutes(minute, self.broken[machine].part_arrives)
+
+    def open_minutes(self, start: int, end: int) -> int:
         closes = parse_time("24:00", self.factory.opens)
-        return left + sum(m % DAY < closes for m in range(minute, part_arrives))
+        return sum(minute % DAY < closes for minute in range(start, end))
 
     def can_give(self, step: str) -> list[str]:
         """The free machines of a step, if another one stays there that works: not a broken one, nor
@@ -357,6 +386,52 @@ class Replay:
         self.seen["machine converted"] += 1
         self.seen["machine converted back"] += usual[machine] == conversion.new_step
 
+    # Parts that can come by van (D-051).
+
+    def parts_by_van(self, minute: int) -> Iterator[ExpressPart]:
+        """Of the machines that broke now, one after the other: the answer about the first one can
+        change whether the second one matters."""
+        rules = self.factory.express_parts
+        if not rules or not rules.allowed or minute >= self.last_midnight:
+            return
+        usual = {machine.id: machine.step for machine in self.factory.machines}
+        for machine in self.broke_now:
+            by_van = minute + 60 * rules.there_after_hours
+            by_mail = self.broken[machine].part_arrives
+            wins = self.open_minutes(by_van, min(by_mail, self.orders_end))
+            if by_mail == minute:
+                continue  # it needs no part
+            step = self.step_of[machine]
+            others = [other for other, its in self.step_of.items() if its == step]
+            others.remove(machine)
+            until_then = self.open_minutes(minute, by_van)
+            help_out = [o for o in others if self.works_again_in(minute, o) <= until_then]
+            wins_enough = wins >= 60 * rules.least_hours_won
+            is_missed = self.usual_work(step) > len(help_out) * self.open_minutes(0, DAY)
+            self.seen["van wins too little"] += is_missed and not wins_enough
+            until_the_end = self.open_minutes(by_van, min(by_mail, self.last_midnight))
+            self.seen["van wins hours, but only after the last orders"] += (
+                is_missed and wins < 60 * rules.least_hours_won <= until_the_end
+            )
+            self.seen["van not needed, the others do the work"] += wins_enough and not is_missed
+            if not wins_enough or not is_missed:
+                continue
+            are_out = self.usual_work(step) <= len(others) * self.open_minutes(0, DAY)
+            self.seen["van needed because another one is out too"] += are_out
+            self.seen["van for a converted machine"] += step != usual[machine]
+            self.seen["van comes while the factory is closed"] += (
+                self.open_minutes(by_van, by_van + 1) == 0
+            )
+            self.seen["van offered for a second machine in a minute"] += self.asked_now
+            self.asked_now = True
+            yield ExpressPart(machine, by_van, by_mail)
+
+    def usual_work(self, step: str) -> float:
+        """Base minutes that a day brings to it, with as many bikes of each model."""
+        models = self.factory.models.values()
+        minutes = sum(model.minutes.get(step, 0) for model in models)
+        return self.factory.orders_per_day * minutes / len(models)
+
     # Orders that can be refused (D-048).
 
     def to_answer(self, minute: int) -> list[str]:
@@ -414,9 +489,14 @@ class Replay:
             if end == minute:
                 del self.conversions[machine]
                 yield ConversionEvent(minute, "converted", conversion, None)
+        self.broke_now, self.asked_now = [], False
         for breakdown in self.breakdowns:
             if breakdown.minute == minute and breakdown.machine not in self.broken:
-                self.broken[breakdown.machine] = Broken(breakdown, breakdown.hands_on_minutes)
+                self.broke_now.append(breakdown.machine)
+                part_arrives = minute + breakdown.wait_for_part_minutes
+                self.broken[breakdown.machine] = Broken(
+                    breakdown, breakdown.hands_on_minutes, part_arrives
+                )
                 yield BreakdownEvent(minute, "breakdown", breakdown)
                 if breakdown.machine in self.conversions:
                     lost, _ = self.conversions.pop(breakdown.machine)
@@ -601,8 +681,7 @@ class Replay:
         return {
             (machine, end)
             for machine, broken in self.broken.items()
-            if machine not in self.repairs
-            and broken.breakdown.minute + broken.breakdown.wait_for_part_minutes <= minute
+            if machine not in self.repairs and broken.part_arrives <= minute
             for end in goes_home
         }
 

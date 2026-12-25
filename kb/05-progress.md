@@ -45,11 +45,15 @@ the permission to refuse; learning for profit brings $2,350 of it (D-046). These
 Leo handed Claude the choices of M1 to M3; each one is in kb/04 with its Why.
 Measured (E15-S01): refusing orders earns most, converting a machine helps in weeks with a large breakdown, moving one brings nothing (D-048).
 The factory will be able to do what a real one can (D-050). Measured (E15-S07): an express part, a mechanic who finishes his repair and one who is called
-in are worth building (E15-S06, S08, S09); overtime, Saturdays, temporary workers and other firms lose money here (D-051). Next: the express part (E15-S06).
+in are worth building (E15-S06, S08, S09); overtime, Saturdays, temporary workers and other firms lose money here (D-051).
+The express part is built and switched off (E15-S06): a van brings it, in 3D too. Next: the mechanic who stays (S08), the one who is called in (S09), then
+one short training for all three (S10).
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-25 · For each new choice, take it away from the learners once (facts, numbers, start) and see a test fail: else a long training could run
+  without it. And look for moments when yes is never right: they are noise in a choice that is already rare.
 - 2026-12-25 · When the rules change together with the player, give the old player the new rules too, by the simplest hand: +$31,000 was $28,600 of new rules
   and $2,350 of learning.
 - 2026-12-25 · When a goal changes, let each learner aim for the old goal once and see a test fail. And ask what doing nothing earns: a network that refuses

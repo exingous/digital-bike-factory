@@ -35,7 +35,7 @@ type Kind = {
   about: string;
   reasons: Reason[];
   partOf: (entry: Entry) => string;
-  counted?: "bike" | "change" | "breakdown" | "conversion"; // to say how many, where that helps
+  counted?: "bike" | "change" | "breakdown" | "conversion" | "van"; // to say how many, where that helps
 };
 
 const PARTS = 5; // the largest ones have their own row
@@ -76,7 +76,7 @@ export function linesOf(
 
 function kindsOf(factory: Factory, week: Week, moves: Moves): Kind[] {
   const { machines, areas, models, numbers } = factory;
-  const { money, conversions } = numbers;
+  const { money, conversions, express_parts } = numbers;
   const { each_hour, at_most } = money.late_order_costs_percent;
   const dollars = (cents: number) => inMoney(factory, cents, cents % 100 ? 2 : 0);
   const orderOf = ({ order = 0 }: Entry) => week.orders[order];
@@ -89,6 +89,13 @@ function kindsOf(factory: Factory, week: Week, moves: Moves): Kind[] {
     reasons: ["conversion"],
     partOf: machineOf,
     counted: "conversion",
+  };
+  const express: Kind = {
+    name: "Express parts",
+    about: `A van brings the part of a broken machine sooner, for ${dollars(express_parts?.price ?? 0)} more.`,
+    reasons: ["express part"],
+    partOf: machineOf,
+    counted: "van",
   };
   return [
     {
@@ -146,6 +153,7 @@ function kindsOf(factory: Factory, week: Week, moves: Moves): Kind[] {
       partOf: ({ machine = 0, minute }) => areas[stepAt(factory, moves, machine, minute - 1)].step,
     },
     ...(conversions ? [converted] : []),
+    ...(express_parts ? [express] : []),
   ];
 }
 
@@ -182,6 +190,15 @@ export function newsOf(factory: Factory, moves: Moves, books: Books, minutes: nu
       return [{ key: `sale ${order}`, of, cents: cents + sum(materials) }];
     }
     if ((reason !== "paint" && reason !== "repair parts") || machine === undefined) return [];
-    return [{ key: `${reason} ${machine} ${minute}`, of: factory.machines[machine].sign, cents }];
+    // An express part is ordered in the same minute: one amount, or they would cover each other.
+    const express = books.entries.filter(
+      (entry) =>
+        reason === "repair parts" &&
+        entry.reason === "express part" &&
+        entry.machine === machine &&
+        entry.minute === minute,
+    );
+    const of = factory.machines[machine].sign;
+    return [{ key: `${reason} ${machine} ${minute}`, of, cents: cents + sum(express) }];
   });
 }

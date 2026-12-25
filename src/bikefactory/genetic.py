@@ -20,7 +20,15 @@ from pydantic import model_validator
 from bikefactory.aim import aim, refuse_what_played_for_points
 from bikefactory.comparison import FIRST_WEEK, Difference, difference
 from bikefactory.factory import DataError, Factory, _load, _Record
-from bikefactory.rules import FACTS, MORE_FACTS, Rule, Weights, _with_fingerprints, facts_in
+from bikefactory.rules import (
+    FACTS,
+    MORE_FACTS,
+    SOONER_FACTS,
+    Rule,
+    Weights,
+    _with_fingerprints,
+    facts_in,
+)
 from bikefactory.runs import Runs, training
 from bikefactory.simulator import HALF_OF_THE_CORES, Simulation, average, play_many
 from bikefactory.training_file import refuse_another
@@ -177,7 +185,8 @@ def _changed(weights: Sequence[float], typical_change: float, luck: random.Rando
 
 def _weights(candidate: Candidate) -> Weights:
     # Not strict: one that never met an order to refuse has no weights for them.
-    return Weights(dict(zip((*FACTS, *MORE_FACTS), candidate, strict=False)))
+    names = (*FACTS, *MORE_FACTS, *SOONER_FACTS)
+    return Weights(dict(zip(names, candidate, strict=False)))
 
 
 def _average_profits(runs: Sequence[Simulation], rules: Sequence[Rule], cores: int) -> list[float]:
@@ -221,7 +230,8 @@ def lost_without(
     for all the options. So each fact is ignored in turn (its weight is set to 0), and what counts
     is how much profit that costs on the same weeks.
     """
-    known = {name: group for name, group in {**FACTS, **MORE_FACTS}.items() if name in weights.root}
+    groups = {**FACTS, **MORE_FACTS, **SOONER_FACTS}
+    known = {name: group for name, group in groups.items() if name in weights.root}
     ignored = {group: [name for name in known if known[name] == group] for group in known.values()}
     ignored |= {name: [name] for name in known}
     without = [

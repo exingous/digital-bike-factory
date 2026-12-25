@@ -15,7 +15,14 @@ from bikefactory.factory import DataError, Factory, Money
 from bikefactory.orders import MINUTES_PER_DAY, Order
 
 Choice = Literal[
-    "materials", "late", "paint", "energy", "repair parts", "work after the shift", "conversion"
+    "materials",
+    "late",
+    "paint",
+    "energy",
+    "repair parts",
+    "express part",
+    "work after the shift",
+    "conversion",
 ]
 EveryDay = Literal["wages", "rent", "wear of the machines", "insurance and office"]
 Reason = Literal["sale"] | Choice | EveryDay

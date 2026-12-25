@@ -2,6 +2,7 @@
 // so comes from why.ts. No drawing and no React here.
 
 import { type Bike, bikeOf, clock, type Floor } from "./day.ts";
+import { inMoney } from "./money.ts";
 import { latest, MINUTES_PER_DAY } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 import {
@@ -29,7 +30,7 @@ const hours = (minutes: number) =>
 
 export function signsOf(factory: Factory, { machines, minute }: Floor): Sign[] {
   return machines.flatMap((machine, number): Sign[] => {
-    const { step, state, job, stuck, conversion, partArrives = minute } = machine;
+    const { step, state, job, stuck, conversion, express, partArrives = minute } = machine;
     const of = factory.machines[number].sign;
     const broken = (text: string, short = "Broken"): Sign => ({ of, kind: "broken", text, short });
     switch (state) {
@@ -39,7 +40,9 @@ export function signsOf(factory: Factory, { machines, minute }: Floor): Sign[] {
         return [{ of, kind: state, text: `Blocked ${long}`, short: long }];
       }
       case "waits for part":
-        return [broken(`Broken, part in ${hours(partArrives - minute)}`)];
+        return [
+          broken(`Broken, ${express ? "express part" : "part"} in ${hours(partArrives - minute)}`),
+        ];
       case "waits for mechanic":
         return [broken("Broken, waits")];
       case "in repair":
@@ -140,7 +143,8 @@ function aboutArea({ factory, floor }: Here, step: number): string {
 function aboutMachine(here: Here, machine: number): string {
   const { factory, moves, floor } = here;
   const { name } = factory.machines[machine];
-  const { step: number, bike, job, stuck } = floor.machines[machine];
+  const { step: number, bike, job, stuck, express } = floor.machines[machine];
+  const van = express ? `${aboutExpress(here, machine)} ` : "";
   const reason = reasonOf(factory, moves, floor, machine);
   const at = (minute: number) => when(here, minute, "at ");
   const { step } = factory.areas[number];
@@ -156,20 +160,23 @@ function aboutMachine(here: Here, machine: number): string {
       }
       return `${done} the bike before it still stands beside the machine. ${aboutCart(here, machine)}`;
     }
-    case "waits for part":
-      return `${name} is broken. The new part comes ${at(reason.until)}, and only then the mechanic can start.${leftOn(factory, bike, stuck)}`;
+    case "waits for part": {
+      const comes =
+        van || `The new part comes ${at(reason.until)}, and only then the mechanic can start. `;
+      return `${name} is broken. ${comes.trimEnd()}${leftOn(factory, bike, stuck)}`;
+    }
     case "waits for mechanic": {
       const mechanic =
         reason.busyAt === undefined
           ? "No mechanic is here now."
           : `The mechanic is still busy at ${factory.machines[reason.busyAt].name}.`;
-      return `${name} is broken. ${mechanic}${leftOn(factory, bike, stuck)}`;
+      return `${name} is broken. ${van}${mechanic}${leftOn(factory, bike, stuck)}`;
     }
     case "in repair": {
       const end = reason.isDone
         ? `The mechanic repairs it until ${when(here, reason.until)}.`
         : `The mechanic is at work, but goes home ${at(reason.until)}, before it is done.`;
-      return `${name} is broken. ${end}${leftOn(factory, bike, stuck)}`;
+      return `${name} is broken. ${van}${end}${leftOn(factory, bike, stuck)}`;
     }
     case "in conversion":
       return `A mechanic turns ${name} into a machine for ${step} until ${when(here, reason.until)}, because ${step} is short of machines.`;
@@ -195,6 +202,24 @@ function aboutMachine(here: Here, machine: number): string {
     case "closed":
       return `${name} stands still: the factory is closed.`;
   }
+}
+
+/** Who paid for a van, how much, and what it wins. */
+function aboutExpress(here: Here, machine: number): string {
+  const { factory, floor } = here;
+  const { express, partArrives = floor.minute } = floor.machines[machine];
+  if (express === undefined) return "";
+  const price = inMoney(factory, factory.numbers.express_parts?.price ?? 0);
+  const ordered = express.byHand
+    ? "The expert rule ordered an express part"
+    : "An express part was ordered";
+  const arrives = when(here, partArrives, "at ");
+  const usual = when(here, express.insteadOf, "at ");
+  const van =
+    partArrives <= floor.minute
+      ? `A van brought it ${arrives}. The usual part would have come ${usual}.`
+      : `A van brings it ${arrives}, and only then the mechanic can start. The usual part comes ${usual}.`;
+  return `${ordered} for ${price} more. ${van}`;
 }
 
 /** Its name still says what it was. */

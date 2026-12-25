@@ -4,6 +4,7 @@
 
 use crate::choices::{Repair, Trio};
 use crate::conversion::Exchange;
+use crate::express::Sooner;
 use crate::factory::Factory;
 use crate::floor::{Bike, BikeState, Floor, MachineState};
 use crate::offer::Offer;
@@ -204,6 +205,19 @@ pub static CONVERSION_FACTS: &[Fact<Exchange>] = &[
     fact("conversion", "share of places taken before the new step", |of| of.places_taken, 1.0, (0.0, 1.5)),
     fact("conversion", "the machine goes back to its own step", |of| yes(of.goes_back), 1.0, YES_OR_NO),
     fact("conversion", "a conversion: always 1", |_| 1.0, 1.0, YES_OR_NO),
+];
+
+/// What is known when a broken machine could work again sooner for money (D-051). The last one says how
+/// much is enough, as for an order.
+#[rustfmt::skip]
+pub static SOONER_FACTS: &[Fact<Sooner>] = &[
+    fact("sooner for money", "how much sooner the machine works again", |of| of.minutes_won, 16.0 * HOUR, (0.0, 4.0)),
+    fact("sooner for money", "what that costs", |of| of.price, 1000.0, (0.0, 4.0)),
+    fact("sooner for money", "how busy its step is without it for 3 hours", |of| of.busy, 1.0, (0.0, 4.0)),
+    fact("sooner for money", "repair work that already waits for the mechanic", |of| of.repairs_waiting, 4.0 * HOUR, (0.0, 4.0)),
+    fact("sooner for money", "another machine can be converted to its step", |of| yes(of.can_be_converted_to), 1.0, YES_OR_NO),
+    fact("sooner for money", "machines that are blocked before its step", |of| of.blocked_before, 3.0, (0.0, 2.0)),
+    fact("sooner for money", "sooner for money: always 1", |_| 1.0, 1.0, YES_OR_NO),
 ];
 
 fn yes(it_is: bool) -> f64 {
@@ -537,6 +551,7 @@ mod tests {
     use crate::conversion::{
         Conversion, ConversionRules, possible_conversions, steps_that_miss_a_machine,
     };
+    use crate::express::{ExpressRules, possible_express_part};
     use crate::factory::{FactoryNumbers, Order, Shift, Worker};
     use crate::floor::{Area, Broken, Leg, Machine, MechanicAtWork};
     use crate::map::Drawing;
@@ -584,6 +599,7 @@ mod tests {
             },
             orders_can_be_refused: false,
             conversions: None,
+            express_parts: None,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -659,6 +675,7 @@ mod tests {
         };
         Floor {
             now: NOW,
+            orders_end: 2 * 1440 + 960,
             bikes: bikes.collect(),
             unfinished: vec![0, 1, 2, 3, 4, 6, 7, 8, 9],
             machines: vec![
@@ -1104,6 +1121,77 @@ mod tests {
         assert_eq!((offered.machine, offered.to), (7, 3));
         let goes_back = ("the machine goes back to its own step", 1.0);
         check(CONVERSION_FACTS, &facts[0], &[goes_back]);
+    }
+
+    #[test]
+    fn what_the_ai_sees_of_an_express_part_is_what_can_be_counted_on_the_floor() {
+        let (mut numbers, mut floor) = (factory().numbers, floor());
+        numbers.express_parts = Some(ExpressRules {
+            minutes: 360,
+            least_minutes_won: 60,
+            price: 1500_00,
+            // Without machine 5, the other one at assemble can do 960 of these 961 minutes.
+            usual_work: vec![0.0, 0.0, 961.0, 0.0],
+        });
+        numbers.conversions = Some(ConversionRules {
+            families: vec![vec![0, 3]],
+            minutes: 60,
+            missed_after_minutes: 60,
+        });
+        let broken = |part_arrives: u64, minutes_left, mechanic| {
+            MachineState::Broken(Broken {
+                since: part_arrives.min(NOW),
+                size: 0,
+                part_arrives,
+                minutes_left,
+                mechanic,
+            })
+        };
+        // At assemble it breaks now, at 09:00. The van is there at 15:00, and the usual part the next day
+        // at 11:00: that is 9 hours until midnight and 3 in the morning.
+        floor.machines[5].state = broken(NOW + 26 * 60, 90, None);
+        // The mechanic has done 15 of 45 minutes at one machine, and 90 wait for him at another one. The
+        // third one waits for a part, so he can't do anything there. That is 30 + 90 minutes.
+        let at_work = MechanicAtWork {
+            mechanic: 0,
+            since: NOW - 15,
+        };
+        floor.machines[3].state = broken(NOW - 15, 45, Some(at_work));
+        floor.machines[7].state = broken(NOW, 90, None);
+        floor.machines[1].state = broken(NOW + 1, 120, None);
+        let factory = Factory::new(numbers).unwrap();
+        let part = possible_express_part(&factory, &floor, 5).unwrap();
+        assert_eq!((part.arrives, part.instead_of), (NOW + 360, NOW + 1560));
+        // 300 minutes of work are ahead of assemble, as for a repair, and machine 4 can do 180 in 3 hours.
+        // Two machines are blocked before the step.
+        let expected = [
+            ("how much sooner the machine works again", 12.0 / 16.0),
+            ("what that costs", 1.5),
+            ("how busy its step is without it for 3 hours", 300.0 / 180.0),
+            (
+                "repair work that already waits for the mechanic",
+                120.0 / 240.0,
+            ),
+            ("another machine can be converted to its step", 0.0),
+            ("machines that are blocked before its step", 2.0 / 3.0),
+            ("sooner for money: always 1", 1.0),
+        ];
+        assert_eq!(expected.len(), SOONER_FACTS.len());
+        let sooner = Sooner::by_express(&factory, &floor, &part);
+        check(SOONER_FACTS, &sooner, &expected);
+
+        // On the last day that brings orders, only the 9 hours until midnight count.
+        floor.orders_end = 1440 + 960;
+        let sooner = Sooner::by_express(&factory, &floor, &part);
+        let less = ("how much sooner the machine works again", 9.0 / 16.0);
+        check(SOONER_FACTS, &sooner, &[less]);
+
+        // If it was converted, it is one for tests now, and a saw could become another one.
+        floor.machines[5].step = 3;
+        let sooner = Sooner::by_express(&factory, &floor, &part);
+        let can_be_converted = ("another machine can be converted to its step", 1.0);
+        let none_blocked = ("machines that are blocked before its step", 0.0);
+        check(SOONER_FACTS, &sooner, &[can_be_converted, none_blocked]);
     }
 
     #[test]

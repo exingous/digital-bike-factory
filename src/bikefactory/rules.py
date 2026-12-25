@@ -54,11 +54,19 @@ _Weight = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.facts()}
 # And of a new order and of a conversion, in a factory that has these choices (D-048).
 MORE_FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.more_facts()}
+# And of a machine that could work again sooner for money, where there are express parts (D-051).
+SOONER_FACTS: Mapping[str, str] = {
+    name: group for name, group, *_ in bikefactory_core.sooner_facts()
+}
 
 
 def facts_in(factory: Factory) -> Mapping[str, str]:
     """What the AI sees in this factory."""
-    return {**FACTS, **(MORE_FACTS if factory.has_more_choices else {})}
+    return {
+        **FACTS,
+        **(MORE_FACTS if factory.has_more_choices else {}),
+        **(SOONER_FACTS if factory.parts_can_come_by_van else {}),
+    }
 
 
 _FACTS_HAVE_CHANGED = "The facts have changed since the training, so train again"
@@ -68,20 +76,22 @@ _OTHER_FACTS = f"{_FACTS_HAVE_CHANGED}: `bikefactory train genetic`"
 class Weights(RootModel[Mapping[str, _Weight]]):
     """How much each fact counts for whoever chooses by their sum: above 0, more of it is better.
     rust/src/weighted_sum.rs does the sum. Without `MORE_FACTS` all orders are accepted, and no
-    machine is converted."""
+    machine is converted. Without `SOONER_FACTS` the rule by hand says when to pay for an express
+    part."""
 
     model_config = ConfigDict(frozen=True)
 
     @model_validator(mode="after")
     def _one_for_each_fact(self) -> "Weights":
         odd = self.root.keys() ^ FACTS.keys()
-        if odd and odd != MORE_FACTS.keys():
+        if odd and odd not in (MORE_FACTS.keys(), MORE_FACTS.keys() | SOONER_FACTS.keys()):
             raise ValueError(f"missing or unknown: {', '.join(sorted(odd))}. {_OTHER_FACTS}")
         return self
 
     def in_order(self) -> list[float]:
         """As Rust wants them: only the numbers, in the order of its list."""
-        return [self.root[name] for name in (*FACTS, *MORE_FACTS) if name in self.root]
+        names = (*FACTS, *MORE_FACTS, *SOONER_FACTS)
+        return [self.root[name] for name in names if name in self.root]
 
 
 @dataclass(frozen=True)
@@ -92,16 +102,22 @@ class Network:
     numbers: Sequence[float]
 
 
-def new_network(seed: int, with_more: bool = False) -> Network:
-    """Random numbers: it has learned nothing. `with_more`: for a factory that has more choices."""
+def new_network(seed: int, with_more: bool = False, with_sooner: bool = False) -> Network:
+    """Random numbers: it has learned nothing. `with_more`: for a factory that has more choices.
+    `with_sooner`: for one with express parts."""
     luck = random.Random(f"new network {seed}")
-    sizes = bikefactory_core.network_first_sizes(with_more)
+    sizes = bikefactory_core.network_first_sizes(with_more, with_sooner)
     return Network(tuple(round(luck.gauss(0, size), 4) for size in sizes))
 
 
 def has_more_choices(network: Network) -> bool:
     """Whether it has numbers for `MORE_FACTS`: it can refuse orders and convert machines."""
-    return len(network.numbers) > len(bikefactory_core.network_first_sizes(with_more=False))
+    return len(network.numbers) > len(bikefactory_core.network_first_sizes(False, False))
+
+
+def can_pay_for_sooner(network: Network) -> bool:
+    """Whether it has numbers for `SOONER_FACTS`. If not, the rule by hand answers for it."""
+    return len(network.numbers) > len(bikefactory_core.network_first_sizes(True, False))
 
 
 # Who chooses: the name of a rule without settings, or what the others need.
@@ -185,20 +201,25 @@ def _fingerprint(content: str) -> str:
 
 def _factory_fingerprint(factory: Factory) -> str:
     """Of what the file says, not of its spaces and line breaks, nor of where its prices are from.
-    The prices themselves count: everybody plays for profit."""
-    return _fingerprint(factory.model_dump_json(exclude={"money": {"where_from"}}))
+    The prices themselves count: everybody plays for profit. Only not that of an express part where
+    there are none."""
+    says_nothing = (
+        {"where_from"} if factory.parts_can_come_by_van else {"where_from", "express_part"}
+    )
+    return _fingerprint(factory.model_dump_json(exclude={"money": says_nothing}))
 
 
-def _facts_fingerprint(with_more: bool) -> str:
+def _facts_fingerprint(with_more: bool, with_sooner: bool) -> str:
     """Of the names, groups, scales and limits. A fact that gets another meaning needs another
     name: that can't be seen from here."""
     more = bikefactory_core.more_facts() if with_more else []
+    more += bikefactory_core.sooner_facts() if with_sooner else []
     return _fingerprint(json.dumps(bikefactory_core.facts() + more))
 
 
 def _knows_todays_facts(trained: Mapping[str, str | int]) -> bool:
-    known = _facts_fingerprint(with_more=False), _facts_fingerprint(with_more=True)
-    return trained.get("facts_fingerprint") in known
+    kinds = (False, False), (True, False), (True, True)
+    return trained.get("facts_fingerprint") in [_facts_fingerprint(*kind) for kind in kinds]
 
 
 class _ExpertFile(_Record):
@@ -293,7 +314,9 @@ def _with_fingerprints(
     return {
         **trained,
         "factory_fingerprint": _factory_fingerprint(factory),
-        "facts_fingerprint": _facts_fingerprint(factory.has_more_choices),
+        "facts_fingerprint": _facts_fingerprint(
+            factory.has_more_choices, factory.parts_can_come_by_van
+        ),
     }
 
 

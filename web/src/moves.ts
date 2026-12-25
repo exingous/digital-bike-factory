@@ -66,7 +66,13 @@ export type Broken = {
   from: number;
   until: number; // Infinity: not repaired this week
   partArrives: number; // the same as `from` if no part is needed
+  express?: Express; // a van brings the part
   visits: { from: number; until: number; mechanic: number; minutesLeft: number }[];
+};
+
+export type Express = {
+  insteadOf: number; // then the usual part would arrive
+  byHand: boolean; // the method has never learned this, so the expert rule ordered it
 };
 
 /** A mechanic turns the machine into one for another step. */
@@ -220,6 +226,12 @@ export function movesOf(factory: Factory, week: Week, events: Event[], findWay: 
         const partArrives = minute + event.waitForPartMinutes;
         // It can't break twice, so an event for a machine that is already broken doesn't exist.
         repairs[machine].push({ from: minute, until: NEVER, partArrives, visits: [] });
+        break;
+      }
+      case "express part": {
+        const broken = repairs[machine][repairs[machine].length - 1];
+        broken.partArrives = event.arrives;
+        broken.express = { insteadOf: event.insteadOf, byHand: event.byHand };
         break;
       }
       case "sent": {

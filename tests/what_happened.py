@@ -18,6 +18,7 @@ from bikefactory.simulator import (
     BreakdownEvent,
     ConversionEvent,
     Event,
+    ExpressEvent,
     JobEvent,
     RepairEvent,
     RideEvent,
@@ -235,6 +236,10 @@ def what_happened(
             during(f"machine {machine}", now, minutes, "waits for mechanic")
             part_arrives = now + event.breakdown.wait_for_part_minutes
             during(f"machine {machine}", now, part_arrives, "waits for part")
+        elif isinstance(event, ExpressEvent):
+            if event.what == "express part":  # a van brings it sooner
+                machine = machines[event.part.machine]
+                during(f"machine {machine}", event.part.arrives, minutes, "waits for mechanic")
         elif isinstance(event, RepairEvent):
             machine = machines[event.repair.machine]
             mechanic = event.repair.mechanic
@@ -332,6 +337,11 @@ def why_at_each_minute(this: Played, happened: dict[str, list[str]]) -> dict[str
                 row_of[now:] = ["waits for mechanic"] * (minutes - now)
                 for minute in range(now, min(arrives, minutes)):
                     row_of[minute] = f"waits for part, until {arrives}"
+            case ExpressEvent(what="express part", part=part):
+                row_of = broken[machines[part.machine]]
+                row_of[now:] = ["waits for mechanic"] * (minutes - now)
+                for minute in range(now, min(part.arrives, minutes)):
+                    row_of[minute] = f"waits for part, until {part.arrives}"
             case RepairEvent(repair=repair):
                 row_of = broken[machines[repair.machine]]
                 if event.what == "sent":

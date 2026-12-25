@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from functools import partial
 
 from bikefactory.factory import Factory
+from bikefactory.money import cents
 from bikefactory.orders import Day, Order, order_called
 from bikefactory.results import Downtime, OrderResult, RunNumbers, Visit, run_numbers, visits
 from bikefactory.simulator import BlockedEvent, Event, JobEvent, RideEvent, Simulation
@@ -33,6 +34,7 @@ def summary(
     parts += _jams(factory, numbers, at)
     parts += _travel(factory, numbers)
     parts += _breakdowns(factory, numbers, log, at)
+    parts += _express_parts(factory, numbers, at)
     parts += _conversions(factory, numbers, at)
     return "\n\n".join(parts)
 
@@ -372,6 +374,37 @@ def _breakdowns(
     if len(stopped) > MOST_STOPPED_JOBS_NAMED:
         shown += f" and {len(stopped) - MOST_STOPPED_JOBS_NAMED} more"
     return [text, f"Jobs stopped by a breakdown: {shown}"]
+
+
+def _express_parts(factory: Factory, numbers: RunNumbers, at: partial[str]) -> list[str]:
+    """Also those that nobody wanted: only so one can see who decided what."""
+    if not factory.parts_can_come_by_van:
+        return []
+    ordered = sum(event.what == "express part" for event in numbers.vans)
+    text = f"Express parts: {ordered} ordered, of {len(numbers.vans)} that a van could bring"
+    if not numbers.vans:
+        return [text]
+    if factory.money:
+        text += f" for {amount(cents(factory.money.express_part), factory.money.currency)} more"
+    rows = [
+        [
+            event.part.machine,
+            at(event.minute),
+            at(event.part.arrives),
+            at(event.part.instead_of),
+            "yes" if event.what == "express part" else "no",
+            "the expert rule" if event.by_hand else "the method itself",
+        ]
+        for event in numbers.vans[:MOST_ROWS_LISTED]
+    ]
+    headers = ["Machine", "Broke", "Van there", "Usual part", "Ordered", "Decided by"]
+    never_learned = (
+        "\nThe expert rule decides for a method that never learned to. It pays if no other\n"
+        "machine can be converted to the step."
+        if any(event.by_hand for event in numbers.vans)
+        else ""
+    )
+    return [f"{text}\n{table(headers, rows)}{_more(numbers.vans, 'offered')}{never_learned}"]
 
 
 def _conversions(factory: Factory, numbers: RunNumbers, at: partial[str]) -> list[str]:

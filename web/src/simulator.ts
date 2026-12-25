@@ -30,6 +30,8 @@ export type Factory = {
     paint_step: number;
     orders_can_be_refused: boolean; // when they arrive
     conversions: { minutes: number } | null; // null: no machine can be converted
+    /** In cents, on top of the usual price. Missing: no van brings a part sooner. */
+    express_parts?: { price: number };
     /** In cents. Rust works with it; the page only says how much something costs. */
     money: {
       prices: number[]; // of each model
@@ -75,6 +77,7 @@ export type Event = { minute: number } & (
   | RideEvent
   | RepairEvent
   | ConversionEvent
+  | ExpressEvent
   | OrderEvent
 );
 type OrderEvent = { what: "refused"; order: number }; // nothing is logged for an accepted one
@@ -133,6 +136,15 @@ type ConversionEvent = {
   options: number; // converting: among how many; else 0
 };
 
+/** A van could bring the part of a broken machine: somebody ordered it, or wanted the usual one. */
+type ExpressEvent = {
+  what: "express part" | "usual part";
+  machine: number;
+  arrives: number; // the van
+  insteadOf: number; // then the usual part arrives
+  byHand: boolean; // the method has never learned this, so the expert rule answered
+};
+
 /** The week on Monday morning, before the first choice. */
 export function openWeek({ numbers }: Pick<Factory, "numbers">, week: Week): Simulation {
   return new Simulation(numbers, week.orders, week.percents, week.breakdowns, week.days);
@@ -177,6 +189,7 @@ const REASONS = [
   "paint",
   "energy",
   "repair parts",
+  "express part",
   "work after the shift",
   "conversion",
   "wages",
@@ -268,6 +281,8 @@ const KINDS = [
   "converting",
   "converted",
   "not converted",
+  "express part",
+  "usual part",
 ] as const;
 const NUMBERS_PER_EVENT = 11;
 
@@ -339,6 +354,17 @@ function readEvents(log: Uint32Array): Event[] {
           oldStep: about(2),
           newStep: about(3),
           options,
+        });
+        break;
+      case "express part":
+      case "usual part":
+        events.push({
+          minute,
+          what,
+          machine: about(0),
+          arrives: about(1),
+          insteadOf: about(2),
+          byHand: about(3) === 1,
         });
         break;
       default:

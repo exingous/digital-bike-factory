@@ -8,7 +8,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from random_days import small_breakdowns, small_day, small_factory, with_conversions
+from random_days import (
+    small_breakdowns,
+    small_day,
+    small_factory,
+    with_conversions,
+    with_express_parts,
+)
 
 from bikefactory.cli import main
 from bikefactory.factory import Factory
@@ -20,6 +26,7 @@ from bikefactory.simulator import (
     Breakdown,
     BreakdownEvent,
     ConversionEvent,
+    ExpressEvent,
     Simulation,
     draw_variation,
 )
@@ -353,9 +360,15 @@ def test_every_amount_comes_from_the_log_and_none_is_counted_twice() -> None:
         factory = factory.model_copy(update={"orders_can_be_refused": seed % 2 == 0})
         if seed % 3 == 0:
             factory = with_conversions(luck, factory)
+        if seed % 5 < 3:
+            factory = with_express_parts(luck, factory)
         run = Simulation(factory, days, variation, breakdowns)
-        while run.offer() or run.repairs() or run.conversions() or run.trios():
-            if run.offer():
+        while (
+            run.express_part() or run.offer() or run.repairs() or run.conversions() or run.trios()
+        ):
+            if run.express_part():
+                run.order_express(luck.random() < 0.5)
+            elif run.offer():
                 run.answer(accept=luck.random() < 0.7)
             elif run.conversions():
                 run.convert(0)
@@ -371,7 +384,7 @@ def test_every_amount_comes_from_the_log_and_none_is_counted_twice() -> None:
         summary = run.summary()
         assert summary is not None
         assert summary.profit == sum(entry.cents for entry in by_hand) / 100
-    assert len(met) == 12 and refusals > 100  # every reason was compared
+    assert len(met) == 13 and refusals > 100  # every reason was compared
 
 
 def _some_rush(luck: random.Random, day: Day) -> Day:
@@ -439,6 +452,9 @@ def _from_the_journeys(factory: Factory, days: list[Day], run: Simulation) -> li
         if isinstance(event, BreakdownEvent):
             parts = Fraction(str(money.repair_parts[event.breakdown.size]))
             pay(event.minute, "repair parts", parts, None, event.breakdown.machine)
+        if isinstance(event, ExpressEvent) and event.what == "express part":
+            van = Fraction(str(money.express_part))
+            pay(event.minute, "express part", van, None, event.part.machine)
         if isinstance(event, ConversionEvent) and event.what == "converting":
             parts = Fraction(str(money.conversion_of_a_machine))
             pay(event.minute, "conversion", parts, None, event.conversion.machine)

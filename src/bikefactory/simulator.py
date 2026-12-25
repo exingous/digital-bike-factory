@@ -14,7 +14,7 @@ from typing import Literal
 import bikefactory_core
 
 from bikefactory.factory import Factory, map_for_rust
-from bikefactory.money import Entry, money_for_rust
+from bikefactory.money import Entry, cents, money_for_rust
 from bikefactory.orders import (
     MINUTES_PER_DAY,
     Day,
@@ -71,6 +71,15 @@ class Conversion:
     mechanic: str
     old_step: str
     new_step: str
+
+
+@dataclass(frozen=True)
+class ExpressPart:
+    """The part that this broken machine waits for could come by van (D-051)."""
+
+    machine: str
+    arrives: int  # the van
+    instead_of: int  # when the usual part is there
 
 
 @dataclass(frozen=True)
@@ -150,6 +159,16 @@ class ConversionEvent:
     options: int | None  # for "converting": it was picked among this many
 
 
+@dataclass(frozen=True)
+class ExpressEvent:
+    """The answer to the offer of a van: express part (yes) or usual part (no)."""
+
+    minute: int
+    what: Literal["express part", "usual part"]
+    part: ExpressPart
+    by_hand: bool  # who chooses never learned to answer this, so the rule by hand did
+
+
 Event = (
     OrderEvent
     | JobEvent
@@ -158,6 +177,7 @@ Event = (
     | RepairEvent
     | BreakdownEvent
     | ConversionEvent
+    | ExpressEvent
 )
 
 
@@ -300,6 +320,24 @@ def _conversions_for_rust(factory: Factory) -> "bikefactory_core._Conversions | 
     }
 
 
+def _express_parts_for_rust(factory: Factory) -> "bikefactory_core._ExpressParts | None":
+    rules = factory.express_parts
+    if rules is None or not rules.allowed:
+        return None
+    models = factory.models.values()
+    return {
+        "minutes": rules.there_after_hours * 60,
+        "least_minutes_won": rules.least_hours_won * 60,
+        "price": cents(factory.money.express_part) if factory.money else 0,
+        # Every model is ordered as often as the others: see runs.py.
+        "usual_work": [
+            statistics.fmean(model.minutes.get(step, 0) for model in models)
+            * factory.orders_per_day
+            for step in factory.steps
+        ],
+    }
+
+
 def run_for_rust(
     factory: Factory,
     days: Day | Sequence[Day],
@@ -316,7 +354,7 @@ def run_for_rust(
         name: {"start": parse_time(shift.start, opens), "end": parse_time(shift.end, opens)}
         for name, shift in factory.shifts.items()
     }
-    return {
+    run: bikefactory_core._Run = {
         "factory": {
             "machine_steps": [factory.steps.index(m.step) for m in factory.machines],
             "base_minutes": [
@@ -369,6 +407,9 @@ def run_for_rust(
         ],
         "days": 1 if isinstance(days, Day) else len(days),
     }
+    if express_parts := _express_parts_for_rust(factory):
+        run["factory"]["express_parts"] = express_parts  # not even named where there are none
+    return run
 
 
 def colours_of(orders: Sequence[Order]) -> list[str | None]:
@@ -379,8 +420,10 @@ def colours_of(orders: Sequence[Order]) -> list[str | None]:
 class Simulation:
     """One day, or several in a row, that stops at every choice.
 
-    `offer()` is an order that has just arrived and `answer(accept)` accepts or refuses it, if
-    this factory may refuse orders. When there is none, `repairs()` lists the broken machines a
+    `express_part()` is a part that a van could bring for a machine that has just broken and
+    `order_express(yes)` orders it or not, if this factory has express parts. When there is none,
+    `offer()` is an order that has just arrived and `answer(accept)` accepts or refuses it, if this
+    factory may refuse orders. When there is none, `repairs()` lists the broken machines a
     mechanic can go to now and `send_mechanic(place)` picks one. When there are none,
     `conversions()` lists what machines can become, if this factory may convert some, and
     `convert(place)` picks one or none. When there are none, `trios()` lists the jobs that can start
@@ -410,8 +453,19 @@ class Simulation:
         """Minutes since the first morning."""
         return self._core.now()
 
+    def express_part(self) -> ExpressPart | None:
+        """The part that a van could bring for a machine that has just broken. Asked first of all,
+        once for each breakdown, where the answer matters (rust/src/express.rs). Always None in a
+        factory without express parts."""
+        numbers = self._core.express_part()
+        return None if numbers is None else self._named_express_part(*numbers)
+
+    def order_express(self, yes: bool) -> None:
+        """Order the part of `express_part()` by van, or wait for the usual one."""
+        self._core.order_express(yes)
+
     def offer(self) -> str | None:
-        """The order that has just arrived and waits for an answer. These choices come first, one
+        """The order that has just arrived and waits for an answer. These choices come next, one
         order at a time. Always None in a factory that has to accept them all."""
         order = self._core.offer()
         return None if order is None else self._orders[order]
@@ -487,6 +541,10 @@ class Simulation:
                 events.append(
                     RepairEvent(event[0], event[1], self._named_repair(event[2]), event[3])
                 )
+            elif event[1] in ("express part", "usual part"):
+                *numbers, by_hand = event[2]
+                part = self._named_express_part(*numbers)
+                events.append(ExpressEvent(event[0], event[1], part, by_hand))
             elif event[1] in ("converting", "converted", "not converted"):
                 conversion = self._named_conversion(event[2])
                 events.append(ConversionEvent(event[0], event[1], conversion, event[3]))
@@ -560,6 +618,9 @@ class Simulation:
             self._factory.steps[next_step],
             *metres_and_minutes,
         )
+
+    def _named_express_part(self, machine: int, arrives: int, instead_of: int) -> ExpressPart:
+        return ExpressPart(self._factory.machines[machine].id, arrives, instead_of)
 
     def _named_conversion(self, conversion: tuple[int, int, int, int]) -> Conversion:
         machine, mechanic, old_step, new_step = conversion

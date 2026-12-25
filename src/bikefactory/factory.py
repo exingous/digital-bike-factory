@@ -232,6 +232,15 @@ class Conversions(_Record):
     missed_after_hours: Count  # a machine that is still broken for so many opening hours
 
 
+class ExpressParts(_Record):
+    """When a machine breaks and waits for a part, a van can bring one sooner (D-051). What it costs
+    is in `Money`. Nobody is asked if the other machines of the step can do the usual work alone."""
+
+    allowed: Annotated[bool, Field(strict=True)]
+    there_after_hours: Count  # day and night
+    least_hours_won: Count  # that the factory is open: if the van wins less, nobody is asked
+
+
 def _in_whole_cents(amount: float) -> float:
     if round(amount, 2) != amount:
         raise ValueError(f"{amount} is not a whole number of cents")
@@ -286,6 +295,7 @@ class Money(_Record):
     paint_for_a_colour_change: Amount  # it is thrown away
     energy_for_a_machine_hour: Amount  # of a machine at work
     repair_parts: FrozenOrEmpty[Amount]  # of each size of breakdown
+    express_part: Amount  # on top of that, if a van brings the part
     hour_of_work_after_the_shift: Amount  # of a worker who ends a job, on top of the wages
     conversion_of_a_machine: Amount  # its parts
     # Goes out whatever happens.
@@ -305,6 +315,9 @@ class Factory(_Record):
     # The same for these, if they are not allowed.
     conversions: Conversions | None = Field(
         default=None, exclude_if=lambda conversions: not (conversions and conversions.allowed)
+    )
+    express_parts: ExpressParts | None = Field(
+        default=None, exclude_if=lambda express: not (express and express.allowed)
     )
     step_time_variation_percent: Annotated[float, Field(strict=True, ge=0, le=100)]
     paint_change: PaintChange
@@ -338,9 +351,17 @@ class Factory(_Record):
         return self.conversions is not None and self.conversions.allowed
 
     @property
+    def parts_can_come_by_van(self) -> bool:
+        return self.express_parts is not None and self.express_parts.allowed
+
+    @property
     def has_more_choices(self) -> bool:
         """Than which job and which repair comes next."""
-        return self.orders_can_be_refused or self.machines_can_be_converted
+        return (
+            self.orders_can_be_refused
+            or self.machines_can_be_converted
+            or self.parts_can_come_by_van
+        )
 
     def waiting_places(self, step: str) -> int | None:
         """How many bikes can wait before this step; None: no limit."""

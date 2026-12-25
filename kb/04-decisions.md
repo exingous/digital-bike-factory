@@ -774,3 +774,6 @@ Rejected: a wear model, where servicing would matter: breakdowns would depend on
 Consequences: + answers to the breakdowns that converting can't cure / − small on average ($1 in 30), large in the weeks that matter; the express part
 is asked so rarely that the network may not learn it: then the rule by hand decides, as in D-048 · Revisit if: the prices of the bikes change (D-045), or on
 top of the network of E15-S04 the three together bring nothing.
+How it went: the express part (E15-S06, switched off until E15-S10 teaches it) brings the expert rule +$325 ± 158 a week and the network of E15-S04, with
+the rule by hand, +$329 ± 164. It is asked 0.5 times a week. Hours won count only until the last day that brings orders closes: after that yes was never
+right (28 of 346 questions). For Paint one yes brings about $4,900, for Test it costs $3,500.
