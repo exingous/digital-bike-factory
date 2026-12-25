@@ -25,11 +25,10 @@ pub fn minutes_for_job(base_minutes: f64, speed: f64) -> Result<u32, JsError> {
 #[wasm_bindgen(js_name = networkScores)]
 pub fn network_scores(
     numbers: &[f32],
-    save_paint: f32,
     are_repairs: bool,
     facts: &[f32],
 ) -> Result<Vec<f32>, JsError> {
-    let network = Network::new(numbers, save_paint).map_err(js_error)?;
+    let network = Network::new(numbers).map_err(js_error)?;
     Ok(network.scores(are_repairs, facts))
 }
 
@@ -248,7 +247,7 @@ fn read_rule(rule: &JsValue) -> Result<Rule, String> {
     }
     if JsValue::from_str("numbers").js_in(rule) {
         let numbers: Vec<f32> = key(rule, "numbers")?;
-        let network = Network::new(&numbers, key(rule, "save_paint")?)?;
+        let network = Network::new(&numbers)?;
         return Ok(Rule::Network(Box::new(network)));
     }
     FromJs::from_js(rule).map(Rule::Expert)

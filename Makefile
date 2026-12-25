@@ -74,7 +74,7 @@ studio: rust-browser
 	npm --prefix web run build
 	uv run bikefactory studio
 
-# How long a day of 200 orders takes. Close heavy programs first.
+# How long a day of orders takes. Close heavy programs first.
 bench:
 	uv run python tests/bench.py
 

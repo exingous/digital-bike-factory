@@ -66,9 +66,7 @@ export type Week = {
 export type Method = { name: string; title: string; rule: Rule };
 /** A name, a list of weights, or the settings of the expert rule: only Rust looks inside. */
 type Rule = string | number[] | Record<string, number> | NetworkRule;
-type NetworkRule = { numbers: number[]; save_paint: number }; // from 0 to 1
-
-export const canSavePaint = ({ rule }: Method) => typeof rule === "object" && "save_paint" in rule;
+type NetworkRule = { numbers: number[] };
 
 /** What happened in one minute. src/bikefactory/simulator.py explains the same events. */
 export type Event = { minute: number } & (
@@ -203,20 +201,23 @@ export type PlayedWeek = {
 // about 50 milliseconds feels stuck.
 const CHOICES_AT_ONCE = 800;
 
+/** Rust can't read the rule of this method: it is from a version with other facts or settings. */
+export class OtherVersion extends Error {}
+
 /** Plays a copy to the end, so `start` can be used again. The page can do other things in between.
  * Gives up, without an answer, as soon as this week is no longer wanted. */
 export async function playWeek(
   start: Simulation,
   method: Method,
-  savePaint: number,
   isWanted: () => boolean = () => true,
 ): Promise<PlayedWeek | undefined> {
-  const rule = canSavePaint(method)
-    ? { ...(method.rule as NetworkRule), save_paint: savePaint }
-    : method.rule;
   const run = start.copy();
   for (let choices = CHOICES_AT_ONCE; !run.isOver(); choices += CHOICES_AT_ONCE) {
-    run.play(rule, choices);
+    try {
+      run.play(method.rule, choices);
+    } catch (cause) {
+      throw new OtherVersion(method.title, { cause });
+    }
     await new Promise((goOn) => setTimeout(goOn));
     if (!isWanted()) {
       run.free();

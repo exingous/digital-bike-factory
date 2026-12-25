@@ -35,14 +35,13 @@ from urllib.request import urlopen
 
 import bikefactory_core
 
+from bikefactory.aim import aim, aim_for_page
 from bikefactory.factory import DataError, Factory, _load
 from bikefactory.genetic import JUDGING_WEEKS, Evolution
 from bikefactory.learning import (
-    AIM,
     GENERATIONS,
     NOTHING,
     Training,
-    aim,
     begin,
     check_it_goes_on,
     learn,
@@ -121,7 +120,7 @@ class Room:
             busy = {self._name(file) for file in in_training(self.folder)}
             return {
                 "folder": str(self.folder.resolve()),
-                "aim": AIM,
+                "aim": aim_for_page(self.factory),
                 "others": self._others,
                 "cores": {"usual": HALF_OF_THE_CORES, "most": os.cpu_count() or 1},
                 "usual_generations": GENERATIONS,
@@ -150,12 +149,12 @@ class Room:
         training, place = self._generation(name, generation)
         played = training.generations[place]
         try:  # Rust knows how many numbers it needs
-            bikefactory_core.network_scores(played.numbers, 0, False, [])
+            bikefactory_core.network_scores(played.numbers, False, [])
         except ValueError as problem:
             raise DataError(f"This network can't play here: {problem}") from problem
         return {
             "rule": rule_for_rust(Network(played.numbers)),
-            "value": training.worth(played),
+            "value": aim(played),
             "on_time": played.on_time,
             "refused": played.refused,
             "hours": played.hours_in_factory,
@@ -322,11 +321,7 @@ class Room:
         refused = None
         same_factory = self._made_for <= training.about.items()
         seed = int(training.about["seed"])
-        if training.price:
-            refused = (
-                "Here a trained network learned to save paint. The training room can't do that"
-            )
-        elif file == self._published:
+        if file == self._published:
             refused = "It is the network of the website, and only some of its generations were kept"
         elif not same_factory:
             refused = "It learned in another factory, or before the program changed"
@@ -335,13 +330,13 @@ class Room:
                 check_it_goes_on(file, training, begin(self.factory, seed))
             except DataError as why:
                 refused = str(why)
-        values = [training.worth(generation) for generation in training.generations]
+        values = [aim(generation) for generation in training.generations]
         kept = [place for place, each in enumerate(training.generations) if each.numbers]
         return {
-            "kind": "saving paint" if training.price else "network",
+            "kind": "network",
             "learned": training.learned,
             "result": aim(training.generations[training.best]),
-            "values": [round(value, 3) for value in values],
+            "values": [round(value) for value in values],
             "best": training.best,
             "kept": None if len(kept) == len(values) else kept,  # None: every generation can play
             "seconds": sum(training.seconds),
@@ -378,7 +373,7 @@ def _genetic(evolution: Evolution) -> dict[str, Any]:
     return {
         "kind": "genetic algorithm",
         "learned": evolution.learned,
-        "result": max(evolution.scores),
+        "result": max(evolution.profits),
         "seconds": sum(evolution.seconds),
         "refused": "The training room only trains neural networks",
     }
@@ -389,13 +384,10 @@ def _lately(training: Training, values: Sequence[float]) -> dict[str, Any] | Non
     one is kept. None: too early to say."""
     if training.learned < LATELY:
         return None
-    best_before, best = max(values[:-LATELY]), max(values)
-    all_it_learned = best - values[0]
     return {
         "generations": LATELY,
         "seconds": sum(training.seconds[-LATELY:]),
-        "gain": best - best_before,
-        "share": (best - best_before) / all_it_learned if all_it_learned else 0,
+        "gain": max(values) - max(values[:-LATELY]),
     }
 
 
@@ -454,7 +446,14 @@ def _end_with_the_room() -> None:
     os._exit(1)
 
 
-def room_server(room: Room, page: Path = PAGE, port: int = 0) -> ThreadingHTTPServer:
+class PatientServer(ThreadingHTTPServer):
+    """A browser asks for more files at once than the usual 5 that may wait here. The others were
+    turned away, and then a part of the page was missing."""
+
+    request_queue_size = 100
+
+
+def room_server(room: Room, page: Path = PAGE, port: int = 0) -> PatientServer:
     """Only this computer reaches it, and only its own page can use it. Port 0: any free one."""
 
     class Handler(BaseHTTPRequestHandler):
@@ -542,7 +541,7 @@ def room_server(room: Room, page: Path = PAGE, port: int = 0) -> ThreadingHTTPSe
         def log_message(self, format: str, *args: object) -> None:
             """Quiet: a line every second would hide the address."""
 
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = PatientServer(("127.0.0.1", port), Handler)
     return server
 
 

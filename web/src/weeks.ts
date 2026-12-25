@@ -34,7 +34,7 @@ export async function letPlay(
   method: Method,
   isWanted: () => boolean,
 ): Promise<Played | undefined> {
-  const run = await playWeek(start, method, 0, isWanted);
+  const run = await playWeek(start, method, isWanted);
   if (run === undefined) return undefined;
   const moves = movesOf(factory, week, run.events, waysOf(start));
   const { moneyUntil } = run;

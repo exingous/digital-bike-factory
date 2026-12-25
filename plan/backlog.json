@@ -3288,7 +3288,14 @@
           },
           "tags": [],
           "check": "`bikefactory compare --pool tuning` shows profit",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              80
+            ],
+            "model": "opus",
+            "tokens": 341000
+          }
         },
         {
           "id": "E15-S05",

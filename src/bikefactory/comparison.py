@@ -7,6 +7,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from bikefactory.aim import aim
 from bikefactory.factory import DataError, Factory
 from bikefactory.rules import Method
 from bikefactory.runs import Kind, Runs
@@ -25,7 +26,7 @@ class Difference:
     """How much more one method scores than another on the same weeks. Rounded to what a reader
     sees, the margin upwards, so that the verdict always fits the printed numbers."""
 
-    average: float  # per week: points of score, or money
+    average: float  # per week: money, or points of score
     margin: float  # 95%: the long-run difference is within average ± margin
     won: float  # share of the weeks; an equal week is won by nobody
     lost: float
@@ -45,6 +46,7 @@ class Claim:
     average: Summary
     against: str
     difference: Difference
+    difference_in: Literal["profit", "points"]
     seed: str | int
     settings: str
 
@@ -65,15 +67,9 @@ class Comparison:
         return [week.score for week in self.played(kind, method)]
 
     def difference(self, kind: Kind, method: Method, other: Method) -> Difference:
-        return difference(self.scores(kind, method), self.scores(kind, other))
-
-    def profit_difference(self, kind: Kind, method: Method, other: Method) -> Difference | None:
-        """In whole dollars, or whatever the factory file counts in; None if it has no money."""
-        mine, theirs = (
-            [week.profit for week in self.played(kind, who) if week.profit is not None]
-            for who in (method, other)
-        )
-        return difference(mine, theirs, decimals=0) if mine else None
+        """In profit, in whole dollars or whatever the factory file counts in."""
+        mine, theirs = ([aim(week) for week in self.played(kind, who)] for who in (method, other))
+        return difference(mine, theirs, decimals=0)
 
     def pairs(self, kind: Kind) -> list[Claim]:
         """Every method against each one that comes before it in the list."""
@@ -83,6 +79,7 @@ class Comparison:
                 self.average(kind, method),
                 other.name,
                 self.difference(kind, method, other),
+                "profit",
                 method.seed,
                 method.settings,
             )

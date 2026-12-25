@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import threading
 from collections.abc import Iterator
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +24,7 @@ from bikefactory.orders import MINUTES_PER_DAY
 from bikefactory.rules import Network, RuleName, load_expert, load_genetic
 from bikefactory.runs import Runs
 from bikefactory.simulator import average, play_many
-from bikefactory.studio import Room, room_server
+from bikefactory.studio import PatientServer, Room, room_server
 from bikefactory.text import amount
 
 ROOT = Path(__file__).parents[1]
@@ -85,6 +85,7 @@ VISITOR = """
   function look() {
     seen.push({
       title: one("h1").textContent,
+      about: one("header p").textContent,
       picture: one("main").className,
       now: `${one(".clock select").selectedOptions[0].text} ${one(".clock strong").textContent}`,
       rows: rowsOf("header tbody"),
@@ -139,7 +140,7 @@ def visit(
             pass
 
     handler = functools.partial(Server, directory=folder.parent)
-    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+    with PatientServer(("127.0.0.1", 0), handler) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         here = f"http://127.0.0.1:{server.server_port}/"
         visitor = VISITOR.replace("STEPS", steps).replace("SEEN", here)
@@ -182,7 +183,8 @@ def rows(week: int, names: dict[RuleName | int, str], day: int) -> list[list[str
             this = play(run, name)
         [counted] = numbers_at(this, [(morning, now)])
         earned = amount(money_at(this, now).total(), "$", 0)
-        table.append([title, earned, str(counted["finished"]), str(counted["late"])])
+        today = [str(counted[what]) for what in ("finished", "late", "refused")]
+        table.append([title, earned, *today])
     return table
 
 
@@ -247,9 +249,13 @@ def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_sam
       slide(curve, {middle});
       await until(() => rowsOf("header tbody")[0][0] === "Generation {middle}" && isPlayed());
       look();
-      // The whole learning by itself, with quicker seconds.
+      slide(curve, 0);
+      await until(() => rowsOf("header tbody")[0][0] === "Untrained" && isPlayed());
+      look();
+      // The whole learning by itself, with quicker seconds. They only pass while the factory runs:
+      // on a slow computer it can take longer than such a second to play a week.
       const wait = setInterval;
-      window.setInterval = (tell, time) => wait(tell, time / 10);
+      window.setInterval = (tell, time) => wait(() => isPlayed() && tell(), time / 10);
       const seen = new Set();
       wait(() => isPlayed() && seen.add(one(".show span").textContent.match(/\\d+/)[0]), 10);
       one(".show button").click();
@@ -259,7 +265,7 @@ def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_sam
       look();
     """
 
-    trained, earlier, at_the_end = visit(website, "?week=1", steps, "--disable-3d-apis")
+    trained, earlier, untrained, at_the_end = visit(website, "?week=1", steps, "--disable-3d-apis")
 
     # The trained one is the published network, and next to it stands how it began.
     assert trained["rows"] == rows(1, {"network": "Trained", 0: "Untrained"}, day=2)
@@ -267,21 +273,54 @@ def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_sam
     assert earlier["rows"] == rows(1, names, day=2)
     assert trained["now"] == earlier["now"] == "Wednesday 15:45"
     assert [row[0] for row in at_the_end["rows"]] == ["Trained", "Untrained"]
+    # Its factory may stand empty all week. Then the page has to say why.
+    week = Runs(load_factory(ROOT / "data/factory.json"), "website").run(1).start()
+    week.play(Network(training.generations[0].numbers))
+    refuses_all = all(week.refused().values())
+    assert ("By luck it refuses every order" in untrained["about"]) == refuses_all
 
     words = " ".join(earlier["words"].split())
-    assert f"Generation {middle}: {training.generations[middle].score:.1f} points" in words
+
+    def in_dollars(profit: float | None) -> str:
+        return f"${profit:,.0f}".replace("$-", "−$")
+
+    profit = in_dollars(training.generations[middle].profit)
+    assert f"Generation {middle}: {profit} a week" in words
+    assert "A single week is partly luck" in words
     # The lines: everybody on the curve has played the same 100 weeks.
     others = [load_genetic(ROOT / "data/genetic-algorithm.json").rule]
     others += [load_expert(ROOT / "data/expert-rule.json").rule]
     judging = Runs(load_factory(ROOT / "data/factory.json"), "tuning").started(range(641, 741))
-    genetic, expert = [average(played).score for played in play_many(judging, others)]
-    assert f"genetic algorithm {genetic:.1f} expert rule {expert:.1f}" in words
-    note = json.loads((ROOT / "data/network.json").read_text("utf-8"))["trained"]["chosen"]
-    [how_many] = re.findall(r"the middle one of (\d+)", note)
-    assert f"{how_many} networks learned like this" in words
-    assert "The one here is the middle one" in words
+    genetic, expert = [in_dollars(average(played).profit) for played in play_many(judging, others)]
+    assert f"genetic algorithm {genetic} expert rule {expert}" in words
+    # Of a single short training nobody may read that it was the middle one of several.
+    trained_how = json.loads((ROOT / "data/network.json").read_text("utf-8"))["trained"]
+    assert ("networks learned like this" in words) == ("chosen" in trained_how)
     minutes = sum(each.seconds for each in training.generations[1:]) / 60
     assert f"It learned for {minutes:.0f} min." in words
+
+
+def test_a_network_from_an_older_version_says_so_and_the_one_before_goes_on(
+    website: Path, tmp_path: Path
+) -> None:
+    folder = tmp_path / "server" / website.name
+    shutil.copytree(website, folder)
+    [file] = folder.glob("assets/methods-*.json")
+    methods = json.loads(file.read_text("utf-8"))
+    [genetic] = [method for method in methods if method["name"] == "genetic"]
+    genetic |= {"title": "my old network", "rule": {"numbers": [0.5] * 1232}}  # it had 16 more
+    file.write_text(json.dumps(methods), "utf-8")
+    steps = """
+      await until(isPlayed);
+      choose("h1 select", "genetic");
+      await until(() => /older version/.test(one("header p").textContent) && isPlayed());
+      look();
+    """
+
+    [seen] = visit(folder, "?week=1", steps, "--disable-3d-apis")
+
+    assert "“my old network” is from an older version" in seen["about"]
+    assert seen["rows"] == rows(1, {"network": NETWORK, "expert": EXPERT}, day=2)
 
 
 def test_a_click_on_the_money_shows_what_it_is_made_of(
@@ -430,3 +469,5 @@ def test_while_it_trains_the_newest_network_takes_over_and_an_earlier_one_plays_
     assert earlier["now"] == newer["now"]
     assert earlier["rows"][0] == newer["rows"][1]
     assert earlier["title"].startswith("Generation 0 ")
+    # In this factory no order can be refused, so nobody may read that it refuses them.
+    assert earlier["about"].startswith("It knows nothing yet: whatever it chooses is pure luck.")

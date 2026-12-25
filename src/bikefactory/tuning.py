@@ -5,6 +5,7 @@ import random
 import statistics
 from collections.abc import Callable
 
+from bikefactory.aim import aim, in_words
 from bikefactory.factory import Factory
 from bikefactory.rules import ExpertSettings
 from bikefactory.runs import Runs
@@ -50,8 +51,7 @@ def tune(
     """Each round draws settings around the best ones so far, lets them all play the same weeks,
     and moves to the average of those that did best. The draws get closer and closer.
 
-    The best is the highest score, not yet the highest profit (E15-S04). A refused order wins no
-    points.
+    The best is the highest profit (D-046).
     """
     luck = random.Random(f"expert rule {seed}")
     # On a logarithmic scale: twice as much is as far as half as much, and nothing gets below 0.
@@ -67,18 +67,16 @@ def tune(
         rules = [_settings(candidate) for candidate in candidates]
         first = number * weeks + 1
         met = Runs(factory, "tuning").started(range(first, first + weeks))
-        scores = [average(played).score for played in play_many(met, rules, cores)]
-        ranking = sorted(range(CANDIDATES), key=lambda place: -scores[place])
+        profits = [aim(average(played)) for played in play_many(met, rules, cores)]
+        ranking = sorted(range(CANDIDATES), key=lambda place: -profits[place])
         best = [candidates[place] for place in ranking[:KEPT]]
         for name in middle:
             values = [candidate[name] for candidate in best]
             middle[name] = statistics.fmean(values)
             # Half of the old spread stays: a few lucky ones must not end the search early.
             spread[name] = (spread[name] + statistics.stdev(values)) / 2
-        say(
-            f"round {number + 1} of {rounds}: the best {KEPT} of {CANDIDATES} score "
-            f"{statistics.fmean(scores[place] for place in ranking[:KEPT]):.1f}"
-        )
+        earned = in_words(statistics.fmean(profits[place] for place in ranking[:KEPT]), factory)
+        say(f"round {number + 1} of {rounds}: the best {KEPT} of {CANDIDATES} earn {earned} a week")
     return _settings(middle)
 
 

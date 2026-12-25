@@ -7,11 +7,12 @@ all of them play the test weeks, once. Numbers only; final_report.py writes them
 
 import statistics
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
 from bikefactory import genetic, learning
+from bikefactory.aim import aim
 from bikefactory.comparison import (
     FINAL_WEEKS,
     Claim,
@@ -23,7 +24,7 @@ from bikefactory.comparison import (
 )
 from bikefactory.factory import DataError, Factory, _load
 from bikefactory.genetic import Evolution, begin_evolution, evolve
-from bikefactory.learning import Training, begin, begin_saving_paint, learn
+from bikefactory.learning import Training, begin, learn
 from bikefactory.rules import (
     Method,
     Network,
@@ -38,15 +39,13 @@ from bikefactory.training_file import refuse_another, save_training
 
 SEEDS = range(1, 6)
 CHOOSING_WEEKS = range(4701, 5001)  # normal tuning weeks, for nothing else than the middle one
-SLIDERS = (0.5, 1.0)  # for saving paint, besides 0
 SIMPLE_RULES: tuple[RuleName, ...] = ("oldest-first", "closest-deadline", "quickest-first")
 FOLDER = Path("trainings/final")
 
-Part = Literal["network", "paint", "genetic"]
+Part = Literal["network", "genetic"]
 # What is trained for each seed, one after the other, and for how many generations.
 PARTS: Mapping[Part, int] = {
     "network": learning.GENERATIONS,
-    "paint": learning.PAINT_GENERATIONS,
     "genetic": genetic.GENERATIONS,
 }
 
@@ -61,13 +60,13 @@ class Progress:
     seed: int
     generation: int
     generations: int
-    score: float  # on the judging weeks
+    profit: float  # on the judging weeks
     seconds_left: float | None  # roughly, for all that is still to come. None: too early to say
 
 
 class BigTraining:
-    """15 trainings: for each of the 5 seeds a network, its second step for saving paint, and a
-    genetic algorithm. Each has a file of its own in the folder."""
+    """10 trainings: for each of the 5 seeds a network and a genetic algorithm, each in a file of
+    its own in the folder."""
 
     def __init__(
         self, factory: Factory, folder: Path | None = None, tried_with: int | None = None
@@ -95,14 +94,7 @@ class BigTraining:
                 yield self._progress(part, seed, trained)
 
     def network(self, seed: int) -> Training:
-        """The main training, for points only."""
         found = self._finished("network", seed)
-        assert isinstance(found, Training)
-        return found
-
-    def painter(self, seed: int) -> Training:
-        """The second step of the same network. With the slider at 0 it plays as before."""
-        found = self._finished("paint", seed)
         assert isinstance(found, Training)
         return found
 
@@ -124,31 +116,19 @@ class BigTraining:
         return self.tried_with or PARTS[part]
 
     def _file(self, part: Part, seed: int) -> Path:
-        names = {"network": f"network-{seed}", "paint": f"network-{seed}-paint"}
-        return self.folder / f"{names.get(part, f'genetic-{seed}')}.json"
+        return self.folder / f"{part}-{seed}.json"
 
     def _asked(self, part: Part, seed: int) -> Training | Evolution:
-        """This training before its first generation: from nothing, and the paint step from the best
-        network of the main training."""
-        match part:
-            case "network":
-                return begin(self.factory, seed)
-            case "paint":
-                return begin_saving_paint(self.factory, seed, self.network(seed).best_network)
-            case "genetic":
-                return begin_evolution(self.factory, seed, self._generations(part))
+        """This training before its first generation: it knows nothing yet."""
+        if part == "network":
+            return begin(self.factory, seed)
+        return begin_evolution(self.factory, seed, self._generations(part))
 
     def _read(self, part: Part, seed: int) -> Training | Evolution:
         """What the file holds. Another training is refused, and so is a longer one: it had more
         chances to find a good generation."""
         file, needed = self._file(part, seed), self._generations(part)
         elsewhere = "a folder of its own: --folder FOLDER"
-        main = self._so_far.get(("network", seed))
-        if part == "paint" and (main is None or main.learned < self._generations("network")):
-            raise DataError(
-                f"{file} is of another training: {self._file('network', seed)} is not finished "
-                f"yet.\nGive the new one {elsewhere}"
-            )
         asked = self._asked(part, seed)
         found = _load(file, type(asked), DataError)
         refuse_another(file, found.about, asked.about, elsewhere)
@@ -174,7 +154,7 @@ class BigTraining:
             seed=seed,
             generation=trained.learned,
             generations=self._generations(part),
-            score=trained.generations[-1].score,
+            profit=trained.generations[-1].profit,
             seconds_left=self._seconds_left(),
         )
 
@@ -202,18 +182,16 @@ class Players:
     networks: tuple[Method, ...]
     genetics: tuple[Method, ...]
     beginners: tuple[Method, ...]  # the networks before they learned anything
-    painters: Mapping[float, tuple[Method, ...]]  # the networks, by slider for saving paint
 
 
 def players(big: BigTraining) -> Players:
-    """An error if one of the 15 trainings is missing or not finished."""
+    """An error if one of the 10 trainings is missing or not finished."""
 
     def network(seed: int, network: Network, what: str = "") -> Method:
         return trained_method(f"neural network {seed}{what}", network, seed, big.factory)
 
-    trained = {seed: big.painter(seed).best_network for seed in SEEDS}
     return Players(
-        networks=tuple(network(seed, trained[seed]) for seed in SEEDS),
+        networks=tuple(network(seed, big.network(seed).best_network) for seed in SEEDS),
         genetics=tuple(
             trained_method(
                 f"genetic algorithm {seed}", big.genetic(seed).best_weights, seed, big.factory
@@ -224,36 +202,27 @@ def players(big: BigTraining) -> Players:
             network(seed, Network(begin(big.factory, seed).now.numbers), " before learning")
             for seed in SEEDS
         ),
-        painters={
-            slider: tuple(
-                network(
-                    seed, replace(trained[seed], save_paint=slider), f", saving paint at {slider:g}"
-                )
-                for seed in SEEDS
-            )
-            for slider in SLIDERS
-        },
     )
 
 
 @dataclass(frozen=True)
 class Choice:
-    """The middle one of 5 trainings, and the scores that chose it."""
+    """The middle one of 5 trainings, and the profits that chose it."""
 
     methods: tuple[Method, ...]
-    scores: tuple[float, ...]
+    profits: tuple[float, ...]
 
     @property
     def middle(self) -> Method:
-        from_low_to_high = sorted(range(len(self.scores)), key=lambda place: self.scores[place])
-        return self.methods[from_low_to_high[len(self.scores) // 2]]
+        from_low_to_high = sorted(range(len(self.profits)), key=lambda place: self.profits[place])
+        return self.methods[from_low_to_high[len(self.profits) // 2]]
 
 
 def choose(factory: Factory, methods: tuple[Method, ...], cores: int = HALF_OF_THE_CORES) -> Choice:
     with training(factory):  # no test week can be made in here
         weeks = Runs(factory, "tuning").started(CHOOSING_WEEKS)
         played = play_many(weeks, [method.rule for method in methods], cores)
-    return Choice(methods, tuple(average(each).score for each in played))
+    return Choice(methods, tuple(aim(average(each)) for each in played))
 
 
 @dataclass(frozen=True)
@@ -278,6 +247,7 @@ class Final:
                     [self.comparison.scores(kind, network) for network in networks],
                     [self.comparison.scores(kind, other) for other in others],
                 ),
+                difference_in="points",
                 seed=f"{SEEDS[0]} to {SEEDS[-1]}",
                 settings="margin for the luck of the weeks and of the trainings (D-037)",
             )
@@ -300,6 +270,5 @@ def play_final(
     weeks = FINAL_WEEKS if pool == "test" else usual_weeks(pool, len(FINAL_WEEKS))
     simple = tuple(method_called(name) for name in SIMPLE_RULES)
     expert = load_expert()
-    painters = [painter for of_one_slider in who.painters.values() for painter in of_one_slider]
-    methods = [*simple, expert, *who.genetics, *who.networks, *who.beginners, *painters]
+    methods = [*simple, expert, *who.genetics, *who.networks, *who.beginners]
     return Final(compare(factory, methods, pool, weeks, cores, say), who, expert, simple)

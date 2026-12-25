@@ -15,14 +15,14 @@ export type Training = Learned & {
   same_factory: boolean;
   refused: string | null; // why it can't go on
   becomes_a_copy: boolean; // when it goes on
-  lately: { generations: number; seconds: number; gain: number; share: number } | null;
+  lately: { generations: number; seconds: number; gain: number } | null;
 };
 
 /** Files that this page can't train further. */
 export type OtherFile =
   | {
       name: string;
-      kind: "genetic algorithm" | "saving paint";
+      kind: "genetic algorithm";
       learned: number;
       result: number;
       seconds: number;

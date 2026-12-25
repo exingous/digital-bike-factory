@@ -236,7 +236,7 @@ mod tests {
     fn farthest_from_average() -> Network {
         let is_paused = |fact: &Fact<_>| fact.name == "half done, its machine broke";
         let paused = JOB_FACTS.iter().position(is_paused).unwrap();
-        let start = JOB_FACTS.len() + REPAIR_FACTS.len() + 2;
+        let start = JOB_FACTS.len() + REPAIR_FACTS.len() + 1;
         let (own, average, last) = (start + 1, start + 17, start + 34);
         network(&[
             (paused, 0, 0.9),
@@ -257,7 +257,7 @@ mod tests {
         for (row, unit, number) in numbers {
             all[row * 16 + unit] = *number;
         }
-        Network::new(&all, 0.0).unwrap()
+        Network::new(&all).unwrap()
     }
 
     /// Everything twice: machines, workers and mechanics.

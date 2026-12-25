@@ -13,7 +13,7 @@ from bikefactory.results import Downtime, OrderResult, RunNumbers, Visit, run_nu
 from bikefactory.simulator import BlockedEvent, Event, JobEvent, RideEvent, Simulation
 from bikefactory.text import amount, clock, duration, table
 
-# So that a week of 1000 orders still fits on a screen.
+# So that a week of 1100 orders still fits on a screen.
 MOST_ROWS_LISTED = 4
 MOST_STOPPED_JOBS_NAMED = 3
 MOST_JAMS_LISTED = 3
@@ -171,9 +171,17 @@ def _headline(factory: Factory, numbers: RunNumbers, days: int, refused: str) ->
     accepted = sum(not result.refused for result in numbers.orders)
     on_time = sum(result.on_time for result in numbers.orders)
     whose = f"{accepted} accepted orders" if factory.orders_can_be_refused else f"{accepted} orders"
-    or_refused = " or refused" if factory.orders_can_be_refused else ""
     average = duration(round(numbers.average_minutes_late))
     stay = duration(round(numbers.summary.hours_in_factory * 60))
+    how = (
+        f"On time: {on_time} of {whose}, {numbers.summary.on_time:.1%}\n"
+        f"{refused}"
+        f"Average lateness: {average} (0 if on time; if not finished, until the run ended)\n"
+        f"Time in the factory: {stay} per order on average, from its arrival, nights left out\n"
+        if accepted
+        else f"On time: nothing to count, every order was refused\n{refused}"
+    )
+    or_refused = " or refused" if factory.orders_can_be_refused else ""
     busy, rules = numbers.busy, factory.score
     if busy.days == days:
         busy_days = ""
@@ -188,10 +196,7 @@ def _headline(factory: Factory, numbers: RunNumbers, days: int, refused: str) ->
         profit = f"Profit: {earned} (`bikefactory money` says where it comes from)\n"
     return (
         f"{profit}Score: {numbers.summary.score:.1f} of 100\n"
-        f"On time: {on_time} of {whose}, {numbers.summary.on_time:.1%}\n"
-        f"{refused}"
-        f"Average lateness: {average} (0 if on time; if not finished, until the run ended)\n"
-        f"Time in the factory: {stay} per order on average, from its arrival, nights left out\n"
+        f"{how}"
         f"Colour changes: {numbers.summary.colour_changes:.0f}\n"
         f"Busy: machines {busy.machines:.0%}, workers {busy.workers:.0%} of their shift hours"
         f"{busy_days}\n\n"

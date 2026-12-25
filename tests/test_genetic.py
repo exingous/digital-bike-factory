@@ -20,7 +20,7 @@ from bikefactory.genetic import (
     Evolution,
     begin_evolution,
     evolve,
-    points_lost_without,
+    lost_without,
 )
 from bikefactory.rules import (
     GENETIC_FILE,
@@ -103,13 +103,14 @@ def watched() -> Iterator[Watched]:
     yield Watched(generations[-1], played)
 
 
-def test_the_score_rises_because_the_best_candidates_go_on(watched: Watched) -> None:
-    scores = watched.evolved.scores
-    assert len(scores) == GENERATIONS
-    assert scores[watched.evolved.best - 1] == max(scores)
-    # From 59 to 84. The best of 60 random candidates, again and again, never got above 75 in 8
-    # generations (3 seeds), and neither did mixing any candidates instead of the best ones.
-    assert scores[-1] > 78
+def test_the_profit_rises_because_the_best_candidates_go_on(watched: Watched) -> None:
+    profits = watched.evolved.profits
+    assert len(profits) == GENERATIONS
+    assert profits[watched.evolved.best - 1] == max(profits)
+    # From -$13,512 a week to $2,123; the seeds 1 and 3 end with more. In 8 generations (3 seeds),
+    # the best of 60 random candidates, again and again, never got above -$6,268, and mixing any
+    # candidates instead of the best ones never above -$109,191.
+    assert profits[-1] > 0
 
 
 def test_candidates_meet_the_same_weeks_and_each_generation_new_ones(watched: Watched) -> None:
@@ -151,11 +152,11 @@ def test_the_same_seed_gives_the_same_weights_in_another_launch(tmp_path: Path) 
     assert train(2, "1") != first
 
 
-def test_a_fact_is_worth_the_points_that_ignoring_it_costs() -> None:
+def test_a_fact_is_worth_the_profit_that_ignoring_it_costs() -> None:
     weights = load_genetic(ROOT / GENETIC_FILE).rule
     assert isinstance(weights, Weights)
-    worth = points_lost_without(LARGE, weights, range(1001, 1005))
-    assert worth["bike"].average > 5  # without the deadlines it is lost (D-029: 7 points)
+    worth = lost_without(LARGE, weights, range(1001, 1005))
+    assert worth["bike"].average > 5_000  # $13,229: without the deadlines it is lost
     same_for_all_jobs = worth["late bikes in the factory"]
     assert (same_for_all_jobs.average, same_for_all_jobs.won, same_for_all_jobs.lost) == (0, 0, 0)
 
@@ -190,7 +191,7 @@ def test_weights_for_other_facts_are_refused(
         refused(GENETIC_FILE)
 
 
-def test_another_price_makes_another_factory_only_where_it_decides_who_is_refused() -> None:
+def test_another_price_makes_another_factory_because_everybody_plays_for_profit() -> None:
     assert LARGE.money is not None
     costs = LARGE.money.model_copy(update={"rush_order_pays_percent_more": 16})
     explained = LARGE.money.model_copy(update={"where_from": {"bikes": "somewhere else"}})
@@ -200,7 +201,7 @@ def test_another_price_makes_another_factory_only_where_it_decides_who_is_refuse
             for money in (LARGE.money, costs, explained)
         )
         trained = trained_method("somebody", "oldest-first", 1, factory)
-        assert trained.is_made_for(other_price) != can_refuse
+        assert not trained.is_made_for(other_price)
         assert trained.is_made_for(other_words)
 
 

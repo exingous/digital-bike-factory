@@ -4,6 +4,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
+from itertools import zip_longest
 from typing import Any
 
 from bikefactory.factory import Factory
@@ -174,7 +175,7 @@ def what_happened(
         for minute in range(order.release, journey[0].start if journey else minutes):
             on_paper[first][minute] += 1
         painted = minutes
-        for visit, following in zip(journey, [*journey[1:], None], strict=True):
+        for visit, following in zip_longest(journey, journey[1:]):
             machine = machines[visit.machine]
             left = minutes if visit.left is None else visit.left
             during(f"machine {machine}", visit.start, visit.end, "works")

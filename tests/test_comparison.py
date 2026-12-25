@@ -51,7 +51,7 @@ def test_a_difference_is_a_win_only_if_its_margin_of_error_leaves_out_zero() -> 
 def test_all_methods_play_the_same_weeks_and_a_result_can_be_seen_again_with_run(
     quiet: Factory, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # Not with the 200 orders of the real factory: its test weeks are for results only.
+    # Not with the 220 orders of the real factory: its test weeks are for results only.
     factory_file = tmp_path / "factory.json"
     busier = quiet.model_copy(update={"orders_per_day": 90})
     factory_file.write_text(busier.model_dump_json(exclude_none=True), "utf-8")
@@ -73,7 +73,7 @@ def test_all_methods_play_the_same_weeks_and_a_result_can_be_seen_again_with_run
             assert f"Score: {result.score:.1f} of 100" in shown
             assert result.profit is not None  # more than $1,000, so without the cents
             assert f"Profit: {result.profit:,.0f}".replace(" -", " -$") in shown
-            assert f"of 450 orders, {result.on_time:.1%}" in shown
+            assert f"of 450 accepted orders, {result.on_time:.1%}" in shown
             assert "Finished late: " in shown  # a late order is not on time, though finished
 
 
@@ -152,7 +152,7 @@ def test_a_comparison_on_tuning_weeks_shows_the_profit_and_is_kept_apart(
     assert "results/tuning.tsv" in shown
     assert git("status", "--porcelain") == ""
 
-    # The profit beside the score: what the expert rule earns, and how much more the network does.
+    # What the expert rule earns, and how much more the network does.
     weeks = Runs(quiet, "tuning").started(range(1001, 1021))
     rules = [load_expert().rule, load_network().rule]
     expert, network = (average(played).profit for played in play_many(weeks, rules, cores=2))
@@ -161,7 +161,7 @@ def test_a_comparison_on_tuning_weeks_shows_the_profit_and_is_kept_apart(
     normal = next(line.split()[2] for line in averages.splitlines() if line.startswith("expert"))
     assert normal == f"${expert:,.0f}".replace("$-", "-$")
     against_expert = next(line for line in differences.splitlines() if "expert rule" in line)
-    assert f"{network - expert:+,.0f} ± " in against_expert
+    assert f" {network - expert:+,.0f} ± " in against_expert
 
     lines = lines_of("results/tuning.tsv")
     assert lines[0].keys() == lines_of("results/runs.tsv")[0].keys()
@@ -170,10 +170,11 @@ def test_a_comparison_on_tuning_weeks_shows_the_profit_and_is_kept_apart(
     assert {int(line["first_week"]) > 640 for line in lines} == {True}
 
 
-def test_compare_shows_and_keeps_the_refused_orders_beside_those_on_time(
+def test_who_earns_more_wins_and_the_refused_orders_stand_beside_those_on_time(
     clone: Path, quiet: Factory, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # Every cargo bike is sold at a loss here, so the expert rule refuses them all.
+    # Every cargo bike is sold at a loss here, so the expert rule refuses them all. That wins fewer
+    # points than the simple rules do, who have time for every bike, but more money.
     content = json.loads(quiet.model_dump_json(exclude_none=True)) | {"orders_can_be_refused": True}
     content["money"]["bikes"]["Cargo"] = {"price": 100, "materials": 200}
     Path("refusing.json").write_text(json.dumps(content), "utf-8")
@@ -184,14 +185,24 @@ def test_compare_shows_and_keeps_the_refused_orders_beside_those_on_time(
     [expert] = map(average, play_many(weeks, [load_expert().rule]))
     assert expert.refused > 10
     beside = f"{expert.on_time:.1%}, {expert.refused:.1f} refused"
-    row = next(line for line in shown.splitlines() if line.startswith("expert rule"))
-    assert beside in row
-    kept = next(
-        line
-        for line in lines_of("results/tuning.tsv")
-        if (line["kind"], line["method"], line["against"]) == ("normal", "expert rule", "")
+    assert beside in next(
+        line for line in shown.splitlines()[::-1] if line.startswith("expert rule")
     )
-    assert (kept["on_time"], kept["refused"]) == (f"{expert.on_time:.4f}", f"{expert.refused:.2f}")
+    kept = {
+        (line["method"], line["against"]): line
+        for line in lines_of("results/tuning.tsv")
+        if line["kind"] == "normal"
+    }
+    alone, oldest = kept["expert rule", ""], kept["oldest first", ""]
+    assert (alone["on_time"], alone["refused"]) == (
+        f"{expert.on_time:.4f}",
+        f"{expert.refused:.2f}",
+    )
+    assert alone["profit"] == f"{expert.profit:.2f}"
+    assert float(alone["score"]) < float(oldest["score"])
+    against = kept["expert rule", "oldest first"]
+    assert (against["difference_in"], against["verdict"]) == ("profit", "better")
+    assert float(against["difference"]) > 0
 
 
 def test_only_a_change_that_can_change_a_result_marks_a_comparison(clone: Path) -> None:

@@ -103,23 +103,23 @@ def test_training_gets_training_runs_and_nothing_can_make_a_test_run_meanwhile(
 
 def test_a_week_has_the_orders_decided(large: Factory) -> None:
     weeks = [Runs(large, "tuning").run(number) for number in range(1, 21)]
-    assert all([len(day.orders) for day in week.days] == [200] * 5 + [0] for week in weeks)
+    assert all([len(day.orders) for day in week.days] == [220] * 5 + [0] for week in weeks)
     orders = [order for week in weeks for day in week.days for order in day.orders]
 
-    # 20,000 orders in 100 days. The margins are about 4 times what chance does.
+    # 22,000 orders in 100 days. The margins are about 4 times what chance does.
     assert sum(order.release == 0 for order in orders) == 100 * 15
     later = [order.release for order in orders if order.release > 0]
     assert max(later) == 14 * 60  # 22:00
     by_hour = Counter((minute - 1) // 60 for minute in later)
     assert set(by_hour) == set(range(14))
-    assert all(count == pytest.approx(18_500 / 14, abs=150) for count in by_hour.values())
-    assert sum(order.rush for order in orders) / 20_000 == pytest.approx(0.10, abs=0.01)
+    assert all(count == pytest.approx(20_500 / 14, abs=150) for count in by_hour.values())
+    assert sum(order.rush for order in orders) / 22_000 == pytest.approx(0.10, abs=0.01)
     colours = Counter(order.colour for order in orders)
     assert set(colours) == {"red", "blue", "green", "black", "white"}
-    assert all(count == pytest.approx(4000, abs=230) for count in colours.values())
+    assert all(count == pytest.approx(4400, abs=240) for count in colours.values())
     models = Counter(order.model for order in orders)
     assert set(models) == set(large.models)
-    assert all(count == pytest.approx(1667, abs=160) for count in models.values())
+    assert all(count == pytest.approx(1833, abs=165) for count in models.values())
 
 
 @pytest.mark.parametrize("a_ride", [1, 0], ids=["with carts", "without carts"])

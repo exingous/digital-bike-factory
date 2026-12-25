@@ -12,7 +12,7 @@ from bikefactory.cli import main
 from bikefactory.factory import DataError, load_factory
 from bikefactory.rules import NETWORK_FILE, Network, load_network, new_network, save_network
 from bikefactory.runs import Runs
-from bikefactory.simulator import average, play_games
+from bikefactory.simulator import play_games
 
 ROOT = Path(__file__).parents[1]
 LARGE = load_factory(ROOT / "data/factory.json")
@@ -32,21 +32,26 @@ RUN = ["run", "--week", "1001", "--pool", "tuning", "--rule", "network"]
 def test_without_a_trained_network_a_new_one_plays_and_says_so(capsys: Output) -> None:
     week = Runs(LARGE, "tuning").run(1001).start()
     score = play_games([(week, new_network(1))])[0].score
-    # It can't save paint either: asked to, it plays the same, and says so.
-    for option in ([], ["--save-paint", "1"]):
-        assert main([*RUN, *option]) == 0
-        shown = capsys.readouterr().out
-        assert "it has learned nothing" in shown
-        assert f"Score: {score:.1f} of 100" in shown
-        assert ("this changes nothing" in shown) == bool(option)
+    assert main(RUN) == 0
+    shown = capsys.readouterr().out
+    assert "it has learned nothing" in shown
+    assert f"Score: {score:.1f} of 100" in shown
+
+
+def test_of_a_network_that_refuses_every_order_no_bike_is_counted_as_on_time(
+    capsys: Output,
+) -> None:
+    save_network(new_network(1, with_more=True), NETWORK_FILE, LARGE, {"seed": 1})
+    assert main(RUN) == 0
+    shown = capsys.readouterr().out
+    assert "Refused: 1100 of 1100 orders" in shown
+    assert "On time: nothing to count, every order was refused" in shown
 
 
 def scores_by_hand(
-    numbers: list[float], save_paint: float, are_repairs: bool, options: list[list[float]]
+    numbers: list[float], are_repairs: bool, options: list[list[float]]
 ) -> list[float]:
-    """The network of D-031, written a second time from the decision. With D-033: how much saving
-    paint counts is read by a job that needs a colour change, and only by such a job."""
-    change = [name for name, *_ in bikefactory_core.facts()].index("colour change needed")
+    """The network of D-031, written a second time from the decision."""
     rows = [numbers[place : place + 16] for place in range(0, len(numbers), 16)]
     first_counts, first_start = rows[:-35], rows[-35]
     second_counts, second_start, last = rows[-34:-2], rows[-2], rows[-1]
@@ -58,10 +63,9 @@ def scores_by_hand(
 
     first = []
     for facts in options:
-        other_kind = [0.0] * (len(first_counts) - 2 - len(facts))
+        other_kind = [0.0] * (len(first_counts) - 1 - len(facts))
         both_kinds = other_kind + facts if are_repairs else facts + other_kind
-        paint = save_paint * both_kinds[change]
-        first.append(layer([*both_kinds, are_repairs, paint], first_counts, first_start))
+        first.append(layer([*both_kinds, are_repairs], first_counts, first_start))
     average = [sum(given) / len(options) for given in zip(*first, strict=True)]
     second = [layer(own + average, second_counts, second_start) for own in first]
     return [sum(v * n for v, n in zip(units, last, strict=True)) for units in second]
@@ -74,10 +78,10 @@ def test_the_network_scores_each_option_beside_the_average_of_all_as_decided() -
         seen = sum((group == "repair") == are_repairs for _, group, *_ in bikefactory_core.facts())
         options = [[luck.uniform(-2, 4) for _ in range(seen)] for _ in range(40)]
         scores = bikefactory_core.network_scores(
-            numbers, 0.8, are_repairs, [f for facts in options for f in facts]
+            numbers, are_repairs, [f for facts in options for f in facts]
         )
         assert len(set(scores)) == 40
-        by_hand = scores_by_hand(numbers, 0.8, are_repairs, options)
+        by_hand = scores_by_hand(numbers, are_repairs, options)
         assert scores == pytest.approx(by_hand, rel=1e-4, abs=1e-4)
 
 
@@ -106,58 +110,26 @@ def test_the_network_of_the_file_plays_and_only_with_the_facts_it_learned(
 
     first, *others = bikefactory_core.facts()
     monkeypatch.setattr(bikefactory_core, "facts", lambda: [("the weather", *first[1:]), *others])
+    # A file from before D-046 also says how it learned to save paint. That is not the problem.
+    old = json.loads(NETWORK_FILE.read_text("utf-8")) | {"saving_paint": {"seed": 1}}
+    NETWORK_FILE.write_text(json.dumps(old), "utf-8")
     assert main(RUN) == 2
-    assert "train again" in capsys.readouterr().err
+    error = capsys.readouterr().err
+    assert "train again" in error
+    assert "saving_paint" not in error
 
 
-def test_the_slider_saves_paint_and_at_0_the_network_plays_as_if_it_had_never_learned_to(
-    capsys: Output,
-) -> None:
-    network = load_network(ROOT / NETWORK_FILE).rule
-    assert isinstance(network, Network)
-    first, end = bikefactory_core.network_numbers_for_saving_paint()
-    before = Network((*network.numbers[:first], *[0.0] * (end - first), *network.numbers[end:]))
-    weeks = Runs(LARGE, "tuning").started(range(3001, 3021))
-    for week in weeks[:3]:
-        one, other = week.copy(), week.copy()
-        one.play(network)
-        other.play(before)
-        assert one.log() == other.log()
-
-    points, half, paint = (
-        average(play_games([(week, Network(network.numbers, slider)) for week in weeks]))
-        for slider in (0, 0.5, 1)
-    )
-    # What was asked of the slider before it learned: 40 changes fewer for 2 points at most.
-    assert points.colour_changes - paint.colour_changes > 40
-    assert points.score - paint.score < 2
-    assert points.colour_changes > half.colour_changes > paint.colour_changes
-
-    # The option of the command is that slider.
-    shutil.copy(ROOT / NETWORK_FILE, NETWORK_FILE)
-    start = Runs(LARGE, "tuning").run(1001).start()
-    (asked_to,) = play_games([(start, Network(network.numbers, save_paint=1))])
-    assert main([*RUN, "--save-paint", "1"]) == 0
-    shown = capsys.readouterr().out
-    assert f"Score: {asked_to.score:.1f} of 100" in shown
-    assert f"Colour changes: {asked_to.colour_changes:.0f}\n" in shown
-    assert "this changes nothing" not in shown
-
-
-def test_each_game_has_its_own_week_network_and_priority() -> None:
+def test_each_game_has_its_own_week_and_network() -> None:
     weeks = Runs(LARGE, "tuning").started((1001, 1002))
-    # A new network has 0 where it reads that saving paint counts. This one has not.
-    reads_it = [number or 0.5 for number in new_network(1).numbers]
     games = [
-        (weeks[0], Network(reads_it)),
+        (weeks[0], new_network(1)),
         (weeks[0], new_network(2)),
-        (weeks[0], Network(reads_it, save_paint=1)),
-        (weeks[1], Network(reads_it)),
+        (weeks[1], new_network(1)),
     ]
     one_by_one = []
     for week, network in games:
         played = week.copy()
         played.play(network)
         one_by_one.append(played.summary())
-    assert len(set(one_by_one)) == 4
+    assert len(set(one_by_one)) == 3
     assert play_games(games) == one_by_one

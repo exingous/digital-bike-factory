@@ -13,7 +13,11 @@ import time
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
+from pydantic import model_validator
+
+from bikefactory.aim import aim, refuse_what_played_for_points
 from bikefactory.comparison import FIRST_WEEK, Difference, difference
 from bikefactory.factory import DataError, Factory, _load, _Record
 from bikefactory.rules import FACTS, MORE_FACTS, Rule, Weights, _with_fingerprints, facts_in
@@ -39,7 +43,7 @@ Candidate = tuple[float, ...]  # one weight per fact, in the order of `facts_in`
 class Leader(_Record):
     """The best candidate of a generation."""
 
-    score: float  # on the judging weeks, the same for all generations
+    profit: float  # on the judging weeks, the same for all generations
     seconds: float  # that the generation took
     weights: Candidate
 
@@ -52,14 +56,20 @@ class Evolution(_Record):
     candidates: tuple[Candidate, ...]  # who plays the next generation
     generations: tuple[Leader, ...] = ()
 
+    @model_validator(mode="before")
+    @classmethod
+    def _not_for_points(cls, data: Any) -> Any:
+        refuse_what_played_for_points(data)
+        return data
+
     @property
     def learned(self) -> int:
         """How many generations are over."""
         return len(self.generations)
 
     @property
-    def scores(self) -> list[float]:
-        return [leader.score for leader in self.generations]
+    def profits(self) -> list[float]:
+        return [leader.profit for leader in self.generations]
 
     @property
     def seconds(self) -> list[float]:
@@ -69,7 +79,7 @@ class Evolution(_Record):
     @property
     def best(self) -> int:
         """The generation whose leader is kept, counted from 1."""
-        return self.scores.index(max(self.scores)) + 1
+        return self.profits.index(max(self.profits)) + 1
 
     @property
     def best_weights(self) -> Weights:
@@ -124,20 +134,20 @@ def evolve(
             began = time.perf_counter()
             candidates = so_far.candidates
             met = runs.started(luck.randrange(10**9) for _ in range(weeks))
-            won = _average_scores(met, [_weights(each) for each in candidates], cores)
+            won = _average_profits(met, [_weights(each) for each in candidates], cores)
             ranking = sorted(range(CANDIDATES), key=lambda place: -won[place])
             parents = [candidates[place] for place in ranking[:PARENTS]]
 
             # Playing 6 weeks well can be luck. The best one of each generation plays 100 others,
-            # always the same, and these scores can be compared from generation to generation.
-            [score] = _average_scores(judging, [_weights(parents[0])], cores)
+            # always the same, and these profits can be compared from generation to generation.
+            [profit] = _average_profits(judging, [_weights(parents[0])], cores)
             change = FIRST_CHANGE * (LAST_CHANGE / FIRST_CHANGE) ** (number / generations)
             children = [
                 _changed(_mixed(luck.choice(parents), luck.choice(parents), luck), change, luck)
                 for _ in range(CANDIDATES - SURVIVORS)
             ]
             seconds = round(time.perf_counter() - began, 1)
-            leader = Leader(score=score, seconds=seconds, weights=parents[0])
+            leader = Leader(profit=profit, seconds=seconds, weights=parents[0])
             so_far = Evolution(
                 about=so_far.about,
                 luck=luck.getstate(),
@@ -170,22 +180,22 @@ def _weights(candidate: Candidate) -> Weights:
     return Weights(dict(zip((*FACTS, *MORE_FACTS), candidate, strict=False)))
 
 
-def _average_scores(runs: Sequence[Simulation], rules: Sequence[Rule], cores: int) -> list[float]:
-    return [average(played).score for played in play_many(runs, rules, cores)]
+def _average_profits(runs: Sequence[Simulation], rules: Sequence[Rule], cores: int) -> list[float]:
+    return [aim(average(played)) for played in play_many(runs, rules, cores)]
 
 
-def _scores(
+def _profits(
     factory: Factory, weeks: Sequence[int], rules: Sequence[Rule], cores: int
 ) -> list[list[float]]:
     """Of each rule on each of these tuning weeks."""
     met = Runs(factory, "tuning").started(weeks)
-    return [[week.score for week in played] for played in play_many(met, rules, cores)]
+    return [[aim(week) for week in played] for played in play_many(met, rules, cores)]
 
 
 @dataclass(frozen=True)
 class Duel:
-    score: float
-    other_score: float
+    profit: float
+    other_profit: float
     difference: Difference
 
 
@@ -196,18 +206,20 @@ def duel(
     weeks: Sequence[int],
     cores: int = HALF_OF_THE_CORES,
 ) -> Duel:
-    mine, theirs = _scores(factory, weeks, [rule, other], cores)
-    return Duel(statistics.fmean(mine), statistics.fmean(theirs), difference(mine, theirs))
+    mine, theirs = _profits(factory, weeks, [rule, other], cores)
+    return Duel(
+        statistics.fmean(mine), statistics.fmean(theirs), difference(mine, theirs, decimals=0)
+    )
 
 
-def points_lost_without(
+def lost_without(
     factory: Factory, weights: Weights, weeks: Sequence[int], cores: int = HALF_OF_THE_CORES
 ) -> dict[str, Difference]:
     """What each group of facts is worth, and then each fact, by name.
 
     A weight alone says little: a large one can belong to a fact that is nearly always the same
     for all the options. So each fact is ignored in turn (its weight is set to 0), and what counts
-    is how many points of score that costs on the same weeks.
+    is how much profit that costs on the same weeks.
     """
     known = {name: group for name, group in {**FACTS, **MORE_FACTS}.items() if name in weights.root}
     ignored = {group: [name for name in known if known[name] == group] for group in known.values()}
@@ -215,7 +227,8 @@ def points_lost_without(
     without = [
         Weights(dict(weights.root) | dict.fromkeys(names, 0.0)) for names in ignored.values()
     ]
-    with_all, *others = _scores(factory, weeks, [weights, *without], cores)
+    with_all, *others = _profits(factory, weeks, [weights, *without], cores)
     return {
-        what: difference(with_all, scores) for what, scores in zip(ignored, others, strict=True)
+        what: difference(with_all, profits, decimals=0)
+        for what, profits in zip(ignored, others, strict=True)
     }

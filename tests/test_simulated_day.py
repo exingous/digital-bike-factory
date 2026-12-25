@@ -568,8 +568,8 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
             factory = with_carts(random.Random(f"carts {seed}"), factory)
         variation = draw_variation(factory, days, seed)
         breakdowns = small_breakdowns(luck, factory, days, variation)
-        if can_refuse := seed % 3 == 0:
-            factory = factory.model_copy(update={"orders_can_be_refused": True})
+        can_refuse = seed % 3 == 0
+        factory = factory.model_copy(update={"orders_can_be_refused": can_refuse})
         if can_convert := seed % 5 < 4:
             factory = with_conversions(random.Random(f"conversions {seed}"), factory)
         played = Simulation(factory, days, variation, breakdowns)

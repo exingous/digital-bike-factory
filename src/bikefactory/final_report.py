@@ -5,22 +5,23 @@ import statistics
 import textwrap
 from collections.abc import Sequence
 
-from bikefactory.comparison import KINDS, Claim, difference
-from bikefactory.final import CHOOSING_WEEKS, SLIDERS, Choice, Final, Progress
+from bikefactory.aim import in_words
+from bikefactory.comparison import KINDS, Claim
+from bikefactory.factory import Factory
+from bikefactory.final import CHOOSING_WEEKS, Choice, Final, Progress
 from bikefactory.rules import Method
 from bikefactory.text import markdown_table, on_time, table
 
 _LEARNS = {
-    "network": "neural network {} learns to win points",
-    "paint": "neural network {} learns to save paint",
+    "network": "neural network {} learns",
     "genetic": "genetic algorithm {} learns",
 }
 
 
-def progress_line(now: Progress) -> str:
+def progress_line(now: Progress, factory: Factory) -> str:
     where = (
         f"Part {now.place} of {now.places}, {_LEARNS[now.part].format(now.seed)}: generation "
-        f"{now.generation} of {now.generations}, score {now.score:.1f}."
+        f"{now.generation} of {now.generations}, {in_words(now.profit, factory)} a week."
     )
     if now.seconds_left is None:
         return where
@@ -29,16 +30,21 @@ def progress_line(now: Progress) -> str:
     return f"{where} About {left} left in all."
 
 
-def choice_table(*choices: Choice) -> str:
-    """The scores that chose the middle ones."""
+def choice_table(factory: Factory, *choices: Choice) -> str:
+    """The profits that chose the middle ones."""
     rows = [
-        [method.name, f"{score:.2f}", "the middle one" if method is choice.middle else ""]
+        [
+            method.name,
+            in_words(profit, factory),
+            "the middle one" if method is choice.middle else "",
+        ]
         for choice in choices
-        for method, score in zip(choice.methods, choice.scores, strict=True)
+        for method, profit in zip(choice.methods, choice.profits, strict=True)
     ]
     return (
-        f"Average score on {len(CHOOSING_WEEKS)} normal tuning weeks ({CHOOSING_WEEKS[0]} to "
-        f"{CHOOSING_WEEKS[-1]}):\n" + table(["", "Score", ""], rows)
+        f"Average profit a week on {len(CHOOSING_WEEKS)} normal tuning weeks "
+        f"({CHOOSING_WEEKS[0]} to {CHOOSING_WEEKS[-1]}):\n"
+        + table(["", "Profit", ""], rows, right=(1,))
     )
 
 
@@ -92,12 +98,6 @@ def report(final: Final, published: Sequence[Method], played: str, tried_with: i
         ),
         "## The 5 neural networks before they learned",
         _scores(_of_five(final, players.beginners, published)),
-        "## What the slider for saving paint brings and costs",
-        _slider(final),
-        _paragraph(
-            "Averages of the normal weeks. At 0 only the points count, as in all the tables above. "
-            "Here ± covers only the luck of the weeks. That of the training shows from row to row."
-        ),
         played,
     ]
     return "\n\n".join(parts)
@@ -159,29 +159,3 @@ def _of_five(
         spread += [f"{statistics.stdev(scores):.2f}", ""]
     average = [f"**average of the {len(methods)}**", *_cells(final, *methods)]
     return [*rows, average, ["middle one of these scores", *middle], ["spread", *spread]]
-
-
-def _slider(final: Final) -> str:
-    """A row for each network, and one for all 5."""
-    comparison, players = final.comparison, final.players
-
-    def changes(method: Method) -> list[float]:
-        return [week.colour_changes for week in comparison.played("normal", method)]
-
-    rows, numbers = [], []
-    for place, network in enumerate(players.networks):
-        painters = [players.painters[slider][place] for slider in SLIDERS]
-        used = [statistics.fmean(changes(method)) for method in (network, *painters)]
-        saved = [difference(changes(network), changes(painter)) for painter in painters]
-        lost = [comparison.difference("normal", network, painter) for painter in painters]
-        gaps = [*saved, *lost]
-        numbers.append([*used, *(gap.average for gap in gaps)])
-        shown = [f"{gap.average:.2f} ± {gap.margin:.2f}" for gap in gaps]
-        rows.append([network.name, *(f"{number:.0f}" for number in used), *shown])
-    means = [statistics.fmean(column) for column in zip(*numbers, strict=True)]
-    first = len(SLIDERS) + 1  # of the columns that are differences
-    shown = [f"{mean:.0f}" for mean in means[:first]] + [f"{mean:.2f}" for mean in means[first:]]
-    rows.append([f"**average of the {len(numbers)}**", *shown])
-    at = [f"at {slider:g}" for slider in SLIDERS]
-    headers = ["", "Colour changes a week at 0", *at, *(f"saved {each}" for each in at)]
-    return markdown_table([*headers, *(f"points lost {each}" for each in at)], rows)

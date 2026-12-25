@@ -17,10 +17,9 @@
 use crate::choices::{Repair, Trio};
 use crate::conversion::{Conversion, Exchange};
 use crate::factory::{Factory, Order};
-use crate::facts::{COLOUR_CHANGE, CONVERSION_FACTS, JOB_FACTS, Moment, ORDER_FACTS, REPAIR_FACTS};
+use crate::facts::{CONVERSION_FACTS, JOB_FACTS, Moment, ORDER_FACTS, REPAIR_FACTS};
 use crate::floor::Floor;
 use crate::offer::Offer;
-use std::ops::Range;
 
 /// In each of the two layers.
 const UNITS: usize = 16;
@@ -59,17 +58,12 @@ pub struct Network {
 impl Network {
     /// `numbers` are rows of 16, one number per unit, in this order:
     /// - first layer: a row per fact about a job, then per fact about a repair, then for "it is a
-    ///   repair" and for "saving paint, and the job needs a colour change", and the start of the
-    ///   units;
+    ///   repair", and the start of the units;
     /// - second layer: a row per unit of the first layer, then per average, and the start;
     /// - the last sum;
     /// - maybe the first layer for new orders and for conversions: a row per fact about an order, then
     ///   per fact about a conversion. These units start at 0, because one of the facts is always 1.
-    ///
-    /// `save_paint` says how much few colour changes count besides the points, from 0 (not at all)
-    /// to 1 (D-033). It changes how much a needed colour change counts for each unit, and nothing
-    /// else. So at 0 it changes nothing, and a repair doesn't notice it.
-    pub fn new(numbers: &[f32], save_paint: f32) -> Result<Network, String> {
+    pub fn new(numbers: &[f32]) -> Result<Network, String> {
         let (needed, with_more) = (first_sizes(false).len(), first_sizes(true).len());
         if numbers.len() != needed && numbers.len() != with_more {
             return Err(format!(
@@ -87,29 +81,21 @@ impl Network {
                 "number {place} of the network is {wrong}, not between -{LARGEST} and {LARGEST}"
             ));
         }
-        if !(0.0..=1.0).contains(&save_paint) {
-            return Err(format!("saving paint counts from 0 to 1, not {save_paint}"));
-        }
 
         let (rows, _) = numbers.as_chunks::<UNITS>();
         let mut rows = rows.iter().copied();
         // Each call takes the rows that follow those of the call before.
         let mut take = |count| -> Vec<Units> { rows.by_ref().take(count).collect() };
-        let mut job_facts = take(JOB_FACTS.len());
+        let job_facts = take(JOB_FACTS.len());
         let repair_facts = take(REPAIR_FACTS.len());
-        let for_all = take(3);
+        let for_all = take(2);
         let own = take(UNITS);
         let average = take(UNITS);
         let ends = take(2);
         let order_facts = take(ORDER_FACTS.len()); // none are left without them
         let conversion_facts = take(CONVERSION_FACTS.len());
 
-        for (fact, counts) in JOB_FACTS.iter().zip(&mut job_facts) {
-            if fact.name == COLOUR_CHANGE {
-                add(counts, save_paint, &for_all[1]);
-            }
-        }
-        let job_start = for_all[2];
+        let job_start = for_all[1];
         let mut repair_start = job_start;
         add(&mut repair_start, 1.0, &for_all[0]); // yes, it is a repair
         Ok(Network {
@@ -261,25 +247,16 @@ fn bend(units: Units) -> Units {
     units.map(|sum| if sum > 0.0 { sum } else { 0.0 })
 }
 
-/// Which of the numbers belong to saving paint: how much more a needed colour change counts for
-/// each unit of the first layer when the slider is at 1.
-pub fn numbers_for_saving_paint() -> Range<usize> {
-    let row = JOB_FACTS.len() + REPAIR_FACTS.len() + 1;
-    row * UNITS..(row + 1) * UNITS
-}
-
 /// How large each number of a new network should typically be, in the order of `Network::new`. A
 /// unit that reads n values adds up n products, so each gets 1/√n: then the sum is about as large
-/// as one value, whatever the layer. The starts begin at 0, and so do the numbers for saving paint:
-/// until they learn, that priority changes nothing. `with_more`: for a factory where orders can be
-/// refused or machines converted.
+/// as one value, whatever the layer. The starts begin at 0. `with_more`: for a factory where orders can
+/// be refused or machines converted.
 pub fn first_sizes(with_more: bool) -> Vec<f64> {
     let inputs = JOB_FACTS.len() + REPAIR_FACTS.len() + 1;
     let if_more = |facts: usize| if with_more { facts } else { 0 };
     let one_of = |n: usize| 1.0 / (n as f64).sqrt();
     let rows = [
         (inputs, one_of(inputs)),
-        (1, 0.0),
         (1, 0.0),
         (2 * UNITS, one_of(2 * UNITS)),
         (1, 0.0),

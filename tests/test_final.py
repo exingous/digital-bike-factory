@@ -25,7 +25,7 @@ from bikefactory.runs import Kind, Runs
 from bikefactory.simulator import Summary, average, play_many
 
 ROOT = Path(__file__).parents[1]
-TRY = ["--generations", "2"]  # of each training, instead of 150 or 80
+TRY = ["--generations", "2"]  # of each training, instead of 150
 RESULTS, REPORT = Path("results/runs.tsv"), Path("results/final-comparison.md")
 Output = pytest.CaptureFixture[str]
 
@@ -61,7 +61,6 @@ def test_a_win_is_larger_than_the_luck_of_the_weeks_and_of_the_trainings_togethe
 def made_up_report(averages: Mapping[Kind, tuple[float, float, float]]) -> str:
     """If the 5 networks, the 5 genetic algorithms and the expert rule had these average scores."""
     names = {"networks": "network {}", "genetics": "genetic {}", "beginners": "beginner {}"}
-    names |= {"half": "{} at 0.5", "full": "{} at 1"}
     five = {
         group: tuple(Method(name.format(seed), "oldest-first") for seed in range(1, 6))
         for group, name in names.items()
@@ -71,30 +70,18 @@ def made_up_report(averages: Mapping[Kind, tuple[float, float, float]]) -> str:
         Method("quickest first", "oldest-first"),
     )
 
-    def weeks(score: float, colour_changes: float = 0) -> list[Summary]:
+    def weeks(score: float) -> list[Summary]:
         """An easy one and a hard one. As many orders on time as points, to see it in the report."""
-        return [Summary(score + luck, score / 100, 5.0, colour_changes) for luck in (-10, 10)]
+        return [Summary(score + luck, score / 100, 5.0, 300) for luck in (-10, 10)]
 
     results = {}
     for kind, (network, genetic, rule) in averages.items():
         results[kind] = [weeks(rule), weeks(rule - 30)]
         # The 5 trainings of a method are 0.2, 0.2, 0, 0.1 and 0.1 from their average.
-        for score, changes in (
-            (genetic, 0),
-            (network, 100),
-            (network - 60, 0),
-            (network - 1.5, 60),
-            (network - 2.5, 40),
-        ):
-            results[kind] += [weeks(score + luck, changes) for luck in (-0.2, 0.2, 0, 0.1, -0.1)]
-    who = Players(
-        five["networks"],
-        five["genetics"],
-        five["beginners"],
-        {0.5: five["half"], 1.0: five["full"]},
-    )
+        for score in (genetic, network, network - 60):
+            results[kind] += [weeks(score + luck) for luck in (-0.2, 0.2, 0, 0.1, -0.1)]
+    who = Players(five["networks"], five["genetics"], five["beginners"])
     methods = (expert, quickest, *who.genetics, *who.networks, *who.beginners)
-    methods += (*five["half"], *five["full"])
     final = Final(Comparison("test", methods, 301, 2, results), who, expert, (quickest,))
     return report(final, [who.networks[2], who.genetics[4]], "Played with commit abc.", None)
 
@@ -127,8 +114,6 @@ def test_the_report_says_who_wins_against_whom_and_in_which_weeks() -> None:
         ["expert rule", "78.00", "78.0%", "93.00", "93.0%", "70.10", "70.1%"],
         ["quickest first", "48.00", "48.0%", "63.00", "63.0%", "40.10", "40.1%"],
         ["beginner 1", "19.80", "19.8%", "29.80", "29.8%", "9.80", "9.8%"],
-        # The slider: colour changes at 0, 0.5 and 1, then what 0.5 and 1 save, and what they cost.
-        ["**average of the 5**", "100", "60", "40", "40.00", "60.00", "1.50", "2.50"],
     ):
         assert row in rows
     assert text.count("(published)") == 2
@@ -204,13 +189,13 @@ def after_training(tmp_path_factory: pytest.TempPathFactory) -> Path:
         git("init")
         git("add", ".")
         git("commit", "-m", "first")
-        train_until("neural network 2 learns to win points: generation 1 of 2", cores=2)
+        train_until("neural network 2 learns: generation 1 of 2", cores=2)
         second = train_until("genetic algorithm 3 learns: generation 1 of 2", cores=1)
-        assert "neural network 2 learns to win points: generation 1 of 2" in second
-        assert "neural network 2 learns to win points: generation 0 of 2" not in second  # not again
+        assert "neural network 2 learns: generation 1 of 2" in second
+        assert "neural network 2 learns: generation 0 of 2" not in second  # not again
         rest = train_until(None, cores=3)
         assert "genetic algorithm 3 learns: generation 2 of 2" in rest
-        assert "Part 15 of 15" in rest
+        assert "Part 10 of 10" in rest
     return clone
 
 
@@ -234,8 +219,7 @@ def test_the_big_training_survives_the_power_button_and_is_the_same_as_each_trai
     clone: Path,
 ) -> None:
     folder = Path("trainings/try-2")
-    names = {f"network-{seed}{step}.json" for seed in range(1, 6) for step in ("", "-paint")}
-    names |= {f"genetic-{seed}.json" for seed in range(1, 6)}
+    names = {f"{what}-{seed}.json" for seed in range(1, 6) for what in ("network", "genetic")}
     assert {file.name for file in folder.glob("*.json")} == names
     assert git("status", "--porcelain") == ""  # nothing in data/ was touched
 
@@ -243,12 +227,9 @@ def test_the_big_training_survives_the_power_button_and_is_the_same_as_each_trai
     for seed in ("2", "3"):
         options = ["--seed", seed, *TRY]
         assert main(["train", "network", *options, "--save", "network.json"]) == 0
-        teach = ["train", "paint", *options, "--network", "network.json"]
-        assert main([*teach, "--training", f"paint-{seed}.json"]) == 0
         assert main(["train", "genetic", *options, "--save", "genetic.json"]) == 0
         for alone, together in (
             (f"trainings/network-seed-{seed}.json", f"network-{seed}.json"),
-            (f"paint-{seed}.json", f"network-{seed}-paint.json"),
             (f"trainings/genetic-seed-{seed}.json", f"genetic-{seed}.json"),
         ):
             assert without_times(Path(alone)) == without_times(folder / together), together
@@ -265,7 +246,6 @@ def test_another_training_in_the_folder_is_refused_before_anything_is_trained(
     last = Path("trainings/try-2/genetic-5.json")
     shutil.copy("trainings/try-2/genetic-4.json", last)
     Path("trainings/try-2/network-1.json").unlink()
-    Path("trainings/try-2/network-1-paint.json").unlink()
     assert main(["train", "all", *TRY]) == 2
     assert "seed is 4, not 5" in capsys.readouterr().err
     last.unlink()
@@ -287,19 +267,19 @@ def test_the_middle_one_of_each_is_published_and_never_after_a_look_at_the_test_
     weeks = Runs(small(), "tuning").started(range(4701, 5001))
 
     def middle(rules: Sequence[Rule]) -> int:
-        """Its seed. The scores of all 5 are shown."""
-        scores = [average(played).score for played in play_many(weeks, rules)]
-        assert all(f"{score:.2f}" in shown for score in scores)
-        return scores.index(statistics.median(scores)) + 1
+        """Its seed: the one with the middle profit. The profits of all 5 are shown."""
+        profits = [average(played).profit or 0 for played in play_many(weeks, rules)]
+        assert all(f"${profit:,.0f}".replace("$-", "-$") in shown for profit in profits)
+        return profits.index(statistics.median(profits)) + 1
 
     assert main(["publish", *TRY]) == 0
     shown = capsys.readouterr().out
-    seed = middle([trained.painter(seed).best_network for seed in range(1, 6)])
+    seed = middle([trained.network(seed).best_network for seed in range(1, 6)])
     assert load_network().seed == seed
-    assert load_network().rule == trained.painter(seed).best_network
+    assert load_network().rule == trained.network(seed).best_network
     course = json.loads(Path("data/network-training.json").read_text("utf-8"))
     learned = trained.network(seed).generations
-    assert course["generations"][-1]["score"] == learned[-1].score
+    assert course["generations"][-1]["profit"] == learned[-1].profit
     seed = middle([trained.genetic(seed).best_weights for seed in range(1, 6)])
     assert load_genetic().rule == trained.genetic(seed).best_weights
     for file in ("data/network.json", "data/genetic-algorithm.json"):
@@ -353,9 +333,9 @@ def test_the_final_comparison_is_played_once_and_its_report_tells_everything(
     assert capsys.readouterr().out.startswith(shown)
 
     lines = list(csv.DictReader(RESULTS.read_text("utf-8").splitlines(), delimiter="\t"))
-    # For each kind of week: 3 simple rules, the expert rule, 5 genetic algorithms, 5 networks
-    # (before they learned, and with the slider at 0, 0.5 and 1), and the 2 claims.
-    assert len(lines) == 3 * (3 + 1 + 5 + 4 * 5 + 2)
+    # For each kind of week: 3 simple rules, the expert rule, 5 genetic algorithms, 5 networks,
+    # also before they learned, and the 2 claims.
+    assert len(lines) == 3 * (3 + 1 + 5 + 2 * 5 + 2)
     assert {line["commit"] for line in lines} == {git("rev-parse", "HEAD")}
     assert {line["uncommitted_changes"] for line in lines} == {"no"}
     assert {(line["pool"], line["first_week"], line["weeks"]) for line in lines} == {
@@ -402,15 +382,12 @@ def test_the_final_comparison_is_played_once_and_its_report_tells_everything(
             row = rf"\| {line['kind']} *\| {line['against']} *\| {re.escape(points)} *\|"
             assert re.search(row, report)
 
-    # One network, played here again: as it began, as it is, and with the slider at 1.
+    # One network, played here again: as it began, and as it is.
     trained = BigTraining(small(), tried_with=2)
-    numbers = trained.painter(2).best_network.numbers
+    numbers = trained.network(2).best_network.numbers
     beginner = Network(trained.network(2).generations[0].numbers)
     weeks = Runs(small(), "test").started(range(301, 601))
-    before, now, saving = (
-        average(played)
-        for played in play_many(weeks, [beginner, Network(numbers), Network(numbers, 1)])
-    )
+    before, now = map(average, play_many(weeks, [beginner, Network(numbers)]))
 
     def as_written(week: Summary) -> tuple[str, str]:
         return f"{week.score:.2f}", f"{week.on_time:.4f}"
@@ -418,14 +395,8 @@ def test_the_final_comparison_is_played_once_and_its_report_tells_everything(
     for name, week in (
         ("neural network 2 before learning", before),
         ("neural network 2", now),
-        ("neural network 2, saving paint at 1", saving),
     ):
         assert (normal[name]["score"], normal[name]["on_time"]) == as_written(week)
-    row = next(
-        line for line in report.splitlines() if "| neural network 2 " in line and "±" in line
-    )
-    assert f" {now.colour_changes - saving.colour_changes:.2f} ± " in row
-    assert f" {now.score - saving.score:.2f} ± " in row
 
     # A second time by accident: it says so before it plays.
     kept = RESULTS.read_text("utf-8")

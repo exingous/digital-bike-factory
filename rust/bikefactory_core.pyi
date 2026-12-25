@@ -144,7 +144,6 @@ _Entry = tuple[int, _Reason, int, int | None, int | None]
 
 class _Network(TypedDict):
     numbers: Sequence[float]  # in the order of src/network.rs
-    save_paint: float
 
 # A name, the settings of the expert rule (src/expert.rs), one weight for each of `facts()` and
 # maybe of `more_facts()`, or a network.
@@ -166,12 +165,8 @@ def network_first_sizes(with_more: bool) -> list[float]:
     """How large each number of a new network should typically be (src/network.rs). `with_more`:
     for a factory where orders can be refused or machines converted."""
 
-def network_numbers_for_saving_paint() -> tuple[int, int]:
-    """The first and the last of the numbers that belong to saving paint, the last not included."""
-
 def network_scores(
     numbers: Sequence[float],
-    save_paint: float,
     are_repairs: bool,
     facts: Sequence[float],
 ) -> list[float]:
