@@ -33,6 +33,7 @@ def summary(
     parts += _jams(factory, numbers, at)
     parts += _travel(factory, numbers)
     parts += _breakdowns(factory, numbers, log, at)
+    parts += _conversions(factory, numbers, at)
     return "\n\n".join(parts)
 
 
@@ -270,6 +271,7 @@ def _steps(factory: Factory, numbers: RunNumbers) -> str:
         "Busy: with a job, colour changes included."
         + (" Blocked: done, but the bike can't leave." if limited else "")
         + "\n"
+        + ("A converted machine counts for the step that it was at.\n" if numbers.converted else "")
         + table(headers, rows)
     )
 
@@ -365,6 +367,29 @@ def _breakdowns(
     if len(stopped) > MOST_STOPPED_JOBS_NAMED:
         shown += f" and {len(stopped) - MOST_STOPPED_JOBS_NAMED} more"
     return [text, f"Jobs stopped by a breakdown: {shown}"]
+
+
+def _conversions(factory: Factory, numbers: RunNumbers, at: partial[str]) -> list[str]:
+    if not factory.machines_can_be_converted:
+        return []
+    if not numbers.converted:
+        return ["Converted machines: none"]
+    rows = [
+        [
+            this.machine,
+            this.old_step,
+            this.new_step,
+            at(this.began),
+            "never: it broke" if this.ready is None else at(this.ready),
+        ]
+        for this in numbers.converted[:MOST_ROWS_LISTED]
+    ]
+    return [
+        f"Converted machines: {len(numbers.converted)}. A mechanic turned them into machines for a "
+        "step that was short of machines:\n"
+        + table(["Machine", "Was for", "Became one for", "Began", "Ready"], rows)
+        + _more(numbers.converted, "converted")
+    ]
 
 
 def _downtime_row(down: Downtime, at: partial[str]) -> list[str]:

@@ -95,8 +95,8 @@ from bikefactory.rules import (
     EXPERT_FILE,
     FACTS,
     GENETIC_FILE,
+    MORE_FACTS,
     NETWORK_FILE,
-    ORDER_FACTS,
     Method,
     Network,
     Rule,
@@ -889,8 +889,11 @@ def _show_genetic(args: argparse.Namespace) -> str:
     assert isinstance(weights, Weights)
     weeks = UNSEEN_WEEKS[:60]  # enough to see what matters most
     lost = points_lost_without(factory, weights, weeks)
-    group_of = {**FACTS, **ORDER_FACTS}
-    accepts = "\nIt accepts a new order if the sum of its own facts is 0 or more."
+    group_of = {**FACTS, **MORE_FACTS}
+    more = (
+        "\nIt accepts a new order if the sum of its own facts is 0 or more, and converts a\n"
+        "machine if that sum is above 0."
+    )
 
     def points(what: str) -> str:
         return f"{lost[what].average:.2f} ± {lost[what].margin:.2f}"
@@ -912,7 +915,7 @@ def _show_genetic(args: argparse.Namespace) -> str:
         _warning(factory, [method])
         + "What the genetic algorithm learned. For each job or repair that could start it\n"
         "adds up the facts, each times its weight, and it starts the highest sum."
-        + (accepts if weights.root.keys() & ORDER_FACTS.keys() else "")
+        + (more if weights.root.keys() & MORE_FACTS.keys() else "")
         + "\n\n"
         "Lost: points of score per week when it ignores that fact, ± the margin of error,\n"
         f"on tuning weeks {weeks[0]} to {weeks[-1]}. Facts work together, and one can replace\n"

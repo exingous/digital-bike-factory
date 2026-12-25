@@ -18,6 +18,7 @@ from bikefactory.orders import (
 from bikefactory.simulator import (
     BlockedEvent,
     BreakdownEvent,
+    ConversionEvent,
     Event,
     JobEvent,
     RepairEvent,
@@ -78,8 +79,20 @@ class Downtime:
 
 
 @dataclass(frozen=True)
+class Converted:
+    """A machine that became one for another step (D-048), or broke while it was being converted."""
+
+    machine: str
+    old_step: str
+    new_step: str
+    began: int
+    ready: int | None  # None: it broke first
+
+
+@dataclass(frozen=True)
 class MachineTime:
-    """What the machines of one step did, as shares of the shift hours."""
+    """What the machines of one step did, as shares of the shift hours. A converted machine counts
+    for the step that it is at, and nowhere while it is being converted."""
 
     busy: float
     blocked: float  # done, but the bike had no place to go; broken ones don't count here
@@ -140,6 +153,7 @@ class RunNumbers:
     jams: tuple[Jam, ...]  # the one that cost the most first
     travel: Travel | None  # None: no carts, or not one ride
     downtimes: tuple[Downtime, ...]  # by the time of the breakdown
+    converted: tuple[Converted, ...]
 
 
 def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNumbers:
@@ -161,10 +175,11 @@ def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNu
             for order in orders
         ),
         sum(late.values()) / max(len(orders) - sum(refused.values()), 1),
-        _busy_shares(factory, busy_days, log, blocks, downtimes),
+        _busy_shares(factory, busy_days, log, blocks, downtimes, end),
         _jams(factory, len(days), blocks),
         _travel(factory, busy_days, log, finished),
         downtimes,
+        _converted(log),
     )
 
 
@@ -208,6 +223,42 @@ def visits(order: Order, log: Sequence[Event]) -> list[Visit]:
     return journey
 
 
+def _converted(log: Sequence[Event]) -> tuple[Converted, ...]:
+    began: dict[str, int] = {}
+    converted = []
+    for event in log:
+        if not isinstance(event, ConversionEvent):
+            continue
+        this = event.conversion
+        if event.what == "converting":
+            began[this.machine] = event.minute
+        else:
+            ready = event.minute if event.what == "converted" else None
+            start = began.pop(this.machine)
+            converted.append(Converted(this.machine, this.old_step, this.new_step, start, ready))
+    return tuple(converted)
+
+
+def _steps_of_machines(
+    factory: Factory, log: Sequence[Event], end_of_run: int
+) -> Mapping[str, Sequence[tuple[str | None, Span]]]:
+    """Which step each machine is at, from when until when. None while it is being converted."""
+    since: dict[str, tuple[str | None, int]] = {
+        machine.id: (machine.step, 0) for machine in factory.machines
+    }
+    steps: dict[str, list[tuple[str | None, Span]]] = {machine: [] for machine in since}
+    for event in log:
+        if isinstance(event, ConversionEvent):
+            this = event.conversion
+            step, start = since[this.machine]
+            steps[this.machine].append((step, (start, event.minute)))
+            now = {"converting": None, "converted": this.new_step, "not converted": this.old_step}
+            since[this.machine] = now[event.what], event.minute
+    for machine, (step, start) in since.items():
+        steps[machine].append((step, (start, end_of_run)))
+    return steps
+
+
 def _shift_hours(factory: Factory) -> list[Span]:
     """When somebody is on shift on one day, in minutes since the factory opened."""
     opens = factory.opens
@@ -229,6 +280,7 @@ def _busy_shares(
     log: Sequence[Event],
     blocks: Sequence["_Block"],
     downtimes: Sequence[Downtime],
+    end_of_run: int,
 ) -> Busy:
     """Colour changes count as busy, and so does a job until its machine breaks. Only shift
     hours count: a job finished after the shift has left counts up to then."""
@@ -239,7 +291,13 @@ def _busy_shares(
         for name, shift in factory.shifts.items()
     }
     workers = 0
-    step_of = {machine.id: machine.step for machine in factory.machines}
+    steps_of = _steps_of_machines(factory, log, end_of_run)
+
+    def step_at(machine: str, minute: int) -> str:
+        return next(
+            step for step, (start, end) in steps_of[machine] if step and start <= minute <= end
+        )
+
     busy, blocked, broken = Counter[str](), Counter[str](), Counter[str]()  # minutes, by step
     started: dict[str, int] = {}  # machine -> start of its job
     for event in log:
@@ -254,27 +312,25 @@ def _busy_shares(
             workers += _minutes_within(job, [own_hours[factory.workers[trio.worker].shift]], days)
     for block in blocks:
         for span in block.stood_still:
-            blocked[step_of[block.machine]] += _minutes_within(span, somebody_here, days)
+            blocked[step_at(block.machine, span[0])] += _minutes_within(span, somebody_here, days)
     for down in downtimes:
-        broken[step_of[down.machine]] += _minutes_within(down.span, somebody_here, days)
+        broken[step_at(down.machine, down.broke)] += _minutes_within(down.span, somebody_here, days)
     on_shift = days * sum(
         factory.shifts[worker.shift].minutes for worker in factory.workers.values()
     )
     each_machine = days * sum(end - start for start, end in somebody_here)
-    machines = [machine.step for machine in factory.machines]
+    at_step = Counter[str | None]()  # minutes, of all its machines
+    for steps in steps_of.values():
+        for step, span in steps:
+            at_step[step] += _minutes_within(span, somebody_here, days)
     return Busy(
         days,
-        machines=busy.total() / (len(machines) * each_machine),
+        machines=busy.total() / (len(factory.machines) * each_machine),
         workers=workers / on_shift,
         steps={
-            step: MachineTime(
-                *(
-                    did[step] / (machines.count(step) * each_machine)
-                    for did in (busy, blocked, broken)
-                )
-            )
+            step: MachineTime(*(did[step] / at_step[step] for did in (busy, blocked, broken)))
             for step in factory.steps
-            if step in machines
+            if at_step[step]
         },
     )
 

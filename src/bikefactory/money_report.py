@@ -31,6 +31,7 @@ _TITLES = {
     "energy_for_a_machine_hour": "Energy",
     "repair_parts": "Repair parts",
     "hour_of_work_after_the_shift": "Work after the shift",
+    "conversion_of_a_machine": "Converted machine",
     "wages_an_hour": "Wages",
     "each_day": "Rent, wear, office",
 }
@@ -63,6 +64,7 @@ def price_list(factory: Factory, factory_file: str | Path) -> str:
         "Repair parts": f"{', '.join(parts)}: by the size of the breakdown" if parts else "none",
         "Work after the shift": f"{shown(money.hour_of_work_after_the_shift)} an hour, to end a "
         "job that was started in time",
+        "Converted machine": f"{shown(money.conversion_of_a_machine)} of parts",
     }
 
     wages, each_day = wages_a_day(factory), money.each_day
@@ -111,6 +113,7 @@ _REASONS: dict[Reason, str] = {
     "energy": "Energy",
     "repair parts": "Repair parts",
     "work after the shift": "Work after the shift",
+    "conversion": "Converted machines",
     "wages": "Wages",
     "rent": "Rent",
     "wear of the machines": "Wear of the machines",
@@ -154,6 +157,7 @@ def earned(
         + (f", {stopped:.0f} stopped" if stopped else ""),
         "repair parts": count(sums.times["repair parts"], "breakdown"),
         "work after the shift": count(sums.times["work after the shift"], "job"),
+        "conversion": count(sums.times["conversion"], "conversion"),
     }
     not_on_time = ""
     if late or never:
@@ -179,8 +183,9 @@ def _reason_by_reason(sums: Accounts, shown: _Shown, details: Mapping[Reason, st
     def rows(reasons: Sequence[Reason]) -> list[list[str]]:
         return [row(_REASONS[why], sums.totals[why], details.get(why, "")) for why in reasons]
 
+    by_choice = [why for why in BY_CHOICE if why != "conversion" or sums.times[why]]
     lines = [
-        *rows(["sale", *BY_CHOICE]),
+        *rows(["sale", *by_choice]),
         row("Left", sums.left),
         *rows(EVERY_DAY),
         row("Profit", sums.profit),
