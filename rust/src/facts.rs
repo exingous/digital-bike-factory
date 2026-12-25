@@ -45,8 +45,14 @@ pub fn work_left(factory: &Factory, bike: &Bike) -> Option<WorkLeft> {
     })
 }
 
-/// The work still to come at each step, in base minutes: of the bikes that wait there and of those
-/// that are not there yet. A job that a worker is at counts no more.
+/// What is left of a job that a worker is at, in base minutes. 0 if it takes longer than planned.
+fn rest_of_job(factory: &Factory, now: u64, step: usize, worker: usize, planned_end: u64) -> f64 {
+    let speed = factory.numbers.workers[worker].speeds[step].unwrap_or(0.0);
+    planned_end.saturating_sub(now) as f64 * speed
+}
+
+/// The work still to come at each step, in base minutes: of the bikes that wait there, of those that
+/// are not there yet, and the rest of the jobs that somebody is at.
 pub fn work_ahead(factory: &Factory, floor: &Floor) -> Vec<f64> {
     let mut ahead = vec![0.0; floor.areas.len()];
     for &place in &floor.unfinished {
@@ -56,7 +62,14 @@ pub fn work_ahead(factory: &Factory, floor: &Floor) -> Vec<f64> {
                 ahead[step] += work_left(factory, bike).map_or(0.0, |work| work.here);
                 step + 1
             }
-            BikeState::InWork { step } => step + 1,
+            BikeState::InWork {
+                step,
+                worker,
+                planned_end,
+            } => {
+                ahead[step] += rest_of_job(factory, floor.now, step, worker, planned_end);
+                step + 1
+            }
             BikeState::Blocked { next_step, .. } | BikeState::OnTheWay { next_step, .. } => {
                 next_step
             }
@@ -139,7 +152,7 @@ pub static JOB_FACTS: &[Fact<Job>] = &[
     fact("floor", "free machines at this step", |job| job.here.free_machines, 3.0, (0.0, 3.0)),
     fact("floor", "work waiting at the next step", |job| job.next.work_waiting, HOUR, (0.0, 3.0)),
     fact("floor", "free machines at the next step", |job| job.next.free_machines, 3.0, (0.0, 3.0)),
-    fact("floor", "share of broken machines at the next step", |job| job.next.broken_share(), 1.0, YES_OR_NO),
+    fact("floor", "share of broken machines at the next step, less if nearly repaired", |job| job.next.broken_share(), 1.0, YES_OR_NO),
     fact("floor", "share of free places before the next step", |job| 1.0 - job.next.places_taken, 1.0, YES_OR_NO),
     fact("floor", "no free place before the next step", |job| yes(job.next.places_taken >= 1.0), 1.0, YES_OR_NO),
     fact("floor", "blocked machines that wait for the place of this bike", |job| job.can_unblock, 3.0, (0.0, 2.0)),
@@ -157,7 +170,7 @@ pub static REPAIR_FACTS: &[Fact<Mending>] = &[
     fact("repair", "pressing work at its step", |repair| repair.here.pressing, 3.0, (0.0, 3.0)),
     fact("repair", "all the work still to come at its step", |repair| repair.work_to_come, 8.0 * HOUR, (0.0, 3.0)),
     fact("repair", "share of free machines at its step", |repair| repair.here.free_share(), 1.0, YES_OR_NO),
-    fact("repair", "share of broken machines at its step", |repair| repair.here.broken_share(), 1.0, YES_OR_NO),
+    fact("repair", "share of broken machines at its step, less if nearly repaired", |repair| repair.here.broken_share(), 1.0, YES_OR_NO),
     fact("repair", "blocked machines that wait for a place before its step", |repair| repair.here.blocked_before, 3.0, (0.0, 2.0)),
 ];
 
@@ -246,6 +259,7 @@ pub struct Mending {
 struct Step {
     machines: f64,
     free_machines: f64,
+    /// A machine whose repair ends within the hour only counts for that part of an hour.
     broken_machines: f64,
     /// Those who know the step.
     free_workers: f64,
@@ -320,7 +334,11 @@ impl Moment<'_> {
             step.machines += 1.0;
             match machine.state {
                 MachineState::Free => step.free_machines += 1.0,
-                MachineState::Broken(_) => step.broken_machines += 1.0,
+                MachineState::Broken(broken) => {
+                    let left = broken.work_left(self.floor.now) as f64 / HOUR;
+                    let is_repaired = broken.mechanic.is_some();
+                    step.broken_machines += if is_repaired { left.min(1.0) } else { 1.0 };
+                }
                 // One that is being converted is not broken either: it works again within the hour.
                 MachineState::InWork | MachineState::Blocked | MachineState::Converting { .. } => {}
             }
@@ -351,9 +369,9 @@ impl Moment<'_> {
         }
     }
 
-    /// The step that a bike is in work at counts as done. A blocked bike and one on its way count in
-    /// the same way: their later steps are still to do, but they wait at none of them yet. All of the
-    /// way that a bike is on counts, although a part of it may be done.
+    /// Of a job that somebody is at, the rest is still to do. A blocked bike and one on its way have
+    /// their later steps still to do, but they wait at none of them yet. All of the way that a bike is
+    /// on counts, although a part of it may be done.
     fn count_bike(&mut self, bike: &Bike) {
         let factory = self.factory;
         let after = |step| {
@@ -362,7 +380,15 @@ impl Moment<'_> {
         };
         let (work, ways) = match bike.state {
             BikeState::Finished { .. } | BikeState::Refused => return,
-            BikeState::InWork { step } => after(step),
+            BikeState::InWork {
+                step,
+                worker,
+                planned_end,
+            } => {
+                let (work, ways) = after(step);
+                let rest = rest_of_job(factory, self.floor.now, step, worker, planned_end);
+                (rest + work, ways)
+            }
             BikeState::Blocked { next_step, .. } | BikeState::OnTheWay { next_step, .. } => {
                 after(factory.step_before(bike.order.model, next_step))
             }
@@ -541,7 +567,7 @@ mod tests {
             workers: vec![
                 worker(morning, [None, Some(1.0), Some(1.25), Some(1.0)]),
                 worker(morning, [Some(1.0), Some(0.8), None, None]),
-                worker(morning, [Some(1.0), Some(1.3), Some(1.0), None]), // busy
+                worker(morning, [Some(1.2), Some(1.3), Some(1.0), None]), // busy
                 worker(morning, [None, Some(1.3), Some(1.0), None]),      // busy
                 worker(evening, [Some(1.0), Some(1.3), Some(1.0), None]), // not there yet
             ],
@@ -578,6 +604,12 @@ mod tests {
             next_step: 2,
             since,
         };
+        // At the saw, for 10 minutes more if all goes as planned: that is 12 base minutes.
+        let in_work = BikeState::InWork {
+            step: 0,
+            worker: 2,
+            planned_end: NOW + 10,
+        };
         let area = |places, taken, blocked| Area {
             places,
             taken,
@@ -588,7 +620,7 @@ mod tests {
             (0, 1, waiting(1), BLUE, true, NOW + 100), //              100 - (30 + 40) = 30
             (0, 1, paused, RED, false, 900), //    yesterday 23:00:   -120 - (8 + 40) = -168
             (1, 1, waiting(2), None, false, 2 * 1440 + 30), // day 3:  930 - 25 = 905
-            (0, 1, BikeState::InWork { step: 0 }, RED, false, NOW + 60), // 60 - (30 + 40): late
+            (0, 1, in_work, RED, false, NOW + 75), //                 75 - (12 + 30 + 40): late
             (0, 1, waiting(1), BLUE, false, 1440 + 960), //            900 - (30 + 40) = 830
             (0, 1, BikeState::Finished { minute: 800 }, RED, true, 700),
             (1, 2, waiting(0), None, false, NOW + 120), //             120 - 2 x (10 + 20 + 5) = 50
@@ -681,10 +713,13 @@ mod tests {
             ("free machines at this step", 2.0 / 3.0),
             ("work waiting at the next step", 20.0 / 2.0 / 60.0),
             ("free machines at the next step", 1.0 / 3.0),
-            ("share of broken machines at the next step", 0.5),
-            // 70 + 48 + 25 + 70 + 70 + 70 + 40 + 5 + 40: without the job going on at cut, and with
-            // all that the blocked bikes still need
-            ("all the work in the factory", 438.0 / 6000.0),
+            (
+                "share of broken machines at the next step, less if nearly repaired",
+                0.5,
+            ),
+            // 70 + 48 + 25 + 82 + 70 + 70 + 40 + 5 + 40: with the rest of the job at cut, and with all
+            // that the blocked bikes still need
+            ("all the work in the factory", 450.0 / 6000.0),
             ("late bikes in the factory", 3.0 / 30.0),
             ("time left in the shift", 420.0 / 480.0),
             // Bike 2 has the only place before assemble. Paint has no limit.
@@ -784,7 +819,10 @@ mod tests {
                 ("free machines at this step", 1.0 / 3.0),
                 ("work waiting at the next step", 0.0),
                 ("free machines at the next step", 0.0),
-                ("share of broken machines at the next step", 0.0),
+                (
+                    "share of broken machines at the next step, less if nearly repaired",
+                    0.0,
+                ),
                 // The larger of 10 at assemble, and at paint 17 for each of 2 free workers
                 ("work waiting at the worker's other steps", 10.0 / 30.0),
                 ("bikes waiting for the new colour", 0.0),
@@ -815,7 +853,10 @@ mod tests {
                 // The 68 that wait, and 30 for the bike that is being cut.
                 ("all the work still to come at its step", 98.0 / 4.0 / 480.0),
                 ("share of free machines at its step", 2.0 / 4.0),
-                ("share of broken machines at its step", 1.0 / 4.0),
+                (
+                    "share of broken machines at its step, less if nearly repaired",
+                    1.0 / 4.0,
+                ),
                 (
                     "blocked machines that wait for a place before its step",
                     0.0,
@@ -833,7 +874,10 @@ mod tests {
                     "all the work still to come at its step",
                     300.0 / 2.0 / 480.0,
                 ),
-                ("share of broken machines at its step", 0.5),
+                (
+                    "share of broken machines at its step, less if nearly repaired",
+                    0.5,
+                ),
                 (
                     "blocked machines that wait for a place before its step",
                     2.0 / 3.0,
@@ -852,7 +896,10 @@ mod tests {
                 ("work waiting at its step", 5.0 / 2.0 / 60.0),
                 ("all the work still to come at its step", 20.0 / 2.0 / 480.0),
                 ("share of free machines at its step", 0.5),
-                ("share of broken machines at its step", 0.5),
+                (
+                    "share of broken machines at its step, less if nearly repaired",
+                    0.5,
+                ),
                 (
                     "blocked machines that wait for a place before its step",
                     0.0,
@@ -871,6 +918,27 @@ mod tests {
             });
         }
         floor
+    }
+
+    #[test]
+    fn a_machine_that_is_nearly_repaired_hardly_counts_as_broken() {
+        let (mut numbers, floor) = (factory().numbers, floor_with_a_repair_going_on());
+        numbers.mechanics = vec![numbers.mechanics[0]; 2];
+        let factory = Factory::new(numbers).unwrap();
+        let moment = Moment::new(&factory, &floor);
+        // Of the 2 machines at assemble one is out, but only for 30 minutes more: half of it.
+        let trios = possible_trios(&factory, &floor);
+        let from_paint = trios.iter().find(|trio| trio.step == 1).unwrap();
+        let next = "share of broken machines at the next step, less if nearly repaired";
+        check(JOB_FACTS, &moment.job(from_paint), &[(next, 0.5 / 2.0)]);
+        // The one at paint waits for a mechanic, so nobody knows when it is back.
+        let repairs = possible_repairs(&factory, &floor);
+        let here = "share of broken machines at its step, less if nearly repaired";
+        check(
+            REPAIR_FACTS,
+            &moment.repair(&repairs[0]),
+            &[(here, 1.0 / 4.0)],
+        );
     }
 
     #[test]
@@ -905,10 +973,10 @@ mod tests {
             colour: RED,
             rush,
         };
-        // Work ahead: 20 minutes at cut, 98 at paint and 300 at assemble, as for the repairs, and
+        // Work ahead: 12 + 20 minutes at cut, 98 at paint and 300 at assemble, as for the repairs, and
         // 5 + 2 x 5 + 5 at test. Who works 480 of the 960 minutes counts half: 2.5 workers.
         let at_test = 20.0;
-        let work_per_worker = (20.0 + 98.0 + 300.0 + at_test) / 2.5;
+        let work_per_worker = (32.0 + 98.0 + 300.0 + at_test) / 2.5;
 
         // Two bikes, 2 x (20 + 30 + 40) minutes. In: 240. Assemble is the busiest: one of its two
         // machines is back in 30 minutes.
@@ -1073,7 +1141,11 @@ mod tests {
             leg: Leg::Cart(0),
         };
         floor.machines[0].state = MachineState::Free;
-        floor.bikes[9].state = BikeState::InWork { step: 1 };
+        floor.bikes[9].state = BikeState::InWork {
+            step: 1,
+            worker: 3,
+            planned_end: NOW - 5, // it takes longer than planned, so it can be over at any moment
+        };
         for (bike, work) in [(3, 30 + 40), (4, 30 + 40), (9, 40)] {
             floor.bikes[bike].order.deadline = NOW + work + 1;
         }
@@ -1147,7 +1219,7 @@ mod tests {
             JOB_FACTS,
             &job(0, 1), // paints blue where red was
             &[
-                ("all the work in the factory", (438.0 + 70.0 + 5.0) / 6000.0),
+                ("all the work in the factory", (450.0 + 70.0 + 5.0) / 6000.0),
                 ("late bikes in the factory", 4.0 / 30.0),
                 ("work waiting at this step", 68.0 / 4.0 / 60.0), // the same
                 ("bikes waiting for the colour that is lost", 1.0 / 5.0), // the same

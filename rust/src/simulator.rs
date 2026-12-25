@@ -629,7 +629,11 @@ impl Simulation {
         if bike.stands_in_area(factory) {
             self.floor.areas[step].taken -= 1;
         }
-        bike.state = BikeState::InWork { step };
+        bike.state = BikeState::InWork {
+            step,
+            worker: trio.worker,
+            planned_end: work_starts + trio.planned_minutes,
+        };
         machine.state = MachineState::InWork;
         if step == factory.numbers.paint_step && bike.order.colour.is_some() {
             machine.colour = bike.order.colour;

@@ -81,8 +81,12 @@ pub enum BikeState {
     WaitingFor {
         step: usize,
     },
+    /// `planned_end`: when the job should be over, change of colour included. When it really is,
+    /// nobody knows.
     InWork {
         step: usize,
+        worker: usize,
+        planned_end: u64,
     },
     /// Done at this machine since that minute, but still on it: the area before its next step is
     /// full.

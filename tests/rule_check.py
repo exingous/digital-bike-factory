@@ -307,7 +307,11 @@ class Replay:
             if step not in steps or self.orders[order].release > minute:
                 continue
             if step == steps[0] and order in self.jobs:
-                continue  # somebody is at it
+                trio = self.jobs[order].trio  # somebody is at it: the rest, if all goes as planned
+                planned_end = self.jobs[order].work_starts + trio.planned_minutes
+                speed = self.factory.workers[trio.worker].speed[step]
+                work += max(planned_end - minute, 0) * speed
+                continue
             if step == steps[0] and order in self.rests:
                 left, worker = self.rests[order]
                 work += left * self.factory.workers[worker].speed[step]
