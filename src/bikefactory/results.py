@@ -156,6 +156,7 @@ class RunNumbers:
     downtimes: tuple[Downtime, ...]  # by the time of the breakdown
     converted: tuple[Converted, ...]
     vans: tuple[ExpressEvent, ...]  # each one that was offered, ordered or not
+    stays: tuple[RepairEvent, ...]  # each time a mechanic stayed after the shift
 
 
 def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNumbers:
@@ -183,6 +184,7 @@ def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNu
         downtimes,
         _converted(log),
         tuple(event for event in log if isinstance(event, ExpressEvent)),
+        tuple(event for event in log if isinstance(event, RepairEvent) and event.what == "stays"),
     )
 
 

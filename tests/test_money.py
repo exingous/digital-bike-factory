@@ -14,6 +14,7 @@ from random_days import (
     small_factory,
     with_conversions,
     with_express_parts,
+    with_mechanics_who_stay,
 )
 
 from bikefactory.cli import main
@@ -27,6 +28,7 @@ from bikefactory.simulator import (
     BreakdownEvent,
     ConversionEvent,
     ExpressEvent,
+    RepairEvent,
     Simulation,
     draw_variation,
 )
@@ -362,6 +364,8 @@ def test_every_amount_comes_from_the_log_and_none_is_counted_twice() -> None:
             factory = with_conversions(luck, factory)
         if seed % 5 < 3:
             factory = with_express_parts(luck, factory)
+        if seed % 7 < 4:
+            factory = with_mechanics_who_stay(luck, factory)
         run = Simulation(factory, days, variation, breakdowns)
         while (
             run.express_part() or run.offer() or run.repairs() or run.conversions() or run.trios()
@@ -384,7 +388,7 @@ def test_every_amount_comes_from_the_log_and_none_is_counted_twice() -> None:
         summary = run.summary()
         assert summary is not None
         assert summary.profit == sum(entry.cents for entry in by_hand) / 100
-    assert len(met) == 13 and refusals > 100  # every reason was compared
+    assert len(met) == 14 and refusals > 100  # every reason was compared
 
 
 def _some_rush(luck: random.Random, day: Day) -> Day:
@@ -448,7 +452,28 @@ def _from_the_journeys(factory: Factory, days: list[Day], run: Simulation) -> li
             hours = -(-late[order.id] // 60)  # one that has begun counts whole
             penalty = min(Fraction(percent.each_hour * hours), Fraction(percent.at_most))
             pay(end, "late", price * penalty / 100, order.id)
+    came: dict[str, int] = {}
     for event in log:
+        if isinstance(event, RepairEvent) and event.what == "sent":
+            came[event.repair.machine] = event.minute
+        if isinstance(event, RepairEvent) and event.what == "repaired":
+            shift = factory.shifts[factory.mechanics[event.repair.mechanic].shift]
+            opens, closes_again = (parse_time(it, factory.opens) for it in (shift.start, shift.end))
+            machine = event.repair.machine
+            after_shift = [
+                minute
+                for minute in range(came[machine], event.minute)
+                if not opens <= minute % MINUTES_PER_DAY < closes_again
+            ]
+            if after_shift:
+                an_hour = Fraction(str(money.hour_of_a_mechanic_who_stays))
+                pay(
+                    after_shift[0],
+                    "mechanic who stays",
+                    an_hour * len(after_shift) / 60,
+                    None,
+                    machine,
+                )
         if isinstance(event, BreakdownEvent):
             parts = Fraction(str(money.repair_parts[event.breakdown.size]))
             pay(event.minute, "repair parts", parts, None, event.breakdown.machine)
