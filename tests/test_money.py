@@ -176,12 +176,17 @@ def test_a_refused_order_brings_and_costs_nothing_and_it_says_what_refusing_earn
     about_it = money_of(tmp_path, capsys, day, factory=str(file), order="O2", more=expert)
     assert about_it[-1] == refused
 
-    # `bikefactory run` says the same. On time are the accepted orders only, but the points of the
-    # refused one are lost: 3 x a part for the late rush order and 1, of 5.
+    # `bikefactory run` says the same. Everything but the score is about the accepted orders only.
     file_of_the_day = str(tmp_path / "day-1.json")
     assert main(["run", file_of_the_day, "--factory", str(file), *expert]) == 0
     shown = [" ".join(line.split()) for line in capsys.readouterr().out.splitlines()]
     assert "On time: 1 of 2 accepted orders, 50.0%" in shown
+    # The rush order wins 3 x half a point, less 37 minutes of 8 hours: 1.38. With the other one it
+    # is 2.38 of 5 points, because the refused order could have won one too.
+    assert "Score: 47.7 of 100" in shown
+    # Both bikes took 97 minutes, and one of them was 37 minutes late.
+    assert any(line.startswith("Time in the factory: 1h37 ") for line in shown)
+    assert any(line.startswith("Average lateness: 18 min ") for line in shown)
     assert "refusing brought $15.90 more" in shown
     assert "Finished late: 1" in shown
     assert not any(line.startswith("Not finished:") for line in shown)

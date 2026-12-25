@@ -98,6 +98,11 @@ def new_network(seed: int, with_orders: bool = False) -> Network:
     return Network(tuple(round(luck.gauss(0, size), 4) for size in sizes))
 
 
+def can_refuse(network: Network) -> bool:
+    """Whether it has numbers for the facts about new orders. One without them accepts them all."""
+    return len(network.numbers) > len(bikefactory_core.network_first_sizes(with_orders=False))
+
+
 # Who chooses: the name of a rule without settings, or what the others need.
 Rule = (
     Literal["oldest-first", "closest-deadline", "quickest-first"]
@@ -179,8 +184,10 @@ def _fingerprint(content: str) -> str:
 
 
 def _factory_fingerprint(factory: Factory) -> str:
-    """Of what the file says, not of its spaces and line breaks. Without the money: everybody still
-    learns to win points, so another price changes nothing for them (until E15-S04)."""
+    """Of what the file says, not of its spaces and line breaks. The prices only count where they
+    decide which orders are refused: everybody still learns to win points (until E15-S04)."""
+    if factory.orders_can_be_refused:
+        return _fingerprint(factory.model_dump_json(exclude={"money": {"where_from"}}))
     return _fingerprint(factory.model_dump_json(exclude={"money"}))
 
 

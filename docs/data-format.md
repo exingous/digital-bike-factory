@@ -188,7 +188,7 @@ possible x 100.
 - **Late** counts the minutes the factory is open, from the first shift to midnight. Due at 23:50
   and finished at 08:10 the next day is 20 minutes late. Due at 24:00 and finished at 00:07, by a
   worker who stayed to end the job, is on time.
-- **Average lateness** is over all orders: 0 for one on time, and for one that is not finished
+- **Average lateness** is over all accepted orders: 0 for one on time, and for one that is not finished
   the time until the last closing.
 - **Time in the factory** goes from the arrival of an order until it is finished, counting only the
   minutes the factory is open. An order that is not finished counts until the last closing.
@@ -207,7 +207,8 @@ uv run bikefactory money --week 3 --rule network --order "day 2 O17"   # every a
 ```
 
 `bikefactory money` plays the same as `bikefactory run` and says what came in and went out. Nobody plays for
-profit yet: all methods still play for points. Each amount belongs to one event of the run and is
+profit yet: all methods still play for points, and only the expert rule looks at the money, to [refuse an
+order](#refusing-an-order). Each amount belongs to one event of the run and is
 rounded to whole cents (a half goes up), so the sums are exact and the same in Python, in Rust and in the browser.
 
 | Amount | When it counts |
@@ -391,7 +392,8 @@ not at all. So it can be read while the training runs, and the training can be s
 - `--generations 300` goes on with a training that has ended.
 - `--start-from data/network.json --training trainings/more.json` begins a new training with a trained
   network, for example with `--factory` for another factory. The same command goes on with this one
-  too, also without `--start-from`.
+  too, also without `--start-from`. Both factories can refuse orders, or neither: a network that never
+  learned to refuse can't begin with it, so in such a factory it starts from nothing.
 - Every training, whatever its seed or start, puts its best network in `data/network.json` when it ends:
   after several, the last one is there. `--save FILE` keeps it somewhere else.
 - `--cores 2` leaves more of the computer free. Without it, half of the cores are used. The number
@@ -553,7 +555,7 @@ described above; `settings` says so.
 |---|---|
 | `date_utc` | when it was written; the same on all lines of one comparison |
 | `pool`, `kind`, `first_week`, `weeks` | which weeks: `test`, `hard`, `1`, `300` is hard test weeks 1 to 300 |
-| `method`, `score`, `on_time` | averages per week; `on_time` is a share, 0 to 1 |
+| `method`, `score`, `on_time`, `refused` | averages per week; `on_time` is a share of the accepted orders, 0 to 1, and `refused` is a number of orders. The lines from before orders [could be refused](#refusing-an-order) say 0 |
 | `against`, `difference`, `margin_95` | the other method, and by how much `method` scores more (less, if negative) |
 | `weeks_won`, `weeks_lost` | shares, 0 to 1; what is missing are equal weeks |
 | `verdict` | `better`, `worse` or `tie`, for `method` |

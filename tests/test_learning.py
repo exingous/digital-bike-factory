@@ -17,6 +17,7 @@ from bikefactory_core import network_numbers_for_saving_paint
 
 from bikefactory.cli import main
 from bikefactory.factory import DataError, Factory, load_factory
+from bikefactory.genetic import begin_evolution
 from bikefactory.learning import (
     Training,
     begin,
@@ -24,7 +25,15 @@ from bikefactory.learning import (
     learn,
     load_training,
 )
-from bikefactory.rules import Network, can_save_paint, load_network, new_network, save_network
+from bikefactory.rules import (
+    FACTS,
+    ORDER_FACTS,
+    Network,
+    can_save_paint,
+    load_network,
+    new_network,
+    save_network,
+)
 from bikefactory.runs import PoolError, Runs
 from bikefactory.simulator import Simulation, Summary, average, play_games, play_many
 from bikefactory.training_file import save_training
@@ -264,6 +273,37 @@ def test_learning_can_go_on_from_a_trained_network_in_another_factory(
     for path, asked in (file, begin(other, 1, stranger)), (stopped.file, begin(small, 3, trained)):
         with pytest.raises(DataError, match="started from"):
             load_training(path, asked)
+
+
+def test_where_orders_can_be_refused_a_training_learns_that_too_and_must_start_from_nothing(
+    small_file: Path, stopped: Stopped, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Half of the orders are bikes that are sold at a loss, and the expert rule refuses those.
+    content = json.loads(small_file.read_text("utf-8")) | {"orders_can_be_refused": True}
+    content["money"]["bikes"]["Kids"] = {"price": 100, "materials": 200}
+    refusing_file, network_file = tmp_path / "factory.json", tmp_path / "network.json"
+    refusing_file.write_text(json.dumps(content), "utf-8")
+    files = ["--factory", str(refusing_file), "--save", str(network_file)]
+    training = ["--training", str(tmp_path / "training.json"), "--generations", "1"]
+    assert main(["train", "network", *files, *training]) == 0
+    shown = capsys.readouterr().out
+    expert = next(line for line in shown.splitlines() if line.startswith("expert rule"))
+    assert " refused" in expert
+    trained = load_network(network_file).rule
+    assert isinstance(trained, Network)
+    assert len(trained.numbers) == len(new_network(1).numbers) + 16 * len(ORDER_FACTS)
+    refusing = load_factory(refusing_file)
+    first = begin_evolution(refusing, 1).candidates[0]
+    assert len(first) == len(FACTS) + len(ORDER_FACTS)
+
+    # The facts of one don't fit the other, so neither can go on in the other factory.
+    for factory, start, says in (
+        (refusing_file, stopped.network_file, "never learned to refuse"),
+        (small_file, network_file, "no order can be refused"),
+    ):
+        both = ["--factory", str(factory), "--start-from", str(start)]
+        assert main(["train", "network", *both, *training, "--save", str(network_file)]) == 2
+        assert says in capsys.readouterr().err
 
 
 def test_a_trained_network_learns_to_save_paint_with_16_numbers_of_its_own(

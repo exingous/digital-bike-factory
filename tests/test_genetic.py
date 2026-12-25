@@ -22,7 +22,14 @@ from bikefactory.genetic import (
     evolve,
     points_lost_without,
 )
-from bikefactory.rules import GENETIC_FILE, Rule, Weights, load_expert, load_genetic
+from bikefactory.rules import (
+    GENETIC_FILE,
+    Rule,
+    Weights,
+    load_expert,
+    load_genetic,
+    trained_method,
+)
 from bikefactory.runs import PoolError, Runs
 from bikefactory.simulator import Simulation, Summary, play_many
 from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND
@@ -181,6 +188,20 @@ def test_weights_for_other_facts_are_refused(
         changed[place] = 0.5
         monkeypatch.setattr(bikefactory_core, "facts", lambda changed=changed: [changed, *others])
         refused(GENETIC_FILE)
+
+
+def test_another_price_makes_another_factory_only_where_it_decides_who_is_refused() -> None:
+    assert LARGE.money is not None
+    costs = LARGE.money.model_copy(update={"rush_order_pays_percent_more": 16})
+    explained = LARGE.money.model_copy(update={"where_from": {"bikes": "somewhere else"}})
+    for can_refuse in (False, True):
+        factory, other_price, other_words = (
+            LARGE.model_copy(update={"orders_can_be_refused": can_refuse, "money": money})
+            for money in (LARGE.money, costs, explained)
+        )
+        trained = trained_method("somebody", "oldest-first", 1, factory)
+        assert trained.is_made_for(other_price) != can_refuse
+        assert trained.is_made_for(other_words)
 
 
 def test_a_method_made_for_another_factory_plays_with_a_warning(

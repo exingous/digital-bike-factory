@@ -30,7 +30,14 @@ from pydantic import model_validator
 
 from bikefactory.factory import DataError, Factory, _load, _Record
 from bikefactory.genetic import JUDGING_WEEKS
-from bikefactory.rules import Method, Network, _fingerprint, _with_fingerprints, new_network
+from bikefactory.rules import (
+    Method,
+    Network,
+    _fingerprint,
+    _with_fingerprints,
+    can_refuse,
+    new_network,
+)
 from bikefactory.runs import Runs, training
 from bikefactory.simulator import (
     HALF_OF_THE_CORES,
@@ -150,6 +157,17 @@ def aim(week: Summary | Generation) -> float:
 def begin(factory: Factory, seed: int, start: Network | None = None) -> Training:
     """A new training, from random numbers, or from a network that learned something before. What
     that one knew about saving paint is forgotten: it would not fit the other numbers any more."""
+    if start and can_refuse(start) != factory.orders_can_be_refused:
+        knows, here = (
+            ("learned which orders to refuse", "no order can be refused")
+            if can_refuse(start)
+            else ("never learned to refuse an order", "orders can be refused")
+        )
+        raise DataError(
+            f"The network to start from {knows}, but in this factory {here}. The facts that it "
+            "knows don't fit, so it can't go on learning here. Train a new one from nothing: "
+            "without --start-from"
+        )
     return _begun(factory, seed, start, {})
 
 
