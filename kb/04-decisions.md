@@ -514,7 +514,7 @@ on 400 tuning weeks (research_notes/floor); today, without travel, it scores 90.
 Options: A) the way just takes time: 87.6  B) a few carts carry the bikes: 85.6 with 4  C) the worker pushes: 78.4
 Decision: B, 4 carts.
 - A cart carries one bike and then waits where it unloaded. The nearest idle cart fetches the bike. A fixed rule does this: the
-  brain does not choose for the carts.
+  brain does not choose for the carts (from E15-S12 on it sets their rules, D-052).
 - A bike keeps a place in the next area before it leaves, and its machine is free at once. Without a free place it
   stays and blocks its machine, as today. Starting an order needs no ride: it is on paper.
 - Whole minutes, rounded up. Carts drive on after closing until no bike with a kept place waits.
@@ -781,7 +781,7 @@ The mechanic who stays (E15-S08, switched off until E15-S10) brings the expert r
 a little more, inside the margins, but would leave 10 hours of rest where the European Union asks for 11.
 
 ## D-052 · The network takes every choice, no rule decides for it
-Status: accepted · 2026-12-25 · Decided by: Leo (the principle), Claude (what follows from it) · Changes: D-048, D-051
+Status: accepted · 2026-12-25 · Decided by: Leo (the principle), Claude (what follows from it) · Changes: D-021, D-035, D-048, D-051 · Resolves: Q22
 Context: To make learning easier, rules had grown around the network: a mechanic always stays for the end of a repair, nobody asks about a van or a
 second mechanic where a rule finds it useless, only one machine is offered for a conversion, and a rule by hand answers what a network never learned.
 Options: A) rules narrow the choices and step in where the network is weak  B) the network gets the goal and the rules of the game, and takes every
@@ -790,10 +790,13 @@ Decision: B.
 - A rule of the game says what is possible and what it costs: shifts, 11 hours of rest, how long a repair takes, prices. It stays.
 - A rule that says what is wise goes. The question is asked whenever the answer yes is possible, and "no" is always an answer.
 - What a network never learned, it doesn't do. If it learns a choice badly, the page and the report say so. The cure is a better or longer training.
+- Leo, on the two last things: the network also chooses whether a free worker starts a job at once or waits (D-021 let nobody wait). The carts
+  drive by themselves, but the network sets their rules, for example "bikes from here are put there, not here, because it is faster" (E15-S12).
 - The genetic algorithm gets the same questions. The expert rule stays a rule: it is the opponent.
 Example: 16:00, 20 minutes of a repair are left. Until now the mechanic stayed, always. Now the network is asked: pay $18, or leave it to the next one?
 Why: Leo wants a brain that gets only an objective and how to play the game, and finds its own ways to earn money. With rules on top nobody can say
 what the network found by itself.
-Rejected: A, it earns more after a short training, but part of the skill is ours and not the network's.
+Rejected: A, it earns more after a short training, but part of the skill is ours and not the network's; the network choosing each single ride of a
+cart: many more questions in each week for little.
 Consequences: + everything the network does is its own / − harder to learn: a conversion by dice costs $4,400 to $15,300, and two short trainings
 learned "never" from that (D-048); the profit may be lower at first · Revisit if: Leo wants it.
