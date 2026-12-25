@@ -241,6 +241,14 @@ class ExpressParts(_Record):
     least_hours_won: Count  # that the factory is open: if the van wins less, nobody is asked
 
 
+class MechanicStays(_Record):
+    """Whoever has a repair in hand when the shift ends stays until it is done, if little is missing
+    (D-051). What that costs is in `Money`. A rule of the factory: nobody is asked."""
+
+    allowed: Annotated[bool, Field(strict=True)]
+    at_most_hours: Count  # if the rest takes longer, it waits for the next mechanic
+
+
 def _in_whole_cents(amount: float) -> float:
     if round(amount, 2) != amount:
         raise ValueError(f"{amount} is not a whole number of cents")
@@ -297,6 +305,7 @@ class Money(_Record):
     repair_parts: FrozenOrEmpty[Amount]  # of each size of breakdown
     express_part: Amount  # on top of that, if a van brings the part
     hour_of_work_after_the_shift: Amount  # of a worker who ends a job, on top of the wages
+    hour_of_a_mechanic_who_stays: Amount  # to end a repair, on top of the wages too
     conversion_of_a_machine: Amount  # its parts
     # Goes out whatever happens.
     wages_an_hour: Wages
@@ -318,6 +327,9 @@ class Factory(_Record):
     )
     express_parts: ExpressParts | None = Field(
         default=None, exclude_if=lambda express: not (express and express.allowed)
+    )
+    mechanic_stays: MechanicStays | None = Field(
+        default=None, exclude_if=lambda stays: not (stays and stays.allowed)
     )
     step_time_variation_percent: Annotated[float, Field(strict=True, ge=0, le=100)]
     paint_change: PaintChange
@@ -353,6 +365,10 @@ class Factory(_Record):
     @property
     def parts_can_come_by_van(self) -> bool:
         return self.express_parts is not None and self.express_parts.allowed
+
+    @property
+    def mechanics_can_stay(self) -> bool:
+        return self.mechanic_stays is not None and self.mechanic_stays.allowed
 
     @property
     def has_more_choices(self) -> bool:

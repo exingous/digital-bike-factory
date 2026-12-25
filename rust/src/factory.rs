@@ -7,6 +7,7 @@ use crate::durations::{ExactSpeed, minutes_for_job, minutes_for_rest};
 use crate::express::ExpressRules;
 use crate::money::MoneyNumbers;
 use crate::score::ScoreRules;
+use crate::stays::StayRules;
 
 pub const MINUTES_PER_DAY: u64 = 24 * 60;
 
@@ -40,6 +41,9 @@ pub struct FactoryNumbers {
     /// `None`: a broken machine waits for its usual part. Then the files of the website leave it out.
     #[cfg_attr(feature = "python", pyo3(default))]
     pub express_parts: Option<ExpressRules>,
+    /// `None`: every mechanic goes home when the shift ends. Left out of those files too.
+    #[cfg_attr(feature = "python", pyo3(default))]
+    pub mechanic_stays: Option<StayRules>,
     /// `None`: the factory file has no money, so nobody can say what a run earns.
     pub money: Option<MoneyNumbers>,
 }

@@ -232,6 +232,7 @@ class Replay:
         self.broke_now: list[str] = []
         self.asked_now = False  # about a van, in this minute
         self.repairs: dict[str, tuple[Repair, int]] = {}  # machine -> repair going on, its start
+        self.ends_it_after_the_shift: set[str] = set()  # of them, those whose mechanic stays
         self.conversions: dict[str, tuple[Conversion, int]] = {}  # going on: machine -> its end
         self.may_convert = False  # is somebody still to be asked?
         self.asked_since = 0
@@ -281,8 +282,53 @@ class Replay:
             return 0
         left = self.broken[machine].minutes_left
         if machine in self.repairs:
-            left -= minute - self.repairs[machine][1]
+            repair, start = self.repairs[machine]
+            done = start + left
+            left = done - minute
+            goes_home = self.end_of_shift(repair.mechanic, start)
+            # Everybody knows in the evening who will stay at midnight. That part doesn't count.
+            is_late = goes_home % DAY == parse_time("24:00", self.factory.opens)
+            stays = is_late and self.may_stay(repair.mechanic, goes_home, done)
+            if stays or machine in self.ends_it_after_the_shift:
+                self.seen["it is known that a repair will end in the night"] += done > goes_home
+                left = self.open_minutes(minute, done)
         return left + self.open_minutes(minute, self.broken[machine].part_arrives)
+
+    # Mechanics who stay after the shift to end a repair (D-051).
+
+    def may_stay(self, mechanic: str, goes_home: int, done: int) -> bool:
+        """Is it short enough, and over when his next shift begins?"""
+        rules = self.factory.mechanic_stays
+        if not rules or not rules.allowed:
+            return False
+        if done - goes_home > 60 * rules.at_most_hours:
+            self.seen["too much is missing to stay"] += 1
+            return False
+        shift = self.factory.mechanics[mechanic].shift
+        is_back = any(self.is_present(shift, minute) for minute in range(goes_home, done))
+        self.seen["the next shift begins before he could be done"] += is_back
+        return not is_back
+
+    def stays(self, minute: int, mechanic: str, left: int) -> bool:
+        if not self.may_stay(mechanic, minute, minute + left):
+            return False
+        if minute + left > self.last_midnight:
+            self.seen["nobody stays when the run is over"] += 1
+            return False
+        somebody_is_free = any(
+            self.is_present(other.shift, minute) and name not in self.mechanics_at_work()
+            for name, other in self.factory.mechanics.items()
+        )
+        another_waits = any(
+            machine not in self.repairs and broken.part_arrives <= minute
+            for machine, broken in self.broken.items()
+        )
+        self.seen["he goes home, another one goes on with it"] += (
+            somebody_is_free and not another_waits
+        )
+        self.seen["he stays, because another repair waits"] += somebody_is_free and another_waits
+        self.seen["he stays, because nobody is free to go on"] += not somebody_is_free
+        return another_waits or not somebody_is_free
 
     def open_minutes(self, start: int, end: int) -> int:
         closes = parse_time("24:00", self.factory.opens)
@@ -471,16 +517,25 @@ class Replay:
                 )
                 yield JobEvent(minute, "end", job.trio, None)
         yield from self.look_for_places(minute, ended)
-        for machine, (repair, start) in list(self.repairs.items()):
+        for machine in self.step_of:  # one after the other, in the order of the factory file
+            if machine not in self.repairs:
+                continue
+            repair, start = self.repairs[machine]
             left = repair.minutes_left - (minute - start)
             stopped = Repair(machine, repair.mechanic, repair.size, repair.broken_since, left)
             if left == 0:
                 del self.repairs[machine], self.broken[machine]
+                self.ends_it_after_the_shift.discard(machine)
                 still_blocked = any(on == machine for _, on in self.blocked.values())
                 still_blocked |= machine in self.behind_the_spot
                 self.seen["machine blocked again after its repair"] += still_blocked
                 yield RepairEvent(minute, "repaired", stopped, None)
-            elif minute == self.end_of_shift(repair.mechanic, start):
+            elif minute != self.end_of_shift(repair.mechanic, start):
+                continue
+            elif self.stays(minute, repair.mechanic, left):
+                self.ends_it_after_the_shift.add(machine)
+                yield RepairEvent(minute, "stays", stopped, None)
+            else:
                 del self.repairs[machine]
                 self.broken[machine].minutes_left = left
                 self.seen["repair stops at the end of a shift"] += 1

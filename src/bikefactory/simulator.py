@@ -136,7 +136,8 @@ class RideEvent:
 @dataclass(frozen=True)
 class RepairEvent:
     minute: int
-    what: Literal["sent", "stopped", "repaired"]  # stopped: the mechanic's shift ended
+    # The mechanic's shift ended: stopped, or he stays for the minutes that are left (D-051).
+    what: Literal["sent", "stopped", "stays", "repaired"]
     repair: Repair
     options: int | None  # for "sent": the repair was picked among this many
 
@@ -338,6 +339,14 @@ def _express_parts_for_rust(factory: Factory) -> "bikefactory_core._ExpressParts
     }
 
 
+def _mechanic_stays_for_rust(factory: Factory) -> "bikefactory_core._MechanicStays | None":
+    rules = factory.mechanic_stays
+    if rules is None or not rules.allowed:
+        return None
+    an_hour = factory.money.hour_of_a_mechanic_who_stays if factory.money else 0
+    return {"at_most_minutes": rules.at_most_hours * 60, "price_of_an_hour": cents(an_hour)}
+
+
 def run_for_rust(
     factory: Factory,
     days: Day | Sequence[Day],
@@ -409,6 +418,8 @@ def run_for_rust(
     }
     if express_parts := _express_parts_for_rust(factory):
         run["factory"]["express_parts"] = express_parts  # not even named where there are none
+    if mechanic_stays := _mechanic_stays_for_rust(factory):
+        run["factory"]["mechanic_stays"] = mechanic_stays  # the same
     return run
 
 
@@ -537,7 +548,7 @@ class Simulation:
                         self._factory.steps[next_step],
                     )
                 )
-            elif event[1] in ("sent", "stopped", "repaired"):
+            elif event[1] in ("sent", "stopped", "stays", "repaired"):
                 events.append(
                     RepairEvent(event[0], event[1], self._named_repair(event[2]), event[3])
                 )

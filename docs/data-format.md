@@ -49,6 +49,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `orders_can_be_refused` | optional, `false` if left out: whether an order can be [refused](#refusing-an-order) when it arrives | `false` |
 | `conversions` | optional: which machines a mechanic can [turn into which](#converting-a-machine), see there | |
 | `express_parts` | optional: when a van can [bring a part sooner](#an-express-part), see there | |
+| `mechanic_stays` | optional: when a mechanic [stays to end a repair](#a-mechanic-who-stays), see there | |
 | `step_time_variation_percent` | typical gap between a real step time and its average, 0 to 100 | `20` |
 | `paint_change.step` | the step where changing colour takes time | `"Paint"` |
 | `paint_change.minutes` | whole minutes, 0 or more | `8` |
@@ -100,6 +101,7 @@ error, and so is a price for a model that the factory does not build.
 | `conversion_of_a_machine` | paid when a mechanic begins to turn a machine into one for another step | `400` |
 | `express_part` | on top of the repair parts, if [a van brings the part](#an-express-part) | `1500` |
 | `hour_of_work_after_the_shift` | for a worker who ends a job after the shift, on top of the wages | `45` |
+| `hour_of_a_mechanic_who_stays` | for a mechanic who [ends a repair after the shift](#a-mechanic-who-stays), on top of the wages | `54` |
 | `wages_an_hour.worker`, `.mechanic` | paid for the hours of their shift, busy or not | `{"worker": 30, "mechanic": 36}` |
 | `each_day.rent`, `.wear_of_the_machines`, `.insurance_and_office` | paid every day | `3000`, `3800`, `6000` |
 | `where_from.<entry>` | text: "invented", or where the number was found; one for each entry above except `currency` | `"invented"` |
@@ -179,6 +181,27 @@ in the night, so that a broken paint booth does not ruin a week ([D-051](../kb/0
 
 Who pays: see [the rules](#the-rules). `bikefactory run` lists every van that was offered, with the machine, when the van and
 the usual part are there, the answer, and who decided.
+
+## A mechanic who stays
+
+A mechanic who has a repair in hand when the shift ends finishes it, if little is missing. Else a machine would wait all
+night for 20 minutes of work ([D-051](../kb/04-decisions.md)). It is a rule of the factory: no method is asked.
+
+| Field of `mechanic_stays` | Meaning | Example |
+|---|---|---|
+| `allowed` | `false` switches it off, and then a run is the same as without this entry | `true` |
+| `at_most_hours` | if more is missing, the mechanic goes home and the repair waits for the next one, whole hours, > 0 | `4` |
+
+- **If nobody can go on with it**, as at midnight, the mechanic always stays. If the next one is free, as at 16:00, only
+  when another broken machine waits that could be repaired now: the next mechanic begins with that one.
+- **Only this one repair**: then the mechanic goes home. Without the rule, the next one goes on with the minutes left.
+- **Never into the next shift**: the repair must be done when the mechanic's own next shift begins.
+- **Not after the last closing** of a run: nobody would use the machine any more.
+- **Money**: `money.hour_of_a_mechanic_who_stays` for each minute after the shift, on top of the wages. It is not
+  `hour_of_work_after_the_shift`, which is for workers.
+- **What an AI sees**: nothing new. A repair that ends in the night counts as done at closing time.
+
+`bikefactory run` lists who stayed, at which machine, for how long, when it was repaired and what that cost.
 
 ## Day file
 
@@ -278,6 +301,7 @@ Each amount belongs to one event of the run and is rounded to whole cents (a hal
 | Express parts | when they are ordered, on top of the repair parts |
 | Converted machines | when the mechanic begins, also if a breakdown then stops it |
 | Work after the shift | for the minutes a worker needs to end a job after the shift, on top of the wages |
+| Mechanics who stay | when their shift ends, for all the minutes they stay, on top of the wages |
 | Wages, rent, wear of the machines, insurance and office | each day, until the last one with new orders |
 
 - **The day without new orders** at the end of a week has no wages and no rent. It only finishes what is left, so
@@ -753,7 +777,7 @@ still broken is ignored. ([D-023](../kb/04-decisions.md))
 
 The wait for the part starts when the machine breaks. A mechanic can only be sent once the part
 is there, then does all the hands-on work. A repair stops when the mechanic's shift ends, and is
-offered again to the next one with its minutes left.
+offered again to the next one with its minutes left, unless the mechanic [stays](#a-mechanic-who-stays).
 
 A run can be several day files in a row. Its times count from the first morning, so 08:00 on the
 second day is minute 1440, and the ids become `day 1 O1`, `day 2 O1`. What is not finished at

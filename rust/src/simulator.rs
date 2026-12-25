@@ -19,6 +19,7 @@ use crate::floor::{
 use crate::money::{Entry, last_day_with_orders};
 use crate::rules::Rule;
 use crate::score::{self, Outcome, Summary};
+use crate::stays::stays;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -70,6 +71,8 @@ pub enum What {
     },
     /// The mechanic's shift ended first.
     Stopped(Repair),
+    /// It ended first, and he stays until the repair is done (D-051): `minutes_left` from now.
+    Stays(Repair),
     Repaired(Repair),
     /// The conversion was picked among `options`, or nothing, and the mechanic starts.
     Converting {
@@ -486,6 +489,7 @@ impl Simulation {
             broken.mechanic = Some(MechanicAtWork {
                 mechanic: repair.mechanic,
                 since: self.floor.now,
+                stays: false,
             });
         }
         self.run_to_next_choice();
@@ -620,8 +624,14 @@ impl Simulation {
         let repairs =
             broken_machines(&self.floor).filter_map(|(_, broken)| match broken.mechanic {
                 Some(at_work) => {
+                    let done = at_work.since + broken.minutes_left;
                     let shift = &numbers.mechanics[at_work.mechanic];
-                    Some((at_work.since + broken.minutes_left).min(shift.end_after(at_work.since)))
+                    let goes_home = shift.end_after(at_work.since);
+                    Some(if at_work.stays {
+                        done
+                    } else {
+                        done.min(goes_home)
+                    })
                 }
                 None => Some(broken.part_arrives).filter(|&minute| minute > now),
             });
@@ -888,21 +898,24 @@ impl Simulation {
         self.record(What::Blocked(leaving));
     }
 
-    /// Ends the repairs that are finished, and stops those whose mechanic goes home.
+    /// Ends the repairs that are finished, and stops those whose mechanic goes home. The others go on,
+    /// also after the shift if he stays.
     fn end_repairs(&mut self) {
         let now = self.floor.now;
         for place in 0..self.floor.machines.len() {
-            let machine = &mut self.floor.machines[place];
-            let MachineState::Broken(broken) = &mut machine.state else {
+            // A copy: what changes is written back below.
+            let MachineState::Broken(mut broken) = self.floor.machines[place].state else {
                 continue;
             };
-            let Some(MechanicAtWork { mechanic, since }) = broken.mechanic else {
+            let Some(at_work) = broken.mechanic else {
                 continue;
             };
+            let mechanic = at_work.mechanic;
             let minutes_left = broken.work_left(now);
-            let shift = &self.inputs.factory.numbers.mechanics[mechanic];
-            let goes_home = now >= shift.end_after(since);
-            if minutes_left > 0 && !goes_home {
+            let factory = &self.inputs.factory;
+            let shift = &factory.numbers.mechanics[mechanic];
+            let shift_goes_on = now < shift.end_after(at_work.since);
+            if minutes_left > 0 && (shift_goes_on || at_work.stays) {
                 continue;
             }
             let repair = Repair {
@@ -920,11 +933,22 @@ impl Simulation {
                     MachineState::Free
                 };
                 self.record(What::Repaired(repair));
+                continue;
+            }
+            // After the last closing nothing begins any more: nobody would use the machine.
+            let is_done_before_the_end = now + minutes_left <= self.inputs.closes;
+            if is_done_before_the_end && stays(factory, &self.floor, shift, minutes_left) {
+                broken.mechanic = Some(MechanicAtWork {
+                    stays: true,
+                    ..at_work
+                });
+                self.record(What::Stays(repair));
             } else {
                 broken.minutes_left = minutes_left;
                 broken.mechanic = None;
                 self.record(What::Stopped(repair));
             }
+            self.floor.machines[place].state = MachineState::Broken(broken);
         }
     }
 
@@ -1206,6 +1230,7 @@ mod tests {
             orders_can_be_refused: false,
             conversions: None,
             express_parts: None,
+            mechanic_stays: None,
             money: None,
         };
         Factory::new(numbers).unwrap()

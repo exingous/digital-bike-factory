@@ -1,7 +1,7 @@
 """What Python can call in the Rust code. Written by hand: keep it equal to src/python.rs.
 
 The dicts are the structs of src/factory.rs, src/carts.rs, src/conversion.rs,
-src/express.rs, src/map.rs, src/money.rs and src/score.rs, which explain each key.
+src/express.rs, src/map.rs, src/money.rs, src/score.rs and src/stays.rs, which explain each key.
 """
 
 from collections.abc import Mapping, Sequence
@@ -66,6 +66,10 @@ class _ExpressParts(TypedDict):
     price: int
     usual_work: Sequence[float]
 
+class _MechanicStays(TypedDict):
+    at_most_minutes: int
+    price_of_an_hour: int
+
 class _Factory(TypedDict):
     machine_steps: Sequence[int]
     base_minutes: Sequence[Sequence[int | None]]
@@ -80,6 +84,7 @@ class _Factory(TypedDict):
     orders_can_be_refused: bool
     conversions: _Conversions | None
     express_parts: NotRequired[_ExpressParts]
+    mechanic_stays: NotRequired[_MechanicStays]
     money: _Money | None
 
 class _Order(TypedDict):
@@ -124,7 +129,7 @@ _OrderEvent = tuple[int, Literal["refused"], int, None]
 _JobEvent = tuple[int, Literal["choice", "start", "pause", "end"], _Trio, int | None]
 _BlockedEvent = tuple[int, Literal["blocked", "spot taken", "moved on"], _Blocked, None]
 _RideEvent = tuple[int, Literal["cart sent"], _Ride, None]
-_RepairEvent = tuple[int, Literal["sent", "stopped", "repaired"], _Repair, int | None]
+_RepairEvent = tuple[int, Literal["sent", "stopped", "stays", "repaired"], _Repair, int | None]
 _BreakdownEvent = tuple[int, Literal["breakdown"], _Breakdown, None]
 _ConversionEvent = tuple[
     int, Literal["converting", "converted", "not converted"], _Conversion, int | None
@@ -146,6 +151,7 @@ _Reason = Literal[
     "repair parts",
     "express part",
     "work after the shift",
+    "mechanic who stays",
     "conversion",
     "wages",
     "rent",

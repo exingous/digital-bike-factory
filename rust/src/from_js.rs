@@ -10,6 +10,7 @@ use crate::factory::{Breakdown, FactoryNumbers, Order, Shift, Worker};
 use crate::map::Drawing;
 use crate::money::{EachDay, LatePenalty, MoneyNumbers};
 use crate::score::ScoreRules;
+use crate::stays::StayRules;
 use wasm_bindgen::convert::TryFromJsValue;
 use wasm_bindgen::prelude::*;
 
@@ -77,7 +78,11 @@ by_name!(FactoryNumbers {
     orders_can_be_refused,
     conversions,
     money
-} or none { express_parts });
+} or none { express_parts, mechanic_stays });
+by_name!(StayRules {
+    at_most_minutes,
+    price_of_an_hour
+});
 by_name!(ExpressRules {
     minutes,
     least_minutes_won,
