@@ -19,14 +19,14 @@ Official results in this factory: expert rule 90.3 (86.3% on time), genetic algo
 Those are the bars for the network. The neural network (D-031: small and simple) learned from nothing in one short training of 23 minutes
 (`train network`, D-032): from 58 to 92.7 on the weeks that follow its progress. Its start was lucky: the middle one of 20 random
 networks scores 28. On 300 other tuning weeks: network 93.2, genetic algorithm 92.1, expert rule 90.2. One training, not on test
-weeks. Its two priorities did nothing: D-033 says what comes instead. The training room shows it learning. M2 is complete (`v0.2`). Next: the floor (E12), and only
+weeks. Its two priorities did nothing. The training room shows it learning. M2 is complete (`v0.2`). Next: the floor (E12), and only
 then the one big training and the official comparison (D-032).
 The factory has a map (D-036, `show floor`), and 4 carts carry the bikes from step to step (D-035): `run` says how far, how busy the
 carts were and what blocked machines waited for. All results above are from before the carts.
 Every method is made again for this floor (E12-S06), one short training each. On tuning weeks 2601 to 2900: network 93.3,
 genetic 91.8 (network +1.49 ± 0.26), expert 90.6 (+2.69 ± 0.31), 5 untrained networks 33 to 50. The rides still to go count in the
-time to spare (D-029), the expert rule repairs first where most machines are blocked (D-026), quick orders is gone (D-033).
-These weeks are used up now. The network has a slider for saving paint (D-033, `show paint`, `--save-paint`).
+time to spare (D-029), the expert rule repairs first where most machines are blocked (D-026), quick orders is gone.
+These weeks are used up now.
 The big training is done and judged (E12-S07, results/final-comparison.md), on 300 normal test weeks: 5 networks 93.0,
 5 genetic algorithms 92.3 (network +0.70 ± 0.35, a win), expert 90.6 (+2.40 ± 0.39). In calm weeks network and genetic tie.
 Network 3 and genetic algorithm 5, the middle ones, are published.
@@ -38,20 +38,22 @@ can be converted, a training room on the own computer (D-044). `make studio` ope
 a training by generations or hours, and watch each new
 network run the 3D factory in a new week while it learns; an earlier generation plays the same week, and one click puts a network in the local website's menu.
 Then everybody is trained and judged once more (E11-S05).
-Every price and cost is in data/factory.json (`show money`), and `money` says what a week earned and why. On tuning weeks 5001 to 5100, a normal week
-earns $9,500 with the network and with the genetic algorithm (a tie: both still play for points), $3,100 with the expert rule, and
-loses $177,000 with "closest deadline first".
+Every price and cost is in data/factory.json (`show money`), and `money` says what a week earned and why.
+Everybody plays for profit since E15-S04, with 220 orders a day, and may refuse an order or convert a machine. One short training each, tuning weeks 6101
+to 6400: genetic algorithm $26,968 a week, network $26,478 (-489 ± 304), expert rule $21,541. Most of the gain over the old network (-$4,500) is
+the permission to refuse; learning for profit brings $2,350 of it (D-046). These are the published ones. `train all` and its report still judge in points: E11-S05.
 Leo handed Claude the choices of M1 to M3; each one is in kb/04 with its Why.
 Measured (E15-S01): refusing orders earns most, converting a machine helps in weeks with a large breakdown, moving one brings nothing (D-048).
-Refusing is built and switched off (E15-S03): with it the expert rule goes from $1,900 to $9,750 a week.
-Converting is built and switched off too (E15-S02): alone it brings the expert rule $3,228 ± 1,245 a week, on top of refusing $1,043 ± 406.
-The 3D floor shows the mechanic at the fenced machine and then the new one. Next: 220 orders a day and a short training for profit (E15-S04, D-049).
 The factory will be able to do what a real one can (D-050). Measured (E15-S07): an express part, a mechanic who finishes his repair and one who is called
-in are worth building (E15-S06, S08, S09); overtime, Saturdays, temporary workers and other firms lose money here (D-051).
+in are worth building (E15-S06, S08, S09); overtime, Saturdays, temporary workers and other firms lose money here (D-051). Next: the express part (E15-S06).
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-25 · When the rules change together with the player, give the old player the new rules too, by the simplest hand: +$31,000 was $28,600 of new rules
+  and $2,350 of learning.
+- 2026-12-25 · When a goal changes, let each learner aim for the old goal once and see a test fail. And ask what doing nothing earns: a network that refuses
+  every order beat the simple rules, and a test.
 - 2026-12-25 · Judge a rule on weeks that chose nothing: calling in a mechanic brought +$712 on the weeks that chose it and +$304 on fresh ones. And follow
   each person through the whole log: a mechanic was in two places at once, and that looked like profit.
 - 2026-12-24 · Random test factories must be able to draw what a rule forbids: with one family of machines in each, no test could see a machine leave

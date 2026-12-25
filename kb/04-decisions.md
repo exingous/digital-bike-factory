@@ -156,8 +156,7 @@ Decision: B. The network starts with random weights and learns only from the res
 - Method: evolution strategies. Each generation, pairs of slightly changed copies play the same weeks,
   and the weights move towards the changes that scored better. It is reinforcement learning without
   judging single choices: only the result of whole weeks counts.
-- Several goals, not only the score of D-027. Which ones and how they are weighed: D-033. The score of
-  D-027 stays the headline, so that all methods are compared on the same thing.
+- One goal, the profit of a week (D-046). The score of D-027 is shown beside it.
 Why: Leo wants real machine learning that visibly improves. Measured in throwaway code on 300 unseen
 weeks: from nothing 96.00, from a copy of the expert rule 96.13, the trial's expert rule 94.17; about 10
 minutes on the laptop. So a teacher adds almost nothing, and without one all the skill is its own.
@@ -497,42 +496,6 @@ Rejected: A, twice the work for numbers nobody will read.
 Consequences: + hours saved, a usable computer / − whether the network beats the genetic algorithm is only known
 in M3 · Revisit if: the short training does not beat the expert rule.
 
-## D-033 · Points first, then a slider for saving paint
-Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M2 and M3)
-Context: Leo wants several goals (D-018). The first plan, one training with two priorities the network is told about,
-failed the rule fixed for it beforehand. In the short training of E05-S05 (300 unseen tuning weeks):
-
-| | Points (D-027) | Hours an order spends in the factory | Colour changes per week |
-|---|---|---|---|
-| Expert rule | 90.2 | 3.95 | 448 |
-| Genetic algorithm | 92.1 | 3.62 | 382 |
-| Network, only points count | **93.2** | 3.63 | 360 |
-| Network, quick orders at 1 | 93.1 | 3.63 | 359 |
-| Network, saving paint at 1 | 93.0 | 3.63 | 362 |
-
-Options: A) points only  B) points first, then a second, short learning step for one priority  C) longer training
-with both, or higher prices, until it works
-Decision: B.
-- The main training is for points only. That is the network which is compared with the others.
-- Quick orders goes: it is nearly the same goal. Score and hours of a week go together (correlation -0.93), and
-  about 20 settings of the genetic algorithm, turned by hand, never saved more than 0.04 hours.
-- Saving paint stays, as a slider from 0 to 1. After the main training only its own 16 numbers learn, with the slider high and
-  everything else frozen. At 0 those numbers count for nothing, so the headline can't get worse.
-- The 16 numbers change how much "colour change needed" counts for a job: slider x number is added to it.
-- Built in E12-S09, learned for real in E12-S07. The website shows the slider only if its effect is clear.
-Why: paint is a real second goal: by hand the genetic algorithm goes from 380 to 311 changes for 1.4 points. In the
-common training its signal was about 100 times smaller than luck. Alone, one minute of learning saved 9.2 ± 2.6
-changes for 0.16 ± 0.19 points (one run).
-Rejected: A, because Leo wants several goals; C, because that is trying until it works, and trains much more (D-032).
-Consequences: + the headline is safe / − one slider instead of two · Revisit if: the second step saves too little to
-be seen, or the floor (E12) or the money (E11) bring a goal that pulls harder.
-How it went (E12-S09). The bar, fixed before any training: at least 40 changes saved a week at 1, for at most 2 points.
-- First design: the 16 numbers pushed all options alike. It saved 7.7 ± 1.5, and stronger numbers at most 12. Missed.
-- Check without training: with a fixed cost for each colour change, this network can save 62 for 0.8 points. So there was room, and
-  one second design was allowed, the one above. No third one, no other price, no longer training.
-- Second design, 300 fresh tuning weeks: 0.5 saves 41.2 ± 1.8 for 0.38 ± 0.11 points, 1 saves 70.3 ± 1.9 for 1.13 ± 0.13 (orders on
-  time from 91.6% to 89.9%). Seeds 2 and 3 on the same network: 65 and 72. Calm and hard weeks pass too: 70 for 0.71 and 71 for 1.73.
-
 ## D-034 · The same digits on every computer
 Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M2)
 Context: `exp` and the logarithm came from each computer's own library; in the browser about 1 answer in 10 of
@@ -593,7 +556,7 @@ that flatters them, so this entry is older than the results.
 Decision:
 - Who: 5 networks and 5 genetic algorithms, seeds 1 to 5, and the expert rule as tuned. Every one of them counts, also a bad one.
 - Same practice: both play 54,000 training weeks. For the genetic algorithm that is 150 generations instead of 60; no other
-  setting changes. The network: 150 generations, then the step for saving paint (D-033).
+  setting changes. The network: 150 generations.
 - The one that is published (website, data/): the middle of its 5 on normal tuning weeks 4701 to 5000, chosen before any test week.
 - Then all of them play test weeks 301 to 600, normal, calm and hard, once. The headline is on normal weeks (D-028). Weeks 1 to 300
   have been played three times by older versions of the expert rule and the genetic algorithm, so fresh ones are cleaner.
@@ -601,7 +564,7 @@ Decision:
   covers the luck of the weeks and of the training: √((1.96 × error of the weeks)² + (2.78 × error of the trainings)²), where
   the error of the trainings is √(spread² / 5) for each method that was trained 5 times, added as squares. 2.78 is Student's t
   for 5 trainings. A win or a loss needs a difference larger than that margin; anything else is a tie.
-- Shown with it: all 10 scores, the 5 networks before they learned, and the slider for all 5 networks.
+- Shown with it: all 10 scores and the 5 networks before they learned.
 - No second training if the result disappoints. A bug that changes play is the only reason to start again, and is then told.
 Why: the published network is a normal one, not a lucky one, and the test weeks choose nothing. The same practice removes the
 easiest objection: until now the network had 2.5 times more.
@@ -702,8 +665,19 @@ Decision: B, for every method alike: the network, the genetic algorithm, and the
 beside it. The networks of E12-S07, which play for points, are measured in money once, so we see what the new goal changes.
 Why: it is the real goal of a factory in one number, and it already contains the others: late bikes, wasted paint, too many orders.
 Rejected: A, the brain would choose something expensive without knowing; C, twice the training for a question the old networks answer.
-Consequences: + one goal that anybody understands / − all is trained again; the slider for saving paint (D-033) may lose its use, E15-S04
-decides · Revisit if: the brain earns more in a way that nobody would accept, like letting cheap orders wait forever.
+Consequences: + one goal that anybody understands / − all is trained again · Revisit if: the brain earns more in a way that nobody would accept, like letting cheap orders wait forever.
+How it went (E15-S04, one short training each, 300 fresh tuning weeks):
+
+| | Profit a week |
+|---|---|
+| Network of E12-S07, plays for points, accepts everything | -$4,500 |
+| the same, the expert rule refuses and converts for it | $24,128 |
+| Expert rule, tuned for profit | $21,541 |
+| Network, learned for profit | $26,478 |
+| Genetic algorithm, learned for profit | $26,968 (network -489 ± 304; on 300 other weeks -214 ± 409) |
+
+So being allowed to refuse and convert brings about $28,600, and learning for profit $2,350 ± 345 more. No cheap bike waits 10 hours. The slider for
+saving paint is gone (it was D-033): wasted paint is in the profit.
 
 ## D-047 · The headline: the network wins, by a little · accepted · 2026-12-24 · Decided by: Claude (rule fixed before in D-037) · Resolves: Q6 — "It beats the genetic algorithm by 0.70 ± 0.35 points and the expert rule by 2.40 ± 0.39; in calm weeks it only ties with the genetic algorithm." Why: that is what the test weeks say, and the tie belongs in the same sentence. Rejected: only the win. Revisit if: E11-S05 judges the brain that plays for profit; its result then becomes the headline.
 
@@ -734,7 +708,9 @@ dice costs $4,400 to $15,300, and neither of two short trainings came back from 
 Rejected: moving, because a ride takes 1 or 2 minutes wherever a machine stands; converting for good, every pair loses; Weld and Paint, a booth
 can't become a bench. Which machine to buy (E13) is the change of the layout with the most to win.
 Consequences: + the brain runs a business, not only a queue / − converting is rare, once in 3 to 7 weeks, so the page must show a week where it
-happens · Revisit if: E15-S04 finds that converting earns nothing on top of refusing.
+happens · Revisit if: converting earns nothing any more once an express part can be bought (D-051).
+How it went (E15-S04): the network learned by itself when to convert, +$1,665 ± 670 a week, and does it as well as the simple rule (-110 ± 127 on 600
+weeks). So every method decides by itself.
 
 ## D-049 · 220 orders a day, and every hour begun counts as late
 Status: accepted · 2026-12-24 · Decided by: Claude (Leo asked for a training that is worth it, and not to be waited for; tell Leo, both change numbers they chose)
@@ -755,8 +731,10 @@ Why: with 200 orders refusing is first aid; with 220 it is a choice of every day
 for: selling less can earn more. And lateness by the minute made a few minutes free: a network trained for profit let 139 bikes a week be late
 instead of 89, half of them by less than 12 minutes.
 Rejected: 240, one order in four refused looks like a factory that is too small; a penalty by the minute for that reason.
-Consequences: + more to learn, and "late" means something / − all results so far belong to the factory with 200 orders · Revisit if: E15-S04 shows
-that more than about 1 accepted order in 10 is still late, or that refusing hardly differs between the methods.
+Consequences: + more to learn, and "late" means something / − all results so far belong to the factory with 200 orders · Revisit if: the network no
+longer earns clearly more than the expert rule, or more than about 1 accepted order in 10 is late.
+How it went (E15-S04): 7 to 8% of the accepted orders are late. But all methods refuse nearly the same orders, the same answer for 95 of 100, which was
+the other reason to look again. Kept at 220: the network still earns $4,938 ± 376 more than the expert rule.
 
 ## D-050 · The factory can do what a real one can, express parts first
 Status: accepted · 2026-12-24 · Decided by: Leo (express parts yes, "be realistic for everything a factory could be able to do"), Claude (how) · Resolves: Q20

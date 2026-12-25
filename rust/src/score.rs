@@ -1,4 +1,4 @@
-//! The score of a run (D-027), and the other goals (D-033). The three numbers of the score come
+//! The score of a run (D-027), and what is shown beside it. The three numbers of the score come
 //! from the factory file.
 
 use crate::factory::MINUTES_PER_DAY;
