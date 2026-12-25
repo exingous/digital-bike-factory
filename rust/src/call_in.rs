@@ -8,6 +8,7 @@
 
 use crate::factory::{Factory, MINUTES_PER_DAY};
 use crate::floor::{Floor, MachineState};
+use crate::mechanics::without_help;
 use crate::money::minutes_at;
 use crate::outlook::is_missed;
 use crate::score::open_minutes_between;
@@ -43,7 +44,7 @@ pub struct Call {
     pub machine: usize,
     pub mechanic: usize,
     pub arrives: u64,
-    /// When our own mechanic would come, as far as anybody knows now.
+    /// When our own mechanic would come, as far as anybody knows now. What breaks later can go first.
     pub instead_of: u64,
     pub repair_minutes: u64,
 }
@@ -75,7 +76,7 @@ pub fn possible_call(factory: &Factory, floor: &Floor, machine: usize) -> Option
         machine,
         mechanic,
         arrives,
-        instead_of: our_own_comes(factory, floor, machine, repair_minutes),
+        instead_of: without_help(factory, floor).comes[machine]?,
         repair_minutes,
     };
     let wins_enough = call.minutes_won(factory, floor) >= rules.least_minutes_won;
@@ -131,51 +132,4 @@ pub fn is_rested_if_he_stays(
 ) -> bool {
     let rules = factory.numbers.mechanic_called_in.as_ref();
     rules.is_none_or(|rules| can_work_longer(rules, next_shift, floor.worked_until[mechanic], done))
-}
-
-/// When one of our own mechanics has time for this machine. First they end what they have begun, and
-/// repair what waits and doesn't take longer than this one. It is a guess: what breaks later may go
-/// first too.
-fn our_own_comes(factory: &Factory, floor: &Floor, machine: usize, repair_minutes: u64) -> u64 {
-    let mut begun = Vec::new();
-    let mut waiting = Vec::new();
-    for (place, this) in floor.machines.iter().enumerate() {
-        match this.state {
-            MachineState::Broken(broken)
-                if place != machine && broken.part_arrives <= floor.now =>
-            {
-                match broken.mechanic {
-                    None if broken.minutes_left <= repair_minutes => {
-                        waiting.push(broken.minutes_left);
-                    }
-                    // Whoever stays or was called in goes home after it.
-                    Some(at_work) if !at_work.until_done => begun.push(broken.work_left(floor.now)),
-                    _ => {}
-                }
-            }
-            MachineState::Converting { until, .. } => begun.push(until - floor.now),
-            _ => {}
-        }
-    }
-    begun.sort_unstable(); // the shortest first, in both
-    waiting.sort_unstable();
-    let mut before = [begun, waiting].concat(); // the minutes left of each piece of work
-
-    // Minute by minute: whoever is on shift works on one of them.
-    let on_shift = |minute| {
-        let shifts = factory.numbers.mechanics.iter();
-        shifts.filter(|shift| shift.includes(minute)).count()
-    };
-    let mut minute = floor.now;
-    loop {
-        before.retain(|&left| left > 0);
-        let mechanics = on_shift(minute);
-        if mechanics > before.len() {
-            return minute;
-        }
-        for left in before.iter_mut().take(mechanics) {
-            *left -= 1;
-        }
-        minute += 1;
-    }
 }

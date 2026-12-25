@@ -7,6 +7,7 @@ also the metres, from the drawing.
 It replays the log minute by minute, so `Replay` always holds what the lines before say.
 """
 
+import copy
 import math
 from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
@@ -508,12 +509,17 @@ class Replay:
 
     def is_missed(self, minute: int, machine: str, help_arrives: int) -> bool:
         """The others of its step that work by then can't do the usual work of a day."""
-        until_then = self.open_minutes(minute, help_arrives)
+        _, works_again = self.if_nothing_else_happens(minute)
         help_out = [
             other
             for other in self.others(machine)
-            if self.works_again_in(minute, other) <= until_then
+            # Help that comes at night only counts from the morning on, and so does its repair.
+            if self.open_minutes(help_arrives, works_again.get(other, minute)) == 0
         ]
+        self.seen["another one is out for longer than its repair takes"] += any(
+            self.works_again_in(minute, other) <= self.open_minutes(minute, help_arrives)
+            for other in set(self.others(machine)) - set(help_out)
+        )
         return self.usual_work(self.step_of[machine]) > len(help_out) * self.open_minutes(0, DAY)
 
     def could_be_spared(self, machine: str) -> bool:
@@ -550,7 +556,7 @@ class Replay:
             return None
         mechanic = min(arrivals, key=lambda name: arrivals[name])  # of equal ones, the first
         arrives = arrivals[mechanic]
-        ours = self.our_own_comes(minute, machine)
+        ours = self.if_nothing_else_happens(minute)[0][machine]
         wins = self.open_minutes(arrives + repair, min(ours + repair, self.orders_end))
         if wins < 60 * rules.least_hours_won:
             self.seen["nobody called: our own one is free"] += ours == minute
@@ -572,32 +578,43 @@ class Replay:
         )
         return Call(machine, mechanic, arrives, ours, repair)
 
-    def our_own_comes(self, minute: int, machine: str) -> int:
-        """After what those on shift have begun, and all that waits and takes no longer, the
-        shortest first in both. Each minute, each of them does a minute of one of these."""
-        begun = [
-            repair.minutes_left - (minute - start)
-            for other, (repair, start) in self.repairs.items()
-            if other not in self.until_done
-        ]
-        begun += [end - minute for _, end in self.conversions.values()]
-        waiting = sorted(
-            broken.minutes_left
-            for other, broken in self.broken.items()
-            if other not in self.repairs and other != machine and broken.part_arrives <= minute
-            if broken.minutes_left <= self.broken[machine].minutes_left
-        )
-        left = sorted(begun) + waiting
-        while True:
-            there = sum(
-                minute % DAY in self.hours(mechanic.shift)
-                for mechanic in self.factory.mechanics.values()
+    def if_nothing_else_happens(self, minute: int) -> tuple[dict[str, int], dict[str, int]]:
+        """For each machine that is out: when our own mechanics begin with it, and when it works
+        again. Nothing else breaks and nobody helps. Whoever is free takes the shortest repair."""
+        later = copy.copy(self)  # with its own lists of all that changes from now on
+        later.broken = {machine: replace(broken) for machine, broken in self.broken.items()}
+        later.repairs, later.conversions = dict(self.repairs), dict(self.conversions)
+        later.until_done = set(self.until_done)
+        later.extra_work = {name: list(work) for name, work in self.extra_work.items()}
+        later.seen = Counter()
+        comes: dict[str, int] = {}
+        works_again: dict[str, int] = {}
+        while later.broken or later.conversions:
+            for machine, (repair, start) in list(later.repairs.items()):
+                if minute == start + repair.minutes_left:
+                    del later.repairs[machine], later.broken[machine]
+                    works_again[machine] = minute
+            for machine, (_, end) in list(later.conversions.items()):
+                if minute == end:
+                    del later.conversions[machine]
+                    works_again[machine] = minute
+            for _ in later.end_shifts_of_mechanics(minute):
+                pass  # whoever goes home or stays: `later` knows it now
+            waiting = sorted(
+                (broken.minutes_left, broken.breakdown.minute, list(self.step_of).index(machine))
+                for machine, broken in later.broken.items()
+                if machine not in later.repairs and broken.part_arrives <= minute
             )
-            if there > len(left):
-                return minute
-            left = [rest - 1 for rest in left[:there]] + left[there:]
-            left = [rest for rest in left if rest]
+            for name, mechanic in self.factory.mechanics.items():
+                is_free = name not in later.mechanics_at_work()
+                if waiting and is_free and minute % DAY in self.hours(mechanic.shift):
+                    left, since, place = waiting.pop(0)
+                    machine = list(self.step_of)[place]
+                    size = later.broken[machine].breakdown.size
+                    later.repairs[machine] = (Repair(machine, name, size, since, left), minute)
+                    comes.setdefault(machine, minute)
             minute += 1
+        return comes, works_again
 
     def hours(self, shift_name: str) -> range:
         shift, opens = self.factory.shifts[shift_name], self.factory.opens

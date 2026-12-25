@@ -144,7 +144,7 @@ fn lowest_bike(trios: &[Trio], number: impl Fn(&Trio) -> f64) -> usize {
 /// Of the repairs that count the most, the one with the least mechanic's work left; of equal ones,
 /// the machine that broke first, then the machine and the mechanic that come first in the factory
 /// file.
-fn shortest_repair(repairs: &[Repair], counts: impl Fn(&Repair) -> usize) -> usize {
+pub fn shortest_repair(repairs: &[Repair], counts: impl Fn(&Repair) -> usize) -> usize {
     first_by(repairs, |a, b| {
         counts(b) // b before a: here the highest number comes first
             .cmp(&counts(a))
@@ -352,6 +352,7 @@ mod tests {
         Floor {
             now: 2 * 1440,
             orders_end: 2 * 1440 + 960,
+            closes: 2 * 1440 + 960,
             bikes: bikes.collect(),
             unfinished: (0..15).collect(),
             machines: vec![

@@ -3,11 +3,12 @@ of test_simulated_day.py check the same rules in odder factories."""
 
 import json
 from collections.abc import Sequence
+from pathlib import Path
 
 from test_conversions import workshop
 from test_rules import EXPERT, network
 
-from bikefactory.factory import Factory, MechanicCalledIn
+from bikefactory.factory import Factory, MechanicCalledIn, load_factory
 from bikefactory.money_report import earned
 from bikefactory.orders import Day
 from bikefactory.report import summary
@@ -190,6 +191,63 @@ def test_nobody_is_called_who_is_still_on_the_way_or_at_work(factory: Factory) -
         assert calls(played(here, max_is_busy, table, small(minute, "cut-2", 40))[0]) == [first]
     again = calls(played(here, max_is_busy, table, small(130, "cut-2", 40))[0])
     assert again == [first, (130, "cut-2", "Mia", 190)]
+
+
+def test_who_is_asked_knows_which_other_machines_wait_in_the_queue(factory: Factory) -> None:
+    # As above, one saw is enough for 26 bikes a day. Max is busy until 13:00. At 10:00 a saw breaks
+    # for 40 minutes, and nobody needs Mia. When the other one breaks at 10:10, both are out until
+    # Max comes: the first one is not back after 40 minutes.
+    here = two_shifts(factory, orders_per_day=26)
+    max_is_busy, first_saw = small(0, "assemble", 300), small(120, "cut-1", 40)
+    second_saw = small(130, "cut-2", 50)
+    assert calls(played(here, max_is_busy, first_saw, second_saw)[0]) == [
+        (130, "cut-2", "Mia", 190)
+    ]
+
+    # The same in the large factory. Decals has 2 machines. Victor repairs Weld 1 until 16:00.
+    # At 11:10 the first one breaks and at 11:20 the second one. Wanda could be there at 12:20.
+    large = load_factory(Path(__file__).parents[1] / "data/factory.json")
+    rules = large.mechanic_called_in
+    assert rules
+    allowed = rules.model_copy(update={"allowed": True})
+    large = large.model_copy(update={"mechanic_called_in": allowed})
+    decals = small(190, "decals-1", 45), small(200, "decals-2", 50)
+    no_orders = [Day(id="d", seed=0, orders=())] * 2
+    run = Simulation(large, no_orders, {}, [small(180, "weld-1", 300), *decals])
+    run.play("oldest-first")
+    assert calls(run) == [(200, "decals-2", "Wanda", 260)]
+
+
+def test_who_is_asked_knows_when_our_own_mechanic_comes(factory: Factory) -> None:
+    def said_and_came(here: Factory, *breakdowns: Breakdown) -> tuple[int, int]:
+        """When it was said that our own one comes for the table, and when he came: nobody pays."""
+        run, _ = played(here, *breakdowns, rule="oldest-first")
+        [said] = [event.call.instead_of for event in run.log() if isinstance(event, CallEvent)]
+        [came] = [minute for minute, _, what, _ in repairs(run, ["assemble"]) if what == "sent"]
+        return said, came
+
+    goes_home = two_shifts(factory)
+    stays = two_shifts(factory, mechanic_stays={"allowed": True, "at_most_hours": 4})
+
+    # Max is at a saw from 11:00, for 6 hours and a half. The table breaks at 13:59 for 40 minutes.
+    # At 16:00 he stays at the saw if he may, and Mia is free. Else she takes the shorter repair.
+    a_saw = small(180, "cut-1", 390)
+    assert said_and_came(stays, a_saw, small(359, "assemble", 40)) == (480, 480)
+    assert said_and_came(goes_home, a_saw, small(359, "assemble", 40)) == (480, 480)
+    # The table needs longer than the 90 minutes that are left at the saw: she ends that first.
+    assert said_and_came(stays, a_saw, small(300, "assemble", 100)) == (480, 480)
+    assert said_and_came(goes_home, a_saw, small(300, "assemble", 100)) == (570, 570)
+
+    # Mia is at a saw from 16:20, for 10 hours. Whether she stays from midnight until 02:20 or not,
+    # the table that breaks at 17:20 waits until 08:00, or until Max has ended the 140 minutes.
+    a_saw = small(500, "cut-1", 600)
+    assert said_and_came(stays, a_saw, small(560, "assemble", 40)) == (1440, 1440)
+    assert said_and_came(stays, a_saw, small(560, "assemble", 150)) == (1440, 1440)
+    assert said_and_came(goes_home, a_saw, small(560, "assemble", 150)) == (1580, 1580)
+
+    # A part that comes in time is in the queue too: at 12:00 Max is free, and begins at the saw.
+    first, part_comes = small(0, "cut-1", 240), Breakdown(60, "cut-2", "large", 30, 100)
+    assert said_and_came(stays, first, part_comes, small(100, "assemble", 40)) == (270, 270)
 
 
 def test_whoever_was_called_in_that_day_does_not_stay_too(factory: Factory) -> None:

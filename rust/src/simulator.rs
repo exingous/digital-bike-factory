@@ -11,18 +11,19 @@
 
 use crate::call_in::{Call, possible_call};
 use crate::carts::{Carts, Ride, next_ride};
-use crate::choices::{Repair, Trio, broken_machines, possible_repairs, possible_trios};
+use crate::choices::{Repair, Trio, possible_repairs, possible_trios};
 use crate::conversion::{Conversion, possible_conversions, steps_that_miss_a_machine};
 use crate::express::{self, ExpressPart, possible_express_part};
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
 use crate::floor::{
     Area, Bike, BikeState, Broken, Cart, Floor, Leg, Machine, MachineState, MechanicAtWork,
 };
+use crate::mechanics;
 use crate::money::{Entry, last_day_with_orders};
 use crate::rules::Rule;
 use crate::score::{self, Outcome, Summary};
 use crate::sooner::Sooner;
-use crate::stays::stays;
+use crate::stays::end_shift;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -200,6 +201,7 @@ impl Simulation {
         let floor = Floor {
             now: 0,
             orders_end: last_day_with_orders(&coming, closes) * MINUTES_PER_DAY + open_minutes,
+            closes,
             bikes: Vec::new(),
             unfinished: Vec::new(),
             machines: factory.numbers.machine_steps.iter().map(machine).collect(),
@@ -535,13 +537,7 @@ impl Simulation {
         };
         self.choices_made += 1;
         self.record(What::Sent { repair, options });
-        if let MachineState::Broken(broken) = &mut self.floor.machines[repair.machine].state {
-            broken.mechanic = Some(MechanicAtWork {
-                mechanic: repair.mechanic,
-                since: self.floor.now,
-                until_done: false,
-            });
-        }
+        mechanics::begin(&mut self.floor, &repair);
         self.run_to_next_choice();
         Ok(())
     }
@@ -675,37 +671,12 @@ impl Simulation {
     fn next_change(&self) -> Option<u64> {
         let now = self.floor.now;
         let numbers = &self.inputs.factory.numbers;
-        let workers = numbers.workers.iter().map(|worker| &worker.shift);
-        let shifts = workers.chain(&numbers.mechanics);
-        let repairs =
-            broken_machines(&self.floor).filter_map(|(_, broken)| match broken.mechanic {
-                Some(at_work) if at_work.since > now => Some(at_work.since), // on the way
-                Some(at_work) => {
-                    let done = at_work.since + broken.minutes_left;
-                    let shift = &numbers.mechanics[at_work.mechanic];
-                    let goes_home = shift.end_after(at_work.since);
-                    Some(if at_work.until_done {
-                        done
-                    } else {
-                        done.min(goes_home)
-                    })
-                }
-                None => Some(broken.part_arrives).filter(|&minute| minute > now),
-            });
-        let conversions = self
-            .floor
-            .machines
-            .iter()
-            .filter_map(|machine| match machine.state {
-                MachineState::Converting { until, .. } => Some(until),
-                _ => None,
-            });
+        let shifts = numbers.workers.iter().map(|worker| &worker.shift);
         let arrival = self.inputs.coming.get(self.floor.bikes.len());
         let breakdown = self.inputs.breakdowns.get(self.breakdowns_past);
         let before_closing = shifts
             .map(|shift| shift.next_start(now))
-            .chain(repairs)
-            .chain(conversions)
+            .chain(mechanics::next_change(&self.inputs.factory, &self.floor))
             .chain(arrival.map(|bike| bike.order.release))
             .chain(breakdown.map(|breakdown| breakdown.minute))
             .filter(|&minute| minute <= self.inputs.closes);
@@ -977,35 +948,15 @@ impl Simulation {
 
     /// A mechanic whose shift ends in the middle of a repair goes home, or stays until it is done.
     fn end_shifts_of_mechanics(&mut self) {
-        let now = self.floor.now;
         for place in 0..self.floor.machines.len() {
-            let Some((repair, at_work)) = self.repair_going_on(place) else {
-                continue;
-            };
-            let factory = &self.inputs.factory;
-            let (mechanic, minutes_left) = (repair.mechanic, repair.minutes_left);
-            let shift = &factory.numbers.mechanics[mechanic];
-            if at_work.until_done || now < shift.end_after(at_work.since) {
-                continue;
-            }
-            // After the last closing nothing begins any more: nobody would use the machine.
-            let is_done_before_the_end = now + minutes_left <= self.inputs.closes;
-            let stays =
-                is_done_before_the_end && stays(factory, &self.floor, mechanic, minutes_left);
-            let MachineState::Broken(broken) = &mut self.floor.machines[place].state else {
-                continue; // cannot happen: a repair goes on here
-            };
-            if stays {
-                broken.mechanic = Some(MechanicAtWork {
-                    until_done: true,
-                    ..at_work
+            let going_on = self.repair_going_on(place);
+            let stays = end_shift(&self.inputs.factory, &mut self.floor, place);
+            if let (Some((repair, _)), Some(stays)) = (going_on, stays) {
+                self.record(if stays {
+                    What::Stays(repair)
+                } else {
+                    What::Stopped(repair)
                 });
-                self.floor.worked_until[mechanic] = Some(now + minutes_left);
-                self.record(What::Stays(repair));
-            } else {
-                broken.minutes_left = minutes_left;
-                broken.mechanic = None;
-                self.record(What::Stopped(repair));
             }
         }
     }

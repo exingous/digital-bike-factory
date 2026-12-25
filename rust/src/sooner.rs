@@ -6,7 +6,7 @@ use crate::call_in::Call;
 use crate::express::ExpressPart;
 use crate::factory::Factory;
 use crate::floor::Floor;
-use crate::outlook::{HOURS, Outlook, others_at, works_again_in};
+use crate::outlook::{Outlook, others_at, out_without_help, works_again_in};
 
 /// What is known when a machine could work again sooner for money. Nothing in here names the kind of help.
 pub struct Sooner {
@@ -56,12 +56,14 @@ impl Sooner {
     fn without(factory: &Factory, floor: &Floor, machine: usize) -> Sooner {
         let step = floor.machines[machine].step;
         let out = works_again_in(factory, floor, machine);
-        let without_it = HOURS.map(|hours| -(hours * 60.0 - out as f64).max(0.0));
+        let mut minutes_out = out_without_help(factory, floor);
+        minutes_out[machine] = f64::INFINITY;
         let conversions = factory.numbers.conversions.as_ref();
         Sooner {
             minutes_won: 0.0,
             price: 0.0,
-            busy: Outlook::new(factory, floor).busy(step, without_it)[0],
+            busy: Outlook::if_out_for(factory, floor, |any| minutes_out[any]).busy(step, [0.0; 2])
+                [0],
             others_on_a_usual_day: 0.0,
             can_be_converted_to: conversions.is_some_and(|rules| {
                 out >= rules.missed_after_minutes

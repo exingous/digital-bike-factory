@@ -13,6 +13,8 @@ pub struct Floor {
     /// The closing of the last day that brings orders. A factory knows on Friday that nothing new
     /// comes on Saturday.
     pub orders_end: u64,
+    /// The last closing of the run. From then on nobody works any more.
+    pub closes: u64,
     /// In order of arrival, the refused orders too. One that waits for an answer is not here yet.
     pub bikes: Vec<Bike>,
     /// The places in `bikes` of those that are still to finish, also in order of arrival. Late in a

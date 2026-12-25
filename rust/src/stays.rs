@@ -5,7 +5,7 @@
 use crate::call_in::is_rested_if_he_stays;
 use crate::choices::{broken_machines, free_mechanics};
 use crate::factory::Factory;
-use crate::floor::{Broken, Floor};
+use crate::floor::{Broken, Floor, MachineState, MechanicAtWork};
 
 /// The part of the factory file about mechanics who stay.
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
@@ -16,14 +16,48 @@ pub struct StayRules {
     pub price_of_an_hour: u64,
 }
 
+/// If the shift of the mechanic at this machine ends now, before the repair is done: he stays until it is,
+/// or he goes home and the repair waits for the next one. Says whether he stays. `None`: no shift ends
+/// here now.
+pub fn end_shift(factory: &Factory, floor: &mut Floor, machine: usize) -> Option<bool> {
+    let MachineState::Broken(broken) = floor.machines[machine].state else {
+        return None;
+    };
+    let at_work = broken.mechanic?;
+    let shift = &factory.numbers.mechanics[at_work.mechanic];
+    if at_work.until_done || floor.now < shift.end_after(at_work.since) {
+        return None;
+    }
+    let minutes_left = broken.work_left(floor.now);
+    let he_stays = stays(factory, floor, at_work.mechanic, minutes_left);
+    let next = if he_stays {
+        floor.worked_until[at_work.mechanic] = Some(floor.now + minutes_left);
+        let mechanic = Some(MechanicAtWork {
+            until_done: true,
+            ..at_work
+        });
+        Broken { mechanic, ..broken }
+    } else {
+        Broken {
+            minutes_left,
+            mechanic: None,
+            ..broken
+        }
+    };
+    floor.machines[machine].state = MachineState::Broken(next);
+    Some(he_stays)
+}
+
 /// Does he stay for the last minutes of a repair, now that his shift is over? Only if the repair would
 /// wait without him, or another one would: if more mechanics are there with nothing else to do than
-/// machines wait for one, somebody goes on with it at the usual wage.
-pub fn stays(factory: &Factory, floor: &Floor, mechanic: usize, minutes_left: u64) -> bool {
+/// machines wait for one, somebody goes on with it at the usual wage. And not after the last closing:
+/// nobody would use the machine.
+fn stays(factory: &Factory, floor: &Floor, mechanic: usize, minutes_left: u64) -> bool {
     let waits =
         |(_, other): &(usize, &Broken)| other.mechanic.is_none() && other.part_arrives <= floor.now;
     let waiting = broken_machines(floor).filter(waits).count();
     may_stay(factory, floor, mechanic, floor.now, minutes_left)
+        && floor.now + minutes_left <= floor.closes
         && free_mechanics(factory, floor).len() <= waiting
 }
 

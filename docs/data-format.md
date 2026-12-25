@@ -176,7 +176,8 @@ in the night, so that a broken paint booth does not ruin a week ([D-051](../kb/0
   of the step must not be able to do the usual work alone. Hours after the closing of the last day that brings orders don't
   count: a factory knows on Friday that nothing new comes on Saturday. The usual work is that of a day with `orders_per_day` orders,
   each model as often as the others, in base minutes. A machine that is out itself counts as one of the others only if it works
-  again before the van is there. In this factory that asks at Bend, Paint, Wheels, Drivetrain, Assemble and Test,
+  again before the van is there, and that includes the time until a mechanic is free for it, as
+  [our own one](#a-mechanic-who-is-called-in) comes for any repair. In this factory that asks at Bend, Paint, Wheels, Drivetrain, Assemble and Test,
   and at the others if two of their machines are out.
 - **Money**: `money.express_part`, paid when it is ordered, on top of the usual price of the part. It stays paid.
 - **At night** the van comes all the same. The repair begins when a mechanic is there, as with the usual part.
@@ -220,9 +221,10 @@ other one comes from home, does this one repair and goes home again ([D-051](../
 
 - **When**: once, in the minute when the machine breaks, as for an [express part](#an-express-part). It is never both: one is
   for a part that is missing, the other for hands. The answer is final.
-- **When our own one would come** is a guess, from what is known at that minute: first every repair and conversion
-  that has begun, then the repairs that wait and don't take longer than this one, the shortest first in both. What breaks
-  later may go first too.
+- **When our own one would come**: the simulator plays on what is known at that minute, by the rules of the floor. So it
+  knows the repairs and conversions that go on, what waits, which part arrives when, who goes home and who
+  [stays](#a-mechanic-who-stays). Two things nobody knows: what breaks later, and which repair goes first, because
+  whoever runs the factory chooses that. Here it is the shortest, as for the simple rules.
   With 60 minutes on the way and 1 hour to win, that means: in 2 hours or later.
 - **Only where the answer matters**: hours after the closing of the last day that brings orders don't count, and nobody is
   asked if the other machines of the step can do the usual work alone, both as for an express part.

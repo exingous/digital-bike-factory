@@ -27,11 +27,13 @@ from bikefactory.runs import Runs
 from bikefactory.simulator import (
     BlockedEvent,
     Breakdown,
+    BreakdownEvent,
     CallEvent,
     ConversionEvent,
     ExpressEvent,
     JobEvent,
     OrderEvent,
+    RepairEvent,
     RideEvent,
     Simulation,
     Variation,
@@ -567,9 +569,7 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
     expert = load_expert(ROOT / "data/expert-rule.json").rule
     assert isinstance(expert, ExpertSettings)
     rules.append(expert.model_copy(update={"conversion_must_ease": 0}))  # it converts more often
-    # Two rare weeks more: in 917 nobody may be called before her shift and come after it, and in
-    # 7256 two repairs have begun, and it matters which one our own mechanic ends first.
-    for seed in [*range(400), 917, 7256]:
+    for seed in range(400):
         luck = random.Random(seed)
         factory = large if seed < 4 else small_factory(luck)
         days = [small_day(luck, factory) for _ in range(luck.randint(1, 3))]
@@ -688,8 +688,8 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
         )
         met["machine broken at the end"] += bool(replay.broken)
         met["bike blocked at the end"] += bool(replay.blocked)
-    # All 67 rare situations were met several times, or the days are too easy to prove much.
-    assert len(met) == 67 and min(met.values()) >= 5, met.most_common()
+    # All 68 rare situations were met several times, or the days are too easy to prove much.
+    assert len(met) == 68 and min(met.values()) >= 5, met.most_common()
 
 
 def test_no_mechanic_of_the_large_factory_is_in_two_places_or_without_11_hours_of_rest() -> None:
@@ -706,6 +706,28 @@ def test_no_mechanic_of_the_large_factory_is_in_two_places_or_without_11_hours_o
             shift = range(0, 480) if mechanic == "Victor" else range(480, 960)
             assert enough_rest(work, shift, 11 * 60)
     assert min(met[what] for what in ("stays", "converting", "called in", "express part")) >= 5
+
+
+def test_our_own_mechanic_comes_when_it_was_said_unless_something_else_breaks_first() -> None:
+    """Over 150 weeks, by the log alone. This rule takes the shortest repair and calls nobody."""
+    factory = load_factory(ROOT / "data/factory.json")
+    factory = with_allowed(factory, True, "express_parts", "mechanic_stays", "mechanic_called_in")
+    could_be_foreseen = 0
+    for week in Runs(factory, "tuning").started(range(1, 151)):
+        week.play("closest-deadline")
+        log = week.log()
+        for place, asked in enumerate(log):
+            if not isinstance(asked, CallEvent):
+                continue
+            machine, said = asked.call.machine, asked.call.instead_of
+            later = log[place:]
+            sent = (e for e in later if isinstance(e, RepairEvent) and e.what == "sent")
+            came = next(event.minute for event in sent if event.repair.machine == machine)
+            breaks = (event.minute for event in later if isinstance(event, BreakdownEvent))
+            if next(breaks, came + 1) > min(came, said):
+                assert came == said, asked
+                could_be_foreseen += 1
+    assert could_be_foreseen > 40
 
 
 def test_the_same_seeds_give_the_same_log_and_another_seed_changes_times_or_breakdowns() -> None:

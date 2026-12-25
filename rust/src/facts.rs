@@ -680,6 +680,7 @@ mod tests {
         Floor {
             now: NOW,
             orders_end: 2 * 1440 + 960,
+            closes: 3 * 1440 + 960,
             bikes: bikes.collect(),
             unfinished: vec![0, 1, 2, 3, 4, 6, 7, 8, 9],
             machines: vec![
@@ -965,24 +966,20 @@ mod tests {
     }
 
     #[test]
-    fn a_repair_that_ends_in_the_night_counts_until_midnight() {
+    fn a_repair_that_ends_in_the_night_counts_until_midnight_and_one_to_come_from_now() {
         let mut numbers = factory().numbers;
-        numbers.mechanics = vec![numbers.workers[4].shift]; // the evening
+        let (evening, morning) = (0, 1);
+        numbers.mechanics = vec![numbers.workers[4].shift, numbers.workers[0].shift];
         let stays = StayRules {
             at_most_minutes: 240,
             price_of_an_hour: 54_00,
         };
         numbers.mechanic_stays = Some(stays);
         let factory = Factory::new(numbers).unwrap();
-        // At 23:50 all of a repair at an assemble machine is still to do.
-        let mut floor = floor();
-        floor.now = 1440 + 950;
-        let mut check_repair = |minutes_left, share| {
-            let at_work = MechanicAtWork {
-                mechanic: 0,
-                since: floor.now,
-                until_done: false,
-            };
+        let check_repair = |now, minutes_left, at_work, share| {
+            let mut floor = floor();
+            floor.now = now;
+            floor.worked_until = vec![None, None];
             if let MachineState::Broken(broken) = &mut floor.machines[5].state {
                 (broken.minutes_left, broken.mechanic) = (minutes_left, Some(at_work));
             }
@@ -992,9 +989,25 @@ mod tests {
             let job = Moment::new(&factory, &floor).job(from_paint);
             check(JOB_FACTS, &job, &[(next, share)]);
         };
-        // 250 minutes: 4 hours after midnight, so it is out for 10 minutes. One more, and it waits.
-        check_repair(250, 10.0 / 60.0 / 2.0);
-        check_repair(251, 1.0 / 2.0);
+        // At 23:50 all of a repair at one of the 2 assemble machines is still to do. 250 minutes: 4 hours
+        // after midnight, so it is out for 10 minutes. One more, and it waits.
+        let late = 1440 + 950;
+        let at_work = MechanicAtWork {
+            mechanic: evening,
+            since: late,
+            until_done: false,
+        };
+        check_repair(late, 250, at_work, 10.0 / 60.0 / 2.0);
+        check_repair(late, 251, at_work, 1.0 / 2.0);
+
+        // At 18:00 the one of the morning was called in and comes at 18:10, for 20 minutes: it is out for 30.
+        let now = 1440 + 600;
+        let on_the_way = MechanicAtWork {
+            mechanic: morning,
+            since: now + 10,
+            until_done: true,
+        };
+        check_repair(now, 20, on_the_way, 30.0 / 60.0 / 2.0);
     }
 
     #[test]
@@ -1216,15 +1229,15 @@ mod tests {
         let less = ("how much sooner the machine works again", 9.0 / 16.0);
         check(SOONER_FACTS, &sooner, &[less]);
 
-        // If the other one is out until after the van is there, assemble is left without any machine: that
+        // The other one is out too, and the mechanic begins with the 45 minutes at paint. With 315 it still
+        // works again when the van is there. With one more, assemble is left without any machine: that
         // counts as a quarter of one. More than 4 times too much counts as 4.
-        floor.machines[4].state = breaks_now(NOW, 361, None);
-        let sooner = Sooner::by_express(&factory, &floor, &part);
-        let too_busy = (
-            "how busy a usual day keeps the other machines of its step",
-            4.0,
-        );
-        check(SOONER_FACTS, &sooner, &[too_busy]);
+        for (minutes, others) in [(315, 961.0 / 960.0), (316, 4.0)] {
+            floor.machines[4].state = breaks_now(NOW, minutes, None);
+            let sooner = Sooner::by_express(&factory, &floor, &part);
+            let fact = "how busy a usual day keeps the other machines of its step";
+            check(SOONER_FACTS, &sooner, &[(fact, others)]);
+        }
 
         // If it was converted, it is one for tests now, and a saw could become another one.
         floor.machines[5].step = 3;
@@ -1292,6 +1305,27 @@ mod tests {
         ];
         let sooner = Sooner::by_call(&factory, &floor, &call);
         check(SOONER_FACTS, &sooner, &expected);
+
+        // The other assemble machine is out too, until 09:30. When help is there at 10:00 it works again,
+        // and does what it did above. In the next 3 hours it can do 150 minutes.
+        let works = floor.machines[4].state;
+        let nearly_done = MechanicAtWork {
+            mechanic: 1,
+            since: NOW,
+            until_done: true,
+        };
+        floor.machines[4].state = breaks_now(NOW, 30, Some(nearly_done));
+        let others = "how busy a usual day keeps the other machines of its step";
+        let busy = "how busy its step is without it for 3 hours";
+        let sooner = Sooner::by_call(&factory, &floor, &call);
+        check(SOONER_FACTS, &sooner, &[(others, 1.25), (busy, 2.0)]);
+
+        // It needs the same 30 minutes, but waits until our own one is done at paint, at 13:00. So nobody
+        // else assembles when help is there, nor in the next 3 hours: both facts are at their limit.
+        floor.machines[4].state = breaks_now(NOW, 30, None);
+        let sooner = Sooner::by_call(&factory, &floor, &call);
+        check(SOONER_FACTS, &sooner, &[(others, 4.0), (busy, 4.0)]);
+        floor.machines[4].state = works;
 
         // Another machine is only converted for one that is out for long.
         let rules = factory.numbers.conversions.as_mut().unwrap();
