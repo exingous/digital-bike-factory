@@ -3529,7 +3529,8 @@
           },
           "tags": [],
           "check": "`bikefactory run --rule network` says which rules the carts followed, and when they changed",
-          "status": "todo"
+          "status": "todo",
+          "resolves": []
         },
         {
           "id": "E15-S10",
