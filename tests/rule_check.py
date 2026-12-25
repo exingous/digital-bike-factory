@@ -182,7 +182,12 @@ class Replay:
         self.factory = factory
         self.variation = variation
         self.breakdowns = breakdowns
-        self.last_midnight = (len(days) - 1) * DAY + parse_time("24:00", factory.opens)
+        midnight = parse_time("24:00", factory.opens)
+        self.last_midnight = (len(days) - 1) * DAY + midnight
+        last_with_orders = max(
+            (n for n, day in enumerate(days) if day.orders), default=len(days) - 1
+        )
+        self.orders_end = last_with_orders * DAY + midnight
         self.orders: dict[str, Order] = {}
         for n, day in enumerate(days):
             for order in day.orders:
@@ -393,7 +398,7 @@ class Replay:
         for machine in self.broke_now:
             by_van = minute + 60 * rules.there_after_hours
             by_mail = self.broken[machine].part_arrives
-            wins = self.open_minutes(by_van, min(by_mail, self.last_midnight))
+            wins = self.open_minutes(by_van, min(by_mail, self.orders_end))
             if by_mail == minute:
                 continue  # it needs no part
             step = self.step_of[machine]
@@ -404,6 +409,10 @@ class Replay:
             wins_enough = wins >= 60 * rules.least_hours_won
             is_missed = self.usual_work(step) > len(help_out) * self.open_minutes(0, DAY)
             self.seen["van wins too little"] += is_missed and not wins_enough
+            until_the_end = self.open_minutes(by_van, min(by_mail, self.last_midnight))
+            self.seen["van wins hours, but only after the last orders"] += (
+                is_missed and wins < 60 * rules.least_hours_won <= until_the_end
+            )
             self.seen["van not needed, the others do the work"] += wins_enough and not is_missed
             if not wins_enough or not is_missed:
                 continue

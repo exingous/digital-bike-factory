@@ -570,6 +570,8 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
             days = list(Runs(large, "tuning").run(seed, days=luck.randint(1, 2)).days)
         elif seed % 4 >= 2:
             factory = with_carts(random.Random(f"carts {seed}"), factory)
+        if seed % 7 == 1:  # no orders come on the last day, as on Saturday
+            days.append(Day(id="rest", seed=0, orders=()))
         variation = draw_variation(factory, days, seed)
         breakdowns = small_breakdowns(luck, factory, days, variation)
         can_refuse = seed % 3 == 0
@@ -657,8 +659,8 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
         )
         met["machine broken at the end"] += bool(replay.broken)
         met["bike blocked at the end"] += bool(replay.blocked)
-    # All 43 rare situations were met several times, or the days are too easy to prove much.
-    assert len(met) == 43 and min(met.values()) >= 5, met.most_common()
+    # All 44 rare situations were met several times, or the days are too easy to prove much.
+    assert len(met) == 44 and min(met.values()) >= 5, met.most_common()
 
 
 def test_the_same_seeds_give_the_same_log_and_another_seed_changes_times_or_breakdowns() -> None:

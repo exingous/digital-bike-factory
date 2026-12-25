@@ -355,6 +355,7 @@ mod tests {
         });
         Floor {
             now: 2 * 1440,
+            orders_end: 2 * 1440 + 960,
             bikes: bikes.collect(),
             unfinished: (0..15).collect(),
             machines: vec![

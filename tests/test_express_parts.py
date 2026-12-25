@@ -24,18 +24,22 @@ def with_vans(tiny: Factory, **changes: object) -> Factory:
     return workshop(tiny, **{"conversions": None, "express_parts": vans} | changes)
 
 
-def played(factory: Factory, rule: Rule, *breakdowns: Breakdown) -> tuple[Simulation, str]:
+def played(
+    factory: Factory, rule: Rule, *breakdowns: Breakdown, days_with_orders: int = 1
+) -> tuple[Simulation, str]:
     """Ana cuts a City bike until 08:10 and assembles it. `LONG`: at 09:00, with 10 minutes to go,
-    the only table breaks, and its usual part comes the next day at 13:00. Then a day without
-    orders."""
+    the only table breaks, and its usual part comes the next day at 13:00. The last day is one
+    without orders."""
     order = {"id": "O1", "model": "City", "quantity": 1, "deadline": 900}
     days = [
         Day.model_validate(
             {"id": "d", "source": "test", "orders": orders}, context={"factory": factory}
         )
-        for orders in ([order], [])
+        for orders in ([order],) * days_with_orders + ([],)
     ]
-    exactly = {"day 1 O1": dict.fromkeys(factory.steps, 100)}
+    exactly = {
+        f"day {day} O1": dict.fromkeys(factory.steps, 100) for day in range(1, days_with_orders + 1)
+    }
     run = Simulation(factory, days, exactly, breakdowns or [LONG])
     run.play(rule)
     text = summary(factory, days, run) + "\n" + earned(factory, days, run)
@@ -77,7 +81,8 @@ def test_somebody_is_asked_only_where_the_van_wins_an_hour_and_the_step_is_misse
     factory: Factory,
 ) -> None:
     def asked(*breakdowns: Breakdown, orders_per_day: int = 20) -> list[str]:
-        run, _ = played(with_vans(factory, orders_per_day=orders_per_day), EXPERT, *breakdowns)
+        here = with_vans(factory, orders_per_day=orders_per_day)
+        run, _ = played(here, EXPERT, *breakdowns, days_with_orders=2)
         return [machine for _, machine, _ in answers(run)]
 
     def table(minute: int, wait: int) -> Breakdown:
@@ -86,7 +91,8 @@ def test_somebody_is_asked_only_where_the_van_wins_an_hour_and_the_step_is_misse
     # The van needs 6 hours, so with a wait of 7 it wins one.
     assert asked(table(60, 7 * 60)) == ["assemble"]
     assert asked(table(60, 7 * 60 - 1)) == []
-    # Ordered at 17:00 on the last day it comes at 23:00, an hour before the run is over.
+    # Ordered at 17:00 on the last day that brings orders, it comes an hour before midnight. The run
+    # goes on for another day, but only to finish what is left: that is worth no van.
     assert asked(table(1440 + 540, PART_COMES_AFTER)) == ["assemble"]
     assert asked(table(1440 + 541, PART_COMES_AFTER)) == []
     # At 19:00 it comes at 01:00. All that it wins is the hour from 08:00 to 09:00.
@@ -104,6 +110,32 @@ def test_somebody_is_asked_only_where_the_van_wins_an_hour_and_the_step_is_misse
     assert asked(one, Breakdown(60, "cut-2", "small", 30)) == []
     # A machine that breaks again is asked about again.
     assert asked(LONG, table(1440 + 60, PART_COMES_AFTER)) == ["assemble", "assemble"]
+
+
+def test_a_machine_that_is_still_being_converted_helps_if_it_is_ready_when_the_van_comes(
+    factory: Factory,
+) -> None:
+    """At 09:00 one saw breaks, and Max begins to turn the second table into a saw. At 09:10 the
+    other saw breaks. A van would bring its part at 15:10."""
+    machines = {"cut-1": "Cut", "cut-2": "Cut", "assemble": "Assemble", "assemble-2": "Assemble"}
+    machines |= {step: step for step in ("Weld", "Paint")}
+    converts = dict.fromkeys((*FACTS, *MORE_FACTS), 0.0) | {"a conversion: always 1": 1.0}
+    one = Breakdown(60, "cut-1", "large", 30, PART_COMES_AFTER)
+    other = Breakdown(70, "cut-2", "large", 30, PART_COMES_AFTER)
+
+    def asked(minutes: int) -> list[str]:
+        families = {"families": [["Cut", "Assemble"]], "missed_after_hours": 12}
+        here = with_vans(
+            factory,
+            machines=[{"id": id, "step": step} for id, step in machines.items()],
+            conversions={"allowed": True, "minutes": minutes} | families,
+            orders_per_day=20,  # one saw is enough for them
+        )
+        run, _ = played(here, Weights(converts), one, other)
+        return [machine for _, machine, _ in answers(run)]
+
+    assert asked(370) == []  # it is ready at 15:10 too
+    assert asked(371) == ["cut-2"]
 
 
 def test_the_expert_rule_answers_for_a_method_that_never_learned_it_and_the_report_says_so(
@@ -126,12 +158,12 @@ def test_the_expert_rule_answers_for_a_method_that_never_learned_it_and_the_repo
     assert decided(EXPERT, here) == decided(EXPERT, others_can) == (True, "the method itself")
     assert decided(EXPERT, a_saw_can) == (False, "the method itself")
 
-    # Those that learned pay if their sum is above 0. The van wins 9 hours of day 1 and 5 of day 2:
-    # 14 of the 16 hours that count as 1, so 0.875.
+    # Those that learned pay if their sum is above 0. The van wins 9 hours of day 1, of the 16 that
+    # count as 1, so 0.5625. The 5 hours of day 2 don't count: it brings no orders.
     sooner, always = "how much sooner the machine works again", "sooner for money: always 1"
     nothing = dict.fromkeys((*FACTS, *MORE_FACTS, *SOONER_FACTS), 0.0)
     knows_more = Weights(dict.fromkeys((*FACTS, *MORE_FACTS), 0.0))
-    for start, pays in (-0.874, True), (-0.876, False):
+    for start, pays in (-0.562, True), (-0.563, False):
         weights = Weights(nothing | {sooner: 1.0, always: start})
         numbers = {(sooner, 0): 1.0, (always, 0): start, ("own 0", 0): 1.0, ("last", 0): 1.0}
         trained = network(numbers, more=True, sooner=True)

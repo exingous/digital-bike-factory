@@ -268,9 +268,7 @@ impl MoneyNumbers {
         open_minutes: u64,
         now: Option<u64>,
     ) -> Vec<Entry> {
-        // `bikes` are in order of arrival. A run without any order pays for all its days.
-        let last_order = bikes.last().map_or(closes, |bike| bike.order.release);
-        let days = last_order.min(closes - 1) / MINUTES_PER_DAY + 1;
+        let days = last_day_with_orders(bikes, closes) + 1;
         let each_day = &self.each_day;
         let in_a_day = [
             (Reason::Wages, each_day.wages),
@@ -289,6 +287,13 @@ impl MoneyNumbers {
         let has_begun = |day: &u64| now.is_none_or(|now| day * MINUTES_PER_DAY < now);
         (0..days).take_while(has_begun).flat_map(on).collect()
     }
+}
+
+/// 0 is the first day. `bikes` are in order of arrival. For a run without any order it is the last
+/// day of the run.
+pub fn last_day_with_orders(bikes: &[Bike], closes: u64) -> u64 {
+    let last_order = bikes.last().map_or(closes, |bike| bike.order.release);
+    last_order.min(closes - 1) / MINUTES_PER_DAY
 }
 
 fn goes_out(minute: u64, reason: Reason, cents: u64) -> Entry {

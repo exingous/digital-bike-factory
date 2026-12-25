@@ -168,8 +168,9 @@ in the night, so that a broken paint booth does not ruin a week ([D-051](../kb/0
 
 - **When**: once, in the minute when the machine breaks, before any other choice of that minute. Of two machines that break
   together, one after the other. The answer is final. A machine that breaks again after its repair is a new question.
-- **Only where the answer matters**: the van must win some opening hours before the last closing, and the other machines
-  of the step must not be able to do the usual work alone. The usual work is that of a day with `orders_per_day` orders,
+- **Only where the answer matters**: the van must win some opening hours, and the other machines
+  of the step must not be able to do the usual work alone. Hours after the closing of the last day that brings orders don't
+  count: a factory knows on Friday that nothing new comes on Saturday. The usual work is that of a day with `orders_per_day` orders,
   each model as often as the others, in base minutes. A machine that is out itself counts as one of the others only if it works
   again before the van is there. In this factory that asks at Bend, Paint, Wheels, Drivetrain, Assemble and Test,
   and at the others if two of their machines are out.
@@ -356,8 +357,9 @@ play where both are possible. Those that learned without them convert nothing.
 **Where [parts can come by van](#an-express-part)**, the first three rules never pay for it. The expert rule pays if no other
 machine can be converted to the step: converting is cheaper and nearly as quick. In this factory that means a paint booth, or a
 second welding machine. The genetic algorithm and the network get seven facts: how much sooner the
-machine works again, what that costs, how busy its step is without it for 3 hours and for 12, whether another machine
-can be converted, how many machines are blocked before the step, and one that is always 1. They pay if their sum or score is above 0.
+machine works again (the same opening hours), what that costs, how busy its step is without it for 3 hours, how many hours of
+repairs the mechanic already has to do at other machines (not those that wait for a part themselves), whether another
+machine can be converted, how many machines are blocked before the step, and one that is always 1. They pay if their sum or score is above 0.
 None of the seven says that it is about a part, so the same answer can serve for other help that costs money. For those
 that learned without these facts, the expert rule decides, and `bikefactory run` says so.
 

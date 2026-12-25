@@ -213,8 +213,8 @@ pub static CONVERSION_FACTS: &[Fact<Exchange>] = &[
 pub static SOONER_FACTS: &[Fact<Sooner>] = &[
     fact("sooner for money", "how much sooner the machine works again", |of| of.minutes_won, 16.0 * HOUR, (0.0, 4.0)),
     fact("sooner for money", "what that costs", |of| of.price, 1000.0, (0.0, 4.0)),
-    fact("sooner for money", "how busy its step is without it for 3 hours", |of| of.busy[0], 1.0, (0.0, 4.0)),
-    fact("sooner for money", "how busy its step is without it for 12 hours", |of| of.busy[1], 1.0, (0.0, 4.0)),
+    fact("sooner for money", "how busy its step is without it for 3 hours", |of| of.busy, 1.0, (0.0, 4.0)),
+    fact("sooner for money", "repair work that already waits for the mechanic", |of| of.repairs_waiting, 4.0 * HOUR, (0.0, 4.0)),
     fact("sooner for money", "another machine can be converted to its step", |of| yes(of.can_be_converted_to), 1.0, YES_OR_NO),
     fact("sooner for money", "machines that are blocked before its step", |of| of.blocked_before, 3.0, (0.0, 2.0)),
     fact("sooner for money", "sooner for money: always 1", |_| 1.0, 1.0, YES_OR_NO),
@@ -675,6 +675,7 @@ mod tests {
         };
         Floor {
             now: NOW,
+            orders_end: 2 * 1440 + 960,
             bikes: bikes.collect(),
             unfinished: vec![0, 1, 2, 3, 4, 6, 7, 8, 9],
             machines: vec![
@@ -1137,24 +1138,39 @@ mod tests {
             minutes: 60,
             missed_after_minutes: 60,
         });
+        let broken = |part_arrives: u64, minutes_left, mechanic| {
+            MachineState::Broken(Broken {
+                since: part_arrives.min(NOW),
+                size: 0,
+                part_arrives,
+                minutes_left,
+                mechanic,
+            })
+        };
         // At assemble it breaks now, at 09:00. The van is there at 15:00, and the usual part the next day
         // at 11:00: that is 9 hours until midnight and 3 in the morning.
-        if let MachineState::Broken(broken) = &mut floor.machines[5].state {
-            broken.since = NOW;
-            broken.part_arrives = NOW + 26 * 60;
-        }
+        floor.machines[5].state = broken(NOW + 26 * 60, 90, None);
+        // The mechanic has done 15 of 45 minutes at one machine, and 90 wait for him at another one. The
+        // third one waits for a part, so he can't do anything there. That is 30 + 90 minutes.
+        let at_work = MechanicAtWork {
+            mechanic: 0,
+            since: NOW - 15,
+        };
+        floor.machines[3].state = broken(NOW - 15, 45, Some(at_work));
+        floor.machines[7].state = broken(NOW, 90, None);
+        floor.machines[1].state = broken(NOW + 1, 120, None);
         let factory = Factory::new(numbers).unwrap();
-        let part = possible_express_part(&factory, &floor, 5, 3 * 1440).unwrap();
+        let part = possible_express_part(&factory, &floor, 5).unwrap();
         assert_eq!((part.arrives, part.instead_of), (NOW + 360, NOW + 1560));
         // 300 minutes of work are ahead of assemble, as for a repair, and machine 4 can do 180 in 3 hours.
-        // This one is out for longer than 12. Two machines are blocked before the step.
+        // Two machines are blocked before the step.
         let expected = [
             ("how much sooner the machine works again", 12.0 / 16.0),
             ("what that costs", 1.5),
             ("how busy its step is without it for 3 hours", 300.0 / 180.0),
             (
-                "how busy its step is without it for 12 hours",
-                300.0 / 720.0,
+                "repair work that already waits for the mechanic",
+                120.0 / 240.0,
             ),
             ("another machine can be converted to its step", 0.0),
             ("machines that are blocked before its step", 2.0 / 3.0),
@@ -1164,9 +1180,11 @@ mod tests {
         let sooner = Sooner::by_express(&factory, &floor, &part);
         check(SOONER_FACTS, &sooner, &expected);
 
-        // The run ends at 16:00 on this day, but nothing that the AI sees gives that away.
-        let ends_soon = possible_express_part(&factory, &floor, 5, NOW + 420).unwrap();
-        assert_eq!(ends_soon, part);
+        // On the last day that brings orders, only the 9 hours until midnight count.
+        floor.orders_end = 1440 + 960;
+        let sooner = Sooner::by_express(&factory, &floor, &part);
+        let less = ("how much sooner the machine works again", 9.0 / 16.0);
+        check(SOONER_FACTS, &sooner, &[less]);
 
         // If it was converted, it is one for tests now, and a saw could become another one.
         floor.machines[5].step = 3;

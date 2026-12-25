@@ -16,7 +16,7 @@ use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
 use crate::floor::{
     Area, Bike, BikeState, Broken, Cart, Floor, Leg, Machine, MachineState, MechanicAtWork,
 };
-use crate::money::Entry;
+use crate::money::{Entry, last_day_with_orders};
 use crate::rules::Rule;
 use crate::score::{self, Outcome, Summary};
 use std::sync::Arc;
@@ -176,8 +176,10 @@ impl Simulation {
             taken: 0,
             blocked: Vec::new(),
         };
+        let coming = in_order_of_arrival(&factory, orders);
         let floor = Floor {
             now: 0,
+            orders_end: last_day_with_orders(&coming, closes) * MINUTES_PER_DAY + open_minutes,
             bikes: Vec::new(),
             unfinished: Vec::new(),
             machines: factory.numbers.machine_steps.iter().map(machine).collect(),
@@ -186,7 +188,7 @@ impl Simulation {
             carts: vec![cart; how_many],
         };
         let inputs = Inputs {
-            coming: in_order_of_arrival(&factory, orders),
+            coming,
             breakdowns,
             factory,
             percents,
@@ -582,10 +584,7 @@ impl Simulation {
     fn next_express_part(&mut self) -> Option<ExpressPart> {
         while !self.just_broken.is_empty() {
             let machine = self.just_broken.remove(0);
-            let Inputs {
-                factory, closes, ..
-            } = &*self.inputs;
-            let part = possible_express_part(factory, &self.floor, machine, *closes);
+            let part = possible_express_part(&self.inputs.factory, &self.floor, machine);
             if part.is_some() {
                 return part;
             }

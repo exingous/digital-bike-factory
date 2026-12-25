@@ -6,7 +6,7 @@
 //! Asked at every breakdown, an AI that learns by trying would only learn never to pay.
 
 use crate::factory::Factory;
-use crate::floor::{Floor, MachineState};
+use crate::floor::{Floor, Machine, MachineState};
 use crate::outlook::{Outlook, works_again_in};
 use crate::score::open_minutes_between;
 
@@ -33,13 +33,20 @@ pub struct ExpressPart {
     pub instead_of: u64,
 }
 
-/// The question about a machine that breaks now, or `None` if there is nothing to ask. What the van wins
-/// after the last closing doesn't count: then the run is over, and nobody works any more.
+impl ExpressPart {
+    /// How many opening minutes sooner it is there. What it wins after the last day that brings orders
+    /// doesn't count: then hardly anything is left to do.
+    fn minutes_won(&self, factory: &Factory, floor: &Floor) -> u64 {
+        let until = self.instead_of.min(floor.orders_end);
+        open_minutes_between(self.arrives, until, factory.numbers.open_minutes)
+    }
+}
+
+/// The question about a machine that breaks now, or `None` if there is nothing to ask.
 pub fn possible_express_part(
     factory: &Factory,
     floor: &Floor,
     machine: usize,
-    closes: u64,
 ) -> Option<ExpressPart> {
     let numbers = &factory.numbers;
     let rules = numbers.express_parts.as_ref()?; // `?`: without rules, `None` is the answer here too
@@ -51,11 +58,9 @@ pub fn possible_express_part(
         arrives: floor.now + rules.minutes,
         instead_of: broken.part_arrives,
     };
-    let open_until = |minute| open_minutes_between(floor.now, minute, numbers.open_minutes);
-    let until_the_van = open_until(part.arrives);
-    let wins = open_until(part.instead_of.min(closes)).saturating_sub(until_the_van);
 
     // Another one that is out counts if it works again before the van is there.
+    let until_the_van = open_minutes_between(floor.now, part.arrives, numbers.open_minutes);
     let step = floor.machines[machine].step;
     let helps = |&other: &usize| {
         other != machine
@@ -64,7 +69,8 @@ pub fn possible_express_part(
     };
     let others = (0..floor.machines.len()).filter(helps).count() as u64;
     let is_missed = rules.usual_work[step] > (others * numbers.open_minutes) as f64;
-    (wins >= rules.least_minutes_won && is_missed).then_some(part)
+    let wins_enough = part.minutes_won(factory, floor) >= rules.least_minutes_won;
+    (wins_enough && is_missed).then_some(part)
 }
 
 /// The rule by hand: pay if no other machine can be converted to this step (D-048). Converting is
@@ -86,8 +92,11 @@ pub struct Sooner {
     pub minutes_won: f64,
     /// In the currency of the factory file.
     pub price: f64,
-    /// How busy its step is while it is broken, for 3 hours and for 12, see `Outlook::busy`.
-    pub busy: [f64; 2],
+    /// How busy its step is while it is broken, for 3 hours: see `Outlook::busy`.
+    pub busy: f64,
+    /// Minutes of repairs at other machines that nothing but the mechanic is missing for, with the rest of
+    /// the one that he is busy with. The machine may have to wait for them, however soon its part comes.
+    pub repairs_waiting: f64,
     pub can_be_converted_to: bool,
     /// Machines that are blocked because no place is free before its step.
     pub blocked_before: f64,
@@ -101,11 +110,17 @@ impl Sooner {
             .express_parts
             .as_ref()
             .map_or(0, |rules| rules.price);
-        let won = open_minutes_between(part.arrives, part.instead_of, numbers.open_minutes);
+        let repair_waiting = |other: &Machine| match other.state {
+            MachineState::Broken(broken) if broken.part_arrives <= floor.now => {
+                broken.work_left(floor.now)
+            }
+            _ => 0, // it works, or it waits for a part, as the machine in question does
+        };
         Sooner {
-            minutes_won: won as f64,
+            minutes_won: part.minutes_won(factory, floor) as f64,
             price: price as f64 / 100.0,
-            busy: Outlook::new(factory, floor).busy(step, [0.0; 2]),
+            busy: Outlook::new(factory, floor).busy(step, [0.0; 2])[0],
+            repairs_waiting: floor.machines.iter().map(repair_waiting).sum::<u64>() as f64,
             can_be_converted_to: can_be_converted_to(factory, step),
             blocked_before: floor.areas[step].blocked.len() as f64,
         }
