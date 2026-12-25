@@ -556,6 +556,33 @@ def test_the_expert_rule_and_the_trained_network_are_far_ahead_of_the_others() -
         assert min(expert.score, network.score) > max(other.score for other in others) + 10
 
 
+def test_tuning_leaves_the_settings_alone_that_change_nothing_in_this_factory() -> None:
+    large = load_factory(ROOT / "data/factory.json")
+    assert large.conversions
+    refuse: dict[str, object] = {"orders_can_be_refused": True}
+    convert: dict[str, object] = {
+        "conversions": large.conversions.model_copy(update={"allowed": True})
+    }
+
+    def tuned(changes: dict[str, object], rounds: int = 1) -> dict[str, float]:
+        factory = large.model_copy(update=changes)
+        return dict(tune(factory, 1, rounds, weeks=1, say=lambda line: None))
+
+    start = tuned({}, rounds=0)
+    for_orders = {
+        *("new_work_takes_times", "busiest_step_delays_times", "other_work_delays_times"),
+        *("busy_minute_costs", "hours_ahead_are_normal"),
+    }
+    for changes, unchanged in (
+        ({}, for_orders | {"conversion_must_ease"}),
+        (refuse, {"conversion_must_ease"}),
+        (convert, for_orders),
+        ({**refuse, **convert}, set()),
+    ):
+        now = tuned(changes)
+        assert {name for name in start if now[name] == start[name]} == unchanged
+
+
 def test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_weeks() -> None:
     large = load_factory(ROOT / "data/factory.json")
 
