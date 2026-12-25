@@ -103,6 +103,7 @@ def odd_prices(factory: Factory) -> Money:
         "paint_for_a_colour_change": 3.21 if factory.paint_change.minutes else 0,
         "energy_for_a_machine_hour": 4.87,
         "repair_parts": {"small": 10.01, "large": 99.99},
+        "express_part": 55.55,
         "hour_of_work_after_the_shift": 31.13,
         "conversion_of_a_machine": 17.03,
         "wages_an_hour": {"worker": 20.57, "mechanic": 23.99},
@@ -163,6 +164,17 @@ def with_conversions(luck: random.Random, factory: Factory) -> Factory:
         "families": families,
         "minutes": luck.choice([1, 30, 60, 200]),
         "missed_after_hours": luck.choice([1, 1, 3, 12]),
+    }
+    return Factory.model_validate(data)
+
+
+def with_express_parts(luck: random.Random, factory: Factory) -> Factory:
+    """The same factory, where a van can bring the part of a broken machine (D-051)."""
+    data = json.loads(factory.model_dump_json())
+    data["express_parts"] = {
+        "allowed": True,
+        "there_after_hours": luck.choice([1, 1, 6, 14]),
+        "least_hours_won": luck.choice([1, 1, 5]),
     }
     return Factory.model_validate(data)
 

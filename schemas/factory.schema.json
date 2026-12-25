@@ -175,6 +175,33 @@
       "title": "EachDay",
       "type": "object"
     },
+    "ExpressParts": {
+      "additionalProperties": false,
+      "description": "When a machine breaks and waits for a part, a van can bring one sooner (D-051). What it costs\nis in `Money`. Nobody is asked if the other machines of the step can do the usual work alone.",
+      "properties": {
+        "allowed": {
+          "title": "Allowed",
+          "type": "boolean"
+        },
+        "least_hours_won": {
+          "exclusiveMinimum": 0,
+          "title": "Least Hours Won",
+          "type": "integer"
+        },
+        "there_after_hours": {
+          "exclusiveMinimum": 0,
+          "title": "There After Hours",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "allowed",
+        "there_after_hours",
+        "least_hours_won"
+      ],
+      "title": "ExpressParts",
+      "type": "object"
+    },
     "FactoryMap": {
       "additionalProperties": false,
       "description": "Where everything stands (D-036), as a drawing. rust/src/map.rs reads and checks it.",
@@ -338,6 +365,12 @@
           "title": "Energy For A Machine Hour",
           "type": "number"
         },
+        "express_part": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Express Part",
+          "type": "number"
+        },
         "hour_of_work_after_the_shift": {
           "maximum": 1000000,
           "minimum": 0,
@@ -395,6 +428,7 @@
         "paint_for_a_colour_change",
         "energy_for_a_machine_hour",
         "repair_parts",
+        "express_part",
         "hour_of_work_after_the_shift",
         "conversion_of_a_machine",
         "wages_an_hour",
@@ -643,6 +677,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/Conversions"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "express_parts": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExpressParts"
         },
         {
           "type": "null"

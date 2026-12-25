@@ -4,6 +4,7 @@
 use crate::carts::{CartNumbers, Carts};
 use crate::conversion::ConversionRules;
 use crate::durations::{ExactSpeed, minutes_for_job, minutes_for_rest};
+use crate::express::ExpressRules;
 use crate::money::MoneyNumbers;
 use crate::score::ScoreRules;
 
@@ -36,6 +37,9 @@ pub struct FactoryNumbers {
     pub orders_can_be_refused: bool,
     /// `None`: no machine can be converted.
     pub conversions: Option<ConversionRules>,
+    /// `None`: a broken machine waits for its usual part. Then the files of the website leave it out.
+    #[cfg_attr(feature = "python", pyo3(default))]
+    pub express_parts: Option<ExpressRules>,
     /// `None`: the factory file has no money, so nobody can say what a run earns.
     pub money: Option<MoneyNumbers>,
 }

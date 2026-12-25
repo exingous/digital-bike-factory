@@ -10,8 +10,11 @@ mod bikefactory_core {
     use crate::conversion::Conversion;
     use crate::durations;
     use crate::expert::ExpertSettings;
+    use crate::express::ExpressPart;
     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
-    use crate::facts::{CONVERSION_FACTS, Fact, JOB_FACTS, ORDER_FACTS, REPAIR_FACTS};
+    use crate::facts::{
+        CONVERSION_FACTS, Fact, JOB_FACTS, ORDER_FACTS, REPAIR_FACTS, SOONER_FACTS,
+    };
     use crate::map;
     use crate::money::Reason;
     use crate::network::{self, Network};
@@ -49,6 +52,13 @@ mod bikefactory_core {
             .collect()
     }
 
+    /// Those about a machine that could work again sooner for money. They only count where there are
+    /// express parts.
+    #[pyfunction]
+    fn sooner_facts() -> Vec<FactNumbers> {
+        SOONER_FACTS.iter().map(fact_numbers).collect()
+    }
+
     fn fact_numbers<Of>(fact: &Fact<Of>) -> FactNumbers {
         let (lowest, highest) = fact.limits;
         (fact.name, fact.group, fact.divided_by, lowest, highest)
@@ -56,8 +66,8 @@ mod bikefactory_core {
 
     /// How large each number of a new network should typically be.
     #[pyfunction]
-    fn network_first_sizes(with_more: bool) -> Vec<f64> {
-        network::first_sizes(with_more)
+    fn network_first_sizes(with_more: bool, with_sooner: bool) -> Vec<f64> {
+        network::first_sizes(with_more, with_sooner)
     }
 
     /// The score the network gives each option of one choice, see `Network::scores`.
@@ -121,6 +131,12 @@ mod bikefactory_core {
     /// Machine, mechanic, old step, new step.
     type ConversionNumbers = (usize, usize, usize, usize);
 
+    /// Machine, when the van is there, when the usual part is there.
+    type ExpressNumbers = (usize, u64, u64);
+
+    /// The same, and whether the rule by hand answered.
+    type AnsweredNumbers = (usize, u64, u64, bool);
+
     /// Order, the machine it is on, the step it has to go to.
     type BlockedNumbers = (usize, usize, usize);
 
@@ -148,6 +164,8 @@ mod bikefactory_core {
         Breakdown(BreakdownNumbers),
         #[pyo3(transparent)]
         Conversion(ConversionNumbers),
+        #[pyo3(transparent)]
+        ExpressPart(AnsweredNumbers),
     }
 
     /// How Python says who chooses: a name, the settings of the expert rule, one weight per fact, or
@@ -231,6 +249,17 @@ mod bikefactory_core {
 
         fn now(&self) -> u64 {
             self.0.floor().now
+        }
+
+        /// The part that a van could bring.
+        fn express_part(&self) -> Option<ExpressNumbers> {
+            let part = self.0.express_part()?;
+            Some((part.machine, part.arrives, part.instead_of))
+        }
+
+        fn order_express(&mut self, yes: bool) -> PyResult<()> {
+            let ordered = self.0.order_express(yes, false);
+            ordered.map_err(PyValueError::new_err)
         }
 
         /// The order that waits for an answer.
@@ -319,6 +348,9 @@ mod bikefactory_core {
             let repair = |repair: &Repair| Subject::Repair(repair_numbers(repair));
             let breakdown = |b: &Breakdown| Subject::Breakdown(breakdown_numbers(b));
             let conversion = |c: &Conversion| Subject::Conversion(conversion_numbers(c));
+            let express = |part: &ExpressPart, by_hand: bool| {
+                Subject::ExpressPart((part.machine, part.arrives, part.instead_of, by_hand))
+            };
             let mut events = Vec::new();
             for event in self.0.log() {
                 let (what, subject, options) = match &event.what {
@@ -332,6 +364,12 @@ mod bikefactory_core {
                     What::MovedOn(b) => ("moved on", blocked(b), None),
                     What::CartSent(r) => ("cart sent", Subject::Ride(self.ride_numbers(r)), None),
                     What::Breakdown(b) => ("breakdown", breakdown(b), None),
+                    What::ExpressPart { part, by_hand } => {
+                        ("express part", express(part, *by_hand), None)
+                    }
+                    What::UsualPart { part, by_hand } => {
+                        ("usual part", express(part, *by_hand), None)
+                    }
                     What::Sent { repair: r, options } => ("sent", repair(r), Some(*options)),
                     What::Stopped(r) => ("stopped", repair(r), None),
                     What::Repaired(r) => ("repaired", repair(r), None),
@@ -392,6 +430,7 @@ mod bikefactory_core {
             Reason::Paint => "paint",
             Reason::Energy => "energy",
             Reason::RepairParts => "repair parts",
+            Reason::ExpressPart => "express part",
             Reason::WorkAfterTheShift => "work after the shift",
             Reason::Conversion => "conversion",
             Reason::Wages => "wages",

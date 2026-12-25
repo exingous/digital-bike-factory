@@ -9,6 +9,7 @@ from bikefactory.orders import Day
 from bikefactory.rules import (
     FACTS,
     MORE_FACTS,
+    SOONER_FACTS,
     ExpertSettings,
     Network,
     Rule,
@@ -485,15 +486,17 @@ def test_the_genetic_algorithm_and_the_network_can_refuse_by_the_facts_of_an_ord
         assert refused(factory, rule, enough, too_little) == ""
 
 
-def network(numbers: dict[tuple[str, int], float], more: bool = False) -> Network:
+def network(
+    numbers: dict[tuple[str, int], float], more: bool = False, sooner: bool = False
+) -> Network:
     """The one that has these numbers and 0 everywhere else, to work its scores out by hand. Each
     number says how much something counts for one of the 16 units that read it. `more`: it also
-    reads the facts about new orders and conversions."""
+    reads the facts about new orders and conversions, and `sooner`: those about express parts."""
     read_first = [*FACTS, "a repair", "start"]
     read_second = [f"{of} {unit}" for of in ("own", "average") for unit in range(16)]
     rows = [*read_first, *read_second, "second start", "last"]  # as in rust/src/network.rs
-    rows += [*MORE_FACTS] * more
-    all_numbers = [0.0] * len(new_network(1, with_more=more).numbers)
+    rows += [*MORE_FACTS] * more + [*SOONER_FACTS] * sooner
+    all_numbers = [0.0] * len(new_network(1, with_more=more, with_sooner=sooner).numbers)
     assert len(all_numbers) == 16 * len(rows)
     for (what, unit), number in numbers.items():
         all_numbers[16 * rows.index(what) + unit] = number

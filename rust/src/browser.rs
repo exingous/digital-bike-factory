@@ -3,6 +3,7 @@
 use crate::choices::{Repair, Trio};
 use crate::conversion::Conversion;
 use crate::durations;
+use crate::express::ExpressPart;
 use crate::factory::Factory;
 use crate::from_js::{FromJs, key};
 use crate::money::Entry;
@@ -183,6 +184,8 @@ impl Simulation {
             } => (13, *options, conversion_numbers(conversion)),
             What::Converted(conversion) => (14, 0, conversion_numbers(conversion)),
             What::NotConverted(conversion) => (15, 0, conversion_numbers(conversion)),
+            What::ExpressPart { part, by_hand } => (16, 0, express_numbers(part, *by_hand)),
+            What::UsualPart { part, by_hand } => (17, 0, express_numbers(part, *by_hand)),
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;
@@ -235,6 +238,15 @@ fn conversion_numbers(conversion: &Conversion) -> Vec<u64> {
         conversion.mechanic as u64,
         conversion.from as u64,
         conversion.to as u64,
+    ]
+}
+
+fn express_numbers(part: &ExpressPart, by_hand: bool) -> Vec<u64> {
+    vec![
+        part.machine as u64,
+        part.arrives,
+        part.instead_of,
+        u64::from(by_hand), // 1: yes
     ]
 }
 

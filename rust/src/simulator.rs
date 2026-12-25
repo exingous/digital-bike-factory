@@ -1,15 +1,17 @@
 //! Plays one or several days, from event to event. No randomness and no files in here (D-020).
 //!
-//! The run stops at every choice. `offer()` is an order that has just arrived, and `answer()`
-//! accepts or refuses it, if this factory may refuse orders. Or `repairs()` lists the broken machines
-//! a mechanic can go to, and `send_mechanic()` picks one. Or `conversions()` lists the machines that
-//! can be turned into one for another step, and `convert()` picks one, or none. Or `trios()` lists the
-//! jobs that can start, and `choose()` picks one. All of them then run on to the next choice. When
-//! there is none, the run is over.
+//! The run stops at every choice. `express_part()` is a part that a machine that has just broken could
+//! get by van, and `order_express()` says yes or no, if this factory has express parts. Or `offer()` is
+//! an order that has just arrived, and `answer()` accepts or refuses it, if this factory may refuse
+//! orders. Or `repairs()` lists the broken machines a mechanic can go to, and `send_mechanic()` picks
+//! one. Or `conversions()` lists the machines that can be turned into one for another step, and
+//! `convert()` picks one, or none. Or `trios()` lists the jobs that can start, and `choose()` picks one.
+//! All of them then run on to the next choice. When there is none, the run is over.
 
 use crate::carts::{Carts, Ride, next_ride};
 use crate::choices::{Repair, Trio, broken_machines, possible_repairs, possible_trios};
 use crate::conversion::{Conversion, possible_conversions, steps_that_miss_a_machine};
+use crate::express::{ExpressPart, possible_express_part};
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
 use crate::floor::{
     Area, Bike, BikeState, Broken, Cart, Floor, Leg, Machine, MachineState, MechanicAtWork,
@@ -50,6 +52,17 @@ pub enum What {
     /// The cart sets out. The ride says when it will fetch the bike and when it will arrive.
     CartSent(Ride),
     Breakdown(Breakdown),
+    /// A van brings the part of this machine. `by_hand`: whoever plays never learned to answer that, so the
+    /// rule by hand did.
+    ExpressPart {
+        part: ExpressPart,
+        by_hand: bool,
+    },
+    /// The van was offered, and the machine waits for the usual part all the same.
+    UsualPart {
+        part: ExpressPart,
+        by_hand: bool,
+    },
     /// The repair was picked among `options`, and the mechanic starts.
     Sent {
         repair: Repair,
@@ -111,6 +124,9 @@ pub struct Simulation {
     running: Vec<RunningJob>,
     /// How many of `Inputs::breakdowns` have had their moment.
     breakdowns_past: usize,
+    /// The machines that broke in this minute, until it is known whether to ask about an express part.
+    just_broken: Vec<usize>,
+    express_part: Option<ExpressPart>,
     repairs: Vec<Repair>,
     /// Is it time to ask about conversions? Each morning and after each breakdown, once: as soon as
     /// there is something to choose.
@@ -181,6 +197,8 @@ impl Simulation {
             floor,
             running: Vec::new(),
             breakdowns_past: 0,
+            just_broken: Vec::new(),
+            express_part: None,
             repairs: Vec::new(),
             may_convert: false,
             conversions: Vec::new(),
@@ -197,10 +215,20 @@ impl Simulation {
         &self.floor
     }
 
+    /// The part that a van could bring for a machine that has just broken (D-051). Asked before
+    /// everything else, one machine at a time: what the others should do depends on when it works again.
+    /// Always `None` in a factory without express parts.
+    pub fn express_part(&self) -> Option<&ExpressPart> {
+        self.express_part.as_ref()
+    }
+
     /// The order that has just arrived and waits for an answer. Orders are answered one at a time, in
-    /// order of arrival, before the other choices of the same minute, also when nobody is on shift.
-    /// Always `None` in a factory that has to accept them all.
+    /// order of arrival, before the choices below, also when nobody is on shift. Always `None` in a
+    /// factory that has to accept them all.
     pub fn offer(&self) -> Option<&Bike> {
+        if self.express_part.is_some() {
+            return None; // one question at a time
+        }
         // `receive_orders` leaves an order here only if it may be refused.
         let next = self.inputs.coming.get(self.floor.bikes.len())?;
         (next.order.release <= self.floor.now).then_some(next)
@@ -213,7 +241,8 @@ impl Simulation {
 
     /// Nothing is left to choose. Then the run is over.
     pub fn is_over(&self) -> bool {
-        self.offer().is_none()
+        self.express_part.is_none()
+            && self.offer().is_none()
             && self.repairs.is_empty()
             && self.conversions.is_empty()
             && self.trios.is_empty()
@@ -393,6 +422,25 @@ impl Simulation {
             .collect()
     }
 
+    /// Orders the part of `express_part()` by van, or waits for the usual one, then runs to the next
+    /// choice. `by_hand` is only for the log, see `What::ExpressPart`.
+    pub fn order_express(&mut self, yes: bool, by_hand: bool) -> Result<(), String> {
+        let Some(part) = self.express_part else {
+            return Err("no part could come sooner".into());
+        };
+        self.choices_made += 1;
+        if yes {
+            if let MachineState::Broken(broken) = &mut self.floor.machines[part.machine].state {
+                broken.part_arrives = part.arrives;
+            }
+            self.record(What::ExpressPart { part, by_hand });
+        } else {
+            self.record(What::UsualPart { part, by_hand });
+        }
+        self.run_to_next_choice();
+        Ok(())
+    }
+
     /// Accepts the order of `offer()`, or refuses it, then runs to the next choice.
     pub fn answer(&mut self, accept: bool) -> Result<(), String> {
         let Some(bike) = self.offer().cloned() else {
@@ -468,12 +516,15 @@ impl Simulation {
         Ok(())
     }
 
-    /// Lets a rule answer the orders and choose the repairs, the conversions and the jobs, until the
-    /// run is over or until `stop_at` choices of all kinds have been made since the start.
+    /// Lets a rule answer all the questions and choose the repairs, the conversions and the jobs, until
+    /// the run is over or until `stop_at` choices of all kinds have been made since the start.
     pub fn play(&mut self, rule: &Rule, stop_at: Option<usize>) -> Result<(), String> {
         while stop_at.is_none_or(|stop| self.choices_made < stop) {
             let factory = &self.inputs.factory;
-            if let Some(bike) = self.offer() {
+            if let Some(part) = &self.express_part {
+                let (yes, by_hand) = rule.orders_express(factory, &self.floor, part);
+                self.order_express(yes, by_hand)?;
+            } else if let Some(bike) = self.offer() {
                 self.answer(rule.accepts(factory, &self.floor, &bike.order))?;
             } else if !self.repairs.is_empty() {
                 self.send_mechanic(rule.choose_repair(factory, &self.floor, &self.repairs))?;
@@ -501,11 +552,16 @@ impl Simulation {
     }
 
     fn list_choices(&mut self) {
+        self.express_part = None;
         self.repairs = Vec::new();
         self.conversions = Vec::new();
         self.trios = Vec::new();
         if self.floor.now >= self.inputs.closes {
             return; // a very long job can end the morning after the last day: too late
+        }
+        self.express_part = self.next_express_part();
+        if self.express_part.is_some() {
+            return; // this too
         }
         if self.offer().is_some() {
             return; // what is possible depends on the answer
@@ -520,6 +576,21 @@ impl Simulation {
         if self.repairs.is_empty() && self.conversions.is_empty() {
             self.trios = possible_trios(factory, &self.floor);
         }
+    }
+
+    /// Of the machines that broke in this minute, the next one to ask about. Each is looked at once.
+    fn next_express_part(&mut self) -> Option<ExpressPart> {
+        while !self.just_broken.is_empty() {
+            let machine = self.just_broken.remove(0);
+            let Inputs {
+                factory, closes, ..
+            } = &*self.inputs;
+            let part = possible_express_part(factory, &self.floor, machine, *closes);
+            if part.is_some() {
+                return part;
+            }
+        }
+        None
     }
 
     /// Everything that happens in this minute, before the first choice of it. The order
@@ -905,6 +976,7 @@ impl Simulation {
             self.record(What::NotConverted(conversion));
         }
         self.ask_about_conversions();
+        self.just_broken.push(breakdown.machine);
 
         let is_here = |job: &RunningJob| job.trio.machine == breakdown.machine;
         if let Some(place) = self.running.iter().position(is_here) {
@@ -1134,6 +1206,7 @@ mod tests {
             },
             orders_can_be_refused: false,
             conversions: None,
+            express_parts: None,
             money: None,
         };
         Factory::new(numbers).unwrap()

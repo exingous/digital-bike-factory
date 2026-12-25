@@ -4,6 +4,7 @@
 use crate::choices::{Repair, Trio};
 use crate::conversion::Conversion;
 use crate::expert::{self, ExpertSettings};
+use crate::express::{self, ExpressPart};
 use crate::factory::{Factory, Order};
 use crate::facts::work_left;
 use crate::floor::Floor;
@@ -48,6 +49,29 @@ impl Rule {
             Rule::WeightedSum(weights) => weighted_sum::accepts(weights, factory, floor, order),
             Rule::Network(network) => network.accepts(factory, floor, order),
             Rule::OldestFirst | Rule::ClosestDeadline | Rule::QuickestFirst => true,
+        }
+    }
+
+    /// Does a van bring this part (D-051)? Only asked where there are express parts. The second answer is
+    /// `true` if this rule never learned to say, and the rule by hand did it. The simple rules know
+    /// nothing of money: they never pay.
+    pub fn orders_express(
+        &self,
+        factory: &Factory,
+        floor: &Floor,
+        part: &ExpressPart,
+    ) -> (bool, bool) {
+        let own_answer = match self {
+            Rule::Expert(_) => Some(express::yes_by_hand(factory, floor, part)),
+            Rule::WeightedSum(weights) => {
+                weighted_sum::orders_express(weights, factory, floor, part)
+            }
+            Rule::Network(network) => network.orders_express(factory, floor, part),
+            Rule::OldestFirst | Rule::ClosestDeadline | Rule::QuickestFirst => Some(false),
+        };
+        match own_answer {
+            Some(yes) => (yes, false),
+            None => (express::yes_by_hand(factory, floor, part), true),
         }
     }
 
@@ -253,7 +277,7 @@ mod tests {
 
     /// Row, unit, number; see `Network::new`. The others are 0.
     fn network(numbers: &[(usize, usize, f32)]) -> Network {
-        let mut all = vec![0.0; first_sizes(false).len()];
+        let mut all = vec![0.0; first_sizes(false, false).len()];
         for (row, unit, number) in numbers {
             all[row * 16 + unit] = *number;
         }
@@ -284,6 +308,7 @@ mod tests {
             },
             orders_can_be_refused: false,
             conversions: None,
+            express_parts: None,
             money: None,
         };
         Factory::new(numbers).unwrap()
