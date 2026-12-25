@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+from bikefactory.aim import aim
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
 from bikefactory.rules import (
@@ -546,34 +547,36 @@ def test_the_expert_rule_and_the_trained_network_are_far_ahead_of_the_others() -
     good = [load_expert(ROOT / "data/expert-rule.json"), load_network(ROOT / "data/network.json")]
     weeks = Runs(large, "tuning").started(range(1001, 1005))  # nobody learned from these
     played = play_many(weeks, [*(method.rule for method in good), *SIMPLE])
-    for expert, network, *others in zip(*played, strict=True):
-        assert min(expert.score, network.score) > max(other.score for other in others) + 10
+    for week in zip(*played, strict=True):
+        expert, network, *others = (aim(one) for one in week)
+        assert min(expert, network) > max(others) + 10_000
 
 
 def test_tuning_leaves_the_settings_alone_that_change_nothing_in_this_factory() -> None:
     large = load_factory(ROOT / "data/factory.json")
     assert large.conversions
-    refuse: dict[str, object] = {"orders_can_be_refused": True}
-    convert: dict[str, object] = {
-        "conversions": large.conversions.model_copy(update={"allowed": True})
-    }
+    not_converting = large.conversions.model_copy(update={"allowed": False})
 
-    def tuned(changes: dict[str, object], rounds: int = 1) -> dict[str, float]:
-        factory = large.model_copy(update=changes)
-        return dict(tune(factory, 1, rounds, weeks=1, say=lambda line: None))
+    def tuned(refuses: bool, converts: bool, rounds: int = 1) -> dict[str, float]:
+        conversions = large.conversions if converts else not_converting
+        factory = large.model_copy(
+            update={"orders_can_be_refused": refuses, "conversions": conversions}
+        )
+        # Not seed 1: there one setting ends at 1.169 by chance, and it began at 1.17.
+        return dict(tune(factory, 2, rounds, weeks=1, say=lambda line: None))
 
-    start = tuned({}, rounds=0)
+    start = tuned(True, True, rounds=0)
     for_orders = {
         *("new_work_takes_times", "busiest_step_delays_times", "other_work_delays_times"),
         *("busy_minute_costs", "hours_ahead_are_normal"),
     }
-    for changes, unchanged in (
-        ({}, for_orders | {"conversion_must_ease"}),
-        (refuse, {"conversion_must_ease"}),
-        (convert, for_orders),
-        ({**refuse, **convert}, set()),
+    for refuses, converts, unchanged in (
+        (False, False, for_orders | {"conversion_must_ease"}),
+        (True, False, {"conversion_must_ease"}),
+        (False, True, for_orders),
+        (True, True, set()),
     ):
-        now = tuned(changes)
+        now = tuned(refuses, converts)
         assert {name for name in start if now[name] == start[name]} == unchanged
 
 
@@ -591,5 +594,5 @@ def test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_w
     # Without any round, tuning gives the settings it starts from.
     rules = [quick(1, rounds=0), settings]
     weeks = Runs(large, "tuning").started(range(1001, 1005))
-    before, after = (average(played).score for played in play_many(weeks, rules))
+    before, after = (aim(average(played)) for played in play_many(weeks, rules))
     assert after > before

@@ -39,6 +39,10 @@ header p {
   max-width: 52ch;
   min-height: 2.9em; /* nothing moves when a sentence gets longer */
 }
+/* On two lines, so that the title has room beside them. */
+header thead th {
+  max-width: 11ch;
+}
 h1 strong {
   font-weight: 700;
   font-variant-numeric: tabular-nums;

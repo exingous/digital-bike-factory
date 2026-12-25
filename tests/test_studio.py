@@ -145,8 +145,8 @@ def test_the_page_and_the_terminal_train_the_same_and_go_on_with_each_others_fil
 
     *_, straight = learn(small, begin(small, seed=1), generations=4)
     assert saved(file).now == straight.now
-    assert [each.score for each in saved(file).generations] == [
-        each.score for each in straight.generations
+    assert [each.profit for each in saved(file).generations] == [
+        each.profit for each in straight.generations
     ]
 
 
@@ -197,14 +197,16 @@ def test_only_one_training_at_a_time_also_with_a_terminal(
 def test_all_trainings_are_listed_and_what_was_judged_or_is_from_another_factory_stays_as_it_is(
     page: Page, folder: Path, small: Factory
 ) -> None:
-    def generations(*scores: float) -> tuple[Generation, ...]:
+    def generations(*profits: float) -> tuple[Generation, ...]:
         first = begun.generations[0]
-        return tuple(first.model_copy(update={"score": score, "seconds": 2.0}) for score in scores)
+        return tuple(first.model_copy(update={"profit": each, "seconds": 2.0}) for each in profits)
 
     *_, begun = learn(small, begin(small, seed=1), generations=0)
-    # It learned 40 points. The best of the first 11 had 89, and 20 generations later it is 90.
-    scores = [50.0, *[80.0] * 9, 89.0, *[88.0] * 10, 90.0, *[89.5] * 9]
-    save_training(begun.model_copy(update={"generations": generations(*scores)}), folder / "a.json")
+    # The best of the first 11 earned $8,900 a week, and 20 generations later it is $9,000.
+    profits = [-5e4, *[8000.0] * 9, 8900.0, *[8800.0] * 10, 9000.0, *[8950.0] * 9]
+    save_training(
+        begun.model_copy(update={"generations": generations(*profits)}), folder / "a.json"
+    )
     save_training(begun, folder / "final/network-1.json")
     elsewhere = begin(small.model_copy(update={"orders_per_day": 11}), seed=2).about
     save_training(begun.model_copy(update={"about": elsewhere}), folder / "b.json")
@@ -213,10 +215,8 @@ def test_all_trainings_are_listed_and_what_was_judged_or_is_from_another_factory
 
     listed = {training["name"]: training for training in page.state()["trainings"]}
     assert set(listed) == {"a", "b", "broken", "final/network-1"}
-    assert (listed["a"]["learned"], listed["a"]["seconds"], listed["a"]["result"]) == (30, 60, 90)
-    lately = listed["a"]["lately"]
-    assert (lately["generations"], lately["seconds"], lately["gain"]) == (20, 40, 1)
-    assert lately["share"] == pytest.approx(1 / 40)
+    assert (listed["a"]["learned"], listed["a"]["seconds"], listed["a"]["result"]) == (30, 60, 9000)
+    assert listed["a"]["lately"] == {"generations": 20, "seconds": 40, "gain": 100}
     assert listed["a"]["same_factory"] and not listed["b"]["same_factory"]
 
     for name in "b", "broken", "../small/factory":
@@ -238,13 +238,13 @@ def test_the_page_gets_each_network_as_it_was_judged_and_weeks_that_no_training_
     others = [load_genetic(ROOT / "data/genetic-algorithm.json").rule]
     others += [load_expert(ROOT / "data/expert-rule.json").rule]
     for told, played in zip(state["others"], play_many(judging, others), strict=True):
-        assert told["value"] == average(played).score
+        assert told["value"] == average(played).profit
     for generation in 0, 1:
         told = page.ask("network", training="mine", number=generation)
         [played] = play_many(judging, [Network(told["rule"]["numbers"])])
         judged = average(played)
-        assert told["value"] == judged.score
-        assert round(told["value"], 3) == state["trainings"][0]["values"][generation]
+        assert told["value"] == judged.profit
+        assert round(told["value"]) == state["trainings"][0]["values"][generation]
         assert (told["on_time"], told["refused"]) == (judged.on_time, judged.refused)
         assert told["hours"] == judged.hours_in_factory
         assert told["colour_changes"] == judged.colour_changes

@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Literal
 
 from bikefactory import genetic, learning
+from bikefactory.aim import aim
 from bikefactory.comparison import (
     FINAL_WEEKS,
     Claim,
@@ -59,7 +60,7 @@ class Progress:
     seed: int
     generation: int
     generations: int
-    score: float  # on the judging weeks
+    profit: float  # on the judging weeks
     seconds_left: float | None  # roughly, for all that is still to come. None: too early to say
 
 
@@ -153,7 +154,7 @@ class BigTraining:
             seed=seed,
             generation=trained.learned,
             generations=self._generations(part),
-            score=trained.generations[-1].score,
+            profit=trained.generations[-1].profit,
             seconds_left=self._seconds_left(),
         )
 
@@ -206,22 +207,22 @@ def players(big: BigTraining) -> Players:
 
 @dataclass(frozen=True)
 class Choice:
-    """The middle one of 5 trainings, and the scores that chose it."""
+    """The middle one of 5 trainings, and the profits that chose it."""
 
     methods: tuple[Method, ...]
-    scores: tuple[float, ...]
+    profits: tuple[float, ...]
 
     @property
     def middle(self) -> Method:
-        from_low_to_high = sorted(range(len(self.scores)), key=lambda place: self.scores[place])
-        return self.methods[from_low_to_high[len(self.scores) // 2]]
+        from_low_to_high = sorted(range(len(self.profits)), key=lambda place: self.profits[place])
+        return self.methods[from_low_to_high[len(self.profits) // 2]]
 
 
 def choose(factory: Factory, methods: tuple[Method, ...], cores: int = HALF_OF_THE_CORES) -> Choice:
     with training(factory):  # no test week can be made in here
         weeks = Runs(factory, "tuning").started(CHOOSING_WEEKS)
         played = play_many(weeks, [method.rule for method in methods], cores)
-    return Choice(methods, tuple(average(each).score for each in played))
+    return Choice(methods, tuple(aim(average(each)) for each in played))
 
 
 @dataclass(frozen=True)
@@ -246,6 +247,7 @@ class Final:
                     [self.comparison.scores(kind, network) for network in networks],
                     [self.comparison.scores(kind, other) for other in others],
                 ),
+                difference_in="points",
                 seed=f"{SEEDS[0]} to {SEEDS[-1]}",
                 settings="margin for the luck of the weeks and of the trainings (D-037)",
             )

@@ -3,24 +3,23 @@
     "factory": "data/factory.json",
     "on": "tuning weeks 1 to 640",
     "seed": 1,
-    "refusing": "the last five settings were found by hand in E15-S01 (research_notes/layout)",
-    "factory_fingerprint": "d47e14c80f2a"
+    "factory_fingerprint": "b771f5b1409a"
   },
   "settings": {
-    "work_takes_times": 2.05,
-    "long_job_costs": 1.6,
-    "hour_to_spare_costs": 0.69,
-    "must_go_now_wins": 0.593,
-    "too_late_costs": 0.659,
-    "paint_change_minute_costs": 0.302,
-    "speed_wins": 1.38,
-    "next_area_full_costs": 1.52,
-    "blocked_machine_wins": 3.43,
-    "new_work_takes_times": 0.914,
-    "busiest_step_delays_times": 0.877,
-    "other_work_delays_times": 0.32,
-    "busy_minute_costs": 0.346,
-    "hours_ahead_are_normal": 1.17,
-    "conversion_must_ease": 0.3
+    "work_takes_times": 1.7,
+    "long_job_costs": 1.54,
+    "hour_to_spare_costs": 0.514,
+    "must_go_now_wins": 1.15,
+    "too_late_costs": 0.118,
+    "paint_change_minute_costs": 0.578,
+    "speed_wins": 0.656,
+    "next_area_full_costs": 0.601,
+    "blocked_machine_wins": 4.35,
+    "new_work_takes_times": 0.436,
+    "busiest_step_delays_times": 0.814,
+    "other_work_delays_times": 0.0523,
+    "busy_minute_costs": 0.484,
+    "hours_ahead_are_normal": 0.521,
+    "conversion_must_ease": 0.227
   }
 }

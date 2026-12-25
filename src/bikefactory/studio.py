@@ -35,14 +35,13 @@ from urllib.request import urlopen
 
 import bikefactory_core
 
+from bikefactory.aim import aim, aim_for_page
 from bikefactory.factory import DataError, Factory, _load
 from bikefactory.genetic import JUDGING_WEEKS, Evolution
 from bikefactory.learning import (
-    AIM,
     GENERATIONS,
     NOTHING,
     Training,
-    aim,
     begin,
     check_it_goes_on,
     learn,
@@ -121,7 +120,7 @@ class Room:
             busy = {self._name(file) for file in in_training(self.folder)}
             return {
                 "folder": str(self.folder.resolve()),
-                "aim": AIM,
+                "aim": aim_for_page(self.factory),
                 "others": self._others,
                 "cores": {"usual": HALF_OF_THE_CORES, "most": os.cpu_count() or 1},
                 "usual_generations": GENERATIONS,
@@ -337,7 +336,7 @@ class Room:
             "kind": "network",
             "learned": training.learned,
             "result": aim(training.generations[training.best]),
-            "values": [round(value, 3) for value in values],
+            "values": [round(value) for value in values],
             "best": training.best,
             "kept": None if len(kept) == len(values) else kept,  # None: every generation can play
             "seconds": sum(training.seconds),
@@ -374,7 +373,7 @@ def _genetic(evolution: Evolution) -> dict[str, Any]:
     return {
         "kind": "genetic algorithm",
         "learned": evolution.learned,
-        "result": max(evolution.scores),
+        "result": max(evolution.profits),
         "seconds": sum(evolution.seconds),
         "refused": "The training room only trains neural networks",
     }
@@ -385,13 +384,10 @@ def _lately(training: Training, values: Sequence[float]) -> dict[str, Any] | Non
     one is kept. None: too early to say."""
     if training.learned < LATELY:
         return None
-    best_before, best = max(values[:-LATELY]), max(values)
-    all_it_learned = best - values[0]
     return {
         "generations": LATELY,
         "seconds": sum(training.seconds[-LATELY:]),
-        "gain": best - best_before,
-        "share": (best - best_before) / all_it_learned if all_it_learned else 0,
+        "gain": max(values) - max(values[:-LATELY]),
     }
 
 

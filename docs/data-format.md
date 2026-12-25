@@ -39,7 +39,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | Field | Type and unit | Example |
 |---|---|---|
 | `shifts.<shift>.start`, `.end` | `"HH:MM"`, 24-hour clock; midnight at closing is `"24:00"` | `"16:00"`, `"24:00"` |
-| `orders_per_day` | integer, > 0 | `200` |
+| `orders_per_day` | integer, > 0 | `220` |
 | `new_orders` | optional: what [made-up weeks](#made-up-weeks) look like; without it none can be made | see below |
 | `new_orders.waiting_at_opening` | how many of the `orders_per_day` wait when the factory opens, 0 or more | `15` |
 | `new_orders.last_arrival` | `"HH:MM"`; the others arrive at any minute until then | `"22:00"` |
@@ -105,8 +105,7 @@ error, and so is a price for a model that the factory does not build.
 ## Refusing an order
 
 With `"orders_can_be_refused": true` somebody is asked, for each order that arrives, whether the factory takes it
-([D-048](../kb/04-decisions.md)). `data/factory.json` still says `false`: the published methods learned to take
-them all.
+([D-048](../kb/04-decisions.md)).
 
 - **When**: in the minute when the order arrives, before any other choice of that minute. Several orders of one
   minute are answered one after the other, in the order of the file, so the answer to one can count on those
@@ -128,12 +127,11 @@ refused, and play the same run again with every order accepted, to say what refu
 ## Converting a machine
 
 A mechanic can turn a machine into one for another step, for example a table for decals into a test bench while
-a test bench waits two days for its part ([D-048](../kb/04-decisions.md)). `data/factory.json` still has it switched
-off: the published methods never learned it.
+a test bench waits two days for its part ([D-048](../kb/04-decisions.md)).
 
 | Field of `conversions` | Meaning | Example |
 |---|---|---|
-| `allowed` | `false` switches it all off, and then a run is the same as without this entry | `false` |
+| `allowed` | `false` switches it all off, and then a run is the same as without this entry | `true` |
 | `families` | lists of steps whose machines can become each other. A step is in one family at most, and never the step where the colour changes | `[["Cut", "Bend", "Sand"], ...]` |
 | `minutes` | of the mechanic, who does it in one go. The machine stands still, whole minutes, > 0 | `60` |
 | `missed_after_hours` | a broken machine is missed if it stays broken for so many opening hours or more, > 0 | `12` |
@@ -211,8 +209,8 @@ A saved day holds the orders only. Played from its file, the step times and brea
 
 ## How a run is scored
 
-`bikefactory run` starts with the score ([D-027](../kb/04-decisions.md)): points won / points
-possible x 100.
+Everybody plays for [profit](#what-a-run-earns) ([D-046](../kb/04-decisions.md)). `bikefactory run` starts with it, and
+shows the score beside it ([D-027](../kb/04-decisions.md)): points won / points possible x 100.
 
 - An order on time wins 1 point. A late one wins half a point at most, and less the later it is:
   0.375 at 2 h late, 0 from 8 h on. An order that is not finished or was [refused](#refusing-an-order)
@@ -238,10 +236,9 @@ uv run bikefactory money --week 3 --rule network                       # a week:
 uv run bikefactory money --week 3 --rule network --order "day 2 O17"   # every amount of one order
 ```
 
-`bikefactory money` plays the same as `bikefactory run` and says what came in and went out. Nobody plays for
-profit yet: all methods still play for points, and only the expert rule looks at the money, to [refuse an
-order](#refusing-an-order). Each amount belongs to one event of the run and is
-rounded to whole cents (a half goes up), so the sums are exact and the same in Python, in Rust and in the browser.
+`bikefactory money` plays the same as `bikefactory run` and says what came in and went out. The profit is what the
+network and the genetic algorithm learn for, and what the expert rule is tuned for ([D-046](../kb/04-decisions.md)).
+Each amount belongs to one event of the run and is rounded to whole cents (a half goes up), so the sums are exact and the same in Python, in Rust and in the browser.
 
 | Amount | When it counts |
 |---|---|
@@ -300,8 +297,8 @@ The expert rule gives marks to every possible worker, bike and machine together:
    ([room between the steps](#room-between-the-steps)). Without a limit this changes nothing.
 
 The textbook rule has the points, the length, the time to spare and the colour change. Added here:
-the worker and the room, which it doesn't know, and "must go now" and "already too late", because our
-score gives a late order half of its points at most. "Already too late" is judged for a worker of
+the worker and the room, which it doesn't know, and "must go now" and "already too late", because a
+late order costs more with each hour, up to a limit. "Already too late" is judged for a worker of
 speed 1.0: a few faster ones could still make it.
 
 **The time to spare** is what is left until the deadline after all the work and all the ways still to go. The
@@ -312,18 +309,18 @@ that is 1.4 to 2.0 minutes, depending on the steps; in played weeks a ride takes
 included. Without carts it is 0.
 
 **Where [orders can be refused](#refusing-an-order)**, the first three rules accept them all. The expert rule asks
-whether an order is worth its work. It guesses how late the bike would be: 0.914 times its own work, plus 0.877 of
-the time that its busiest step needs for the work ahead, plus 0.32 of all the work in the factory for each worker,
+whether an order is worth its work. It guesses how late the bike would be: 0.436 times its own work, plus 0.814 of
+the time that its busiest step needs for the work ahead, plus 0.0523 of all the work in the factory for each worker,
 less the time until the deadline. The price, less the materials and the penalty for that delay, must leave
-something. In a full factory it must leave at least what the same minutes of work bring to the other orders: $0.346
-a minute for each hour of work that every worker has ahead, after the first 1.17 hours. So a quiet factory takes
+something. In a full factory it must leave at least what the same minutes of work bring to the other orders: $0.484
+a minute for each hour of work that every worker has ahead, after the first 0.521 hours. So a quiet factory takes
 every order that earns something, and a full one keeps its hours for the bikes that leave the most. The genetic
 algorithm and the network get ten facts for the same question, and accept an order if their sum or score is 0 or
 more. Those that learned without these facts accept every order.
 
 **Where [machines can be converted](#converting-a-machine)**, the first three rules convert none. The expert rule
 compares how busy the two steps are: the work ahead of a step, divided by what its machines can do in the next 3 hours,
-or in the next 12 if that is worse. It converts if the busier of the two steps is then more than 0.3 less busy than the
+or in the next 12 if that is worse. It converts if the busier of the two steps is then more than 0.227 less busy than the
 step that misses a machine is now. The genetic algorithm and the network get ten facts about each possible
 conversion, and choose the one with the highest sum or score, if that is above 0. These ten and the ten about orders
 always go together: whoever learns in a factory with one of the two choices gets all twenty, and can also
@@ -368,7 +365,7 @@ Nobody writes the weights. Each of the 60 candidates is a set of weights, at fir
    network plays in its training ([D-037](../kb/04-decisions.md)).
 
 The best candidate of each generation also plays tuning weeks 641 to 740, always the same, and the
-one with the highest score there goes in the file. The expert rule was tuned on weeks 1 to 640, and
+one with the highest profit there goes in the file. The expert rule was tuned on weeks 1 to 640, and
 comparisons on tuning weeks start at 1001, so neither side is judged on weeks it has met.
 
 The same seed gives the same weights on the same computer, whatever the number of cores. Like all
@@ -412,12 +409,14 @@ plays ([D-018](../kb/04-decisions.md)). In each generation:
 
 1. 60 small random changes of its numbers are drawn. One copy of the network adds the change,
    another one subtracts it, and both play the same 3 new training weeks.
-2. If the copy that added the change won more points, the change helps, otherwise its opposite does. All
+2. If the copy that added the change earned more, the change helps, otherwise its opposite does. All
    60 together, each counting as much as the difference it made, say in which direction to go. The
-   network takes one small step that way, at most about 0.02 per number.
+   network takes one small step that way, at most about 0.02 per number. A few weeks are very bad ones, but both
+   copies meet the same ones, so they don't drown the lesson: counting the pairs by their place instead of by their
+   dollars gave worse steps early in the training and better ones late (measured once, with throwaway code).
 
 After each generation the network plays tuning weeks 641 to 740, and the generation
-with the best score goes in the file. That score flatters it a little, because the luckiest of many was
+with the highest profit goes in the file. That profit flatters it a little, because the luckiest of many was
 picked. So it is then compared on tuning weeks 2601 to 2900, which nobody used.
 
 ### Stop, go on, watch
@@ -432,8 +431,9 @@ not at all. So it can be read while the training runs, and the training can be s
   too, also without `--start-from`. Both factories have [orders to refuse](#refusing-an-order) or
   [machines to convert](#converting-a-machine), or neither has: a network that never learned it can't begin with it, so
   in such a factory it starts from nothing.
-- Every training, whatever its seed or start, puts its best network in `data/network.json` when it ends:
-  after several, the last one is there. `--save FILE` keeps it somewhere else.
+- Every training, whatever its seed or start, puts its best network in `data/network.json` when it ends, and how it
+  learned in `data/network-training.json`: after several, the last one is there. `--save FILE` keeps the network
+  somewhere else, and leaves both as they are.
 - `--cores 2` leaves more of the computer free. Without it, half of the cores are used. The number
   changes nothing in the result, and other programs always go first.
 
@@ -466,14 +466,14 @@ It uses the same files: `trainings/NAME.json` goes on in the terminal with `--tr
 
 The two lines on the curve are the genetic algorithm and the expert rule. They play the same 100 judging weeks when the
 page starts, for about 5 seconds on one core. If the training was made for another factory or other facts, the page
-doesn't compare. A file from an earlier version of the program, when the network had two priorities to learn, is listed
+doesn't compare. A file from an earlier version of the program, when everybody played for points, is listed
 with a sentence that says so. Not noticed, as above: a change of the Rust code.
 
 | In the file | |
 |---|---|
 | `about` | what decides the result: seed, start, fingerprints of the factory and the facts, sizes of the steps. A training that differs in one of them needs a file of its own |
 | `generations` | one after the other. The first has learned nothing yet |
-| ... `score`, `on_time`, `hours_in_factory`, `colour_changes` | averages of the 100 judging weeks |
+| ... `profit`, `score`, `on_time`, `hours_in_factory`, `colour_changes`, `refused` | averages of the 100 judging weeks |
 | ... `seconds` | how long the generation took |
 | ... `numbers` | the network itself, in the order of `rust/src/network.rs` |
 | `now` | only needed to go on: the numbers, and how they moved so far |
@@ -506,12 +506,12 @@ file in there that belongs to another training is refused at the start: another 
 `train all` would take the old trainings as finished, and mix two versions in one comparison.
 
 **`publish`** lets the 5 networks play tuning weeks 4701 to 5000, which are used for nothing else, and writes the one
-with the middle score to `data/network.json`, and how it learned to `data/network-training.json`. The same for the genetic
+with the middle profit to `data/network.json`, and how it learned to `data/network-training.json`. The same for the genetic
 algorithms and `data/genetic-algorithm.json`. It refuses as soon as `results/runs.tsv` has a result of one of them on
 test weeks, also one of `compare`: these weeks must not have a say in who is published.
 
 **`judge`** lets all 10, the expert rule and the simple rules play test weeks 301 to 600: normal, calm and hard ones, with the
-networks also as they were before learning. No other command compares
+networks also as they were before learning. Its report still counts in points of the score, as D-037 fixed it. No other command compares
 anybody on these weeks: `compare` stops at 300. It shows the report, writes it to `results/final-comparison.md`, and then adds
 lines to `results/runs.tsv`. It refuses, before it plays, if
 
@@ -537,16 +537,15 @@ Every method plays exactly the same normal, calm and hard weeks. Normal ones are
 ([D-028](../kb/04-decisions.md)). `--weeks 50` plays fewer (20 at least). More than 300 test weeks are refused: the
 next ones are kept for the final comparison.
 
-- **Difference**: the two scores are subtracted week by week, then averaged. A week that is hard for
+- **Difference**: the two profits are subtracted week by week, then averaged. A week that is hard for
   one is mostly hard for the other, so this says much more than two separate averages.
 - **Margin of error** (95%): the long-run difference lies within it 95 times out of 100, so about 1
   statement in 20 misses it. With many pairs, expect a few such accidents.
-- **Better, worse or a tie** is about the score. A tie: the margin includes zero. It means "these
+- **Better, worse or a tie** is about the profit. A tie: the margin includes zero. It means "these
   weeks can't tell", not "they are equal": more weeks give a smaller margin.
-- **Won**: share of the weeks with the higher score. A week with equal scores is won by nobody.
+- **Won**: share of the weeks with the higher profit. A week with equal profits is won by nobody.
 
-After that come the average profit per week and its differences, week by week, if the factory file has money.
-They don't change the verdict, and are not written in `results/`.
+After that come the average score and the share of the accepted orders that were on time, with the refused ones.
 
 The screen shows the last method of the list, the one on trial, against all others; `--all-pairs`
 shows every pair. Which one that is does not depend on the results.
@@ -565,8 +564,9 @@ described above; `settings` says so.
 |---|---|
 | `date_utc` | when it was written; the same on all lines of one comparison |
 | `pool`, `kind`, `first_week`, `weeks` | which weeks: `test`, `hard`, `1`, `300` is hard test weeks 1 to 300 |
-| `method`, `score`, `on_time`, `refused` | averages per week; `on_time` is a share of the accepted orders, 0 to 1, and `refused` is a number of orders. The lines from before orders [could be refused](#refusing-an-order) say 0 |
-| `against`, `difference`, `margin_95` | the other method, and by how much `method` scores more (less, if negative) |
+| `method`, `profit`, `score`, `on_time`, `refused` | averages per week; the lines from before there was money have no `profit`; `on_time` is a share of the accepted orders, 0 to 1, and `refused` is a number of orders. The lines from before orders [could be refused](#refusing-an-order) say 0 |
+| `against`, `difference`, `margin_95` | the other method, and by how much `method` is better (worse, if negative) |
+| `difference_in` | what that is counted in: `profit` for `compare`, `points` of the score for `judge` and for all lines until December 24 |
 | `weeks_won`, `weeks_lost` | shares, 0 to 1; what is missing are equal weeks |
 | `verdict` | `better`, `worse` or `tie`, for `method` |
 | `seed`, `settings` | of `method`, if it has any. The fingerprint tells one training from another |

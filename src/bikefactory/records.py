@@ -27,11 +27,13 @@ COLUMNS = (
     "first_week",
     "weeks",
     "method",
+    "profit",  # empty in the comparisons from before there was money
     "score",
     "on_time",
     "refused",
     "against",  # empty: the line is about the method alone
     "difference",
+    "difference_in",  # profit, or points of the score
     "margin_95",
     "weeks_won",
     "weeks_lost",
@@ -95,10 +97,10 @@ def add_to_runs(
         for method in comparison.methods:
             alone = _numbers(method.name, comparison.average(kind, method))
             how = [method.seed, method.settings, factory_file, *version]
-            lines.append([*weeks, *alone, "", "", "", "", "", "", *how])
+            lines.append([*weeks, *alone, *[""] * 7, *how])
         for claim in claims[kind]:
             gap = claim.difference
-            numbers = [f"{gap.average:.2f}", f"{gap.margin:.2f}"]
+            numbers = [f"{gap.average:.2f}", claim.difference_in, f"{gap.margin:.2f}"]
             numbers += [f"{gap.won:.4f}", f"{gap.lost:.4f}", gap.verdict]
             how = [claim.seed, claim.settings, factory_file, *version]
             alone = _numbers(claim.method, claim.average)
@@ -114,7 +116,9 @@ def add_to_runs(
 
 
 def _numbers(name: str, average: Summary) -> list[str]:
-    return [name, f"{average.score:.2f}", f"{average.on_time:.4f}", f"{average.refused:.2f}"]
+    profit = "" if average.profit is None else f"{average.profit:.2f}"
+    others = [f"{average.score:.2f}", f"{average.on_time:.4f}", f"{average.refused:.2f}"]
+    return [name, profit, *others]
 
 
 def played_before(methods: Sequence[Method]) -> str | None:

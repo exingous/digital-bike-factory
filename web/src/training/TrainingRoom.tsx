@@ -75,7 +75,7 @@ export function TrainingRoom({ state, factory, isLost, onNews, ...props }: Props
           {network && (
             <ul className="reached" title={`The average week, of ${SAME_WEEKS}`}>
               <li>
-                <b>{amount(network.value, aim)}</b> {aim.unit}
+                <b>{amount(network.value, aim)}</b> {aim.name}
               </li>
               <li>
                 <b>{Math.round(100 * network.on_time)}%</b> on time

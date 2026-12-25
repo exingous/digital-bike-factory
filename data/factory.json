@@ -3,7 +3,7 @@
     "Morning": { "start": "08:00", "end": "16:00" },
     "Evening": { "start": "16:00", "end": "24:00" }
   },
-  "orders_per_day": 200,
+  "orders_per_day": 220,
   "new_orders": {
     "waiting_at_opening": 15,
     "last_arrival": "22:00",
@@ -16,9 +16,9 @@
       "rush":   { "shortest": 1.2, "longest": 1.8 }
     }
   },
-  "orders_can_be_refused": false,
+  "orders_can_be_refused": true,
   "conversions": {
-    "allowed": false,
+    "allowed": true,
     "families": [["Cut", "Bend", "Sand"], ["Decals", "Wheels", "Drivetrain", "Assemble", "Test"]],
     "minutes": 60,
     "missed_after_hours": 12

@@ -210,10 +210,9 @@ async function play(factory, week, method, moments) {
   console.log(JSON.stringify({ numbers, money, screen, rides, under, steps, routes, late, waits }));
 }
 
-for (const { week, names, moments, choices } of asked) {
-  const here = { ...factory, numbers: { ...factory.numbers, ...choices } };
+for (const { week, names, moments } of asked) {
   for (const name of names) {
-    await play(here, week, methods.find((method) => method.name === name), moments);
+    await play(factory, week, methods.find((method) => method.name === name), moments);
   }
 }
 """
@@ -266,20 +265,12 @@ class PlayedTwice(Played):
     page: Any
 
 
-def with_more_choices(run: Run) -> Run:
-    """Orders can be refused, and machines converted."""
-    assert run.factory.conversions
-    conversions = run.factory.conversions.model_copy(update={"allowed": True})
-    changes = {"orders_can_be_refused": True, "conversions": conversions}
-    return replace(run, factory=run.factory.model_copy(update=changes))
-
-
 def week_of_a_conversion() -> Run:
-    """On Wednesday at 08:00 the expert rule begins to turn Decals 1 into a drivetrain machine. Here
-    it breaks half an hour later. The next conversion begins at 16:00, just when a job ends there,
-    and succeeds."""
-    run = with_more_choices(Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(5012))
-    breaks = Breakdown(WEDNESDAY + 30, "decals-1", "small", hands_on_minutes=5)
+    """On Thursday at 11:37 the expert rule begins to turn Decals 2 into a machine for wheels. Here
+    it breaks half an hour later. The next conversion, of Decals 1, begins at 12:12, just when a job
+    ends there, and succeeds."""
+    run = Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(5081)
+    breaks = Breakdown(THURSDAY + 247, "decals-2", "small", hands_on_minutes=5)
     return replace(run, breakdowns=(*run.breakdowns, breaks))
 
 
@@ -289,8 +280,8 @@ def website_week(week: int) -> Run:
 
 @pytest.fixture(scope="module")
 def played(browser_version: None) -> list[PlayedTwice]:
-    """Two weeks of the website, the first one by all methods. In a third week orders are refused,
-    and a machine is converted twice: the first time it breaks."""
+    """Two weeks of the website, the first one by all methods. In a third week two machines are
+    converted, and the first one breaks meanwhile."""
     games = [
         (website_week(WEEK), get_args(RuleName)),
         (website_week(WEEKS[-1]), ["network"]),
@@ -301,11 +292,7 @@ def played(browser_version: None) -> list[PlayedTwice]:
         numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
         colours = colours_of(orders_in_a_row(run.days))
         week = {**numbers, "factory": None, "colours": colours, "weekdays": WEEKDAYS}
-        choices = {
-            "orders_can_be_refused": numbers["factory"]["orders_can_be_refused"],
-            "conversions": numbers["factory"]["conversions"],
-        }
-        asked.append({"week": week, "names": names, "moments": MOMENTS, "choices": choices})
+        asked.append({"week": week, "names": names, "moments": MOMENTS})
     answers = iter(ask_node(ASK_THE_PAGE, asked))
     both = []
     for run, names in games:
@@ -338,7 +325,7 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
     # By chance they refuse some orders and convert some machines.
     rules += [new_network(seed, with_more=True) for seed in (2, 5)]
     hard = Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, "hard")
-    runs = [website_week(WEEK), hard, with_more_choices(hard), *_awkward_runs()]
+    runs = [website_week(WEEK), hard, *_awkward_runs()]
     asked = [
         {
             "numbers": run_for_rust(run.factory, run.days, run.variation, run.breakdowns),
@@ -424,7 +411,7 @@ def test_the_numbers_on_the_page_are_those_of_the_simulator(played: list[PlayedT
     for this in played:
         for expected, on_page in zip(numbers_at(this, MOMENTS), this.page["numbers"], strict=True):
             assert on_page == expected
-    assert this.page["numbers"][-1]["refused"] > 0  # the last week has some
+    assert this.page["numbers"][-1]["refused"] > 0
 
 
 def test_the_money_on_the_page_is_what_python_counts_and_its_parts_add_up_to_it(

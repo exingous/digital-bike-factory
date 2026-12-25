@@ -86,7 +86,7 @@ function Generations(props: {
           {next ? "Stop here" : "Watch it learn"}
         </button>
         <span>
-          Generation {generation}: <b>{amount(values[generation], aim)}</b> {aim.unit}
+          Generation {generation}: <b>{amount(values[generation], aim)}</b> a week
           {next !== undefined && (
             <small>
               {time.playing || time.isOver
@@ -116,7 +116,8 @@ function Generations(props: {
       </p>
       <p>
         The curve is the average {aim.name} on {learning.weeks} other weeks. The best one there,
-        generation {published}, became the trained network, so its point is a little too high.
+        generation {published}, became the trained network, so its point is a little too high. A
+        single week is partly luck: a large breakdown can cost more than good choices earn.
       </p>
     </>
   );

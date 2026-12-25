@@ -13,9 +13,10 @@ from typing import get_args
 
 import bikefactory_core
 
+from bikefactory.aim import aim, aim_for_page
 from bikefactory.factory import DataError, Factory, _load, load_factory, minute_of_day
 from bikefactory.genetic import JUDGING_WEEKS
-from bikefactory.learning import AIM, Training, aim
+from bikefactory.learning import Training
 from bikefactory.money import money_of
 from bikefactory.orders import orders_in_a_row
 from bikefactory.rules import (
@@ -74,10 +75,10 @@ def learning_for_page(factory: Factory) -> dict[str, object]:
     pairs, weeks_a_pair = int(training.about["pairs"]), int(training.about["weeks_a_pair"])
     played = play_many(weeks, [other.rule for other in others])
     return {
-        "aim": AIM,
-        "values": [round(aim(each), 3) for each in training.generations],
+        "aim": aim_for_page(factory),
+        "values": [round(aim(each)) for each in training.generations],
         "others": [
-            {"name": other.name, "value": round(aim(average(how)), 3)}
+            {"name": other.name, "value": round(aim(average(how)))}
             for other, how in zip(others, played, strict=True)
         ],
         "weeks": len(JUDGING_WEEKS),

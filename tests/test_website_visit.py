@@ -182,7 +182,8 @@ def rows(week: int, names: dict[RuleName | int, str], day: int) -> list[list[str
             this = play(run, name)
         [counted] = numbers_at(this, [(morning, now)])
         earned = amount(money_at(this, now).total(), "$", 0)
-        table.append([title, earned, str(counted["finished"]), str(counted["late"])])
+        today = [str(counted[what]) for what in ("finished", "late", "refused")]
+        table.append([title, earned, *today])
     return table
 
 
@@ -269,17 +270,22 @@ def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_sam
     assert [row[0] for row in at_the_end["rows"]] == ["Trained", "Untrained"]
 
     words = " ".join(earlier["words"].split())
-    assert f"Generation {middle}: {training.generations[middle].score:.1f} points" in words
+
+    def in_dollars(profit: float | None) -> str:
+        return f"${profit:,.0f}".replace("$-", "−$")
+
+    profit = in_dollars(training.generations[middle].profit)
+    assert f"Generation {middle}: {profit} a week" in words
+    assert "A single week is partly luck" in words
     # The lines: everybody on the curve has played the same 100 weeks.
     others = [load_genetic(ROOT / "data/genetic-algorithm.json").rule]
     others += [load_expert(ROOT / "data/expert-rule.json").rule]
     judging = Runs(load_factory(ROOT / "data/factory.json"), "tuning").started(range(641, 741))
-    genetic, expert = [average(played).score for played in play_many(judging, others)]
-    assert f"genetic algorithm {genetic:.1f} expert rule {expert:.1f}" in words
-    note = json.loads((ROOT / "data/network.json").read_text("utf-8"))["trained"]["chosen"]
-    [how_many] = re.findall(r"the middle one of (\d+)", note)
-    assert f"{how_many} networks learned like this" in words
-    assert "The one here is the middle one" in words
+    genetic, expert = [in_dollars(average(played).profit) for played in play_many(judging, others)]
+    assert f"genetic algorithm {genetic} expert rule {expert}" in words
+    # Of a single short training nobody may read that it was the middle one of several.
+    trained_how = json.loads((ROOT / "data/network.json").read_text("utf-8"))["trained"]
+    assert ("networks learned like this" in words) == ("chosen" in trained_how)
     minutes = sum(each.seconds for each in training.generations[1:]) / 60
     assert f"It learned for {minutes:.0f} min." in words
 

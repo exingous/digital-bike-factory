@@ -2,8 +2,8 @@
 
 import type { Method } from "./simulator.ts";
 
-/** What the networks learn for. Only the program knows, so that it can change in one place. */
-export type Aim = { name: string; unit: string; decimals: number };
+/** What the networks learn for, in money. */
+export type Aim = { name: string; currency: string };
 /** Somebody else, on the same weeks. */
 export type Other = { name: string; value: number };
 
@@ -47,8 +47,11 @@ export function nearest({ kept, learned }: Learned, generation: number): number 
   return kept?.reduce((near, one) => (far(one) < far(near) ? one : near)) ?? wanted;
 }
 
-export const amount = (value: number, aim: Aim) =>
-  value.toLocaleString("en", {
-    minimumFractionDigits: aim.decimals,
-    maximumFractionDigits: aim.decimals,
+/** "$1,234" or "−$1,234", and "−$120K" where there is little room. */
+export function amount(value: number, { currency }: Aim, isShort = false): string {
+  const whole = Math.round(value);
+  const number = Math.abs(whole).toLocaleString("en", {
+    notation: isShort ? "compact" : "standard",
   });
+  return `${whole < 0 ? "−" : ""}${currency}${number}`;
+}

@@ -22,7 +22,7 @@ type Props = {
 
 const TOP = 14;
 const BOTTOM = 40; // room for the slider and the numbers of the generations
-const LEFT = 40;
+const LEFT = 58;
 const THUMB = 9; // half of the point of the slider
 
 export function Curve(props: Props) {
@@ -43,7 +43,7 @@ export function Curve(props: Props) {
   const last = values.length - 1;
 
   const isNarrow = width < 560;
-  const right = width - (isNarrow ? 18 : 178); // the names stand there
+  const right = width - (isNarrow ? 18 : 198); // the names stand there
   const bottom = height - BOTTOM;
   // Close up: only around the others and the best, where a small difference can be seen.
   const canBeClose = values.length > 1 && lines.length > 0;
@@ -103,7 +103,7 @@ export function Curve(props: Props) {
             role="img"
             aria-label={
               training
-                ? `The ${aim.name} after each of ${last} generations, from ${amount(values[0], aim)} to ${amount(values[last], aim)} ${aim.unit}`
+                ? `The ${aim.name} after each of ${last} generations, from ${amount(values[0], aim)} to ${amount(values[last], aim)}`
                 : `The ${aim.name} of the others`
             }
             onPointerMove={point}
@@ -117,7 +117,7 @@ export function Curve(props: Props) {
               <g key={value}>
                 <line className="grid" x1={LEFT} x2={right} y1={y(value)} y2={y(value)} />
                 <text x={LEFT - 10} y={y(value) + 4} textAnchor="end">
-                  {value.toLocaleString("en", { maximumFractionDigits: 2 })}
+                  {amount(value, aim, true)}
                 </text>
               </g>
             ))}
@@ -192,7 +192,7 @@ export function Curve(props: Props) {
           <input
             type="range"
             aria-label="Generation that runs the factory"
-            aria-valuetext={`generation ${playing}, ${amount(values[playing] ?? 0, aim)} ${aim.unit}`}
+            aria-valuetext={`generation ${playing}, ${amount(values[playing] ?? 0, aim)}`}
             min={0}
             max={end}
             value={playing}

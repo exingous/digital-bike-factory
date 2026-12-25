@@ -267,10 +267,10 @@ def test_the_middle_one_of_each_is_published_and_never_after_a_look_at_the_test_
     weeks = Runs(small(), "tuning").started(range(4701, 5001))
 
     def middle(rules: Sequence[Rule]) -> int:
-        """Its seed. The scores of all 5 are shown."""
-        scores = [average(played).score for played in play_many(weeks, rules)]
-        assert all(f"{score:.2f}" in shown for score in scores)
-        return scores.index(statistics.median(scores)) + 1
+        """Its seed: the one with the middle profit. The profits of all 5 are shown."""
+        profits = [average(played).profit or 0 for played in play_many(weeks, rules)]
+        assert all(f"${profit:,.0f}".replace("$-", "-$") in shown for profit in profits)
+        return profits.index(statistics.median(profits)) + 1
 
     assert main(["publish", *TRY]) == 0
     shown = capsys.readouterr().out
@@ -279,7 +279,7 @@ def test_the_middle_one_of_each_is_published_and_never_after_a_look_at_the_test_
     assert load_network().rule == trained.network(seed).best_network
     course = json.loads(Path("data/network-training.json").read_text("utf-8"))
     learned = trained.network(seed).generations
-    assert course["generations"][-1]["score"] == learned[-1].score
+    assert course["generations"][-1]["profit"] == learned[-1].profit
     seed = middle([trained.genetic(seed).best_weights for seed in range(1, 6)])
     assert load_genetic().rule == trained.genetic(seed).best_weights
     for file in ("data/network.json", "data/genetic-algorithm.json"):

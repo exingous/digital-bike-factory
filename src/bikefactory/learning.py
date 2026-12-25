@@ -22,6 +22,7 @@ from typing import Any
 
 from pydantic import model_validator
 
+from bikefactory.aim import aim, refuse_what_played_for_points
 from bikefactory.factory import DataError, Factory, _load, _Record
 from bikefactory.genetic import JUDGING_WEEKS
 from bikefactory.rules import (
@@ -52,10 +53,6 @@ STEP = 0.02  # how far a number moves in one generation, at most or nearly
 # The networks that `course` keeps, by generation: more at the start, where most is learned.
 MOMENTS = (0, 1, 2, 5, 10, 15, 20, 30, 50, 100)
 
-# What a training raises (D-027), as the training room calls it. If the network learns for something
-# else one day, only this and `aim` change.
-AIM = {"name": "score", "unit": "points", "decimals": 1}
-
 NOTHING = "nothing"  # where a training starts: random numbers
 UNSEEN_WEEKS = range(2601, 2901)  # tuning weeks that nobody learned from or was picked on
 
@@ -63,7 +60,8 @@ UNSEEN_WEEKS = range(2601, 2901)  # tuning weeks that nobody learned from or was
 class Generation(_Record):
     """The network after a generation, and how it plays the judging weeks."""
 
-    score: float
+    profit: float
+    score: float  # points
     on_time: float  # share of the accepted orders
     hours_in_factory: float
     colour_changes: float
@@ -90,15 +88,8 @@ class Training(_Record):
 
     @model_validator(mode="before")
     @classmethod
-    def _not_from_an_earlier_version(cls, data: Any) -> Any:
-        """One sentence instead of two mistakes per generation."""
-        about = data.get("about") if isinstance(data, dict) else None
-        if isinstance(about, dict) and "points_per_hour" in about:
-            raise ValueError(
-                "this training is from an earlier version of the program, when the network had two "
-                "priorities to learn. It can't be shown or continued: move the file away and train "
-                "again, or give another file with --training FILE"
-            )
+    def _not_for_points(cls, data: Any) -> Any:
+        refuse_what_played_for_points(data)
         return data
 
     @property
@@ -129,11 +120,6 @@ class Training(_Record):
             "generation": self.best,
             "started_from": about["started_from"],
         }
-
-
-def aim(week: Summary | Generation) -> float:
-    """What a training raises, of anybody who played."""
-    return week.score
 
 
 def begin(factory: Factory, seed: int, start: Network | None = None) -> Training:
@@ -205,7 +191,7 @@ def _after_a_step(so_far: Training, runs: Runs, cores: int) -> Position:
     worth = [aim(week) for week in play_games(games, cores)]
     copies = [statistics.fmean(weeks) for weeks in batched(worth, WEEKS)]
     gains = [added - subtracted for added, subtracted in batched(copies, 2)]
-    # Only which changes helped more than others counts, not by how many points.
+    # Only which changes helped more than others counts, not by how many dollars in all.
     typical = math.sqrt(statistics.fmean(gain**2 for gain in gains)) or 1.0
     helped = [
         math.sumprod(gains, of_one_number) / typical / PAIRS
@@ -229,6 +215,7 @@ def _judged(network: Network, weeks: Sequence[Simulation], cores: int, began: fl
     """Always on the same weeks, so that the generations can be compared."""
     played = average(play_games([(week, network) for week in weeks], cores))
     return Generation(
+        profit=aim(played),
         score=played.score,
         on_time=played.on_time,
         hours_in_factory=played.hours_in_factory,

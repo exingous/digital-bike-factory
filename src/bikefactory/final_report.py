@@ -5,7 +5,9 @@ import statistics
 import textwrap
 from collections.abc import Sequence
 
+from bikefactory.aim import in_words
 from bikefactory.comparison import KINDS, Claim
+from bikefactory.factory import Factory
 from bikefactory.final import CHOOSING_WEEKS, Choice, Final, Progress
 from bikefactory.rules import Method
 from bikefactory.text import markdown_table, on_time, table
@@ -16,10 +18,10 @@ _LEARNS = {
 }
 
 
-def progress_line(now: Progress) -> str:
+def progress_line(now: Progress, factory: Factory) -> str:
     where = (
         f"Part {now.place} of {now.places}, {_LEARNS[now.part].format(now.seed)}: generation "
-        f"{now.generation} of {now.generations}, score {now.score:.1f}."
+        f"{now.generation} of {now.generations}, {in_words(now.profit, factory)} a week."
     )
     if now.seconds_left is None:
         return where
@@ -28,16 +30,21 @@ def progress_line(now: Progress) -> str:
     return f"{where} About {left} left in all."
 
 
-def choice_table(*choices: Choice) -> str:
-    """The scores that chose the middle ones."""
+def choice_table(factory: Factory, *choices: Choice) -> str:
+    """The profits that chose the middle ones."""
     rows = [
-        [method.name, f"{score:.2f}", "the middle one" if method is choice.middle else ""]
+        [
+            method.name,
+            in_words(profit, factory),
+            "the middle one" if method is choice.middle else "",
+        ]
         for choice in choices
-        for method, score in zip(choice.methods, choice.scores, strict=True)
+        for method, profit in zip(choice.methods, choice.profits, strict=True)
     ]
     return (
-        f"Average score on {len(CHOOSING_WEEKS)} normal tuning weeks ({CHOOSING_WEEKS[0]} to "
-        f"{CHOOSING_WEEKS[-1]}):\n" + table(["", "Score", ""], rows)
+        f"Average profit a week on {len(CHOOSING_WEEKS)} normal tuning weeks "
+        f"({CHOOSING_WEEKS[0]} to {CHOOSING_WEEKS[-1]}):\n"
+        + table(["", "Profit", ""], rows, right=(1,))
     )
 
 

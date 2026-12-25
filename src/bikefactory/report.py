@@ -13,7 +13,7 @@ from bikefactory.results import Downtime, OrderResult, RunNumbers, Visit, run_nu
 from bikefactory.simulator import BlockedEvent, Event, JobEvent, RideEvent, Simulation
 from bikefactory.text import amount, clock, duration, table
 
-# So that a week of 1000 orders still fits on a screen.
+# So that a week of 1100 orders still fits on a screen.
 MOST_ROWS_LISTED = 4
 MOST_STOPPED_JOBS_NAMED = 3
 MOST_JAMS_LISTED = 3

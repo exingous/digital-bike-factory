@@ -7,7 +7,7 @@ import signal
 import subprocess
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from itertools import batched
 from pathlib import Path
 
@@ -22,6 +22,7 @@ from bikefactory.learning import (
     learn,
     load_training,
 )
+from bikefactory.orders import orders_in_a_row
 from bikefactory.rules import (
     FACTS,
     MORE_FACTS,
@@ -67,12 +68,32 @@ def small(small_file: Path) -> Factory:
 
 def test_the_network_learns_from_nothing_to_play_well(small: Factory) -> None:
     *_, training = learn(small, begin(small, seed=2), generations=8, judging_weeks=range(641, 681))
-    scores = [generation.score for generation in training.generations]
-    assert len(scores) == 9  # and the first one is the network that has learned nothing
-    assert scores[training.best] == max(scores)
-    # From 53 to 86. The seeds 1 to 8 begin between 47 and 80, and all but one end above 82.
-    assert scores[0] < 60
-    assert scores[-1] > 82
+    profits = [generation.profit for generation in training.generations]
+    assert len(profits) == 9  # and the first one is the network that has learned nothing
+    assert profits[training.best] == max(profits)
+    # From -$613 to $602 a week. The seeds 1 to 8 begin between -$705 and $485, and end between $494
+    # and $622.
+    assert profits[0] < -500
+    assert profits[-1] > 550
+
+
+def test_it_learns_to_refuse_what_is_sold_at_a_loss_though_that_wins_points(
+    small_file: Path, tmp_path: Path
+) -> None:
+    content = json.loads(small_file.read_text("utf-8")) | {"orders_can_be_refused": True}
+    content["money"]["bikes"]["Kids"] = {"price": 100, "materials": 300}  # a City leaves $60
+    file = tmp_path / "factory.json"
+    file.write_text(json.dumps(content), "utf-8")
+    factory = load_factory(file)
+    start = begin(factory, seed=5)
+    *_, training = learn(factory, start, generations=8, judging_weeks=range(641, 661))
+
+    week = Runs(factory, "tuning").run(701)
+    played = week.start()
+    played.play(training.best_network)
+    refused = played.refused()
+    orders = orders_in_a_row(week.days)
+    assert [order.model for order in orders if refused[order.id]] == ["Kids"] * 29  # all of them
 
 
 def test_each_change_is_added_and_subtracted_on_the_same_weeks_and_all_others_are_new(
@@ -179,12 +200,11 @@ def test_the_best_network_is_kept_and_what_is_shown_is_how_it_plays(
 
     saved = load_training(stopped.file, begin(small, seed=3))
     *_, good, last = saved.generations
-    judged = Summary(last.score, last.on_time, last.hours_in_factory, last.colour_changes)
-    # Nobody learns for profit yet, so a training doesn't keep it.
-    assert judged == replace(plays(last.numbers, range(641, 741)), profit=None)
+    in_order = last.score, last.on_time, last.hours_in_factory, last.colour_changes, last.profit
+    assert Summary(*in_order) == plays(last.numbers, range(641, 741))
 
     # Here the last generation was the best one. So make it a bad one, and end again.
-    generations = (*saved.generations[:-1], last.model_copy(update={"score": 0.0}))
+    generations = (*saved.generations[:-1], last.model_copy(update={"profit": -1e6}))
     file, network_file = tmp_path / "training.json", tmp_path / "network.json"
     save_training(saved.model_copy(update={"generations": generations}), file)
     options = ["--factory", small_file, "--training", file, "--save", network_file]
@@ -193,7 +213,9 @@ def test_the_best_network_is_kept_and_what_is_shown_is_how_it_plays(
     # It is compared on weeks that it neither learned from nor was picked on.
     week = plays(good.numbers, range(2601, 2901))
     hours, changes = week.hours_in_factory, week.colour_changes
-    assert f" network {week.score:.1f} {week.on_time:.1%} {hours:.2f} {changes:.0f} " in shown
+    assert week.profit is not None
+    profit = f"${week.profit:,.0f}".replace("$-", "-$")
+    assert f" {profit} {week.score:.1f} {week.on_time:.1%} {hours:.2f} {changes:.0f} " in shown
 
 
 def test_a_training_can_be_read_while_it_is_saved_again(

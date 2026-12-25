@@ -184,11 +184,9 @@ def _fingerprint(content: str) -> str:
 
 
 def _factory_fingerprint(factory: Factory) -> str:
-    """Of what the file says, not of its spaces and line breaks. The prices only count where they
-    decide which orders are refused: everybody still learns to win points (until E15-S04)."""
-    if factory.orders_can_be_refused:
-        return _fingerprint(factory.model_dump_json(exclude={"money": {"where_from"}}))
-    return _fingerprint(factory.model_dump_json(exclude={"money"}))
+    """Of what the file says, not of its spaces and line breaks, nor of where its prices are from.
+    The prices themselves count: everybody plays for profit."""
+    return _fingerprint(factory.model_dump_json(exclude={"money": {"where_from"}}))
 
 
 def _facts_fingerprint(with_more: bool) -> str:
