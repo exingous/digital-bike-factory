@@ -3470,15 +3470,78 @@ window.BACKLOG = {
      "status": "todo"
     },
     {
+     "id": "E15-S11",
+     "title": "The network takes every choice itself",
+     "type": "feature",
+     "user_story": "As Leo, I want the network to get only the objective and the rules of the game, so that everything it does is its own idea.",
+     "description": "D-052. What goes: a mechanic who stays by rule (rust/src/stays.rs), the filters is_missed and least_hours_won for vans and calls, the single machine picked for a conversion, and the rule by hand that answers for a network or a genetic algorithm that never learned. What stays is what is possible and what it costs. The expert rule keeps its own answers as an opponent. To make learning possible, change the training and not the game: what the untrained network starts with, how long, which weeks. Measure first what random answers cost for each question. Waiting on purpose touches every choice of a job: measure how much slower a week plays.",
+     "acceptance_criteria": [
+      "At the end of a shift the network says for each repair in hand whether the mechanic stays, wherever law and hours allow it",
+      "A van, a call and a conversion are asked whenever they are possible, for every machine that qualifies, and no is always an answer",
+      "The network may let a free worker wait although a job is possible, and it is asked again when something changes, so a week always ends",
+      "No rule ever answers for a network or a genetic algorithm: what it never learned it doesn't do, and the report and the page say so",
+      "One list in the docs names every choice and who takes it, and every rule that is left says what is possible or what it costs"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [
+      "Q22"
+     ],
+     "depends_on": [
+      "E15-S09"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 300000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`bikefactory run --rule network` lists each choice and that the network took it",
+     "status": "todo"
+    },
+    {
+     "id": "E15-S12",
+     "title": "The network sets the rules for the carts",
+     "type": "feature",
+     "user_story": "As Leo, I want the carts to drive by themselves by rules that the network sets, so that bikes go where the factory is fastest.",
+     "description": "D-052, Leo's answer to Q22. Today the nearest free cart fetches a bike, and each step has one area where its bikes wait, so there is no choice yet of where to put a bike. Two kinds of rules to try: which bike is fetched first (the nearest, a rush order, the one that blocks a machine), and where a bike is put (for example in free places of another area when its own is full, so that the machine is free again). Measure in throwaway code what each can bring before building. The order of fetching alone was worth 0.2 to 0.3 points (D-035).",
+     "acceptance_criteria": [
+      "The network chooses the rules of the carts and can change them during the week; the carts follow them without a question for each ride",
+      "One of the rules says where bikes are put, and a bike put elsewhere still reaches its next step",
+      "The page shows which rules the carts follow now, in one plain sentence",
+      "It says what the rules bring a week, with the margin of error"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "depends_on": [
+      "E15-S11"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 300000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`bikefactory run --rule network` says which rules the carts followed, and when they changed",
+     "status": "todo",
+     "resolves": []
+    },
+    {
      "id": "E15-S10",
      "title": "Teach the AI the three new ways out",
      "type": "feature",
      "user_story": "As Leo, I want every method to use the express part, the mechanic who stays and the mechanic who is called in, so that the factory is complete before the big training.",
-     "description": "Switches on E15-S06, S08 and S09 in data/factory.json. One short training from nothing for the network and one for the genetic algorithm (D-032, D-048), the expert rule tuned again. Compared with the methods of E15-S04 that get the new choices by the rule by hand, so that learning and permission stay apart (D-046). Worth one real try before: steps by rank instead of plain profit (PR 80). A website week in which a van comes, chosen with the network that is published.",
+     "description": "Switches on E15-S06, S08 and S09 in data/factory.json. No rule answers for the network (D-052). One short training from nothing for the network and one for the genetic algorithm (D-032, D-048), the expert rule tuned again. Compared with the methods of E15-S04 that get the new choices by the rule by hand, so that learning and permission stay apart (D-046). Worth one real try before: steps by rank instead of plain profit (PR 80). A website week in which a van comes, chosen with the network that is published.",
      "acceptance_criteria": [
       "All three are on, for every method, and the published methods, the website and the training room fit together",
       "On fresh tuning weeks it says what each new choice brings to each method, with the margin of error",
-      "For each question it says whether the network's own answers are better than the rule by hand; if they are clearly worse, the rule answers for every method, and the page says so",
+      "For each question it says how the network's own answers compare with the rule by hand, also when they are worse; no rule steps in for it (D-052)",
       "The website has a week in which an express part comes"
      ],
      "subtasks": [],
@@ -3487,7 +3550,9 @@ window.BACKLOG = {
      "depends_on": [
       "E15-S06",
       "E15-S08",
-      "E15-S09"
+      "E15-S09",
+      "E15-S11",
+      "E15-S12"
      ],
      "priority": "must",
      "size": "M",

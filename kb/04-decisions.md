@@ -514,7 +514,7 @@ on 400 tuning weeks (research_notes/floor); today, without travel, it scores 90.
 Options: A) the way just takes time: 87.6  B) a few carts carry the bikes: 85.6 with 4  C) the worker pushes: 78.4
 Decision: B, 4 carts.
 - A cart carries one bike and then waits where it unloaded. The nearest idle cart fetches the bike. A fixed rule does this: the
-  brain does not choose for the carts.
+  brain does not choose for the carts (from E15-S12 on it sets their rules, D-052).
 - A bike keeps a place in the next area before it leaves, and its machine is free at once. Without a free place it
   stays and blocks its machine, as today. Starting an order needs no ride: it is on paper.
 - Whole minutes, rounded up. Carts drive on after closing until no bike with a kept place waits.
@@ -700,7 +700,7 @@ Decision:
   Assemble, Test). It is only offered for a step that has fewer machines than usual, because one is broken for 12 opening hours or more or is
   lent away, and only one machine: from the step of its family that will be the least busy
   without it, among those with a machine free at that moment: waiting for one would cost the time to win. A step keeps at least one machine.
-- If the network doesn't learn to convert, a simple rule does it, for every method alike, and the page says who decided.
+  (D-052 ends this narrowing with E15-S11.)
 Example: week 5457, one of two test benches breaks on Tuesday at 21:23, until Friday. Waiting: the week loses $40,985. A decals table becomes a
 test bench within the hour: it earns $13,609.
 Why: large breakdowns ruin about 1 week in 11, and this is the cure. Any free choice of a conversion teaches "never": one picked by a throw of
@@ -761,7 +761,7 @@ nothing; a week earns $21,838 with the expert rule, $24,454 with the published n
 | | Expert rule | Network | |
 |---|---|---|---|
 | Express part, $1,500, there after 6 hours | +$284 ± 175 | +$264 ± 150 | a choice (E15-S06) |
-| The mechanic finishes the repair he began | +$532 ± 234 | +$262 ± 209 | always pays: a rule (E15-S08) |
+| The mechanic finishes the repair he began | +$532 ± 234 | +$262 ± 209 | built as a rule (E15-S08), becomes a choice (D-052) |
 | The other mechanic is called in, $216 | +$304 ± 185 | +$283 ± 125 | a choice (E15-S09) |
 | All three | +$1,074 ± 287 | +$754 ± 246 | |
 
@@ -772,10 +772,31 @@ Example: week 8543, a paint booth breaks on Wednesday until Saturday. Waiting: $
 Why: these are the ones that earn something. Overtime loses because an hour more brings $47 and costs $45: what is refused are the cheapest orders.
 Rejected: a wear model, where servicing would matter: breakdowns would depend on the choices, so two methods would no longer meet the same bad luck.
 Consequences: + answers to the breakdowns that converting can't cure / − small on average ($1 in 30), large in the weeks that matter; the express part
-is asked so rarely that the network may not learn it: then the rule by hand decides, as in D-048 · Revisit if: the prices of the bikes change (D-045), or on
+is asked so rarely that the network may not learn it (D-052: no rule steps in for it) · Revisit if: the prices of the bikes change (D-045), or on
 top of the network of E15-S04 the three together bring nothing.
 How it went: the express part (E15-S06, switched off until E15-S10 teaches it) brings the expert rule +$325 ± 158 a week and the network of E15-S04, with
 the rule by hand, +$329 ± 164. It is asked 0.5 times a week. Hours won count only until the last day that brings orders closes: after that yes was never
 right (28 of 346 questions). For Paint one yes brings about $4,900, for Test it costs $3,500.
 The mechanic who stays (E15-S08, switched off until E15-S10) brings the expert rule +$729 ± 205 a week and the network +$318 ± 176. 4 hours at most: 6 earned
 a little more, inside the margins, but would leave 10 hours of rest where the European Union asks for 11.
+
+## D-052 · The network takes every choice, no rule decides for it
+Status: accepted · 2026-12-25 · Decided by: Leo (the principle), Claude (what follows from it) · Changes: D-021, D-035, D-048, D-051 · Resolves: Q22
+Context: To make learning easier, rules had grown around the network: a mechanic always stays for the end of a repair, nobody asks about a van or a
+second mechanic where a rule finds it useless, only one machine is offered for a conversion, and a rule by hand answers what a network never learned.
+Options: A) rules narrow the choices and step in where the network is weak  B) the network gets the goal and the rules of the game, and takes every
+choice itself
+Decision: B.
+- A rule of the game says what is possible and what it costs: shifts, 11 hours of rest, how long a repair takes, prices. It stays.
+- A rule that says what is wise goes. The question is asked whenever the answer yes is possible, and "no" is always an answer.
+- What a network never learned, it doesn't do. If it learns a choice badly, the page and the report say so. The cure is a better or longer training.
+- Leo, on the two last things: the network also chooses whether a free worker starts a job at once or waits (D-021 let nobody wait). The carts
+  drive by themselves, but the network sets their rules, for example "bikes from here are put there, not here, because it is faster" (E15-S12).
+- The genetic algorithm gets the same questions. The expert rule stays a rule: it is the opponent.
+Example: 16:00, 20 minutes of a repair are left. Until now the mechanic stayed, always. Now the network is asked: pay $18, or leave it to the next one?
+Why: Leo wants a brain that gets only an objective and how to play the game, and finds its own ways to earn money. With rules on top nobody can say
+what the network found by itself.
+Rejected: A, it earns more after a short training, but part of the skill is ours and not the network's; the network choosing each single ride of a
+cart: many more questions in each week for little.
+Consequences: + everything the network does is its own / − harder to learn: a conversion by dice costs $4,400 to $15,300, and two short trainings
+learned "never" from that (D-048); the profit may be lower at first · Revisit if: Leo wants it.
