@@ -80,15 +80,18 @@ was tuned on or was chosen by (tuning weeks 6101 to 6400, picked before any resu
 | Who runs the factory | **Profit a week** | On time, of the accepted | Refused, of 1100 | Points |
 |---|---|---|---|---|
 | The old network (below): it learned to win points, and accepts everything | -$4,500 ± 2,836 | 79.8% | 0 | 85.1 |
+| The same network, but the expert rule says yes or no to orders and conversions | $24,128 ± 821 | 95.7% | 146 | 84.8 |
 | Expert rule, tuned for profit | $21,541 ± 863 | 92.9% | 165 | 81.6 |
 | **Neural network** | **$26,478 ± 895** | 92.6% | 150 | 81.9 |
 | Genetic algorithm | $26,968 ± 861 | 91.9% | 139 | 82.9 |
 
-- The network earns **$30,978 ± 2,304** more than the old one in the same weeks, and $4,938 ± 376 more than the expert
-  rule. It is **behind the genetic algorithm** by $489 ± 304. Another training of either could end differently: only the
-  big one, with 5 of each, can say who is better.
-- **Refusing** makes most of the difference. The network refuses mostly what leaves little: 73% of the kids' bikes, 46% of the BMX and
-  22% of the city bikes, but hardly ever a bike above $500. If it must accept everything, it does much worse than
+- The network earns **$30,978 ± 2,304** more than the old one in the same weeks. **Most of that is not learning:** about
+  $28,600 comes from being allowed to refuse and convert, and **$2,350 ± 345** from learning for profit. The second row
+  shows it: that network never learned anything about money. (Measured once with throwaway code, so no command repeats it.)
+- It earns $4,938 ± 376 more than the expert rule, and is **behind the genetic algorithm** by $489 ± 304. Another
+  training of either could end differently: only the big one, with 5 of each, can say who is better.
+- **Refusing** counts most. The network refuses mostly what leaves little: 73% of the kids' bikes, 46% of the BMX
+  and 22% of the city bikes, but hardly ever a bike above $500. If it must accept everything, it does much worse than
   the old network, -$35,148: it never learned to run a factory that is too full.
 - **Converting a machine** brings the network $1,665 ± 670 a week, the genetic algorithm $1,793 ± 675 and the expert rule
   $1,535 ± 607. The network learned by itself when to do it, and does it as well as the simple rule of the expert.

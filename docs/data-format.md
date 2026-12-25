@@ -454,7 +454,8 @@ It uses the same files: `trainings/NAME.json` goes on in the terminal with `--tr
 - The weeks in the picture are from the pool `website`, with numbers from 13 on: nobody learns from them or is judged
   on them. The browser plays them, not the program that trains.
 - "Put generation 40 on the website" writes a file in `web/src/my-networks/`, which git ignores. The next `make demo`
-  has this network in its menu. "Take it out", or deleting the file, takes it away again.
+  has this network in its menu. "Take it out", or deleting the file, takes it away again. One that was made by an older
+  version of the program can't play any more, and the page says so.
 - `data/network-training` in the list is how the network in `data/network.json` learned. It is in the repository, so it
   can be watched right after a clone.
 - A new training gets the first seed that no training there has.
