@@ -393,7 +393,8 @@ uv run bikefactory train network                 # learns again, from nothing
 ```
 
 It gives every possible job a score, and the highest wins; of equal ones, the bike that arrived first.
-The same network chooses the repairs. It is small, 1,216 numbers ([D-031](../kb/04-decisions.md)):
+The same network chooses the repairs. It is small: 1,216 numbers ([D-031](../kb/04-decisions.md)), and
+320 more for the facts about [orders to refuse](#refusing-an-order) and [machines to convert](#converting-a-machine):
 
 1. A first layer of 16 units reads each job alone: the same facts as the genetic algorithm, and whether
    it is a repair.
@@ -441,9 +442,9 @@ not at all. So it can be read while the training runs, and the training can be s
 It uses the same files: `trainings/NAME.json` goes on in the terminal with `--training trainings/NAME.json` and the
 `--seed` that is in the file, and the other way round.
 
-![The training room during a training: generation 26 runs the factory](training-room-running.png)
+![The training room during a training: generation 30 runs the factory](training-room-running.png)
 
-![The same page for a finished training, with generation 5 next to generation 150](training-room.png)
+![The same page for a finished training, with generation 5 next to generation 122](training-room.png)
 
 - The newest generation runs the factory in the picture, and the next one takes over by itself: after 12 seconds or
   more, and never while the time stands still or the mouse holds something. Each gets a new made-up week, or with
@@ -479,7 +480,7 @@ with a sentence that says so. Not noticed, as above: a change of the Rust code.
 | `now` | only needed to go on: the numbers, and how they moved so far |
 
 The file grows by about 10 kB per generation, and git ignores its folder. `data/network-training.json` is the same
-file made small, 120 kB: `numbers` is empty except for the best generation and for generations 0, 1, 2, 5, 10, 15, 20, 30, 50 and 100,
+file made small, 150 kB: `numbers` is empty except for the best generation and for generations 0, 1, 2, 5, 10, 15, 20, 30, 50 and 100,
 and so is `now`, so it can be watched but not continued. The best network is in
 `data/network.json`, with the same two fingerprints as the genetic algorithm. If that file is
 missing, `--rule network` plays with a new network that has learned nothing, and says so.
