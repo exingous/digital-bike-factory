@@ -15,8 +15,6 @@ export class Van {
   readonly group: THREE.Group;
   private readonly crowd: Crowd;
   private readonly stop: [x: number, z: number];
-  private moves?: Moves;
-  private arrivals: number[] = [];
 
   constructor(factory: Factory, materials: Materials) {
     this.crowd = new Crowd(van(), materials, 1);
@@ -26,14 +24,7 @@ export class Van {
   }
 
   draw({ moves, now }: Moment): void {
-    if (moves !== this.moves) {
-      this.moves = moves;
-      this.arrivals = moves.repairs
-        .flat()
-        .flatMap(({ express, partArrives }) => (express ? [partArrives] : []));
-    }
-    // Two that would meet at the door are one van, which waits longer.
-    const away = Math.min(...this.arrivals.map((minute) => minutesAway(minute, now)));
+    const away = minutesAway(moves, now);
     this.crowd.empty();
     if (away < DRIVES) {
       const [x, z] = this.stop;
@@ -43,9 +34,14 @@ export class Van {
   }
 }
 
-/** 0 while it stands at the door. */
-const minutesAway = (arrives: number, now: number) =>
-  Math.max(arrives - now, now - arrives - STAYS, 0);
+/** How long until a van is at the door, or since it left. 0: it stands there. Infinity: none was ordered. */
+export function minutesAway({ repairs }: Moves, now: number): number {
+  const arrivals = repairs
+    .flat()
+    .flatMap(({ express, partArrives }) => (express ? [partArrives] : []));
+  // Two that would meet at the door are one van, which waits longer.
+  return Math.min(...arrivals.map((arrives) => Math.max(arrives - now, now - arrives - STAYS, 0)));
+}
 
 function van(): Shape {
   const model = new Model()

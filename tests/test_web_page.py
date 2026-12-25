@@ -533,6 +533,7 @@ def test_the_reason_why_a_machine_stands_still_is_true_at_every_minute(
 ASK_ABOUT_A_VAN = """
 import { booksOf, linesOf, newsOf } from "./src/money.ts";
 import { floorAt } from "./src/day.ts";
+import { minutesAway } from "./src/hall/van.ts";
 import { movesOf } from "./src/moves.ts";
 import { sentence, signsOf } from "./src/words.ts";
 
@@ -549,6 +550,7 @@ for (const now of minutes) {
     sign: signsOf(factory, floor).find(({ of }) => of === "P3")?.text,
     line: linesOf(factory, week, moves, books).out.find(({ name }) => name === "Express parts"),
     news: newsOf(factory, moves, books, 1).filter(({ of }) => of === "P3").map((it) => it.cents),
+    van: minutesAway(moves, now), // in the hall
   }));
 }
 """
@@ -560,22 +562,23 @@ def test_a_broken_machine_says_that_a_van_was_ordered_what_it_cost_and_when_it_c
     numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
     colours = colours_of(orders_in_a_row(run.days))
     week = {**numbers, "factory": None, "colours": colours, "weekdays": WEEKDAYS}
-    # Monday 09:15, when it breaks, then 13:15 and 15:15, when the van is there.
-    asked = {"week": week, "numbers": numbers["factory"], "minutes": [75, 315, 435]}
+    # Monday 09:15, when it breaks, then 13:15 and 15:15, when the van is there. Then it leaves.
+    asked = {"week": week, "numbers": numbers["factory"], "minutes": [75, 315, 435, 452]}
 
     def said(rule: Rule) -> list[Any]:
         answers = ask_node(ASK_ABOUT_A_VAN, asked | {"rule": rule_for_rust(rule)})
         return [json.loads(answer) for answer in answers]
 
-    ordered, waits, there = said(method_called("expert").rule)
+    ordered, waits, there, later = said(method_called("expert").rule)
     start = "Paint 3 is broken. An express part was ordered for $1,500 more. A van "
     comes = "brings it at 15:15, and only then the mechanic can start."
     assert ordered["sentence"] == f"{start}{comes} The usual part comes in 2 days at 16:10."
     assert waits["sentence"] == ordered["sentence"]
     assert (waits["sign"], waits["news"]) == ("Broken, express part in 2.0 h", [])
     assert there["sentence"].startswith(
-        f"{start}brought it at 15:15. The usual part comes in 2 days"
+        f"{start}brought it at 15:15. The usual part would have come in 2 days at 16:10. "
     )
+    assert [at["van"] for at in (ordered, waits, there, later)] == [360, 120, 0, 2]
     # $2,500 for the usual parts too: one amount rises, not two on top of each other.
     assert ordered["news"] == [-2_500_00 - 1_500_00]
     for at in (ordered, waits, there):
@@ -589,7 +592,7 @@ def test_a_broken_machine_says_that_a_van_was_ordered_what_it_cost_and_when_it_c
     # Nobody pays with a simple rule, so nobody mentions a van.
     nobody = said("closest-deadline")[1]
     assert nobody["sentence"].startswith("Paint 3 is broken. The new part comes in 2 days at 16:10")
-    assert nobody["line"]["parts"] == []
+    assert (nobody["line"]["parts"], nobody["van"]) == ([], None)
 
 
 def test_jams_begin_when_and_cost_what_bikefactory_run_says(played: list[PlayedTwice]) -> None:

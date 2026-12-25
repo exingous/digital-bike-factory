@@ -214,11 +214,12 @@ function aboutExpress(here: Here, machine: number): string {
     ? "The expert rule ordered an express part"
     : "An express part was ordered";
   const arrives = when(here, partArrives, "at ");
+  const usual = when(here, express.insteadOf, "at ");
   const van =
     partArrives <= floor.minute
-      ? `A van brought it ${arrives}`
-      : `A van brings it ${arrives}, and only then the mechanic can start`;
-  return `${ordered} for ${price} more. ${van}. The usual part comes ${when(here, express.insteadOf, "at ")}.`;
+      ? `A van brought it ${arrives}. The usual part would have come ${usual}.`
+      : `A van brings it ${arrives}, and only then the mechanic can start. The usual part comes ${usual}.`;
+  return `${ordered} for ${price} more. ${van}`;
 }
 
 /** Its name still says what it was. */
