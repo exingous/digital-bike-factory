@@ -2,7 +2,7 @@
 
 import type { Camera } from "three";
 import { type Cart, cartsAt, exitSpot } from "../carts.ts";
-import type { Floor } from "../day.ts";
+import { type Floor, looksLike } from "../day.ts";
 import { latest, type Moves, type Order } from "../moves.ts";
 import type { Factory } from "../simulator.ts";
 import type { Walks } from "../walks.ts";
@@ -80,7 +80,7 @@ export class Places {
     if (move.what === "works" || move.what === "stuck") {
       const { machine } = move;
       const [x, z] = this.machines[machine];
-      const [dx, y, dz] = this.models[this.factory.numbers.machine_steps[machine]].bike.at;
+      const [dx, y, dz] = this.models[looksLike(floor.machines[machine])].bike.at;
       return { at: [x + dx, y + 0.012, z + dz], turn: 0, size: SIZE.machine, machine };
     }
     if (move.what === "beside") {

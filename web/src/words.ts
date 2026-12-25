@@ -13,15 +13,14 @@ import {
   type Reason,
   reasonOf,
   ridesAt,
-  stepOf,
   waitingAt,
 } from "./why.ts";
 
 export type Trouble = "blocked" | "broken";
-/** The sign above a machine: only trouble and a change of colour have one. `short` is for a place where
- * it would touch another sign. */
+/** The sign above a machine: only trouble, a conversion and a change of colour have one. `short` is for
+ * a place where it would touch another sign. */
 export type Sign = { of: string; text: string; short: string } & (
-  | { kind: Trouble }
+  | { kind: Trouble | "conversion" }
   | { kind: "new colour"; from: string; to: string }
 );
 
@@ -29,7 +28,8 @@ const hours = (minutes: number) =>
   minutes < 60 ? `${Math.max(Math.ceil(minutes), 1)} min` : `${(minutes / 60).toFixed(1)} h`;
 
 export function signsOf(factory: Factory, { machines, minute }: Floor): Sign[] {
-  return machines.flatMap(({ state, job, stuck, partArrives = minute }, number): Sign[] => {
+  return machines.flatMap((machine, number): Sign[] => {
+    const { step, state, job, stuck, conversion, partArrives = minute } = machine;
     const of = factory.machines[number].sign;
     const broken = (text: string, short = "Broken"): Sign => ({ of, kind: "broken", text, short });
     switch (state) {
@@ -44,6 +44,11 @@ export function signsOf(factory: Factory, { machines, minute }: Floor): Sign[] {
         return [broken("Broken, waits")];
       case "in repair":
         return [broken("In repair", "In repair")];
+      case "in conversion": {
+        const left = hours((conversion?.planned ?? minute) - minute);
+        const text = `Becomes ${factory.areas[step].step} in ${left}`;
+        return [{ of, kind: "conversion", text, short: left }];
+      }
       case "changes colour":
         if (job?.newColour === undefined) return [];
         return [{ of, kind: "new colour", text: job.newColour.to, short: "", ...job.newColour }];
@@ -80,7 +85,7 @@ export function sentence(here: Here, sign: string): string {
   const bike = bikeIn(sign);
   if (bike !== undefined) return aboutBike(here, bike);
   const machine = here.factory.machines.findIndex((one) => one.sign === sign);
-  if (machine >= 0) return aboutMachine(here, machine);
+  if (machine >= 0) return aboutMachine(here, machine) + wasConverted(here, machine);
   const step = here.factory.areas.findIndex((one) => one.sign === sign);
   return aboutArea(here, step);
 }
@@ -135,10 +140,10 @@ function aboutArea({ factory, floor }: Here, step: number): string {
 function aboutMachine(here: Here, machine: number): string {
   const { factory, moves, floor } = here;
   const { name } = factory.machines[machine];
-  const { bike, job, stuck } = floor.machines[machine];
+  const { step: number, bike, job, stuck } = floor.machines[machine];
   const reason = reasonOf(factory, moves, floor, machine);
   const at = (minute: number) => when(here, minute, "at ");
-  const { step } = factory.areas[stepOf(factory, machine)];
+  const { step } = factory.areas[number];
   switch (reason.why) {
     case "works":
       return `${name} works on ${named(bike)}${expected(here, reason.until)}.`;
@@ -166,6 +171,8 @@ function aboutMachine(here: Here, machine: number): string {
         : `The mechanic is at work, but goes home ${at(reason.until)}, before it is done.`;
       return `${name} is broken. ${end}${leftOn(factory, bike, stuck)}`;
     }
+    case "in conversion":
+      return `A mechanic turns ${name} into a machine for ${step} until ${when(here, reason.until)}, because ${step} is short of machines.`;
     case "nobody": {
       const who =
         reason.know === 0
@@ -173,8 +180,8 @@ function aboutMachine(here: Here, machine: number): string {
           : reason.know === 1
             ? `the only worker here who knows ${step} is busy`
             : `${reason.know === 2 ? "both" : `all ${reason.know}`} workers here who know ${step} are busy`;
-      const { onPaper } = floor.areas[stepOf(factory, machine)];
-      const bikes = onPaper + waitingAt(floor, stepOf(factory, machine)).length;
+      const { onPaper } = floor.areas[number];
+      const bikes = onPaper + waitingAt(floor, number).length;
       const wait = `${count(bikes, "bike")} ${bikes === 1 ? "waits" : "wait"}`;
       return `${name} is free and ${wait}, but ${who}.`;
     }
@@ -188,6 +195,13 @@ function aboutMachine(here: Here, machine: number): string {
     case "closed":
       return `${name} stands still: the factory is closed.`;
   }
+}
+
+/** Its name still says what it was. */
+function wasConverted({ factory, floor }: Here, machine: number): string {
+  const { step, conversion } = floor.machines[machine];
+  if (conversion || step === factory.numbers.machine_steps[machine]) return "";
+  return ` It was converted: now it is a machine for ${factory.areas[step].step}.`;
 }
 
 /** The end of a job, as it was planned. */
@@ -241,11 +255,11 @@ export function whereItBegins(here: Here, first: number): string {
   return said.join(" ");
 }
 
-type Kind = "broken" | "blocked" | "no cart" | "nobody" | "no bike" | "closed" | "colour" | "busy";
-const ORDER: Kind[] = [
-  ...(["broken", "blocked", "no cart", "nobody", "no bike", "closed"] as const),
+const ORDER = [
+  ...(["broken", "in conversion", "blocked", "no cart", "nobody", "no bike", "closed"] as const),
   ...(["colour", "busy"] as const),
 ];
+type Kind = (typeof ORDER)[number];
 
 function kindOf(reason: Reason): Kind {
   switch (reason.why) {
@@ -307,6 +321,8 @@ function doing(here: Here, step: string, kind: Kind, until: number[]): string {
       return `${are} changing colour and ${busy}`;
     case "broken":
       return `${are} broken`;
+    case "in conversion":
+      return `${are} being converted until ${when(here, first)}`;
     case "blocked":
       return `${are} blocked too`;
     case "no cart":
@@ -342,6 +358,8 @@ export function shortly(here: Here, reason: Reason): string {
       return "broken, waits for the mechanic";
     case "in repair":
       return `in repair ${reason.isDone ? "until" : "after"} ${when(here, reason.until)}`;
+    case "in conversion":
+      return `being converted until ${when(here, reason.until)}`;
     case "nobody":
       return "free, but no worker for it is";
     case "no bike":

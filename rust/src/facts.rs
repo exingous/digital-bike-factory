@@ -3,6 +3,7 @@
 //! reads the same ones.
 
 use crate::choices::{Repair, Trio};
+use crate::conversion::Exchange;
 use crate::factory::Factory;
 use crate::floor::{Bike, BikeState, Floor, MachineState};
 use crate::offer::Offer;
@@ -179,6 +180,22 @@ pub static ORDER_FACTS: &[Fact<Offer>] = &[
     fact("order", "always 1", |_| 1.0, 1.0, YES_OR_NO),
 ];
 
+/// What is known about a conversion that could start (D-048). The last one says how much is enough, as
+/// for an order.
+#[rustfmt::skip]
+pub static CONVERSION_FACTS: &[Fact<Exchange>] = &[
+    fact("conversion", "how busy the new step is for 3 hours", |of| of.new_step[0], 1.0, (0.0, 4.0)),
+    fact("conversion", "how busy the new step is for 12 hours", |of| of.new_step[1], 1.0, (0.0, 4.0)),
+    fact("conversion", "how busy the new step is with the machine for 3 hours", |of| of.new_step_with_it[0], 1.0, (0.0, 4.0)),
+    fact("conversion", "how busy the new step is with the machine for 12 hours", |of| of.new_step_with_it[1], 1.0, (0.0, 4.0)),
+    fact("conversion", "how busy the old step is without the machine for 3 hours", |of| of.old_step_without_it[0], 1.0, (0.0, 4.0)),
+    fact("conversion", "how busy the old step is without the machine for 12 hours", |of| of.old_step_without_it[1], 1.0, (0.0, 4.0)),
+    fact("conversion", "blocked machines that wait for a place before the new step", |of| of.blocked_before, 3.0, (0.0, 2.0)),
+    fact("conversion", "share of places taken before the new step", |of| of.places_taken, 1.0, (0.0, 1.5)),
+    fact("conversion", "the machine goes back to its own step", |of| yes(of.goes_back), 1.0, YES_OR_NO),
+    fact("conversion", "a conversion: always 1", |_| 1.0, 1.0, YES_OR_NO),
+];
+
 fn yes(it_is: bool) -> f64 {
     if it_is { 1.0 } else { 0.0 }
 }
@@ -301,14 +318,14 @@ impl Moment<'_> {
     }
 
     fn count_machines(&mut self) {
-        let steps = &self.factory.numbers.machine_steps;
-        for (machine, &step) in self.floor.machines.iter().zip(steps) {
-            let step = &mut self.steps[step];
+        for machine in &self.floor.machines {
+            let step = &mut self.steps[machine.step];
             step.machines += 1.0;
             match machine.state {
                 MachineState::Free => step.free_machines += 1.0,
                 MachineState::Broken(_) => step.broken_machines += 1.0,
-                MachineState::InWork | MachineState::Blocked => {}
+                // One that is being converted is not broken either: it works again within the hour.
+                MachineState::InWork | MachineState::Blocked | MachineState::Converting { .. } => {}
             }
         }
     }
@@ -349,8 +366,8 @@ impl Moment<'_> {
         let (work, ways) = match bike.state {
             BikeState::Finished { .. } | BikeState::Refused => return,
             BikeState::InWork { step } => after(step),
-            BikeState::Blocked { machine, .. } | BikeState::OnTheWay { machine, .. } => {
-                after(factory.numbers.machine_steps[machine])
+            BikeState::Blocked { next_step, .. } | BikeState::OnTheWay { next_step, .. } => {
+                after(factory.step_before(bike.order.model, next_step))
             }
             BikeState::WaitingFor { step } | BikeState::Paused { step, .. } => {
                 let Some(work) = work_left(factory, bike) else {
@@ -391,7 +408,7 @@ impl Moment<'_> {
     pub fn job(&self, trio: &Trio) -> Job {
         let numbers = &self.factory.numbers;
         let bike = &self.floor.bikes[trio.bike];
-        let step = numbers.machine_steps[trio.machine];
+        let step = trio.step;
         let worker = &numbers.workers[trio.worker];
         let here = self.steps[step];
         let next = self.factory.next_step(bike.order.model, step + 1);
@@ -448,7 +465,7 @@ impl Moment<'_> {
     }
 
     pub fn repair(&self, repair: &Repair) -> Mending {
-        let step = self.factory.numbers.machine_steps[repair.machine];
+        let step = self.floor.machines[repair.machine].step;
         let here = self.steps[step];
         Mending {
             minutes: repair.minutes_left as f64,
@@ -494,6 +511,9 @@ mod tests {
     use super::*;
     use crate::carts::CartNumbers;
     use crate::choices::{possible_repairs, possible_trios};
+    use crate::conversion::{
+        Conversion, ConversionRules, possible_conversions, steps_that_miss_a_machine,
+    };
     use crate::factory::{FactoryNumbers, Order, Shift, Worker};
     use crate::floor::{Area, Broken, Leg, Machine, MechanicAtWork};
     use crate::map::Drawing;
@@ -540,6 +560,7 @@ mod tests {
                 hours_late_to_win_nothing: 8,
             },
             orders_can_be_refused: false,
+            conversions: None,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -592,7 +613,8 @@ mod tests {
                 state,
             },
         );
-        let machine = |state, colour| Machine {
+        let machine = |step, state, colour| Machine {
+            step,
             state,
             colour,
             exit_spot: None,
@@ -611,14 +633,14 @@ mod tests {
             bikes: bikes.collect(),
             unfinished: vec![0, 1, 2, 3, 4, 6, 7, 8, 9],
             machines: vec![
-                machine(MachineState::InWork, None),
-                machine(MachineState::Free, RED),
-                machine(MachineState::Free, BLUE),
-                machine(broken(900, 45), BLUE), // yesterday at 23:00
-                machine(MachineState::Free, None),
-                machine(broken(1440 + 30, 90), None),
-                machine(MachineState::Blocked, BLUE),
-                machine(MachineState::Free, None),
+                machine(0, MachineState::InWork, None),
+                machine(1, MachineState::Free, RED),
+                machine(1, MachineState::Free, BLUE),
+                machine(1, broken(900, 45), BLUE), // yesterday at 23:00
+                machine(2, MachineState::Free, None),
+                machine(2, broken(1440 + 30, 90), None),
+                machine(1, MachineState::Blocked, BLUE),
+                machine(3, MachineState::Free, None),
             ],
             worker_is_busy: vec![false, false, true, true, false],
             areas: vec![
@@ -821,18 +843,42 @@ mod tests {
                 ),
             ],
         );
+
+        // If it was converted, what counts is the step of now: 5 minutes wait for a test, and all the
+        // work still to come there is 5 + 3 x 5. So it is one of 2 machines, and the other is free.
+        let mut converted = floor.clone();
+        converted.machines[5].step = 3;
+        check(
+            REPAIR_FACTS,
+            &Moment::new(&factory, &converted).repair(&repairs[1]),
+            &[
+                ("work waiting at its step", 5.0 / 2.0 / 60.0),
+                ("all the work still to come at its step", 20.0 / 2.0 / 480.0),
+                ("share of free machines at its step", 0.5),
+                ("share of broken machines at its step", 0.5),
+                (
+                    "blocked machines that wait for a place before its step",
+                    0.0,
+                ),
+            ],
+        );
     }
 
-    #[test]
-    fn what_the_ai_sees_of_a_new_order_is_what_can_be_counted_on_the_floor() {
-        let (mut numbers, mut floor) = (factory().numbers, floor());
-        // Of the 90 minutes at an assemble machine, a mechanic has done 60.
+    /// Of the 90 minutes at an assemble machine, a mechanic has done 60.
+    fn floor_with_a_repair_going_on() -> Floor {
+        let mut floor = floor();
         if let MachineState::Broken(broken) = &mut floor.machines[5].state {
             broken.mechanic = Some(MechanicAtWork {
                 mechanic: 0,
                 since: NOW - 60,
             });
         }
+        floor
+    }
+
+    #[test]
+    fn what_the_ai_sees_of_a_new_order_is_what_can_be_counted_on_the_floor() {
+        let (mut numbers, floor) = (factory().numbers, floor_with_a_repair_going_on());
         numbers.money = Some(MoneyNumbers {
             prices: vec![100_00, 50_00],
             materials: vec![75_00, 60_00], // the second one is sold at a loss
@@ -845,6 +891,7 @@ mod tests {
             energy_for_a_machine_hour: 0,
             repair_parts: vec![0],
             hour_of_work_after_the_shift: 0,
+            conversion_of_a_machine: 0,
             each_day: EachDay {
                 wages: 0,
                 rent: 0,
@@ -902,6 +949,96 @@ mod tests {
         let to_spare = ("its time to spare after work and ways", 6.0); // 900 - 35: the limit
         check(ORDER_FACTS, &night, &[left, to_spare]);
         assert_eq!(night.time_left, 900.0);
+    }
+
+    #[test]
+    fn what_the_ai_sees_of_a_conversion_is_what_can_be_counted_on_the_floor() {
+        let (mut numbers, mut floor) = (factory().numbers, floor_with_a_repair_going_on());
+        numbers.mechanics = vec![numbers.mechanics[0]; 3];
+        numbers.machine_steps.push(2); // one more to assemble, with a job
+        numbers.conversions = Some(ConversionRules {
+            families: vec![vec![0, 2, 3]],
+            minutes: 60,
+            missed_after_minutes: 60,
+        });
+        let factory = Factory::new(numbers).unwrap();
+        // The only machine for tests will be one for assemble in 10 minutes. So tests miss a machine.
+        let conversion = Conversion {
+            mechanic: 1,
+            machine: 7,
+            from: 3,
+            to: 2,
+        };
+        floor.machines[7].step = 2;
+        floor.machines[7].state = MachineState::Converting {
+            conversion,
+            until: NOW + 10,
+        };
+        let mut with_a_job = floor.machines[4].clone();
+        with_a_job.state = MachineState::InWork;
+        floor.machines.push(with_a_job);
+        let only_one = |floor: &Floor| {
+            let missing = steps_that_miss_a_machine(&factory, floor);
+            let possible = possible_conversions(&factory, floor, &missing);
+            assert_eq!(possible.len(), 1);
+            (possible[0], Exchange::all(&factory, floor, &possible))
+        };
+
+        // Work ahead: 300 minutes at assemble and 20 at test, as for a new order. Without any machine,
+        // test counts as a quarter of one. Machine 4 would leave assemble with the one that has a job,
+        // the one that is ready in 10 minutes and the one that is repaired in 30.
+        let (offered, facts) = only_one(&floor);
+        let becomes_a_test_bench = Conversion {
+            mechanic: 2,
+            machine: 4,
+            from: 2,
+            to: 3,
+        };
+        assert_eq!(offered, becomes_a_test_bench);
+        check(
+            CONVERSION_FACTS,
+            &facts[0],
+            &[
+                ("how busy the new step is for 3 hours", 20.0 / 45.0),
+                ("how busy the new step is for 12 hours", 20.0 / 180.0),
+                (
+                    "how busy the new step is with the machine for 3 hours",
+                    20.0 / 120.0,
+                ),
+                (
+                    "how busy the new step is with the machine for 12 hours",
+                    20.0 / 660.0,
+                ),
+                (
+                    "how busy the old step is without the machine for 3 hours",
+                    300.0 / (180.0 + 170.0 + 150.0),
+                ),
+                (
+                    "how busy the old step is without the machine for 12 hours",
+                    300.0 / (720.0 + 710.0 + 690.0),
+                ),
+                (
+                    "blocked machines that wait for a place before the new step",
+                    0.0,
+                ),
+                ("share of places taken before the new step", 0.25),
+                ("the machine goes back to its own step", 0.0),
+                ("a conversion: always 1", 1.0),
+            ],
+        );
+
+        // Without that one nothing could be offered: the conversion of machine 7 can still fail.
+        let last = floor.machines.pop().unwrap();
+        assert_eq!(possible_conversions(&factory, &floor, &[3]), []);
+        floor.machines.push(last);
+
+        // Then it is ready, and machine 4 has a job: the one that was converted can go back.
+        floor.machines[7].state = MachineState::Free;
+        floor.machines[4].state = MachineState::InWork;
+        let (offered, facts) = only_one(&floor);
+        assert_eq!((offered.machine, offered.to), (7, 3));
+        let goes_back = ("the machine goes back to its own step", 1.0);
+        check(CONVERSION_FACTS, &facts[0], &[goes_back]);
     }
 
     #[test]
@@ -968,6 +1105,12 @@ mod tests {
         let to_spare = |minutes: f64| [("time to spare after work and ways", minutes / 60.0)];
         check(JOB_FACTS, &job(6), &to_spare(47.0));
         check(JOB_FACTS, &job(8), &to_spare(95.0));
+
+        // The saw has been converted since bike 3 left it. The bike still has all of its way to go.
+        floor.machines[0].step = 3;
+        let moment = Moment::new(&factory, &floor);
+        let late = ("late bikes in the factory", 5.0 / 30.0);
+        check(JOB_FACTS, &moment.job(&trios[0]), &[late]);
     }
 
     #[test]

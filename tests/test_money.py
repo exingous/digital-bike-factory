@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from random_days import small_breakdowns, small_day, small_factory
+from random_days import small_breakdowns, small_day, small_factory, with_conversions
 
 from bikefactory.cli import main
 from bikefactory.factory import Factory
@@ -16,7 +16,13 @@ from bikefactory.money import Entry, Reason
 from bikefactory.money_report import earned
 from bikefactory.orders import MINUTES_PER_DAY, Day, open_minutes, orders_in_a_row, parse_time
 from bikefactory.results import visits
-from bikefactory.simulator import Breakdown, BreakdownEvent, Simulation, draw_variation
+from bikefactory.simulator import (
+    Breakdown,
+    BreakdownEvent,
+    ConversionEvent,
+    Simulation,
+    draw_variation,
+)
 
 ROOT = Path(__file__).parents[1]
 Output = pytest.CaptureFixture[str]
@@ -226,6 +232,7 @@ def one_worker(minutes: int, **money: object) -> Factory:
         "energy_for_a_machine_hour": 0,
         "repair_parts": {"small": 0},
         "hour_of_work_after_the_shift": 0,
+        "conversion_of_a_machine": 0,
         "wages_an_hour": {"worker": 0, "mechanic": 0},
         "each_day": {"rent": 0, "wear_of_the_machines": 0, "insurance_and_office": 0},
     }
@@ -344,10 +351,14 @@ def test_every_amount_comes_from_the_log_and_none_is_counted_twice() -> None:
         variation = draw_variation(factory, days, seed)
         breakdowns = small_breakdowns(luck, factory, days, variation)
         factory = factory.model_copy(update={"orders_can_be_refused": seed % 2 == 0})
+        if seed % 3 == 0:
+            factory = with_conversions(luck, factory)
         run = Simulation(factory, days, variation, breakdowns)
-        while run.offer() or run.repairs() or run.trios():
+        while run.offer() or run.repairs() or run.conversions() or run.trios():
             if run.offer():
                 run.answer(accept=luck.random() < 0.7)
+            elif run.conversions():
+                run.convert(0)
             else:
                 (run.send_mechanic if run.repairs() else run.choose)(0)
         entries = run.entries()
@@ -360,7 +371,7 @@ def test_every_amount_comes_from_the_log_and_none_is_counted_twice() -> None:
         summary = run.summary()
         assert summary is not None
         assert summary.profit == sum(entry.cents for entry in by_hand) / 100
-    assert len(met) == 11 and refusals > 100  # every reason was compared
+    assert len(met) == 12 and refusals > 100  # every reason was compared
 
 
 def _some_rush(luck: random.Random, day: Day) -> Day:
@@ -428,6 +439,9 @@ def _from_the_journeys(factory: Factory, days: list[Day], run: Simulation) -> li
         if isinstance(event, BreakdownEvent):
             parts = Fraction(str(money.repair_parts[event.breakdown.size]))
             pay(event.minute, "repair parts", parts, None, event.breakdown.machine)
+        if isinstance(event, ConversionEvent) and event.what == "converting":
+            parts = Fraction(str(money.conversion_of_a_machine))
+            pay(event.minute, "conversion", parts, None, event.conversion.machine)
     shifts = [
         (factory.shifts[w.shift], money.wages_an_hour.worker) for w in factory.workers.values()
     ]

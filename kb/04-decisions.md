@@ -724,7 +724,8 @@ Decision:
 - A network that never learned to refuse can't go on learning in this factory: a new one starts from nothing, as the project promises.
 - Converting: 60 minutes of the mechanic and $400, inside two families: tables (Cut, Bend, Sand) and stations (Decals, Wheels, Drivetrain,
   Assemble, Test). It is only offered for a step that has fewer machines than usual, because one is broken for 12 opening hours or more or is
-  lent away, and only one machine: from the step of its family that will be the least busy without it. A step keeps at least one machine.
+  lent away, and only one machine: from the step of its family that will be the least busy
+  without it, among those with a machine free at that moment: waiting for one would cost the time to win. A step keeps at least one machine.
 - If the network doesn't learn to convert, a simple rule does it, for every method alike, and the page says who decided.
 Example: week 5457, one of two test benches breaks on Tuesday at 21:23, until Friday. Waiting: the week loses $40,985. A decals table becomes a
 test bench within the hour: it earns $13,609.

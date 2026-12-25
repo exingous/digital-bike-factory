@@ -10,7 +10,7 @@ from bikefactory.cli import main
 from bikefactory.factory import Factory
 from bikefactory.orders import Day
 from bikefactory.report import journey, summary
-from bikefactory.simulator import Breakdown, Simulation
+from bikefactory.simulator import BlockedEvent, Breakdown, Simulation
 
 ROOT = Path(__file__).parents[1]
 TINY = ROOT / "data/tiny-factory.json"
@@ -280,3 +280,25 @@ def test_several_days_say_the_day_also_for_a_bike_finished_after_midnight(
 
     assert main([*two_days, "--order", "O1"]) == 2
     assert "day 1 O1" in capsys.readouterr().err  # says how to write it
+
+
+def test_a_bike_that_gets_stuck_after_the_last_closing_costs_the_day_nothing() -> None:
+    # Ana cuts O1 from 23:40 to 23:57 and O2 until 00:14. The cart needs 30 minutes to fetch O1, so
+    # O2 finds the spot beside the saw taken, after the day is over.
+    slow = Factory.model_validate(
+        factory_with(
+            map=factory_with()["map"] | {"metres_per_square": 600},
+            carts={"number": 1, "promised_minutes_per_ride": 1},
+            shifts={"Day": {"start": "08:00", "end": "24:00"}},
+            models={"City": {"minutes": {"Cut": 20, "Weld": 30}}},
+        )
+    )
+    order: dict[str, object] = {"release": 940, "deadline": 950}
+    days = [day_of(slow, order, order)]
+    played = run(slow, days, [])
+
+    assert [(e.minute, e.what) for e in played.log() if isinstance(e, BlockedEvent)] == [
+        (974, "spot taken"),
+        (987, "moved on"),
+    ]
+    assert "Cut 1 2% 0% 0% 98%" in words(summary(slow, days, played))  # 20 of 960 minutes

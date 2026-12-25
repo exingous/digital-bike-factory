@@ -1,7 +1,7 @@
 // What a week has earned until one minute, and what that is made of. rust/src/money.rs works out every
 // amount (D-045); here they are only put together. No drawing and no React here.
 
-import { MINUTES_PER_DAY, type Moves } from "./moves.ts";
+import { MINUTES_PER_DAY, type Moves, stepAt } from "./moves.ts";
 import type { Entry, Factory, Reason, Week } from "./simulator.ts";
 
 /** Everything is in cents. What goes out is below 0. */
@@ -35,18 +35,24 @@ type Kind = {
   about: string;
   reasons: Reason[];
   partOf: (entry: Entry) => string;
-  counted?: "bike" | "change" | "breakdown"; // to say how many, where that helps
+  counted?: "bike" | "change" | "breakdown" | "conversion"; // to say how many, where that helps
 };
 
 const PARTS = 5; // the largest ones have their own row
 
 /** What came in and what went out, the largest first. */
-export function linesOf(factory: Factory, week: Week, books: Books): { in: Line[]; out: Line[] } {
+export function linesOf(
+  factory: Factory,
+  week: Week,
+  moves: Moves,
+  books: Books,
+): { in: Line[]; out: Line[] } {
   const numberOf = (group: Entry[], what: Kind["counted"]) =>
     what === "bike"
       ? group.reduce((bikes, { order = 0 }) => bikes + week.orders[order].quantity, 0)
       : group.length;
-  const [first, ...others] = kindsOf(factory, week).map(({ reasons, partOf, counted, ...kind }) => {
+  const kinds = kindsOf(factory, week, moves);
+  const [first, ...others] = kinds.map(({ reasons, partOf, counted, ...kind }) => {
     const entries = books.entries.filter(({ reason }) => reasons.includes(reason));
     const groups = new Map<string, Entry[]>();
     for (const entry of entries) {
@@ -68,15 +74,22 @@ export function linesOf(factory: Factory, week: Week, books: Books): { in: Line[
   return { in: [first], out: others.sort(largestFirst) };
 }
 
-function kindsOf(factory: Factory, week: Week): Kind[] {
+function kindsOf(factory: Factory, week: Week, moves: Moves): Kind[] {
   const { machines, areas, models, numbers } = factory;
-  const { money, machine_steps } = numbers;
+  const { money, conversions } = numbers;
   const { each_hour, at_most } = money.late_order_costs_percent;
   const dollars = (cents: number) => inMoney(factory, cents, cents % 100 ? 2 : 0);
   const orderOf = ({ order = 0 }: Entry) => week.orders[order];
   const modelOf = (entry: Entry) => models[orderOf(entry).model];
   const machineOf = ({ machine = 0 }: Entry) => machines[machine].name;
   const dayOf = (minute: number) => week.weekdays[Math.floor(minute / MINUTES_PER_DAY)];
+  const converted: Kind = {
+    name: "Converted machines",
+    about: `To turn a machine into one for another step costs ${dollars(money.conversion_of_a_machine)}.`,
+    reasons: ["conversion"],
+    partOf: machineOf,
+    counted: "conversion",
+  };
   return [
     {
       name: "Bikes sold",
@@ -129,8 +142,10 @@ function kindsOf(factory: Factory, week: Week): Kind[] {
       name: "Energy",
       about: `A machine at work costs ${dollars(money.energy_for_a_machine_hour)} an hour, counted at the end of each job.`,
       reasons: ["energy"],
-      partOf: ({ machine = 0 }) => areas[machine_steps[machine]].step,
+      // Of the job that ends at this minute. The next conversion can begin in the same one.
+      partOf: ({ machine = 0, minute }) => areas[stepAt(factory, moves, machine, minute - 1)].step,
     },
+    ...(conversions ? [converted] : []),
   ];
 }
 

@@ -147,8 +147,8 @@ export function Page(props: {
           <MoneyPanel
             {...{ factory }}
             week={game.week}
-            who={{ title: game.who.method.title, books }}
-            rival={{ title: game.rival.method.title, books: rivalBooks }}
+            who={{ title: game.who.method.title, moves: game.who.moves, books }}
+            rival={{ title: game.rival.method.title, moves: game.rival.moves, books: rivalBooks }}
           />
         </SidePanel>
       )}

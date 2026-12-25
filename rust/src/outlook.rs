@@ -1,0 +1,56 @@
+//! How busy the steps will be in the next hours. What refusing an order and converting a machine have
+//! to know (D-048).
+
+use crate::factory::Factory;
+use crate::facts::work_ahead;
+use crate::floor::{Floor, MachineState};
+use crate::score::open_minutes_between;
+
+/// Each question about how busy a step is gets two answers: for the next 3 hours, and for 12.
+pub const HOURS: [f64; 2] = [3.0, 12.0];
+
+/// The floor counted once.
+pub struct Outlook {
+    /// The work still to come at each step, in base minutes.
+    pub ahead: Vec<f64>,
+    /// What the machines of each step can do in that time, in minutes: `can_do[0]` in 3 hours.
+    can_do: [Vec<f64>; 2],
+}
+
+impl Outlook {
+    pub fn new(factory: &Factory, floor: &Floor) -> Outlook {
+        let ahead = work_ahead(factory, floor);
+        let can_do = HOURS.map(|hours| {
+            let mut minutes = vec![0.0; ahead.len()];
+            for (machine, this) in floor.machines.iter().enumerate() {
+                let out = works_again_in(factory, floor, machine) as f64;
+                minutes[this.step] += (hours * 60.0 - out).max(0.0);
+            }
+            minutes
+        });
+        Outlook { ahead, can_do }
+    }
+
+    /// The work ahead of a step against what its machines can do, if they could do so many minutes
+    /// `more`, or less. 1: they need all of the time for it. Without any machine a step counts as a
+    /// quarter of one: it is not endless.
+    pub fn busy(&self, step: usize, more: [f64; 2]) -> [f64; 2] {
+        [0, 1].map(|n| {
+            let quarter = HOURS[n] * 60.0 / 4.0;
+            self.ahead[step] / (self.can_do[n][step] + more[n]).max(quarter)
+        })
+    }
+}
+
+/// In how many opening minutes a machine works again. 0 for most of them.
+pub fn works_again_in(factory: &Factory, floor: &Floor, machine: usize) -> u64 {
+    match floor.machines[machine].state {
+        MachineState::Broken(broken) => {
+            let open_each_day = factory.numbers.open_minutes;
+            open_minutes_between(floor.now, broken.part_arrives, open_each_day)
+                + broken.work_left(floor.now)
+        }
+        MachineState::Converting { until, .. } => until - floor.now,
+        MachineState::Free | MachineState::InWork | MachineState::Blocked => 0,
+    }
+}

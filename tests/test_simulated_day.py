@@ -7,16 +7,24 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-from random_days import cramped, small_breakdowns, small_day, small_factory, with_carts
+from random_days import (
+    cramped,
+    small_breakdowns,
+    small_day,
+    small_factory,
+    with_carts,
+    with_conversions,
+)
 from rule_check import Answer, Offer, check_run
 
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
-from bikefactory.rules import Rule, load_expert
+from bikefactory.rules import ExpertSettings, Rule, load_expert
 from bikefactory.runs import Runs
 from bikefactory.simulator import (
     BlockedEvent,
     Breakdown,
+    ConversionEvent,
     JobEvent,
     OrderEvent,
     RideEvent,
@@ -92,6 +100,8 @@ def story_of(machine: str, played: Simulation) -> list[tuple[int, str]]:
             where = event.machine
         elif isinstance(event, OrderEvent | RideEvent):
             continue
+        elif isinstance(event, ConversionEvent):
+            where = event.conversion.machine
         else:
             where = (event.breakdown if event.what == "breakdown" else event.repair).machine
         if where == machine and event.what != "choice":
@@ -545,7 +555,9 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
     met: Counter[str] = Counter()
     large = load_factory(ROOT / "data/factory.json")
     rules: list[Rule] = ["oldest-first", "closest-deadline", "quickest-first"]
-    rules.append(load_expert(ROOT / "data/expert-rule.json").rule)
+    expert = load_expert(ROOT / "data/expert-rule.json").rule
+    assert isinstance(expert, ExpertSettings)
+    rules.append(expert.model_copy(update={"conversion_must_ease": 0}))  # it converts more often
     for seed in range(400):
         luck = random.Random(seed)
         factory = large if seed < 4 else small_factory(luck)
@@ -558,12 +570,16 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
         breakdowns = small_breakdowns(luck, factory, days, variation)
         if can_refuse := seed % 3 == 0:
             factory = factory.model_copy(update={"orders_can_be_refused": True})
+        if can_convert := seed % 5 < 4:
+            factory = with_conversions(random.Random(f"conversions {seed}"), factory)
         played = Simulation(factory, days, variation, breakdowns)
         offers: list[Offer] = []
         answers: list[Answer] = []
         picks = []
-        while (order := played.offer()) or played.repairs() or played.trios():
-            options = played.repairs() or played.trios()
+        while (
+            (order := played.offer()) or played.repairs() or played.conversions() or played.trios()
+        ):
+            options = played.repairs() or played.conversions() or played.trios()
             if order:
                 assert can_refuse and not options  # what is possible depends on the answer
                 now = played.now
@@ -574,22 +590,31 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
                 answers.append((now, order, not played.refused()[order]))
                 continue
             offers.append((played.now, options))
-            assert not (played.repairs() and played.trios())  # the mechanic is sent first
-            if seed % 2:  # any choice at all must respect the rules
+            # One question at a time: the mechanic is sent first, the jobs come last.
+            asked = [bool(played.repairs()), bool(played.conversions()), bool(played.trios())]
+            assert sum(asked) == 1 and (can_convert or not played.conversions())
+            if seed % 2 == 0:
+                played.play(rules[seed // 2 % 4], stop_at=len(offers) + len(answers))
+            elif played.conversions() and luck.random() < 0.3:
+                played.convert(None)
+            else:  # any choice at all must respect the rules
                 place = luck.randrange(len(options))
                 picks.append(options[place])
-                (played.send_mechanic if played.repairs() else played.choose)(place)
-            else:
-                played.play(rules[seed // 2 % 4], stop_at=len(offers) + len(answers))
+                choose = played.send_mechanic if played.repairs() else played.choose
+                (played.convert if played.conversions() else choose)(place)
         log = played.log()
 
         finished = played.finished()
         replay = check_run(factory, days, variation, breakdowns, offers, answers, log, finished)
         if seed % 2:
             chosen = [
-                event.trio if event.what == "choice" else event.repair
+                event.trio
+                if event.what == "choice"
+                else event.repair
+                if event.what == "sent"
+                else event.conversion
                 for event in log
-                if event.what == "choice" or event.what == "sent"
+                if event.what == "choice" or event.what == "sent" or event.what == "converting"
             ]
             assert chosen == picks
 
@@ -597,10 +622,13 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
         refused = played.refused()
         met["bike unfinished"] += any(finished[o] is None and not refused[o] for o in finished)
         met["order refused by the expert rule"] += seed % 8 == 6 and any(refused.values())
+        met["machine converted by the expert rule"] += (
+            seed % 8 == 6 and replay.seen["machine converted"] > 0
+        )
         met["machine broken at the end"] += bool(replay.broken)
         met["bike blocked at the end"] += bool(replay.blocked)
-    # All 26 rare situations were met several times, or the days are too easy to prove much.
-    assert len(met) == 26 and min(met.values()) >= 5, met
+    # All 35 rare situations were met several times, or the days are too easy to prove much.
+    assert len(met) == 35 and min(met.values()) >= 5, met.most_common()
 
 
 def test_the_same_seeds_give_the_same_log_and_another_seed_changes_times_or_breakdowns() -> None:
@@ -617,11 +645,15 @@ def test_the_same_seeds_give_the_same_log_and_another_seed_changes_times_or_brea
 
 
 def two_large_days(
-    times_seed: int = 7, breakdowns_seed: int = 7, can_refuse: bool = False
+    times_seed: int = 7, breakdowns_seed: int = 7, more_choices: bool = False
 ) -> Simulation:
-    """Always the same orders; the seeds draw the step times and the breakdowns."""
+    """Always the same orders; the seeds draw the step times and the breakdowns. `more_choices`:
+    orders can be refused and machines converted."""
     factory = load_factory(ROOT / "data/factory.json")
-    factory = factory.model_copy(update={"orders_can_be_refused": can_refuse})
+    assert factory.conversions
+    conversions = factory.conversions.model_copy(update={"allowed": more_choices})
+    changes = {"orders_can_be_refused": more_choices, "conversions": conversions}
+    factory = factory.model_copy(update=changes)
     days = Runs(factory, "tuning").run(1, days=2).days[:2]
     return Simulation(
         factory,
@@ -660,25 +692,32 @@ def test_a_run_stopped_at_a_choice_and_copied_can_go_on_differently() -> None:
     assert original.log()[: len(before)] == different.log()[: len(before)] == before
 
 
-def test_who_accepts_every_order_plays_as_in_a_factory_that_can_refuse_none() -> None:
-    must_accept = two_large_days(can_refuse=False)
-    must_accept.play()
-    assert must_accept.offer() is None
+def test_who_refuses_and_converts_nothing_plays_as_where_that_is_impossible() -> None:
+    # With these breakdowns a machine waits long for its part, so there is something to convert.
+    usual = two_large_days(breakdowns_seed=2)
+    usual.play()
 
-    may_refuse = two_large_days(can_refuse=True)
-    asked = []
-    while may_refuse.offer() or may_refuse.trios() or may_refuse.repairs():
-        if order := may_refuse.offer():
-            asked.append(order)
-            may_refuse.answer(accept=True)
+    asked = two_large_days(breakdowns_seed=2, more_choices=True)
+    orders = []
+    machines = 0
+    while asked.offer() or asked.repairs() or asked.conversions() or asked.trios():
+        if order := asked.offer():
+            orders.append(order)
+            asked.answer(accept=True)
+        elif asked.conversions():
+            machines += 1
+            asked.convert(None)
         else:  # one choice of the same rule
-            may_refuse.play(stop_at=len(asked) + _choices_in(may_refuse) + 1)
+            asked.play(stop_at=len(orders) + machines + _choices_in(asked) + 1)
 
-    assert may_refuse.log() == must_accept.log()
-    assert may_refuse.summary() == must_accept.summary()
-    assert sorted(asked) == sorted(may_refuse.finished())  # it was asked once about each order
+    assert asked.log() == usual.log()
+    assert asked.summary() == usual.summary()
+    assert sorted(orders) == sorted(asked.finished())  # it was asked once about each order
+    assert machines > 0
     with pytest.raises(ValueError, match="no order waits for an answer"):
-        may_refuse.answer(accept=False)
+        asked.answer(accept=False)
+    with pytest.raises(ValueError, match="there is nothing to convert"):
+        asked.convert(None)
 
 
 def _choices_in(run: Simulation) -> int:

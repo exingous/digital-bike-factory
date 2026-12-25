@@ -3206,7 +3206,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory run --week N` names the conversions",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       77
+      ],
+      "model": "opus",
+      "tokens": 327000
+     }
     },
     {
      "id": "E15-S03",

@@ -7,7 +7,7 @@ from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
 from bikefactory.rules import (
     FACTS,
-    ORDER_FACTS,
+    MORE_FACTS,
     ExpertSettings,
     Network,
     Rule,
@@ -40,6 +40,7 @@ EXPERT = ExpertSettings(
     other_work_delays_times=0,
     busy_minute_costs=0,
     hours_ahead_are_normal=0,
+    conversion_must_ease=0.5,
 )
 SIMPLE: list[Rule] = ["oldest-first", "closest-deadline", "quickest-first"]
 
@@ -468,13 +469,11 @@ def test_the_genetic_algorithm_and_the_network_can_refuse_by_the_facts_of_an_ord
 ) -> None:
     # Accept from an hour to spare on: 1 x the hours - 1 is then 0 or more.
     to_spare = "its time to spare after work and ways"
-    weights = Weights(
-        dict.fromkeys((*FACTS, *ORDER_FACTS), 0.0) | {to_spare: 1.0, "always 1": -1.0}
-    )
+    weights = Weights(dict.fromkeys((*FACTS, *MORE_FACTS), 0.0) | {to_spare: 1.0, "always 1": -1.0})
     # A unit gives nothing below 0, so this one counts the part of the hour that is missing, and
     # that counts against the order.
     trained = network(
-        {(to_spare, 0): -1, ("always 1", 0): 1, ("own 0", 0): 1, ("last", 0): -1}, orders=True
+        {(to_spare, 0): -1, ("always 1", 0): 1, ("own 0", 0): 1, ("last", 0): -1}, more=True
     )
     enough: dict[str, object] = {"deadline": "10:00"}
     too_little: dict[str, object] = {"deadline": "09:59"}
@@ -486,16 +485,16 @@ def test_the_genetic_algorithm_and_the_network_can_refuse_by_the_facts_of_an_ord
 
 
 def network(
-    numbers: dict[tuple[str, int], float], save_paint: float = 0, orders: bool = False
+    numbers: dict[tuple[str, int], float], save_paint: float = 0, more: bool = False
 ) -> Network:
     """The one that has these numbers and 0 everywhere else, to work its scores out by hand. Each
-    number says how much something counts for one of the 16 units that read it. `orders`: it also
-    reads the facts about new orders."""
+    number says how much something counts for one of the 16 units that read it. `more`: it also
+    reads the facts about new orders and conversions."""
     read_first = [*FACTS, "a repair", "save paint", "start"]
     read_second = [f"{of} {unit}" for of in ("own", "average") for unit in range(16)]
     rows = [*read_first, *read_second, "second start", "last"]  # as in rust/src/network.rs
-    rows += [*ORDER_FACTS] * orders
-    all_numbers = [0.0] * len(new_network(1, with_orders=orders).numbers)
+    rows += [*MORE_FACTS] * more
+    all_numbers = [0.0] * len(new_network(1, with_more=more).numbers)
     assert len(all_numbers) == 16 * len(rows)
     for (what, unit), number in numbers.items():
         all_numbers[16 * rows.index(what) + unit] = number
@@ -555,6 +554,33 @@ def test_the_expert_rule_and_the_trained_network_are_far_ahead_of_the_others() -
     played = play_many(weeks, [*(method.rule for method in good), *SIMPLE])
     for expert, network, *others in zip(*played, strict=True):
         assert min(expert.score, network.score) > max(other.score for other in others) + 10
+
+
+def test_tuning_leaves_the_settings_alone_that_change_nothing_in_this_factory() -> None:
+    large = load_factory(ROOT / "data/factory.json")
+    assert large.conversions
+    refuse: dict[str, object] = {"orders_can_be_refused": True}
+    convert: dict[str, object] = {
+        "conversions": large.conversions.model_copy(update={"allowed": True})
+    }
+
+    def tuned(changes: dict[str, object], rounds: int = 1) -> dict[str, float]:
+        factory = large.model_copy(update=changes)
+        return dict(tune(factory, 1, rounds, weeks=1, say=lambda line: None))
+
+    start = tuned({}, rounds=0)
+    for_orders = {
+        *("new_work_takes_times", "busiest_step_delays_times", "other_work_delays_times"),
+        *("busy_minute_costs", "hours_ahead_are_normal"),
+    }
+    for changes, unchanged in (
+        ({}, for_orders | {"conversion_must_ease"}),
+        (refuse, {"conversion_must_ease"}),
+        (convert, for_orders),
+        ({**refuse, **convert}, set()),
+    ):
+        now = tuned(changes)
+        assert {name for name in start if now[name] == start[name]} == unchanged
 
 
 def test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_weeks() -> None:

@@ -1,42 +1,48 @@
 //! Chooses by a sum: each fact of an option (see `facts.rs`) times the weight of that fact. The
-//! highest sum wins. An order is accepted if its sum is 0 or more. The genetic algorithm finds the
-//! weights.
+//! highest sum wins. An order is accepted if its sum is 0 or more, and a machine is only converted if
+//! the sum is above 0. The genetic algorithm finds the weights.
 
 use crate::choices::{Repair, Trio};
+use crate::conversion::{Conversion, Exchange};
 use crate::factory::{Factory, Order};
-use crate::facts::{Fact, JOB_FACTS, Moment, ORDER_FACTS, REPAIR_FACTS};
+use crate::facts::{CONVERSION_FACTS, Fact, JOB_FACTS, Moment, ORDER_FACTS, REPAIR_FACTS};
 use crate::floor::Floor;
 use crate::offer::Offer;
 
 pub struct Weights {
     job: Vec<f64>,
     repair: Vec<f64>,
-    /// Empty if they were learned where no order can be refused: then every order is accepted.
+    /// Both are empty if they were learned where there is nothing to refuse or convert: then every order
+    /// is accepted, and every machine stays as it is.
     order: Vec<f64>,
+    conversion: Vec<f64>,
 }
 
 impl Weights {
     /// One weight per fact: those of `JOB_FACTS`, then those of `REPAIR_FACTS`, and maybe those of
-    /// `ORDER_FACTS`. One too few would leave a fact out without a word, so that is an error. So is a
-    /// weight that is not a real number, as from a training gone wrong: such sums can't be compared.
+    /// `ORDER_FACTS` and `CONVERSION_FACTS`. One too few would leave a fact out without a word, so that
+    /// is an error. So is a weight that is not a real number, as from a training gone wrong: such sums
+    /// can't be compared.
     pub fn new(mut all: Vec<f64>) -> Result<Weights, String> {
         let facts = JOB_FACTS.len() + REPAIR_FACTS.len();
-        let with_orders = facts + ORDER_FACTS.len();
-        if all.len() != facts && all.len() != with_orders {
+        let with_more = facts + ORDER_FACTS.len() + CONVERSION_FACTS.len();
+        if all.len() != facts && all.len() != with_more {
             let given = all.len();
             return Err(format!(
-                "{given} weights for {facts} facts, or {with_orders} with orders"
+                "{given} weights for {facts} facts, or {with_more} with orders and conversions"
             ));
         }
         if let Some(place) = all.iter().position(|weight| !weight.is_finite()) {
             return Err(format!("weight {place} is {}, not a number", all[place]));
         }
-        let order = all.split_off(facts);
+        let mut order = all.split_off(facts);
+        let conversion = order.split_off(order.len().min(ORDER_FACTS.len()));
         let repair = all.split_off(JOB_FACTS.len());
         Ok(Weights {
             job: all,
             repair,
             order,
+            conversion,
         })
     }
 }
@@ -47,6 +53,22 @@ pub fn accepts(weights: &Weights, factory: &Factory, floor: &Floor, order: &Orde
     }
     let offer = Offer::new(factory, floor, order);
     sum(&weights.order, ORDER_FACTS, &offer) >= 0.0
+}
+
+pub fn choose_conversion(
+    weights: &Weights,
+    factory: &Factory,
+    floor: &Floor,
+    conversions: &[Conversion],
+) -> Option<usize> {
+    if weights.conversion.is_empty() {
+        return None;
+    }
+    let exchanges = Exchange::all(factory, floor, conversions);
+    let sum = |exchange: &Exchange| sum(&weights.conversion, CONVERSION_FACTS, exchange);
+    let steps = |exchange: &Exchange| exchange.to; // they all go to another one
+    let best = highest(&exchanges, sum, steps);
+    (sum(&exchanges[best]) > 0.0).then_some(best)
 }
 
 pub fn choose_job(weights: &Weights, factory: &Factory, floor: &Floor, trios: &[Trio]) -> usize {

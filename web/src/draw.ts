@@ -111,7 +111,9 @@ export function drawFloor(pen: Pen, factory: Factory, floor: Floor, width: numbe
   factory.machines.forEach(({ sign, name }, number) => {
     const machine = floor.machines[number];
     const worker = machine.job && floor.workers[machine.job.worker];
-    drawMachine(pen, ...corner(sign), size, name, machine, floor.minute, worker);
+    const isOther = machine.step !== factory.numbers.machine_steps[number];
+    const label = isOther ? `\u2192${factory.areas[machine.step].step}` : name; // it was converted
+    drawMachine(pen, ...corner(sign), size, label, machine, floor.minute, worker);
   });
   drawBreakRoom(pen, factory, floor, size);
 }
@@ -231,6 +233,7 @@ const GROUND: Record<State, string> = {
   "waits for part": DEEP,
   "waits for mechanic": DEEP,
   "in repair": DEEP,
+  "in conversion": DEEP,
 };
 
 function drawMachine(
@@ -238,13 +241,13 @@ function drawMachine(
   x: number,
   y: number,
   size: number,
-  name: string, // "Weld 4", or nothing in the legend
+  name: string, // "Weld 4", "→Weld" after a conversion, or nothing in the legend
   { state, bike, job, partArrives }: Machine,
   minute: number,
   worker?: Person,
 ): void {
   const named = size >= NAMED && name !== "";
-  const [step, number] = name.split(" ");
+  const [step, number = ""] = name.split(" ");
   pen.fillStyle = GROUND[state];
   pen.strokeStyle = LINE;
   pen.lineWidth = 1.2;
@@ -274,9 +277,9 @@ function drawMachine(
     drawPerson(pen, x + size * 0.79, middle + size * 0.02, size * 0.38, !worker.onShift);
   }
   if (GROUND[state] !== DEEP) return;
-  drawCross(pen, x + size * 0.35, middle, size * 0.19);
+  if (state !== "in conversion") drawCross(pen, x + size * 0.35, middle, size * 0.19);
   const side = x + size * 0.76;
-  if (state === "in repair") {
+  if (state === "in repair" || state === "in conversion") {
     drawMechanic(pen, side - size * 0.07, middle + size * 0.02, size * 0.36);
   } else if (state === "waits for mechanic") {
     drawHourglass(pen, side, middle, size * 0.34);
@@ -542,7 +545,7 @@ function drawTrails(
 const plain: Look = { colour: null, rush: false, late: false };
 const bare = { ...plain, number: 0 };
 const machine = (pen: Pen, state: State, more?: Partial<Machine>) =>
-  drawMachine(pen, 1, -3, 34, "", { state, ...more }, 0);
+  drawMachine(pen, 1, -3, 34, "", { step: 0, state, ...more }, 0);
 const area = (pen: Pen, slots: Area["slots"], full: boolean) =>
   drawArea(pen, 1, -3, 34, "", { onPaper: 0, slots, full }, 4);
 /** One small picture for the legend: `drawing` gets a pen and works on 36 by 34 pixels, from -3 down to 31. */

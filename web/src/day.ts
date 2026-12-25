@@ -1,6 +1,7 @@
 // What is true at one whole minute. No drawing and no React here.
 
 import {
+  type Conversion,
   type Job,
   latest,
   MINUTES_PER_DAY,
@@ -8,6 +9,7 @@ import {
   type Order,
   type Results,
   type Stuck,
+  stepAt,
 } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 
@@ -25,10 +27,13 @@ export type State =
   | "blocked" // done, but the bike can't leave
   | "waits for part" // these three: it is broken
   | "waits for mechanic"
-  | "in repair";
+  | "in repair"
+  | "in conversion"; // a mechanic turns it into a machine for another step
 
 export type Machine = {
+  step: number; // during a conversion already the new one
   state: State;
+  conversion?: Conversion; // the one that goes on
   bike?: Bike; // also on a broken machine, if it was done and could not leave
   job?: Job;
   stuck?: Stuck; // the bike on it is done
@@ -36,6 +41,9 @@ export type Machine = {
   partArrives?: number;
   repaired?: number; // from 0 to 1
 };
+
+/** A machine in conversion still looks like the one that it was. */
+export const looksLike = ({ step, conversion }: Machine) => conversion?.oldStep ?? step;
 
 export type Area = {
   onPaper: number; // orders that nobody has started
@@ -64,7 +72,10 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
   });
   const floor: Floor = {
     minute,
-    machines: factory.machines.map(() => ({ state: "idle" })),
+    machines: factory.machines.map((_, machine) => ({
+      step: stepAt(factory, moves, machine, minute),
+      state: "idle",
+    })),
     areas: factory.areas.map(() => ({ onPaper: 0, slots: [], full: false })),
     workers: workers.map(({ shift }) => person(shift)),
     mechanics: mechanics.map(person),
@@ -90,6 +101,12 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
         machine.state = minute < partArrives ? "waits for part" : "waits for mechanic";
         machine.partArrives = partArrives;
       }
+    }
+    const conversion = latest(moves.conversions[number], minute, ({ from }) => from);
+    if (conversion !== undefined && minute < conversion.until) {
+      machine.state = "in conversion";
+      machine.conversion = conversion;
+      floor.mechanics[conversion.mechanic].machine = number;
     }
   });
 

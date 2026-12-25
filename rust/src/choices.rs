@@ -11,6 +11,7 @@ pub struct Trio {
     /// Its place in `Floor::bikes`.
     pub bike: usize,
     pub machine: usize,
+    pub step: usize,
     /// Without the change of colour, which comes on top.
     pub planned_minutes: u64,
     pub paint_change_minutes: u64,
@@ -35,7 +36,7 @@ pub fn possible_trios(factory: &Factory, floor: &Floor) -> Vec<Trio> {
     if workers.is_empty() {
         return trios;
     }
-    let machines = different_free_machines(factory, floor);
+    let machines = different_free_machines(floor);
     // Most bikes wait at a step where nothing can start now. Knowing that once per step saves
     // looking at every machine and worker for each of them.
     let steps = factory.numbers.base_minutes[0].len();
@@ -43,7 +44,7 @@ pub fn possible_trios(factory: &Factory, floor: &Floor) -> Vec<Trio> {
         .map(|step| {
             machines
                 .iter()
-                .any(|&machine| factory.numbers.machine_steps[machine] == step)
+                .any(|&machine| floor.machines[machine].step == step)
                 && workers
                     .iter()
                     .any(|&worker| factory.numbers.workers[worker].speeds[step].is_some())
@@ -58,7 +59,7 @@ pub fn possible_trios(factory: &Factory, floor: &Floor) -> Vec<Trio> {
             continue;
         }
         for &machine in &machines {
-            if factory.numbers.machine_steps[machine] != step {
+            if floor.machines[machine].step != step {
                 continue;
             }
             let paint_change_minutes = paint_change(factory, &floor.machines[machine], bike);
@@ -68,6 +69,7 @@ pub fn possible_trios(factory: &Factory, floor: &Floor) -> Vec<Trio> {
                         worker,
                         bike: place,
                         machine,
+                        step,
                         planned_minutes,
                         paint_change_minutes,
                     });
@@ -99,12 +101,12 @@ fn free_workers(factory: &Factory, floor: &Floor) -> Vec<usize> {
 
 /// Free machines, without those that change nothing to the choice: of several with the same
 /// step and the same last colour, only the first one in the factory file.
-fn different_free_machines(factory: &Factory, floor: &Floor) -> Vec<usize> {
-    let steps = &factory.numbers.machine_steps;
+fn different_free_machines(floor: &Floor) -> Vec<usize> {
     let mut different: Vec<usize> = Vec::new();
     for (machine, this) in floor.machines.iter().enumerate() {
         let is_the_same = |&other: &usize| {
-            steps[other] == steps[machine] && floor.machines[other].colour == this.colour
+            let other = &floor.machines[other];
+            (other.step, other.colour) == (this.step, this.colour)
         };
         if this.state == MachineState::Free && !different.iter().any(is_the_same) {
             different.push(machine);
@@ -152,13 +154,17 @@ pub fn broken_machines(floor: &Floor) -> impl Iterator<Item = (usize, &Broken)> 
 
 /// The free mechanics who are there. Of several who stay until the same time, only the first one
 /// in the factory file: the others change nothing to the choice.
-fn different_free_mechanics(factory: &Factory, floor: &Floor) -> Vec<usize> {
+pub fn different_free_mechanics(factory: &Factory, floor: &Floor) -> Vec<usize> {
     let shifts = &factory.numbers.mechanics;
     let mut different: Vec<usize> = Vec::new();
     for (mechanic, shift) in shifts.iter().enumerate() {
-        let is_busy = broken_machines(floor)
-            .filter_map(|(_, broken)| broken.mechanic)
-            .any(|at_work| at_work.mechanic == mechanic);
+        let is_busy = floor.machines.iter().any(|machine| match machine.state {
+            MachineState::Broken(broken) => {
+                broken.mechanic.is_some_and(|at| at.mechanic == mechanic)
+            }
+            MachineState::Converting { conversion, .. } => conversion.mechanic == mechanic,
+            _ => false,
+        });
         let is_the_same = |&other: &usize| shifts[other].end == shift.end;
         if shift.includes(floor.now) && !is_busy && !different.iter().any(is_the_same) {
             different.push(mechanic);

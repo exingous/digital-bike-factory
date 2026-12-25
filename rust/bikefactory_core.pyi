@@ -1,7 +1,7 @@
 """What Python can call in the Rust code. Written by hand: keep it equal to src/python.rs.
 
-The dicts are the structs of src/factory.rs, src/carts.rs, src/map.rs, src/money.rs and
-src/score.rs, which explain each key.
+The dicts are the structs of src/factory.rs, src/carts.rs, src/conversion.rs, src/map.rs,
+src/money.rs and src/score.rs, which explain each key.
 """
 
 from collections.abc import Mapping, Sequence
@@ -52,7 +52,13 @@ class _Money(TypedDict):
     energy_for_a_machine_hour: int
     repair_parts: Sequence[int]
     hour_of_work_after_the_shift: int
+    conversion_of_a_machine: int
     each_day: _EachDay
+
+class _Conversions(TypedDict):
+    families: Sequence[Sequence[int]]
+    minutes: int
+    missed_after_minutes: int
 
 class _Factory(TypedDict):
     machine_steps: Sequence[int]
@@ -66,6 +72,7 @@ class _Factory(TypedDict):
     paint_change_minutes: int
     score: _ScoreRules
     orders_can_be_refused: bool
+    conversions: _Conversions | None
     money: _Money | None
 
 class _Order(TypedDict):
@@ -90,10 +97,12 @@ class _Run(TypedDict):
     breakdowns: Sequence[_BreakdownToCome]
     days: int
 
-# Order, worker, machine, planned minutes, paint change minutes.
-_Trio = tuple[int, int, int, int, int]
+# Order, worker, machine, step, planned minutes, paint change minutes.
+_Trio = tuple[int, int, int, int, int, int]
 # Machine, mechanic, size, broken since, minutes left.
 _Repair = tuple[int, int, int, int, int]
+# Machine, mechanic, old step, new step.
+_Conversion = tuple[int, int, int, int]
 # Order, the machine it is on, the step it has to go to.
 _Blocked = tuple[int, int, int]
 # Order, cart, machine, next step, metres empty, metres loaded, fetches the bike, arrives.
@@ -108,6 +117,9 @@ _BlockedEvent = tuple[int, Literal["blocked", "spot taken", "moved on"], _Blocke
 _RideEvent = tuple[int, Literal["cart sent"], _Ride, None]
 _RepairEvent = tuple[int, Literal["sent", "stopped", "repaired"], _Repair, int | None]
 _BreakdownEvent = tuple[int, Literal["breakdown"], _Breakdown, None]
+_ConversionEvent = tuple[
+    int, Literal["converting", "converted", "not converted"], _Conversion, int | None
+]
 
 # Score, share of the accepted orders on time, hours in the factory, colour changes, profit, refused
 # orders.
@@ -121,6 +133,7 @@ _Reason = Literal[
     "energy",
     "repair parts",
     "work after the shift",
+    "conversion",
     "wages",
     "rent",
     "wear of the machines",
@@ -134,23 +147,24 @@ class _Network(TypedDict):
     save_paint: float
 
 # A name, the settings of the expert rule (src/expert.rs), one weight for each of `facts()` and
-# maybe of `order_facts()`, or a network.
+# maybe of `more_facts()`, or a network.
 _Rule = str | Mapping[str, float] | Sequence[float] | _Network
 
 def facts() -> list[tuple[str, str, float, float, float]]:
     """What the AI sees of a job, then of a repair (src/facts.rs): name, group, what the number is
     divided by, lowest and highest value."""
 
-def order_facts() -> list[tuple[str, str, float, float, float]]:
-    """The same for an order that has just arrived. They only count where it can be refused."""
+def more_facts() -> list[tuple[str, str, float, float, float]]:
+    """The same for an order that has just arrived, then for a conversion. They only count where
+    orders can be refused or machines converted."""
 
 def play_games(runs: Sequence[Simulation], rules: Sequence[_Rule], cores: int) -> list[_Summary]:
     """The first run played with the first rule, the second with the second, and so on. Plays copies
     of the runs, on several cores at once."""
 
-def network_first_sizes(with_orders: bool) -> list[float]:
-    """How large each number of a new network should typically be (src/network.rs). `with_orders`:
-    for a factory where orders can be refused."""
+def network_first_sizes(with_more: bool) -> list[float]:
+    """How large each number of a new network should typically be (src/network.rs). `with_more`:
+    for a factory where orders can be refused or machines converted."""
 
 def network_numbers_for_saving_paint() -> tuple[int, int]:
     """The first and the last of the numbers that belong to saving paint, the last not included."""
@@ -197,6 +211,8 @@ class Simulation:
     def repairs(self) -> list[_Repair]: ...
     def offer(self) -> int | None: ...
     def answer(self, accept: bool) -> None: ...
+    def conversions(self) -> list[_Conversion]: ...
+    def convert(self, place: int | None) -> None: ...
     def trios(self) -> list[_Trio]: ...
     def choose(self, place: int) -> None: ...
     def send_mechanic(self, place: int) -> None: ...
@@ -211,5 +227,11 @@ class Simulation:
     def log(
         self,
     ) -> list[
-        _OrderEvent | _JobEvent | _BlockedEvent | _RideEvent | _RepairEvent | _BreakdownEvent
+        _OrderEvent
+        | _JobEvent
+        | _BlockedEvent
+        | _RideEvent
+        | _RepairEvent
+        | _BreakdownEvent
+        | _ConversionEvent
     ]: ...

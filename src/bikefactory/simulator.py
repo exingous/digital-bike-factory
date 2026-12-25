@@ -64,6 +64,16 @@ class Repair:
 
 
 @dataclass(frozen=True)
+class Conversion:
+    """This mechanic can turn this machine into one for another step (D-048)."""
+
+    machine: str
+    mechanic: str
+    old_step: str
+    new_step: str
+
+
+@dataclass(frozen=True)
 class Ride:
     """A cart fetches a bike at a machine and brings it to the area before its next step (D-035)."""
 
@@ -129,7 +139,26 @@ class BreakdownEvent:
     breakdown: Breakdown
 
 
-Event = OrderEvent | JobEvent | BlockedEvent | RideEvent | RepairEvent | BreakdownEvent
+@dataclass(frozen=True)
+class ConversionEvent:
+    """Converting: it has begun. Not converted: the machine broke first, so it stays one for its old
+    step. Leaving all machines as they are is not in the log."""
+
+    minute: int
+    what: Literal["converting", "converted", "not converted"]
+    conversion: Conversion
+    options: int | None  # for "converting": it was picked among this many
+
+
+Event = (
+    OrderEvent
+    | JobEvent
+    | BlockedEvent
+    | RideEvent
+    | RepairEvent
+    | BreakdownEvent
+    | ConversionEvent
+)
 
 
 def draw_variation(factory: Factory, days: Day | Sequence[Day], seed: int | str) -> Variation:
@@ -260,6 +289,17 @@ def _carts_for_rust(factory: Factory) -> "bikefactory_core._Carts | None":
     }
 
 
+def _conversions_for_rust(factory: Factory) -> "bikefactory_core._Conversions | None":
+    rules = factory.conversions
+    if rules is None or not rules.allowed:
+        return None
+    return {
+        "families": [[factory.steps.index(step) for step in family] for family in rules.families],
+        "minutes": rules.minutes,
+        "missed_after_minutes": rules.missed_after_hours * 60,
+    }
+
+
 def run_for_rust(
     factory: Factory,
     days: Day | Sequence[Day],
@@ -302,6 +342,7 @@ def run_for_rust(
                 "hours_late_to_win_nothing": factory.score.hours_late_to_win_nothing,
             },
             "orders_can_be_refused": factory.orders_can_be_refused,
+            "conversions": _conversions_for_rust(factory),
             "money": money_for_rust(factory),
         },
         "orders": [
@@ -340,9 +381,11 @@ class Simulation:
 
     `offer()` is an order that has just arrived and `answer(accept)` accepts or refuses it, if
     this factory may refuse orders. When there is none, `repairs()` lists the broken machines a
-    mechanic can go to now and `send_mechanic(place)` picks one. When there are none, `trios()`
-    lists the jobs that can start and `choose(place)` picks one. All run on to the next choice;
-    when there is none of the three, the run is over. `play()` lets the built-in rules do it.
+    mechanic can go to now and `send_mechanic(place)` picks one. When there are none,
+    `conversions()` lists what machines can become, if this factory may convert some, and
+    `convert(place)` picks one or none. When there are none, `trios()` lists the jobs that can start
+    and `choose(place)` picks one. All run on to the next choice; when there is none of them, the
+    run is over. `play()` lets the built-in rules do it.
     """
 
     def __init__(
@@ -385,9 +428,17 @@ class Simulation:
         """Start the repair at this place in `repairs()`."""
         self._core.send_mechanic(place)
 
+    def conversions(self) -> list[Conversion]:
+        """Which machine can be converted now, one at most for each step that misses a machine.
+        Asked once each morning and after each breakdown, before the jobs of the same minute."""
+        return [self._named_conversion(numbers) for numbers in self._core.conversions()]
+
+    def convert(self, place: int | None) -> None:
+        """Start the conversion at this place in `conversions()`. None: change nothing."""
+        self._core.convert(place)
+
     def trios(self) -> list[Trio]:
-        """The jobs that can start now; empty while there is an order to answer or a repair to
-        choose."""
+        """The jobs that can start now; empty while there is something else to choose."""
         return [self._named_trio(trio) for trio in self._core.trios()]
 
     def choose(self, place: int) -> None:
@@ -395,9 +446,8 @@ class Simulation:
         self._core.choose(place)
 
     def play(self, rule: Rule = "closest-deadline", stop_at: int | None = None) -> None:
-        """Let a rule answer the orders and choose the repairs and the jobs (rust/src/rules.rs).
-        Goes on to the end of the run, or until `stop_at` choices of all kinds have been made since
-        the start."""
+        """Let a rule make all the choices (rust/src/rules.rs). Goes on to the end of the run, or
+        until `stop_at` choices of all kinds have been made since the start."""
         self._core.play(rule_for_rust(rule), stop_at)
 
     def copy(self) -> "Simulation":
@@ -437,6 +487,9 @@ class Simulation:
                 events.append(
                     RepairEvent(event[0], event[1], self._named_repair(event[2]), event[3])
                 )
+            elif event[1] in ("converting", "converted", "not converted"):
+                conversion = self._named_conversion(event[2])
+                events.append(ConversionEvent(event[0], event[1], conversion, event[3]))
             else:
                 events.append(JobEvent(event[0], event[1], self._named_trio(event[2]), event[3]))
         return events
@@ -487,14 +540,13 @@ class Simulation:
         )
         return sorted(named, key=lambda entry: entry.minute)
 
-    def _named_trio(self, trio: tuple[int, int, int, int, int]) -> Trio:
-        order, worker, place, planned_minutes, paint_change_minutes = trio
-        machine = self._factory.machines[place]
+    def _named_trio(self, trio: tuple[int, int, int, int, int, int]) -> Trio:
+        order, worker, machine, step, planned_minutes, paint_change_minutes = trio
         return Trio(
             self._orders[order],
-            machine.step,
+            self._factory.steps[step],
             self._workers[worker],
-            machine.id,
+            self._factory.machines[machine].id,
             planned_minutes,
             paint_change_minutes,
         )
@@ -507,6 +559,15 @@ class Simulation:
             self._factory.machines[machine].id,
             self._factory.steps[next_step],
             *metres_and_minutes,
+        )
+
+    def _named_conversion(self, conversion: tuple[int, int, int, int]) -> Conversion:
+        machine, mechanic, old_step, new_step = conversion
+        return Conversion(
+            self._factory.machines[machine].id,
+            self._mechanics[mechanic],
+            self._factory.steps[old_step],
+            self._factory.steps[new_step],
         )
 
     def _named_repair(self, repair: tuple[int, int, int, int, int]) -> Repair:

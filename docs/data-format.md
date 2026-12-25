@@ -47,6 +47,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `new_orders.rush_percent` | how many orders are rush orders, on average, 0 to 100 | `10` |
 | `new_orders.deadline_times_the_work.calm`, `.normal`, `.hard`, `.rush` | `shortest` and `longest` time from arrival to deadline, as a multiple of the work: the base minutes of the bike, and with carts the way | `{"shortest": 1.5, "longest": 4.0}` |
 | `orders_can_be_refused` | optional, `false` if left out: whether an order can be [refused](#refusing-an-order) when it arrives | `false` |
+| `conversions` | optional: which machines a mechanic can [turn into which](#converting-a-machine), see there | |
 | `step_time_variation_percent` | typical gap between a real step time and its average, 0 to 100 | `20` |
 | `paint_change.step` | the step where changing colour takes time | `"Paint"` |
 | `paint_change.minutes` | whole minutes, 0 or more | `8` |
@@ -95,6 +96,7 @@ error, and so is a price for a model that the factory does not build.
 | `paint_for_a_colour_change` | the paint that is thrown away; 0 if `paint_change.minutes` is 0 | `30` |
 | `energy_for_a_machine_hour` | of a machine at work | `4.80` |
 | `repair_parts.<size>` | for each size of breakdown; `{}` without breakdowns | `{"small": 100, ...}` |
+| `conversion_of_a_machine` | paid when a mechanic begins to turn a machine into one for another step | `400` |
 | `hour_of_work_after_the_shift` | for a worker who ends a job after the shift, on top of the wages | `45` |
 | `wages_an_hour.worker`, `.mechanic` | paid for the hours of their shift, busy or not | `{"worker": 30, "mechanic": 36}` |
 | `each_day.rent`, `.wear_of_the_machines`, `.insurance_and_office` | paid every day | `3000`, `3800`, `6000` |
@@ -122,6 +124,36 @@ them all.
 
 Who refuses what: see [the rules](#the-rules). `bikefactory run` and `bikefactory money` say how many orders were
 refused, and play the same run again with every order accepted, to say what refusing did to the profit.
+
+## Converting a machine
+
+A mechanic can turn a machine into one for another step, for example a table for decals into a test bench while
+a test bench waits two days for its part ([D-048](../kb/04-decisions.md)). `data/factory.json` still has it switched
+off: the published methods never learned it.
+
+| Field of `conversions` | Meaning | Example |
+|---|---|---|
+| `allowed` | `false` switches it all off, and then a run is the same as without this entry | `false` |
+| `families` | lists of steps whose machines can become each other. A step is in one family at most, and never the step where the colour changes | `[["Cut", "Bend", "Sand"], ...]` |
+| `minutes` | of the mechanic, who does it in one go. The machine stands still, whole minutes, > 0 | `60` |
+| `missed_after_hours` | a broken machine is missed if it stays broken for so many opening hours or more, > 0 | `12` |
+
+- **What is offered**: something only to a step that has fewer machines than usual, because one is missed or was
+  converted. Then it is one machine at most: a free one of the same family. Of the steps that have one, it
+  comes from the step that will be the least busy without it for the next 12 hours. That step must keep another
+  machine that works: not a broken one, nor one that is still being converted.
+- **When**: once each morning and once after each breakdown, after the repairs are chosen and before the jobs. If
+  no mechanic or no machine is free, or the mechanic's shift ends too soon, the question stays open until one is. One
+  answer closes it, and "convert nothing" is always a possible one. That one is not in the log.
+- **From the first minute** the machine counts for its new step, though it can work only at the end. It stays at its
+  square, and the waiting places stay as they are: each step keeps its own. It stays converted, also after the broken
+  machine works again, until somebody turns it back. That is a conversion like any other.
+- **If it breaks** meanwhile, the conversion is lost: the machine is again one for its old step, broken like any
+  other, and the money stays paid.
+
+Who converts what: see [the rules](#the-rules). `bikefactory run` lists every conversion, with the machine, both
+steps, when it began and how it ended. In its table of the steps, a converted machine counts for the step that it was
+at, minute by minute, and for none while the mechanic worked on it.
 
 ## Day file
 
@@ -219,6 +251,7 @@ rounded to whole cents (a half goes up), so the sums are exact and the same in P
 | Paint thrown away | when a job starts with a colour change |
 | Energy | for each minute a machine works, colour changes included. Waiting and being blocked cost nothing |
 | Repair parts | when the machine breaks |
+| Converted machines | when the mechanic begins, also if a breakdown then stops it |
 | Work after the shift | for the minutes a worker needs to end a job after the shift, on top of the wages |
 | Wages, rent, wear of the machines, insurance and office | each day, until the last one with new orders |
 
@@ -288,6 +321,14 @@ every order that earns something, and a full one keeps its hours for the bikes t
 algorithm and the network get ten facts for the same question, and accept an order if their sum or score is 0 or
 more. Those that learned without these facts accept every order.
 
+**Where [machines can be converted](#converting-a-machine)**, the first three rules convert none. The expert rule
+compares how busy the two steps are: the work ahead of a step, divided by what its machines can do in the next 3 hours,
+or in the next 12 if that is worse. It converts if the busier of the two steps is then more than 0.3 less busy than the
+step that misses a machine is now. The genetic algorithm and the network get ten facts about each possible
+conversion, and choose the one with the highest sum or score, if that is above 0. These ten and the ten about orders
+always go together: whoever learns in a factory with one of the two choices gets all twenty, and can also
+play where both are possible. Those that learned without them convert nothing.
+
 `data/expert-rule.json` holds how much each thing counts. `bikefactory tune` writes it: it tries
 many settings on tuning weeks, keeps the best ones, tries others close to them, and so on. The
 same seed gives the same file.
@@ -304,6 +345,7 @@ same seed gives the same file.
 | `speed_wins` | won per 0.1 of the worker's speed at the step |
 | `next_area_full_costs` | lost if no place is free before the bike's next step |
 | `blocked_machine_wins` | won per machine that is blocked because the area where this bike stands is full, 3 at most |
+| `conversion_must_ease` | not marks: how much less busy the busier of the two steps must get for a [conversion](#converting-a-machine) |
 
 ## The genetic algorithm
 
@@ -392,8 +434,9 @@ not at all. So it can be read while the training runs, and the training can be s
 - `--generations 300` goes on with a training that has ended.
 - `--start-from data/network.json --training trainings/more.json` begins a new training with a trained
   network, for example with `--factory` for another factory. The same command goes on with this one
-  too, also without `--start-from`. Both factories can refuse orders, or neither: a network that never
-  learned to refuse can't begin with it, so in such a factory it starts from nothing.
+  too, also without `--start-from`. Both factories have [orders to refuse](#refusing-an-order) or
+  [machines to convert](#converting-a-machine), or neither has: a network that never learned it can't begin with it, so
+  in such a factory it starts from nothing.
 - Every training, whatever its seed or start, puts its best network in `data/network.json` when it ends:
   after several, the last one is there. `--save FILE` keeps it somewhere else.
 - `--cores 2` leaves more of the computer free. Without it, half of the cores are used. The number

@@ -15,6 +15,7 @@ from bikefactory.runs import Run
 from bikefactory.simulator import (
     BlockedEvent,
     BreakdownEvent,
+    ConversionEvent,
     Event,
     JobEvent,
     RepairEvent,
@@ -106,6 +107,20 @@ def money_at(this: Played, now: int) -> Counter[Reason]:
         penalty = _nearest(price * percent.each_hour * hours, 100)
         totals["late"] -= min(penalty, _nearest(price * percent.at_most, 100))
     return totals
+
+
+def energy_of_steps(this: Played) -> Counter[str]:
+    """In cents, each at the step that the job was for."""
+    step_of = {
+        (event.minute, event.trio.machine): event.trio.step
+        for event in this.simulation.log()
+        if isinstance(event, JobEvent) and event.what in ("end", "pause")
+    }
+    cents = Counter[str]()
+    for entry in this.simulation.entries() or ():
+        if entry.reason == "energy" and entry.machine:
+            cents[step_of[entry.minute, entry.machine]] += entry.cents
+    return cents
 
 
 def _nearest(number: int, by: int) -> int:
@@ -209,6 +224,7 @@ def what_happened(
 
     # A machine that breaks goes on with what it would do now as soon as it is repaired.
     after_repair: dict[str, list[str]] = {}
+    unconverted: dict[str, list[str]] = {}  # the same for one that breaks during its conversion
     sent: dict[str, int] = {}
     for event in log:
         now = event.minute
@@ -230,6 +246,19 @@ def what_happened(
             during(f"machine {machine}", now, minutes, "waits for mechanic")
             if event.what == "repaired":
                 states[f"machine {machine}"][now:] = after_repair[event.repair.machine][now:]
+        elif isinstance(event, ConversionEvent):
+            assert factory.conversions
+            name, mechanic = event.conversion.machine, event.conversion.mechanic
+            if event.what == "converting":
+                sent[mechanic] = now
+                ends = now + factory.conversions.minutes
+                unconverted[name] = states[f"machine {machines[name]}"].copy()
+                during(f"machine {machines[name]}", now, ends, "in conversion")
+                continue
+            someone = f"mechanic {list(factory.mechanics).index(mechanic)}"
+            at_machine(someone, sent[mechanic], now, machines[name])
+            if event.what == "not converted":  # it broke
+                after_repair[name] = unconverted[name]
 
     for step, name in enumerate(factory.steps):
         room = factory.waiting_places(name)
@@ -262,7 +291,7 @@ def why_at_each_minute(this: Played, happened: dict[str, list[str]]) -> dict[str
     minutes = len(this.run.days) * MINUTES_PER_DAY
     steps = list(factory.steps)
     machines = {machine.id: n for n, machine in enumerate(factory.machines)}
-    step_of = [steps.index(machine.step) for machine in factory.machines]
+    step_of = [[steps.index(machine.step)] * minutes for machine in factory.machines]
     shifts = {
         name: [parse_time(time, factory.opens) for time in (shift.start, shift.end)]
         for name, shift in factory.shifts.items()
@@ -313,6 +342,16 @@ def why_at_each_minute(this: Played, happened: dict[str, list[str]]) -> dict[str
                 else:
                     text = "" if event.what == "repaired" else "waits for mechanic"
                 row_of[now:] = [text] * (minutes - now)
+            case ConversionEvent(conversion=conversion):
+                assert factory.conversions
+                machine = machines[conversion.machine]
+                lost = event.what == "not converted"
+                step = steps.index(conversion.old_step if lost else conversion.new_step)
+                step_of[machine][now:] = [step] * (minutes - now)
+                if event.what == "converting":
+                    ends = now + factory.conversions.minutes
+                    text = f"in conversion, until {ends}"
+                    planned[machine][now:ends] = [text] * (ends - now)
 
     waiting = [[0] * minutes for _ in steps]  # bikes that could start this step
     for thing, states in happened.items():
@@ -351,17 +390,19 @@ def why_at_each_minute(this: Played, happened: dict[str, list[str]]) -> dict[str
         found = {step}
         for machine, own in enumerate(step_of):
             farther = before[machine][minute]
-            if own == step and farther >= 0 and not broken[machine][minute]:
+            if own[minute] == step and farther >= 0 and not broken[machine][minute]:
                 found |= set(chain(farther, minute))
         return sorted(found)
 
     reasons: dict[str, list[str]] = {}
-    for machine, step in enumerate(step_of):
+    for machine, step_at in enumerate(step_of):
         reasons[f"why {machine}"] = []
         for minute, state in enumerate(happened[f"machine {machine}"]):
             if state == "waits for mechanic":
                 busy_at = [
-                    n for n in machines.values() if happened[f"machine {n}"][minute] == "in repair"
+                    n
+                    for n in machines.values()
+                    if happened[f"machine {n}"][minute] in ("in repair", "in conversion")
                 ]
                 reason = state + "".join(f", busyAt {n}" for n in busy_at)
             elif broken[machine][minute]:
@@ -372,7 +413,9 @@ def why_at_each_minute(this: Played, happened: dict[str, list[str]]) -> dict[str
                     steps_of_jam = chain(before[machine][minute], minute)
                     reason += f", chain {' '.join(map(str, steps_of_jam))}"
             elif state == "idle":
-                reason = why_free(step, minute)
+                reason = why_free(step_at[minute], minute)
+            elif state == "in conversion":
+                reason = planned[machine][minute]
             else:
                 colour = " to " in state
                 reason = f"{'changes colour' if colour else 'works'}, {planned[machine][minute]}"

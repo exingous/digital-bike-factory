@@ -2,12 +2,14 @@
 //!
 //! The run stops at every choice. `offer()` is an order that has just arrived, and `answer()`
 //! accepts or refuses it, if this factory may refuse orders. Or `repairs()` lists the broken machines
-//! a mechanic can go to, and `send_mechanic()` picks one. Or `trios()` lists the jobs that can start,
-//! and `choose()` picks one. All three then run on to the next choice. When there is none of them,
-//! the run is over.
+//! a mechanic can go to, and `send_mechanic()` picks one. Or `conversions()` lists the machines that
+//! can be turned into one for another step, and `convert()` picks one, or none. Or `trios()` lists the
+//! jobs that can start, and `choose()` picks one. All of them then run on to the next choice. When
+//! there is none, the run is over.
 
 use crate::carts::{Carts, Ride, next_ride};
 use crate::choices::{Repair, Trio, broken_machines, possible_repairs, possible_trios};
+use crate::conversion::{Conversion, possible_conversions, steps_that_miss_a_machine};
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
 use crate::floor::{
     Area, Bike, BikeState, Broken, Cart, Floor, Leg, Machine, MachineState, MechanicAtWork,
@@ -56,6 +58,14 @@ pub enum What {
     /// The mechanic's shift ended first.
     Stopped(Repair),
     Repaired(Repair),
+    /// The conversion was picked among `options`, or nothing, and the mechanic starts.
+    Converting {
+        conversion: Conversion,
+        options: usize,
+    },
+    Converted(Conversion),
+    /// The machine broke before that: it is again one for its old step, and the conversion is lost.
+    NotConverted(Conversion),
 }
 
 /// A bike that is stuck on a machine.
@@ -102,7 +112,12 @@ pub struct Simulation {
     /// How many of `Inputs::breakdowns` have had their moment.
     breakdowns_past: usize,
     repairs: Vec<Repair>,
+    /// Is it time to ask about conversions? Each morning and after each breakdown, once: as soon as
+    /// there is something to choose.
+    may_convert: bool,
     /// Empty as long as there are repairs to choose from.
+    conversions: Vec<Conversion>,
+    /// Empty as long as there is something else to choose.
     trios: Vec<Trio>,
     choices_made: usize,
     log: Vec<Event>,
@@ -129,7 +144,8 @@ impl Simulation {
         // Breakdowns of the same minute keep their order.
         breakdowns.sort_by_key(|breakdown| breakdown.minute);
 
-        let machine = Machine {
+        let machine = |&step: &usize| Machine {
+            step,
             state: MachineState::Free,
             colour: None,
             exit_spot: None,
@@ -148,7 +164,7 @@ impl Simulation {
             now: 0,
             bikes: Vec::new(),
             unfinished: Vec::new(),
-            machines: vec![machine; factory.numbers.machine_steps.len()],
+            machines: factory.numbers.machine_steps.iter().map(machine).collect(),
             worker_is_busy: vec![false; factory.numbers.workers.len()],
             areas: factory.numbers.places.iter().map(empty_area).collect(),
             carts: vec![cart; how_many],
@@ -166,6 +182,8 @@ impl Simulation {
             running: Vec::new(),
             breakdowns_past: 0,
             repairs: Vec::new(),
+            may_convert: false,
+            conversions: Vec::new(),
             trios: Vec::new(),
             choices_made: 0,
             log: Vec::new(),
@@ -195,7 +213,10 @@ impl Simulation {
 
     /// Nothing is left to choose. Then the run is over.
     pub fn is_over(&self) -> bool {
-        self.offer().is_none() && self.repairs.is_empty() && self.trios.is_empty()
+        self.offer().is_none()
+            && self.repairs.is_empty()
+            && self.conversions.is_empty()
+            && self.trios.is_empty()
     }
 
     /// The repairs that could start now. They are chosen before the jobs of the same minute.
@@ -203,7 +224,14 @@ impl Simulation {
         &self.repairs
     }
 
-    /// The jobs that could start now. Empty while there is an order to answer or a repair to choose.
+    /// The conversions that could start now: one at most for each step that misses a machine (D-048).
+    /// Asked about each morning and after each breakdown, after the repairs and before the jobs. Always
+    /// empty in a factory that can't convert.
+    pub fn conversions(&self) -> &[Conversion] {
+        &self.conversions
+    }
+
+    /// The jobs that could start now. Empty while there is something else to choose.
     pub fn trios(&self) -> &[Trio] {
         &self.trios
     }
@@ -414,8 +442,34 @@ impl Simulation {
         Ok(())
     }
 
-    /// Lets a rule answer the orders and choose the repairs and the jobs, until the run is over or
-    /// until `stop_at` choices of all kinds have been made since the start.
+    /// Starts the conversion at this place in the list, or none, then runs to the next choice.
+    pub fn convert(&mut self, place: Option<usize>) -> Result<(), String> {
+        let options = self.conversions.len();
+        if options == 0 {
+            return Err("there is nothing to convert".into());
+        }
+        if let Some(place) = place {
+            let Some(&conversion) = self.conversions.get(place) else {
+                return Err(format!("no conversion {place}: there are {options}"));
+            };
+            let rules = self.inputs.factory.numbers.conversions.as_ref();
+            let until = self.floor.now + rules.map_or(0, |rules| rules.minutes);
+            let machine = &mut self.floor.machines[conversion.machine];
+            machine.step = conversion.to;
+            machine.state = MachineState::Converting { conversion, until };
+            self.record(What::Converting {
+                conversion,
+                options,
+            });
+        }
+        self.choices_made += 1;
+        self.may_convert = false; // one answer for each question
+        self.run_to_next_choice();
+        Ok(())
+    }
+
+    /// Lets a rule answer the orders and choose the repairs, the conversions and the jobs, until the
+    /// run is over or until `stop_at` choices of all kinds have been made since the start.
     pub fn play(&mut self, rule: &Rule, stop_at: Option<usize>) -> Result<(), String> {
         while stop_at.is_none_or(|stop| self.choices_made < stop) {
             let factory = &self.inputs.factory;
@@ -423,6 +477,8 @@ impl Simulation {
                 self.answer(rule.accepts(factory, &self.floor, &bike.order))?;
             } else if !self.repairs.is_empty() {
                 self.send_mechanic(rule.choose_repair(factory, &self.floor, &self.repairs))?;
+            } else if !self.conversions.is_empty() {
+                self.convert(rule.choose_conversion(factory, &self.floor, &self.conversions))?;
             } else if !self.trios.is_empty() {
                 self.choose(rule.choose_job(factory, &self.floor, &self.trios))?;
             } else {
@@ -446,6 +502,7 @@ impl Simulation {
 
     fn list_choices(&mut self) {
         self.repairs = Vec::new();
+        self.conversions = Vec::new();
         self.trios = Vec::new();
         if self.floor.now >= self.inputs.closes {
             return; // a very long job can end the morning after the last day: too late
@@ -453,9 +510,15 @@ impl Simulation {
         if self.offer().is_some() {
             return; // what is possible depends on the answer
         }
-        self.repairs = possible_repairs(&self.inputs.factory, &self.floor);
-        if self.repairs.is_empty() {
-            self.trios = possible_trios(&self.inputs.factory, &self.floor);
+        let factory = &self.inputs.factory;
+        self.repairs = possible_repairs(factory, &self.floor);
+        if self.repairs.is_empty() && self.may_convert {
+            let missing = steps_that_miss_a_machine(factory, &self.floor);
+            self.may_convert = !missing.is_empty(); // else there is nothing to ask
+            self.conversions = possible_conversions(factory, &self.floor, &missing);
+        }
+        if self.repairs.is_empty() && self.conversions.is_empty() {
+            self.trios = possible_trios(factory, &self.floor);
         }
     }
 
@@ -466,9 +529,13 @@ impl Simulation {
     /// that starts and a part that arrives need no action: the choices look at the clock.
     fn live_through(&mut self, minute: u64) {
         self.floor.now = minute;
+        if minute.is_multiple_of(MINUTES_PER_DAY) {
+            self.ask_about_conversions();
+        }
         self.move_carts();
         self.end_jobs();
         self.end_repairs();
+        self.end_conversions();
         self.break_machines();
         self.receive_orders();
         self.send_carts();
@@ -488,11 +555,20 @@ impl Simulation {
                 }
                 None => Some(broken.part_arrives).filter(|&minute| minute > now),
             });
+        let conversions = self
+            .floor
+            .machines
+            .iter()
+            .filter_map(|machine| match machine.state {
+                MachineState::Converting { until, .. } => Some(until),
+                _ => None,
+            });
         let arrival = self.inputs.coming.get(self.floor.bikes.len());
         let breakdown = self.inputs.breakdowns.get(self.breakdowns_past);
         let before_closing = shifts
             .map(|shift| shift.next_start(now))
             .chain(repairs)
+            .chain(conversions)
             .chain(arrival.map(|bike| bike.order.release))
             .chain(breakdown.map(|breakdown| breakdown.minute))
             .filter(|&minute| minute <= self.inputs.closes);
@@ -529,9 +605,9 @@ impl Simulation {
 
     fn start(&mut self, trio: Trio) {
         let factory = &self.inputs.factory;
-        let step = factory.numbers.machine_steps[trio.machine];
         let bike = &mut self.floor.bikes[trio.bike];
         let machine = &mut self.floor.machines[trio.machine];
+        let step = trio.step;
 
         let minutes = match bike.state {
             // How much is left was seen, so it holds no surprise.
@@ -708,7 +784,7 @@ impl Simulation {
     fn leave_machine(&mut self, place: usize, machine: usize) {
         let now = self.floor.now;
         let factory = &self.inputs.factory;
-        let step = factory.numbers.machine_steps[machine];
+        let step = self.floor.machines[machine].step;
         let bike = &mut self.floor.bikes[place];
         let next = state_from(factory, &bike.order, step + 1, now);
         let BikeState::WaitingFor { step: next_step } = next else {
@@ -778,6 +854,22 @@ impl Simulation {
         }
     }
 
+    fn ask_about_conversions(&mut self) {
+        self.may_convert = self.inputs.factory.numbers.conversions.is_some();
+    }
+
+    fn end_conversions(&mut self) {
+        for place in 0..self.floor.machines.len() {
+            let machine = &mut self.floor.machines[place];
+            if let MachineState::Converting { conversion, until } = machine.state
+                && until == self.floor.now
+            {
+                machine.state = MachineState::Free;
+                self.record(What::Converted(conversion));
+            }
+        }
+    }
+
     fn break_machines(&mut self) {
         while let Some(&breakdown) = self.inputs.breakdowns.get(self.breakdowns_past) {
             if breakdown.minute > self.floor.now {
@@ -793,6 +885,7 @@ impl Simulation {
         if let MachineState::Broken(_) = machine.state {
             return; // it cannot break twice
         }
+        let before = machine.state;
         machine.state = MachineState::Broken(Broken {
             since: breakdown.minute,
             size: breakdown.size,
@@ -800,7 +893,14 @@ impl Simulation {
             minutes_left: breakdown.hands_on_minutes,
             mechanic: None,
         });
+        if let MachineState::Converting { conversion, .. } = before {
+            machine.step = conversion.from;
+        }
         self.record(What::Breakdown(breakdown));
+        if let MachineState::Converting { conversion, .. } = before {
+            self.record(What::NotConverted(conversion));
+        }
+        self.ask_about_conversions();
 
         let is_here = |job: &RunningJob| job.trio.machine == breakdown.machine;
         if let Some(place) = self.running.iter().position(is_here) {
@@ -817,7 +917,7 @@ impl Simulation {
         let bike = &mut self.floor.bikes[trio.bike];
         if self.floor.now > job.work_starts {
             bike.state = BikeState::Paused {
-                step: self.inputs.factory.numbers.machine_steps[trio.machine],
+                step: trio.step,
                 minutes_left: end - self.floor.now,
                 worker: trio.worker,
             };
@@ -826,8 +926,7 @@ impl Simulation {
             self.floor.machines[trio.machine].colour = job.colour_before;
         }
         if bike.stands_in_area(&self.inputs.factory) {
-            let step = self.inputs.factory.numbers.machine_steps[trio.machine];
-            self.floor.areas[step].taken += 1;
+            self.floor.areas[trio.step].taken += 1;
         }
         self.floor.worker_is_busy[trio.worker] = false;
         self.record(What::Pause(trio));
@@ -1030,6 +1129,7 @@ mod tests {
                 hours_late_to_win_nothing: 8,
             },
             orders_can_be_refused: false,
+            conversions: None,
             money: None,
         };
         Factory::new(numbers).unwrap()

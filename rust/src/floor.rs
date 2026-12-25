@@ -1,6 +1,7 @@
 //! The factory floor at one moment: all that whoever chooses may see.
 
 use crate::carts::Ride;
+use crate::conversion::Conversion;
 use crate::factory::{Factory, Order};
 
 /// Everything that whoever chooses may see. The real length of a job, the orders still to come
@@ -133,6 +134,8 @@ pub struct Cart {
 
 #[derive(Clone, Debug)]
 pub struct Machine {
+    /// Another one than usual after a conversion. While it is being converted: already the new one.
+    pub step: usize,
     pub state: MachineState,
     /// The last colour painted. Always `None` for a machine that doesn't paint.
     pub colour: Option<usize>,
@@ -149,6 +152,11 @@ pub enum MachineState {
     /// where it is.
     Blocked,
     Broken(Broken),
+    /// A mechanic turns it into a machine for another step, until this minute (D-048).
+    Converting {
+        conversion: Conversion,
+        until: u64,
+    },
 }
 
 /// What everybody knows as soon as a machine breaks (D-023).

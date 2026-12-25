@@ -10,10 +10,11 @@
 //! The textbook multiplies its parts and knows nothing of workers or of room. Here they are added
 //! up, as logarithms: that gives the same order, and marks that can be shown.
 //!
-//! It also refuses orders, if the factory may (D-048). The textbook has nothing for that: see
-//! `accepts`.
+//! It also refuses orders and converts machines, if the factory may (D-048). The textbook has nothing
+//! for that: see `accepts` and `choose_conversion`.
 
 use crate::choices::Trio;
+use crate::conversion::{Conversion, Exchange};
 use crate::factory::{Factory, Order};
 use crate::facts::work_left;
 use crate::floor::{Bike, Floor};
@@ -56,6 +57,10 @@ pub struct ExpertSettings {
     pub busy_minute_costs: f64,
     /// after the first hours. With so few ahead there is time for everything.
     pub hours_ahead_are_normal: f64,
+
+    /// How much a conversion must ease the busier of its two steps: 1 is all the work that a machine
+    /// can do.
+    pub conversion_must_ease: f64,
 }
 
 /// Is this order worth its work? It has to leave something after the materials and the penalty for the
@@ -77,6 +82,30 @@ pub fn accepts(settings: &ExpertSettings, factory: &Factory, floor: &Floor, orde
     left >= a_minute * offer.work
 }
 
+/// The conversion that eases the factory the most, if it is enough. The old step gets busier without
+/// its machine, so what counts is how busy the busier one of the two is then, in the next 3 hours or in
+/// the next 12.
+pub fn choose_conversion(
+    settings: &ExpertSettings,
+    factory: &Factory,
+    floor: &Floor,
+    conversions: &[Conversion],
+) -> Option<usize> {
+    let mut best = None;
+    let mut most = settings.conversion_must_ease;
+    let exchanges = Exchange::all(factory, floor, conversions);
+    for (place, exchange) in exchanges.iter().enumerate() {
+        let busiest = |busy: [f64; 2]| busy[0].max(busy[1]);
+        let then = busiest(exchange.new_step_with_it).max(busiest(exchange.old_step_without_it));
+        let eases = busiest(exchange.new_step) - then;
+        if eases > most {
+            best = Some(place);
+            most = eases;
+        }
+    }
+    best
+}
+
 /// The place of the job with the most marks. Of equal ones, the bike that arrived first, then
 /// the worker and the machine that come first in the factory file.
 pub fn choose_job(
@@ -94,9 +123,8 @@ pub fn choose_job(
     for (place, trio) in trios.iter().enumerate() {
         if trio.bike != bike {
             bike = trio.bike;
-            let step = factory.numbers.machine_steps[trio.machine];
             for_the_bike = marks_of_bike(settings, factory, floor, &floor.bikes[bike])
-                + marks_of_room(settings, factory, floor, &floor.bikes[bike], step);
+                + marks_of_room(settings, factory, floor, &floor.bikes[bike], trio.step);
         }
         let marks = for_the_bike + marks_of_worker_and_machine(settings, factory, trio);
         if marks > most || (marks == most && names(trio) < names(&trios[best])) {
@@ -157,8 +185,7 @@ fn marks_of_room(
 }
 
 fn marks_of_worker_and_machine(settings: &ExpertSettings, factory: &Factory, trio: &Trio) -> f64 {
-    let step = factory.numbers.machine_steps[trio.machine];
-    let speed = factory.numbers.workers[trio.worker].speeds[step].unwrap_or(0.0);
+    let speed = factory.numbers.workers[trio.worker].speeds[trio.step].unwrap_or(0.0);
     settings.speed_wins * 10.0 * speed
         - settings.paint_change_minute_costs * trio.paint_change_minutes as f64
 }

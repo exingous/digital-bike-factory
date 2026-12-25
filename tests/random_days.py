@@ -11,9 +11,9 @@ from bikefactory.simulator import Breakdown, Event, JobEvent, Simulation, Variat
 
 
 def small_factory(luck: random.Random) -> Factory:
-    """4 steps, up to 8 machines, 2 to 8 workers, 2 or 3 mechanics. The two shifts may leave a
+    """5 steps, up to 10 machines, 2 to 8 workers, 2 or 3 mechanics. The two shifts may leave a
     gap or overlap. Some steps are so long that a job can go on until the next morning."""
-    steps = ["Cut", "Weld", "Paint", "Test"]
+    steps = ["Cut", "Weld", "Sand", "Paint", "Test"]
     around_the_clock = {"start": "00:00", "end": "24:00"}
     shifts = {
         "Early": {
@@ -27,7 +27,7 @@ def small_factory(luck: random.Random) -> Factory:
     workers = {}
     for shift in shifts:
         for number in range(luck.randint(1, 4)):
-            skills = luck.sample(steps, luck.randint(1, 4))
+            skills = luck.sample(steps, luck.randint(1, 5))
             speed = {step: luck.choice([0.7, 0.8, 1.0, 1.2, 1.3]) for step in skills}
             workers[f"{shift} {number}"] = {"shift": shift, "speed": speed}
     workers["Early 0"]["speed"] = dict.fromkeys(steps, 1.0)  # so that every bike can be built
@@ -57,9 +57,9 @@ def small_factory(luck: random.Random) -> Factory:
                     }
                 }
                 for name, needed in {
-                    "City": 4,
-                    "Kids": luck.randint(1, 4),
-                    "Cargo": luck.randint(1, 4),
+                    "City": 5,
+                    "Kids": luck.randint(1, 5),
+                    "Cargo": luck.randint(1, 5),
                 }.items()
             },
             "workers": workers,
@@ -104,6 +104,7 @@ def odd_prices(factory: Factory) -> Money:
         "energy_for_a_machine_hour": 4.87,
         "repair_parts": {"small": 10.01, "large": 99.99},
         "hour_of_work_after_the_shift": 31.13,
+        "conversion_of_a_machine": 17.03,
         "wages_an_hour": {"worker": 20.57, "mechanic": 23.99},
         "each_day": {"rent": 11.11, "wear_of_the_machines": 7.77, "insurance_and_office": 5.55},
     }
@@ -147,6 +148,23 @@ def with_carts(luck: random.Random, factory: Factory) -> Factory:
             return Factory.model_validate(data)
         except ValidationError:
             continue  # something can't be reached: draw another one
+
+
+def with_conversions(luck: random.Random, factory: Factory) -> Factory:
+    """The same factory, where a mechanic can turn a machine into one for another step (D-048). The
+    steps are in one family, or in two."""
+    data = json.loads(factory.model_dump_json())
+    steps = [step for step in factory.steps if step != factory.paint_change.step]
+    luck.shuffle(steps)
+    end = luck.randint(2, len(steps))
+    families = [steps[:end], steps[end:]] if end <= len(steps) - 2 else [steps[:end]]
+    data["conversions"] = {
+        "allowed": True,
+        "families": families,
+        "minutes": luck.choice([1, 30, 60, 200]),
+        "missed_after_hours": luck.choice([1, 1, 3, 12]),
+    }
+    return Factory.model_validate(data)
 
 
 def _hall(luck: random.Random, things: list[str]) -> list[str]:
