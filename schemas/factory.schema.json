@@ -308,6 +308,46 @@
       "title": "Mechanic",
       "type": "object"
     },
+    "MechanicCalledIn": {
+      "additionalProperties": false,
+      "description": "When a machine breaks, no part is missing and the mechanic on shift has other repairs to do\nfirst, one who is at home can be called in (D-051). He does this repair and goes home. What an\nhour costs is in `Money`.",
+      "properties": {
+        "allowed": {
+          "title": "Allowed",
+          "type": "boolean"
+        },
+        "hours_of_rest": {
+          "exclusiveMaximum": 24,
+          "exclusiveMinimum": 0,
+          "title": "Hours Of Rest",
+          "type": "integer"
+        },
+        "least_hours_won": {
+          "exclusiveMinimum": 0,
+          "title": "Least Hours Won",
+          "type": "integer"
+        },
+        "paid_at_least_hours": {
+          "exclusiveMinimum": 0,
+          "title": "Paid At Least Hours",
+          "type": "integer"
+        },
+        "there_after_minutes": {
+          "exclusiveMinimum": 0,
+          "title": "There After Minutes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "allowed",
+        "there_after_minutes",
+        "least_hours_won",
+        "paid_at_least_hours",
+        "hours_of_rest"
+      ],
+      "title": "MechanicCalledIn",
+      "type": "object"
+    },
     "MechanicStays": {
       "additionalProperties": false,
       "description": "Whoever has a repair in hand when the shift ends stays until it is done, if little is missing\n(D-051). What that costs is in `Money`. A rule of the factory: nobody is asked.",
@@ -392,6 +432,12 @@
           "title": "Express Part",
           "type": "number"
         },
+        "hour_of_a_mechanic_called_in": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Hour Of A Mechanic Called In",
+          "type": "number"
+        },
         "hour_of_a_mechanic_who_stays": {
           "maximum": 1000000,
           "minimum": 0,
@@ -458,6 +504,7 @@
         "express_part",
         "hour_of_work_after_the_shift",
         "hour_of_a_mechanic_who_stays",
+        "hour_of_a_mechanic_called_in",
         "conversion_of_a_machine",
         "wages_an_hour",
         "each_day",
@@ -734,6 +781,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/FactoryMap"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "mechanic_called_in": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MechanicCalledIn"
         },
         {
           "type": "null"

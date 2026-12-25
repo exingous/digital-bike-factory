@@ -1,6 +1,6 @@
 """What Python can call in the Rust code. Written by hand: keep it equal to src/python.rs.
 
-The dicts are the structs of src/factory.rs, src/carts.rs, src/conversion.rs,
+The dicts are the structs of src/factory.rs, src/call_in.rs, src/carts.rs, src/conversion.rs,
 src/express.rs, src/map.rs, src/money.rs, src/score.rs and src/stays.rs, which explain each key.
 """
 
@@ -70,6 +70,14 @@ class _MechanicStays(TypedDict):
     at_most_minutes: int
     price_of_an_hour: int
 
+class _MechanicCalledIn(TypedDict):
+    minutes: int
+    least_minutes_won: int
+    paid_at_least_minutes: int
+    price_of_an_hour: int
+    rest_minutes: int
+    usual_work: Sequence[float]
+
 class _Factory(TypedDict):
     machine_steps: Sequence[int]
     base_minutes: Sequence[Sequence[int | None]]
@@ -85,6 +93,7 @@ class _Factory(TypedDict):
     conversions: _Conversions | None
     express_parts: NotRequired[_ExpressParts]
     mechanic_stays: NotRequired[_MechanicStays]
+    mechanic_called_in: NotRequired[_MechanicCalledIn]
     money: _Money | None
 
 class _Order(TypedDict):
@@ -117,6 +126,8 @@ _Repair = tuple[int, int, int, int, int]
 _Conversion = tuple[int, int, int, int]
 # Machine, when the van is there, when the usual part is there.
 _ExpressPart = tuple[int, int, int]
+# Machine, mechanic, when he is there, when our own one would come, minutes of the repair.
+_Call = tuple[int, int, int, int, int]
 # Order, the machine it is on, the step it has to go to.
 _Blocked = tuple[int, int, int]
 # Order, cart, machine, next step, metres empty, metres loaded, fetches the bike, arrives.
@@ -129,7 +140,9 @@ _OrderEvent = tuple[int, Literal["refused"], int, None]
 _JobEvent = tuple[int, Literal["choice", "start", "pause", "end"], _Trio, int | None]
 _BlockedEvent = tuple[int, Literal["blocked", "spot taken", "moved on"], _Blocked, None]
 _RideEvent = tuple[int, Literal["cart sent"], _Ride, None]
-_RepairEvent = tuple[int, Literal["sent", "stopped", "stays", "repaired"], _Repair, int | None]
+_RepairEvent = tuple[
+    int, Literal["sent", "stopped", "stays", "came in", "repaired"], _Repair, int | None
+]
 _BreakdownEvent = tuple[int, Literal["breakdown"], _Breakdown, None]
 _ConversionEvent = tuple[
     int, Literal["converting", "converted", "not converted"], _Conversion, int | None
@@ -137,6 +150,9 @@ _ConversionEvent = tuple[
 _ExpressEvent = tuple[
     int, Literal["express part", "usual part"], tuple[int, int, int, bool], None
 ]  # the bool: the rule by hand answered
+_CallEvent = tuple[
+    int, Literal["called in", "not called in"], tuple[int, int, int, int, int, bool], None
+]  # the same
 
 # Score, share of the accepted orders on time, hours in the factory, colour changes, profit, refused
 # orders.
@@ -152,6 +168,7 @@ _Reason = Literal[
     "express part",
     "work after the shift",
     "mechanic who stays",
+    "mechanic called in",
     "conversion",
     "wages",
     "rent",
@@ -178,7 +195,7 @@ def more_facts() -> list[tuple[str, str, float, float, float]]:
 
 def sooner_facts() -> list[tuple[str, str, float, float, float]]:
     """The same for a machine that could work again sooner for money. They only count where there
-    are express parts."""
+    are express parts or where a mechanic can be called in."""
 
 def play_games(runs: Sequence[Simulation], rules: Sequence[_Rule], cores: int) -> list[_Summary]:
     """The first run played with the first rule, the second with the second, and so on. Plays copies
@@ -187,7 +204,7 @@ def play_games(runs: Sequence[Simulation], rules: Sequence[_Rule], cores: int) -
 def network_first_sizes(with_more: bool, with_sooner: bool) -> list[float]:
     """How large each number of a new network should typically be (src/network.rs). `with_more`:
     for a factory where orders can be refused or machines converted. `with_sooner`: also for one
-    with express parts."""
+    with express parts or with mechanics who are called in."""
 
 def network_scores(
     numbers: Sequence[float],
@@ -230,6 +247,8 @@ class Simulation:
     def repairs(self) -> list[_Repair]: ...
     def express_part(self) -> _ExpressPart | None: ...
     def order_express(self, yes: bool) -> None: ...
+    def call(self) -> _Call | None: ...
+    def call_in(self, yes: bool) -> None: ...
     def offer(self) -> int | None: ...
     def answer(self, accept: bool) -> None: ...
     def conversions(self) -> list[_Conversion]: ...
@@ -256,4 +275,5 @@ class Simulation:
         | _BreakdownEvent
         | _ConversionEvent
         | _ExpressEvent
+        | _CallEvent
     ]: ...

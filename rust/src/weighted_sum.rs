@@ -1,16 +1,17 @@
 //! Chooses by a sum: each fact of an option (see `facts.rs`) times the weight of that fact. The
 //! highest sum wins. An order is accepted if its sum is 0 or more. A machine is only converted, and an
-//! express part only paid for, if the sum is above 0. The genetic algorithm finds the weights.
+//! express part or a mechanic from home only paid for, if the sum is above 0. The genetic algorithm finds
+//! the weights.
 
 use crate::choices::{Repair, Trio};
 use crate::conversion::{Conversion, Exchange};
-use crate::express::{ExpressPart, Sooner};
 use crate::factory::{Factory, Order};
 use crate::facts::{
     CONVERSION_FACTS, Fact, JOB_FACTS, Moment, ORDER_FACTS, REPAIR_FACTS, SOONER_FACTS,
 };
 use crate::floor::Floor;
 use crate::offer::Offer;
+use crate::sooner::Sooner;
 
 pub struct Weights {
     job: Vec<f64>,
@@ -19,7 +20,7 @@ pub struct Weights {
     /// is accepted, and every machine stays as it is.
     order: Vec<f64>,
     conversion: Vec<f64>,
-    /// Empty if they were learned where there are no express parts.
+    /// Empty if they were learned where nothing makes a machine work again sooner.
     sooner: Vec<f64>,
 }
 
@@ -36,7 +37,7 @@ impl Weights {
             let given = all.len();
             return Err(format!(
                 "{given} weights for {facts} facts, or {with_more} with orders and conversions, or \
-                 {with_sooner} with express parts too"
+                 {with_sooner} with express parts and calls too"
             ));
         }
         if let Some(place) = all.iter().position(|weight| !weight.is_finite()) {
@@ -81,17 +82,11 @@ pub fn choose_conversion(
 }
 
 /// `None`: it never learned to say.
-pub fn orders_express(
-    weights: &Weights,
-    factory: &Factory,
-    floor: &Floor,
-    part: &ExpressPart,
-) -> Option<bool> {
+pub fn pays_for(weights: &Weights, sooner: &Sooner) -> Option<bool> {
     if weights.sooner.is_empty() {
         return None;
     }
-    let sooner = Sooner::by_express(factory, floor, part);
-    Some(sum(&weights.sooner, SOONER_FACTS, &sooner) > 0.0)
+    Some(sum(&weights.sooner, SOONER_FACTS, sooner) > 0.0)
 }
 
 pub fn choose_job(weights: &Weights, factory: &Factory, floor: &Floor, trios: &[Trio]) -> usize {

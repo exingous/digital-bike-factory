@@ -5,6 +5,7 @@ use pyo3::prelude::*;
 // `#[...]` lines ask PyO3 to write the code that connects the function to Python.
 #[pymodule]
 mod bikefactory_core {
+    use crate::call_in::Call;
     use crate::carts::Ride;
     use crate::choices::{Repair, Trio};
     use crate::conversion::Conversion;
@@ -53,7 +54,7 @@ mod bikefactory_core {
     }
 
     /// Those about a machine that could work again sooner for money. They only count where there are
-    /// express parts.
+    /// express parts or where a mechanic can be called in.
     #[pyfunction]
     fn sooner_facts() -> Vec<FactNumbers> {
         SOONER_FACTS.iter().map(fact_numbers).collect()
@@ -137,6 +138,12 @@ mod bikefactory_core {
     /// The same, and whether the rule by hand answered.
     type AnsweredNumbers = (usize, u64, u64, bool);
 
+    /// Machine, mechanic, when he is there, when our own one would come, minutes of the repair.
+    type CallNumbers = (usize, usize, u64, u64, u64);
+
+    /// The same, and whether the rule by hand answered.
+    type AnsweredCallNumbers = (usize, usize, u64, u64, u64, bool);
+
     /// Order, the machine it is on, the step it has to go to.
     type BlockedNumbers = (usize, usize, usize);
 
@@ -166,6 +173,8 @@ mod bikefactory_core {
         Conversion(ConversionNumbers),
         #[pyo3(transparent)]
         ExpressPart(AnsweredNumbers),
+        #[pyo3(transparent)]
+        Call(AnsweredCallNumbers),
     }
 
     /// How Python says who chooses: a name, the settings of the expert rule, one weight per fact, or
@@ -262,6 +271,22 @@ mod bikefactory_core {
             ordered.map_err(PyValueError::new_err)
         }
 
+        /// The mechanic who could be called in.
+        fn call(&self) -> Option<CallNumbers> {
+            let call = self.0.call()?;
+            Some((
+                call.machine,
+                call.mechanic,
+                call.arrives,
+                call.instead_of,
+                call.repair_minutes,
+            ))
+        }
+
+        fn call_in(&mut self, yes: bool) -> PyResult<()> {
+            self.0.call_in(yes, false).map_err(PyValueError::new_err)
+        }
+
         /// The order that waits for an answer.
         fn offer(&self) -> Option<usize> {
             self.0.offer().map(|bike| bike.number)
@@ -351,6 +376,16 @@ mod bikefactory_core {
             let express = |part: &ExpressPart, by_hand: bool| {
                 Subject::ExpressPart((part.machine, part.arrives, part.instead_of, by_hand))
             };
+            let call = |call: &Call, by_hand: bool| {
+                Subject::Call((
+                    call.machine,
+                    call.mechanic,
+                    call.arrives,
+                    call.instead_of,
+                    call.repair_minutes,
+                    by_hand,
+                ))
+            };
             let mut events = Vec::new();
             for event in self.0.log() {
                 let (what, subject, options) = match &event.what {
@@ -370,6 +405,11 @@ mod bikefactory_core {
                     What::UsualPart { part, by_hand } => {
                         ("usual part", express(part, *by_hand), None)
                     }
+                    What::CalledIn { call: c, by_hand } => ("called in", call(c, *by_hand), None),
+                    What::NotCalledIn { call: c, by_hand } => {
+                        ("not called in", call(c, *by_hand), None)
+                    }
+                    What::CameIn(r) => ("came in", repair(r), None),
                     What::Sent { repair: r, options } => ("sent", repair(r), Some(*options)),
                     What::Stopped(r) => ("stopped", repair(r), None),
                     What::Stays(r) => ("stays", repair(r), None),
@@ -434,6 +474,7 @@ mod bikefactory_core {
             Reason::ExpressPart => "express part",
             Reason::WorkAfterTheShift => "work after the shift",
             Reason::MechanicStays => "mechanic who stays",
+            Reason::MechanicCalledIn => "mechanic called in",
             Reason::Conversion => "conversion",
             Reason::Wages => "wages",
             Reason::Rent => "rent",

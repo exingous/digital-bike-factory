@@ -2,6 +2,7 @@
 //! Both look for the same keys, the names of the fields, so what Python hands over can also be
 //! saved as a file and handed over by the page, as it is.
 
+use crate::call_in::CallRules;
 use crate::carts::CartNumbers;
 use crate::conversion::ConversionRules;
 use crate::expert::ExpertSettings;
@@ -78,10 +79,18 @@ by_name!(FactoryNumbers {
     orders_can_be_refused,
     conversions,
     money
-} or none { express_parts, mechanic_stays });
+} or none { express_parts, mechanic_stays, mechanic_called_in });
 by_name!(StayRules {
     at_most_minutes,
     price_of_an_hour
+});
+by_name!(CallRules {
+    minutes,
+    least_minutes_won,
+    paid_at_least_minutes,
+    price_of_an_hour,
+    rest_minutes,
+    usual_work
 });
 by_name!(ExpressRules {
     minutes,

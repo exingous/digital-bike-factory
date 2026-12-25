@@ -53,6 +53,7 @@
     "express_part": 30,
     "hour_of_work_after_the_shift": 15,
     "hour_of_a_mechanic_who_stays": 18,
+    "hour_of_a_mechanic_called_in": 18,
     "conversion_of_a_machine": 20,
     "wages_an_hour": { "worker": 10, "mechanic": 12 },
     "each_day": { "rent": 50, "wear_of_the_machines": 30, "insurance_and_office": 20 },
@@ -66,6 +67,7 @@
       "express_part": "invented",
       "hour_of_work_after_the_shift": "invented: 25 cents a minute",
       "hour_of_a_mechanic_who_stays": "invented: 30 cents a minute",
+      "hour_of_a_mechanic_called_in": "invented: 30 cents a minute",
       "conversion_of_a_machine": "invented",
       "wages_an_hour": "invented",
       "each_day": "invented"

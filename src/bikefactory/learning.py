@@ -132,11 +132,14 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
             if has_more_choices(start)
             else ("never learned to refuse orders or convert machines", "it has to decide that")
         )
-    elif start and can_pay_for_sooner(start) != factory.parts_can_come_by_van:
+    elif start and can_pay_for_sooner(start) != factory.has_sooner_for_money:
         knows, here = (
-            ("learned to pay for express parts", "there are none")
+            ("learned to pay for express parts and to call in mechanics", "it can do neither")
             if can_pay_for_sooner(start)
-            else ("never learned to pay for express parts", "it has to decide that")
+            else (
+                "never learned to pay for express parts or to call in mechanics",
+                "it has to decide that",
+            )
         )
     if knows:
         raise DataError(
@@ -144,7 +147,7 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
             "knows don't fit, so it can't go on learning here. Train a new one from nothing: "
             "without --start-from"
         )
-    new = new_network(seed, factory.has_more_choices, factory.parts_can_come_by_van)
+    new = new_network(seed, factory.has_more_choices, factory.has_sooner_for_money)
     numbers = tuple((start or new).numbers)
     about: dict[str, str | int | float] = {
         "seed": seed,

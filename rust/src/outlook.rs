@@ -43,6 +43,32 @@ impl Outlook {
     }
 }
 
+/// Can the other machines of its step not do the usual work without this one, until help is there? What it
+/// does then would only wait less, and that is worth no money. `usual_work`: what a day brings to each
+/// step, in base minutes.
+pub fn is_missed(
+    factory: &Factory,
+    floor: &Floor,
+    machine: usize,
+    help_arrives: u64,
+    usual_work: &[f64],
+) -> bool {
+    let others = others_at(factory, floor, machine, help_arrives) as u64;
+    usual_work[floor.machines[machine].step] > (others * factory.numbers.open_minutes) as f64
+}
+
+/// How many other machines do its step at this minute, as far as anybody knows. One that is out counts
+/// if it works again by then.
+pub fn others_at(factory: &Factory, floor: &Floor, machine: usize, minute: u64) -> usize {
+    let until_then = open_minutes_between(floor.now, minute, factory.numbers.open_minutes);
+    let helps = |&other: &usize| {
+        other != machine
+            && floor.machines[other].step == floor.machines[machine].step
+            && works_again_in(factory, floor, other) <= until_then
+    };
+    (0..floor.machines.len()).filter(helps).count()
+}
+
 /// In how many opening minutes a machine works again. 0 for most of them.
 pub fn works_again_in(factory: &Factory, floor: &Floor, machine: usize) -> u64 {
     match floor.machines[machine].state {
@@ -50,7 +76,7 @@ pub fn works_again_in(factory: &Factory, floor: &Floor, machine: usize) -> u64 {
             let open_until =
                 |end| open_minutes_between(floor.now, end, factory.numbers.open_minutes);
             // Of a repair that ends in the night, only the part before midnight counts.
-            let work = match stays::done_at(factory, floor.now, &broken) {
+            let work = match stays::done_at(factory, floor, &broken) {
                 Some(done) => open_until(done),
                 None => broken.work_left(floor.now),
             };

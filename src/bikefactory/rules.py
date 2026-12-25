@@ -54,7 +54,8 @@ _Weight = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.facts()}
 # And of a new order and of a conversion, in a factory that has these choices (D-048).
 MORE_FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.more_facts()}
-# And of a machine that could work again sooner for money, where there are express parts (D-051).
+# And of a machine that could work again sooner for money, by a van or by a mechanic who is called
+# in from home (D-051).
 SOONER_FACTS: Mapping[str, str] = {
     name: group for name, group, *_ in bikefactory_core.sooner_facts()
 }
@@ -65,7 +66,7 @@ def facts_in(factory: Factory) -> Mapping[str, str]:
     return {
         **FACTS,
         **(MORE_FACTS if factory.has_more_choices else {}),
-        **(SOONER_FACTS if factory.parts_can_come_by_van else {}),
+        **(SOONER_FACTS if factory.has_sooner_for_money else {}),
     }
 
 
@@ -77,7 +78,7 @@ class Weights(RootModel[Mapping[str, _Weight]]):
     """How much each fact counts for whoever chooses by their sum: above 0, more of it is better.
     rust/src/weighted_sum.rs does the sum. Without `MORE_FACTS` all orders are accepted, and no
     machine is converted. Without `SOONER_FACTS` the rule by hand says when to pay for an express
-    part."""
+    part or for a mechanic who is called in."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -104,7 +105,7 @@ class Network:
 
 def new_network(seed: int, with_more: bool = False, with_sooner: bool = False) -> Network:
     """Random numbers: it has learned nothing. `with_more`: for a factory that has more choices.
-    `with_sooner`: for one with express parts."""
+    `with_sooner`: for one with express parts or with mechanics who are called in."""
     luck = random.Random(f"new network {seed}")
     sizes = bikefactory_core.network_first_sizes(with_more, with_sooner)
     return Network(tuple(round(luck.gauss(0, size), 4) for size in sizes))
@@ -201,13 +202,15 @@ def _fingerprint(content: str) -> str:
 
 def _factory_fingerprint(factory: Factory) -> str:
     """Of what the file says, not of its spaces and line breaks, nor of where its prices are from.
-    The prices themselves count: everybody plays for profit. Only not that of an express part where
-    there are none, nor that of a mechanic who stays where nobody does."""
+    The prices themselves count: everybody plays for profit. Only not that of something that this
+    factory can't do."""
     says_nothing = {"where_from"}
     if not factory.parts_can_come_by_van:
         says_nothing.add("express_part")
     if not factory.mechanics_can_stay:
         says_nothing.add("hour_of_a_mechanic_who_stays")
+    if not factory.mechanics_can_be_called_in:
+        says_nothing.add("hour_of_a_mechanic_called_in")
     return _fingerprint(factory.model_dump_json(exclude={"money": says_nothing}))
 
 
@@ -317,7 +320,7 @@ def _with_fingerprints(
         **trained,
         "factory_fingerprint": _factory_fingerprint(factory),
         "facts_fingerprint": _facts_fingerprint(
-            factory.has_more_choices, factory.parts_can_come_by_van
+            factory.has_more_choices, factory.has_sooner_for_money
         ),
     }
 

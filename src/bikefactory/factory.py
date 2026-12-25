@@ -249,6 +249,19 @@ class MechanicStays(_Record):
     at_most_hours: Count  # if the rest takes longer, it waits for the next mechanic
 
 
+class MechanicCalledIn(_Record):
+    """When a machine breaks, no part is missing and the mechanic on shift has other repairs to do
+    first, one who is at home can be called in (D-051). He does this repair and goes home. What an
+    hour costs is in `Money`."""
+
+    allowed: Annotated[bool, Field(strict=True)]
+    there_after_minutes: Count
+    least_hours_won: Count  # that the factory is open: if a call wins less, nobody is asked
+    paid_at_least_hours: Count  # also if the repair takes less
+    # Between two days of work. Where this is allowed, whoever stays for a repair needs it too.
+    hours_of_rest: Annotated[Count, Field(lt=24)]
+
+
 def _in_whole_cents(amount: float) -> float:
     if round(amount, 2) != amount:
         raise ValueError(f"{amount} is not a whole number of cents")
@@ -306,6 +319,7 @@ class Money(_Record):
     express_part: Amount  # on top of that, if a van brings the part
     hour_of_work_after_the_shift: Amount  # of a worker who ends a job, on top of the wages
     hour_of_a_mechanic_who_stays: Amount  # to end a repair, on top of the wages too
+    hour_of_a_mechanic_called_in: Amount  # from home, on top of the wages too
     conversion_of_a_machine: Amount  # its parts
     # Goes out whatever happens.
     wages_an_hour: Wages
@@ -330,6 +344,9 @@ class Factory(_Record):
     )
     mechanic_stays: MechanicStays | None = Field(
         default=None, exclude_if=lambda stays: not (stays and stays.allowed)
+    )
+    mechanic_called_in: MechanicCalledIn | None = Field(
+        default=None, exclude_if=lambda called: not (called and called.allowed)
     )
     step_time_variation_percent: Annotated[float, Field(strict=True, ge=0, le=100)]
     paint_change: PaintChange
@@ -371,12 +388,21 @@ class Factory(_Record):
         return self.mechanic_stays is not None and self.mechanic_stays.allowed
 
     @property
+    def mechanics_can_be_called_in(self) -> bool:
+        return self.mechanic_called_in is not None and self.mechanic_called_in.allowed
+
+    @property
+    def has_sooner_for_money(self) -> bool:
+        """Whether somebody can pay for a machine to work again sooner: by a van, or by a call."""
+        return self.parts_can_come_by_van or self.mechanics_can_be_called_in
+
+    @property
     def has_more_choices(self) -> bool:
         """Than which job and which repair comes next."""
         return (
             self.orders_can_be_refused
             or self.machines_can_be_converted
-            or self.parts_can_come_by_van
+            or self.has_sooner_for_money
         )
 
     def waiting_places(self, step: str) -> int | None:

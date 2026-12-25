@@ -152,23 +152,34 @@ pub fn broken_machines(floor: &Floor) -> impl Iterator<Item = (usize, &Broken)> 
     })
 }
 
-/// The free mechanics who are there. Of several who stay until the same time, only the first one
-/// in the factory file: the others change nothing to the choice.
-pub fn different_free_mechanics(factory: &Factory, floor: &Floor) -> Vec<usize> {
-    let shifts = &factory.numbers.mechanics;
-    let mut different: Vec<usize> = Vec::new();
-    for (mechanic, shift) in shifts.iter().enumerate() {
-        let is_busy = floor.machines.iter().any(|machine| match machine.state {
+/// The mechanics who are there and have nothing to do.
+pub fn free_mechanics(factory: &Factory, floor: &Floor) -> Vec<usize> {
+    let is_busy = |mechanic: usize| {
+        floor.machines.iter().any(|machine| match machine.state {
             MachineState::Broken(broken) => {
                 broken.mechanic.is_some_and(|at| at.mechanic == mechanic)
             }
             MachineState::Converting { conversion, .. } => conversion.mechanic == mechanic,
             _ => false,
-        });
-        let is_the_same = |&other: &usize| shifts[other].end == shift.end;
-        if shift.includes(floor.now) && !is_busy && !different.iter().any(is_the_same) {
-            different.push(mechanic);
-        }
-    }
-    different
+        })
+    };
+    let shifts = &factory.numbers.mechanics;
+    (0..shifts.len())
+        .filter(|&mechanic| shifts[mechanic].includes(floor.now) && !is_busy(mechanic))
+        .collect()
+}
+
+/// Of several who stay until the same time, only the first one in the factory file: the others change
+/// nothing to the choice.
+pub fn different_free_mechanics(factory: &Factory, floor: &Floor) -> Vec<usize> {
+    let mut mechanics = free_mechanics(factory, floor);
+    // Keeps the first one for each end.
+    let mut ends = Vec::new();
+    mechanics.retain(|&mechanic| {
+        let end = factory.numbers.mechanics[mechanic].end;
+        let is_new = !ends.contains(&end);
+        ends.push(end);
+        is_new
+    });
+    mechanics
 }

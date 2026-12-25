@@ -4,11 +4,11 @@
 use crate::choices::{Repair, Trio};
 use crate::conversion::Conversion;
 use crate::expert::{self, ExpertSettings};
-use crate::express::{self, ExpressPart};
 use crate::factory::{Factory, Order};
 use crate::facts::work_left;
 use crate::floor::Floor;
 use crate::network::Network;
+use crate::sooner::Sooner;
 use crate::weighted_sum::{self, Weights};
 use std::cmp::Ordering;
 
@@ -52,26 +52,20 @@ impl Rule {
         }
     }
 
-    /// Does a van bring this part (D-051)? Only asked where there are express parts. The second answer is
-    /// `true` if this rule never learned to say, and the rule by hand did it. The simple rules know
-    /// nothing of money: they never pay.
-    pub fn orders_express(
-        &self,
-        factory: &Factory,
-        floor: &Floor,
-        part: &ExpressPart,
-    ) -> (bool, bool) {
+    /// Is it worth its price that a machine works again sooner, by a van or by a mechanic who is called in
+    /// (D-051)? `by_hand` is the answer of the rule by hand. The second answer is `true` if this rule
+    /// never learned to say, and the rule by hand did it. The simple rules know nothing of money: they
+    /// never pay.
+    pub fn pays_for(&self, sooner: &Sooner, by_hand: bool) -> (bool, bool) {
         let own_answer = match self {
-            Rule::Expert(_) => Some(express::yes_by_hand(factory, floor, part)),
-            Rule::WeightedSum(weights) => {
-                weighted_sum::orders_express(weights, factory, floor, part)
-            }
-            Rule::Network(network) => network.orders_express(factory, floor, part),
+            Rule::Expert(_) => Some(by_hand),
+            Rule::WeightedSum(weights) => weighted_sum::pays_for(weights, sooner),
+            Rule::Network(network) => network.pays_for(sooner),
             Rule::OldestFirst | Rule::ClosestDeadline | Rule::QuickestFirst => Some(false),
         };
         match own_answer {
             Some(yes) => (yes, false),
-            None => (express::yes_by_hand(factory, floor, part), true),
+            None => (by_hand, true),
         }
     }
 
@@ -310,6 +304,7 @@ mod tests {
             conversions: None,
             express_parts: None,
             mechanic_stays: None,
+            mechanic_called_in: None,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -366,6 +361,7 @@ mod tests {
                 machine(1, broken, None),
             ],
             worker_is_busy: vec![false; 2],
+            worked_until: vec![None; 2],
             // No place is free before the second step, and two bikes are blocked because of it.
             areas: vec![area(None, vec![]), area(Some(3), vec![4, 9])],
             carts: vec![],
