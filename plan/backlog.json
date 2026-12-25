@@ -3043,7 +3043,9 @@
           "resolves": [],
           "depends_on": [
             "E15-S04",
-            "E11-S03"
+            "E11-S03",
+            "E15-S06",
+            "E15-S07"
           ],
           "priority": "must",
           "size": "L",
@@ -3135,11 +3137,12 @@
       "id": "E15",
       "phase": "M3",
       "title": "A factory that changes itself",
-      "goal": "When a machine breaks or a step falls behind, the brain can convert another machine, move one, or refuse an order, if that earns more money.",
+      "goal": "When something goes wrong or the factory falls behind, the brain can do what a real factory can: refuse an order, convert a machine, pay for an express part, and whatever else a measurement shows to matter.",
       "showcase_value": "The AI does more than sort jobs: it rebuilds the floor to make money, and you see it happen.",
       "kb_refs": [
         "kb/04 D-042",
-        "kb/04 D-046"
+        "kb/04 D-046",
+        "kb/04 D-050"
       ],
       "stories": [
         {
@@ -3319,19 +3322,20 @@
           "title": "Pay for an express part",
           "type": "feature",
           "user_story": "As Leo, I want the brain to pay more for a part that comes sooner, so that a broken paint booth does not ruin a week.",
-          "description": "Q20 in kb/03: Leo chooses first. Measured in research_notes/layout: a paint booth broken for 46 hours costs about $37,800, for 4 hours about $6,200.",
+          "description": "Leo said yes (D-050). Prices, hours and how often it pays: see E15-S07. Measured before in research_notes/layout: a paint booth broken for 46 hours costs about $37,800, for 4 hours about $6,200.",
           "acceptance_criteria": [
             "When a machine breaks for long, the brain chooses between the usual part and an express one, with their prices and hours in the factory file",
-            "It is worth it for some steps and not for others, so it is a real choice, measured on tuning weeks"
+            "It is worth it for some steps and not for others, so it is a real choice, measured on tuning weeks",
+            "Every method gets the choice, and the page shows that an express part was ordered and what it cost"
           ],
           "subtasks": [],
           "decision": null,
           "resolves": [],
           "depends_on": [
-            "E08-S04",
-            "E15-S04"
+            "E15-S04",
+            "E15-S07"
           ],
-          "priority": "could",
+          "priority": "must",
           "size": "M",
           "estimate": {
             "tokens": 110000,
@@ -3341,6 +3345,36 @@
           },
           "tags": [],
           "check": "`bikefactory run --week N` names the express parts",
+          "status": "todo"
+        },
+        {
+          "id": "E15-S07",
+          "title": "Measure what else a real factory would do",
+          "type": "research",
+          "user_story": "As Leo, I want the factory to be able to do what a real one can, so that its advice would be useful in real life.",
+          "description": "Leo: 'be realistic for everything a factory could be able to do' (D-050). Throwaway code, as E15-S01. Candidates: express parts, overtime, temporary workers, another firm that does a step while its machines are broken, servicing a machine before it breaks, promising a later delivery. Buying machines is E13. Measure in the factory of E15-S04: 220 orders, refusing and converting allowed.",
+          "acceptance_criteria": [
+            "A list of what a real factory of this size does when it is short of machines, people or time, with realistic prices, and which of it our factory can't do yet",
+            "Each candidate that fits this simulator is tried with a simple rule by hand, on tuning weeks, on top of refusing and converting, with the margin of error",
+            "It says for each one whether it is a real choice (right in some weeks and wrong in others), how often it is asked, and what it costs to build",
+            "A clear recommendation: which ones to build before the final training, in which order"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E15-S02"
+          ],
+          "priority": "must",
+          "size": "M",
+          "estimate": {
+            "tokens": 110000,
+            "model": "opus",
+            "why": "easy to fool ourselves",
+            "effort": "xhigh"
+          },
+          "tags": [],
+          "check": "research_notes/choices/README.md",
           "status": "todo"
         }
       ]

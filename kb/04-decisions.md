@@ -757,3 +757,19 @@ instead of 89, half of them by less than 12 minutes.
 Rejected: 240, one order in four refused looks like a factory that is too small; a penalty by the minute for that reason.
 Consequences: + more to learn, and "late" means something / − all results so far belong to the factory with 200 orders · Revisit if: E15-S04 shows
 that more than about 1 accepted order in 10 is still late, or that refusing hardly differs between the methods.
+
+## D-050 · The factory can do what a real one can, express parts first
+Status: accepted · 2026-12-24 · Decided by: Leo (express parts yes, "be realistic for everything a factory could be able to do"), Claude (how) · Resolves: Q20
+Context: Refusing and converting don't help when a paint booth breaks for days: about $37,800, or $6,200 if the part comes after 4 hours.
+Options: A) express parts after v1.0  B) express parts before v1.0, and nothing else  C) B, and measure what else a real factory does, then build
+what is a real choice, before the final training
+Decision: C.
+- Express parts are built before v1.0 (E15-S06).
+- E15-S07 measures the rest: overtime, temporary workers, another firm that does a step, servicing before a breakdown, a later delivery date. Built is
+  what is right in some weeks and wrong in others. What always pays or never pays is no choice: it becomes part of the factory or stays out.
+- Buying machines stays right after v1.0 (D-042, E13).
+Why: Leo wants advice that would be useful in a real factory, and it is only that if the brain has the means of a real factory. More real choices also
+make a longer training worth it (D-042).
+Rejected: A, the network would have to be trained from nothing again; everything without measuring, moving a machine sounded good too and earned nothing.
+Consequences: + more realistic, more to learn / − v1.0 comes later, and the final training waits for the last choice (D-032) · Revisit if: a new choice
+earns less than its margin of error on top of the others.
