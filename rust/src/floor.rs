@@ -164,6 +164,14 @@ pub struct Broken {
     pub mechanic: Option<MechanicAtWork>,
 }
 
+impl Broken {
+    /// The mechanic's work that is left at this minute, also in the middle of it.
+    pub fn work_left(&self, now: u64) -> u64 {
+        let done = self.mechanic.map_or(0, |at_work| now - at_work.since);
+        self.minutes_left - done
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MechanicAtWork {
     pub mechanic: usize,

@@ -495,7 +495,7 @@ mod tests {
     use crate::carts::CartNumbers;
     use crate::choices::{possible_repairs, possible_trios};
     use crate::factory::{FactoryNumbers, Order, Shift, Worker};
-    use crate::floor::{Area, Broken, Leg, Machine};
+    use crate::floor::{Area, Broken, Leg, Machine, MechanicAtWork};
     use crate::map::Drawing;
     use crate::money::{EachDay, LatePenalty, MoneyNumbers};
     use crate::score::ScoreRules;
@@ -825,7 +825,14 @@ mod tests {
 
     #[test]
     fn what_the_ai_sees_of_a_new_order_is_what_can_be_counted_on_the_floor() {
-        let (mut numbers, floor) = (factory().numbers, floor());
+        let (mut numbers, mut floor) = (factory().numbers, floor());
+        // Of the 90 minutes at an assemble machine, a mechanic has done 60.
+        if let MachineState::Broken(broken) = &mut floor.machines[5].state {
+            broken.mechanic = Some(MechanicAtWork {
+                mechanic: 0,
+                since: NOW - 60,
+            });
+        }
         numbers.money = Some(MoneyNumbers {
             prices: vec![100_00, 50_00],
             materials: vec![75_00, 60_00], // the second one is sold at a loss
@@ -860,7 +867,7 @@ mod tests {
         let work_per_worker = (20.0 + 98.0 + 300.0 + at_test) / 2.5;
 
         // Two bikes, 2 x (20 + 30 + 40) minutes. In: 240. Assemble is the busiest: one of its two
-        // machines is back in 90 minutes.
+        // machines is back in 30 minutes.
         check(
             ORDER_FACTS,
             &Offer::new(&factory, &floor, &order(0, 2, true, NOW + 300)),
@@ -876,11 +883,11 @@ mod tests {
                 ("its time to spare, compared with its work", 120.0 / 180.0),
                 (
                     "how busy its busiest step is for 3 hours",
-                    300.0 / (180.0 + 90.0),
+                    300.0 / (180.0 + 150.0),
                 ),
                 (
                     "how busy its busiest step is for 12 hours",
-                    300.0 / (720.0 + 630.0),
+                    300.0 / (720.0 + 690.0),
                 ),
                 (
                     "all the work in the factory for each worker",

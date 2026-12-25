@@ -749,7 +749,7 @@ impl Simulation {
             let Some(MechanicAtWork { mechanic, since }) = broken.mechanic else {
                 continue;
             };
-            let minutes_left = broken.minutes_left - (now - since);
+            let minutes_left = broken.work_left(now);
             let shift = &self.inputs.factory.numbers.mechanics[mechanic];
             let goes_home = now >= shift.end_after(since);
             if minutes_left > 0 && !goes_home {

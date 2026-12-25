@@ -38,7 +38,8 @@ impl Offer {
         // The minutes until each machine works again: 0 for most of them.
         let is_out = |state| match state {
             MachineState::Broken(broken) => {
-                (open_until(broken.part_arrives) - now).max(0.0) + broken.minutes_left as f64
+                (open_until(broken.part_arrives) - now).max(0.0)
+                    + broken.work_left(floor.now) as f64
             }
             _ => 0.0,
         };
