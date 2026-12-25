@@ -3040,14 +3040,17 @@ window.BACKLOG = {
      ],
      "subtasks": [],
      "decision": null,
-     "resolves": [],
+     "resolves": [
+      "Q21"
+     ],
      "depends_on": [
       "E15-S04",
       "E11-S03",
       "E15-S06",
       "E15-S07",
       "E15-S08",
-      "E15-S09"
+      "E15-S09",
+      "E15-S10"
      ],
      "priority": "must",
      "size": "L",
@@ -3312,7 +3315,7 @@ window.BACKLOG = {
      "decision": null,
      "resolves": [],
      "depends_on": [
-      "E15-S04"
+      "E15-S10"
      ],
      "priority": "should",
      "size": "M",
@@ -3354,7 +3357,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory run --week N` names the express parts",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       81
+      ],
+      "model": "opus",
+      "tokens": 339000
+     }
     },
     {
      "id": "E15-S07",
@@ -3427,7 +3437,7 @@ window.BACKLOG = {
      "title": "Call in the other mechanic",
      "type": "feature",
      "user_story": "As Leo, I want the brain to call in the mechanic who is at home when repairs queue, so that it can pay for help when help is worth it.",
-     "description": "D-051. $216: 4 hours at 1.5 times the wage, there within the hour. Asked when a machine breaks, no part is missing and our own mechanic would come in 2 opening hours or later; never if the other one is still busy or would rest less than 11 hours (1.7 times a week). By hand: always yes. It is the question of E15-S06 with other numbers, so one answer of the network may serve both. Trap: in the measurement a mechanic could first be in two places at once.",
+     "description": "D-051. $216: 4 hours at 1.5 times the wage, there within the hour. Asked when a machine breaks, no part is missing and our own mechanic would come in 2 opening hours or later; never if the other one is still busy or would rest less than 11 hours (1.7 times a week). By hand: always yes. It is the question of E15-S06 with other numbers, so one answer of the network may serve both. Trap: in the measurement a mechanic could first be in two places at once. The facts \"sooner for money\" (rust/src/express.rs, `Sooner`) are made to serve both questions.",
      "acceptance_criteria": [
       "When repairs queue, the brain can pay for the other mechanic, with the price, the least hours and the rest in the factory file",
       "Nobody is in two places at once, or works without enough rest, over many random days",
@@ -3450,6 +3460,38 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory run --week N` names who was called in",
+     "status": "todo"
+    },
+    {
+     "id": "E15-S10",
+     "title": "Teach the AI the three new ways out",
+     "type": "feature",
+     "user_story": "As Leo, I want every method to use the express part, the mechanic who stays and the mechanic who is called in, so that the factory is complete before the big training.",
+     "description": "Switches on E15-S06, S08 and S09 in data/factory.json. One short training from nothing for the network and one for the genetic algorithm (D-032, D-048), the expert rule tuned again. Compared with the methods of E15-S04 that get the new choices by the rule by hand, so that learning and permission stay apart (D-046). Worth one real try before: steps by rank instead of plain profit (PR 80). A website week in which a van comes, chosen with the network that is published.",
+     "acceptance_criteria": [
+      "All three are on, for every method, and the published methods, the website and the training room fit together",
+      "On fresh tuning weeks it says what each new choice brings to each method, with the margin of error",
+      "For each question it says whether the network's own answers are better than the rule by hand; if they are clearly worse, the rule answers for every method, and the page says so",
+      "The website has a week in which an express part comes"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E15-S06",
+      "E15-S08",
+      "E15-S09"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 200000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`bikefactory compare --pool tuning`",
      "status": "todo"
     }
    ]
