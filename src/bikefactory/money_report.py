@@ -33,6 +33,7 @@ _TITLES = {
     "express_part": "Express part",
     "hour_of_work_after_the_shift": "Work after the shift",
     "hour_of_a_mechanic_who_stays": "Mechanic who stays",
+    "hour_of_a_mechanic_called_in": "Mechanic called in",
     "conversion_of_a_machine": "Converted machine",
     "wages_an_hour": "Wages",
     "each_day": "Rent, wear, office",
@@ -69,6 +70,7 @@ def price_list(factory: Factory, factory_file: str | Path) -> str:
         "job that was started in time",
         "Mechanic who stays": f"{shown(money.hour_of_a_mechanic_who_stays)} an hour, to end a "
         "repair after the shift",
+        "Mechanic called in": _call(factory, shown(money.hour_of_a_mechanic_called_in)),
         "Converted machine": f"{shown(money.conversion_of_a_machine)} of parts",
     }
 
@@ -103,6 +105,13 @@ def price_list(factory: Factory, factory_file: str | Path) -> str:
     )
 
 
+def _call(factory: Factory, an_hour: str) -> str:
+    text = f"{an_hour} an hour, to come from home for a repair"
+    if factory.mechanic_called_in:
+        text += f". {factory.mechanic_called_in.paid_at_least_hours} hours at least"
+    return text
+
+
 def _lines(said: dict[str, str]) -> str:
     return "\n".join(
         textwrap.fill(text, 80, initial_indent=name.ljust(_WIDEST), subsequent_indent=" " * _WIDEST)
@@ -120,6 +129,7 @@ _REASONS: dict[Reason, str] = {
     "express part": "Express parts",
     "work after the shift": "Work after the shift",
     "mechanic who stays": "Mechanics who stay",
+    "mechanic called in": "Mechanics called in",
     "conversion": "Converted machines",
     "wages": "Wages",
     "rent": "Rent",
@@ -166,6 +176,7 @@ def earned(
         "express part": count(sums.times["express part"], "van"),
         "work after the shift": count(sums.times["work after the shift"], "job"),
         "mechanic who stays": count(sums.times["mechanic who stays"], "repair"),
+        "mechanic called in": count(sums.times["mechanic called in"], "call"),
         "conversion": count(sums.times["conversion"], "conversion"),
     }
     not_on_time = ""
@@ -192,7 +203,7 @@ def _reason_by_reason(sums: Accounts, shown: _Shown, details: Mapping[Reason, st
     def rows(reasons: Sequence[Reason]) -> list[list[str]]:
         return [row(_REASONS[why], sums.totals[why], details.get(why, "")) for why in reasons]
 
-    only_if_any = ("conversion", "express part", "mechanic who stays")
+    only_if_any = ("conversion", "express part", "mechanic who stays", "mechanic called in")
     by_choice = [why for why in BY_CHOICE if why not in only_if_any or sums.times[why]]
     lines = [
         *rows(["sale", *by_choice]),

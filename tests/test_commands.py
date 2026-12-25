@@ -78,7 +78,7 @@ def test_show_money_says_what_everything_brings_and_costs_and_that_it_is_invente
     assert "Wages $10,176: 40 workers at $30 an hour, 2 mechanics at $36" in lines
     assert "Together $22,976" in lines
     sources = lines[lines.index("WHERE THE NUMBERS COME FROM") + 1 :]
-    assert sum("invented" in line for line in sources) == 11  # nearly all the entries of the file
+    assert sum("invented" in line for line in sources) == 12  # nearly all the entries of the file
 
 
 def test_a_factory_file_without_money_still_plays(tmp_path: Path, capsys: Output) -> None:

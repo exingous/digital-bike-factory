@@ -18,6 +18,7 @@ from bikefactory.orders import (
 from bikefactory.simulator import (
     BlockedEvent,
     BreakdownEvent,
+    CallEvent,
     ConversionEvent,
     Event,
     ExpressEvent,
@@ -157,6 +158,7 @@ class RunNumbers:
     converted: tuple[Converted, ...]
     vans: tuple[ExpressEvent, ...]  # each one that was offered, ordered or not
     stays: tuple[RepairEvent, ...]  # each time a mechanic stayed after the shift
+    calls: tuple[CallEvent, ...]  # each one that was possible, made or not
 
 
 def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNumbers:
@@ -185,6 +187,7 @@ def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNu
         _converted(log),
         tuple(event for event in log if isinstance(event, ExpressEvent)),
         tuple(event for event in log if isinstance(event, RepairEvent) and event.what == "stays"),
+        tuple(event for event in log if isinstance(event, CallEvent)),
     )
 
 
@@ -481,7 +484,7 @@ def _downtime(story: Sequence[Event], end_of_run: int) -> Downtime:
     for event in story[1:]:
         if isinstance(event, ExpressEvent) and event.what == "express part":
             part_there = event.part.arrives
-    came = [event.minute for event in story[1:] if event.what == "sent"]
+    came = [event.minute for event in story[1:] if event.what in ("sent", "came in")]
     left = [event.minute for event in story[1:] if event.what in ("stopped", "repaired")]
     repaired = story[-1].minute if story[-1].what == "repaired" else None
     out = (end_of_run if repaired is None else repaired) - breakdown.minute

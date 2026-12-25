@@ -14,6 +14,7 @@ from random_days import (
     small_factory,
     with_conversions,
     with_express_parts,
+    with_mechanics_called_in,
     with_mechanics_who_stay,
 )
 
@@ -26,6 +27,7 @@ from bikefactory.results import visits
 from bikefactory.simulator import (
     Breakdown,
     BreakdownEvent,
+    CallEvent,
     ConversionEvent,
     ExpressEvent,
     RepairEvent,
@@ -366,12 +368,21 @@ def test_every_amount_comes_from_the_log_and_none_is_counted_twice() -> None:
             factory = with_express_parts(luck, factory)
         if seed % 7 < 4:
             factory = with_mechanics_who_stay(luck, factory)
+        if seed % 11 < 6:
+            factory = with_mechanics_called_in(luck, factory)
         run = Simulation(factory, days, variation, breakdowns)
         while (
-            run.express_part() or run.offer() or run.repairs() or run.conversions() or run.trios()
+            run.express_part()
+            or run.call()
+            or run.offer()
+            or run.repairs()
+            or run.conversions()
+            or run.trios()
         ):
             if run.express_part():
                 run.order_express(luck.random() < 0.5)
+            elif run.call():
+                run.call_in(luck.random() < 0.7)
             elif run.offer():
                 run.answer(accept=luck.random() < 0.7)
             elif run.conversions():
@@ -388,7 +399,7 @@ def test_every_amount_comes_from_the_log_and_none_is_counted_twice() -> None:
         summary = run.summary()
         assert summary is not None
         assert summary.profit == sum(entry.cents for entry in by_hand) / 100
-    assert len(met) == 14 and refusals > 100  # every reason was compared
+    assert len(met) == 15 and refusals > 100  # every reason was compared
 
 
 def _some_rush(luck: random.Random, day: Day) -> Day:
@@ -453,10 +464,20 @@ def _from_the_journeys(factory: Factory, days: list[Day], run: Simulation) -> li
             penalty = min(Fraction(percent.each_hour * hours), Fraction(percent.at_most))
             pay(end, "late", price * penalty / 100, order.id)
     came: dict[str, int] = {}
+    called: dict[str, int] = {}
     for event in log:
-        if isinstance(event, RepairEvent) and event.what == "sent":
+        if isinstance(event, CallEvent) and event.what == "called in":
+            called[event.call.machine] = event.minute
+        if isinstance(event, RepairEvent) and event.what in ("sent", "came in"):
             came[event.repair.machine] = event.minute
         if isinstance(event, RepairEvent) and event.what == "repaired":
+            if (since := called.pop(event.repair.machine, None)) is not None:
+                assert factory.mechanic_called_in
+                at_least = factory.mechanic_called_in.paid_at_least_hours
+                paid = max(event.minute - came[event.repair.machine], 60 * at_least)
+                an_hour = Fraction(str(money.hour_of_a_mechanic_called_in))
+                pay(since, "mechanic called in", an_hour * paid / 60, None, event.repair.machine)
+                continue
             shift = factory.shifts[factory.mechanics[event.repair.mechanic].shift]
             opens, closes_again = (parse_time(it, factory.opens) for it in (shift.start, shift.end))
             machine = event.repair.machine
