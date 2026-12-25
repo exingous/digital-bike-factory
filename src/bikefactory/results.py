@@ -294,8 +294,9 @@ def _busy_shares(
     steps_of = _steps_of_machines(factory, log, end_of_run)
 
     def step_at(machine: str, minute: int) -> str:
+        """The last one that it was ready for by then. A job can end after the end of the run."""
         return next(
-            step for step, (start, end) in steps_of[machine] if step and start <= minute <= end
+            step for step, (start, _) in reversed(steps_of[machine]) if step and start <= minute
         )
 
     busy, blocked, broken = Counter[str](), Counter[str](), Counter[str]()  # minutes, by step
