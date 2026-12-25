@@ -47,7 +47,8 @@ Measured (E15-S01): refusing orders earns most, converting a machine helps in we
 The factory will be able to do what a real one can (D-050). Measured (E15-S07): an express part, a mechanic who finishes his repair and one who is called
 in are worth building (E15-S06, S08, S09); overtime, Saturdays, temporary workers and other firms lose money here (D-051).
 The express part is built and switched off (E15-S06): a van brings it, in 3D too. So is the mechanic who stays
-to finish a repair (S08). Next: the one who is called in (S09), then one short training for all three (S10).
+to finish a repair (S08). Next: the one who is called in (S09), then every rule that decides
+for the network goes (S11, D-052) and it sets the rules of the carts (S12), then one short training (S10).
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
