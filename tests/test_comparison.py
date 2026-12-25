@@ -1,6 +1,7 @@
 """What `bikefactory compare` claims, and what it writes down."""
 
 import csv
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -157,7 +158,7 @@ def test_a_comparison_on_tuning_weeks_shows_the_profit_and_is_kept_apart(
     expert, network = (average(played).profit for played in play_many(weeks, rules, cores=2))
     assert expert is not None and network is not None
     averages, differences = shown.split("Average profit per week")[1].split("The difference in $")
-    normal = next(line.split()[2] for line in averages.splitlines() if "expert rule" in line)
+    normal = next(line.split()[2] for line in averages.splitlines() if line.startswith("expert"))
     assert normal == f"${expert:,.0f}".replace("$-", "-$")
     against_expert = next(line for line in differences.splitlines() if "expert rule" in line)
     assert f"{network - expert:+,.0f} ± " in against_expert
@@ -167,6 +168,30 @@ def test_a_comparison_on_tuning_weeks_shows_the_profit_and_is_kept_apart(
     assert [line["pool"] for line in lines] == ["tuning"] * 63
     # `bikefactory tune` plays tuning weeks 1 to 640: they would flatter the expert rule.
     assert {int(line["first_week"]) > 640 for line in lines} == {True}
+
+
+def test_compare_shows_and_keeps_the_refused_orders_beside_those_on_time(
+    clone: Path, quiet: Factory, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Every cargo bike is sold at a loss here, so the expert rule refuses them all.
+    content = json.loads(quiet.model_dump_json(exclude_none=True)) | {"orders_can_be_refused": True}
+    content["money"]["bikes"]["Cargo"] = {"price": 100, "materials": 200}
+    Path("refusing.json").write_text(json.dumps(content), "utf-8")
+    tuning = ["--pool", "tuning", "--weeks", "20", "--factory", "refusing.json"]
+    assert main(["compare", *tuning]) == 0
+    shown = capsys.readouterr().out
+    weeks = Runs(load_factory(Path("refusing.json")), "tuning").started(range(1001, 1021))
+    [expert] = map(average, play_many(weeks, [load_expert().rule]))
+    assert expert.refused > 10
+    beside = f"{expert.on_time:.1%}, {expert.refused:.1f} refused"
+    row = next(line for line in shown.splitlines() if line.startswith("expert rule"))
+    assert beside in row
+    kept = next(
+        line
+        for line in lines_of("results/tuning.tsv")
+        if (line["kind"], line["method"], line["against"]) == ("normal", "expert rule", "")
+    )
+    assert (kept["on_time"], kept["refused"]) == (f"{expert.on_time:.4f}", f"{expert.refused:.2f}")
 
 
 def test_only_a_change_that_can_change_a_result_marks_a_comparison(clone: Path) -> None:

@@ -474,7 +474,8 @@ def _profits(
             cells.append(f"{gap.average:+,.0f} ± {gap.margin:,.0f}")
         rows.append(cells)
     return (
-        "Average profit per week. Nobody plays for it yet: they all play for points.\n"
+        "Average profit per week. They all play for points: only the expert rule looks at the\n"
+        "money, where it may refuse an order.\n"
         + table(["Method", *KINDS], averages, right=(1, 2, 3))
         + f"\n\nThe difference in {currency}, week by week, ± its margin of error:\n"
         + table(["Method", "Against", *KINDS], rows, right=(2, 3, 4))
