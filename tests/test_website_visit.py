@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import threading
 from collections.abc import Iterator
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +24,7 @@ from bikefactory.orders import MINUTES_PER_DAY
 from bikefactory.rules import Network, RuleName, load_expert, load_genetic
 from bikefactory.runs import Runs
 from bikefactory.simulator import average, play_many
-from bikefactory.studio import Room, room_server
+from bikefactory.studio import PatientServer, Room, room_server
 from bikefactory.text import amount
 
 ROOT = Path(__file__).parents[1]
@@ -107,13 +107,6 @@ VISITOR = """
 </script>
 </body>
 """
-
-
-class PatientServer(ThreadingHTTPServer):
-    """A browser asks for more files at once than the usual 5 that may wait here. The others were
-    turned away, and then a part of the page was missing."""
-
-    request_queue_size = 100
 
 
 @pytest.fixture(scope="module")

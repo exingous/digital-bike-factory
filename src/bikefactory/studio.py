@@ -446,7 +446,14 @@ def _end_with_the_room() -> None:
     os._exit(1)
 
 
-def room_server(room: Room, page: Path = PAGE, port: int = 0) -> ThreadingHTTPServer:
+class PatientServer(ThreadingHTTPServer):
+    """A browser asks for more files at once than the usual 5 that may wait here. The others were
+    turned away, and then a part of the page was missing."""
+
+    request_queue_size = 100
+
+
+def room_server(room: Room, page: Path = PAGE, port: int = 0) -> PatientServer:
     """Only this computer reaches it, and only its own page can use it. Port 0: any free one."""
 
     class Handler(BaseHTTPRequestHandler):
@@ -534,7 +541,7 @@ def room_server(room: Room, page: Path = PAGE, port: int = 0) -> ThreadingHTTPSe
         def log_message(self, format: str, *args: object) -> None:
             """Quiet: a line every second would hide the address."""
 
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = PatientServer(("127.0.0.1", port), Handler)
     return server
 
 

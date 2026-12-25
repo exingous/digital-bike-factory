@@ -10,6 +10,7 @@ import sys
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from socket import create_connection
 from threading import Thread
 from typing import Any
 from urllib.error import HTTPError
@@ -322,6 +323,23 @@ def test_a_network_goes_in_the_menu_of_the_website_here_and_out_again_and_git_se
     assert NETWORK_FILE.read_bytes() == published
     ignored = ["git", "check-ignore", "-q", str(MY_NETWORKS / "mine.json")]
     assert subprocess.run(ignored, cwd=ROOT, check=False).returncode == 0
+
+
+def test_a_browser_that_asks_for_many_files_at_once_gets_them_all(
+    small: Factory, folder: Path, tmp_path: Path
+) -> None:
+    (tmp_path / "training.html").write_text("the page", "utf-8")
+    with room_server(Room(small, folder, []), tmp_path) as server:
+        # They all ask before the server, on a busy computer, gets to the first one.
+        asked = [create_connection(("127.0.0.1", server.server_port), 5) for _ in range(40)]
+        for one in asked:
+            one.sendall(f"GET / HTTP/1.0\r\nHost: 127.0.0.1:{server.server_port}\r\n\r\n".encode())
+        Thread(target=server.serve_forever, daemon=True).start()
+        answers = [one.recv(15) for one in asked]
+        for one in asked:
+            one.close()
+        server.shutdown()
+    assert answers == [b"HTTP/1.0 200 OK"] * 40
 
 
 def test_nobody_else_can_use_it(page: Page, folder: Path) -> None:
