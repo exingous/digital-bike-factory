@@ -43,11 +43,14 @@ earns $9,500 with the network and with the genetic algorithm (a tie: both still 
 loses $177,000 with "closest deadline first".
 Leo handed Claude the choices of M1 to M3; each one is in kb/04 with its Why.
 Measured (E15-S01): refusing orders earns most, converting a machine helps in weeks with a large breakdown, moving one brings nothing (D-048).
-Next: refusing (E15-S03), converting (E15-S02), then 220 orders a day and a short training for profit (E15-S04, D-049).
+Refusing is built and switched off (E15-S03): with it the expert rule goes from $1,900 to $9,750 a week.
+Next: converting (E15-S02), then 220 orders a day and a short training for profit (E15-S04, D-049).
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-24 · Before a training: check each new fact at a machine that is broken, in repair and nearly done. A fact that is wrong only there changed
+  no profit and no test, but the network would have learned it. And whatever a method decides by belongs in the factory fingerprint.
 - 2026-12-24 · A rare choice can't be learned by throwing dice: a random conversion costs thousands, so the first lesson is "never". Ask the network
   only when the answer could be yes, and measure what a throw of dice costs before any training.
 - 2026-12-24 · Let a slow player try everything in made-up futures before building a new choice: it says how much there is to win at most.

@@ -40,6 +40,12 @@ def amount(cents: float, currency: str, decimals: int | None = None) -> str:
     return f"{'-' if is_below_0 else ''}{currency}{number}"
 
 
+def on_time(share: float, refused: float) -> str:
+    """ "91.3%", or "93.5%, 34.8 refused". The share is of the accepted orders only, so nobody may
+    read it without knowing how many were refused."""
+    return f"{share:.1%}" + (f", {refused:,.1f} refused" if refused else "")
+
+
 def table(
     headers: Sequence[str],
     rows: Sequence[Sequence[object]],

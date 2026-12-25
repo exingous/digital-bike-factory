@@ -3236,7 +3236,14 @@
           },
           "tags": [],
           "check": "`bikefactory run --week N` counts the refused orders",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              75
+            ],
+            "model": "opus",
+            "tokens": 320000
+          }
         },
         {
           "id": "E15-S04",

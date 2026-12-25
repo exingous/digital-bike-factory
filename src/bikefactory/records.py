@@ -29,6 +29,7 @@ COLUMNS = (
     "method",
     "score",
     "on_time",
+    "refused",
     "against",  # empty: the line is about the method alone
     "difference",
     "margin_95",
@@ -71,7 +72,10 @@ def check_runs_file(path: Path) -> None:
     if path.exists():
         with path.open(encoding="utf-8", newline="") as file:
             if file.readline() != "\t".join(COLUMNS) + "\n":
-                raise DataError(f"{path} has other columns than this version writes")
+                raise DataError(
+                    f"{path} has other columns than this version writes: give it another name, and "
+                    "a new file begins"
+                )
     else:
         path.parent.mkdir(exist_ok=True)
 
@@ -110,7 +114,7 @@ def add_to_runs(
 
 
 def _numbers(name: str, average: Summary) -> list[str]:
-    return [name, f"{average.score:.2f}", f"{average.on_time:.4f}"]
+    return [name, f"{average.score:.2f}", f"{average.on_time:.4f}", f"{average.refused:.2f}"]
 
 
 def played_before(methods: Sequence[Method]) -> str | None:

@@ -28,6 +28,7 @@ export type Factory = {
     } | null;
     open_minutes: number; // each day
     paint_step: number;
+    orders_can_be_refused: boolean; // when they arrive
     /** In cents. Rust works with it; the page only says how much something costs. */
     money: {
       prices: number[]; // of each model
@@ -68,7 +69,14 @@ type NetworkRule = { numbers: number[]; save_paint: number }; // from 0 to 1
 export const canSavePaint = ({ rule }: Method) => typeof rule === "object" && "save_paint" in rule;
 
 /** What happened in one minute. src/bikefactory/simulator.py explains the same events. */
-export type Event = { minute: number } & (JobEvent | BlockedEvent | RideEvent | RepairEvent);
+export type Event = { minute: number } & (
+  | JobEvent
+  | BlockedEvent
+  | RideEvent
+  | RepairEvent
+  | OrderEvent
+);
+type OrderEvent = { what: "refused"; order: number }; // nothing is logged for an accepted one
 type JobEvent = {
   what: "choice" | "start" | "pause" | "end";
   order: number;
@@ -240,6 +248,7 @@ const KINDS = [
   "sent",
   "stopped",
   "repaired",
+  "refused",
 ] as const;
 const NUMBERS_PER_EVENT = 11;
 
@@ -295,6 +304,9 @@ function readEvents(log: Uint32Array): Event[] {
           handsOnMinutes: about(2),
           waitForPartMinutes: about(3),
         });
+        break;
+      case "refused":
+        events.push({ minute, what, order: about(0) });
         break;
       default:
         events.push({

@@ -77,8 +77,9 @@ impl MoneyNumbers {
     /// and the other costs of each day grow minute by minute, and the penalty of a late order hour by
     /// hour.
     ///
-    /// `bikes` are all those of the run, in order of arrival. `finished` and `minutes_late` are in the
-    /// order of the day file, and as they are `now`.
+    /// `bikes` are all those of the run, in order of arrival. `refused`, `finished` and `minutes_late`
+    /// are in the order of the day file, and as they are `now`. A refused order brings and costs
+    /// nothing at all.
     // Clippy asks for 7 arguments at most. A struct only for this call would be longer.
     #[allow(clippy::too_many_arguments)]
     pub fn entries(
@@ -86,6 +87,7 @@ impl MoneyNumbers {
         factory: &FactoryNumbers,
         bikes: &[Bike],
         log: &[Event],
+        refused: &[bool],
         finished: &[Option<u64>],
         minutes_late: &[u64],
         closes: u64,
@@ -93,7 +95,7 @@ impl MoneyNumbers {
     ) -> Vec<Entry> {
         let happened = log.partition_point(|event| now.is_none_or(|now| event.minute <= now));
         let mut entries = self.of_the_work(factory, bikes, &log[..happened], now);
-        for bike in bikes {
+        for bike in bikes.iter().filter(|bike| !refused[bike.number]) {
             let (end, late) = (finished[bike.number], minutes_late[bike.number]);
             entries.extend(self.of_the_customer(bike, end, late, closes, now));
         }
@@ -124,8 +126,7 @@ impl MoneyNumbers {
             }
             if !is_begun[trio.bike] {
                 is_begun[trio.bike] = true;
-                let materials = order.quantity * self.materials[order.model];
-                book(Reason::Materials, materials);
+                book(Reason::Materials, self.materials(order));
             }
         };
         for event in log {
@@ -192,20 +193,7 @@ impl MoneyNumbers {
         closes: u64,
         now: Option<u64>,
     ) -> Vec<Entry> {
-        let Order {
-            model,
-            quantity,
-            rush,
-            ..
-        } = bike.order;
-        let more = if rush {
-            self.rush_order_pays_percent_more
-        } else {
-            0
-        };
-        let price = divided(quantity * self.prices[model] * (100 + more), 100);
-        let LatePenalty { each_hour, at_most } = self.late_order_costs_percent;
-        let highest = divided(price * at_most, 100);
+        let price = self.price(&bike.order);
         let mut entries = Vec::new();
         if let Some(minute) = finished {
             let sale = Entry {
@@ -215,11 +203,8 @@ impl MoneyNumbers {
             entries.push(sale.of(bike.number));
         }
         let penalty = match finished.or(now) {
-            None => highest,
-            Some(_) => {
-                let hours_begun = minutes_late.div_ceil(60);
-                divided(price * each_hour * hours_begun, 100).min(highest)
-            }
+            None => divided(price * self.late_order_costs_percent.at_most, 100),
+            Some(_) => self.penalty(price, minutes_late),
         };
         if penalty > 0 {
             let minute = finished.or(now).unwrap_or(closes);
@@ -228,7 +213,33 @@ impl MoneyNumbers {
         entries
     }
 
-    /// What is paid whatever happens, for each day until the last one that brought a new order. The
+    /// What the customer pays for this order, if it is on time.
+    pub fn price(&self, order: &Order) -> u64 {
+        let more = if order.rush {
+            self.rush_order_pays_percent_more
+        } else {
+            0
+        };
+        divided(
+            order.quantity * self.prices[order.model] * (100 + more),
+            100,
+        )
+    }
+
+    /// What is taken off that price if the bike is so many opening minutes late. An hour that has begun
+    /// counts whole (D-049).
+    pub fn penalty(&self, price: u64, minutes_late: u64) -> u64 {
+        let LatePenalty { each_hour, at_most } = self.late_order_costs_percent;
+        let hours_begun = minutes_late.div_ceil(60);
+        divided(price * each_hour * hours_begun, 100).min(divided(price * at_most, 100))
+    }
+
+    pub fn materials(&self, order: &Order) -> u64 {
+        order.quantity * self.materials[order.model]
+    }
+
+    /// What is paid whatever happens, for each day until the last one that brought a new order, also if
+    /// that one was refused: the people were there, and nobody saves a wage by refusing. The
     /// days after it only finish what is left, so that a run can be judged. In a real factory new
     /// orders would come then, and pay for them.
     fn of_each_day(

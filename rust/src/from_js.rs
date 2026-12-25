@@ -60,6 +60,7 @@ by_name!(FactoryNumbers {
     paint_step,
     paint_change_minutes,
     score,
+    orders_can_be_refused,
     money
 });
 by_name!(Worker { shift, speeds });
@@ -122,7 +123,12 @@ by_name!(ExpertSettings {
     paint_change_minute_costs,
     speed_wins,
     next_area_full_costs,
-    blocked_machine_wins
+    blocked_machine_wins,
+    new_work_takes_times,
+    busiest_step_delays_times,
+    other_work_delays_times,
+    busy_minute_costs,
+    hours_ahead_are_normal
 });
 
 impl FromJs for f64 {

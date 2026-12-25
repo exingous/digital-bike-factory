@@ -1,4 +1,5 @@
-//! The neural network: small, and the same one for the jobs and for the mechanic (D-031).
+//! The neural network: small, and the same one for the jobs, for the mechanic and for new orders
+//! (D-031).
 //!
 //! 1. First layer: each option is read alone, by 16 units. A unit multiplies each thing it reads by
 //!    a number of its own, and adds up. Below 0 it gives 0: without this bend, two layers could do
@@ -6,15 +7,17 @@
 //! 2. The average of what the units gave for all the options is put beside each option. This is
 //!    how an option is compared with the others.
 //! 3. Second layer: 16 other units read those 32 values.
-//! 4. One last sum gives the score of the option. The highest wins.
+//! 4. One last sum gives the score of the option. The highest wins. An order that has just arrived is
+//!    read alone, and accepted if its score is 0 or more (D-048).
 //!
 //! Learning is changing the numbers, and Python does that. The network only runs here, in training
 //! as on the web page. It only adds and multiplies, which gives the same digits on every computer.
 
 use crate::choices::{Repair, Trio};
-use crate::factory::Factory;
-use crate::facts::{COLOUR_CHANGE, JOB_FACTS, Moment, REPAIR_FACTS};
+use crate::factory::{Factory, Order};
+use crate::facts::{COLOUR_CHANGE, JOB_FACTS, Moment, ORDER_FACTS, REPAIR_FACTS};
 use crate::floor::Floor;
+use crate::offer::Offer;
 use std::ops::Range;
 
 /// In each of the two layers.
@@ -33,6 +36,8 @@ pub struct Network {
     /// First layer: for each fact about a job, how much it counts for each unit.
     job_facts: Vec<Units>,
     repair_facts: Vec<Units>,
+    /// Empty if it learned where no order can be refused: then it accepts every order.
+    order_facts: Vec<Units>,
     /// What the units have before they read any fact: their own start, and the things that are
     /// the same for all the options of a choice.
     job_start: Units,
@@ -53,16 +58,18 @@ impl Network {
     ///   repair" and for "saving paint, and the job needs a colour change", and the start of the
     ///   units;
     /// - second layer: a row per unit of the first layer, then per average, and the start;
-    /// - the last sum.
+    /// - the last sum;
+    /// - maybe the first layer for new orders: a row per fact about an order. These units start at 0,
+    ///   because one of the facts is always 1.
     ///
     /// `save_paint` says how much few colour changes count besides the points, from 0 (not at all)
     /// to 1 (D-033). It changes how much a needed colour change counts for each unit, and nothing
     /// else. So at 0 it changes nothing, and a repair doesn't notice it.
     pub fn new(numbers: &[f32], save_paint: f32) -> Result<Network, String> {
-        let needed = first_sizes().len();
-        if numbers.len() != needed {
+        let (needed, with_orders) = (first_sizes(false).len(), first_sizes(true).len());
+        if numbers.len() != needed && numbers.len() != with_orders {
             return Err(format!(
-                "{} numbers for a network of {needed}",
+                "{} numbers for a network of {needed}, or {with_orders} with orders",
                 numbers.len()
             ));
         }
@@ -90,6 +97,7 @@ impl Network {
         let own = take(UNITS);
         let average = take(UNITS);
         let ends = take(2);
+        let order_facts = take(ORDER_FACTS.len()); // none are left without them
 
         for (fact, counts) in JOB_FACTS.iter().zip(&mut job_facts) {
             if fact.name == COLOUR_CHANGE {
@@ -102,6 +110,7 @@ impl Network {
         Ok(Network {
             job_facts,
             repair_facts,
+            order_facts,
             job_start,
             repair_start,
             own,
@@ -139,6 +148,15 @@ impl Network {
         order[first_highest(&self.scores(true, &facts))]
     }
 
+    pub fn accepts(&self, factory: &Factory, floor: &Floor, order: &Order) -> bool {
+        if self.order_facts.is_empty() {
+            return true;
+        }
+        let offer = Offer::new(factory, floor, order);
+        let facts: Vec<f32> = ORDER_FACTS.iter().map(|f| f.of(&offer) as f32).collect();
+        self.read_options(&[0.0; UNITS], &self.order_facts, &facts)[0] >= 0.0
+    }
+
     /// The score of each option of one choice: all jobs, or all repairs. `facts` holds those of
     /// the first option, then those of the second, and so on. The facts of the other kind are 0,
     /// and 0 times anything adds nothing, so they are left out.
@@ -148,6 +166,11 @@ impl Network {
         } else {
             (&self.job_start, &self.job_facts)
         };
+        self.read_options(start, counts, facts)
+    }
+
+    /// `start` and `counts` are the first layer for this kind of option.
+    fn read_options(&self, start: &Units, counts: &[Units], facts: &[f32]) -> Vec<f32> {
         let first: Vec<Units> = facts
             .chunks_exact(counts.len())
             .map(|option| bend(read(start, option, counts)))
@@ -220,9 +243,11 @@ pub fn numbers_for_saving_paint() -> Range<usize> {
 /// How large each number of a new network should typically be, in the order of `Network::new`. A
 /// unit that reads n values adds up n products, so each gets 1/√n: then the sum is about as large
 /// as one value, whatever the layer. The starts begin at 0, and so do the numbers for saving paint:
-/// until they learn, that priority changes nothing.
-pub fn first_sizes() -> Vec<f64> {
+/// until they learn, that priority changes nothing. `with_orders`: for a factory where orders can be
+/// refused.
+pub fn first_sizes(with_orders: bool) -> Vec<f64> {
     let inputs = JOB_FACTS.len() + REPAIR_FACTS.len() + 1;
+    let orders = if with_orders { ORDER_FACTS.len() } else { 0 };
     let one_of = |n: usize| 1.0 / (n as f64).sqrt();
     let rows = [
         (inputs, one_of(inputs)),
@@ -231,6 +256,7 @@ pub fn first_sizes() -> Vec<f64> {
         (2 * UNITS, one_of(2 * UNITS)),
         (1, 0.0),
         (1, one_of(UNITS)),
+        (orders, one_of(ORDER_FACTS.len())),
     ];
     rows.into_iter()
         .flat_map(|(rows, size)| vec![size; rows * UNITS])

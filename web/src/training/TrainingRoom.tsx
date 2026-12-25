@@ -80,6 +80,11 @@ export function TrainingRoom({ state, factory, isLost, onNews, ...props }: Props
               <li>
                 <b>{Math.round(100 * network.on_time)}%</b> on time
               </li>
+              {network.refused > 0 && (
+                <li>
+                  <b>{Math.round(network.refused)}</b> orders refused
+                </li>
+              )}
               <li>
                 <b>{network.hours.toFixed(1)}</b> hours a bike
               </li>

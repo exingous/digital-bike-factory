@@ -157,6 +157,7 @@ class Room:
             "rule": rule_for_rust(Network(played.numbers)),
             "value": training.worth(played),
             "on_time": played.on_time,
+            "refused": played.refused,
             "hours": played.hours_in_factory,
             "colour_changes": played.colour_changes,
         }

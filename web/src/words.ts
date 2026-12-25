@@ -97,6 +97,9 @@ function aboutBike(here: Here, number: number): string {
   switch (move?.what) {
     case undefined:
       if (order.arrives > minute) return `${name} is not ordered yet.`;
+      if (order.refused) {
+        return `${name} is not built: the order was refused ${when(here, order.arrives, "at ")}.`;
+      }
       return `${name} is only on paper since ${when(here, order.arrives)}: nobody has started it.`;
     case "works":
       return `${name} is at ${factory.machines[move.machine].name}.`;

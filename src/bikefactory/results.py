@@ -53,6 +53,7 @@ class OrderResult:
     finished: int | None
     on_time: bool
     minutes_late: int  # opening hours only; for an unfinished order, until the end of the run
+    refused: bool  # when it arrived: then it is neither finished nor late
 
 
 @dataclass(frozen=True)
@@ -134,7 +135,7 @@ class Travel:
 class RunNumbers:
     summary: Summary | None  # None: no orders
     orders: tuple[OrderResult, ...]
-    average_minutes_late: float  # over all orders: 0 for one on time
+    average_minutes_late: float  # over all accepted orders: 0 for one on time
     busy: Busy
     jams: tuple[Jam, ...]  # the one that cost the most first
     travel: Travel | None  # None: no carts, or not one ride
@@ -145,6 +146,7 @@ def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNu
     """Count a run that is over."""
     orders = orders_in_a_row(days)
     log, finished, on_time, late = run.log(), run.finished(), run.on_time(), run.minutes_late()
+    refused = run.refused()
     end = (len(days) - 1) * MINUTES_PER_DAY + open_minutes(factory)  # last closing time
     last_new_order = max((order.release for order in orders), default=end)
     busy_days = min(last_new_order // MINUTES_PER_DAY + 1, len(days))
@@ -153,10 +155,12 @@ def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNu
     return RunNumbers(
         run.summary(),
         tuple(
-            OrderResult(order, finished[order.id], on_time[order.id], late[order.id])
+            OrderResult(
+                order, finished[order.id], on_time[order.id], late[order.id], refused[order.id]
+            )
             for order in orders
         ),
-        sum(late.values()) / max(len(orders), 1),
+        sum(late.values()) / max(len(orders) - sum(refused.values()), 1),
         _busy_shares(factory, busy_days, log, blocks, downtimes),
         _jams(factory, len(days), blocks),
         _travel(factory, busy_days, log, finished),

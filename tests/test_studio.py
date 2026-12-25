@@ -246,7 +246,7 @@ def test_the_page_gets_each_network_as_it_was_judged_and_weeks_that_no_training_
         judged = average(played)
         assert told["value"] == judged.score
         assert round(told["value"], 3) == state["trainings"][0]["values"][generation]
-        assert told["on_time"] == judged.on_time
+        assert (told["on_time"], told["refused"]) == (judged.on_time, judged.refused)
         assert told["hours"] == judged.hours_in_factory
         assert told["colour_changes"] == judged.colour_changes
     assert "0 to 1" in page.ask("network", training="mine", number=2)

@@ -1,9 +1,10 @@
 //! Plays one or several days, from event to event. No randomness and no files in here (D-020).
 //!
-//! The run stops at every choice. Either `repairs()` lists the broken machines a mechanic can
-//! go to, and `send_mechanic()` picks one; or `trios()` lists the jobs that can start, and
-//! `choose()` picks one. Both then run on to the next choice. Both lists are empty when the
-//! run is over.
+//! The run stops at every choice. `offer()` is an order that has just arrived, and `answer()`
+//! accepts or refuses it, if this factory may refuse orders. Or `repairs()` lists the broken machines
+//! a mechanic can go to, and `send_mechanic()` picks one. Or `trios()` lists the jobs that can start,
+//! and `choose()` picks one. All three then run on to the next choice. When there is none of them,
+//! the run is over.
 
 use crate::carts::{Carts, Ride, next_ride};
 use crate::choices::{Repair, Trio, broken_machines, possible_repairs, possible_trios};
@@ -24,6 +25,10 @@ pub struct Event {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum What {
+    /// This order was refused when it arrived. One that is accepted is not written down.
+    Refused {
+        bike: usize,
+    },
     /// The trio was picked among `options`.
     Choice {
         trio: Trio,
@@ -174,9 +179,23 @@ impl Simulation {
         &self.floor
     }
 
+    /// The order that has just arrived and waits for an answer. Orders are answered one at a time, in
+    /// order of arrival, before the other choices of the same minute, also when nobody is on shift.
+    /// Always `None` in a factory that has to accept them all.
+    pub fn offer(&self) -> Option<&Bike> {
+        // `receive_orders` leaves an order here only if it may be refused.
+        let next = self.inputs.coming.get(self.floor.bikes.len())?;
+        (next.order.release <= self.floor.now).then_some(next)
+    }
+
     /// The carts of the factory and the map they drive on, if it has some.
     pub fn carts(&self) -> Option<&Carts> {
         self.inputs.factory.carts.as_ref()
+    }
+
+    /// Nothing is left to choose. Then the run is over.
+    pub fn is_over(&self) -> bool {
+        self.offer().is_none() && self.repairs.is_empty() && self.trios.is_empty()
     }
 
     /// The repairs that could start now. They are chosen before the jobs of the same minute.
@@ -184,7 +203,7 @@ impl Simulation {
         &self.repairs
     }
 
-    /// The jobs that could start now. Empty while there are repairs to choose from.
+    /// The jobs that could start now. Empty while there is an order to answer or a repair to choose.
     pub fn trios(&self) -> &[Trio] {
         &self.trios
     }
@@ -204,8 +223,18 @@ impl Simulation {
         minutes
     }
 
+    /// Which orders were refused, in the order of the day file.
+    pub fn refused(&self) -> Vec<bool> {
+        let mut refused = vec![false; self.inputs.coming.len()];
+        for bike in &self.floor.bikes {
+            refused[bike.number] = bike.state == BikeState::Refused;
+        }
+        refused
+    }
+
     /// How late each order is, in the order of the day file, counting opening hours only
-    /// (D-027). An unfinished one is late until the last closing time of the run.
+    /// (D-027). An unfinished one is late until the last closing time of the run, and a refused one
+    /// never is.
     pub fn minutes_late(&self) -> Vec<u64> {
         let finished = self.finish_minutes();
         self.open_minutes_since(|order| order.deadline, &finished, self.inputs.closes)
@@ -214,14 +243,14 @@ impl Simulation {
     /// How long each order was in the factory, from its arrival until it was finished, in the
     /// order of the day file. An unfinished one is there until the last closing time of the run.
     /// So nobody gets a better number by leaving a bike unfinished: finishing it any time before
-    /// that takes less.
+    /// that takes less. A refused one was never there: 0.
     pub fn minutes_in_factory(&self) -> Vec<u64> {
         let finished = self.finish_minutes();
         self.open_minutes_since(|order| order.release, &finished, self.inputs.closes)
     }
 
     /// The minutes that the factory was open, from a moment of each order until it was finished, or
-    /// until `now`.
+    /// until `now`. 0 for a refused order.
     fn open_minutes_since(
         &self,
         moment: impl Fn(&Order) -> u64,
@@ -229,8 +258,12 @@ impl Simulation {
         now: u64,
     ) -> Vec<u64> {
         let open_each_day = self.inputs.factory.numbers.open_minutes;
+        let refused = self.refused();
         let mut minutes = vec![0; finished.len()];
         for bike in &self.inputs.coming {
+            if refused[bike.number] {
+                continue;
+            }
             let done = finished[bike.number].unwrap_or(now);
             minutes[bike.number] =
                 score::open_minutes_between(moment(&bike.order), done, open_each_day);
@@ -251,22 +284,25 @@ impl Simulation {
     }
 
     /// Points won out of 100 (D-027), or `None` for a run without orders. Before the end of
-    /// the run: the score if nothing more were finished.
+    /// the run: the score if nothing more were finished. A refused order wins nothing, like one that
+    /// is never finished, so nobody gets a better score by refusing the hard ones.
     pub fn score(&self) -> Option<f64> {
         score::score(&self.inputs.factory.numbers.score, &self.outcomes())
     }
 
     /// The run in a few numbers, or `None` for a run without orders.
     pub fn summary(&self) -> Option<Summary> {
-        let orders = self.inputs.coming.len() as f64;
+        let refused = self.refused().into_iter().filter(|&yes| yes).count();
+        let accepted = (self.inputs.coming.len() - refused).max(1) as f64; // never divided by 0
         let on_time = self.on_time().into_iter().filter(|&yes| yes).count();
         let minutes: u64 = self.minutes_in_factory().iter().sum();
         Some(Summary {
             score: self.score()?, // `?`: without a score, `None` is also the answer here
-            on_time: on_time as f64 / orders,
-            hours_in_factory: minutes as f64 / 60.0 / orders,
+            on_time: on_time as f64 / accepted,
+            hours_in_factory: minutes as f64 / 60.0 / accepted,
             colour_changes: self.colour_changes(),
             profit: self.profit(),
+            refused,
         })
     }
 
@@ -299,7 +335,10 @@ impl Simulation {
         }
         let until = now.unwrap_or(*closes);
         let late = self.open_minutes_since(|order| order.deadline, &finished, until);
-        Some(money.entries(numbers, coming, &self.log, &finished, &late, *closes, now))
+        let refused = self.refused();
+        Some(money.entries(
+            numbers, coming, &self.log, &refused, &finished, &late, *closes, now,
+        ))
     }
 
     /// What came in, less what went out, in the currency of the factory file. Not for a run that still
@@ -324,6 +363,24 @@ impl Simulation {
                 minutes_late,
             })
             .collect()
+    }
+
+    /// Accepts the order of `offer()`, or refuses it, then runs to the next choice.
+    pub fn answer(&mut self, accept: bool) -> Result<(), String> {
+        let Some(bike) = self.offer().cloned() else {
+            return Err("no order waits for an answer".into());
+        };
+        self.choices_made += 1;
+        if accept {
+            self.receive(bike);
+        } else {
+            let place = self.floor.bikes.len();
+            let state = BikeState::Refused;
+            self.floor.bikes.push(Bike { state, ..bike }); // all but the state as in `bike`
+            self.record(What::Refused { bike: place });
+        }
+        self.run_to_next_choice();
+        Ok(())
     }
 
     /// Starts the trio at this place in the list, then runs to the next choice.
@@ -357,12 +414,14 @@ impl Simulation {
         Ok(())
     }
 
-    /// Lets a rule choose the jobs and the repairs, until the run is over or until `stop_at`
-    /// choices have been made since the start.
+    /// Lets a rule answer the orders and choose the repairs and the jobs, until the run is over or
+    /// until `stop_at` choices of all kinds have been made since the start.
     pub fn play(&mut self, rule: &Rule, stop_at: Option<usize>) -> Result<(), String> {
         while stop_at.is_none_or(|stop| self.choices_made < stop) {
             let factory = &self.inputs.factory;
-            if !self.repairs.is_empty() {
+            if let Some(bike) = self.offer() {
+                self.answer(rule.accepts(factory, &self.floor, &bike.order))?;
+            } else if !self.repairs.is_empty() {
                 self.send_mechanic(rule.choose_repair(factory, &self.floor, &self.repairs))?;
             } else if !self.trios.is_empty() {
                 self.choose(rule.choose_job(factory, &self.floor, &self.trios))?;
@@ -376,7 +435,7 @@ impl Simulation {
     /// Moves the clock until something can be chosen, or until nothing more will happen.
     fn run_to_next_choice(&mut self) {
         self.list_choices();
-        while self.repairs.is_empty() && self.trios.is_empty() {
+        while self.is_over() {
             let Some(minute) = self.next_change() else {
                 return;
             };
@@ -390,6 +449,9 @@ impl Simulation {
         self.trios = Vec::new();
         if self.floor.now >= self.inputs.closes {
             return; // a very long job can end the morning after the last day: too late
+        }
+        if self.offer().is_some() {
+            return; // what is possible depends on the answer
         }
         self.repairs = possible_repairs(&self.inputs.factory, &self.floor);
         if self.repairs.is_empty() {
@@ -443,17 +505,26 @@ impl Simulation {
         after_closing.chain(before_closing).min()
     }
 
+    /// The orders that arrive now, or none if each of them waits for its answer: see `offer`. After the
+    /// last closing nobody answers any more, and nobody works on them either.
     fn receive_orders(&mut self) {
-        let arrived = self.floor.bikes.len();
-        for bike in &self.inputs.coming[arrived..] {
-            if bike.order.release > self.floor.now {
-                break; // they are in order of arrival, so the others come later too
-            }
-            if !matches!(bike.state, BikeState::Finished { .. }) {
-                self.floor.unfinished.push(self.floor.bikes.len());
-            }
-            self.floor.bikes.push(bike.clone());
+        let now = self.floor.now;
+        if self.inputs.factory.numbers.orders_can_be_refused && now < self.inputs.closes {
+            return;
         }
+        // They are in order of arrival, so after one that comes later all the others do too.
+        while let Some(bike) = self.inputs.coming.get(self.floor.bikes.len())
+            && bike.order.release <= now
+        {
+            self.receive(bike.clone());
+        }
+    }
+
+    fn receive(&mut self, bike: Bike) {
+        if !matches!(bike.state, BikeState::Finished { .. }) {
+            self.floor.unfinished.push(self.floor.bikes.len());
+        }
+        self.floor.bikes.push(bike);
     }
 
     fn start(&mut self, trio: Trio) {
@@ -678,7 +749,7 @@ impl Simulation {
             let Some(MechanicAtWork { mechanic, since }) = broken.mechanic else {
                 continue;
             };
-            let minutes_left = broken.minutes_left - (now - since);
+            let minutes_left = broken.work_left(now);
             let shift = &self.inputs.factory.numbers.mechanics[mechanic];
             let goes_home = now >= shift.end_after(since);
             if minutes_left > 0 && !goes_home {
@@ -958,6 +1029,7 @@ mod tests {
                 late_order_wins: 0.5,
                 hours_late_to_win_nothing: 8,
             },
+            orders_can_be_refused: false,
             money: None,
         };
         Factory::new(numbers).unwrap()

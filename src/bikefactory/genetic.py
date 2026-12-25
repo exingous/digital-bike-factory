@@ -16,7 +16,7 @@ from pathlib import Path
 
 from bikefactory.comparison import FIRST_WEEK, Difference, difference
 from bikefactory.factory import DataError, Factory, _load, _Record
-from bikefactory.rules import FACTS, Rule, Weights, _with_fingerprints
+from bikefactory.rules import FACTS, ORDER_FACTS, Rule, Weights, _with_fingerprints, facts_in
 from bikefactory.runs import Runs, training
 from bikefactory.simulator import HALF_OF_THE_CORES, Simulation, average, play_many
 from bikefactory.training_file import refuse_another
@@ -33,7 +33,7 @@ FIRST_CHANGE, LAST_CHANGE = 0.3, 0.07
 JUDGING_WEEKS = range(641, 741)
 UNSEEN_WEEKS = range(FIRST_WEEK["tuning"], FIRST_WEEK["tuning"] + 200)  # met by neither
 
-Candidate = tuple[float, ...]  # one weight per fact, in the order of FACTS
+Candidate = tuple[float, ...]  # one weight per fact, in the order of `facts_in`
 
 
 class Leader(_Record):
@@ -87,7 +87,8 @@ def begin_evolution(
     """A new training, with random candidates. How many generations it gets is fixed here, because
     the changes get smaller towards the last one."""
     luck = random.Random(f"genetic algorithm {seed}")
-    candidates = tuple(_changed([0.0] * len(FACTS), 1.0, luck) for _ in range(CANDIDATES))
+    nothing = [0.0] * len(facts_in(factory))
+    candidates = tuple(_changed(nothing, 1.0, luck) for _ in range(CANDIDATES))
     about = {
         "seed": seed,
         "generations": generations,
@@ -165,7 +166,8 @@ def _changed(weights: Sequence[float], typical_change: float, luck: random.Rando
 
 
 def _weights(candidate: Candidate) -> Weights:
-    return Weights(dict(zip(FACTS, candidate, strict=True)))
+    # Not strict: one that never met an order to refuse has no weights for them.
+    return Weights(dict(zip((*FACTS, *ORDER_FACTS), candidate, strict=False)))
 
 
 def _average_scores(runs: Sequence[Simulation], rules: Sequence[Rule], cores: int) -> list[float]:
@@ -207,8 +209,11 @@ def points_lost_without(
     for all the options. So each fact is ignored in turn (its weight is set to 0), and what counts
     is how many points of score that costs on the same weeks.
     """
-    ignored = {group: [name for name in FACTS if FACTS[name] == group] for group in FACTS.values()}
-    ignored |= {name: [name] for name in FACTS}
+    known = {
+        name: group for name, group in {**FACTS, **ORDER_FACTS}.items() if name in weights.root
+    }
+    ignored = {group: [name for name in known if known[name] == group] for group in known.values()}
+    ignored |= {name: [name] for name in known}
     without = [
         Weights(dict(weights.root) | dict.fromkeys(names, 0.0)) for names in ignored.values()
     ]

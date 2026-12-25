@@ -56,6 +56,7 @@ def money_of(
     *days: Sequence[Mapping[str, object]],
     factory: str = TINY,
     order: str | None = None,
+    more: Sequence[str] = (),
 ) -> list[str]:
     """What `bikefactory money` prints for these days in a row, without the padding."""
     files = []
@@ -63,7 +64,7 @@ def money_of(
         files.append(str(folder / f"day-{number}.json"))
         Path(files[-1]).write_text(json.dumps(a_day(*orders)), encoding="utf-8")
     one_order = [] if order is None else ["--order", order]
-    assert main(["money", *files, "--factory", factory, *one_order]) == 0
+    assert main(["money", *files, "--factory", factory, *one_order, *more]) == 0
     return [" ".join(line.split()) for line in capsys.readouterr().out.splitlines()]
 
 
@@ -145,6 +146,55 @@ def test_several_days_are_added_up_each_on_its_own_day(tmp_path: Path, capsys: O
         "day 2 08:55 Sales $200.00",
         "Together $52.15",
     ]
+
+
+def test_a_refused_order_brings_and_costs_nothing_and_it_says_what_refusing_earned(
+    tmp_path: Path, capsys: Output
+) -> None:
+    # Bikes for children now cost $5 more in materials than they are sold for.
+    tiny = json.loads(Path(TINY).read_text(encoding="utf-8")) | {"orders_can_be_refused": True}
+    tiny["money"]["bikes"]["Kids"]["materials"] = 105
+    file = tmp_path / "refusing-factory.json"
+    file.write_text(json.dumps(tiny), encoding="utf-8")
+    # Two bikes for children beside two City bikes, of which the first is 37 minutes late.
+    day: list[dict[str, object]] = [*ALONE, {"release": "13:00", "deadline": "16:00"}]
+    expert = ["--rule", "expert"]
+    shown = money_of(tmp_path, capsys, day, factory=str(file), more=expert)
+
+    # Taken: 240 - 140 - 4.85, less 12 for an hour late, and 200 - 140 - 4.85. The day costs 340.
+    # The two that are refused would lose 2 x 5 and 5.90 for energy.
+    assert "Profit: -$201.70" in shown
+    assert "Refused: 1 of 3 orders. The same run with every order accepted earns -$217.60:" in shown
+    assert "refusing brought $15.90 more" in shown
+    assert "Sales $440.00 $440.00 $220.00 2 bikes" in shown
+    assert "Materials -$280.00 -$280.00 -$140.00 2 orders begun" in shown
+    assert "Late orders -$12.00 -$12.00 -$6.00 1 late, 0 never finished" in shown
+    assert "Wages -$240.00 -$240.00 -$120.00" in shown  # they are paid all the same
+    # The City bikes pay for the whole day.
+    assert "City 2 $440.00 -$301.70 -$340.00 -$201.70 -$100.85" in shown
+    refused = "Refused when it arrived: it brought nothing and cost nothing."
+    about_it = money_of(tmp_path, capsys, day, factory=str(file), order="O2", more=expert)
+    assert about_it[-1] == refused
+
+    # `bikefactory run` says the same. Everything but the score is about the accepted orders only.
+    file_of_the_day = str(tmp_path / "day-1.json")
+    assert main(["run", file_of_the_day, "--factory", str(file), *expert]) == 0
+    shown = [" ".join(line.split()) for line in capsys.readouterr().out.splitlines()]
+    assert "On time: 1 of 2 accepted orders, 50.0%" in shown
+    # The rush order wins 3 x half a point, less 37 minutes of 8 hours: 1.38. With the other one it
+    # is 2.38 of 5 points, because the refused order could have won one too.
+    assert "Score: 47.7 of 100" in shown
+    # Both bikes took 97 minutes, and one of them was 37 minutes late.
+    assert any(line.startswith("Time in the factory: 1h37 ") for line in shown)
+    assert any(line.startswith("Average lateness: 18 min ") for line in shown)
+    assert "refusing brought $15.90 more" in shown
+    assert "Finished late: 1" in shown
+    assert not any(line.startswith("Not finished:") for line in shown)
+
+    # A rule that knows nothing of money takes them all.
+    shown = money_of(tmp_path, capsys, day, factory=str(file))
+    assert "Profit: -$217.60" in shown
+    assert "Refused: 0 of 3 orders" in shown
 
 
 def test_a_job_that_ends_the_morning_after_the_run_counts_on_the_last_day(
@@ -285,6 +335,7 @@ def test_a_breakdown_makes_nobody_pay_twice_for_the_same_paint_materials_or_minu
 def test_every_amount_comes_from_the_log_and_none_is_counted_twice() -> None:
     """Worked out again from the journey of each order, slowly, minute by minute."""
     met = set()
+    refusals = 0
     for seed in range(200):
         luck = random.Random(f"money {seed}")
         factory = small_factory(luck)
@@ -292,18 +343,24 @@ def test_every_amount_comes_from_the_log_and_none_is_counted_twice() -> None:
         days += [Day(id="rest", seed=0, orders=())] * luck.randint(0, 1)
         variation = draw_variation(factory, days, seed)
         breakdowns = small_breakdowns(luck, factory, days, variation)
+        factory = factory.model_copy(update={"orders_can_be_refused": seed % 2 == 0})
         run = Simulation(factory, days, variation, breakdowns)
-        run.play()
+        while run.offer() or run.repairs() or run.trios():
+            if run.offer():
+                run.answer(accept=luck.random() < 0.7)
+            else:
+                (run.send_mechanic if run.repairs() else run.choose)(0)
         entries = run.entries()
         assert entries is not None
         met |= {entry.reason for entry in entries}
+        refusals += sum(run.refused().values())
 
         by_hand = _from_the_journeys(factory, days, run)
         assert sorted(entries, key=repr) == sorted(by_hand, key=repr), seed
         summary = run.summary()
         assert summary is not None
         assert summary.profit == sum(entry.cents for entry in by_hand) / 100
-    assert len(met) == 11  # every reason was compared
+    assert len(met) == 11 and refusals > 100  # every reason was compared
 
 
 def _some_rush(luck: random.Random, day: Day) -> Day:
@@ -329,6 +386,8 @@ def _from_the_journeys(factory: Factory, days: list[Day], run: Simulation) -> li
         entries.append(Entry(minute, reason, -cents, order, machine))
 
     for order in orders:
+        if run.refused()[order.id]:
+            continue
         one, begun = money.bikes[order.model], False
         for visit in visits(order, log):
             this = order.id, visit.machine

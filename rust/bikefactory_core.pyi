@@ -65,6 +65,7 @@ class _Factory(TypedDict):
     paint_step: int
     paint_change_minutes: int
     score: _ScoreRules
+    orders_can_be_refused: bool
     money: _Money | None
 
 class _Order(TypedDict):
@@ -101,14 +102,16 @@ _Ride = tuple[int, int, int, int, int, int, int, int]
 _Breakdown = tuple[int, int, int, int, int]
 
 # Minute, what happened, to what, and for a choice the number of options.
+_OrderEvent = tuple[int, Literal["refused"], int, None]
 _JobEvent = tuple[int, Literal["choice", "start", "pause", "end"], _Trio, int | None]
 _BlockedEvent = tuple[int, Literal["blocked", "spot taken", "moved on"], _Blocked, None]
 _RideEvent = tuple[int, Literal["cart sent"], _Ride, None]
 _RepairEvent = tuple[int, Literal["sent", "stopped", "repaired"], _Repair, int | None]
 _BreakdownEvent = tuple[int, Literal["breakdown"], _Breakdown, None]
 
-# Score, share of the orders on time, hours in the factory, colour changes, profit.
-_Summary = tuple[float, float, float, int, float | None]
+# Score, share of the accepted orders on time, hours in the factory, colour changes, profit, refused
+# orders.
+_Summary = tuple[float, float, float, int, float | None, int]
 
 _Reason = Literal[
     "sale",
@@ -130,20 +133,24 @@ class _Network(TypedDict):
     numbers: Sequence[float]  # in the order of src/network.rs
     save_paint: float
 
-# A name, the settings of the expert rule (src/expert.rs), one weight for each of `facts()`, or a
-# network.
+# A name, the settings of the expert rule (src/expert.rs), one weight for each of `facts()` and
+# maybe of `order_facts()`, or a network.
 _Rule = str | Mapping[str, float] | Sequence[float] | _Network
 
 def facts() -> list[tuple[str, str, float, float, float]]:
     """What the AI sees of a job, then of a repair (src/facts.rs): name, group, what the number is
     divided by, lowest and highest value."""
 
+def order_facts() -> list[tuple[str, str, float, float, float]]:
+    """The same for an order that has just arrived. They only count where it can be refused."""
+
 def play_games(runs: Sequence[Simulation], rules: Sequence[_Rule], cores: int) -> list[_Summary]:
     """The first run played with the first rule, the second with the second, and so on. Plays copies
     of the runs, on several cores at once."""
 
-def network_first_sizes() -> list[float]:
-    """How large each number of a new network should typically be (src/network.rs)."""
+def network_first_sizes(with_orders: bool) -> list[float]:
+    """How large each number of a new network should typically be (src/network.rs). `with_orders`:
+    for a factory where orders can be refused."""
 
 def network_numbers_for_saving_paint() -> tuple[int, int]:
     """The first and the last of the numbers that belong to saving paint, the last not included."""
@@ -188,11 +195,14 @@ class Simulation:
     def copy(self) -> Simulation: ...
     def now(self) -> int: ...
     def repairs(self) -> list[_Repair]: ...
+    def offer(self) -> int | None: ...
+    def answer(self, accept: bool) -> None: ...
     def trios(self) -> list[_Trio]: ...
     def choose(self, place: int) -> None: ...
     def send_mechanic(self, place: int) -> None: ...
     def play(self, rule: _Rule, stop_at: int | None) -> None: ...
     def finish_minutes(self) -> list[int | None]: ...
+    def refused(self) -> list[bool]: ...
     def minutes_late(self) -> list[int]: ...
     def on_time(self) -> list[bool]: ...
     def score(self) -> float | None: ...
@@ -200,4 +210,6 @@ class Simulation:
     def entries(self) -> list[_Entry] | None: ...
     def log(
         self,
-    ) -> list[_JobEvent | _BlockedEvent | _RideEvent | _RepairEvent | _BreakdownEvent]: ...
+    ) -> list[
+        _OrderEvent | _JobEvent | _BlockedEvent | _RideEvent | _RepairEvent | _BreakdownEvent
+    ]: ...

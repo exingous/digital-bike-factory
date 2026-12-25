@@ -15,12 +15,12 @@ export type Stop = { step: number } & (
 /** One stop for each step of the factory. An order that nobody has started waits before its first. */
 export function routeOf(factory: Factory, moves: Moves, number: number, minute: number): Stop[] {
   const order = moves.orders[number];
-  const { steps, arrives } = order;
+  const { steps, arrives, refused } = order;
   const stops: Stop[] = factory.areas.map((_, step) => ({
     step,
     is: steps.includes(step) ? "to come" : "skipped",
   }));
-  if (arrives > minute) return stops;
+  if (refused || arrives > minute) return stops;
   let step = steps[0];
   stops[step] = { step, is: "waits", since: arrives };
   for (const move of order.moves) {

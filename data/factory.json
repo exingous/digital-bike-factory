@@ -16,6 +16,7 @@
       "rush":   { "shortest": 1.2, "longest": 1.8 }
     }
   },
+  "orders_can_be_refused": false,
   "step_time_variation_percent": 20,
   "paint_change": { "step": "Paint", "minutes": 8 },
   "steps": ["Cut", "Bend", "Weld", "Sand", "Paint", "Decals", "Wheels", "Drivetrain", "Assemble", "Test"],

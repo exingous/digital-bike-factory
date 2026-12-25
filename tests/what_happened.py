@@ -52,13 +52,16 @@ def play(run: Run, name: RuleName, rule: Rule | None = None) -> Played:
 
 def numbers_at(this: Played, moments: list[tuple[int, int]]) -> list[dict[str, int]]:
     """What the page should count between each morning and this minute of the same day."""
-    finished = this.simulation.finished()
+    finished, was_refused = this.simulation.finished(), this.simulation.refused()
+    refused = [order for order in this.orders if was_refused[order.id]]
+    accepted = [order for order in this.orders if not was_refused[order.id]]
     numbers = []
     for morning, now in moments:
-        here_today = [o for o in this.orders if (finished[o.id] or now + 1) >= morning]
+        here_today = [o for o in accepted if (finished[o.id] or now + 1) >= morning]
         late = [o for o in here_today if o.deadline < min(now, finished[o.id] or now)]
         done = [end for end in finished.values() if end and morning <= end <= now]
-        numbers.append({"late": len(late), "finished": len(done)})
+        no = [order for order in refused if morning <= order.release <= now]
+        numbers.append({"late": len(late), "finished": len(done), "refused": len(no)})
     return numbers
 
 
@@ -91,7 +94,10 @@ def money_at(this: Played, now: int) -> Counter[Reason]:
         elif entry.reason != "late":
             totals[entry.reason] += entry.cents if entry.minute <= now else 0
     percent = money.late_order_costs_percent
+    refused = this.simulation.refused()
     for order in this.orders:  # what its delay costs until now, each hour that has begun
+        if refused[order.id]:
+            continue
         end = finished[order.id]
         late = open_until(now if end is None else min(end, now)) - open_until(order.deadline)
         more = money.rush_order_pays_percent_more if order.rush else 0
@@ -116,7 +122,7 @@ def what_happened(
     """Machine, order, waiting area, worker, mechanic or cart, by its place in its list -> what it
     does at each minute."""
     machines = {machine.id: n for n, machine in enumerate(factory.machines)}
-    log, finished = simulation.log(), simulation.finished()
+    log, finished, refused = simulation.log(), simulation.finished(), simulation.refused()
     states: dict[str, list[str]] = {}
 
     def during(thing: str, start: int, end: int, state: str) -> None:
@@ -147,6 +153,8 @@ def what_happened(
     for number, (order, journey) in enumerate(zip(orders, journeys, strict=True)):
         bike = f"order {number}"
         states[bike] = [""] * minutes
+        if refused[order.id]:
+            continue  # it is never seen
         first = factory.steps.index(next(iter(factory.models[order.model].minutes)))
         for minute in range(order.release, journey[0].start if journey else minutes):
             on_paper[first][minute] += 1
@@ -412,7 +420,7 @@ def late_orders_at(
 
 
 def route_at(
-    factory: Factory, order: Order, journey: Sequence[Visit], now: int
+    factory: Factory, order: Order, journey: Sequence[Visit], now: int, was_refused: bool
 ) -> list[dict[str, Any]]:
     """Each step of the factory, and what this order did there until now."""
     machines = [machine.id for machine in factory.machines]
@@ -421,7 +429,7 @@ def route_at(
     route: list[dict[str, Any]] = [
         {"step": n, "is": "to come" if n in needed else "skipped"} for n in range(len(steps))
     ]
-    if order.release > now:
+    if was_refused or order.release > now:
         return route
     route[needed[0]] = {"step": needed[0], "is": "waits", "since": order.release}
     for visit in journey:

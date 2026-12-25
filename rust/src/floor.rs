@@ -9,9 +9,9 @@ use crate::factory::{Factory, Order};
 pub struct Floor {
     /// Minutes since the first morning of the run.
     pub now: u64,
-    /// In order of arrival.
+    /// In order of arrival, the refused orders too. One that waits for an answer is not here yet.
     pub bikes: Vec<Bike>,
-    /// The places in `bikes` of those that are not finished, also in order of arrival. Late in a
+    /// The places in `bikes` of those that are still to finish, also in order of arrival. Late in a
     /// week most bikes are finished, and looking at all of them at every choice takes long.
     pub unfinished: Vec<usize>,
     pub machines: Vec<Machine>,
@@ -107,6 +107,8 @@ pub enum BikeState {
     Finished {
         minute: u64,
     },
+    /// The order was refused when it arrived, so there never is a bike.
+    Refused,
 }
 
 /// How far a bike on its way has come.
@@ -160,6 +162,14 @@ pub struct Broken {
     /// The mechanic's work that is left. While a mechanic is there: what was left on arrival.
     pub minutes_left: u64,
     pub mechanic: Option<MechanicAtWork>,
+}
+
+impl Broken {
+    /// The mechanic's work that is left at this minute, also in the middle of it.
+    pub fn work_left(&self, now: u64) -> u64 {
+        let done = self.mechanic.map_or(0, |at_work| now - at_work.since);
+        self.minutes_left - done
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

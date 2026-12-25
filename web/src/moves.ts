@@ -20,6 +20,7 @@ export type Order = {
   colour: string;
   rush: boolean;
   arrives: number; // on paper. The bike exists when its first job starts.
+  refused: boolean; // at that minute: then there is never a paper or a bike
   deadline: number;
   painted: number; // Infinity: never
   gone: number; // finished; Infinity: never
@@ -90,6 +91,7 @@ export function movesOf(factory: Factory, week: Week, events: Event[], findWay: 
     colour: week.colours[order.colour],
     rush: order.rush,
     arrives: order.release,
+    refused: false,
     deadline: order.deadline,
     painted: NEVER,
     gone: NEVER,
@@ -105,6 +107,10 @@ export function movesOf(factory: Factory, week: Week, events: Event[], findWay: 
     order.places.push({ area, from, until: NEVER, slot: 0 });
 
   for (const event of events) {
+    if (event.what === "refused") {
+      orders[event.order].refused = true;
+      continue;
+    }
     const { minute, what, machine } = event;
     switch (what) {
       case "start": {
@@ -269,6 +275,7 @@ export function latest<Item>(
 export type Results = {
   late: number[]; // the minute each order became late
   finished: number[]; // the minute each bike was finished
+  refused: number[]; // the minute each order was refused
 };
 
 /** What the page counts on the day that opens at the minute `morning`, to know the numbers of any
@@ -277,10 +284,16 @@ export function resultsOf(factory: Factory, moves: Moves, morning: number): Resu
   const closes = morning + factory.numbers.open_minutes;
   const late: number[] = [];
   const finished: number[] = [];
-  for (const { deadline, gone } of moves.orders) {
+  const refused: number[] = [];
+  for (const order of moves.orders) {
+    const { arrives, deadline, gone } = order;
+    if (order.refused) {
+      if (arrives >= morning) refused.push(arrives);
+      continue; // it can't be late
+    }
     if (gone < morning) continue; // not here today
     if (gone <= closes) finished.push(gone);
     if (gone > deadline) late.push(Math.max(deadline + 1, morning));
   }
-  return { late, finished };
+  return { late, finished, refused };
 }

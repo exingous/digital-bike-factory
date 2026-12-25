@@ -7,6 +7,7 @@ from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
 from bikefactory.rules import (
     FACTS,
+    ORDER_FACTS,
     ExpertSettings,
     Network,
     Rule,
@@ -32,6 +33,13 @@ EXPERT = ExpertSettings(
     speed_wins=1,
     next_area_full_costs=1,
     blocked_machine_wins=1,
+    # An order takes its own work and what its busiest step still has to do. A busy factory changes
+    # nothing.
+    new_work_takes_times=1,
+    busiest_step_delays_times=1,
+    other_work_delays_times=0,
+    busy_minute_costs=0,
+    hours_ahead_are_normal=0,
 )
 SIMPLE: list[Rule] = ["oldest-first", "closest-deadline", "quickest-first"]
 
@@ -391,13 +399,103 @@ def test_with_weights_the_highest_sum_of_facts_goes_first(factory: Factory) -> N
     assert sent == ["paint", "cut"]
 
 
-def network(numbers: dict[tuple[str, int], float], save_paint: float = 0) -> Network:
+def refused(factory: Factory, rule: Rule, *orders: dict[str, object], **changes: object) -> str:
+    """Which of these orders a rule refuses, by their number. All arrive at 08:00. A bike is an hour
+    at the saw, sells for $600 and leaves $150 after its materials. Each hour late costs 5%, so $30.
+    Ana comes at 16:00: she is there half of the day."""
+    tiny_money = json.loads(factory.model_dump_json())["money"]
+    bikes = {"City": {"price": 600, "materials": 450}}
+    money = tiny_money | {"bikes": bikes, "repair_parts": {"small": 0}}
+    settings = {"money": money, "orders_can_be_refused": True} | changes
+    cutting = workshop(factory, {"City": {"Cut": 60}}, **settings)
+    data = {
+        "id": "d",
+        "source": "test",
+        "orders": [
+            {"id": str(number), "model": "City", "quantity": 1, "deadline": 900} | order
+            for number, order in enumerate(orders, start=1)
+        ],
+    }
+    day = Day.model_validate(data, context={"factory": cutting})
+    as_planned = {order.id: dict.fromkeys(cutting.steps, 100) for order in day.orders}
+    played = Simulation(cutting, day, as_planned)
+    played.play(rule)
+    return " ".join(order for order, was_refused in played.refused().items() if was_refused)
+
+
+def test_the_expert_rule_refuses_an_order_that_would_be_too_late_to_leave_anything(
+    factory: Factory,
+) -> None:
+    # The first is done in an hour, the second an hour later and so on. Six are taken: the sixth is
+    # 5 h late, which costs just what it leaves. The next would be 6 h late.
+    due: dict[str, object] = {"deadline": "09:00"}
+    assert refused(factory, EXPERT, *[due] * 6) == ""
+    assert refused(factory, EXPERT, *[due] * 8) == "7 8"
+    # A rush order pays 20% more: 720 - 450 - 6 x 36 leaves 54. Now there are 7 hours ahead, so the
+    # next is done after 8: worth it if it is due at 11:00, but not a minute before.
+    rush = due | {"rush": True}
+    too_early, later = due | {"deadline": "10:59"}, due | {"deadline": "11:00"}
+    assert refused(factory, EXPERT, *[due] * 6, due, rush, too_early, later) == "7 9"
+
+    # Nobody else thinks of money, and without prices the expert can't either.
+    for rule in SIMPLE:
+        assert refused(factory, rule, *[due] * 8) == ""
+    assert refused(factory, EXPERT, *[due] * 8, money=None) == ""
+    assert refused(factory, EXPERT, *[due] * 8, orders_can_be_refused=False) == ""
+
+
+def test_a_full_factory_keeps_its_hours_for_the_orders_that_leave_the_most(
+    factory: Factory,
+) -> None:
+    # A minute costs $1 for each hour that every worker has ahead after the first three. As Ana is
+    # there half of the time, an order gives her 2 hours. Each is on time and leaves $2.50 a minute.
+    busy = EXPERT.model_copy(update={"busy_minute_costs": 1.0, "hours_ahead_are_normal": 3.0})
+    normal: dict[str, object] = {}
+    rush: dict[str, object] = {"rush": True}  # leaves 270, so $4.50 a minute
+    due: dict[str, object] = {"deadline": "09:00"}
+    # Ahead: 0, 2 and 4 hours, so a minute costs $0, $0 and $1. With 6 hours it is $3: too much for
+    # a normal order but not for a rush order. With 8 hours it is $5.
+    assert refused(factory, busy, normal, normal, normal, normal, rush, rush) == "4 6"
+
+    # With time for everything a minute costs nothing, but nobody pays to have work either.
+    quiet = busy.model_copy(update={"hours_ahead_are_normal": 100.0})
+    assert refused(factory, quiet, *[normal] * 8) == ""
+    assert refused(factory, quiet, *[due] * 8) == "7 8"
+
+
+def test_the_genetic_algorithm_and_the_network_can_refuse_by_the_facts_of_an_order(
+    factory: Factory,
+) -> None:
+    # Accept from an hour to spare on: 1 x the hours - 1 is then 0 or more.
+    to_spare = "its time to spare after work and ways"
+    weights = Weights(
+        dict.fromkeys((*FACTS, *ORDER_FACTS), 0.0) | {to_spare: 1.0, "always 1": -1.0}
+    )
+    # A unit gives nothing below 0, so this one counts the part of the hour that is missing, and
+    # that counts against the order.
+    trained = network(
+        {(to_spare, 0): -1, ("always 1", 0): 1, ("own 0", 0): 1, ("last", 0): -1}, orders=True
+    )
+    enough: dict[str, object] = {"deadline": "10:00"}
+    too_little: dict[str, object] = {"deadline": "09:59"}
+    for rule in (weights, trained):
+        assert refused(factory, rule, enough, too_little) == "2"
+    # Those that learned without orders to refuse accept them all.
+    for rule in (only({}), network({})):
+        assert refused(factory, rule, enough, too_little) == ""
+
+
+def network(
+    numbers: dict[tuple[str, int], float], save_paint: float = 0, orders: bool = False
+) -> Network:
     """The one that has these numbers and 0 everywhere else, to work its scores out by hand. Each
-    number says how much something counts for one of the 16 units that read it."""
+    number says how much something counts for one of the 16 units that read it. `orders`: it also
+    reads the facts about new orders."""
     read_first = [*FACTS, "a repair", "save paint", "start"]
     read_second = [f"{of} {unit}" for of in ("own", "average") for unit in range(16)]
     rows = [*read_first, *read_second, "second start", "last"]  # as in rust/src/network.rs
-    all_numbers = [0.0] * len(new_network(1).numbers)
+    rows += [*ORDER_FACTS] * orders
+    all_numbers = [0.0] * len(new_network(1, with_orders=orders).numbers)
     assert len(all_numbers) == 16 * len(rows)
     for (what, unit), number in numbers.items():
         all_numbers[16 * rows.index(what) + unit] = number

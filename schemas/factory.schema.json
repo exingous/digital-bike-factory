@@ -653,6 +653,11 @@
       ],
       "default": null
     },
+    "orders_can_be_refused": {
+      "default": false,
+      "title": "Orders Can Be Refused",
+      "type": "boolean"
+    },
     "orders_per_day": {
       "exclusiveMinimum": 0,
       "title": "Orders Per Day",
