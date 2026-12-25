@@ -85,6 +85,7 @@ VISITOR = """
   function look() {
     seen.push({
       title: one("h1").textContent,
+      about: one("header p").textContent,
       picture: one("main").className,
       now: `${one(".clock select").selectedOptions[0].text} ${one(".clock strong").textContent}`,
       rows: rowsOf("header tbody"),
@@ -255,6 +256,9 @@ def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_sam
       slide(curve, {middle});
       await until(() => rowsOf("header tbody")[0][0] === "Generation {middle}" && isPlayed());
       look();
+      slide(curve, 0);
+      await until(() => rowsOf("header tbody")[0][0] === "Untrained" && isPlayed());
+      look();
       // The whole learning by itself, with quicker seconds. They only pass while the factory runs:
       // on a slow computer it can take longer than such a second to play a week.
       const wait = setInterval;
@@ -268,7 +272,7 @@ def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_sam
       look();
     """
 
-    trained, earlier, at_the_end = visit(website, "?week=1", steps, "--disable-3d-apis")
+    trained, earlier, untrained, at_the_end = visit(website, "?week=1", steps, "--disable-3d-apis")
 
     # The trained one is the published network, and next to it stands how it began.
     assert trained["rows"] == rows(1, {"network": "Trained", 0: "Untrained"}, day=2)
@@ -276,6 +280,11 @@ def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_sam
     assert earlier["rows"] == rows(1, names, day=2)
     assert trained["now"] == earlier["now"] == "Wednesday 15:45"
     assert [row[0] for row in at_the_end["rows"]] == ["Trained", "Untrained"]
+    # Its factory may stand empty all week. Then the page has to say why.
+    week = Runs(load_factory(ROOT / "data/factory.json"), "website").run(1).start()
+    week.play(Network(training.generations[0].numbers))
+    refuses_all = all(week.refused().values())
+    assert ("By luck it refuses every order" in untrained["about"]) == refuses_all
 
     words = " ".join(earlier["words"].split())
 
@@ -296,6 +305,29 @@ def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_sam
     assert ("networks learned like this" in words) == ("chosen" in trained_how)
     minutes = sum(each.seconds for each in training.generations[1:]) / 60
     assert f"It learned for {minutes:.0f} min." in words
+
+
+def test_a_network_from_an_older_version_says_so_and_the_one_before_goes_on(
+    website: Path, tmp_path: Path
+) -> None:
+    folder = tmp_path / "server" / website.name
+    shutil.copytree(website, folder)
+    [file] = folder.glob("assets/methods-*.json")
+    methods = json.loads(file.read_text("utf-8"))
+    [genetic] = [method for method in methods if method["name"] == "genetic"]
+    genetic |= {"title": "my old network", "rule": {"numbers": [0.5] * 1232}}  # it had 16 more
+    file.write_text(json.dumps(methods), "utf-8")
+    steps = """
+      await until(isPlayed);
+      choose("h1 select", "genetic");
+      await until(() => /older version/.test(one("header p").textContent) && isPlayed());
+      look();
+    """
+
+    [seen] = visit(folder, "?week=1", steps, "--disable-3d-apis")
+
+    assert "“my old network” is from an older version" in seen["about"]
+    assert seen["rows"] == rows(1, {"network": NETWORK, "expert": EXPERT}, day=2)
 
 
 def test_a_click_on_the_money_shows_what_it_is_made_of(
@@ -444,3 +476,5 @@ def test_while_it_trains_the_newest_network_takes_over_and_an_earlier_one_plays_
     assert earlier["now"] == newer["now"]
     assert earlier["rows"][0] == newer["rows"][1]
     assert earlier["title"].startswith("Generation 0 ")
+    # In this factory no order can be refused, so nobody may read that it refuses them.
+    assert earlier["about"].startswith("It knows nothing yet: whatever it chooses is pure luck.")

@@ -1,6 +1,7 @@
 // The page: the factory, run by one generation of a network, and beside it the trainings.
 
 import { useMemo, useRef, useState } from "react";
+import { aboutUntrained } from "../brains.ts";
 import { clock, rememberFloors } from "../day.ts";
 import type { View } from "../hall/view.ts";
 import { amount } from "../learning.ts";
@@ -50,6 +51,7 @@ export function TrainingRoom({ state, factory, isLost, onNews, ...props }: Props
   const show = useShow(games, training, time);
   const { game, wish } = show;
   const network = game?.who.network;
+  const isAtWork = network !== undefined && network.hours > 0; // not if it refuses every order
   const { hall, lose } = useHall(props.hall, TOO_SMALL);
   const view = useRef<View>(null);
 
@@ -77,25 +79,31 @@ export function TrainingRoom({ state, factory, isLost, onNews, ...props }: Props
               <li>
                 <b>{amount(network.value, aim)}</b> {aim.name}
               </li>
-              <li>
-                <b>{Math.round(100 * network.on_time)}%</b> on time
-              </li>
+              {isAtWork && (
+                <li>
+                  <b>{Math.round(100 * network.on_time)}%</b> on time
+                </li>
+              )}
               {network.refused > 0 && (
                 <li>
                   <b>{Math.round(network.refused)}</b> orders refused
                 </li>
               )}
-              <li>
-                <b>{network.hours.toFixed(1)}</b> hours a bike
-              </li>
-              <li>
-                <b>{Math.round(network.colour_changes)}</b> colour changes
-              </li>
+              {isAtWork && (
+                <>
+                  <li>
+                    <b>{network.hours.toFixed(1)}</b> hours a bike
+                  </li>
+                  <li>
+                    <b>{Math.round(network.colour_changes)}</b> colour changes
+                  </li>
+                </>
+              )}
             </ul>
           )}
           {factory && (
             <p>
-              <Says {...{ show, training, isLearning, isRunning, time }} />
+              <Says {...{ show, game, training, isLearning, isRunning, time }} />
             </p>
           )}
         </div>
@@ -202,13 +210,16 @@ const isSame = ({ choice }: Game, { wish }: Show) =>
 /** Who plays now, and what comes next. */
 function Says(props: {
   show: Show;
+  game?: Game;
   training?: Training;
   isLearning: boolean;
   isRunning: boolean;
   time: Time;
 }): string {
-  const { show, training, isLearning, isRunning, time } = props;
+  const { show, game, training, isLearning, isRunning, time } = props;
   const { wish, newest, coming, problem } = show;
+  const playsUntrained = game?.who.network && game.choice.generation === 0;
+  const untrained = playsUntrained ? `${aboutUntrained(game.who.moves)} ` : "";
   if (problem) return `${problem}.`;
   if (training === undefined)
     return isRunning
@@ -216,15 +227,14 @@ function Says(props: {
       : "The orders come in, and nobody says what to do. A network can learn it, from nothing.";
   if (coming) {
     const { generation, seconds } = coming;
-    if (!time.playing) return `Generation ${generation} takes over when the time runs again.`;
-    return `Generation ${generation} takes over ${seconds > 0 ? `in ${seconds} s` : "now"}.`;
+    const when = seconds > 0 ? `in ${seconds} s` : "now";
+    return `${untrained}Generation ${generation} takes over ${time.playing ? when : "when the time runs again"}.`;
   }
   if (wish.generation !== newest)
-    return `An earlier one. Next to it generation ${wish.beside}, in the same week.`;
-  if (isLearning) return `The newest. It is learning generation ${training.learned + 1} right now.`;
-  return training.learned === 0
-    ? "It has learned nothing yet."
-    : "The newest. Drag the point on the curve to see an earlier one.";
+    return untrained || `An earlier one. Next to it generation ${wish.beside}, in the same week.`;
+  if (isLearning)
+    return `${untrained || "The newest. "}It is learning generation ${training.learned + 1} right now.`;
+  return untrained || "The newest. Drag the point on the curve to see an earlier one.";
 }
 
 /** What this generation has reached until now, and another one in the same week. */

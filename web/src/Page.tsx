@@ -20,7 +20,7 @@ import { MINUTES_PER_DAY } from "./moves.ts";
 import { Results } from "./Results.tsx";
 import { NotLoaded, PANEL_WIDTH, SidePanel } from "./SidePanel.tsx";
 import { isCalm, SMALL_SCREEN, Stage } from "./Stage.tsx";
-import type { Factory, Method } from "./simulator.ts";
+import { type Factory, type Method, OtherVersion } from "./simulator.ts";
 import { ThingPanel, titleOf } from "./ThingPanel.tsx";
 import { type Time, useTime } from "./time.ts";
 import { WeekPanel } from "./WeekPanel.tsx";
@@ -122,7 +122,7 @@ export function Page(props: {
                     setOpen(open?.what === "learning" ? undefined : { what: "learning" })
                   }
                 >
-                  {game.choice.moment ? aboutThen(game.choice.moment) : BRAINS.network.about}
+                  {game.choice.moment ? aboutThen(game.choice.moment, moves) : BRAINS.network.about}
                 </button>
               ) : (
                 BRAINS[wanted.who].about
@@ -220,10 +220,14 @@ function useGame(weeks: Weeks, first: Game) {
     try {
       const played = await weeks.play(next, isWanted);
       if (played && isWanted()) setGame(played);
-    } catch {
+    } catch (error) {
       if (!isWanted()) return;
       setWanted(game.choice);
-      setProblem("This week could not be loaded. Is there a connection to the internet?");
+      setProblem(
+        error instanceof OtherVersion
+          ? `“${error.message}” is from an older version of this program and can’t play any more. Train it again.`
+          : "This week could not be loaded. Is there a connection to the internet?",
+      );
     }
   }
   return { game, wanted, choose, problem };

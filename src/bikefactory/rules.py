@@ -7,7 +7,7 @@ import random
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import bikefactory_core
 from pydantic import ConfigDict, Field, RootModel, model_validator
@@ -215,6 +215,17 @@ class _NetworkFile(_Record):
     trained: Mapping[str, str | int]  # how, for the reader
     numbers: tuple[_Weight, ...]
 
+    @model_validator(mode="before")
+    @classmethod
+    def _for_todays_facts(cls, file: Any) -> Any:
+        """First of all: an old file can also have other mistakes, which would only confuse."""
+        how = file.get("trained") if isinstance(file, dict) else None
+        if isinstance(how, dict) and not _knows_todays_facts(how):
+            raise ValueError(
+                f"made for other facts. {_FACTS_HAVE_CHANGED}: `bikefactory train network`"
+            )
+        return file
+
 
 def load_expert(path: Path = EXPERT_FILE) -> Method:
     """The expert rule with the settings that `bikefactory tune` wrote."""
@@ -259,10 +270,6 @@ def load_network_and_note(path: Path) -> tuple[Method, Mapping[str, str | int]]:
     """Also how it was trained. Both come from one reading, so they belong together."""
     file = _load(path, _NetworkFile, DataError)
     how = file.trained
-    if not _knows_todays_facts(how):
-        raise DataError(
-            f"{path}: made for other facts. {_FACTS_HAVE_CHANGED}: `bikefactory train network`"
-        )
     try:  # Rust knows how many numbers it needs, and which are too large to count with
         bikefactory_core.network_scores(file.numbers, False, [])
     except ValueError as error:

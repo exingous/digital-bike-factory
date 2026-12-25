@@ -201,6 +201,9 @@ export type PlayedWeek = {
 // about 50 milliseconds feels stuck.
 const CHOICES_AT_ONCE = 800;
 
+/** Rust can't read the rule of this method: it is from a version with other facts or settings. */
+export class OtherVersion extends Error {}
+
 /** Plays a copy to the end, so `start` can be used again. The page can do other things in between.
  * Gives up, without an answer, as soon as this week is no longer wanted. */
 export async function playWeek(
@@ -210,7 +213,11 @@ export async function playWeek(
 ): Promise<PlayedWeek | undefined> {
   const run = start.copy();
   for (let choices = CHOICES_AT_ONCE; !run.isOver(); choices += CHOICES_AT_ONCE) {
-    run.play(method.rule, choices);
+    try {
+      run.play(method.rule, choices);
+    } catch (cause) {
+      throw new OtherVersion(method.title, { cause });
+    }
     await new Promise((goOn) => setTimeout(goOn));
     if (!isWanted()) {
       run.free();

@@ -38,6 +38,16 @@ def test_without_a_trained_network_a_new_one_plays_and_says_so(capsys: Output) -
     assert f"Score: {score:.1f} of 100" in shown
 
 
+def test_of_a_network_that_refuses_every_order_no_bike_is_counted_as_on_time(
+    capsys: Output,
+) -> None:
+    save_network(new_network(1, with_more=True), NETWORK_FILE, LARGE, {"seed": 1})
+    assert main(RUN) == 0
+    shown = capsys.readouterr().out
+    assert "Refused: 1100 of 1100 orders" in shown
+    assert "On time: nothing to count, every order was refused" in shown
+
+
 def scores_by_hand(
     numbers: list[float], are_repairs: bool, options: list[list[float]]
 ) -> list[float]:
@@ -100,8 +110,13 @@ def test_the_network_of_the_file_plays_and_only_with_the_facts_it_learned(
 
     first, *others = bikefactory_core.facts()
     monkeypatch.setattr(bikefactory_core, "facts", lambda: [("the weather", *first[1:]), *others])
+    # A file from before D-046 also says how it learned to save paint. That is not the problem.
+    old = json.loads(NETWORK_FILE.read_text("utf-8")) | {"saving_paint": {"seed": 1}}
+    NETWORK_FILE.write_text(json.dumps(old), "utf-8")
     assert main(RUN) == 2
-    assert "train again" in capsys.readouterr().err
+    error = capsys.readouterr().err
+    assert "train again" in error
+    assert "saving_paint" not in error
 
 
 def test_each_game_has_its_own_week_and_network() -> None:
