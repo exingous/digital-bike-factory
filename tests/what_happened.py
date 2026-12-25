@@ -110,22 +110,16 @@ def money_at(this: Played, now: int) -> Counter[Reason]:
 
 
 def energy_of_steps(this: Played) -> Counter[str]:
-    """In cents. What a converted machine uses counts for the step that it was at."""
-    step_of = {machine.id: machine.step for machine in this.run.factory.machines}
-    converted = [
-        (event.minute, event.conversion)
+    """In cents, each at the step that the job was for."""
+    step_of = {
+        (event.minute, event.trio.machine): event.trio.step
         for event in this.simulation.log()
-        if isinstance(event, ConversionEvent) and event.what == "converted"
-    ]
+        if isinstance(event, JobEvent) and event.what in ("end", "pause")
+    }
     cents = Counter[str]()
     for entry in this.simulation.entries() or ():
         if entry.reason == "energy" and entry.machine:
-            new = [
-                c.new_step
-                for at, c in converted
-                if c.machine == entry.machine and at <= entry.minute
-            ]
-            cents[[step_of[entry.machine], *new][-1]] += entry.cents
+            cents[step_of[entry.minute, entry.machine]] += entry.cents
     return cents
 
 

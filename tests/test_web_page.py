@@ -275,10 +275,11 @@ def with_more_choices(run: Run) -> Run:
 
 
 def week_of_a_conversion() -> Run:
-    """On Monday at 14:49 the expert rule begins to turn Decals 1 into a drivetrain machine. Here it
-    breaks half an hour later, and the next conversion succeeds."""
-    run = with_more_choices(website_week(7))
-    breaks = Breakdown(439, "decals-1", "small", hands_on_minutes=10)
+    """On Wednesday at 08:00 the expert rule begins to turn Decals 1 into a drivetrain machine. Here
+    it breaks half an hour later. The next conversion begins at 16:00, just when a job ends there,
+    and succeeds."""
+    run = with_more_choices(Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(5012))
+    breaks = Breakdown(WEDNESDAY + 30, "decals-1", "small", hands_on_minutes=5)
     return replace(run, breakdowns=(*run.breakdowns, breaks))
 
 
@@ -288,8 +289,8 @@ def website_week(week: int) -> Run:
 
 @pytest.fixture(scope="module")
 def played(browser_version: None) -> list[PlayedTwice]:
-    """The first week of the website by all methods, and two others by one. In the last one orders
-    are refused, and a machine is converted twice: the first time it breaks."""
+    """Two weeks of the website, the first one by all methods. In a third week orders are refused,
+    and a machine is converted twice: the first time it breaks."""
     games = [
         (website_week(WEEK), get_args(RuleName)),
         (website_week(WEEKS[-1]), ["network"]),
@@ -337,7 +338,7 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
     network = method_called("network").rule
     assert isinstance(network, Network)
     rules += [replace(network, save_paint=0.5), replace(network, save_paint=1)]
-    rules.append(new_network(3, with_more=True))  # by chance it refuses some, and converts some
+    rules.append(new_network(2, with_more=True))  # by chance it refuses some, and converts some
     hard = Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, "hard")
     runs = [website_week(WEEK), hard, with_more_choices(hard), *_awkward_runs()]
     asked = [
@@ -376,7 +377,7 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
 
 def _awkward_runs() -> list[Run]:
     """Small factories: half of them without a map and carts, some without limits, and half with
-    machines that can be converted, where every machine breaks at noon."""
+    machines that can be converted, where every machine breaks after 3 hours."""
     runs = []
     for seed in range(20):
         luck = random.Random(seed)
@@ -388,7 +389,7 @@ def _awkward_runs() -> list[Run]:
         breakdowns = small_breakdowns(luck, factory, days, variation)
         if seed % 4 < 2:
             factory = with_conversions(luck, factory)
-            breakdowns += [Breakdown(240, it.id, "small", 1) for it in factory.machines]
+            breakdowns += [Breakdown(180, it.id, "small", 1) for it in factory.machines]
         runs.append(Run(factory, tuple(days), variation, tuple(breakdowns)))
     return runs
 

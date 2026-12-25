@@ -142,7 +142,8 @@ function kindsOf(factory: Factory, week: Week, moves: Moves): Kind[] {
       name: "Energy",
       about: `A machine at work costs ${dollars(money.energy_for_a_machine_hour)} an hour, counted at the end of each job.`,
       reasons: ["energy"],
-      partOf: ({ machine = 0, minute }) => areas[stepAt(factory, moves, machine, minute)].step,
+      // Of the job that ends at this minute. The next conversion can begin in the same one.
+      partOf: ({ machine = 0, minute }) => areas[stepAt(factory, moves, machine, minute - 1)].step,
     },
     ...(conversions ? [converted] : []),
   ];
