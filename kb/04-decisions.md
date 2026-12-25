@@ -719,7 +719,9 @@ normal tuning weeks, simple rules by hand on top of the published network, which
 | Move a machine, even for free | +$86 ± 213, the best of 746 swaps | not built |
 
 Decision:
-- Refusing: yes or no when the order arrives. A no costs only the sale. The page shows how many were refused.
+- Refusing: yes or no when the order arrives. A no costs only the sale and wins 0 points, so nobody gets a better score by refusing the hard ones. On
+  time counts accepted orders, and the refused ones always stand beside it.
+- A network that never learned to refuse can't go on learning in this factory: a new one starts from nothing, as the project promises.
 - Converting: 60 minutes of the mechanic and $400, inside two families: tables (Cut, Bend, Sand) and stations (Decals, Wheels, Drivetrain,
   Assemble, Test). It is only offered for a step that has fewer machines than usual, because one is broken for 12 opening hours or more or is
   lent away, and only one machine: from the step of its family that will be the least busy without it. A step keeps at least one machine.
@@ -739,13 +741,13 @@ Options for the orders: A) 200 a day, as today  B) 220  C) 240
 Options for lateness: A) 5% of the price for each hour, counted by the minute  B) 5% for each hour begun
 Decision: B and B. The penalty changes at once (E11-S08), the orders with the training that needs them (E15-S04).
 
-Measured with the old penalty by the minute (200 orders: $8,540 and $15,079 with the new one):
+Measured with the new penalty:
 
 | Orders a day | Profit a week, nothing refused | With refusing and converting by hand | Refused |
 |---|---|---|---|
-| 200 | $9,884 | $15,968 | 32 of 1,000 |
-| **220** | -$1,602 | $24,783 | 140 of 1,100 |
-| 240 | -$29,018 | $30,789 | 266 of 1,200 |
+| 200 | $8,540 | $15,079 | 32 of 1,000 |
+| **220** | -$4,597 | $23,605 | 147 of 1,100 |
+| 240 | -$32,260 | $29,673 | 266 of 1,200 |
 
 Example: a $600 bike that is 1 minute late costs $30, 61 minutes late $60, and never more than $300.
 Why: with 200 orders refusing is first aid; with 220 it is a choice of every day, which gives the network more to learn. That is what Leo asked
