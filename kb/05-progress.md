@@ -46,6 +46,7 @@ Measured (E15-S01): refusing orders earns most, converting a machine helps in we
 Refusing is built and switched off (E15-S03): with it the expert rule goes from $1,900 to $9,750 a week.
 Converting is built and switched off too (E15-S02): alone it brings the expert rule $3,228 ± 1,245 a week, on top of refusing $1,043 ± 406.
 The 3D floor shows the mechanic at the fenced machine and then the new one. Next: 220 orders a day and a short training for profit (E15-S04, D-049).
+The factory will be able to do what a real one can (D-050): express parts (E15-S06), and what else is worth it is measured first (E15-S07).
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
