@@ -20,8 +20,15 @@ export type Reason =
   | { why: "works" | "changes colour"; until: number } // as planned: it can take longer
   | ({ why: "blocked" } & Stuck)
   | { why: "waits for part"; until: number }
-  | { why: "waits for mechanic"; busyAt?: number } // at this machine. Nowhere: nobody is there now.
-  | { why: "in repair"; until: number; isDone: boolean } // else the mechanic goes home first
+  // At this machine. Nowhere: nobody is on shift now. Then `lastAt` is where one still ends a repair.
+  | { why: "waits for mechanic"; busyAt?: number; lastAt?: number }
+  | {
+      why: "in repair";
+      until: number;
+      isDone: boolean; // else the mechanic goes home first
+      minutesAfterShift?: number; // that the mechanic stays for it
+      mayStay?: true; // it is not known yet
+    }
   | { why: "in conversion"; until: number }
   | { why: "nobody"; know: number } // bikes wait, but of those here who know the step, nobody is free
   | { why: "no bike"; onTheWay: number; comes?: number } // comes: with a cart that has it, or fetches it
@@ -44,7 +51,9 @@ export function reasonOf(factory: Factory, moves: Moves, floor: Floor, machine: 
       return { why: state, until: floor.machines[machine].partArrives ?? floor.minute };
     case "waits for mechanic": {
       const mechanic = floor.mechanics.find(({ onShift }) => onShift);
-      return { why: state, busyAt: mechanic?.machine };
+      if (mechanic) return { why: state, busyAt: mechanic.machine };
+      const last = floor.mechanics.find(({ machine }) => machine !== undefined);
+      return { why: state, lastAt: last?.machine };
     }
     case "in repair":
       return repairOf(factory, moves, floor, machine);
@@ -65,9 +74,23 @@ function repairOf(factory: Factory, moves: Moves, { minute }: Floor, machine: nu
   );
   if (visit === undefined) throw new Error("nobody repairs a machine that is in repair");
   const morning = visit.from - (visit.from % MINUTES_PER_DAY);
-  const goesHome = morning + factory.numbers.mechanics[visit.mechanic].end;
+  const { mechanics, open_minutes, mechanic_stays } = factory.numbers;
+  const { end } = mechanics[visit.mechanic];
+  const goesHome = morning + end;
   const ends = visit.from + visit.minutesLeft;
-  return { why: "in repair", until: Math.min(ends, goesHome), isDone: ends <= goesHome };
+  if (ends <= goesHome) return { why: "in repair", until: ends, isDone: true };
+  // Before midnight everybody knows who will stay: nobody comes then who could go on with it. In the
+  // afternoon it depends on what else is broken at the end of the shift.
+  const isKnown = end === open_minutes || goesHome <= minute;
+  const minutesAfterShift = ends - goesHome;
+  if (visit.staysFrom !== undefined && isKnown) {
+    return { why: "in repair", until: ends, isDone: true, minutesAfterShift };
+  }
+  const mayStay = !isKnown && minutesAfterShift <= (mechanic_stays?.at_most_minutes ?? 0);
+  return {
+    ...{ why: "in repair", until: goesHome, isDone: false },
+    ...(mayStay ? { mayStay } : {}),
+  };
 }
 
 /** Whoever runs the factory never leaves a job undone that can start (D-021). So a free machine has no

@@ -167,15 +167,18 @@ function aboutMachine(here: Here, machine: number): string {
     }
     case "waits for mechanic": {
       const mechanic =
-        reason.busyAt === undefined
-          ? "No mechanic is here now."
-          : `The mechanic is still busy at ${factory.machines[reason.busyAt].name}.`;
+        reason.busyAt !== undefined
+          ? `The mechanic is still busy at ${factory.machines[reason.busyAt].name}.`
+          : reason.lastAt !== undefined
+            ? `The mechanic only stays to finish ${factory.machines[reason.lastAt].name}, and then goes home.`
+            : "No mechanic is here now.";
       return `${name} is broken. ${van}${mechanic}${leftOn(factory, bike, stuck)}`;
     }
     case "in repair": {
+      const { minutesAfterShift: more, mayStay } = reason;
       const end = reason.isDone
-        ? `The mechanic repairs it until ${when(here, reason.until)}.`
-        : `The mechanic is at work, but goes home ${at(reason.until)}, before it is done.`;
+        ? `The mechanic repairs it until ${when(here, reason.until)}${more ? aboutStaying(factory, more) : ""}.`
+        : `The mechanic is at work, but goes home ${at(reason.until)}, before it is done${mayStay ? ", unless another repair waits then" : ""}.`;
       return `${name} is broken. ${van}${end}${leftOn(factory, bike, stuck)}`;
     }
     case "in conversion":
@@ -202,6 +205,14 @@ function aboutMachine(here: Here, machine: number): string {
     case "closed":
       return `${name} stands still: the factory is closed.`;
   }
+}
+
+/** How long the mechanic stays after the shift, and what that costs. */
+function aboutStaying(factory: Factory, minutes: number): string {
+  const an_hour = factory.numbers.mechanic_stays?.price_of_an_hour ?? 0;
+  const cents = Math.round((minutes * an_hour) / 60);
+  const price = inMoney(factory, cents, cents % 100 ? 2 : 0);
+  return `, and stays after the shift for that: ${duration(minutes)} for ${price}`;
 }
 
 /** Who paid for a van, how much, and what it wins. */

@@ -67,7 +67,16 @@ export type Broken = {
   until: number; // Infinity: not repaired this week
   partArrives: number; // the same as `from` if no part is needed
   express?: Express; // a van brings the part
-  visits: { from: number; until: number; mechanic: number; minutesLeft: number }[];
+  visits: Visit[];
+};
+
+/** Of a mechanic. `staysFrom`: then the shift ended, and the mechanic stays until it is done. */
+type Visit = {
+  from: number;
+  until: number;
+  mechanic: number;
+  minutesLeft: number;
+  staysFrom?: number;
 };
 
 export type Express = {
@@ -238,6 +247,11 @@ export function movesOf(factory: Factory, week: Week, events: Event[], findWay: 
         const { mechanic, minutesLeft } = event;
         const visit = { from: minute, until: NEVER, mechanic, minutesLeft };
         repairs[machine][repairs[machine].length - 1].visits.push(visit);
+        break;
+      }
+      case "stays": {
+        const { visits } = repairs[machine][repairs[machine].length - 1];
+        visits[visits.length - 1].staysFrom = minute;
         break;
       }
       case "stopped":

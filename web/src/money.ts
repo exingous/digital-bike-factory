@@ -35,7 +35,7 @@ type Kind = {
   about: string;
   reasons: Reason[];
   partOf: (entry: Entry) => string;
-  counted?: "bike" | "change" | "breakdown" | "conversion" | "van"; // to say how many, where that helps
+  counted?: "bike" | "change" | "breakdown" | "conversion" | "van" | "repair"; // to say how many, where that helps
 };
 
 const PARTS = 5; // the largest ones have their own row
@@ -76,7 +76,7 @@ export function linesOf(
 
 function kindsOf(factory: Factory, week: Week, moves: Moves): Kind[] {
   const { machines, areas, models, numbers } = factory;
-  const { money, conversions, express_parts } = numbers;
+  const { money, conversions, express_parts, mechanic_stays } = numbers;
   const { each_hour, at_most } = money.late_order_costs_percent;
   const dollars = (cents: number) => inMoney(factory, cents, cents % 100 ? 2 : 0);
   const orderOf = ({ order = 0 }: Entry) => week.orders[order];
@@ -96,6 +96,13 @@ function kindsOf(factory: Factory, week: Week, moves: Moves): Kind[] {
     reasons: ["express part"],
     partOf: machineOf,
     counted: "van",
+  };
+  const stays: Kind = {
+    name: "Mechanics who stay",
+    about: `To end a repair after the shift costs ${dollars(mechanic_stays?.price_of_an_hour ?? 0)} an hour.`,
+    reasons: ["mechanic who stays"],
+    partOf: machineOf,
+    counted: "repair",
   };
   return [
     {
@@ -154,6 +161,7 @@ function kindsOf(factory: Factory, week: Week, moves: Moves): Kind[] {
     },
     ...(conversions ? [converted] : []),
     ...(express_parts ? [express] : []),
+    ...(mechanic_stays ? [stays] : []),
   ];
 }
 
@@ -189,7 +197,8 @@ export function newsOf(factory: Factory, moves: Moves, books: Books, minutes: nu
       const of = factory.machines[last.machine].sign;
       return [{ key: `sale ${order}`, of, cents: cents + sum(materials) }];
     }
-    if ((reason !== "paint" && reason !== "repair parts") || machine === undefined) return [];
+    const isShown = ["paint", "repair parts", "mechanic who stays"].includes(reason);
+    if (!isShown || machine === undefined) return [];
     // An express part is ordered in the same minute: one amount, or they would cover each other.
     const express = books.entries.filter(
       (entry) =>

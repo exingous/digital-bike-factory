@@ -32,6 +32,9 @@ export type Factory = {
     conversions: { minutes: number } | null; // null: no machine can be converted
     /** In cents, on top of the usual price. Missing: no van brings a part sooner. */
     express_parts?: { price: number };
+    /** Whoever has a repair in hand when the shift ends stays, if so little is missing. In cents, on top
+     * of the wages. Missing: everybody goes home. */
+    mechanic_stays?: { at_most_minutes: number; price_of_an_hour: number };
     /** In cents. Rust works with it; the page only says how much something costs. */
     money: {
       prices: number[]; // of each model
@@ -117,7 +120,7 @@ type RepairEvent =
       waitForPartMinutes: number;
     }
   | {
-      what: "sent" | "stopped" | "repaired";
+      what: "sent" | "stopped" | "stays" | "repaired"; // stays: after the shift, for the minutes left
       machine: number;
       mechanic: number;
       size: number;
@@ -191,6 +194,7 @@ const REASONS = [
   "repair parts",
   "express part",
   "work after the shift",
+  "mechanic who stays",
   "conversion",
   "wages",
   "rent",
@@ -283,6 +287,7 @@ const KINDS = [
   "not converted",
   "express part",
   "usual part",
+  "stays",
 ] as const;
 const NUMBERS_PER_EVENT = 11;
 
