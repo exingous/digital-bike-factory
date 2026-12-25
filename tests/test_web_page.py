@@ -62,9 +62,7 @@ type Square = tuple[int, int]  # row and column
 WEEK = WEEKS[0]
 WEEK_OF_A_VAN = 13  # on its Monday at 09:15 a paint booth breaks, for two days
 WEEK_OF_STAYS = 4  # on its Monday at 16:00 the mechanic stays for a repair, on Wednesday at 24:00
-WEEK_OF_CALLS = (
-    4  # on its Monday the mechanic of the evening is called in, and on Thursday the other
-)
+WEEK_OF_CALLS = 10  # on its Wednesday the mechanic of the evening is called in, then the other one
 WEEK_OF_BREAKDOWNS = 4  # on its Monday two machines have to wait for a part
 
 VICTOR, WANDA = 0, 1  # the mechanics, by their places in the factory file: early and late shift
@@ -304,7 +302,7 @@ def played(browser_version: None) -> list[PlayedTwice]:
     """Two weeks of the website, the first one by all methods. In a third week two machines are
     converted, and the first one breaks meanwhile. In a fourth one a van brings a part, and in a
     fifth one mechanics stay after the shift six times. In the sixth one all three are possible, and
-    a mechanic is called in three times."""
+    a mechanic is called in twice."""
     games = [
         (website_week(WEEK), get_args(RuleName)),
         (website_week(WEEKS[-1]), ["network"]),
@@ -681,9 +679,10 @@ def test_a_broken_machine_says_who_was_called_in_what_it_cost_and_when_that_mech
     numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
     colours = colours_of(orders_in_a_row(run.days))
     week = {**numbers, "factory": None, "colours": colours, "weekdays": WEEKDAYS}
-    # On Monday at 14:12 Wheels 1 breaks for 32 minutes, while Victor is busy. On Thursday Wanda is,
-    # when Paint 1 breaks at 16:19.
-    minutes = [(minute, "H1") for minute in (372, 431, 432, 464)] + [(THURSDAY + 560, "P1")]
+    # On Thursday at 18:41 Assemble 1 breaks for 40 minutes, while Wanda is busy. On Wednesday
+    # Victor is, when Wheels 1 breaks at 09:33 for 177.
+    minutes = [(THURSDAY + minute, "A1") for minute in (641, 700, 701, 741)]
+    minutes += [(WEDNESDAY + 180, "H1")]
     asked = {"week": week, "numbers": numbers["factory"], "minutes": minutes}
     asked |= {"line": "Mechanics called in"}
 
@@ -691,37 +690,38 @@ def test_a_broken_machine_says_who_was_called_in_what_it_cost_and_when_that_mech
         answers = ask_node(ASK_ABOUT_MECHANICS, asked | {"rule": rule_for_rust(rule)})
         return [json.loads(answer) for answer in answers]
 
-    called, waits, there, done, evening = said(method_called("expert").rule)
+    called, waits, there, done, morning = said(method_called("expert").rule)
     start = (
-        "Wheels 1 is broken. "
-        "The mechanic whose shift begins at 16:00 was called in from home for $216"
+        "Assemble 1 is broken. "
+        "The mechanic whose shift begins at 08:00 was called in from home for $216"
     )
-    sentence = f"{start}, and comes at 15:12. Without that it would wait until about 17:54."
+    sentence = f"{start}, and comes at 19:41. Without that it would wait until about 22:54."
     assert called["sentence"] == waits["sentence"] == sentence
     assert (called["sign"], waits["sign"]) == (
         "Broken, mechanic in 1.0 h",
         "Broken, mechanic in 1 min",
     )
-    assert there["sentence"] == (
-        f"{start}, and came at 15:12. Without that it would have waited until about 17:54. "
-        "The mechanic repairs it until 15:44."
-    )
     # He is not one who stays after the shift, though his own ended at 16:00.
-    assert evening["sentence"] == (
-        "Paint 1 is broken. The mechanic whose shift begins at 08:00 was called in from home for "
-        "$216, and came at 17:19. Without that it would have waited until about 19:25. "
-        "The mechanic repairs it until 18:14."
+    assert there["sentence"] == (
+        f"{start}, and came at 19:41. Without that it would have waited until about 22:54. "
+        "The mechanic repairs it until 20:21."
     )
-    at_work = [at["there"] for at in (called, waits, there, done, evening)]
-    assert at_work == [-1, -1, WANDA, -1, VICTOR]  # -1: nobody. She goes home until her shift.
+    # She worked until midnight, and comes when she has rested for 11 hours.
+    assert morning["sentence"] == (
+        "Wheels 1 is broken. The mechanic whose shift begins at 16:00 was called in from home for "
+        "$216, and came at 11:00. Without that it would have waited until about 12:00. "
+        "The mechanic repairs it until 13:57."
+    )
+    at_work = [at["there"] for at in (called, waits, there, done, morning)]
+    assert at_work == [-1, -1, VICTOR, -1, WANDA]  # -1: nobody. He goes home after it.
     # 4 hours at $54, paid when somebody calls: one amount rises, with $100 for the parts.
     assert (called["news"], waits["news"], there["news"]) == ([-100_00 - 216_00], [], [])
-    assert {"name": "Wheels 1, 1 call", "cents": -216_00} in called["line"]["parts"]
+    assert {"name": "Assemble 1, 1 call", "cents": -216_00} in called["line"]["parts"]
 
     # The published network never learned it, and the page doesn't say that it was its idea.
     published = said(method_called("network").rule)[0]["sentence"]
     assert published.startswith(
-        "Wheels 1 is broken. The expert rule called in the mechanic whose shift begins at 16:00 "
+        "Assemble 1 is broken. The expert rule called in the mechanic whose shift begins at 08:00 "
     )
 
 
