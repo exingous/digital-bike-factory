@@ -156,7 +156,7 @@ def test_a_fact_is_worth_the_profit_that_ignoring_it_costs() -> None:
     weights = load_genetic(ROOT / GENETIC_FILE).rule
     assert isinstance(weights, Weights)
     worth = lost_without(LARGE, weights, range(1001, 1005))
-    assert worth["bike"].average > 5  # without the deadlines it is lost (D-029: 7 points)
+    assert worth["bike"].average > 5_000  # $13,229: without the deadlines it is lost
     same_for_all_jobs = worth["late bikes in the factory"]
     assert (same_for_all_jobs.average, same_for_all_jobs.won, same_for_all_jobs.lost) == (0, 0, 0)
 

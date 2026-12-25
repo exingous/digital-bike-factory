@@ -545,11 +545,14 @@ def test_the_same_network_starts_the_jobs_and_sends_the_mechanic(factory: Factor
 def test_the_expert_rule_and_the_trained_network_are_far_ahead_of_the_others() -> None:
     large = load_factory(ROOT / "data/factory.json")
     good = [load_expert(ROOT / "data/expert-rule.json"), load_network(ROOT / "data/network.json")]
+    untrained = new_network(1, with_more=True)  # it refuses every order
     weeks = Runs(large, "tuning").started(range(1001, 1005))  # nobody learned from these
-    played = play_many(weeks, [*(method.rule for method in good), *SIMPLE])
+    played = play_many(weeks, [*(method.rule for method in good), *SIMPLE, untrained])
     for week in zip(*played, strict=True):
         expert, network, *others = (aim(one) for one in week)
-        assert min(expert, network) > max(others) + 10_000
+        assert max(others) < -100_000
+        # At least $14,136. After 10 of its generations the network never had more than $1,829.
+        assert min(expert, network) > 10_000
 
 
 def test_tuning_leaves_the_settings_alone_that_change_nothing_in_this_factory() -> None:
@@ -583,7 +586,7 @@ def test_tuning_leaves_the_settings_alone_that_change_nothing_in_this_factory() 
 def test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_weeks() -> None:
     large = load_factory(ROOT / "data/factory.json")
 
-    def quick(seed: int, rounds: int = 2) -> ExpertSettings:
+    def quick(seed: int, rounds: int = 4) -> ExpertSettings:
         return tune(large, seed, rounds, weeks=1, say=lambda line: None)
 
     settings = quick(1)
@@ -596,3 +599,5 @@ def test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_w
     weeks = Runs(large, "tuning").started(range(1001, 1005))
     before, after = (aim(average(played)) for played in play_many(weeks, rules))
     assert after > before
+    # From $9,545 to $16,801 a week. Tuned for points, the seeds 1 to 4 end at $13,376 at most.
+    assert after > 15_000

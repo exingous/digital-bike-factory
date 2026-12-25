@@ -15,7 +15,7 @@ import pytest
 
 from bikefactory.cli import main
 from bikefactory.factory import Conversions, DataError, Factory, load_factory
-from bikefactory.genetic import begin_evolution
+from bikefactory.genetic import begin_evolution, evolve
 from bikefactory.learning import (
     Training,
     begin,
@@ -27,6 +27,7 @@ from bikefactory.rules import (
     FACTS,
     MORE_FACTS,
     Network,
+    Rule,
     load_network,
     new_network,
 )
@@ -71,26 +72,34 @@ def test_the_network_learns_from_nothing_to_play_well(small: Factory) -> None:
     profits = [generation.profit for generation in training.generations]
     assert len(profits) == 9  # and the first one is the network that has learned nothing
     assert profits[training.best] == max(profits)
-    # From -$613 to $602 a week. The seeds 1 to 8 begin between -$705 and $485, and end between $494
-    # and $622.
+    # From -$613 to $602 a week. If it follows pure luck instead of what helped, this seed ends at
+    # -$52, and the best of the seeds 1 to 8 at $409. If it does the opposite, they all end below
+    # -$2,300.
     assert profits[0] < -500
     assert profits[-1] > 550
 
 
-def test_it_learns_to_refuse_what_is_sold_at_a_loss_though_that_wins_points(
-    small_file: Path, tmp_path: Path
+@pytest.mark.parametrize("who", ["neural network", "genetic algorithm"])
+def test_both_learn_to_refuse_what_is_sold_at_a_loss_though_that_wins_points(
+    who: str, small_file: Path, tmp_path: Path
 ) -> None:
     content = json.loads(small_file.read_text("utf-8")) | {"orders_can_be_refused": True}
     content["money"]["bikes"]["Kids"] = {"price": 100, "materials": 300}  # a City leaves $60
     file = tmp_path / "factory.json"
     file.write_text(json.dumps(content), "utf-8")
     factory = load_factory(file)
-    start = begin(factory, seed=5)
-    *_, training = learn(factory, start, generations=8, judging_weeks=range(641, 661))
+    best: Rule
+    if who == "neural network":
+        start = begin(factory, seed=5)
+        *_, training = learn(factory, start, generations=8, judging_weeks=range(641, 661))
+        best = training.best_network
+    else:
+        *_, evolved = evolve(factory, begin_evolution(factory, 5, 8, 2), range(641, 661))
+        best = evolved.best_weights
 
     week = Runs(factory, "tuning").run(701)
     played = week.start()
-    played.play(training.best_network)
+    played.play(best)
     refused = played.refused()
     orders = orders_in_a_row(week.days)
     assert [order.model for order in orders if refused[order.id]] == ["Kids"] * 29  # all of them
