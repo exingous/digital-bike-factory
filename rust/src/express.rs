@@ -6,7 +6,7 @@
 //! Asked at every breakdown, an AI that learns by trying would only learn never to pay.
 
 use crate::factory::Factory;
-use crate::floor::{Floor, Machine, MachineState};
+use crate::floor::{Broken, Floor, MachineState, MechanicAtWork};
 use crate::outlook::{Outlook, works_again_in};
 use crate::score::open_minutes_between;
 
@@ -110,17 +110,23 @@ impl Sooner {
             .express_parts
             .as_ref()
             .map_or(0, |rules| rules.price);
-        let repair_waiting = |other: &Machine| match other.state {
+        let repair_waiting = |other: usize| match floor.machines[other].state {
+            // Whoever stays after the shift is not the one who comes next.
+            MachineState::Broken(Broken {
+                mechanic: Some(MechanicAtWork { stays: true, .. }),
+                ..
+            }) => 0,
             MachineState::Broken(broken) if broken.part_arrives <= floor.now => {
-                broken.work_left(floor.now)
+                works_again_in(factory, floor, other)
             }
             _ => 0, // it works, or it waits for a part, as the machine in question does
         };
+        let machines = 0..floor.machines.len();
         Sooner {
             minutes_won: part.minutes_won(factory, floor) as f64,
             price: price as f64 / 100.0,
             busy: Outlook::new(factory, floor).busy(step, [0.0; 2])[0],
-            repairs_waiting: floor.machines.iter().map(repair_waiting).sum::<u64>() as f64,
+            repairs_waiting: machines.map(repair_waiting).sum::<u64>() as f64,
             can_be_converted_to: can_be_converted_to(factory, step),
             blocked_before: floor.areas[step].blocked.len() as f64,
         }

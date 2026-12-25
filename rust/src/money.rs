@@ -56,6 +56,7 @@ pub enum Reason {
     RepairParts,
     ExpressPart,
     WorkAfterTheShift,
+    MechanicStays,
     Conversion,
     Wages,
     Rent,
@@ -152,6 +153,17 @@ impl MoneyNumbers {
                         .map_or(0, |rules| rules.price);
                     let entry = goes_out(event.minute, Reason::ExpressPart, price);
                     entries.push(entry.at(part.machine));
+                    continue;
+                }
+                What::Stays(repair) => {
+                    // Everybody sees how much is left, so what it costs is known when he stays.
+                    let an_hour = factory
+                        .mechanic_stays
+                        .as_ref()
+                        .map_or(0, |rules| rules.price_of_an_hour);
+                    let wage = minutes_at(repair.minutes_left, an_hour);
+                    let entry = goes_out(event.minute, Reason::MechanicStays, wage);
+                    entries.push(entry.at(repair.machine));
                     continue;
                 }
                 What::Converting { conversion, .. } => {

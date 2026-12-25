@@ -15,6 +15,7 @@ from random_days import (
     with_carts,
     with_conversions,
     with_express_parts,
+    with_mechanics_who_stay,
 )
 from rule_check import Answer, Offer, Van, check_run
 
@@ -580,6 +581,8 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
             factory = with_conversions(random.Random(f"conversions {seed}"), factory)
         if can_hurry := seed % 7 < 5:
             factory = with_express_parts(random.Random(f"express {seed}"), factory)
+        if seed % 11 < 7 or factory.opens == "00:00":  # so that a next shift begins at once
+            factory = with_mechanics_who_stay(random.Random(f"stays {seed}"), factory)
         if seed % 7 < 2:  # one machine is out for long, and when another has replaced it, all are
             first, *_ = machines = luck.sample(factory.machines, len(factory.machines))
             breakdowns.append(Breakdown(10, first.id, "small", 30, 900))
@@ -659,8 +662,8 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
         )
         met["machine broken at the end"] += bool(replay.broken)
         met["bike blocked at the end"] += bool(replay.blocked)
-    # All 44 rare situations were met several times, or the days are too easy to prove much.
-    assert len(met) == 44 and min(met.values()) >= 5, met.most_common()
+    # All 51 rare situations were met several times, or the days are too easy to prove much.
+    assert len(met) == 51 and min(met.values()) >= 5, met.most_common()
 
 
 def test_the_same_seeds_give_the_same_log_and_another_seed_changes_times_or_breakdowns() -> None:

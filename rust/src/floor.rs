@@ -191,4 +191,6 @@ impl Broken {
 pub struct MechanicAtWork {
     pub mechanic: usize,
     pub since: u64,
+    /// The shift is over, and he only stays until this repair is done (D-051).
+    pub stays: bool,
 }

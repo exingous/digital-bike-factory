@@ -186,6 +186,7 @@ impl Simulation {
             What::NotConverted(conversion) => (15, 0, conversion_numbers(conversion)),
             What::ExpressPart { part, by_hand } => (16, 0, express_numbers(part, *by_hand)),
             What::UsualPart { part, by_hand } => (17, 0, express_numbers(part, *by_hand)),
+            What::Stays(repair) => (18, 0, repair_numbers(repair)),
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;

@@ -777,3 +777,5 @@ top of the network of E15-S04 the three together bring nothing.
 How it went: the express part (E15-S06, switched off until E15-S10 teaches it) brings the expert rule +$325 ± 158 a week and the network of E15-S04, with
 the rule by hand, +$329 ± 164. It is asked 0.5 times a week. Hours won count only until the last day that brings orders closes: after that yes was never
 right (28 of 346 questions). For Paint one yes brings about $4,900, for Test it costs $3,500.
+The mechanic who stays (E15-S08, switched off until E15-S10) brings the expert rule +$729 ± 205 a week and the network +$318 ± 176. 4 hours at most: 6 earned
+a little more, inside the margins, but would leave 10 hours of rest where the European Union asks for 11.

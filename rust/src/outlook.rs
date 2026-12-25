@@ -5,6 +5,7 @@ use crate::factory::Factory;
 use crate::facts::work_ahead;
 use crate::floor::{Floor, MachineState};
 use crate::score::open_minutes_between;
+use crate::stays;
 
 /// Each question about how busy a step is gets two answers: for the next 3 hours, and for 12.
 pub const HOURS: [f64; 2] = [3.0, 12.0];
@@ -46,9 +47,14 @@ impl Outlook {
 pub fn works_again_in(factory: &Factory, floor: &Floor, machine: usize) -> u64 {
     match floor.machines[machine].state {
         MachineState::Broken(broken) => {
-            let open_each_day = factory.numbers.open_minutes;
-            open_minutes_between(floor.now, broken.part_arrives, open_each_day)
-                + broken.work_left(floor.now)
+            let open_until =
+                |end| open_minutes_between(floor.now, end, factory.numbers.open_minutes);
+            // Of a repair that ends in the night, only the part before midnight counts.
+            let work = match stays::done_at(factory, floor.now, &broken) {
+                Some(done) => open_until(done),
+                None => broken.work_left(floor.now),
+            };
+            open_until(broken.part_arrives) + work
         }
         MachineState::Converting { until, .. } => until - floor.now,
         MachineState::Free | MachineState::InWork | MachineState::Blocked => 0,

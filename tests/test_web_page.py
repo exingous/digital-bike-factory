@@ -20,6 +20,7 @@ from random_days import (
     with_carts,
     with_conversions,
     with_express_parts,
+    with_mechanics_who_stay,
 )
 from what_happened import (
     Played,
@@ -58,6 +59,7 @@ ROOT = Path(__file__).parents[1]
 type Square = tuple[int, int]  # row and column
 WEEK = WEEKS[0]
 WEEK_OF_A_VAN = 13  # on its Monday at 09:15 a paint booth breaks, for two days
+WEEK_OF_STAYS = 4  # on its Monday at 16:00 the mechanic stays for a repair, on Wednesday at 24:00
 WEEK_OF_BREAKDOWNS = 4  # on its Monday two machines have to wait for a part
 
 MONDAY, WEDNESDAY, THURSDAY = [day * MINUTES_PER_DAY for day in (0, 2, 3)]
@@ -130,7 +132,7 @@ function onScreen(floor, carts) {
 }
 
 /** Why each machine does what it does, and since when each jam goes on. */
-function whyAt(moves, floor) {
+function whyAt(factory, moves, floor) {
   const why = {};
   factory.areas.forEach((_, step) => {
     const jam = jamAt(moves, step, floor.minute);
@@ -166,7 +168,7 @@ async function play(factory, week, method, moments) {
   for (let minute = 0; minute < minutes; minute++) {
     const floor = floorAt(factory, moves, minute);
     const carts = cartsAt(factory, moves.rides, minute);
-    const seen = { ...onScreen(floor, carts), ...whyAt(moves, floor) };
+    const seen = { ...onScreen(floor, carts), ...whyAt(factory, moves, floor) };
     for (const thing of new Set([...Object.keys(before), ...Object.keys(seen)])) {
       if (before[thing] !== seen[thing]) (screen[thing] ??= []).push([minute, seen[thing] ?? ""]);
     }
@@ -278,9 +280,14 @@ def week_of_a_conversion() -> Run:
     return replace(run, breakdowns=(*run.breakdowns, breaks))
 
 
-def website_week(week: int, with_vans: bool = False) -> Run:
-    """`with_vans`: parts can come by van, which is still switched off in the factory file."""
+def website_week(week: int, with_vans: bool = False, with_stays: bool = False) -> Run:
+    """`with_vans`: parts can come by van. `with_stays`: mechanics stay after the shift to end a
+    repair. Both are still switched off in the factory file."""
     factory = load_factory(ROOT / "data/factory.json")
+    if with_stays:
+        assert factory.mechanic_stays
+        mechanic_stays = factory.mechanic_stays.model_copy(update={"allowed": True})
+        factory = factory.model_copy(update={"mechanic_stays": mechanic_stays})
     if with_vans:
         assert factory.express_parts
         express_parts = factory.express_parts.model_copy(update={"allowed": True})
@@ -291,12 +298,14 @@ def website_week(week: int, with_vans: bool = False) -> Run:
 @pytest.fixture(scope="module")
 def played(browser_version: None) -> list[PlayedTwice]:
     """Two weeks of the website, the first one by all methods. In a third week two machines are
-    converted, and the first one breaks meanwhile. In a fourth one a van brings a part."""
+    converted, and the first one breaks meanwhile. In a fourth one a van brings a part, and in a
+    fifth one mechanics stay after the shift six times."""
     games = [
         (website_week(WEEK), get_args(RuleName)),
         (website_week(WEEKS[-1]), ["network"]),
         (week_of_a_conversion(), ["expert"]),
         (website_week(WEEK_OF_A_VAN, with_vans=True), ["network"]),
+        (website_week(WEEK_OF_STAYS, with_stays=True), ["expert"]),
     ]
     asked = []
     for run, names in games:
@@ -368,13 +377,13 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
                 summary.colour_changes,
                 summary.profit,
             )
-    assert len(seen) == 18  # every kind of event was compared
+    assert len(seen) == 19  # every kind of event was compared
 
 
 def _awkward_runs() -> list[Run]:
     """Small factories: half of them without a map and carts, some without limits, and half with
     machines that can be converted, where every machine breaks after 3 hours. In some of them a van
-    can bring a part."""
+    can bring a part, and in some mechanics stay after the shift."""
     runs = []
     for seed in range(20):
         luck = random.Random(seed)
@@ -389,6 +398,8 @@ def _awkward_runs() -> list[Run]:
             breakdowns += [Breakdown(180, it.id, "small", 1) for it in factory.machines]
         if seed % 3 == 0:
             factory = with_express_parts(luck, factory)
+        if seed % 5 < 3:
+            factory = with_mechanics_who_stay(luck, factory)
         runs.append(Run(factory, tuple(days), variation, tuple(breakdowns)))
     return runs
 
@@ -593,6 +604,63 @@ def test_a_broken_machine_says_that_a_van_was_ordered_what_it_cost_and_when_it_c
     nobody = said("closest-deadline")[1]
     assert nobody["sentence"].startswith("Paint 3 is broken. The new part comes in 2 days at 16:10")
     assert (nobody["line"]["parts"], nobody["van"]) == ([], None)
+
+
+ASK_ABOUT_STAYING = """
+import { booksOf, linesOf, newsOf } from "./src/money.ts";
+import { floorAt } from "./src/day.ts";
+import { movesOf } from "./src/moves.ts";
+import { sentence, signsOf } from "./src/words.ts";
+
+const { week, numbers, minutes } = asked;
+const factory = { ...JSON.parse(readFileSync("src/files/factory.json", "utf8")), numbers };
+const start = openWeek(factory, week);
+const { events, moneyUntil } = await playWeek(start, { rule: "closest-deadline" });
+const moves = movesOf(factory, week, events, waysOf(start));
+for (const [now, sign] of minutes) {
+  const floor = floorAt(factory, moves, now);
+  const books = booksOf(moneyUntil(now), now, false);
+  const { out } = linesOf(factory, week, moves, books);
+  const machine = factory.machines.findIndex((one) => one.sign === sign);
+  console.log(JSON.stringify({
+    sentence: sentence({ factory, moves, floor }, sign),
+    line: out.find(({ name }) => name === "Mechanics who stay"),
+    news: newsOf(factory, moves, books, 1).filter(({ of }) => of === sign).map((it) => it.cents),
+    there: floor.mechanics.filter((it) => it.machine === machine).length,
+  }));
+}
+"""
+
+
+@pytest.mark.usefixtures("browser_version")
+def test_a_machine_says_until_when_the_mechanic_stays_and_what_that_costs() -> None:
+    run = website_week(WEEK_OF_STAYS, with_stays=True)
+    numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
+    colours = colours_of(orders_in_a_row(run.days))
+    week = {**numbers, "factory": None, "colours": colours, "weekdays": WEEKDAYS}
+    # On Monday the repair of Bend 2 begins at 12:20 and takes 5h34. On Wednesday that of Bend 1
+    # begins at 22:21 and takes 4h01, so that 2h22 are missing at midnight.
+    midnight = WEDNESDAY + 960
+    minutes = [(479, "B2"), (480, "B2"), (midnight - 1, "B1"), (midnight, "B1")]
+    asked = {"week": week, "numbers": numbers["factory"], "minutes": minutes}
+    before, stays, evening, night = [json.loads(it) for it in ask_node(ASK_ABOUT_STAYING, asked)]
+
+    start = "Bend 2 is broken. The mechanic"
+    # Before 16:00 it depends on what else will be broken then.
+    unsure = (
+        "is at work, but goes home at 16:00, before it is done, unless another repair waits then."
+    )
+    assert before["sentence"] == f"{start} {unsure}"
+    until = "repairs it until 17:54, and stays after the shift for that: 1h54 for $102.60."
+    assert stays["sentence"] == f"{start} {until}"
+    assert (before["news"], stays["news"]) == ([], [-102_60])
+    assert stays["line"]["parts"] == [{"name": "Bend 2, 1 repair", "cents": -102_60}]
+    # Nobody comes at midnight, so it is sure before. It is paid when the shift ends.
+    until = "until tomorrow at 02:22, and stays after the shift for that: 2h22 for $127.80."
+    assert evening["sentence"] == f"Bend 1 is broken. The mechanic repairs it {until}"
+    assert night["sentence"] == evening["sentence"]
+    assert (evening["news"], night["news"]) == ([], [-127_80])
+    assert [at["there"] for at in (before, stays, evening, night)] == [1, 1, 1, 1]
 
 
 def test_jams_begin_when_and_cost_what_bikefactory_run_says(played: list[PlayedTwice]) -> None:

@@ -235,6 +235,16 @@ def _worker_minutes(factory: Factory) -> str:
     return table(["Worker", "Step", "Speed", *factory.models], rows)
 
 
+def _mechanic_stays(factory: Factory) -> str:
+    if not factory.mechanic_stays or not factory.mechanics_can_stay:
+        return ""
+    return (
+        f"But if {factory.mechanic_stays.at_most_hours} hours or less are missing when the shift "
+        "ends, the mechanic stays until\nit is done, as long as that repair or another one would "
+        "wait without him.\n"
+    )
+
+
 def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
     models = {name: model.minutes for name, model in factory.models.items()}
     parts = [
@@ -263,6 +273,7 @@ def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
             "Breakdowns in the whole factory, on average. The wait for a part runs day and\n"
             "night, and the mechanic is free meanwhile. Only hands-on work stops for the\n"
             "night: that, or a busy mechanic, makes a repair longer than the total.\n"
+            + _mechanic_stays(factory)
             + _breakdowns(factory)
         )
     else:

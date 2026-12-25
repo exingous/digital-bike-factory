@@ -372,6 +372,7 @@ mod bikefactory_core {
                     }
                     What::Sent { repair: r, options } => ("sent", repair(r), Some(*options)),
                     What::Stopped(r) => ("stopped", repair(r), None),
+                    What::Stays(r) => ("stays", repair(r), None),
                     What::Repaired(r) => ("repaired", repair(r), None),
                     What::Converting {
                         conversion: c,
@@ -432,6 +433,7 @@ mod bikefactory_core {
             Reason::RepairParts => "repair parts",
             Reason::ExpressPart => "express part",
             Reason::WorkAfterTheShift => "work after the shift",
+            Reason::MechanicStays => "mechanic who stays",
             Reason::Conversion => "conversion",
             Reason::Wages => "wages",
             Reason::Rent => "rent",

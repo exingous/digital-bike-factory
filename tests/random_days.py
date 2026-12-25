@@ -105,6 +105,7 @@ def odd_prices(factory: Factory) -> Money:
         "repair_parts": {"small": 10.01, "large": 99.99},
         "express_part": 55.55,
         "hour_of_work_after_the_shift": 31.13,
+        "hour_of_a_mechanic_who_stays": 37.19,
         "conversion_of_a_machine": 17.03,
         "wages_an_hour": {"worker": 20.57, "mechanic": 23.99},
         "each_day": {"rent": 11.11, "wear_of_the_machines": 7.77, "insurance_and_office": 5.55},
@@ -176,6 +177,14 @@ def with_express_parts(luck: random.Random, factory: Factory) -> Factory:
         "there_after_hours": luck.choice([1, 1, 6, 14]),
         "least_hours_won": luck.choice([1, 1, 5]),
     }
+    return Factory.model_validate(data)
+
+
+def with_mechanics_who_stay(luck: random.Random, factory: Factory) -> Factory:
+    """The same factory, where a mechanic can stay after the shift to end a repair (D-051). Some
+    repairs need more than that."""
+    data = json.loads(factory.model_dump_json())
+    data["mechanic_stays"] = {"allowed": True, "at_most_hours": luck.choice([1, 4, 20])}
     return Factory.model_validate(data)
 
 

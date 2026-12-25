@@ -32,6 +32,7 @@ _TITLES = {
     "repair_parts": "Repair parts",
     "express_part": "Express part",
     "hour_of_work_after_the_shift": "Work after the shift",
+    "hour_of_a_mechanic_who_stays": "Mechanic who stays",
     "conversion_of_a_machine": "Converted machine",
     "wages_an_hour": "Wages",
     "each_day": "Rent, wear, office",
@@ -66,6 +67,8 @@ def price_list(factory: Factory, factory_file: str | Path) -> str:
         "Express part": f"{shown(money.express_part)} on top of that, if a van brings the part",
         "Work after the shift": f"{shown(money.hour_of_work_after_the_shift)} an hour, to end a "
         "job that was started in time",
+        "Mechanic who stays": f"{shown(money.hour_of_a_mechanic_who_stays)} an hour, to end a "
+        "repair after the shift",
         "Converted machine": f"{shown(money.conversion_of_a_machine)} of parts",
     }
 
@@ -116,6 +119,7 @@ _REASONS: dict[Reason, str] = {
     "repair parts": "Repair parts",
     "express part": "Express parts",
     "work after the shift": "Work after the shift",
+    "mechanic who stays": "Mechanics who stay",
     "conversion": "Converted machines",
     "wages": "Wages",
     "rent": "Rent",
@@ -161,6 +165,7 @@ def earned(
         "repair parts": count(sums.times["repair parts"], "breakdown"),
         "express part": count(sums.times["express part"], "van"),
         "work after the shift": count(sums.times["work after the shift"], "job"),
+        "mechanic who stays": count(sums.times["mechanic who stays"], "repair"),
         "conversion": count(sums.times["conversion"], "conversion"),
     }
     not_on_time = ""
@@ -187,7 +192,7 @@ def _reason_by_reason(sums: Accounts, shown: _Shown, details: Mapping[Reason, st
     def rows(reasons: Sequence[Reason]) -> list[list[str]]:
         return [row(_REASONS[why], sums.totals[why], details.get(why, "")) for why in reasons]
 
-    only_if_any = ("conversion", "express part")
+    only_if_any = ("conversion", "express part", "mechanic who stays")
     by_choice = [why for why in BY_CHOICE if why not in only_if_any or sums.times[why]]
     lines = [
         *rows(["sale", *by_choice]),

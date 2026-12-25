@@ -21,6 +21,7 @@ pub mod play_many;
 pub mod rules;
 pub mod score;
 pub mod simulator;
+pub mod stays;
 pub mod weighted_sum;
 
 // `cfg` leaves a file out of the build unless its feature (see Cargo.toml) is switched on.

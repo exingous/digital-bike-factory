@@ -3430,14 +3430,21 @@
           },
           "tags": [],
           "check": "`bikefactory run --week N` says who stayed",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              82
+            ],
+            "model": "opus",
+            "tokens": 181000
+          }
         },
         {
           "id": "E15-S09",
           "title": "Call in the other mechanic",
           "type": "feature",
           "user_story": "As Leo, I want the brain to call in the mechanic who is at home when repairs queue, so that it can pay for help when help is worth it.",
-          "description": "D-051. $216: 4 hours at 1.5 times the wage, there within the hour. Asked when a machine breaks, no part is missing and our own mechanic would come in 2 opening hours or later; never if the other one is still busy or would rest less than 11 hours (1.7 times a week). By hand: always yes. It is the question of E15-S06 with other numbers, so one answer of the network may serve both. Trap: in the measurement a mechanic could first be in two places at once. The facts \"sooner for money\" (rust/src/express.rs, `Sooner`) are made to serve both questions.",
+          "description": "D-051. $216: 4 hours at 1.5 times the wage, there within the hour. Asked when a machine breaks, no part is missing and our own mechanic would come in 2 opening hours or later; never if the other one is still busy or would rest less than 11 hours (1.7 times a week). By hand: always yes. It is the question of E15-S06 with other numbers, so one answer of the network may serve both. Trap: in the measurement a mechanic could first be in two places at once. The facts \"sooner for money\" (rust/src/express.rs, `Sooner`) are made to serve both questions. From the review of PR 82: when several mechanics are on one shift, one can be paid to stay for a repair that a free one could take, which matters as soon as a second one is at work at 16:00; and no test notices if the price of staying drops out of the factory fingerprint.",
           "acceptance_criteria": [
             "When repairs queue, the brain can pay for the other mechanic, with the price, the least hours and the rest in the factory file",
             "Nobody is in two places at once, or works without enough rest, over many random days",

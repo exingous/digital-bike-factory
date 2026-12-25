@@ -202,10 +202,12 @@ def _fingerprint(content: str) -> str:
 def _factory_fingerprint(factory: Factory) -> str:
     """Of what the file says, not of its spaces and line breaks, nor of where its prices are from.
     The prices themselves count: everybody plays for profit. Only not that of an express part where
-    there are none."""
-    says_nothing = (
-        {"where_from"} if factory.parts_can_come_by_van else {"where_from", "express_part"}
-    )
+    there are none, nor that of a mechanic who stays where nobody does."""
+    says_nothing = {"where_from"}
+    if not factory.parts_can_come_by_van:
+        says_nothing.add("express_part")
+    if not factory.mechanics_can_stay:
+        says_nothing.add("hour_of_a_mechanic_who_stays")
     return _fingerprint(factory.model_dump_json(exclude={"money": says_nothing}))
 
 

@@ -46,8 +46,8 @@ Leo handed Claude the choices of M1 to M3; each one is in kb/04 with its Why.
 Measured (E15-S01): refusing orders earns most, converting a machine helps in weeks with a large breakdown, moving one brings nothing (D-048).
 The factory will be able to do what a real one can (D-050). Measured (E15-S07): an express part, a mechanic who finishes his repair and one who is called
 in are worth building (E15-S06, S08, S09); overtime, Saturdays, temporary workers and other firms lose money here (D-051).
-The express part is built and switched off (E15-S06): a van brings it, in 3D too. Next: the mechanic who stays (S08), the one who is called in (S09), then
-one short training for all three (S10).
+The express part is built and switched off (E15-S06): a van brings it, in 3D too. So is the mechanic who stays
+to finish a repair (S08). Next: the one who is called in (S09), then one short training for all three (S10).
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 

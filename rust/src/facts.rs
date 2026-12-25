@@ -8,6 +8,7 @@ use crate::express::Sooner;
 use crate::factory::Factory;
 use crate::floor::{Bike, BikeState, Floor, MachineState};
 use crate::offer::Offer;
+use crate::outlook::works_again_in;
 use crate::score::open_minutes_until;
 
 /// The work left on a bike that waits, in base minutes: at speed 1.0, whoever does it.
@@ -343,13 +344,13 @@ impl Moment<'_> {
     }
 
     fn count_machines(&mut self) {
-        for machine in &self.floor.machines {
+        for (place, machine) in self.floor.machines.iter().enumerate() {
             let step = &mut self.steps[machine.step];
             step.machines += 1.0;
             match machine.state {
                 MachineState::Free => step.free_machines += 1.0,
                 MachineState::Broken(broken) => {
-                    let left = broken.work_left(self.floor.now) as f64 / HOUR;
+                    let left = works_again_in(self.factory, self.floor, place) as f64 / HOUR;
                     let is_repaired = broken.mechanic.is_some();
                     step.broken_machines += if is_repaired { left.min(1.0) } else { 1.0 };
                 }
@@ -551,12 +552,13 @@ mod tests {
     use crate::conversion::{
         Conversion, ConversionRules, possible_conversions, steps_that_miss_a_machine,
     };
-    use crate::express::{ExpressRules, possible_express_part};
+    use crate::express::{ExpressPart, ExpressRules, possible_express_part};
     use crate::factory::{FactoryNumbers, Order, Shift, Worker};
     use crate::floor::{Area, Broken, Leg, Machine, MechanicAtWork};
     use crate::map::Drawing;
     use crate::money::{EachDay, LatePenalty, MoneyNumbers};
     use crate::score::ScoreRules;
+    use crate::stays::StayRules;
 
     const RED: Option<usize> = Some(0);
     const BLUE: Option<usize> = Some(1);
@@ -600,6 +602,7 @@ mod tests {
             orders_can_be_refused: false,
             conversions: None,
             express_parts: None,
+            mechanic_stays: None,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -932,6 +935,7 @@ mod tests {
             broken.mechanic = Some(MechanicAtWork {
                 mechanic: 0,
                 since: NOW - 60,
+                stays: false,
             });
         }
         floor
@@ -956,6 +960,49 @@ mod tests {
             &moment.repair(&repairs[0]),
             &[(here, 1.0 / 4.0)],
         );
+    }
+
+    #[test]
+    fn a_repair_that_ends_in_the_night_counts_until_midnight_and_whoever_stays_is_not_waited_for() {
+        let mut numbers = factory().numbers;
+        numbers.mechanics = vec![numbers.workers[4].shift]; // the evening
+        let stays = StayRules {
+            at_most_minutes: 240,
+            price_of_an_hour: 54_00,
+        };
+        numbers.mechanic_stays = Some(stays);
+        let factory = Factory::new(numbers).unwrap();
+        // At 23:50 all of a repair at an assemble machine is still to do.
+        let mut floor = floor();
+        floor.now = 1440 + 950;
+        let mut check_repair = |minutes_left, stays, share, waits| {
+            let at_work = MechanicAtWork {
+                mechanic: 0,
+                since: floor.now,
+                stays,
+            };
+            if let MachineState::Broken(broken) = &mut floor.machines[5].state {
+                (broken.minutes_left, broken.mechanic) = (minutes_left, Some(at_work));
+            }
+            let trios = possible_trios(&factory, &floor);
+            let from_paint = trios.iter().find(|trio| trio.step == 1).unwrap();
+            let next = "share of broken machines at the next step, less if nearly repaired";
+            let job = Moment::new(&factory, &floor).job(from_paint);
+            check(JOB_FACTS, &job, &[(next, share)]);
+            // For the question about a van: 45 more minutes wait at the machine at paint.
+            let part = ExpressPart {
+                machine: 7,
+                arrives: floor.now + 360,
+                instead_of: floor.now + 1440,
+            };
+            let sooner = Sooner::by_express(&factory, &floor, &part);
+            let work = "repair work that already waits for the mechanic";
+            check(SOONER_FACTS, &sooner, &[(work, (45.0 + waits) / 240.0)]);
+        };
+        // 250 minutes: 4 hours after midnight, so it is out for 10 minutes. One more, and it waits.
+        check_repair(250, false, 10.0 / 60.0 / 2.0, 10.0);
+        check_repair(251, false, 1.0 / 2.0, 251.0);
+        check_repair(250, true, 10.0 / 60.0 / 2.0, 0.0);
     }
 
     #[test]
@@ -1155,6 +1202,7 @@ mod tests {
         let at_work = MechanicAtWork {
             mechanic: 0,
             since: NOW - 15,
+            stays: false,
         };
         floor.machines[3].state = broken(NOW - 15, 45, Some(at_work));
         floor.machines[7].state = broken(NOW, 90, None);

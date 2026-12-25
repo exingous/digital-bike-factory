@@ -34,6 +34,7 @@ def summary(
     parts += _jams(factory, numbers, at)
     parts += _travel(factory, numbers)
     parts += _breakdowns(factory, numbers, log, at)
+    parts += _mechanics_who_stayed(factory, numbers, run, at)
     parts += _express_parts(factory, numbers, at)
     parts += _conversions(factory, numbers, at)
     return "\n\n".join(parts)
@@ -374,6 +375,41 @@ def _breakdowns(
     if len(stopped) > MOST_STOPPED_JOBS_NAMED:
         shown += f" and {len(stopped) - MOST_STOPPED_JOBS_NAMED} more"
     return [text, f"Jobs stopped by a breakdown: {shown}"]
+
+
+def _mechanics_who_stayed(
+    factory: Factory, numbers: RunNumbers, run: Simulation, at: partial[str]
+) -> list[str]:
+    """All of them: two a day at most, with one mechanic in each shift."""
+    if not factory.mechanics_can_stay:
+        return []
+    if not numbers.stays:
+        return ["Mechanics who stayed after the shift: none"]
+    paid = {
+        (entry.minute, entry.machine): -entry.cents
+        for entry in run.entries() or ()
+        if entry.reason == "mechanic who stays"
+    }
+    minutes = duration(sum(event.repair.minutes_left for event in numbers.stays))
+    text = f"Mechanics who stayed after the shift to end a repair: {len(numbers.stays)}, {minutes}"
+    headers = ["Mechanic", "Machine", "Shift ended", "Stayed", "Repaired"]
+    rows = [
+        [
+            event.repair.mechanic,
+            event.repair.machine,
+            at(event.minute),
+            duration(event.repair.minutes_left),
+            at(event.minute + event.repair.minutes_left),
+        ]
+        for event in numbers.stays
+    ]
+    if factory.money:
+        currency = factory.money.currency
+        text += f" for {amount(sum(paid.values()), currency)}"
+        headers.append("Paid")
+        for row, event in zip(rows, numbers.stays, strict=True):
+            row.append(amount(paid[event.minute, event.repair.machine], currency))
+    return [f"{text}\n{table(headers, rows)}"]
 
 
 def _express_parts(factory: Factory, numbers: RunNumbers, at: partial[str]) -> list[str]:

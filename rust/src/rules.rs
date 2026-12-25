@@ -309,6 +309,7 @@ mod tests {
             orders_can_be_refused: false,
             conversions: None,
             express_parts: None,
+            mechanic_stays: None,
             money: None,
         };
         Factory::new(numbers).unwrap()
