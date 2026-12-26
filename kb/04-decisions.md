@@ -866,8 +866,8 @@ finds a sum of facts, the sum is copied into a network, and the network learns o
 Options: A) that one, as a third player, with a control  B) no third player
 Decision: B. The network learned on from the published genetic algorithm for 50 generations. On 300 fresh tuning weeks its best generation earns
 +$170 ± 299 more than its start: a tie, and the rule asked for a clear gain. The last generation has +$334 ± 210, but it was not the one that
-counts, and on 300 other weeks it was a tie too. So the rule is not bent afterwards.
-Why: if the network can't improve a finished sum, a half-finished one won't make it a winner. All good players end near $27,500 to $28,000 on these weeks:
+counts, and on 300 other weeks it had only +$56. So the rule is not bent afterwards.
+Why: if the network can't improve a finished sum, a half-finished one won't make it a winner. All good players end between $27,400 and $28,100 on these weeks:
 what limits them is probably the factory, not the way of learning. New choices bring more: waiting on purpose is worth about $5,700 (D-053).
 Rejected: A, 20 to 40 more trainings for a tie; trying other settings until one wins, that is luck.
 Consequences: + hours of training saved, and an honest result to show / − one run with one setting: a small gain may have been missed ·
