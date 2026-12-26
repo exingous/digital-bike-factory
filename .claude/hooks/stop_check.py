@@ -5,11 +5,12 @@ Silent (zero tokens) unless it blocks. Never blocks twice in a row (stop_hook_ac
 """
 import json
 import os
-import shutil
+import signal
 import subprocess
 import sys
 import time
 
+SECONDS = 270  # settings.json stops this hook at 300
 IGNORED = ("reports/", "research_notes/", ".claude/state/", "CLAUDE.local.md")
 
 
@@ -47,17 +48,21 @@ def main() -> int:
         for p in work
     )
     if code_changed and os.path.isdir(os.path.join(root, "tests")):
-        use_uv = shutil.which("uv") and os.path.exists(os.path.join(root, "pyproject.toml"))
-        cmd = ["uv", "run", "pytest", "-q", "-x"] if use_uv else ["python3", "-m", "pytest", "-q", "-x"]
+        # A session of its own, so that a stop at the time limit also reaches what make started.
+        run = subprocess.Popen(
+            ["make", "--silent", "test"], cwd=root, start_new_session=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        )
         try:
-            r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=240)
-        except Exception:
-            r = None
-        # 0 = passed, 5 = no tests collected
-        if r is not None and r.returncode not in (0, 5):
-            tail = "\n".join((r.stdout + r.stderr).strip().splitlines()[-25:])
+            said, _ = run.communicate(timeout=SECONDS)
+        except subprocess.TimeoutExpired:
+            os.killpg(run.pid, signal.SIGKILL)
+            return block(f"`make test` was stopped after {SECONDS} seconds, so nothing is checked. "
+                         "Run it yourself and tell Leo the result.")
+        if run.returncode != 0:
+            tail = "\n".join(said.strip().splitlines()[-25:])
             return block(
-                "Tests fail (" + " ".join(cmd) + "). Fix them before stopping, "
+                "Tests fail (make test). Fix them before stopping, "
                 "or tell Leo why they are expected to fail.\n" + tail
             )
 

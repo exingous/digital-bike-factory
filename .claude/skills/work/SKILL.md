@@ -62,7 +62,7 @@ When the verdict is good:
    <m> --tokens <used>`, update kb/05 (Now line; a Learned line only if it would change
    how the next story is done), commit `chore: record <id> as done [DBF-<n>]`, push.
 2. That push restarts CI, and GitHub refuses the merge until its 5 checks pass on the new
-   commit. Wait in the background with `gh pr checks <n> --watch`. If one fails, read its
+   commit. So don't wait for CI before this push: one run on the last commit is enough. Wait in the background with `gh pr checks <n> --watch`. If one fails, read its
    log and fix the cause; never weaken the rule or the check.
 3. `gh pr merge <n> --merge --subject "<PR title>"`, delete the remote branch, remove
    the worker's worktree if it is clean.

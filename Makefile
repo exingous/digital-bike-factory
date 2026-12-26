@@ -1,5 +1,5 @@
 # Task runner (D-011). Needs uv, Rust and Node: `make setup` says so if one is missing.
-.PHONY: setup setup-rust test lint format typecheck check rust-browser rust-page website-files demo studio bench docs
+.PHONY: setup setup-rust test test-page test-floor test-rest lint format typecheck check rust-browser rust-page website-files demo studio bench docs
 
 # The wasm-bindgen command must be the same version as the library, so read it from there.
 WASM_BINDGEN := $(shell sed -n 's/^wasm-bindgen = .*"=\([0-9.]*\)".*/\1/p' rust/Cargo.toml)
@@ -21,9 +21,24 @@ setup-rust:
 	@echo "Getting the wasm-bindgen command (compiles for about a minute the first time)"
 	@cd rust && cargo install --quiet wasm-bindgen-cli --version $(WASM_BINDGEN) --locked
 
-test:
+# Three parts that take about as long, at the same time: under 2 minutes instead of 4. What all of
+# them need is built before, so that no part changes it while another one reads it.
+PAGE := tests/test_web_page.py
+FLOOR := tests/test_simulated_day.py tests/test_website_visit.py
+
+test: rust-browser
 	cd rust && cargo test --locked --quiet
-	uv run pytest -q $(PYTEST_ARGS)
+	uv sync --locked --quiet
+	@BROWSER_VERSION_IS_BUILT=1 $(MAKE) --no-print-directory -j3 test-page test-floor test-rest
+
+test-page:
+	uv run --no-sync pytest -q $(PAGE)
+
+test-floor:
+	uv run --no-sync pytest -q $(FLOOR)
+
+test-rest:
+	uv run --no-sync pytest -q $(addprefix --ignore=,$(PAGE) $(FLOOR))
 
 lint:
 	uv run ruff check .
