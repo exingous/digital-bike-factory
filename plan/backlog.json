@@ -3484,11 +3484,10 @@
           "title": "The network takes every choice itself",
           "type": "feature",
           "user_story": "As Leo, I want the network to get only the objective and the rules of the game, so that everything it does is its own idea.",
-          "description": "D-052. What goes: a mechanic who stays by rule (rust/src/stays.rs), the filters is_missed and least_hours_won for vans and calls, the single machine picked for a conversion, and the rule by hand that answers for a network or a genetic algorithm that never learned. What stays is what is possible and what it costs. The expert rule keeps its own answers as an opponent. To make learning possible, change the training and not the game: what the untrained network starts with, how long, which weeks. Measure first what random answers cost for each question. Waiting on purpose touches every choice of a job: measure how much slower a week plays. From PR 83: the older facts (how busy a step is, which step misses a machine: works_again_in in rust/src/outlook.rs) forget the queue before the mechanic; without_help in rust/src/mechanics.rs knows it. Correct them here, because every method is trained again anyway. And a weighted sum that learned from the facts about vans and calls decided no better than the rule by hand (+$3 ± 10 a week): maybe the facts lack something.",
+          "description": "D-052. What goes: a mechanic who stays by rule (rust/src/stays.rs), the filters is_missed and least_hours_won for vans and calls, the single machine picked for a conversion, and the rule by hand that answers for a network or a genetic algorithm that never learned. What stays is what is possible and what it costs. The expert rule keeps its own answers as an opponent. To make learning possible, change the training and not the game: what the untrained network starts with, how long, which weeks. Measure first what random answers cost for each question. Waiting on purpose is a story of its own, E15-S13. A step may lose its last machine: nothing in the game forbids it. From PR 83: the older facts (how busy a step is, which step misses a machine: works_again_in in rust/src/outlook.rs) forget the queue before the mechanic; without_help in rust/src/mechanics.rs knows it. Correct them here, because every method is trained again anyway. And a weighted sum that learned from the facts about vans and calls decided no better than the rule by hand (+$3 ± 10 a week): maybe the facts lack something.",
           "acceptance_criteria": [
             "At the end of a shift the network says for each repair in hand whether the mechanic stays, wherever law and hours allow it",
             "A van, a call and a conversion are asked whenever they are possible, for every machine that qualifies, and no is always an answer",
-            "The network may let a free worker wait although a job is possible, and it is asked again when something changes, so a week always ends",
             "No rule ever answers for a network or a genetic algorithm: what it never learned it doesn't do, and the report and the page say so",
             "One list in the docs names every choice and who takes it, and every rule that is left says what is possible or what it costs"
           ],
@@ -3527,7 +3526,7 @@
           "subtasks": [],
           "decision": null,
           "depends_on": [
-            "E15-S11"
+            "E15-S13"
           ],
           "priority": "must",
           "size": "L",
@@ -3562,7 +3561,9 @@
             "E15-S08",
             "E15-S09",
             "E15-S11",
-            "E15-S12"
+            "E15-S12",
+            "E15-S13",
+            "E15-S14"
           ],
           "priority": "must",
           "size": "L",
@@ -3574,6 +3575,65 @@
           },
           "tags": [],
           "check": "`bikefactory train all` with a tiny training, and the table of what there is to win over the expert rule",
+          "status": "todo"
+        },
+        {
+          "id": "E15-S13",
+          "title": "The network may let people wait",
+          "type": "feature",
+          "user_story": "As Leo, I want the network to let a free worker or mechanic wait on purpose, so that it can keep them for something better.",
+          "description": "D-052, split off from E15-S11. One more option beside the jobs: start nothing more now. Measured on 600 fresh tuning weeks: an expert rule that waits for a machine in the right colour, or for a better bike, earns $5,659 ± 294 more a week. Random waiting costs $161,662, so an untrained network leans to no. About 8,000 questions a week, a week plays 2% slower. A mechanic who waits brought nothing (-$246 ± 254), but the choice is the network's. The published network never learned to wait.",
+          "acceptance_criteria": [
+            "The network and the genetic algorithm may start nothing although a job or a repair is possible, and are asked again when something changes",
+            "A player who always waits still reaches the end of the week, and pays for what is not finished",
+            "Switched off for every method until the big training (E11-S05); with it off, everybody plays as before",
+            "The report and the page say when somebody waits on purpose"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E15-S11"
+          ],
+          "priority": "must",
+          "size": "L",
+          "estimate": {
+            "tokens": 300000,
+            "model": "opus",
+            "why": "touches the simulator, the AI or the published numbers",
+            "effort": "xhigh"
+          },
+          "tags": [],
+          "check": "`bikefactory run --rule network` in a factory with waiting switched on",
+          "status": "todo"
+        },
+        {
+          "id": "E15-S14",
+          "title": "The expert rule learns to wait",
+          "type": "feature",
+          "user_story": "As Leo, I want the expert rule to wait when that pays, so that the network wins by deciding better and not because it alone may wait.",
+          "description": "D-053. The rule tried in E15-S11, tuned on 300 tuning weeks: wait up to 40 minutes for a machine in the right colour, or for a clearly better bike. With it the expert rule ties with the published network (network -$571 ± 353), so it takes back most of the lead of the network. Switched on together with waiting for all.",
+          "acceptance_criteria": [
+            "With waiting on, the expert rule earns clearly more on fresh tuning weeks than without, with the margin of error",
+            "It uses only what is known at that moment",
+            "One plain sentence in the docs and on the page says when it waits"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E15-S13"
+          ],
+          "priority": "must",
+          "size": "M",
+          "estimate": {
+            "tokens": 200000,
+            "model": "opus",
+            "why": "touches the simulator, the AI or the published numbers",
+            "effort": "xhigh"
+          },
+          "tags": [],
+          "check": "`bikefactory compare --pool tuning` with waiting switched on",
           "status": "todo"
         }
       ]

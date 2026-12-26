@@ -48,7 +48,7 @@ The factory will be able to do what a real one can (D-050). Measured (E15-S07): 
 in are worth building (E15-S06, S08, S09); overtime, Saturdays, temporary workers and other firms lose money here (D-051).
 The express part is built and switched off (E15-S06): a van brings it, in 3D too. So is the mechanic who stays
 to finish a repair (S08). So is the second mechanic, called in from home (S09).
-Next: every rule that decides for the network goes (S11, D-052), it sets the rules of the carts (S12), and all is made ready for the training, with a
+Next: every rule that decides for the network goes (S11, D-052), people may wait on purpose (S13, S14), it sets the rules of the carts (S12), and all is made ready for the training, with a
 check that there is enough to win over the expert rule (S10, D-053). Then the website is finished. No training until then: the one big training comes last,
 and Leo starts it (D-032).
 
