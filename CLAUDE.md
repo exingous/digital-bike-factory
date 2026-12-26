@@ -1,7 +1,7 @@
 # digital-bike-factory
 
 Watch a neural network learn to run a simulated bike factory (30 machines, 40 workers in 2
-shifts, 200 orders/day), then break the factory and see how it copes. It starts from nothing
+shifts, 220 orders/day), then break the factory and see how it copes. It starts from nothing
 and learns by reinforcement, to make the most profit (D-046); a genetic algorithm is the opponent to beat.
 Portfolio project for recruiters: one great page, easy to understand, honest numbers. Small
 beats big (D-019). What v1.0 must be, in Leo's words: D-042.
