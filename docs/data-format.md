@@ -111,7 +111,7 @@ error, and so is a price for a model that the factory does not build.
 ## Who takes which choice
 
 Whoever runs the factory takes each of these choices ([D-052](../kb/04-decisions.md)). `bikefactory run --rule network`
-lists them for a run, with who took them.
+lists them for a run: how often it was asked, how often there was nothing to choose, and who answered the rest.
 
 | Choice | Asked | Times a week | A no means |
 |---|---|---|---|
@@ -124,7 +124,7 @@ lists them for a run, with who took them.
 | [Pay the mechanic to stay and finish?](#a-mechanic-who-stays) | when a shift ends in the middle of a repair | 4 | the next mechanic does the rest |
 
 (The expert rule in 100 tuning weeks, with everything allowed. In `data/factory.json` the last three are switched off, and the
-game doesn't ask them.)
+game doesn't ask them. For 1 job in 10 and 9 repairs in 10 only one was possible, so there was nothing to choose.)
 
 **No rule answers for a network or a genetic algorithm.** Where it never learned something it accepts every order, converts
 nothing and pays for nothing. `run` and the website say so. Only the expert rule judges what is wise, with rules made

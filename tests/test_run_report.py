@@ -8,12 +8,19 @@ from typing import Any
 import pytest
 
 from bikefactory.cli import main
-from bikefactory.factory import Factory
+from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
 from bikefactory.report import journey, summary, who_chose
-from bikefactory.rules import load_expert, load_network, new_network
+from bikefactory.rules import (
+    MORE_FACTS,
+    Weights,
+    load_expert,
+    load_genetic,
+    load_network,
+    new_network,
+)
 from bikefactory.runs import Runs
-from bikefactory.simulator import BlockedEvent, Breakdown, Simulation
+from bikefactory.simulator import BlockedEvent, Breakdown, JobEvent, RepairEvent, Simulation
 
 ROOT = Path(__file__).parents[1]
 TINY = ROOT / "data/tiny-factory.json"
@@ -314,24 +321,30 @@ def test_it_says_who_took_each_choice_and_what_an_ai_never_learned(capsys: Outpu
     for help_for_money in "express_parts", "mechanic_called_in", "mechanic_stays":
         content[help_for_money]["allowed"] = True
     factory = Factory.model_validate(content)
-    run = Runs(factory, "tuning").run(1001).start()
+    run = Runs(factory, "tuning").run(1002).start()
     network = load_network(ROOT / "data/network.json").rule
     run.play(network)
     shown = words(who_chose(factory, run, "neural network", network))
-    log, refused = run.log(), sum(run.refused().values())
-    yes = Counter(event.what for event in log)
+    refused = sum(run.refused().values())
     jobs, repairs, orders, conversions, vans, calls, stays = run.choices_made()
-    assert (jobs, repairs, orders) == (yes["choice"], yes["sent"], len(run.refused()))
-    assert min(refused, yes["converting"], conversions - yes["converting"]) > 0
-    assert min(vans, calls, stays) > 0
+    # Where only one job or repair could start, nobody has chosen.
+    only_one = Counter(
+        event.what
+        for event in run.log()
+        if isinstance(event, JobEvent | RepairEvent) and event.options == 1
+    )
+    one_job, one_repair = only_one["choice"], only_one["sent"]
+    assert min(one_job, one_repair, refused, conversions, vans, calls, stays) > 0
     assert shown[2:9] == [
-        f"Which bike, worker and machine next? {jobs} neural network",
-        f"Which broken machine to repair next? {repairs} neural network",
-        f"Accept this order? {orders} {orders - refused} neural network",
-        f"Convert a machine, and which one? {conversions} {yes['converting']} neural network",
-        f"Pay for a van that brings the part? {vans} 0 nobody, always no",
-        f"Call in the mechanic who is at home? {calls} 0 nobody, always no",
-        f"Pay the mechanic to stay and finish? {stays} 0 nobody, always no",
+        f"Which bike, worker and machine next? {jobs} {one_job} {jobs - one_job} neural network",
+        f"Which broken machine to repair next? {repairs} {one_repair} {repairs - one_repair} "
+        "neural network",
+        f"Accept this order? {orders} 0 {orders} {orders - refused} neural network",
+        # In this week none was one of the few that it learned to choose from.
+        f"Convert a machine, and which one? {conversions} {conversions} 0 0 neural network",
+        f"Pay for a van that brings the part? {vans} 0 0 nobody, always no",
+        f"Call in the mechanic who is at home? {calls} 0 0 nobody, always no",
+        f"Pay the mechanic to stay and finish? {stays} 0 0 nobody, always no",
     ]
     why = " ".join(shown[9:])
     assert "a machine could only be converted where the expert rule finds that sensible" in why
@@ -340,11 +353,30 @@ def test_it_says_who_took_each_choice_and_what_an_ai_never_learned(capsys: Outpu
     # One that learned all of it takes all of it, and so does the expert rule.
     for rule in new_network(1, with_more=True, with_sooner=True), load_expert(EXPERT).rule:
         shown = words(who_chose(factory, run, "it", rule))
-        assert len(shown) == 9 and all(line.endswith(" it") for line in shown[2:])
+        assert all(line.endswith(" it") for line in shown[2:9])
+        assert shown[9:] == ["Nothing to choose: only one job or repair was possible."]
     # A simple rule has no answer to most of them.
     assert "nobody, always yes" in who_chose(factory, run, "it", "oldest-first")
 
     # And this is how one asks for it.
     asked = ["run", "--week", "1001", "--pool", "tuning", "--rule", "network"]
     assert main([*asked, "--factory", str(ROOT / "data/factory.json")]) == 0
-    assert "Taken by" in capsys.readouterr().out
+    assert "Who took the choices:" in capsys.readouterr().out
+
+
+def test_an_ai_gets_no_credit_for_conversions_that_it_never_saw() -> None:
+    """This one converts a machine each time that it sees one, so the log says how often it did."""
+    published = load_genetic(ROOT / "data/genetic-algorithm.json").rule
+    assert isinstance(published, Weights)
+    weights = {
+        name: 0.0 if MORE_FACTS.get(name) == "conversion" else weight
+        for name, weight in published.root.items()
+    }
+    always_yes = Weights(weights | {"a conversion: always 1": 1.0})
+    factory = load_factory(ROOT / "data/factory.json")
+    run = Runs(factory, "tuning").run(1001).start()
+    run.play(always_yes)
+    asked, said_yes = run.choices_made()[3], sum(e.what == "converting" for e in run.log())
+    assert 0 < said_yes < asked
+    row = f"Convert a machine, and which one? {asked} {asked - said_yes} {said_yes} {said_yes} it"
+    assert row in words(who_chose(factory, run, "it", always_yes))

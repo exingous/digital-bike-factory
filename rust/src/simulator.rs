@@ -20,6 +20,7 @@ use crate::floor::{
 };
 use crate::mechanics::{self, repair_going_on};
 use crate::money::{Entry, last_day_with_orders};
+use crate::published;
 use crate::rules::Rule;
 use crate::score::{self, Outcome, Summary};
 use crate::sooner::Help;
@@ -159,6 +160,9 @@ pub struct Simulation {
     /// How many choices of each kind have been made, a no included. `Choice::Job as usize` is 0, its place
     /// in here, and so on.
     made: [usize; 7],
+    /// How many of them were about conversions of which the rule that plays got to see none: see
+    /// `published.rs`.
+    unseen: usize,
     log: Vec<Event>,
 }
 
@@ -232,6 +236,7 @@ impl Simulation {
             conversions: Vec::new(),
             trios: Vec::new(),
             made: [0; 7],
+            unseen: 0,
             log: Vec::new(),
         };
         run.live_through(0);
@@ -460,6 +465,10 @@ impl Simulation {
         self.made
     }
 
+    pub fn conversions_unseen(&self) -> usize {
+        self.unseen
+    }
+
     /// Pays for what `help()` offers, or not, then runs to the next choice.
     pub fn pay_for_help(&mut self, yes: bool) -> Result<(), String> {
         let Some(help) = self.help.take() else {
@@ -585,6 +594,9 @@ impl Simulation {
             } else if let Some(bike) = self.offer() {
                 self.answer(rule.accepts(factory, &self.floor, &bike.order))?;
             } else if !self.conversions.is_empty() {
+                if published::sees_none(rule, factory, &self.floor, &self.conversions) {
+                    self.unseen += 1;
+                }
                 self.convert(rule.choose_conversion(factory, &self.floor, &self.conversions))?;
             } else if !self.repairs.is_empty() {
                 self.send_mechanic(rule.choose_repair(factory, &self.floor, &self.repairs))?;

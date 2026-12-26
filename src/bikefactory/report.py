@@ -12,8 +12,15 @@ from bikefactory.factory import Factory
 from bikefactory.money import cents
 from bikefactory.orders import Day, Order, order_called
 from bikefactory.results import Downtime, OrderResult, RunNumbers, Visit, run_numbers, visits
-from bikefactory.rules import Rule, can_choose, what_it_cant_choose
-from bikefactory.simulator import BlockedEvent, Event, JobEvent, RideEvent, Simulation
+from bikefactory.rules import Rule, can_choose, learned_from_few, what_it_cant_choose
+from bikefactory.simulator import (
+    BlockedEvent,
+    Event,
+    JobEvent,
+    RepairEvent,
+    RideEvent,
+    Simulation,
+)
 from bikefactory.text import amount, clock, duration, table
 
 # So that a week of 1100 orders still fits on a screen.
@@ -79,7 +86,8 @@ _CHOICES = (
 
 
 def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
-    """Every kind of choice that there is in this factory, and who took it."""
+    """Every kind of choice that there is in this factory, how often there was one, and who took it.
+    `who` only gets the credit for what it answered."""
     exists = (
         True,
         factory.breakdowns,
@@ -89,18 +97,32 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
         factory.mechanics_can_be_called_in,
         factory.mechanics_can_stay,
     )
-    happened = Counter[str](event.what for event in run.log())
+    log = run.log()
+    happened = Counter[str](event.what for event in log)
+    only_one = Counter[str](
+        event.what
+        for event in log
+        if isinstance(event, JobEvent | RepairEvent) and event.options == 1
+    )
+    nothing = [only_one["choice"], only_one["sent"], 0, run.conversions_unseen(), 0, 0, 0]
     rows = []
-    kinds = zip(_CHOICES, exists, run.choices_made(), strict=True)
-    for (question, yes, facts), there_is, made in kinds:
+    kinds = zip(_CHOICES, exists, run.choices_made(), nothing, strict=True)
+    for (question, yes, facts), there_is, asked, no_choice in kinds:
         if not there_is:
             continue
-        said_yes = made - happened["refused"] if facts == "order" else happened[yes] if yes else ""
-        nobody = f"nobody, always {'yes' if facts == 'order' else 'no'}"
-        takes_it = facts is None or can_choose(rule, facts)
-        rows.append([question, made, said_yes, who if takes_it else nobody])
-    text = "Who took the choices:\n" + table(["Choice", "Times", "Yes", "Taken by"], rows)
-    return "\n".join([text, *filter(None, [fill(what_it_cant_choose(rule, factory), 88)])])
+        said_yes = asked - happened["refused"] if facts == "order" else happened[yes] if yes else ""
+        if facts is None or can_choose(rule, facts):
+            rows.append([question, asked, no_choice, asked - no_choice, said_yes, who])
+        else:
+            nobody = f"nobody, always {'yes' if facts == 'order' else 'no'}"
+            rows.append([question, asked, "", 0, said_yes, nobody])
+    headers = ["Choice", "Asked", "Nothing to choose", "Answered", "Yes", "By"]
+    why = "Nothing to choose: only one job or repair was possible"
+    if learned_from_few(rule):
+        why += ", or no conversion that it learned to choose from. Then no machine is converted"
+    notes = filter(None, [why + ".", what_it_cant_choose(rule, factory)])
+    text = "Who took the choices:\n" + table(headers, rows)
+    return "\n".join([text, *(fill(note, 88) for note in notes)])
 
 
 def journey(factory: Factory, days: Sequence[Day], run: Simulation, order_id: str) -> str:

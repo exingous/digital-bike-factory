@@ -624,6 +624,11 @@ class Simulation:
         rust/src/simulator.rs."""
         return self._core.choices_made()
 
+    def conversions_unseen(self) -> int:
+        """How many of the questions about conversions the rule that plays never got to see: see
+        rust/src/published.rs."""
+        return self._core.conversions_unseen()
+
     def refused(self) -> dict[str, bool]:
         """Which orders were refused when they arrived."""
         return dict(zip(self._orders, self._core.refused(), strict=True))

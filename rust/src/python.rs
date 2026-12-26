@@ -274,6 +274,10 @@ mod bikefactory_core {
             self.0.choices_made()
         }
 
+        fn conversions_unseen(&self) -> usize {
+            self.0.conversions_unseen()
+        }
+
         /// The order that waits for an answer.
         fn offer(&self) -> Option<usize> {
             self.0.offer().map(|bike| bike.number)
