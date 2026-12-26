@@ -1115,6 +1115,7 @@ mod tests {
         let mut with_a_job = floor.machines[4].clone();
         with_a_job.state = MachineState::InWork;
         floor.machines.push(with_a_job);
+        floor.machines[2].state = floor.machines[3].state.clone(); // two broken ones at paint
         let becomes_a_test_bench = |floor: &Floor, machine: usize| {
             let possible = possible_conversions(&factory, floor);
             let is_it = |one: &&Conversion| (one.machine, one.to) == (machine, 3);
@@ -1161,19 +1162,19 @@ mod tests {
                 ("a conversion: always 1", 1.0),
                 (
                     "broken machines that the mechanic could repair instead",
-                    1.0 / 2.0, // the one at paint
+                    2.0 / 2.0, // those at paint
                 ),
                 ("another machine that works stays at the old step", 1.0),
             ],
         );
 
         // Without that one no other machine is sure to stay: the conversion of machine 7 can still
-        // fail.
+        // fail. And one of the two at paint works again.
         let last = floor.machines.pop().unwrap();
         floor.machines[3].state = MachineState::Free;
         let repairs = "broken machines that the mechanic could repair instead";
         let stays = "another machine that works stays at the old step";
-        let differs = [(repairs, 0.0), (stays, 0.0)];
+        let differs = [(repairs, 1.0 / 2.0), (stays, 0.0)];
         check(CONVERSION_FACTS, &becomes_a_test_bench(&floor, 4), &differs);
         floor.machines.push(last);
 
@@ -1243,11 +1244,13 @@ mod tests {
 
         // The other one is out too, and the mechanic begins with the 45 minutes at paint. With 315 it still
         // works again when the van is there. With one more, assemble is left without any machine: that
-        // counts as a quarter of one. More than 4 times too much counts as 4.
+        // counts as a quarter of one. More than 4 times too much counts as 4. Two others wait now.
         for (minutes, others) in [(315, 961.0 / 960.0), (316, 4.0)] {
             floor.machines[4].state = breaks_now(NOW, minutes, None);
             let fact = "how busy a usual day keeps the other machines of its step";
-            check(SOONER_FACTS, &by_van(&floor), &[(fact, others)]);
+            let waits = "other repairs that wait for a mechanic";
+            let expected = [(fact, others), (waits, 2.0 / 2.0)];
+            check(SOONER_FACTS, &by_van(&floor), &expected);
         }
 
         // If it was converted, it is one for tests now, and a saw could become another one.
