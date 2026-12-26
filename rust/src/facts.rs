@@ -192,8 +192,8 @@ pub static ORDER_FACTS: &[Fact<Offer>] = &[
     fact("order", "always 1", |_| 1.0, 1.0, YES_OR_NO),
 ];
 
-/// What is known about a conversion that could start (D-048). The last one says how much is enough, as
-/// for an order.
+/// What is known about a conversion that could start (D-048). The one that is always 1 says how much is
+/// enough, as for an order.
 #[rustfmt::skip]
 pub static CONVERSION_FACTS: &[Fact<Exchange>] = &[
     fact("conversion", "how busy the new step is for 3 hours", |of| of.new_step[0], 1.0, (0.0, 4.0)),
