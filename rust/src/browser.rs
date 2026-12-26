@@ -185,12 +185,10 @@ impl Simulation {
             } => (13, *options, conversion_numbers(conversion)),
             What::Converted(conversion) => (14, 0, conversion_numbers(conversion)),
             What::NotConverted(conversion) => (15, 0, conversion_numbers(conversion)),
-            What::ExpressPart { part, by_hand } => (16, 0, express_numbers(part, *by_hand)),
-            What::UsualPart { part, by_hand } => (17, 0, express_numbers(part, *by_hand)),
-            What::Stays(repair) => (18, 0, repair_numbers(repair)),
-            What::CalledIn { call, by_hand } => (19, 0, call_numbers(call, *by_hand)),
-            What::NotCalledIn { call, by_hand } => (20, 0, call_numbers(call, *by_hand)),
-            What::CameIn(repair) => (21, 0, repair_numbers(repair)),
+            What::ExpressPart(part) => (16, 0, express_numbers(part)),
+            What::Stays(repair) => (17, 0, repair_numbers(repair)),
+            What::CalledIn(call) => (18, 0, call_numbers(call)),
+            What::CameIn(repair) => (19, 0, repair_numbers(repair)),
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;
@@ -246,23 +244,17 @@ fn conversion_numbers(conversion: &Conversion) -> Vec<u64> {
     ]
 }
 
-fn express_numbers(part: &ExpressPart, by_hand: bool) -> Vec<u64> {
-    vec![
-        part.machine as u64,
-        part.arrives,
-        part.instead_of,
-        u64::from(by_hand), // 1: yes
-    ]
+fn express_numbers(part: &ExpressPart) -> Vec<u64> {
+    vec![part.machine as u64, part.arrives, part.instead_of]
 }
 
-fn call_numbers(call: &Call, by_hand: bool) -> Vec<u64> {
+fn call_numbers(call: &Call) -> Vec<u64> {
     vec![
         call.machine as u64,
         call.mechanic as u64,
         call.arrives,
         call.instead_of,
         call.repair_minutes,
-        u64::from(by_hand), // 1: yes
     ]
 }
 

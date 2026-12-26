@@ -28,7 +28,7 @@ export type Reason =
       until: number;
       isDone: boolean; // else the mechanic goes home first
       minutesAfterShift?: number; // that the mechanic stays for it
-      mayStay?: true; // it is not known yet
+      mayStay?: true; // somebody says so when the shift ends
     }
   | { why: "in conversion"; until: number }
   | { why: "nobody"; know: number } // bikes wait, but of those here who know the step, nobody is free
@@ -79,18 +79,15 @@ function repairOf(factory: Factory, moves: Moves, floor: Floor, machine: number)
   const ends = visit.from + visit.minutesLeft;
   if (floor.machines[machine].call) return { why: "in repair", until: ends, isDone: true };
   const morning = visit.from - (visit.from % MINUTES_PER_DAY);
-  const { mechanics, open_minutes, mechanic_stays } = factory.numbers;
-  const { end } = mechanics[visit.mechanic];
-  const goesHome = morning + end;
+  const { mechanics, mechanic_stays } = factory.numbers;
+  const goesHome = morning + mechanics[visit.mechanic].end;
   if (ends <= goesHome) return { why: "in repair", until: ends, isDone: true };
-  // Before midnight everybody knows who will stay: nobody comes then who could go on with it. In the
-  // afternoon it depends on what else is broken at the end of the shift.
-  const isKnown = end === open_minutes || goesHome <= minute;
   const minutesAfterShift = ends - goesHome;
-  if (visit.staysFrom !== undefined && isKnown) {
+  if (goesHome <= minute) {
     return { why: "in repair", until: ends, isDone: true, minutesAfterShift };
   }
-  const mayStay = !isKnown && minutesAfterShift <= (mechanic_stays?.at_most_minutes ?? 0);
+  const isShort = minutesAfterShift <= (mechanic_stays?.at_most_minutes ?? 0);
+  const mayStay = isShort && goesHome < moves.closes; // then nobody uses the machine any more
   return {
     ...{ why: "in repair", until: goesHome, isDone: false },
     ...(mayStay ? { mayStay } : {}),

@@ -240,8 +240,7 @@ def _mechanic_stays(factory: Factory) -> str:
         return ""
     return (
         f"But if {factory.mechanic_stays.at_most_hours} hours or less are missing when the shift "
-        "ends, the mechanic stays until\nit is done, as long as that repair or another one would "
-        "wait without him.\n"
+        "ends, the mechanic can stay\nuntil it is done. That is asked each time.\n"
     )
 
 
@@ -250,10 +249,9 @@ def _mechanic_called_in(factory: Factory) -> str:
     if not call or not factory.mechanics_can_be_called_in:
         return ""
     return (
-        "When a machine breaks and the mechanic on shift has other repairs to do first,\n"
-        "the other one can be called in from home. He is there after "
-        f"{call.there_after_minutes} minutes, or as soon\nas he has had {call.hours_of_rest} "
-        "hours of rest.\n"
+        "When a broken machine waits for a mechanic, one who is at home can be called in. He is\n"
+        f"there after {call.there_after_minutes} minutes, or as soon as he has had "
+        f"{call.hours_of_rest} hours of rest.\n"
     )
 
 
@@ -800,7 +798,8 @@ def _show_genetic(args: argparse.Namespace) -> str:
         "\nIt accepts a new order if the sum of its own facts is 0 or more, and converts a\n"
         "machine if that sum is above 0."
         + (
-            " It pays for an express part, and calls in a\nmechanic, by the same rule."
+            " It pays for an express part,\nand for a mechanic who stays or is called in, by the "
+            "same rule."
             if SOONER_FACTS.keys() <= known
             else ""
         )

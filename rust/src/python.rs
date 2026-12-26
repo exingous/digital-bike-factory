@@ -23,6 +23,7 @@ mod bikefactory_core {
     use crate::rules::Rule;
     use crate::score::Summary;
     use crate::simulator::{self, BlockedBike, What};
+    use crate::sooner::Help;
     use crate::weighted_sum::Weights;
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
@@ -53,8 +54,8 @@ mod bikefactory_core {
             .collect()
     }
 
-    /// Those about a machine that could work again sooner for money. They only count where there are
-    /// express parts or where a mechanic can be called in.
+    /// Those about a machine that could work again sooner for money. They only count where there
+    /// are express parts, or where a mechanic can be called in or stay.
     #[pyfunction]
     fn sooner_facts() -> Vec<FactNumbers> {
         SOONER_FACTS.iter().map(fact_numbers).collect()
@@ -135,14 +136,8 @@ mod bikefactory_core {
     /// Machine, when the van is there, when the usual part is there.
     type ExpressNumbers = (usize, u64, u64);
 
-    /// The same, and whether the rule by hand answered.
-    type AnsweredNumbers = (usize, u64, u64, bool);
-
     /// Machine, mechanic, when he is there, when our own one would come, minutes of the repair.
     type CallNumbers = (usize, usize, u64, u64, u64);
-
-    /// The same, and whether the rule by hand answered.
-    type AnsweredCallNumbers = (usize, usize, u64, u64, u64, bool);
 
     /// Order, the machine it is on, the step it has to go to.
     type BlockedNumbers = (usize, usize, usize);
@@ -172,9 +167,9 @@ mod bikefactory_core {
         #[pyo3(transparent)]
         Conversion(ConversionNumbers),
         #[pyo3(transparent)]
-        ExpressPart(AnsweredNumbers),
+        ExpressPart(ExpressNumbers),
         #[pyo3(transparent)]
-        Call(AnsweredCallNumbers),
+        Call(CallNumbers),
     }
 
     /// How Python says who chooses: a name, the settings of the expert rule, one weight per fact, or
@@ -260,31 +255,18 @@ mod bikefactory_core {
             self.0.floor().now
         }
 
-        /// The part that a van could bring.
-        fn express_part(&self) -> Option<ExpressNumbers> {
-            let part = self.0.express_part()?;
-            Some((part.machine, part.arrives, part.instead_of))
+        /// The kind of help, as the log names it, and the numbers of the part, the call or the
+        /// repair.
+        fn help(&self) -> Option<(&str, Subject)> {
+            Some(match self.0.help()? {
+                Help::Express(part) => ("express part", express_part(part)),
+                Help::Call(call) => ("called in", call_in(call)),
+                Help::Stay(repair) => ("stays", Subject::Repair(repair_numbers(repair))),
+            })
         }
 
-        fn order_express(&mut self, yes: bool) -> PyResult<()> {
-            let ordered = self.0.order_express(yes, false);
-            ordered.map_err(PyValueError::new_err)
-        }
-
-        /// The mechanic who could be called in.
-        fn call(&self) -> Option<CallNumbers> {
-            let call = self.0.call()?;
-            Some((
-                call.machine,
-                call.mechanic,
-                call.arrives,
-                call.instead_of,
-                call.repair_minutes,
-            ))
-        }
-
-        fn call_in(&mut self, yes: bool) -> PyResult<()> {
-            self.0.call_in(yes, false).map_err(PyValueError::new_err)
+        fn pay_for_help(&mut self, yes: bool) -> PyResult<()> {
+            self.0.pay_for_help(yes).map_err(PyValueError::new_err)
         }
 
         /// The order that waits for an answer.
@@ -373,19 +355,6 @@ mod bikefactory_core {
             let repair = |repair: &Repair| Subject::Repair(repair_numbers(repair));
             let breakdown = |b: &Breakdown| Subject::Breakdown(breakdown_numbers(b));
             let conversion = |c: &Conversion| Subject::Conversion(conversion_numbers(c));
-            let express = |part: &ExpressPart, by_hand: bool| {
-                Subject::ExpressPart((part.machine, part.arrives, part.instead_of, by_hand))
-            };
-            let call = |call: &Call, by_hand: bool| {
-                Subject::Call((
-                    call.machine,
-                    call.mechanic,
-                    call.arrives,
-                    call.instead_of,
-                    call.repair_minutes,
-                    by_hand,
-                ))
-            };
             let mut events = Vec::new();
             for event in self.0.log() {
                 let (what, subject, options) = match &event.what {
@@ -399,16 +368,8 @@ mod bikefactory_core {
                     What::MovedOn(b) => ("moved on", blocked(b), None),
                     What::CartSent(r) => ("cart sent", Subject::Ride(self.ride_numbers(r)), None),
                     What::Breakdown(b) => ("breakdown", breakdown(b), None),
-                    What::ExpressPart { part, by_hand } => {
-                        ("express part", express(part, *by_hand), None)
-                    }
-                    What::UsualPart { part, by_hand } => {
-                        ("usual part", express(part, *by_hand), None)
-                    }
-                    What::CalledIn { call: c, by_hand } => ("called in", call(c, *by_hand), None),
-                    What::NotCalledIn { call: c, by_hand } => {
-                        ("not called in", call(c, *by_hand), None)
-                    }
+                    What::ExpressPart(part) => ("express part", express_part(part), None),
+                    What::CalledIn(call) => ("called in", call_in(call), None),
                     What::CameIn(r) => ("came in", repair(r), None),
                     What::Sent { repair: r, options } => ("sent", repair(r), Some(*options)),
                     What::Stopped(r) => ("stopped", repair(r), None),
@@ -491,6 +452,20 @@ mod bikefactory_core {
             repair.broken_since,
             repair.minutes_left,
         )
+    }
+
+    fn express_part(part: &ExpressPart) -> Subject {
+        Subject::ExpressPart((part.machine, part.arrives, part.instead_of))
+    }
+
+    fn call_in(call: &Call) -> Subject {
+        Subject::Call((
+            call.machine,
+            call.mechanic,
+            call.arrives,
+            call.instead_of,
+            call.repair_minutes,
+        ))
     }
 
     fn conversion_numbers(conversion: &Conversion) -> ConversionNumbers {

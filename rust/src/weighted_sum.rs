@@ -11,7 +11,7 @@ use crate::facts::{
 };
 use crate::floor::Floor;
 use crate::offer::Offer;
-use crate::sooner::Sooner;
+use crate::sooner::{Help, Sooner};
 
 pub struct Weights {
     job: Vec<f64>,
@@ -20,7 +20,8 @@ pub struct Weights {
     /// is accepted, and every machine stays as it is.
     order: Vec<f64>,
     conversion: Vec<f64>,
-    /// Empty if they were learned where nothing makes a machine work again sooner.
+    /// Empty if they were learned where nothing makes a machine work again sooner: then nobody
+    /// pays.
     sooner: Vec<f64>,
 }
 
@@ -81,12 +82,12 @@ pub fn choose_conversion(
     (sum(&exchanges[best]) > 0.0).then_some(best)
 }
 
-/// `None`: it never learned to say.
-pub fn pays_for(weights: &Weights, sooner: &Sooner) -> Option<bool> {
+pub fn pays_for(weights: &Weights, factory: &Factory, floor: &Floor, help: &Help) -> bool {
     if weights.sooner.is_empty() {
-        return None;
+        return false;
     }
-    Some(sum(&weights.sooner, SOONER_FACTS, sooner) > 0.0)
+    let sooner = Sooner::new(factory, floor, help);
+    sum(&weights.sooner, SOONER_FACTS, &sooner) > 0.0
 }
 
 pub fn choose_job(weights: &Weights, factory: &Factory, floor: &Floor, trios: &[Trio]) -> usize {

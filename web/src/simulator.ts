@@ -143,24 +143,22 @@ type ConversionEvent = {
   options: number; // converting: among how many; else 0
 };
 
-/** A van could bring the part of a broken machine: somebody ordered it, or wanted the usual one. */
+/** A van brings the part of a broken machine. */
 type ExpressEvent = {
-  what: "express part" | "usual part";
+  what: "express part";
   machine: number;
   arrives: number; // the van
   insteadOf: number; // then the usual part arrives
-  byHand: boolean; // the method has never learned this, so the expert rule answered
 };
 
-/** A mechanic who is at home could come for this repair: somebody called, or did not want to. */
+/** A mechanic who is at home comes for this repair. */
 type CallEvent = {
-  what: "called in" | "not called in";
+  what: "called in";
   machine: number;
   mechanic: number;
   arrives: number;
   insteadOf: number; // then one on shift would have time, as far as anybody knows now
   repairMinutes: number;
-  byHand: boolean; // as for an express part
 };
 
 /** The week on Monday morning, before the first choice. */
@@ -302,10 +300,8 @@ const KINDS = [
   "converted",
   "not converted",
   "express part",
-  "usual part",
   "stays",
   "called in",
-  "not called in",
   "came in",
 ] as const;
 const NUMBERS_PER_EVENT = 11;
@@ -381,18 +377,15 @@ function readEvents(log: Uint32Array): Event[] {
         });
         break;
       case "express part":
-      case "usual part":
         events.push({
           minute,
           what,
           machine: about(0),
           arrives: about(1),
           insteadOf: about(2),
-          byHand: about(3) === 1,
         });
         break;
       case "called in":
-      case "not called in":
         events.push({
           minute,
           what,
@@ -401,7 +394,6 @@ function readEvents(log: Uint32Array): Event[] {
           arrives: about(2),
           insteadOf: about(3),
           repairMinutes: about(4),
-          byHand: about(5) === 1,
         });
         break;
       default:

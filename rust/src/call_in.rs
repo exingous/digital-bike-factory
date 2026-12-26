@@ -1,33 +1,23 @@
-//! Call in the mechanic who is at home (D-051): a machine has broken, no part is missing, and our own
-//! mechanic has other repairs to do first. For more money another one comes within the hour, does this
-//! one repair and goes home.
-//!
-//! It is asked once, when the machine breaks, and as for an express part only where the answer matters:
-//! he wins some hours that the factory is open, and the other machines of the step can't do the usual work
-//! alone. And only if he is rested: that is `comes` below.
+//! Call in the mechanic who is at home (D-051): a machine is broken, no part is missing, and our
+//! own mechanic has other repairs to do first. For more money another one comes within the hour,
+//! does this one repair and goes home. Only if he is rested: that is `comes` below.
 
 use crate::factory::{Factory, MINUTES_PER_DAY};
 use crate::floor::{Floor, MachineState};
 use crate::mechanics::without_help;
 use crate::money::minutes_at;
-use crate::outlook::is_missed;
-use crate::score::open_minutes_between;
 
 /// The part of the factory file about mechanics who are called in.
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct CallRules {
     /// From the call until he is there.
     pub minutes: u64,
-    /// The least that a call must win, in opening minutes: below that nobody is asked.
-    pub least_minutes_won: u64,
     /// He is paid for so long, also if the repair takes less.
     pub paid_at_least_minutes: u64,
     /// In cents.
     pub price_of_an_hour: u64,
     /// The rest that a mechanic needs between two days of work.
     pub rest_minutes: u64,
-    /// What a usual day brings to each step, in base minutes.
-    pub usual_work: Vec<f64>,
 }
 
 impl CallRules {
@@ -49,39 +39,26 @@ pub struct Call {
     pub repair_minutes: u64,
 }
 
-impl Call {
-    /// How many opening minutes sooner the machine works again. What it wins after the last day that
-    /// brings orders doesn't count: then hardly anything is left to do.
-    pub fn minutes_won(&self, factory: &Factory, floor: &Floor) -> u64 {
-        let until = (self.instead_of + self.repair_minutes).min(floor.orders_end);
-        let works_again = self.arrives + self.repair_minutes;
-        open_minutes_between(works_again, until, factory.numbers.open_minutes)
-    }
-}
-
-/// The question about a machine that breaks now, or `None` if there is nothing to ask.
+/// Who could come for this machine, if it waits for a mechanic and not for a part.
 pub fn possible_call(factory: &Factory, floor: &Floor, machine: usize) -> Option<Call> {
-    let rules = factory.numbers.mechanic_called_in.as_ref()?; // `?`: without rules, `None` is the answer here too
+    factory.numbers.mechanic_called_in.as_ref()?; // `?`: without rules, `None` is the answer here too
     let MachineState::Broken(broken) = floor.machines[machine].state else {
         return None;
     };
-    if broken.part_arrives > floor.now {
-        return None; // nobody can repair it now: that is a question for a van
+    if broken.mechanic.is_some() || broken.part_arrives > floor.now {
+        return None; // nobody can repair it before its part is here: that is a question for a van
     }
     let repair_minutes = broken.minutes_left;
     let who = 0..factory.numbers.mechanics.len();
     let can_come = who.filter_map(|who| Some((comes(factory, floor, who, repair_minutes)?, who)));
     let (arrives, mechanic) = can_come.min()?; // the soonest; of equal ones, the first in the file
-    let call = Call {
+    Some(Call {
         machine,
         mechanic,
         arrives,
-        instead_of: without_help(factory, floor).comes[machine]?,
+        instead_of: without_help(factory, floor).comes[machine]?, // never `None`: there is a mechanic
         repair_minutes,
-    };
-    let wins_enough = call.minutes_won(factory, floor) >= rules.least_minutes_won;
-    let is_missed = is_missed(factory, floor, machine, arrives, &rules.usual_work);
-    (wins_enough && is_missed).then_some(call)
+    })
 }
 
 /// When this mechanic could be here, or `None` if he can't be called: he is at work, he would not be

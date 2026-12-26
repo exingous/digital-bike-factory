@@ -45,6 +45,7 @@ class ExpertSettings(_Record):
     busy_minute_costs: _Marks
     hours_ahead_are_normal: _Marks
     conversion_must_ease: _Marks  # whether a machine is converted (D-048)
+    help_must_win_hours: _Marks  # whether a van or a mechanic from home is paid for (D-051)
 
 
 _Weight = Annotated[float, Field(strict=True, allow_inf_nan=False)]
@@ -54,8 +55,8 @@ _Weight = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.facts()}
 # And of a new order and of a conversion, in a factory that has these choices (D-048).
 MORE_FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.more_facts()}
-# And of a machine that could work again sooner for money, by a van or by a mechanic who is called
-# in from home (D-051).
+# And of a machine that could work again sooner for money, by a van or by a mechanic who comes from
+# home or stays (D-051).
 SOONER_FACTS: Mapping[str, str] = {
     name: group for name, group, *_ in bikefactory_core.sooner_facts()
 }
@@ -77,8 +78,7 @@ _OTHER_FACTS = f"{_FACTS_HAVE_CHANGED}: `bikefactory train genetic`"
 class Weights(RootModel[Mapping[str, _Weight]]):
     """How much each fact counts for whoever chooses by their sum: above 0, more of it is better.
     rust/src/weighted_sum.rs does the sum. Without `MORE_FACTS` all orders are accepted, and no
-    machine is converted. Without `SOONER_FACTS` the rule by hand says when to pay for an express
-    part or for a mechanic who is called in."""
+    machine is converted. Without `SOONER_FACTS` nobody pays for a machine to work again sooner."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -105,7 +105,7 @@ class Network:
 
 def new_network(seed: int, with_more: bool = False, with_sooner: bool = False) -> Network:
     """Random numbers: it has learned nothing. `with_more`: for a factory that has more choices.
-    `with_sooner`: for one with express parts or with mechanics who are called in."""
+    `with_sooner`: for one with express parts, or with mechanics who are called in or stay."""
     luck = random.Random(f"new network {seed}")
     sizes = bikefactory_core.network_first_sizes(with_more, with_sooner)
     return Network(tuple(round(luck.gauss(0, size), 4) for size in sizes))
@@ -117,7 +117,7 @@ def has_more_choices(network: Network) -> bool:
 
 
 def can_pay_for_sooner(network: Network) -> bool:
-    """Whether it has numbers for `SOONER_FACTS`. If not, the rule by hand answers for it."""
+    """Whether it has numbers for `SOONER_FACTS`. If not, it never pays."""
     return len(network.numbers) > len(bikefactory_core.network_first_sizes(True, False))
 
 

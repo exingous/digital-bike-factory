@@ -174,22 +174,20 @@ class ConversionEvent:
 
 @dataclass(frozen=True)
 class ExpressEvent:
-    """The answer to the offer of a van: express part (yes) or usual part (no)."""
+    """A van was ordered. One that nobody wanted is not in the log."""
 
     minute: int
-    what: Literal["express part", "usual part"]
+    what: Literal["express part"]
     part: ExpressPart
-    by_hand: bool  # who chooses never learned to answer this, so the rule by hand did
 
 
 @dataclass(frozen=True)
 class CallEvent:
-    """Whether a mechanic who is at home was called in for a machine that had just broken."""
+    """A mechanic who is at home was called in. Who could have been is not in the log."""
 
     minute: int
-    what: Literal["called in", "not called in"]
+    what: Literal["called in"]
     call: Call
-    by_hand: bool  # as for an express part
 
 
 Event = (
@@ -350,9 +348,7 @@ def _express_parts_for_rust(factory: Factory) -> "bikefactory_core._ExpressParts
         return None
     return {
         "minutes": rules.there_after_hours * 60,
-        "least_minutes_won": rules.least_hours_won * 60,
         "price": cents(factory.money.express_part) if factory.money else 0,
-        "usual_work": _usual_work(factory),
     }
 
 
@@ -383,11 +379,9 @@ def _mechanic_called_in_for_rust(
     an_hour = factory.money.hour_of_a_mechanic_called_in if factory.money else 0
     return {
         "minutes": rules.there_after_minutes,
-        "least_minutes_won": rules.least_hours_won * 60,
         "paid_at_least_minutes": rules.paid_at_least_hours * 60,
         "price_of_an_hour": cents(an_hour),
         "rest_minutes": rules.hours_of_rest * 60,
-        "usual_work": _usual_work(factory),
     }
 
 
@@ -433,6 +427,7 @@ def run_for_rust(
                 "hours_late_to_win_nothing": factory.score.hours_late_to_win_nothing,
             },
             "orders_can_be_refused": factory.orders_can_be_refused,
+            "usual_work": _usual_work(factory),
             "conversions": _conversions_for_rust(factory),
             "money": money_for_rust(factory),
         },
@@ -477,12 +472,12 @@ def colours_of(orders: Sequence[Order]) -> list[str | None]:
 class Simulation:
     """One day, or several in a row, that stops at every choice.
 
-    `express_part()` is a part that a van could bring for a machine that has just broken and
-    `order_express(yes)` orders it or not, if this factory has express parts. `call()` is a mechanic
-    who could be called in for it and `call_in(yes)` does it or not. When there is neither,
-    `offer()` is an order that has just arrived and `answer(accept)` accepts or refuses it, if this
-    factory may refuse orders. When there is none, `repairs()` lists the broken machines a
-    mechanic can go to now and `send_mechanic(place)` picks one. When there are none,
+    `help()` is what money can do now for a broken machine: a part that a van could bring, a
+    mechanic who could be called in, or one who could stay after his shift. `pay_for_help(yes)`
+    does it or not. When there is none, `offer()` is an order that has just arrived and
+    `answer(accept)` accepts or refuses it, if this factory may refuse orders. When there is none,
+    `repairs()` lists the broken machines a mechanic can go to now and `send_mechanic(place)` picks
+    one. When there are none,
     `conversions()` lists what machines can become, if this factory may convert some, and
     `convert(place)` picks one or none. When there are none, `trios()` lists the jobs that can start
     and `choose(place)` picks one. All run on to the next choice; when there is none of them, the
@@ -511,27 +506,24 @@ class Simulation:
         """Minutes since the first morning."""
         return self._core.now()
 
-    def express_part(self) -> ExpressPart | None:
-        """The part that a van could bring for a machine that has just broken. Asked first of all,
-        once for each breakdown, where the answer matters (rust/src/express.rs). Always None in a
-        factory without express parts."""
-        numbers = self._core.express_part()
-        return None if numbers is None else self._named_express_part(*numbers)
+    def help(self) -> ExpressPart | Call | Repair | None:
+        """What money can do now for a broken machine (rust/src/sooner.rs): a van brings its part,
+        a mechanic comes from home, or the one who repairs it stays after his shift, which ends
+        now. Asked before everything else, each time that something changes for the mechanics or
+        that a machine breaks. Always None in a factory without all that."""
+        help = self._core.help()
+        if help is None:
+            return None
+        if help[0] == "express part":
+            return self._named_express_part(*help[1])
+        if help[0] == "called in":
+            return self._named_call(*help[1])
+        return self._named_repair(help[1])
 
-    def order_express(self, yes: bool) -> None:
-        """Order the part of `express_part()` by van, or wait for the usual one."""
-        self._core.order_express(yes)
-
-    def call(self) -> Call | None:
-        """The mechanic who could be called in from home for a machine that has just broken. Asked
-        like `express_part()`, for a machine that lacks no part (rust/src/call_in.rs). Always None
-        in a factory that calls nobody in."""
-        numbers = self._core.call()
-        return None if numbers is None else self._named_call(*numbers)
-
-    def call_in(self, yes: bool) -> None:
-        """Call in the mechanic of `call()`, or wait for our own one."""
-        self._core.call_in(yes)
+    def pay_for_help(self, yes: bool) -> None:
+        """Pay for what `help()` offers, or not. Then the van, the mechanic or the rest of the
+        repair comes when it would have."""
+        self._core.pay_for_help(yes)
 
     def offer(self) -> str | None:
         """The order that has just arrived and waits for an answer. These choices come next, one
@@ -610,13 +602,11 @@ class Simulation:
                 events.append(
                     RepairEvent(event[0], event[1], self._named_repair(event[2]), event[3])
                 )
-            elif event[1] in ("express part", "usual part"):
-                *numbers, by_hand = event[2]
-                part = self._named_express_part(*numbers)
-                events.append(ExpressEvent(event[0], event[1], part, by_hand))
-            elif event[1] in ("called in", "not called in"):
-                *numbers, by_hand = event[2]
-                events.append(CallEvent(event[0], event[1], self._named_call(*numbers), by_hand))
+            elif event[1] == "express part":
+                part = self._named_express_part(*event[2])
+                events.append(ExpressEvent(event[0], event[1], part))
+            elif event[1] == "called in":
+                events.append(CallEvent(event[0], event[1], self._named_call(*event[2])))
             elif event[1] in ("converting", "converted", "not converted"):
                 conversion = self._named_conversion(event[2])
                 events.append(ConversionEvent(event[0], event[1], conversion, event[3]))

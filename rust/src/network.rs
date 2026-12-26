@@ -20,7 +20,7 @@ use crate::factory::{Factory, Order};
 use crate::facts::{CONVERSION_FACTS, JOB_FACTS, Moment, ORDER_FACTS, REPAIR_FACTS, SOONER_FACTS};
 use crate::floor::Floor;
 use crate::offer::Offer;
-use crate::sooner::Sooner;
+use crate::sooner::{Help, Sooner};
 
 /// In each of the two layers.
 const UNITS: usize = 16;
@@ -42,7 +42,8 @@ pub struct Network {
     /// order and leaves every machine as it is.
     order_facts: Vec<Units>,
     conversion_facts: Vec<Units>,
-    /// Empty if it learned where nothing makes a machine work again sooner: see `Sooner`.
+    /// Empty if it learned where nothing makes a machine work again sooner: then it never pays for
+    /// that.
     sooner_facts: Vec<Units>,
     /// What the units have before they read any fact: their own start, and the things that are
     /// the same for all the options of a choice.
@@ -66,8 +67,7 @@ impl Network {
     /// - the last sum;
     /// - maybe the first layer for new orders and for conversions: a row per fact about an order, then
     ///   per fact about a conversion. These units start at 0, because one of the facts is always 1;
-    /// - after them maybe the same for a machine that could work again sooner for money. Without these
-    ///   last rows the rule by hand answers.
+    /// - after them maybe the same for a machine that could work again sooner for money.
     pub fn new(numbers: &[f32]) -> Result<Network, String> {
         let needed = first_sizes(false, false).len();
         let with_more = first_sizes(true, false).len();
@@ -181,13 +181,13 @@ impl Network {
         (scores[best] > 0.0).then_some(best)
     }
 
-    /// `None`: it never learned to say.
-    pub fn pays_for(&self, sooner: &Sooner) -> Option<bool> {
+    pub fn pays_for(&self, factory: &Factory, floor: &Floor, help: &Help) -> bool {
         if self.sooner_facts.is_empty() {
-            return None;
+            return false;
         }
-        let facts: Vec<f32> = SOONER_FACTS.iter().map(|f| f.of(sooner) as f32).collect();
-        Some(self.read_options(&[0.0; UNITS], &self.sooner_facts, &facts)[0] > 0.0)
+        let sooner = Sooner::new(factory, floor, help);
+        let facts: Vec<f32> = SOONER_FACTS.iter().map(|f| f.of(&sooner) as f32).collect();
+        self.read_options(&[0.0; UNITS], &self.sooner_facts, &facts)[0] > 0.0
     }
 
     /// The score of each option of one choice: all jobs, or all repairs. `facts` holds those of

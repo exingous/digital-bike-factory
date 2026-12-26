@@ -177,16 +177,11 @@
     },
     "ExpressParts": {
       "additionalProperties": false,
-      "description": "When a machine breaks and waits for a part, a van can bring one sooner (D-051). What it costs\nis in `Money`. Nobody is asked if the other machines of the step can do the usual work alone.",
+      "description": "When a broken machine waits for a part, a van can bring one sooner (D-051). What it costs is\nin `Money`.",
       "properties": {
         "allowed": {
           "title": "Allowed",
           "type": "boolean"
-        },
-        "least_hours_won": {
-          "exclusiveMinimum": 0,
-          "title": "Least Hours Won",
-          "type": "integer"
         },
         "there_after_hours": {
           "exclusiveMinimum": 0,
@@ -196,8 +191,7 @@
       },
       "required": [
         "allowed",
-        "there_after_hours",
-        "least_hours_won"
+        "there_after_hours"
       ],
       "title": "ExpressParts",
       "type": "object"
@@ -310,7 +304,7 @@
     },
     "MechanicCalledIn": {
       "additionalProperties": false,
-      "description": "When a machine breaks, no part is missing and the mechanic on shift has other repairs to do\nfirst, one who is at home can be called in (D-051). He does this repair and goes home. What an\nhour costs is in `Money`.",
+      "description": "For a broken machine that lacks no part, a mechanic who is at home can be called in (D-051).\nHe does this repair and goes home. What an hour costs is in `Money`.",
       "properties": {
         "allowed": {
           "title": "Allowed",
@@ -320,11 +314,6 @@
           "exclusiveMaximum": 24,
           "exclusiveMinimum": 0,
           "title": "Hours Of Rest",
-          "type": "integer"
-        },
-        "least_hours_won": {
-          "exclusiveMinimum": 0,
-          "title": "Least Hours Won",
           "type": "integer"
         },
         "paid_at_least_hours": {
@@ -341,7 +330,6 @@
       "required": [
         "allowed",
         "there_after_minutes",
-        "least_hours_won",
         "paid_at_least_hours",
         "hours_of_rest"
       ],
@@ -350,7 +338,7 @@
     },
     "MechanicStays": {
       "additionalProperties": false,
-      "description": "Whoever has a repair in hand when the shift ends stays until it is done, if little is missing\n(D-051). What that costs is in `Money`. A rule of the factory: nobody is asked.",
+      "description": "Whoever has a repair in hand when the shift ends can stay until it is done, if little is\nmissing (D-051). What that costs is in `Money`.",
       "properties": {
         "allowed": {
           "title": "Allowed",

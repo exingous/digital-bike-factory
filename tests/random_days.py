@@ -176,7 +176,6 @@ def with_express_parts(luck: random.Random, factory: Factory) -> Factory:
     data["express_parts"] = {
         "allowed": True,
         "there_after_hours": luck.choice([1, 1, 6, 14]),
-        "least_hours_won": luck.choice([1, 1, 5]),
     }
     return Factory.model_validate(data)
 
@@ -196,7 +195,6 @@ def with_mechanics_called_in(luck: random.Random, factory: Factory) -> Factory:
     data["mechanic_called_in"] = {
         "allowed": True,
         "there_after_minutes": luck.choice([1, 30, 60, 200]),
-        "least_hours_won": luck.choice([1, 1, 3]),
         "paid_at_least_hours": luck.choice([1, 4]),
         "hours_of_rest": luck.choice([1, 4, 10, 10, 11]),
     }

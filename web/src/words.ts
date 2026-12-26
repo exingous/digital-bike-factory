@@ -181,7 +181,7 @@ function aboutMachine(here: Here, machine: number): string {
       const help = call ? `${aboutCall(here, call)} ` : van;
       const end = reason.isDone
         ? `The mechanic repairs it until ${when(here, reason.until)}${more ? aboutStaying(factory, more) : ""}.`
-        : `The mechanic is at work, but goes home ${at(reason.until)}, before it is done${mayStay ? ", unless another repair waits then" : ""}.`;
+        : `The mechanic is at work, but goes home ${at(reason.until)}, before it is done${mayStay ? ", unless the mechanic is asked to stay" : ""}.`;
       return `${name} is broken. ${help}${end}${leftOn(factory, bike, stuck)}`;
     }
     case "in conversion":
@@ -224,16 +224,13 @@ function aboutExpress(here: Here, machine: number): string {
   const { express, partArrives = floor.minute } = floor.machines[machine];
   if (express === undefined) return "";
   const price = inMoney(factory, factory.numbers.express_parts?.price ?? 0);
-  const ordered = express.byHand
-    ? "The expert rule ordered an express part"
-    : "An express part was ordered";
   const arrives = when(here, partArrives, "at ");
   const usual = when(here, express.insteadOf, "at ");
   const van =
     partArrives <= floor.minute
       ? `A van brought it ${arrives}. The usual part would have come ${usual}.`
       : `A van brings it ${arrives}, and only then the mechanic can start. The usual part comes ${usual}.`;
-  return `${ordered} for ${price} more. ${van}`;
+  return `An express part was ordered for ${price} more. ${van}`;
 }
 
 /** Who was called in, for how much, and what it wins. */
@@ -245,9 +242,7 @@ function aboutCall(here: Here, call: Call): string {
   const cents = Math.round((paid * price_of_an_hour) / 60);
   const price = inMoney(factory, cents, cents % 100 ? 2 : 0);
   const who = `the mechanic whose shift begins at ${clock(factory, mechanics[call.mechanic].start)}`;
-  const called = call.byHand
-    ? `The expert rule called in ${who}`
-    : `${capital(who)} was called in from home`;
+  const called = `${capital(who)} was called in from home`;
   const arrives = when(here, call.arrives, "at ");
   const comes = call.arrives <= floor.minute ? `came ${arrives}` : `comes ${arrives}`;
   const { minute } = floor;

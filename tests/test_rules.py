@@ -43,6 +43,7 @@ EXPERT = ExpertSettings(
     busy_minute_costs=0,
     hours_ahead_are_normal=0,
     conversion_must_ease=0.5,
+    help_must_win_hours=1,
 )
 SIMPLE: list[Rule] = ["oldest-first", "closest-deadline", "quickest-first"]
 
@@ -583,7 +584,8 @@ def test_tuning_leaves_the_settings_alone_that_change_nothing_in_this_factory() 
         (True, True, set()),
     ):
         now = tuned(refuses, converts)
-        assert {name for name in start if now[name] == start[name]} == unchanged
+        never_tuned = {"help_must_win_hours"}
+        assert {name for name in start if now[name] == start[name]} == unchanged | never_tuned
 
 
 def test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_weeks() -> None:

@@ -13,6 +13,7 @@ export type Moves = {
   conversions: Conversion[][]; // of each machine
   rides: Ride[][]; // of each cart
   blocks: Block[];
+  closes: number; // for the last time
 };
 
 export type Order = {
@@ -83,7 +84,6 @@ type Visit = {
 
 export type Express = {
   insteadOf: number; // then the usual part would arrive
-  byHand: boolean; // the method has never learned this, so the expert rule ordered it
 };
 
 /** A mechanic who is at home was called in for one repair. */
@@ -92,7 +92,6 @@ export type Call = {
   arrives: number;
   insteadOf: number; // then one on shift would have had time, as far as anybody knew
   repairMinutes: number;
-  byHand: boolean; // as above
 };
 
 /** A mechanic turns the machine into one for another step. */
@@ -251,12 +250,12 @@ export function movesOf(factory: Factory, week: Week, events: Event[], findWay: 
       case "express part": {
         const broken = repairs[machine][repairs[machine].length - 1];
         broken.partArrives = event.arrives;
-        broken.express = { insteadOf: event.insteadOf, byHand: event.byHand };
+        broken.express = { insteadOf: event.insteadOf };
         break;
       }
       case "called in": {
-        const { mechanic, arrives, insteadOf, repairMinutes, byHand } = event;
-        const call = { mechanic, arrives, insteadOf, repairMinutes, byHand };
+        const { mechanic, arrives, insteadOf, repairMinutes } = event;
+        const call = { mechanic, arrives, insteadOf, repairMinutes };
         repairs[machine][repairs[machine].length - 1].call = call;
         break;
       }
@@ -297,7 +296,7 @@ export function movesOf(factory: Factory, week: Week, events: Event[], findWay: 
   }
   giveSlots(orders, factory.areas.length);
   const closes = (week.days - 1) * MINUTES_PER_DAY + factory.numbers.open_minutes; // for the last time
-  return { orders, jobs, repairs, conversions, rides, blocks: blocksOf(orders, closes) };
+  return { orders, jobs, repairs, conversions, rides, blocks: blocksOf(orders, closes), closes };
 }
 
 /** What a machine is for at this minute. During a conversion already its new step, as in Rust. */

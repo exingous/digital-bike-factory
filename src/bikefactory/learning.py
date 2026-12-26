@@ -134,10 +134,10 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
         )
     elif start and can_pay_for_sooner(start) != factory.has_sooner_for_money:
         knows, here = (
-            ("learned to pay for express parts and to call in mechanics", "it can do neither")
+            ("learned to pay for a machine to work again sooner", "nothing like that is for sale")
             if can_pay_for_sooner(start)
             else (
-                "never learned to pay for express parts or to call in mechanics",
+                "never learned to pay for a machine to work again sooner",
                 "it has to decide that",
             )
         )

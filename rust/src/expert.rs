@@ -10,16 +10,19 @@
 //! The textbook multiplies its parts and knows nothing of workers or of room. Here they are added
 //! up, as logarithms: that gives the same order, and marks that can be shown.
 //!
-//! It also refuses orders and converts machines, if the factory may (D-048). The textbook has nothing
-//! for that: see `accepts` and `choose_conversion`.
+//! It also refuses orders, converts machines (D-048) and pays for help (D-051), if the factory may.
+//! The textbook has nothing for that: see `accepts`, `choose_conversion` and `pays_for`. The game
+//! only says what is possible (D-052), so all that is said about what is wise is in this file.
 
-use crate::choices::Trio;
+use crate::choices::{Trio, free_mechanics};
 use crate::conversion::{Conversion, Exchange};
 use crate::factory::{Factory, Order};
 use crate::facts::work_left;
-use crate::floor::{Bike, Floor};
+use crate::floor::{Bike, Floor, MachineState};
 use crate::offer::Offer;
+use crate::outlook::works_again_in;
 use crate::score::open_minutes_until;
+use crate::sooner::{Help, Sooner};
 
 /// How much each thing counts, in marks. Found by `bikefactory tune`, in `data/expert-rule.json`.
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
@@ -61,6 +64,9 @@ pub struct ExpertSettings {
     /// How much a conversion must ease the busier of its two steps: 1 is all the work that a machine
     /// can do.
     pub conversion_must_ease: f64,
+
+    /// A van, or a mechanic from home, must win so many opening hours. Not tuned.
+    pub help_must_win_hours: f64,
 }
 
 /// Is this order worth its work? It has to leave something after the materials and the penalty for the
@@ -104,6 +110,37 @@ pub fn choose_conversion(
         }
     }
     best
+}
+
+/// Is it worth its price that this machine works again sooner?
+///
+/// A mechanic stays if his repair would wait without him, or another one would: if more mechanics
+/// are there with nothing to do than machines wait for one, somebody goes on with it at the usual
+/// wage.
+///
+/// A van or a mechanic from home is only paid for when the machine has just broken, if that wins
+/// enough and the other machines of the step can't do the usual work alone. And no van if the
+/// machine will be missed for so long that another one can be converted instead: that is cheaper,
+/// and nearly as quick.
+pub fn pays_for(settings: &ExpertSettings, factory: &Factory, floor: &Floor, help: &Help) -> bool {
+    let sooner = Sooner::new(factory, floor, help);
+    if let Help::Stay(_) = help {
+        return free_mechanics(factory, floor).len() as f64 <= sooner.other_repairs_wait;
+    }
+    let machine = help.machine();
+    let has_just_broken = matches!(
+        floor.machines[machine].state,
+        MachineState::Broken(broken) if broken.since == floor.now
+    );
+    let conversions = factory.numbers.conversions.as_ref();
+    let is_missed_for_long = conversions
+        .is_some_and(|rules| works_again_in(factory, floor, machine) >= rules.missed_after_minutes);
+    let is_better_converted =
+        matches!(help, Help::Express(_)) && is_missed_for_long && sooner.can_be_converted_to;
+    has_just_broken
+        && sooner.minutes_won >= settings.help_must_win_hours * 60.0
+        && sooner.others_on_a_usual_day > 1.0
+        && !is_better_converted
 }
 
 /// The place of the job with the most marks. Of equal ones, the bike that arrived first, then

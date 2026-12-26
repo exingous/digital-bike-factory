@@ -38,6 +38,7 @@ _START_FOR_ORDERS = {
     "hours_ahead_are_normal": (1.17, 1.0),
 }
 _START_FOR_CONVERSIONS = {"conversion_must_ease": (0.3, 0.5)}
+_NOT_TUNED = {"help_must_win_hours": 1.0}
 
 
 def tune(
@@ -84,5 +85,5 @@ def _settings(logarithms: dict[str, float]) -> ExpertSettings:
     """Three digits are enough, and can be read."""
     values = {name: float(f"{math.exp(value):.3g}") for name, value in logarithms.items()}
     more = _START_FOR_ORDERS | _START_FOR_CONVERSIONS
-    unchanged = {name: value for name, (value, _) in more.items()}
+    unchanged = _NOT_TUNED | {name: value for name, (value, _) in more.items()}
     return ExpertSettings.model_validate(unchanged | values)

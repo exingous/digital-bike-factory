@@ -23,10 +23,10 @@
     "minutes": 60,
     "missed_after_hours": 12
   },
-  "express_parts": { "allowed": false, "there_after_hours": 6, "least_hours_won": 1 },
+  "express_parts": { "allowed": false, "there_after_hours": 6 },
   "mechanic_stays": { "allowed": false, "at_most_hours": 4 },
-  "mechanic_called_in": { "allowed": false, "there_after_minutes": 60, "least_hours_won": 1,
-    "paid_at_least_hours": 4, "hours_of_rest": 11 },
+  "mechanic_called_in": { "allowed": false, "there_after_minutes": 60, "paid_at_least_hours": 4,
+    "hours_of_rest": 11 },
   "step_time_variation_percent": 20,
   "paint_change": { "step": "Paint", "minutes": 8 },
   "steps": ["Cut", "Bend", "Weld", "Sand", "Paint", "Decals", "Wheels", "Drivetrain", "Assemble", "Test"],

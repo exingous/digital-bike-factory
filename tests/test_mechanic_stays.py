@@ -4,13 +4,14 @@ of test_simulated_day.py check the same rules in odder factories."""
 import json
 
 from test_conversions import workshop
-from test_rules import EXPERT
+from test_rules import EXPERT, network
 
 from bikefactory.factory import Factory, MechanicStays
 from bikefactory.money_report import earned
 from bikefactory.orders import Day
 from bikefactory.report import summary
-from bikefactory.simulator import Breakdown, RepairEvent, Simulation
+from bikefactory.rules import FACTS, MORE_FACTS, SOONER_FACTS, Rule, Weights
+from bikefactory.simulator import Breakdown, Repair, RepairEvent, Simulation
 
 MIDNIGHT, NEXT_MORNING = 960, 1440
 
@@ -33,7 +34,7 @@ def two_shifts(tiny: Factory, **changes: object) -> Factory:
     return workshop(tiny, **both | changes)
 
 
-def played(factory: Factory, *breakdowns: Breakdown) -> tuple[Simulation, str]:
+def played(factory: Factory, *breakdowns: Breakdown, rule: Rule = EXPERT) -> tuple[Simulation, str]:
     """Two days. On the second one a Kids bike is ordered at 08:00: an hour at the table."""
     kids = {"id": "O1", "model": "Kids", "quantity": 1, "deadline": 900}
     days = [
@@ -43,7 +44,7 @@ def played(factory: Factory, *breakdowns: Breakdown) -> tuple[Simulation, str]:
         for orders in ([], [kids])
     ]
     run = Simulation(factory, days, {"day 2 O1": dict.fromkeys(factory.steps, 100)}, breakdowns)
-    run.play(EXPERT)
+    run.play(rule)
     text = summary(factory, days, run) + "\n" + earned(factory, days, run)
     return run, "\n".join(" ".join(line.split()) for line in text.splitlines())
 
@@ -87,7 +88,7 @@ def test_a_repair_that_ends_in_the_night_costs_no_time_in_the_morning_and_the_re
     assert "who stay" not in shown
 
 
-def test_in_the_afternoon_he_only_stays_if_the_next_mechanic_has_another_repair_to_do(
+def test_with_the_expert_rule_he_only_stays_if_the_next_mechanic_has_another_repair_to_do(
     factory: Factory,
 ) -> None:
     table = Breakdown(450, "assemble", "small", 60)  # Max is at it from 15:30, and it needs 30 more
@@ -127,6 +128,39 @@ def test_in_the_afternoon_he_only_stays_if_the_next_mechanic_has_another_repair_
         *goes_on[:2],
         (510, "Mia", "repaired", "assemble"),
     ]
+
+
+def test_it_is_asked_whenever_he_may_stay_and_no_rule_answers_for_an_ai_that_never_learned_it(
+    factory: Factory,
+) -> None:
+    # At 16:00 Mia is there and could go on at once with the 30 minutes that are left at the table.
+    here, table = two_shifts(factory), Breakdown(450, "assemble", "small", 60)
+    run = Simulation(here, Day(id="d", seed=0, orders=()), {}, [table])
+    run.send_mechanic(0)
+    assert run.now == 480
+    assert run.help() == Repair("assemble", "Max", "small", 450, 30)
+    run.pay_for_help(True)
+    assert repairs(run)[1:] == [
+        (480, "Max", "stays", "assemble"),
+        (510, "Max", "repaired", "assemble"),
+    ]
+
+    def stays(rule: Rule) -> bool:
+        return repairs(played(here, night, rule=rule)[0])[1][2] == "stays"
+
+    # At midnight 10 minutes are left. If he stays the table works again at 08:00 and not at 08:10:
+    # 10 minutes, of the 16 hours that count as 1, are 0.0104. The others stay if their sum is
+    # above 0.
+    night = Breakdown(930, "assemble", "small", 40)
+    sooner, always = "how much sooner the machine works again", "sooner for money: always 1"
+    nothing = dict.fromkeys((*FACTS, *MORE_FACTS, *SOONER_FACTS), 0.0)
+    for start, enough in (-0.0103, True), (-0.0105, False):
+        numbers = {(sooner, 0): 1.0, (always, 0): start, ("own 0", 0): 1.0, ("last", 0): 1.0}
+        assert stays(network(numbers, more=True, sooner=True)) == enough
+        assert stays(Weights(nothing | {sooner: 1.0, always: start})) == enough
+    assert stays(EXPERT)
+    for never_learned in network({}), Weights(dict.fromkeys(FACTS, 1.0)):
+        assert not stays(never_learned)
 
 
 def test_he_stays_for_4_hours_at_most_and_not_when_the_run_is_over(factory: Factory) -> None:

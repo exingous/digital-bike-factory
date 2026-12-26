@@ -233,30 +233,27 @@ class Conversions(_Record):
 
 
 class ExpressParts(_Record):
-    """When a machine breaks and waits for a part, a van can bring one sooner (D-051). What it costs
-    is in `Money`. Nobody is asked if the other machines of the step can do the usual work alone."""
+    """When a broken machine waits for a part, a van can bring one sooner (D-051). What it costs is
+    in `Money`."""
 
     allowed: Annotated[bool, Field(strict=True)]
     there_after_hours: Count  # day and night
-    least_hours_won: Count  # that the factory is open: if the van wins less, nobody is asked
 
 
 class MechanicStays(_Record):
-    """Whoever has a repair in hand when the shift ends stays until it is done, if little is missing
-    (D-051). What that costs is in `Money`. A rule of the factory: nobody is asked."""
+    """Whoever has a repair in hand when the shift ends can stay until it is done, if little is
+    missing (D-051). What that costs is in `Money`."""
 
     allowed: Annotated[bool, Field(strict=True)]
     at_most_hours: Count  # if the rest takes longer, it waits for the next mechanic
 
 
 class MechanicCalledIn(_Record):
-    """When a machine breaks, no part is missing and the mechanic on shift has other repairs to do
-    first, one who is at home can be called in (D-051). He does this repair and goes home. What an
-    hour costs is in `Money`."""
+    """For a broken machine that lacks no part, a mechanic who is at home can be called in (D-051).
+    He does this repair and goes home. What an hour costs is in `Money`."""
 
     allowed: Annotated[bool, Field(strict=True)]
     there_after_minutes: Count
-    least_hours_won: Count  # that the factory is open: if a call wins less, nobody is asked
     paid_at_least_hours: Count  # also if the repair takes less
     # Between two days of work. Where this is allowed, whoever stays for a repair needs it too.
     hours_of_rest: Annotated[Count, Field(lt=24)]
@@ -393,8 +390,11 @@ class Factory(_Record):
 
     @property
     def has_sooner_for_money(self) -> bool:
-        """Whether somebody can pay for a machine to work again sooner: by a van, or by a call."""
-        return self.parts_can_come_by_van or self.mechanics_can_be_called_in
+        """Whether somebody can pay for a machine to work again sooner: for a van, or for a mechanic
+        who comes from home or stays."""
+        return (
+            self.parts_can_come_by_van or self.mechanics_can_be_called_in or self.mechanics_can_stay
+        )
 
     @property
     def has_more_choices(self) -> bool:
