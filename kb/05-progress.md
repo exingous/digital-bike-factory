@@ -34,7 +34,7 @@ The website is online, https://exingous.github.io/digital-bike-factory/, publish
 3D (D-043, Three.js), daylight that turns into evening; phones get the flat view. The title says who runs it and changes it at the same minute;
 the numbers, first of all what the week has earned until this minute, stand next to the expert rule's, and a click shows what the money is made of. A click on a machine, an area or a bike says why it waits and where the jam begins (E06-S12). A click on "It learned from nothing" shows the curve, and each kept generation plays the same week at the same minute (E06-S06). "New week" plays another of 12 weeks made for the website, live in the browser, event for event as in Python.
 New direction since 2026-12-24 (D-042): one large factory in 3D (D-043), money (D-045) and profit as the only goal (D-046), machines that
-can be converted, a training room on the own computer (D-044). `make studio` opens the training room: start or continue
+can be converted, a training room on the own computer, until the website trains by itself (D-055). `make studio` opens the training room: start or continue
 a training by generations or hours, and watch each new
 network run the 3D factory in a new week while it learns; an earlier generation plays the same week, and one click puts a network in the local website's menu.
 Then everybody is trained and judged once more (E11-S05).
@@ -50,13 +50,17 @@ The express part is built and switched off (E15-S06): a van brings it, in 3D too
 to finish a repair (S08). So is the second mechanic, called in from home (S09).
 No rule decides for the network any more (S11, D-052): it takes every choice, and what it never learned is a no. `run --rule network` lists who took
 which choice. The published network still sees only the few conversions it learned from, until E11-S05.
-Next: people may wait on purpose (S13, S14), it sets the rules of the carts (S12), and all is made ready for the training, with a
+New direction since 2026-12-26 (D-055, D-056): the website lets anybody describe a bike factory, train for it in the browser (as fast as on the Mac), get
+advice and run it live. Stories E18; the machine market (E13) comes before v1.0.
+Still to come for the network: people may wait on purpose (S13, S14), it sets the rules of the carts (S12), and all is made ready for the training, with a
 check that there is enough to win over the expert rule (S10, D-053). Then the website is finished. No training until then: the one big training comes last,
 and Leo starts it (D-032).
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-26 · Look up which weeks are unused before a run, not during it. And when three good ways to learn end at the same profit, look for new choices in
+  the factory, not for a fourth way to learn (D-057).
 - 2026-12-26 · Time the whole loop, not only the Rust part: up to 80% of a generation was Python making up weeks on one core. And a check with a time limit
   must say when it hits it: the stop hook gave up after 4 minutes without a word, and the tests took longer than that.
 - 2026-12-26 · Count who really answered. A table credited the network with 8,442 answers about conversions, but for 83% a filter had left it nothing to
