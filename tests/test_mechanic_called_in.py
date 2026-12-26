@@ -251,6 +251,38 @@ def test_who_is_asked_knows_when_our_own_mechanic_comes_if_nobody_stays(factory:
         assert said_and_came(here, first, part_comes, small(100, "assemble", 40)) == (270, 270)
 
 
+def test_a_call_is_offered_again_as_soon_as_our_own_mechanic_is_busy(factory: Factory) -> None:
+    # At 16:20 a saw breaks for 200 minutes and the table for 30. Mia is free, so nobody needs Max.
+    # But she may also begin with the saw, or turn the other one into a table for an hour. Then the
+    # table waits, and Max could be there at 17:20.
+    breakdowns = small(500, "cut-1", 200), small(500, "assemble", 30)
+    families = {"allowed": True, "minutes": 60, "missed_after_hours": 12}
+    here = two_shifts(factory, conversions=families | {"families": [["Cut", "Assemble"]]})
+
+    def ours_comes(run: Simulation) -> dict[str, int]:
+        """When, for each machine that Max is offered for at 16:20. He is not called."""
+        said = {}
+        while run.now == 500 and isinstance(help := run.help(), Call):
+            said[help.machine] = help.instead_of
+            run.pay_for_help(False)
+        return said
+
+    run = Simulation(here, [Day(id="d", seed=0, orders=())] * 2, {}, breakdowns)
+    while run.now < 500:
+        run.convert(None)
+    assert ours_comes(run) == {"cut-1": 530, "assemble": 500}
+    she_converts = run.copy()
+    she_converts.convert(0)
+    assert ours_comes(she_converts) == {"cut-1": 590, "assemble": 560}
+
+    run.convert(None)
+    run.send_mechanic([repair.machine for repair in run.repairs()].index("cut-1"))
+    assert run.help() == Call("assemble", "Max", arrives=560, instead_of=700, repair_minutes=30)
+    run.pay_for_help(True)
+    run.play("oldest-first")
+    assert (590, "Max", "repaired", "assemble") in repairs(run)
+
+
 def test_whoever_was_called_in_that_day_does_not_stay_too(factory: Factory) -> None:
     here = two_shifts(factory, mechanic_stays={"allowed": True, "at_most_hours": 4})
     at_midnight = small(930, "assemble", 40)

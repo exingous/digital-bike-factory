@@ -143,7 +143,9 @@ pub struct Simulation {
     /// to say who of them stays.
     shifts_end: bool,
     /// The next machine to look at, by its place in the factory file: could money do something for
-    /// it? See `ask_again`.
+    /// it? It is 0 again in `ask_again`, and each time that a mechanic is sent to a repair or a
+    /// conversion or that help is paid for: the other machines may have to wait longer then. A minute still
+    /// ends, because each time there is a free mechanic less or a machine less to help.
     look_at: usize,
     help: Option<Help>,
     /// The kinds of conversions that nobody has wanted since `ask_again`. Only another kind is a
@@ -244,8 +246,9 @@ impl Simulation {
     /// What money can do now for a broken machine (D-051). Asked before everything else, one
     /// machine at a time: what the others should do depends on when it works again. A mechanic is
     /// asked to stay in the minute when his shift ends. A van or a mechanic from home is asked
-    /// about each time that something changes for the mechanics or that a machine breaks. Always
-    /// `None` in a factory without all that.
+    /// about each time that something changes for the mechanics or that a machine breaks, and again as
+    /// soon as a mechanic is sent somewhere or help is paid for. Always `None` in a factory without
+    /// all that.
     pub fn help(&self) -> Option<&Help> {
         self.help.as_ref()
     }
@@ -468,6 +471,9 @@ impl Simulation {
             Help::Stay(_) => Choice::Stay,
         };
         self.made[kind as usize] += 1;
+        if yes {
+            self.look_at = 0;
+        }
         match help {
             Help::Stay(repair) => self.end_shift(repair, yes),
             Help::Express(part) if yes => {
@@ -533,6 +539,7 @@ impl Simulation {
         self.made[Choice::Repair as usize] += 1;
         self.record(What::Sent { repair, options });
         mechanics::begin(&mut self.floor, &repair);
+        self.look_at = 0;
         self.run_to_next_choice();
         Ok(())
     }
@@ -552,6 +559,7 @@ impl Simulation {
             let machine = &mut self.floor.machines[conversion.machine];
             machine.step = conversion.to;
             machine.state = MachineState::Converting { conversion, until };
+            self.look_at = 0;
             self.record(What::Converting {
                 conversion,
                 options,

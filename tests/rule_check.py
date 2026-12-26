@@ -87,15 +87,7 @@ def check_run(
             position += 1
         expected = list(replay.without_a_choice(minute))
         assert Counter(happened) == Counter(expected), f"expected {expected}, got {happened}"
-        for help in replay.help_for_the_broken(minute):  # before all other choices
-            if replay.is_paid(minute, help):  # a no is not in the log
-                replay.gets_help(help)
-                said = log[position]
-                if isinstance(help, ExpressPart):
-                    assert said == ExpressEvent(minute, "express part", help)
-                else:
-                    assert said == CallEvent(minute, "called in", help)
-                position += 1
+        position += replay.check_help(minute, log[position:])  # before all other choices
         for order in replay.to_answer(minute):
             asked_at, name, accepted = next(answers_left)
             assert (asked_at, name) == (minute, order), "asked too late, or not in order of arrival"
@@ -104,7 +96,8 @@ def check_run(
                 assert log[position] == OrderEvent(minute, "refused", order)
                 position += 1
         while True:
-            while replay.is_time_to_convert(minute):  # before the repairs and the jobs
+            position += replay.check_help(minute, log[position:])  # again as soon as one is busy
+            if replay.is_time_to_convert(minute):  # before the repairs and the jobs
                 now, options = next(offers_left)
                 assert now == minute, f"minute {minute}: asked about conversions at {now}"
                 conversions = [option for option in options if isinstance(option, Conversion)]
@@ -119,6 +112,7 @@ def check_run(
                     # All machines were left as they are.
                     kinds = {replay.kind(*one) for one in replay.possible_conversions(minute)}
                     replay.not_wanted |= kinds
+                continue
             if position == len(log) or log[position].minute > minute:
                 break
             event = log[position]
@@ -129,6 +123,7 @@ def check_run(
                 replay.check_repairs(minute, [o for o in options if isinstance(o, Repair)])
                 assert event.repair in options, f"was not offered: {event}"
                 replay.repairs[event.repair.machine] = (event.repair, minute)
+                replay.looked_at.clear()
                 position += 1
             else:  # a choice, the start of what was chosen, who gets the free place, and its cart
                 assert isinstance(event, JobEvent) and event.what == "choice", event
@@ -238,7 +233,8 @@ class Replay:
         self.jobs: dict[str, Job] = {}  # by order
         self.rests: dict[str, tuple[int, str]] = {}  # paused order -> minutes left, for whom
         self.broken: dict[str, Broken] = {}  # by machine
-        self.has_changed = False  # something for the mechanics, in this minute
+        self.ours_comes: dict[tuple[int, str], int] = {}  # what was said in a minute for a machine
+        self.looked_at: set[str] = set()  # of them, those that were asked about: see `next_help`
         # Machine -> the repair going on and its start, which is still to come for a mechanic who
         # was called and is on the way.
         self.repairs: dict[str, tuple[Repair, int]] = {}
@@ -324,9 +320,6 @@ class Replay:
     def is_time_to_convert(self, minute: int) -> bool:
         """When something has changed for the mechanics or a machine has broken, or when one of
         another kind is possible than those that nobody wanted. And again after each yes."""
-        if self.has_changed:
-            self.not_wanted.clear()
-            self.has_changed = False
         possible = self.possible_conversions(minute) if minute < self.last_midnight else set()
         return any(self.kind(*one) not in self.not_wanted for one in possible)
 
@@ -362,6 +355,7 @@ class Replay:
         assert self.factory.conversions
         machine = conversion.machine
         self.conversions[machine] = (conversion, minute + self.factory.conversions.minutes)
+        self.looked_at.clear()
         self.step_of[machine] = conversion.new_step
         usual = {machine.id: machine.step for machine in self.factory.machines}
         self.seen["machine converted"] += 1
@@ -369,24 +363,44 @@ class Replay:
 
     # Help for a machine that broke, for money: a part by van, or a mechanic from home (D-051).
 
-    def help_for_the_broken(self, minute: int) -> Iterator[ExpressPart | Call]:
-        """For the machines that nobody repairs yet, one after the other, each time that something
-        has changed for the mechanics: the answer about the first one can change what there is to
-        ask about the second one."""
-        if minute >= self.last_midnight or not self.has_changed:
-            return
-        asked = 0
+    def ask_again(self) -> None:
+        """Something has changed for the mechanics or a machine breaks."""
+        self.looked_at.clear()
+        self.not_wanted.clear()
+
+    def next_help(self, minute: int) -> ExpressPart | Call | None:
+        """For the machines that nobody repairs yet, one after the other. All of them again when
+        something has changed for the mechanics, and as soon as one is sent to a repair or a
+        conversion or help is paid for: then the others may have to wait longer."""
         for machine, broken in self.in_order(self.broken):
-            if machine in self.repairs:
+            if minute >= self.last_midnight or machine in self.looked_at | self.repairs.keys():
                 continue
+            self.looked_at.add(machine)
             part_is_missing = broken.part_arrives > minute
             find = self.part_by_van if part_is_missing else self.mechanic_from_home
             help = find(minute, machine)
             if help:
-                asked += 1
-                self.seen["help offered for a second machine in a minute"] += asked == 2
                 self.seen["help offered again, later"] += broken.breakdown.minute < minute
-                yield help
+                if isinstance(help, Call):
+                    ours = help.instead_of
+                    is_later = self.ours_comes.get((minute, machine), ours) < ours
+                    self.seen["call offered again at once: ours is busy now"] += is_later
+                    self.ours_comes[minute, machine] = ours
+                return help
+        return None
+
+    def check_help(self, minute: int, log: Sequence[Event]) -> int:
+        """The questions that come now, and how many events the answers take in the log."""
+        paid = 0
+        while help := self.next_help(minute):
+            if self.is_paid(minute, help):  # a no is not in the log
+                self.gets_help(help)
+                if isinstance(help, ExpressPart):
+                    assert log[paid] == ExpressEvent(minute, "express part", help)
+                else:
+                    assert log[paid] == CallEvent(minute, "called in", help)
+                paid += 1
+        return paid
 
     def in_order(self, machines: Mapping[str, Broken]) -> list[tuple[str, Broken]]:
         """Of the factory file."""
@@ -394,6 +408,7 @@ class Replay:
 
     def gets_help(self, help: ExpressPart | Call) -> None:
         broken = self.broken[help.machine]
+        self.looked_at.clear()
         if isinstance(help, ExpressPart):
             broken.part_arrives = help.arrives
             self.seen["express part ordered"] += 1
@@ -538,7 +553,8 @@ class Replay:
     def without_a_choice(self, minute: int) -> Iterator[Event]:
         """Jobs and repairs that end now come before a breakdown of the same minute. Carts that
         arrive come first, and they leave again last."""
-        self.has_changed = self.something_changes(minute)
+        if self.something_changes(minute):
+            self.ask_again()
         yield from self.move_carts(minute)
         ended = {}
         for order, job in list(self.jobs.items()):
@@ -579,7 +595,7 @@ class Replay:
                 yield RepairEvent(minute, "came in", repair, None)
         for breakdown in self.breakdowns:
             if breakdown.minute == minute and breakdown.machine not in self.broken:
-                self.has_changed = True
+                self.ask_again()
                 part_arrives = minute + breakdown.wait_for_part_minutes
                 self.broken[breakdown.machine] = Broken(
                     breakdown, breakdown.hands_on_minutes, part_arrives

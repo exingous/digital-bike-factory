@@ -509,7 +509,8 @@ class Simulation:
         """What money can do now for a broken machine (rust/src/sooner.rs): a van brings its part,
         a mechanic comes from home, or the one who repairs it stays after his shift, which ends
         now. Asked before everything else, each time that something changes for the mechanics or
-        that a machine breaks. Always None in a factory without all that."""
+        that a machine breaks, and again as soon as a mechanic is sent somewhere or help is paid
+        for. Always None in a factory without all that."""
         help = self._core.help()
         if help is None:
             return None

@@ -119,8 +119,8 @@ lists them for a run, with who took them.
 | Which broken machine to repair next? | when a mechanic is free and a part is there | 30 | it can't say no yet, see below |
 | [Accept this order?](#refusing-an-order) | when it arrives | 1,100 | the order goes away |
 | [Convert a machine, and which one?](#converting-a-machine) | when one can be converted | 83 | all machines stay as they are |
-| [Pay for a van that brings the part?](#an-express-part) | when a van would be sooner | 19 | the machine waits for the usual part |
-| [Call in the mechanic who is at home?](#a-mechanic-who-is-called-in) | when a mechanic at home may come | 21 | the machine waits for the mechanics on shift |
+| [Pay for a van that brings the part?](#an-express-part) | when a van would be sooner | 27 | the machine waits for the usual part |
+| [Call in the mechanic who is at home?](#a-mechanic-who-is-called-in) | when a mechanic at home may come | 23 | the machine waits for the mechanics on shift |
 | [Pay the mechanic to stay and finish?](#a-mechanic-who-stays) | when a shift ends in the middle of a repair | 4 | the next mechanic does the rest |
 
 (The expert rule in 100 tuning weeks, with everything allowed. In `data/factory.json` the last three are switched off, and the
@@ -140,6 +140,12 @@ by people: see [the rules](#the-rules).
   same last colour, or two free mechanics who go home at the same time.
 - When more than one mechanic could come from home, the one who is there first is offered. In this factory there is
   never more than one.
+- **How long a no counts.** For an order it is final, and a mechanic who doesn't stay goes home. For vans, calls and
+  conversions it counts until something changes for the mechanics (one comes, goes or is done, or a part arrives) or a
+  machine breaks. Then the game asks again. It asks again earlier in two cases:
+  - about vans and calls, in the same minute, as soon as a mechanic is sent to a repair or a conversion, or help is paid for: the
+    other machines may have to wait longer now;
+  - about conversions, when one is possible that was not offered before.
 
 Three things are still decided by a rule of the game. Two have a story of their own:
 
@@ -216,7 +222,8 @@ in the night, so that a broken paint booth does not ruin a week ([D-051](../kb/0
 
 - **When**: for each machine that waits for a part, if the van is there sooner. When the machine breaks, before any other
   choice of that minute, and after a no again each time that something changes for the mechanics or another machine
-  breaks. Several machines are asked about one after the other, in the order of the factory file. Also where a yes would be a waste: that is
+  breaks. Also in the same minute, as soon as a mechanic is sent to a repair or a conversion, or help is paid for: the others
+  may have to wait longer now. Several machines are asked about one after the other, in the order of the factory file. Also where a yes would be a waste: that is
   not for the game to say.
 - **Money**: `money.express_part`, paid when it is ordered, on top of the usual price of the part. It stays paid.
 - **At night** the van comes all the same. The repair begins when a mechanic is there, as with the usual part.
