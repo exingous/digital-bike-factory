@@ -20,7 +20,7 @@ use crate::factory::{Factory, Order};
 use crate::facts::work_left;
 use crate::floor::{Bike, Floor, MachineState};
 use crate::offer::Offer;
-use crate::outlook::works_again_in;
+use crate::outlook::minutes_out;
 use crate::score::open_minutes_until;
 use crate::sooner::{Help, Sooner};
 
@@ -114,12 +114,11 @@ fn steps_that_miss_a_machine(factory: &Factory, floor: &Floor) -> Vec<usize> {
     let Some(rules) = &numbers.conversions else {
         return Vec::new();
     };
-    let is_there =
-        |machine: &usize| works_again_in(factory, floor, *machine) < rules.missed_after_minutes;
-    let machines = 0..floor.machines.len();
+    let minutes_out = minutes_out(factory, floor);
+    let machines = floor.machines.iter().zip(minutes_out);
     let there: Vec<usize> = machines
-        .filter(is_there)
-        .map(|m| floor.machines[m].step)
+        .filter(|(_, minutes)| *minutes < rules.missed_after_minutes as f64)
+        .map(|(machine, _)| machine.step)
         .collect();
     let how_many = |steps: &[usize], step| steps.iter().filter(|&&other| other == step).count();
     (0..numbers.places.len())
@@ -173,8 +172,9 @@ pub fn pays_for(settings: &ExpertSettings, factory: &Factory, floor: &Floor, hel
         MachineState::Broken(broken) if broken.since == floor.now
     );
     let conversions = factory.numbers.conversions.as_ref();
-    let is_missed_for_long = conversions
-        .is_some_and(|rules| works_again_in(factory, floor, machine) >= rules.missed_after_minutes);
+    let minutes_out = minutes_out(factory, floor)[machine];
+    let is_missed_for_long =
+        conversions.is_some_and(|rules| minutes_out >= rules.missed_after_minutes as f64);
     let is_better_converted =
         matches!(help, Help::Express(_)) && is_missed_for_long && sooner.can_be_converted_to;
     has_just_broken

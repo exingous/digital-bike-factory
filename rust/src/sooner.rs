@@ -13,7 +13,7 @@ use crate::factory::Factory;
 use crate::floor::Floor;
 use crate::mechanics::without_help;
 use crate::money::minutes_at;
-use crate::outlook::{Outlook, others_at, out_without_help};
+use crate::outlook::{Outlook, minutes_out};
 use crate::score::open_minutes_between;
 
 /// What money can do now for a broken machine.
@@ -81,11 +81,13 @@ impl Sooner {
             }
         };
         let until = until.min(floor.orders_end);
-        let others = others_at(factory, floor, machine, there) as f64;
-        let others_can_do = others.max(0.25) * numbers.open_minutes as f64;
-        let mut minutes_out = out_without_help(factory, floor);
-        minutes_out[machine] = f64::INFINITY;
-        let outlook = Outlook::if_out_for(factory, floor, |any| minutes_out[any]);
+        let mut minutes_out = minutes_out(factory, floor);
+        minutes_out[machine] = f64::INFINITY; // so it is not one of the others either
+        let until_then = open_minutes_between(floor.now, there, numbers.open_minutes) as f64;
+        let others = floor.machines.iter().zip(&minutes_out);
+        let others = others.filter(|(other, out)| other.step == step && **out <= until_then);
+        let others_can_do = (others.count() as f64).max(0.25) * numbers.open_minutes as f64;
+        let outlook = Outlook::if_out_for(factory, floor, &minutes_out);
         let others_wait = waiting_repairs(floor).filter(|&(other, _)| other != machine);
         let families = numbers.conversions.iter().flat_map(|rules| &rules.families);
         Sooner {

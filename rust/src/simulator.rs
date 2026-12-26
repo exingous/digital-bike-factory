@@ -946,7 +946,7 @@ impl Simulation {
                 ..
             } = repair;
             // After the last closing the run is over, and nobody is asked anything.
-            if now < closes && may_stay(factory, &self.floor, mechanic, now, minutes_left) {
+            if now < closes && may_stay(factory, &self.floor, mechanic, minutes_left) {
                 self.help = Some(Help::Stay(repair));
                 return;
             }

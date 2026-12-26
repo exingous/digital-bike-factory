@@ -5,7 +5,7 @@
 use crate::call_in::is_rested_if_he_stays;
 use crate::choices::Repair;
 use crate::factory::Factory;
-use crate::floor::{Broken, Floor, MachineState};
+use crate::floor::{Floor, MachineState};
 use crate::mechanics::repair_going_on;
 
 /// The part of the factory file about mechanics who stay.
@@ -45,37 +45,16 @@ pub fn end_shift(floor: &mut Floor, machine: usize, he_stays: bool) {
     }
 }
 
-/// When the mechanic who is at this machine, or on the way to it, has repaired it. `None`: nobody is
-/// there, or he goes home before that, or it is not known yet whether he will stay. At midnight it is:
-/// nobody comes after him.
-pub fn done_at(factory: &Factory, floor: &Floor, broken: &Broken) -> Option<u64> {
-    let at_work = broken.mechanic?; // `?`: without a mechanic, `None` is the answer here too
-    let shift = &factory.numbers.mechanics[at_work.mechanic];
-    let done = at_work.since + broken.minutes_left;
-    let end = shift.end_after(at_work.since);
-    let is_done = at_work.until_done
-        || done <= end
-        || shift.end == factory.numbers.open_minutes
-            && may_stay(factory, floor, at_work.mechanic, end, done - end);
-    is_done.then_some(done)
-}
-
-/// Is so little missing at the end of this shift that he may stay? In any case he is done when his next
-/// shift begins, which can be at once: some shifts go around the clock.
-pub fn may_stay(
-    factory: &Factory,
-    floor: &Floor,
-    mechanic: usize,
-    end: u64,
-    minutes_left: u64,
-) -> bool {
+/// The shift of this mechanic ends now. Is so little missing that he may stay? In any case he is
+/// done when his next shift begins, which can be at once: some shifts go around the clock.
+pub fn may_stay(factory: &Factory, floor: &Floor, mechanic: usize, minutes_left: u64) -> bool {
     let shift = &factory.numbers.mechanics[mechanic];
-    let is_back = if shift.includes(end) {
-        end
+    let is_back = if shift.includes(floor.now) {
+        floor.now
     } else {
-        shift.next_start(end)
+        shift.next_start(floor.now)
     };
-    let done = end + minutes_left;
+    let done = floor.now + minutes_left;
     let rules = factory.numbers.mechanic_stays.as_ref();
     rules.is_some_and(|rules| minutes_left <= rules.at_most_minutes)
         && done <= is_back

@@ -81,18 +81,11 @@ pub fn possible_conversions(factory: &Factory, floor: &Floor) -> Vec<Conversion>
 /// What a step loses with one of its machines.
 const WITHOUT_ONE: [f64; 2] = [-60.0 * HOURS[0], -60.0 * HOURS[1]];
 
-/// Machines at this step that work: not a broken one, nor one that is still being converted,
-/// because that can fail.
+/// Machines at this step that work. Not one that is still being converted, because that can fail.
 fn how_many_work(floor: &Floor, step: usize) -> usize {
-    let is_out = |state| {
-        matches!(
-            state,
-            MachineState::Broken(_) | MachineState::Converting { .. }
-        )
-    };
     let machines = floor.machines.iter();
     machines
-        .filter(|machine| machine.step == step && !is_out(machine.state))
+        .filter(|machine| machine.step == step && !machine.state.is_out())
         .count()
 }
 

@@ -7,7 +7,7 @@ use crate::conversion::Exchange;
 use crate::factory::Factory;
 use crate::floor::{Bike, BikeState, Floor, MachineState};
 use crate::offer::Offer;
-use crate::outlook::works_again_in;
+use crate::outlook::minutes_out;
 use crate::score::open_minutes_until;
 use crate::sooner::Sooner;
 
@@ -348,15 +348,16 @@ impl Moment<'_> {
     }
 
     fn count_machines(&mut self) {
-        for (place, machine) in self.floor.machines.iter().enumerate() {
+        let minutes_out = minutes_out(self.factory, self.floor);
+        for (machine, minutes) in self.floor.machines.iter().zip(minutes_out) {
             let step = &mut self.steps[machine.step];
             step.machines += 1.0;
             match machine.state {
                 MachineState::Free => step.free_machines += 1.0,
                 MachineState::Broken(broken) => {
-                    let left = works_again_in(self.factory, self.floor, place) as f64 / HOUR;
                     let is_repaired = broken.mechanic.is_some();
-                    step.broken_machines += if is_repaired { left.min(1.0) } else { 1.0 };
+                    let hours = minutes / HOUR;
+                    step.broken_machines += if is_repaired { hours.min(1.0) } else { 1.0 };
                 }
                 // One that is being converted is not broken either: it works again within the hour.
                 MachineState::InWork | MachineState::Blocked | MachineState::Converting { .. } => {}
@@ -971,15 +972,14 @@ mod tests {
     }
 
     #[test]
-    fn a_repair_that_ends_in_the_night_counts_until_midnight_and_one_to_come_from_now() {
+    fn a_repair_counts_until_it_is_done_as_far_as_anybody_knows_and_the_night_does_not() {
         let mut numbers = factory().numbers;
         let (evening, morning) = (0, 1);
         numbers.mechanics = vec![numbers.workers[4].shift, numbers.workers[0].shift];
-        let stays = StayRules {
+        numbers.mechanic_stays = Some(StayRules {
             at_most_minutes: 240,
             price_of_an_hour: 54_00,
-        };
-        numbers.mechanic_stays = Some(stays);
+        });
         let factory = Factory::new(numbers).unwrap();
         let check_repair = |now, minutes_left, at_work, share| {
             let mut floor = floor();
@@ -994,16 +994,15 @@ mod tests {
             let job = Moment::new(&factory, &floor).job(from_paint);
             check(JOB_FACTS, &job, &[(next, share)]);
         };
-        // At 23:50 all of a repair at one of the 2 assemble machines is still to do. 250 minutes: 4 hours
-        // after midnight, so it is out for 10 minutes. One more, and it waits.
+        // At 23:50 there are 40 minutes to go at one of the 2 assemble machines. Nobody knows yet
+        // that he will stay. If not, the next one does the last 30 from 08:00 on: it is out for 40.
         let late = 1440 + 950;
         let at_work = MechanicAtWork {
             mechanic: evening,
             since: late,
             until_done: false,
         };
-        check_repair(late, 250, at_work, 10.0 / 60.0 / 2.0);
-        check_repair(late, 251, at_work, 1.0 / 2.0);
+        check_repair(late, 40, at_work, 40.0 / 60.0 / 2.0);
 
         // At 18:00 the one of the morning was called in and comes at 18:10, for 20 minutes: it is out for 30.
         let now = 1440 + 600;
@@ -1357,7 +1356,7 @@ mod tests {
         floor.machines[5].state = breaks_now(since, 100, Some(at_work));
         let factory = Factory::new(numbers).unwrap();
         let rest = cut_short(&factory, &floor, 5).unwrap();
-        assert!(may_stay(&factory, &floor, 0, floor.now, rest.minutes_left));
+        assert!(may_stay(&factory, &floor, 0, rest.minutes_left));
         // If he stays it works at 16:40, else at 17:10. 40 minutes at $27 an hour are $18.
         let expected = [
             ("how much sooner the machine works again", 0.5 / 16.0),
