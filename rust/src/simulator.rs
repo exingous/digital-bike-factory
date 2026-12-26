@@ -3,16 +3,16 @@
 //! The run stops at every choice. `help()` is what money can do now for a broken machine: a van
 //! with its part, a mechanic from home, or one who stays after his shift, and `pay_for_help()` says
 //! yes or no, if this factory has any of them. Or `offer()` is an order that has just arrived, and
-//! `answer()` accepts or refuses it, if this factory may refuse orders. Or `repairs()` lists the
-//! broken machines a mechanic can go to, and `send_mechanic()` picks one. Or `conversions()` lists
+//! `answer()` accepts or refuses it, if this factory may refuse orders. Or `conversions()` lists
 //! the machines that can be turned into one for another step, and `convert()` picks one, or none.
+//! Or `repairs()` lists the broken machines a mechanic can go to, and `send_mechanic()` picks one.
 //! Or `trios()` lists the jobs that can start, and `choose()` picks one. All of them then run on to
 //! the next choice. When there is none, the run is over.
 
 use crate::call_in::{Call, possible_call};
 use crate::carts::{Carts, Ride, next_ride};
 use crate::choices::{Repair, Trio, possible_repairs, possible_trios};
-use crate::conversion::{Conversion, possible_conversions, steps_that_miss_a_machine};
+use crate::conversion::{Conversion, possible_conversions};
 use crate::express::{ExpressPart, possible_express_part};
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
 use crate::floor::{
@@ -131,15 +131,15 @@ pub struct Simulation {
     /// to say who of them stays.
     shifts_end: bool,
     /// The next machine to look at, by its place in the factory file: could money do something for
-    /// it? 0 again whenever something has changed for the mechanics, or a machine breaks.
+    /// it? See `ask_again`.
     look_at: usize,
     help: Option<Help>,
-    repairs: Vec<Repair>,
-    /// Is it time to ask about conversions? Each morning and after each breakdown, once: as soon as
-    /// there is something to choose.
-    may_convert: bool,
-    /// Empty as long as there are repairs to choose from.
+    /// The kinds of conversions that nobody has wanted since `ask_again`. Only another kind is a
+    /// new question.
+    not_wanted: Vec<[usize; 3]>,
     conversions: Vec<Conversion>,
+    /// Empty as long as there are conversions to choose from.
+    repairs: Vec<Repair>,
     /// Empty as long as there is something else to choose.
     trios: Vec<Trio>,
     choices_made: usize,
@@ -212,7 +212,7 @@ impl Simulation {
             look_at: 0,
             help: None,
             repairs: Vec::new(),
-            may_convert: false,
+            not_wanted: Vec::new(),
             conversions: Vec::new(),
             trios: Vec::new(),
             choices_made: 0,
@@ -262,14 +262,16 @@ impl Simulation {
             && self.trios.is_empty()
     }
 
-    /// The repairs that could start now. They are chosen before the jobs of the same minute.
+    /// The repairs that could start now, before the jobs of the same minute. Empty while there are
+    /// conversions to choose from.
     pub fn repairs(&self) -> &[Repair] {
         &self.repairs
     }
 
-    /// The conversions that could start now: one at most for each step that misses a machine (D-048).
-    /// Asked about each morning and after each breakdown, after the repairs and before the jobs. Always
-    /// empty in a factory that can't convert.
+    /// The conversions that could start now (D-048). Asked about as soon as one is possible. After
+    /// a no, only when there is another kind, when something changes for the mechanics or when a
+    /// machine breaks. Before the repairs, because it can be the same mechanic. Always empty in a
+    /// factory that can't convert.
     pub fn conversions(&self) -> &[Conversion] {
         &self.conversions
     }
@@ -532,7 +534,11 @@ impl Simulation {
             });
         }
         self.choices_made += 1;
-        self.may_convert = false; // one answer for each question
+        if place.is_none() {
+            let factory = &self.inputs.factory;
+            let kinds = self.conversions.iter().map(|one| one.kind(factory));
+            self.not_wanted.extend(kinds);
+        }
         self.run_to_next_choice();
         Ok(())
     }
@@ -546,10 +552,10 @@ impl Simulation {
                 self.pay_for_help(rule.pays_for(factory, &self.floor, help))?;
             } else if let Some(bike) = self.offer() {
                 self.answer(rule.accepts(factory, &self.floor, &bike.order))?;
-            } else if !self.repairs.is_empty() {
-                self.send_mechanic(rule.choose_repair(factory, &self.floor, &self.repairs))?;
             } else if !self.conversions.is_empty() {
                 self.convert(rule.choose_conversion(factory, &self.floor, &self.conversions))?;
+            } else if !self.repairs.is_empty() {
+                self.send_mechanic(rule.choose_repair(factory, &self.floor, &self.repairs))?;
             } else if !self.trios.is_empty() {
                 self.choose(rule.choose_job(factory, &self.floor, &self.trios))?;
             } else {
@@ -593,13 +599,15 @@ impl Simulation {
             return; // what is possible depends on the answer
         }
         let factory = &self.inputs.factory;
-        self.repairs = possible_repairs(factory, &self.floor);
-        if self.repairs.is_empty() && self.may_convert {
-            let missing = steps_that_miss_a_machine(factory, &self.floor);
-            self.may_convert = !missing.is_empty(); // else there is nothing to ask
-            self.conversions = possible_conversions(factory, &self.floor, &missing);
+        let conversions = possible_conversions(factory, &self.floor);
+        let is_new = |one: &Conversion| !self.not_wanted.contains(&one.kind(factory));
+        if conversions.iter().any(is_new) {
+            self.conversions = conversions;
         }
-        if self.repairs.is_empty() && self.conversions.is_empty() {
+        if self.conversions.is_empty() {
+            self.repairs = possible_repairs(factory, &self.floor);
+        }
+        if self.conversions.is_empty() && self.repairs.is_empty() {
             self.trios = possible_trios(factory, &self.floor);
         }
     }
@@ -627,12 +635,9 @@ impl Simulation {
     /// stays.
     fn live_through(&mut self, minute: u64) {
         if mechanics::next_change(&self.inputs.factory, &self.floor) == Some(minute) {
-            self.look_at = 0;
+            self.ask_again();
         }
         self.floor.now = minute;
-        if minute.is_multiple_of(MINUTES_PER_DAY) {
-            self.ask_about_conversions();
-        }
         self.move_carts();
         self.end_jobs();
         self.end_repairs();
@@ -970,8 +975,11 @@ impl Simulation {
         }
     }
 
-    fn ask_about_conversions(&mut self) {
-        self.may_convert = self.inputs.factory.numbers.conversions.is_some();
+    /// Something has changed for the mechanics, or a machine breaks: whoever runs the factory may
+    /// answer otherwise now.
+    fn ask_again(&mut self) {
+        self.look_at = 0;
+        self.not_wanted.clear();
     }
 
     fn end_conversions(&mut self) {
@@ -1016,8 +1024,7 @@ impl Simulation {
         if let MachineState::Converting { conversion, .. } = before {
             self.record(What::NotConverted(conversion));
         }
-        self.ask_about_conversions();
-        self.look_at = 0;
+        self.ask_again();
 
         let is_here = |job: &RunningJob| job.trio.machine == breakdown.machine;
         if let Some(place) = self.running.iter().position(is_here) {

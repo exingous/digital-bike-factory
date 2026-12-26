@@ -185,7 +185,7 @@ function aboutMachine(here: Here, machine: number): string {
       return `${name} is broken. ${help}${end}${leftOn(factory, bike, stuck)}`;
     }
     case "in conversion":
-      return `A mechanic turns ${name} into a machine for ${step} until ${when(here, reason.until)}, because ${step} is short of machines.`;
+      return `A mechanic turns ${name} into a machine for ${step} until ${when(here, reason.until)}.`;
     case "nobody": {
       const who =
         reason.know === 0

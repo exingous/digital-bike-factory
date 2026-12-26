@@ -81,7 +81,7 @@
     },
     "Conversions": {
       "additionalProperties": false,
-      "description": "A mechanic can turn a machine into one for another step (D-048), while that step misses a\nmachine: one is broken for long, or was converted itself. What it costs is in `Money`.",
+      "description": "A mechanic can turn a machine into one for another step (D-048). What it costs is in\n`Money`.",
       "properties": {
         "allowed": {
           "title": "Allowed",

@@ -1,14 +1,13 @@
 //! Converting a machine: a mechanic turns it into one for another step of its family (D-048). For
 //! example a table for decals into a test bench, while a test bench waits for its part.
 //!
-//! It is only offered to a step that misses a machine, and then only with one machine: from the step
-//! that will be the least busy without it. A freer choice would be a bad one nearly every time, and
-//! an AI that learns by trying would only learn never to convert.
+//! Every one that is possible is offered, also where it would be a waste: that is not for the game
+//! to say (D-052).
 
-use crate::choices::different_free_mechanics;
+use crate::choices::{different_free_mechanics, waiting_repairs};
 use crate::factory::Factory;
 use crate::floor::{Floor, MachineState};
-use crate::outlook::{HOURS, Outlook, works_again_in};
+use crate::outlook::{HOURS, Outlook};
 
 /// The part of the factory file about conversions.
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
@@ -17,7 +16,8 @@ pub struct ConversionRules {
     pub families: Vec<Vec<usize>>,
     /// Of a mechanic, who does it in one go.
     pub minutes: u64,
-    /// A broken machine is missed if it stays broken for so many opening minutes, or more.
+    /// A broken machine is missed if it stays broken for so many opening minutes, or more. Only the
+    /// expert rule judges by this, see `expert.rs`, and it says nothing about what is possible.
     pub missed_after_minutes: u64,
 }
 
@@ -30,86 +30,76 @@ pub struct Conversion {
     pub to: usize,
 }
 
-/// The steps with fewer machines than usual: one is broken for long, or was converted. A machine that
-/// is being converted counts as one of its new step.
-pub fn steps_that_miss_a_machine(factory: &Factory, floor: &Floor) -> Vec<usize> {
-    let numbers = &factory.numbers;
-    let Some(rules) = &numbers.conversions else {
-        return Vec::new();
-    };
-    let is_there =
-        |machine: &usize| works_again_in(factory, floor, *machine) < rules.missed_after_minutes;
-    let machines = 0..floor.machines.len();
-    let there: Vec<usize> = machines
-        .filter(is_there)
-        .map(|m| floor.machines[m].step)
-        .collect();
-    let how_many = |steps: &[usize], step| steps.iter().filter(|&&other| other == step).count();
-    (0..numbers.places.len())
-        .filter(|&step| how_many(&there, step) < how_many(&numbers.machine_steps, step))
-        .collect()
+impl Conversion {
+    /// The step that it leaves, the one that it was made for and the new one. Two machines of the
+    /// same kind are the same for whoever chooses.
+    pub fn kind(&self, factory: &Factory) -> [usize; 3] {
+        let made_for = factory.numbers.machine_steps[self.machine];
+        [self.from, made_for, self.to]
+    }
 }
 
-/// What can be chosen now, besides doing nothing: at most one conversion for each step in `missing`.
-/// None if no mechanic is free who can end it before going home.
-pub fn possible_conversions(
-    factory: &Factory,
-    floor: &Floor,
-    missing: &[usize],
-) -> Vec<Conversion> {
+/// Every conversion that could start now, besides doing nothing: each free machine of a family, to
+/// each other step of it, by each free mechanic who can end it before going home. Of the same kind
+/// only the first one: the others change nothing to the choice.
+pub fn possible_conversions(factory: &Factory, floor: &Floor) -> Vec<Conversion> {
     let numbers = &factory.numbers;
     let Some(rules) = &numbers.conversions else {
         return Vec::new();
     };
-    let ends_in_time =
-        |who: &usize| floor.now + rules.minutes <= numbers.mechanics[*who].end_after(floor.now);
-    let mut mechanics = different_free_mechanics(factory, floor).into_iter();
-    let Some(mechanic) = mechanics.find(ends_in_time) else {
-        return Vec::new();
-    };
-    let outlook = Outlook::new(factory, floor);
-    let busy_without = |from| outlook.busy(from, WITHOUT_ONE)[1]; // for 12 hours
-    let one_for = |&to: &usize| {
-        let family = rules.families.iter().find(|family| family.contains(&to))?;
-        let others = family.iter().filter(|&&from| from != to);
-        // Of equal ones, `min_by` takes the first.
-        let (machine, from) = others
-            .filter_map(|&from| Some((free_machine(floor, from)?, from)))
-            .min_by(|(_, a), (_, b)| busy_without(*a).total_cmp(&busy_without(*b)))?;
-        Some(Conversion {
-            mechanic,
-            machine,
-            from,
-            to,
-        })
-    };
-    missing.iter().filter_map(one_for).collect()
+    let mut mechanics = different_free_mechanics(factory, floor);
+    mechanics
+        .retain(|&who| floor.now + rules.minutes <= numbers.mechanics[who].end_after(floor.now));
+    let mut conversions: Vec<Conversion> = Vec::new();
+    for mechanic in mechanics {
+        for (machine, this) in floor.machines.iter().enumerate() {
+            let from = this.step;
+            let mut families = rules.families.iter();
+            let family = families.find(|family| family.contains(&from));
+            let (Some(family), MachineState::Free) = (family, this.state) else {
+                continue;
+            };
+            for &to in family.iter().filter(|&&to| to != from) {
+                let one = Conversion {
+                    mechanic,
+                    machine,
+                    from,
+                    to,
+                };
+                let is_the_same = |other: &Conversion| {
+                    (other.mechanic, other.kind(factory)) == (mechanic, one.kind(factory))
+                };
+                if !conversions.iter().any(is_the_same) {
+                    conversions.push(one);
+                }
+            }
+        }
+    }
+    conversions
 }
 
 /// What a step loses with one of its machines.
 const WITHOUT_ONE: [f64; 2] = [-60.0 * HOURS[0], -60.0 * HOURS[1]];
 
-/// The first free machine of a step, if another one that works stays there: not a broken one, nor one
-/// that is still being converted, because that can fail.
-fn free_machine(floor: &Floor, step: usize) -> Option<usize> {
-    let works = |machine: &usize| {
-        let this = &floor.machines[*machine];
-        let is_out = matches!(
-            this.state,
+/// Machines at this step that work: not a broken one, nor one that is still being converted,
+/// because that can fail.
+fn how_many_work(floor: &Floor, step: usize) -> usize {
+    let is_out = |state| {
+        matches!(
+            state,
             MachineState::Broken(_) | MachineState::Converting { .. }
-        );
-        this.step == step && !is_out
+        )
     };
-    let that_work: Vec<usize> = (0..floor.machines.len()).filter(works).collect();
-    let is_free = |machine: &usize| floor.machines[*machine].state == MachineState::Free;
-    let free = that_work.iter().copied().find(is_free);
-    free.filter(|_| that_work.len() > 1)
+    let machines = floor.machines.iter();
+    machines
+        .filter(|machine| machine.step == step && !is_out(machine.state))
+        .count()
 }
 
 /// What is known about a conversion that could start. How busy a step is, is said twice: for the next
 /// 3 hours and for 12, see `Outlook::busy`.
 pub struct Exchange {
-    pub to: usize,
+    pub conversion: Conversion,
     /// The step that gets the machine, as it is, and with it.
     pub new_step: [f64; 2],
     pub new_step_with_it: [f64; 2],
@@ -121,6 +111,10 @@ pub struct Exchange {
     pub places_taken: f64,
     /// The machine was converted before, and this is its own step.
     pub goes_back: bool,
+    /// Broken machines that the mechanic could repair instead.
+    pub repairs_wait: f64,
+    /// The old step keeps another machine that works.
+    pub keeps_one: bool,
 }
 
 impl Exchange {
@@ -131,10 +125,10 @@ impl Exchange {
             .conversions
             .as_ref()
             .map_or(0, |rules| rules.minutes) as f64;
-        let of = |conversion: &Conversion| {
+        let of = |&conversion: &Conversion| {
             let area = &floor.areas[conversion.to];
             Exchange {
-                to: conversion.to,
+                conversion,
                 new_step: outlook.busy(conversion.to, [0.0, 0.0]),
                 new_step_with_it: outlook
                     .busy(conversion.to, HOURS.map(|hours| hours * 60.0 - minutes)),
@@ -144,6 +138,8 @@ impl Exchange {
                     .places
                     .map_or(0.0, |places| area.taken as f64 / places as f64),
                 goes_back: factory.numbers.machine_steps[conversion.machine] == conversion.to,
+                repairs_wait: waiting_repairs(floor).count() as f64,
+                keeps_one: how_many_work(floor, conversion.from) > 1, // this one is free, so it counts
             }
         };
         conversions.iter().map(of).collect()

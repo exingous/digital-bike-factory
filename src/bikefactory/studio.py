@@ -48,7 +48,7 @@ from bikefactory.learning import (
     load_training,
 )
 from bikefactory.my_networks import MY_NETWORKS, in_menu, put_in_menu, take_from_menu
-from bikefactory.rules import COURSE_FILE, Method, Network, _with_fingerprints
+from bikefactory.rules import COURSE_FILE, Method, Network, learned_in
 from bikefactory.runs import Runs
 from bikefactory.simulator import HALF_OF_THE_CORES, average, play_many, rule_for_rust
 from bikefactory.training_file import alone, in_training, let_others_go_first, save_training
@@ -91,7 +91,6 @@ class Room:
         self.folder = folder
         self._published = published
         self._menu = menu
-        self._made_for = _with_fingerprints({}, factory).items()
         self._others: list[dict[str, Any]] | None = None  # until they have played
         self._read_before: dict[Path, tuple[object, dict[str, Any]]] = {}
         self._running: _Running | None = None
@@ -319,7 +318,7 @@ class Room:
                 # The first line names the file, the second one is the first problem.
                 return {"kind": "unknown", "refused": str(why).splitlines()[1].strip()}
         refused = None
-        same_factory = self._made_for <= training.about.items()
+        same_factory = learned_in(self.factory, training.about)
         seed = int(training.about["seed"])
         if file == self._published:
             refused = "It is the network of the website, and only some of its generations were kept"

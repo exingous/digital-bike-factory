@@ -34,6 +34,7 @@ from bikefactory.orders import orders_in_a_row
 from bikefactory.rules import (
     FACTS,
     MORE_FACTS,
+    NETWORK_FILE,
     SOONER_FACTS,
     Network,
     Rule,
@@ -402,6 +403,12 @@ def test_with_more_to_choose_a_training_learns_that_too_and_must_start_from_noth
             begin(with_help, seed=1, start=trained)
         with pytest.raises(DataError, match="learned to pay for .* nothing like that is for sale"):
             begin(refusing, seed=1, start=Network(knows_it))
+
+    # The published network learned from fewer conversions, so it can't go on with all of them.
+    published = load_network(ROOT / NETWORK_FILE).rule
+    assert isinstance(published, Network)
+    with pytest.raises(DataError, match="learned when only a few conversions were offered"):
+        begin(refusing, seed=1, start=published)
 
     # The facts of one don't fit the other, so neither can go on in the other factory.
     for factory, start, says in (

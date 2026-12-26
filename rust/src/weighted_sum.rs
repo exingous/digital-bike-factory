@@ -11,6 +11,7 @@ use crate::facts::{
 };
 use crate::floor::Floor;
 use crate::offer::Offer;
+use crate::published::CONVERSION_FACTS_THEN;
 use crate::sooner::{Help, Sooner};
 
 pub struct Weights {
@@ -34,7 +35,8 @@ impl Weights {
         let facts = JOB_FACTS.len() + REPAIR_FACTS.len();
         let with_more = facts + ORDER_FACTS.len() + CONVERSION_FACTS.len();
         let with_sooner = with_more + SOONER_FACTS.len();
-        if ![facts, with_more, with_sooner].contains(&all.len()) {
+        let published = with_more - (CONVERSION_FACTS.len() - CONVERSION_FACTS_THEN);
+        if ![facts, with_more, with_sooner, published].contains(&all.len()) {
             let given = all.len();
             return Err(format!(
                 "{given} weights for {facts} facts, or {with_more} with orders and conversions, or \
@@ -56,6 +58,11 @@ impl Weights {
             sooner,
         })
     }
+
+    /// See `published.rs`.
+    pub fn learned_from_few(&self) -> bool {
+        self.conversion.len() == CONVERSION_FACTS_THEN
+    }
 }
 
 pub fn accepts(weights: &Weights, factory: &Factory, floor: &Floor, order: &Order) -> bool {
@@ -72,13 +79,21 @@ pub fn choose_conversion(
     floor: &Floor,
     conversions: &[Conversion],
 ) -> Option<usize> {
-    if weights.conversion.is_empty() {
+    if weights.conversion.is_empty() || conversions.is_empty() {
         return None;
     }
     let exchanges = Exchange::all(factory, floor, conversions);
     let sum = |exchange: &Exchange| sum(&weights.conversion, CONVERSION_FACTS, exchange);
-    let steps = |exchange: &Exchange| exchange.to; // they all go to another one
-    let best = highest(&exchanges, sum, steps);
+    let names = |exchange: &Exchange| {
+        let Conversion {
+            to,
+            machine,
+            mechanic,
+            ..
+        } = exchange.conversion;
+        (to, machine, mechanic)
+    };
+    let best = highest(&exchanges, sum, names);
     (sum(&exchanges[best]) > 0.0).then_some(best)
 }
 

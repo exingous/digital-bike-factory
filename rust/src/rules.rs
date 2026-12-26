@@ -8,6 +8,7 @@ use crate::factory::{Factory, Order};
 use crate::facts::work_left;
 use crate::floor::Floor;
 use crate::network::Network;
+use crate::published;
 use crate::sooner::Help;
 use crate::weighted_sum::{self, Weights};
 use std::cmp::Ordering;
@@ -102,6 +103,27 @@ impl Rule {
     /// The place of the conversion to start (D-048), or `None` to leave all machines as they are. Only
     /// asked where machines can be converted. The simple rules never do it. `conversions` is never empty.
     pub fn choose_conversion(
+        &self,
+        factory: &Factory,
+        floor: &Floor,
+        conversions: &[Conversion],
+    ) -> Option<usize> {
+        let learned_from_few = match self {
+            Rule::WeightedSum(weights) => weights.learned_from_few(),
+            Rule::Network(network) => network.learned_from_few(),
+            _ => false,
+        };
+        if learned_from_few {
+            let few = published::offered_then(factory, floor, conversions);
+            let those: Vec<Conversion> = few.iter().map(|&place| conversions[place]).collect();
+            // `?`: nothing is chosen, so `None` here too.
+            let chosen = self.choose_among(factory, floor, &those)?;
+            return Some(few[chosen]);
+        }
+        self.choose_among(factory, floor, conversions)
+    }
+
+    fn choose_among(
         &self,
         factory: &Factory,
         floor: &Floor,

@@ -481,8 +481,8 @@ def _conversions(factory: Factory, numbers: RunNumbers, at: partial[str]) -> lis
         for this in numbers.converted[:MOST_ROWS_LISTED]
     ]
     return [
-        f"Converted machines: {len(numbers.converted)}. A mechanic turned them into machines for a "
-        "step that was short of machines:\n"
+        f"Converted machines: {len(numbers.converted)}. A mechanic turned them into machines for "
+        "another step:\n"
         + table(["Machine", "Was for", "Became one for", "Began", "Ready"], rows)
         + _more(numbers.converted, "converted")
     ]

@@ -652,9 +652,8 @@ def test_a_machine_says_until_when_the_mechanic_stays_and_what_that_costs() -> N
     # Test 2 are missing at midnight.
     midnight = WEDNESDAY + 960
     minutes = [(479, "B2"), (480, "B2"), (midnight - 1, "T2"), (midnight, "T2")]
-    asked = {"week": week, "numbers": numbers["factory"], "minutes": minutes}
-    expert = rule_for_rust(method_called("expert").rule)
-    asked |= {"rule": expert, "line": "Mechanics who stay"}
+    asked: dict[str, Any] = {"week": week, "numbers": numbers["factory"], "minutes": minutes}
+    asked |= {"rule": rule_for_rust(method_called("expert").rule), "line": "Mechanics who stay"}
     before, stays, evening, night = [json.loads(it) for it in ask_node(ASK_ABOUT_MECHANICS, asked)]
 
     start = "Bend 2 is broken. The mechanic"

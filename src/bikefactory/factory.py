@@ -222,14 +222,16 @@ class Carts(_Record):
 
 
 class Conversions(_Record):
-    """A mechanic can turn a machine into one for another step (D-048), while that step misses a
-    machine: one is broken for long, or was converted itself. What it costs is in `Money`."""
+    """A mechanic can turn a machine into one for another step (D-048). What it costs is in
+    `Money`."""
 
     allowed: Annotated[bool, Field(strict=True)]
     # Steps whose machines can become each other. A machine of any other step stays what it is.
     families: tuple[Annotated[tuple[Name, ...], Field(min_length=2)], ...]
     minutes: Count  # of a mechanic, before the end of the shift
-    missed_after_hours: Count  # a machine that is still broken for so many opening hours
+    # Not about what is possible: the expert rule misses a machine that is still broken for so many
+    # opening hours. The published files learned from that, see rust/src/published.rs.
+    missed_after_hours: Count
 
 
 class ExpressParts(_Record):

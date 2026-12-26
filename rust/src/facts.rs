@@ -206,6 +206,10 @@ pub static CONVERSION_FACTS: &[Fact<Exchange>] = &[
     fact("conversion", "share of places taken before the new step", |of| of.places_taken, 1.0, (0.0, 1.5)),
     fact("conversion", "the machine goes back to its own step", |of| yes(of.goes_back), 1.0, YES_OR_NO),
     fact("conversion", "a conversion: always 1", |_| 1.0, 1.0, YES_OR_NO),
+    // The published files don't know these two, so they have to be the last ones: see
+    // `published.rs`.
+    fact("conversion", "broken machines that the mechanic could repair instead", |of| of.repairs_wait, 2.0, (0.0, 3.0)),
+    fact("conversion", "another machine that works stays at the old step", |of| yes(of.keeps_one), 1.0, YES_OR_NO),
 ];
 
 /// What is known when a broken machine could work again sooner for money (D-051). The last one says how
@@ -550,9 +554,7 @@ mod tests {
     use crate::call_in::{CallRules, possible_call};
     use crate::carts::CartNumbers;
     use crate::choices::{possible_repairs, possible_trios};
-    use crate::conversion::{
-        Conversion, ConversionRules, possible_conversions, steps_that_miss_a_machine,
-    };
+    use crate::conversion::{Conversion, ConversionRules, possible_conversions};
     use crate::express::{ExpressPart, ExpressRules, possible_express_part};
     use crate::factory::{FactoryNumbers, Order, Shift, Worker};
     use crate::floor::{Area, Broken, Leg, Machine, MechanicAtWork};
@@ -1114,27 +1116,24 @@ mod tests {
         let mut with_a_job = floor.machines[4].clone();
         with_a_job.state = MachineState::InWork;
         floor.machines.push(with_a_job);
-        let only_one = |floor: &Floor| {
-            let missing = steps_that_miss_a_machine(&factory, floor);
-            let possible = possible_conversions(&factory, floor, &missing);
-            assert_eq!(possible.len(), 1);
-            (possible[0], Exchange::all(&factory, floor, &possible))
+        let becomes_a_test_bench = |floor: &Floor, machine: usize| {
+            let possible = possible_conversions(&factory, floor);
+            let is_it = |one: &&Conversion| (one.machine, one.to) == (machine, 3);
+            let this = *possible.iter().find(is_it).unwrap();
+            Exchange::all(&factory, floor, &[this]).remove(0)
         };
+        // Of the family only machine 4 is free, and of the mechanics the third one. It is offered
+        // to both other steps, also to the one that misses nothing.
+        let offered = possible_conversions(&factory, &floor);
+        let from_to: Vec<_> = offered.iter().map(|c| (c.mechanic, c.from, c.to)).collect();
+        assert_eq!(from_to, [(2, 2, 0), (2, 2, 3)]);
 
         // Work ahead: 300 minutes at assemble and 20 at test, as for a new order. Without any machine,
         // test counts as a quarter of one. Machine 4 would leave assemble with the one that has a job,
         // the one that is ready in 10 minutes and the one that is repaired in 30.
-        let (offered, facts) = only_one(&floor);
-        let becomes_a_test_bench = Conversion {
-            mechanic: 2,
-            machine: 4,
-            from: 2,
-            to: 3,
-        };
-        assert_eq!(offered, becomes_a_test_bench);
         check(
             CONVERSION_FACTS,
-            &facts[0],
+            &becomes_a_test_bench(&floor, 4),
             &[
                 ("how busy the new step is for 3 hours", 20.0 / 45.0),
                 ("how busy the new step is for 12 hours", 20.0 / 180.0),
@@ -1161,21 +1160,32 @@ mod tests {
                 ("share of places taken before the new step", 0.25),
                 ("the machine goes back to its own step", 0.0),
                 ("a conversion: always 1", 1.0),
+                (
+                    "broken machines that the mechanic could repair instead",
+                    1.0 / 2.0, // the one at paint
+                ),
+                ("another machine that works stays at the old step", 1.0),
             ],
         );
 
-        // Without that one nothing could be offered: the conversion of machine 7 can still fail.
+        // Without that one no other machine is sure to stay: the conversion of machine 7 can still
+        // fail.
         let last = floor.machines.pop().unwrap();
-        assert_eq!(possible_conversions(&factory, &floor, &[3]), []);
+        floor.machines[3].state = MachineState::Free;
+        let repairs = "broken machines that the mechanic could repair instead";
+        let stays = "another machine that works stays at the old step";
+        let differs = [(repairs, 0.0), (stays, 0.0)];
+        check(CONVERSION_FACTS, &becomes_a_test_bench(&floor, 4), &differs);
         floor.machines.push(last);
 
-        // Then it is ready, and machine 4 has a job: the one that was converted can go back.
+        // Then machine 7 is ready: the one that was converted can go back.
         floor.machines[7].state = MachineState::Free;
-        floor.machines[4].state = MachineState::InWork;
-        let (offered, facts) = only_one(&floor);
-        assert_eq!((offered.machine, offered.to), (7, 3));
         let goes_back = ("the machine goes back to its own step", 1.0);
-        check(CONVERSION_FACTS, &facts[0], &[goes_back]);
+        check(
+            CONVERSION_FACTS,
+            &becomes_a_test_bench(&floor, 7),
+            &[goes_back],
+        );
     }
 
     #[test]

@@ -20,6 +20,7 @@ use crate::factory::{Factory, Order};
 use crate::facts::{CONVERSION_FACTS, JOB_FACTS, Moment, ORDER_FACTS, REPAIR_FACTS, SOONER_FACTS};
 use crate::floor::Floor;
 use crate::offer::Offer;
+use crate::published::CONVERSION_FACTS_THEN;
 use crate::sooner::{Help, Sooner};
 
 /// In each of the two layers.
@@ -72,7 +73,8 @@ impl Network {
         let needed = first_sizes(false, false).len();
         let with_more = first_sizes(true, false).len();
         let with_sooner = first_sizes(true, true).len();
-        if ![needed, with_more, with_sooner].contains(&numbers.len()) {
+        let published = with_more - (CONVERSION_FACTS.len() - CONVERSION_FACTS_THEN) * UNITS;
+        if ![needed, with_more, with_sooner, published].contains(&numbers.len()) {
             return Err(format!(
                 "{} numbers for a network of {needed}, or {with_more} with orders and conversions, or \
                  {with_sooner} with express parts and calls too",
@@ -101,7 +103,11 @@ impl Network {
         let average = take(UNITS);
         let ends = take(2);
         let order_facts = take(ORDER_FACTS.len()); // none are left without them
-        let conversion_facts = take(CONVERSION_FACTS.len());
+        let conversion_facts = take(if numbers.len() == published {
+            CONVERSION_FACTS_THEN
+        } else {
+            CONVERSION_FACTS.len()
+        });
         let sooner_facts = take(SOONER_FACTS.len());
 
         let job_start = for_all[1];
@@ -120,6 +126,11 @@ impl Network {
             second_start: ends[0],
             last: ends[1],
         })
+    }
+
+    /// See `published.rs`.
+    pub fn learned_from_few(&self) -> bool {
+        self.conversion_facts.len() == CONVERSION_FACTS_THEN
     }
 
     pub fn choose_job(&self, factory: &Factory, floor: &Floor, trios: &[Trio]) -> usize {
@@ -165,20 +176,19 @@ impl Network {
         floor: &Floor,
         conversions: &[Conversion],
     ) -> Option<usize> {
-        if self.conversion_facts.is_empty() {
+        if self.conversion_facts.is_empty() || conversions.is_empty() {
             return None;
         }
-        // Their order doesn't depend on the factory file: there is one at most for each step.
         let exchanges = Exchange::all(factory, floor, conversions);
-        let of = |exchange| {
-            CONVERSION_FACTS
-                .iter()
-                .map(move |fact| fact.of(exchange) as f32)
-        };
-        let facts: Vec<f32> = exchanges.iter().flat_map(of).collect();
+        let order = in_order_of(conversions, |one| (one.to, one.machine, one.mechanic));
+        let known = &CONVERSION_FACTS[..self.conversion_facts.len()];
+        let mut facts = Vec::with_capacity(conversions.len() * known.len());
+        for &place in &order {
+            facts.extend(known.iter().map(|fact| fact.of(&exchanges[place]) as f32));
+        }
         let scores = self.read_options(&[0.0; UNITS], &self.conversion_facts, &facts);
         let best = first_highest(&scores);
-        (scores[best] > 0.0).then_some(best)
+        (scores[best] > 0.0).then_some(order[best])
     }
 
     pub fn pays_for(&self, factory: &Factory, floor: &Floor, help: &Help) -> bool {

@@ -14,7 +14,7 @@
 //! The textbook has nothing for that: see `accepts`, `choose_conversion` and `pays_for`. The game
 //! only says what is possible (D-052), so all that is said about what is wise is in this file.
 
-use crate::choices::{Trio, free_mechanics};
+use crate::choices::{Trio, free_mechanics, waiting_repairs};
 use crate::conversion::{Conversion, Exchange};
 use crate::factory::{Factory, Order};
 use crate::facts::work_left;
@@ -88,9 +88,48 @@ pub fn accepts(settings: &ExpertSettings, factory: &Factory, floor: &Floor, orde
     left >= a_minute * offer.work
 }
 
-/// The conversion that eases the factory the most, if it is enough. The old step gets busier without
-/// its machine, so what counts is how busy the busier one of the two is then, in the next 3 hours or in
-/// the next 12.
+/// The conversions that are worth a thought, as their places in the list: one at most for each step
+/// that misses a machine, from the step that will be the least busy without it for the next 12
+/// hours. That step must keep another machine that works. And none while a repair waits: that comes
+/// first.
+pub fn sensible_conversions(factory: &Factory, floor: &Floor, all: &[Exchange]) -> Vec<usize> {
+    if waiting_repairs(floor).count() > 0 {
+        return Vec::new();
+    }
+    let busy_without = |place: usize| all[place].old_step_without_it[1];
+    let one_for = |&to: &usize| {
+        let to_it =
+            (0..all.len()).filter(|&place| all[place].conversion.to == to && all[place].keeps_one);
+        // Of equal ones, `min_by` takes the first.
+        to_it.min_by(|&a, &b| busy_without(a).total_cmp(&busy_without(b)))
+    };
+    let missing = steps_that_miss_a_machine(factory, floor);
+    missing.iter().filter_map(one_for).collect()
+}
+
+/// The steps with fewer machines than usual: one is broken for long, or was converted. A machine
+/// that is being converted counts as one of its new step.
+fn steps_that_miss_a_machine(factory: &Factory, floor: &Floor) -> Vec<usize> {
+    let numbers = &factory.numbers;
+    let Some(rules) = &numbers.conversions else {
+        return Vec::new();
+    };
+    let is_there =
+        |machine: &usize| works_again_in(factory, floor, *machine) < rules.missed_after_minutes;
+    let machines = 0..floor.machines.len();
+    let there: Vec<usize> = machines
+        .filter(is_there)
+        .map(|m| floor.machines[m].step)
+        .collect();
+    let how_many = |steps: &[usize], step| steps.iter().filter(|&&other| other == step).count();
+    (0..numbers.places.len())
+        .filter(|&step| how_many(&there, step) < how_many(&numbers.machine_steps, step))
+        .collect()
+}
+
+/// The sensible conversion that eases the factory the most, if it is enough. The old step gets
+/// busier without its machine, so what counts is how busy the busier one of the two is then, in the
+/// next 3 hours or in the next 12.
 pub fn choose_conversion(
     settings: &ExpertSettings,
     factory: &Factory,
@@ -100,7 +139,8 @@ pub fn choose_conversion(
     let mut best = None;
     let mut most = settings.conversion_must_ease;
     let exchanges = Exchange::all(factory, floor, conversions);
-    for (place, exchange) in exchanges.iter().enumerate() {
+    for place in sensible_conversions(factory, floor, &exchanges) {
+        let exchange = &exchanges[place];
         let busiest = |busy: [f64; 2]| busy[0].max(busy[1]);
         let then = busiest(exchange.new_step_with_it).max(busiest(exchange.old_step_without_it));
         let eases = busiest(exchange.new_step) - then;

@@ -7,10 +7,10 @@
 //! the game to say (D-052).
 
 use crate::call_in::Call;
-use crate::choices::{Repair, broken_machines};
+use crate::choices::{Repair, waiting_repairs};
 use crate::express::ExpressPart;
 use crate::factory::Factory;
-use crate::floor::{Broken, Floor};
+use crate::floor::Floor;
 use crate::mechanics::without_help;
 use crate::money::minutes_at;
 use crate::outlook::{Outlook, others_at, out_without_help};
@@ -86,9 +86,7 @@ impl Sooner {
         let mut minutes_out = out_without_help(factory, floor);
         minutes_out[machine] = f64::INFINITY;
         let outlook = Outlook::if_out_for(factory, floor, |any| minutes_out[any]);
-        let waits = |(other, broken): &(usize, &Broken)| {
-            *other != machine && broken.mechanic.is_none() && broken.part_arrives <= floor.now
-        };
+        let others_wait = waiting_repairs(floor).filter(|&(other, _)| other != machine);
         let families = numbers.conversions.iter().flat_map(|rules| &rules.families);
         Sooner {
             minutes_won: open_minutes_between(from, until, numbers.open_minutes) as f64,
@@ -96,7 +94,7 @@ impl Sooner {
             busy: outlook.busy(step, [0.0; 2])[0],
             others_on_a_usual_day: numbers.usual_work[step] / others_can_do,
             can_be_converted_to: families.into_iter().any(|family| family.contains(&step)),
-            other_repairs_wait: broken_machines(floor).filter(waits).count() as f64,
+            other_repairs_wait: others_wait.count() as f64,
         }
     }
 }

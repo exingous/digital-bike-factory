@@ -20,6 +20,7 @@ pub mod network;
 pub mod offer;
 pub mod outlook;
 pub mod play_many;
+pub mod published;
 pub mod rules;
 pub mod score;
 pub mod simulator;

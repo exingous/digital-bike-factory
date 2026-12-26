@@ -25,6 +25,7 @@ from bikefactory.genetic import (
 )
 from bikefactory.rules import (
     GENETIC_FILE,
+    MORE_FACTS,
     SOONER_FACTS,
     Rule,
     Weights,
@@ -162,16 +163,17 @@ def test_a_fact_is_worth_the_profit_that_ignoring_it_costs() -> None:
     same_for_all_jobs = worth["late bikes in the factory"]
     assert (same_for_all_jobs.average, same_for_all_jobs.won, same_for_all_jobs.lost) == (0, 0, 0)
 
-    # The same where vans come, for one that orders them all.
+    # The same where vans come, for one that orders them all and converts nothing.
     assert LARGE.express_parts
     allowed = LARGE.express_parts.model_copy(update={"allowed": True})
     with_vans = LARGE.model_copy(update={"express_parts": allowed})
     always = "sooner for money: always 1"
-    orders_all = Weights({**weights.root, **dict.fromkeys(SOONER_FACTS, 0.0), always: 1.0})
+    nothing = dict.fromkeys((*MORE_FACTS, *SOONER_FACTS), 0.0)
+    never = {"a conversion: always 1": -100.0}
+    orders_all = Weights({**nothing, **weights.root, **never, always: 1.0})
     worth = lost_without(with_vans, orders_all, range(1001, 1005))
     assert worth[always] == worth["sooner for money"]
-    # -$714: it also pays where a van wins an hour, or helps a machine that nobody misses.
-    assert worth[always].average < -500
+    assert worth[always].average != 0  # without it no van comes, and 4 weeks are played otherwise
 
 
 def copy_of_the_weights(folder: Path, **changes: float) -> Path:

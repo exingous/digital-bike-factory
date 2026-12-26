@@ -476,12 +476,11 @@ class Simulation:
     mechanic who could be called in, or one who could stay after his shift. `pay_for_help(yes)`
     does it or not. When there is none, `offer()` is an order that has just arrived and
     `answer(accept)` accepts or refuses it, if this factory may refuse orders. When there is none,
-    `repairs()` lists the broken machines a mechanic can go to now and `send_mechanic(place)` picks
-    one. When there are none,
     `conversions()` lists what machines can become, if this factory may convert some, and
-    `convert(place)` picks one or none. When there are none, `trios()` lists the jobs that can start
-    and `choose(place)` picks one. All run on to the next choice; when there is none of them, the
-    run is over. `play()` lets the built-in rules do it.
+    `convert(place)` picks one or none. When there are none, `repairs()` lists the broken machines a
+    mechanic can go to now and `send_mechanic(place)` picks one. When there are none, `trios()`
+    lists the jobs that can start and `choose(place)` picks one. All run on to the next choice; when
+    there is none of them, the run is over. `play()` lets the built-in rules do it.
     """
 
     def __init__(
@@ -544,8 +543,9 @@ class Simulation:
         self._core.send_mechanic(place)
 
     def conversions(self) -> list[Conversion]:
-        """Which machine can be converted now, one at most for each step that misses a machine.
-        Asked once each morning and after each breakdown, before the jobs of the same minute."""
+        """Every conversion that can start now: each free machine of a family to each other step of
+        it. Asked before the repairs and the jobs of the same minute. After a no, only again if
+        something changes for the mechanics, a machine breaks, or another kind is possible."""
         return [self._named_conversion(numbers) for numbers in self._core.conversions()]
 
     def convert(self, place: int | None) -> None:

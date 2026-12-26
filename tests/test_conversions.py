@@ -1,5 +1,5 @@
 """Machines that a mechanic turns into one for another step (D-048), worked out by hand. The random
-days of test_simulated_day.py check the rules about when and which one."""
+days of test_simulated_day.py check when somebody is asked, and about which ones."""
 
 import json
 from collections.abc import Mapping, Sequence
@@ -146,3 +146,46 @@ def test_who_chooses_can_also_leave_all_machines_as_they_are(factory: Factory) -
     forbidden = converting.conversions.model_copy(update={"allowed": False})
     not_here = converting.model_copy(update={"conversions": forbidden})
     assert not converts(expert(0), KIDS, KIDS, factory=not_here)
+
+
+def test_every_possible_one_is_offered_and_the_expert_rule_picks_the_sensible_ones(
+    factory: Factory,
+) -> None:
+    here = workshop(factory)
+    # At 08:00 nothing is broken. Still both machines can become one for the other step, and then no
+    # table is left. Whether that is wise is not for the game to say.
+    nothing_yet = Simulation(here, Day(id="d", seed=0, orders=()), {}, [])
+    offered = [(one.machine, one.new_step) for one in nothing_yet.conversions()]
+    assert offered == [("cut-1", "Assemble"), ("assemble", "Cut")]
+
+    def begins(rule: Rule, wait: int = 20, *also: Breakdown) -> list[tuple[int, str]]:
+        """The table breaks at 09:00, and its part comes in so many opening hours."""
+        kids = [{"id": id, **KIDS, "quantity": 2, "deadline": 900} for id in ("O1", "O2", "O3")]
+        data = {"id": "d", "source": "test", "orders": kids}
+        day = Day.model_validate(data, context={"factory": here})
+        exactly = {f"day 1 {order['id']}": dict.fromkeys(here.steps, 100) for order in kids}
+        table = Breakdown(60, "assemble", "large", 30, wait_for_part_minutes=60 * wait)
+        run = Simulation(
+            here, [day, *[Day(id="d", seed=0, orders=())] * 2], exactly, [table, *also]
+        )
+        run.play(rule)
+        return [
+            (minute, machine) for minute, what, machine in conversions(run) if what == "converting"
+        ]
+
+    # The expert rule wants a step that will miss a machine for long, the last machine nowhere, and
+    # no broken machine that waits for the same mechanic: at 09:00 he begins at a saw, for an hour.
+    assert begins(EXPERT)[0] == (60, "cut-1")
+    assert begins(EXPERT, 6) == []
+    assert begins(EXPERT, 20, Breakdown(50, "cut-2", "large", 30, 20 * 60)) == []
+    assert begins(EXPERT, 20, Breakdown(60, "Paint", "small", 60))[0] == (120, "cut-1")
+
+    # An AI that learned to like every conversion begins at once. The published ones learned before
+    # there were two of the facts, and only from what the expert rule finds sensible: they still get
+    # no more than that.
+    nothing = dict.fromkeys((*FACTS, *MORE_FACTS), 0.0)
+    always = Weights(nothing | {"a conversion: always 1": 1.0})
+    *_, before_last, last = MORE_FACTS
+    then = {name: weight for name, weight in always.root.items() if name not in (before_last, last)}
+    assert begins(always)[0] == (0, "assemble")
+    assert begins(Weights(then))[0] == (60, "cut-1")

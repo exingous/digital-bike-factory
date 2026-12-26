@@ -61,6 +61,14 @@ SOONER_FACTS: Mapping[str, str] = {
     name: group for name, group, *_ in bikefactory_core.sooner_facts()
 }
 
+# The genetic algorithm and the network in data/ learned before these two facts were there. That is
+# how they are recognised, and rust/src/published.rs shows them fewer conversions. E11-S05 trains
+# them again. Then this goes, with `learned_from_few`, and what doesn't work without them.
+_SINCE_PUBLISHED = {
+    "broken machines that the mechanic could repair instead",
+    "another machine that works stays at the old step",
+}
+
 
 def facts_in(factory: Factory) -> Mapping[str, str]:
     """What the AI sees in this factory."""
@@ -85,7 +93,8 @@ class Weights(RootModel[Mapping[str, _Weight]]):
     @model_validator(mode="after")
     def _one_for_each_fact(self) -> "Weights":
         odd = self.root.keys() ^ FACTS.keys()
-        if odd and odd not in (MORE_FACTS.keys(), MORE_FACTS.keys() | SOONER_FACTS.keys()):
+        more, published = MORE_FACTS.keys(), MORE_FACTS.keys() - _SINCE_PUBLISHED
+        if odd and odd not in (more, more | SOONER_FACTS.keys(), published):
             raise ValueError(f"missing or unknown: {', '.join(sorted(odd))}. {_OTHER_FACTS}")
         return self
 
@@ -119,6 +128,15 @@ def has_more_choices(network: Network) -> bool:
 def can_pay_for_sooner(network: Network) -> bool:
     """Whether it has numbers for `SOONER_FACTS`. If not, it never pays."""
     return len(network.numbers) > len(bikefactory_core.network_first_sizes(True, False))
+
+
+def learned_from_few(rule: "Rule") -> bool:
+    """Whether it learned when only a few conversions were offered, and still gets only those."""
+    if isinstance(rule, Weights):
+        return MORE_FACTS.keys() - rule.root.keys() == _SINCE_PUBLISHED
+    now = len(bikefactory_core.network_first_sizes(True, False))
+    then = now - 16 * len(_SINCE_PUBLISHED)  # 16 numbers for each fact
+    return isinstance(rule, Network) and len(rule.numbers) == then
 
 
 # Who chooses: the name of a rule without settings, or what the others need.
@@ -222,9 +240,21 @@ def _facts_fingerprint(with_more: bool, with_sooner: bool) -> str:
     return _fingerprint(json.dumps(bikefactory_core.facts() + more))
 
 
-def _knows_todays_facts(trained: Mapping[str, str | int]) -> bool:
+FINGERPRINTS = "factory_fingerprint", "facts_fingerprint"  # in each file of something trained
+
+
+def learned_in(factory: Factory, trained: Mapping[str, str | int | float]) -> bool:
+    """Whether it is still the same factory, and the program shows it the same as then."""
+    same = trained.get("factory_fingerprint") == _factory_fingerprint(factory)
+    return same and _knows_todays_facts(trained)
+
+
+def _knows_todays_facts(trained: Mapping[str, str | int | float]) -> bool:
     kinds = (False, False), (True, False), (True, True)
-    return trained.get("facts_fingerprint") in [_facts_fingerprint(*kind) for kind in kinds]
+    before = [fact for fact in bikefactory_core.more_facts() if fact[0] not in _SINCE_PUBLISHED]
+    published = _fingerprint(json.dumps(bikefactory_core.facts() + before))
+    known = [_facts_fingerprint(*kind) for kind in kinds]
+    return trained.get("facts_fingerprint") in [*known, published]
 
 
 class _ExpertFile(_Record):
