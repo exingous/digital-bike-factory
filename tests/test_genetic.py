@@ -110,9 +110,9 @@ def test_the_profit_rises_because_the_best_candidates_go_on(watched: Watched) ->
     profits = watched.evolved.profits
     assert len(profits) == GENERATIONS
     assert profits[watched.evolved.best - 1] == max(profits)
-    # From -$13,512 a week to $2,123; the seeds 1 and 3 end with more. In 8 generations (3 seeds),
-    # the best of 60 random candidates, again and again, never got above -$6,268, and mixing any
-    # candidates instead of the best ones never above -$109,191.
+    # From -$37,104 a week to $6,545; the seeds 1 and 3 end with $11,855 and $1,340. In 8
+    # generations (3 seeds), the best of 60 random candidates, again and again, never got above
+    # -$2,004, and mixing any candidates instead of the best ones never above -$65,201.
     assert profits[-1] > 0
 
 

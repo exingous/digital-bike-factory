@@ -105,8 +105,13 @@ def begin_evolution(
     """A new training, with random candidates. How many generations it gets is fixed here, because
     the changes get smaller towards the last one."""
     luck = random.Random(f"genetic algorithm {seed}")
-    nothing = [0.0] * len(facts_in(factory))
-    candidates = tuple(_changed(nothing, 1.0, luck) for _ in range(CANDIDATES))
+    # Like a new network, they begin without converting a machine or paying to have one back sooner:
+    # see `first_sizes` in rust/src/network.rs.
+    lets_be = {"conversion", "sooner for money"}
+    sizes = [0.0 if group in lets_be else 1.0 for group in facts_in(factory).values()]
+    candidates = tuple(
+        tuple(round(luck.gauss(0, size), 3) for size in sizes) for _ in range(CANDIDATES)
+    )
     about = {
         "seed": seed,
         "generations": generations,

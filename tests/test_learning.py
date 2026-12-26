@@ -38,7 +38,6 @@ from bikefactory.rules import (
     SOONER_FACTS,
     Network,
     Rule,
-    load_expert,
     load_network,
     new_network,
 )
@@ -117,56 +116,47 @@ def test_both_learn_to_refuse_what_is_sold_at_a_loss_though_that_wins_points(
 
 
 @pytest.mark.parametrize("who", ["neural network", "genetic algorithm"])
-@pytest.mark.parametrize("help_for_money", ["express part", "called in"])
-def test_both_learn_not_to_pay_more_for_help_than_it_brings(
-    help_for_money: str, who: str, small_file: Path, tmp_path: Path
+def test_both_learn_to_pay_for_help_when_it_is_cheap_and_not_when_it_is_dear(
+    who: str, small_file: Path, tmp_path: Path
 ) -> None:
-    """Each step has one machine. One breaks a day, and its part comes in 20 to 40 hours: a van
-    costs $10,000. Or four break a day, and a mechanic from home costs $40,000."""
+    """Each step has one machine. One breaks a day, and its part comes in 20 to 40 hours, or in 6
+    with a van. Nobody begins by paying for one."""
     content = json.loads(small_file.read_text("utf-8"))
-    if help_for_money == "express part":
-        content["mechanics"] = {"Max": {"shift": "Day"}}
-        content["breakdowns"]["large"] = {
-            "average_per_day": 1,
-            "hands_on_minutes": {"shortest": 30, "longest": 60},
-            "wait_for_part_hours": {"shortest": 20, "longest": 40},
-        }
-        content["express_parts"] = {"allowed": True, "there_after_hours": 6}
-        content["money"] |= {"repair_parts": {"large": 5}, "express_part": 10_000}
-    else:
-        content["shifts"]["Late"] = {"start": "16:00", "end": "24:00"}
-        content["mechanics"] = {"Max": {"shift": "Day"}, "Mia": {"shift": "Late"}}
-        content["breakdowns"] = {
-            "small": {"average_per_day": 4, "hands_on_minutes": {"shortest": 60, "longest": 240}}
-        }
-        content["mechanic_called_in"] = {
-            "allowed": True,
-            "there_after_minutes": 60,
-            "paid_at_least_hours": 4,
-            "hours_of_rest": 11,
-        }
-        content["money"] |= {"repair_parts": {"small": 5}, "hour_of_a_mechanic_called_in": 10_000}
-    file = tmp_path / "factory.json"
-    file.write_text(json.dumps(content), "utf-8")
-    factory = load_factory(file)
+    content["mechanics"] = {"Max": {"shift": "Day"}}
+    content["breakdowns"]["large"] = {
+        "average_per_day": 1,
+        "hands_on_minutes": {"shortest": 30, "longest": 60},
+        "wait_for_part_hours": {"shortest": 20, "longest": 40},
+    }
+    content["express_parts"] = {"allowed": True, "there_after_hours": 6}
 
-    def paid(rule: Rule) -> int:
+    def factory_where_a_van_costs(dollars: int) -> Factory:
+        content["money"] |= {"repair_parts": {"large": 5}, "express_part": dollars}
+        file = tmp_path / "factory.json"
+        file.write_text(json.dumps(content), "utf-8")
+        return load_factory(file)
+
+    def vans(factory: Factory, rule: Rule) -> int:
         weeks = Runs(factory, "tuning").started(range(701, 711))
         for week in weeks:
             week.play(rule)
-        return sum(event.what == help_for_money for week in weeks for event in week.log())
+        return sum(event.what == "express part" for week in weeks for event in week.log())
 
-    best: Rule
+    cheap, dear = factory_where_a_van_costs(1), factory_where_a_van_costs(10_000)
+    judging = range(641, 661)
     if who == "neural network":
-        start = begin(factory, seed=6)
-        assert paid(Network(start.now.numbers)) > 0  # by luck
-        *_, training = learn(factory, start, generations=8, judging_weeks=range(641, 661))
-        best = training.best_network
+        start = begin(cheap, seed=4)
+        assert vans(cheap, Network(start.now.numbers)) == 0
+        *_, training = learn(cheap, start, generations=8, judging_weeks=judging)
+        buys = training.best_network
+        assert vans(cheap, buys) > 0
+        # Then the price goes up.
+        *_, training = learn(dear, begin(dear, 4, buys), generations=8, judging_weeks=judging)
+        assert vans(dear, training.best_network) == 0
     else:
-        *_, evolved = evolve(factory, begin_evolution(factory, 5, 8, 2), range(641, 661))
-        best = evolved.best_weights
-    assert paid(best) == 0
-    assert paid(load_expert(ROOT / "data/expert-rule.json").rule) > 0  # there was a lot to buy
+        for factory, buys_some in (cheap, True), (dear, False):
+            *_, evolved = evolve(factory, begin_evolution(factory, 4, 8, 2), judging)
+            assert (vans(factory, evolved.best_weights) > 0) == buys_some
 
 
 def test_each_change_is_added_and_subtracted_on_the_same_weeks_and_all_others_are_new(

@@ -10,7 +10,19 @@ import pytest
 
 from bikefactory.cli import main
 from bikefactory.factory import DataError, load_factory
-from bikefactory.rules import NETWORK_FILE, Network, load_network, new_network, save_network
+from bikefactory.genetic import begin_evolution
+from bikefactory.rules import (
+    FACTS,
+    MORE_FACTS,
+    NETWORK_FILE,
+    SOONER_FACTS,
+    Network,
+    Rule,
+    Weights,
+    load_network,
+    new_network,
+    save_network,
+)
 from bikefactory.runs import Runs
 from bikefactory.simulator import play_games
 
@@ -46,6 +58,36 @@ def test_of_a_network_that_refuses_every_order_no_bike_is_counted_as_on_time(
     shown = capsys.readouterr().out
     assert "Refused: 1100 of 1100 orders" in shown
     assert "On time: nothing to count, every order was refused" in shown
+
+
+def test_a_new_ai_lets_everything_be_but_a_small_change_is_enough_for_a_yes() -> None:
+    kinds = "express_parts", "mechanic_called_in", "mechanic_stays"
+    allowed = {kind: getattr(LARGE, kind).model_copy(update={"allowed": True}) for kind in kinds}
+    factory = LARGE.model_copy(update=allowed)
+
+    asked = {"converting", "express part", "called in", "stays"}
+
+    def said_yes_to(rule: Rule) -> set[str]:
+        week = Runs(factory, "tuning").run(1001).start()
+        week.play(rule)
+        return asked & {event.what for event in week.log()}
+
+    names = [*FACTS, *MORE_FACTS, *SOONER_FACTS]
+    # Ten of each, because some would say no by luck.
+    for candidate in begin_evolution(factory, 1).candidates[:10]:
+        assert said_yes_to(Weights(dict(zip(names, candidate, strict=True)))) == set()
+    for seed in range(10):
+        assert said_yes_to(new_network(seed, with_more=True, with_sooner=True)) == set()
+
+    # A training tries out changes of about 0.05. Here one of the last rows, 16 numbers for each
+    # fact, gets one such change.
+    new = new_network(1, with_more=True, with_sooner=True).numbers
+    learned: set[str] = set()
+    for fact in "a conversion: always 1", "sooner for money: always 1":
+        row = len(new) - 16 * (len(names) - names.index(fact))
+        for place in range(row, row + 16):
+            learned |= said_yes_to(Network([*new[:place], 0.05, *new[place + 1 :]]))
+    assert learned == asked
 
 
 def scores_by_hand(

@@ -278,9 +278,14 @@ fn bend(units: Units) -> Units {
 
 /// How large each number of a new network should typically be, in the order of `Network::new`. A
 /// unit that reads n values adds up n products, so each gets 1/√n: then the sum is about as large
-/// as one value, whatever the layer. The starts begin at 0. `with_more`: for a factory where orders can
-/// be refused or machines converted. `with_sooner`: also for one with express parts or mechanics who are
-/// called in, and these rows are never without the ones before them.
+/// as one value, whatever the layer. The starts begin at 0.
+///
+/// So do the rows for converting a machine and for paying to have one back sooner. Then the score of a yes
+/// is 0, which is a no: a new network lets it be. With random numbers it would convert machine after
+/// machine. The first small change can already turn a no into a yes, so it is free to learn it.
+///
+/// `with_more`: for a factory where orders can be refused or machines converted. `with_sooner`: also for one
+/// with express parts or mechanics who are called in, and these rows are never without the ones before them.
 pub fn first_sizes(with_more: bool, with_sooner: bool) -> Vec<f64> {
     let inputs = JOB_FACTS.len() + REPAIR_FACTS.len() + 1;
     let if_more = |facts: usize| if with_more || with_sooner { facts } else { 0 };
@@ -293,11 +298,8 @@ pub fn first_sizes(with_more: bool, with_sooner: bool) -> Vec<f64> {
         (1, 0.0),
         (1, one_of(UNITS)),
         (if_more(ORDER_FACTS.len()), one_of(ORDER_FACTS.len())),
-        (
-            if_more(CONVERSION_FACTS.len()),
-            one_of(CONVERSION_FACTS.len()),
-        ),
-        (if_sooner, one_of(SOONER_FACTS.len())),
+        (if_more(CONVERSION_FACTS.len()), 0.0),
+        (if_sooner, 0.0),
     ];
     rows.into_iter()
         .flat_map(|(rows, size)| vec![size; rows * UNITS])
