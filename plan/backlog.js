@@ -3509,7 +3509,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory run --rule network` lists each choice and that the network took it",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       87
+      ],
+      "model": "opus",
+      "tokens": 872000
+     }
     },
     {
      "id": "E15-S12",
@@ -3546,7 +3553,7 @@ window.BACKLOG = {
      "title": "Get the factory ready for the one big training",
      "type": "feature",
      "user_story": "As Leo, I want everything ready and tried before the big training, so that it runs once and the network has a real chance to beat the expert rule.",
-     "description": "No real training here (D-032): the published network of E15-S04 stays until E11-S05. The expert rule is tuned again for the new choices, because it must stay a serious opponent (D-053). How much there is to win: a slow player that tries each answer in copies of the run with made-up futures, as in research_notes/choices. Worth one real try before: steps by rank instead of plain profit (PR 80).",
+     "description": "No real training here (D-032): the published network of E15-S04 stays until E11-S05. The expert rule is tuned again for the new choices, because it must stay a serious opponent (D-053). How much there is to win: a slow player that tries each answer in copies of the run with made-up futures, as in research_notes/choices. Worth one real try before: steps by rank instead of plain profit (PR 80). A new network starts at 0 for conversions and paid help, and about half of its first changed copies convert machine after machine. For 3 new networks that did not drown what they learn elsewhere: look at more before the big training.",
      "acceptance_criteria": [
       "One switch turns all the new choices on, for the simulator, the training, the website and the training room; until the big training it stays off for what is published",
       "`train all` learns and judges in profit, tried from start to report with a tiny training that is thrown away",

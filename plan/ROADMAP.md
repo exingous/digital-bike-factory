@@ -2138,7 +2138,7 @@ D-052, Leo's answer to Q22. Today the nearest free cart fetches a bike, and each
 
 > As Leo, I want everything ready and tried before the big training, so that it runs once and the network has a real chance to beat the expert rule.
 
-No real training here (D-032): the published network of E15-S04 stays until E11-S05. The expert rule is tuned again for the new choices, because it must stay a serious opponent (D-053). How much there is to win: a slow player that tries each answer in copies of the run with made-up futures, as in research_notes/choices. Worth one real try before: steps by rank instead of plain profit (PR 80).
+No real training here (D-032): the published network of E15-S04 stays until E11-S05. The expert rule is tuned again for the new choices, because it must stay a serious opponent (D-053). How much there is to win: a slow player that tries each answer in copies of the run with made-up futures, as in research_notes/choices. Worth one real try before: steps by rank instead of plain profit (PR 80). A new network starts at 0 for conversions and paid help, and about half of its first changed copies convert machine after machine. For 3 new networks that did not drown what they learn elsewhere: look at more before the big training.
 
 **Acceptance criteria**
 

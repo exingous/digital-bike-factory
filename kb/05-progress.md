@@ -48,13 +48,17 @@ The factory will be able to do what a real one can (D-050). Measured (E15-S07): 
 in are worth building (E15-S06, S08, S09); overtime, Saturdays, temporary workers and other firms lose money here (D-051).
 The express part is built and switched off (E15-S06): a van brings it, in 3D too. So is the mechanic who stays
 to finish a repair (S08). So is the second mechanic, called in from home (S09).
-Next: every rule that decides for the network goes (S11, D-052), people may wait on purpose (S13, S14), it sets the rules of the carts (S12), and all is made ready for the training, with a
+No rule decides for the network any more (S11, D-052): it takes every choice, and what it never learned is a no. `run --rule network` lists who took
+which choice. The published network still sees only the few conversions it learned from, until E11-S05.
+Next: people may wait on purpose (S13, S14), it sets the rules of the carts (S12), and all is made ready for the training, with a
 check that there is enough to win over the expert rule (S10, D-053). Then the website is finished. No training until then: the one big training comes last,
 and Leo starts it (D-032).
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-26 · Count who really answered. A table credited the network with 8,442 answers about conversions, but for 83% a filter had left it nothing to
+  choose. Correct play, green tests, and still an untrue sentence.
 - 2026-12-25 · A checker that works something out in the same way as the simulator agrees with its mistakes. Check a forecast against what really
   happens in the log afterwards.
 - 2026-12-25 · For each new choice, take it away from the learners once (facts, numbers, start) and see a test fail: else a long training could run
