@@ -618,6 +618,11 @@ class Simulation:
         """The minute each order was finished, or None for one that is not."""
         return dict(zip(self._orders, self._core.finish_minutes(), strict=True))
 
+    def choices_made(self) -> list[int]:
+        """How many of each kind so far, a no included, in the order of `Choice` in
+        rust/src/simulator.rs."""
+        return self._core.choices_made()
+
     def refused(self) -> dict[str, bool]:
         """Which orders were refused when they arrived."""
         return dict(zip(self._orders, self._core.refused(), strict=True))

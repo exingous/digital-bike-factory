@@ -653,6 +653,17 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
                 choose = played.send_mechanic if played.repairs() else played.choose
                 (played.convert if played.conversions() else choose)(place)
         log = played.log()
+        chose = Counter(type(options[0]).__name__ for _, options in offers)
+        paid_for = Counter(type(help).__name__ for _, help, _ in help_offered)
+        assert played.choices_made() == [
+            chose["Trio"],
+            chose["Repair"],
+            len(answers),
+            chose["Conversion"],
+            paid_for["ExpressPart"],
+            paid_for["Call"],
+            paid_for["Repair"],  # done by a mechanic who may stay
+        ]
 
         finished = played.finished()
         asked_about = offers, answers, help_offered

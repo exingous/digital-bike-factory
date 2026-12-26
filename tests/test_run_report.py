@@ -1,6 +1,7 @@
 """What `bikefactory run` says about a day, checked against days worked out by hand."""
 
 import json
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -9,11 +10,14 @@ import pytest
 from bikefactory.cli import main
 from bikefactory.factory import Factory
 from bikefactory.orders import Day
-from bikefactory.report import journey, summary
+from bikefactory.report import journey, summary, who_chose
+from bikefactory.rules import load_expert, load_network, new_network
+from bikefactory.runs import Runs
 from bikefactory.simulator import BlockedEvent, Breakdown, Simulation
 
 ROOT = Path(__file__).parents[1]
 TINY = ROOT / "data/tiny-factory.json"
+EXPERT = ROOT / "data/expert-rule.json"
 Output = pytest.CaptureFixture[str]
 
 
@@ -302,3 +306,45 @@ def test_a_bike_that_gets_stuck_after_the_last_closing_costs_the_day_nothing() -
         (987, "moved on"),
     ]
     assert "Cut 1 2% 0% 0% 98%" in words(summary(slow, days, played))  # 20 of 960 minutes
+
+
+def test_it_says_who_took_each_choice_and_what_an_ai_never_learned(capsys: Output) -> None:
+    """The network and the genetic algorithm of the website, where help can be paid for too."""
+    content = json.loads((ROOT / "data/factory.json").read_text("utf-8"))
+    for help_for_money in "express_parts", "mechanic_called_in", "mechanic_stays":
+        content[help_for_money]["allowed"] = True
+    factory = Factory.model_validate(content)
+    run = Runs(factory, "tuning").run(1001).start()
+    network = load_network(ROOT / "data/network.json").rule
+    run.play(network)
+    shown = words(who_chose(factory, run, "neural network", network))
+    log, refused = run.log(), sum(run.refused().values())
+    yes = Counter(event.what for event in log)
+    jobs, repairs, orders, conversions, vans, calls, stays = run.choices_made()
+    assert (jobs, repairs, orders) == (yes["choice"], yes["sent"], len(run.refused()))
+    assert min(refused, yes["converting"], conversions - yes["converting"]) > 0
+    assert min(vans, calls, stays) > 0
+    assert shown[2:9] == [
+        f"Which bike, worker and machine next? {jobs} neural network",
+        f"Which broken machine to repair next? {repairs} neural network",
+        f"Accept this order? {orders} {orders - refused} neural network",
+        f"Convert a machine, and which one? {conversions} {yes['converting']} neural network",
+        f"Pay for a van that brings the part? {vans} 0 nobody, always no",
+        f"Call in the mechanic who is at home? {calls} 0 nobody, always no",
+        f"Pay the mechanic to stay and finish? {stays} 0 nobody, always no",
+    ]
+    why = " ".join(shown[9:])
+    assert "a machine could only be converted where the expert rule finds that sensible" in why
+    assert "It never learned to pay to have a machine back sooner, so it never does." in why
+
+    # One that learned all of it takes all of it, and so does the expert rule.
+    for rule in new_network(1, with_more=True, with_sooner=True), load_expert(EXPERT).rule:
+        shown = words(who_chose(factory, run, "it", rule))
+        assert len(shown) == 9 and all(line.endswith(" it") for line in shown[2:])
+    # A simple rule has no answer to most of them.
+    assert "nobody, always yes" in who_chose(factory, run, "it", "oldest-first")
+
+    # And this is how one asks for it.
+    asked = ["run", "--week", "1001", "--pool", "tuning", "--rule", "network"]
+    assert main([*asked, "--factory", str(ROOT / "data/factory.json")]) == 0
+    assert "Taken by" in capsys.readouterr().out

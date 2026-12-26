@@ -148,6 +148,46 @@ Rule = (
 )
 
 
+def can_choose(rule: Rule, facts: str) -> bool:
+    """Whether it has an answer of its own to the questions about these facts: "order",
+    "conversion" or "sooner for money". Whoever has none accepts every order, converts no machine
+    and pays for no help: no other rule answers instead."""
+    match rule:
+        case Weights():
+            groups = {**FACTS, **MORE_FACTS, **SOONER_FACTS}
+            return facts in {groups[name] for name in rule.root}
+        case Network():
+            is_sooner = facts == "sooner for money"
+            return can_pay_for_sooner(rule) if is_sooner else has_more_choices(rule)
+        case _:
+            return isinstance(rule, ExpertSettings)
+
+
+def what_it_cant_choose(rule: Rule, factory: Factory) -> str:
+    """For `bikefactory run` and the website, in a sentence or two. Empty for whoever takes every
+    choice of this factory."""
+    text = []
+    if learned_from_few(rule):
+        text.append(
+            "It learned when a machine could only be converted where the expert rule finds that "
+            "sensible, so it still only gets to choose among those conversions."
+        )
+    asked = {
+        "refuse an order": ("order", factory.orders_can_be_refused),
+        "convert a machine": ("conversion", factory.machines_can_be_converted),
+        "pay to have a machine back sooner": ("sooner for money", factory.has_sooner_for_money),
+    }
+    cant = [
+        what
+        for what, (facts, is_asked) in asked.items()
+        if is_asked and not can_choose(rule, facts)
+    ]
+    if cant:
+        why = "It never learned to" if isinstance(rule, Weights | Network) else "It has no rule to"
+        text.append(f"{why} {' or to '.join(cant)}, so it never does.")
+    return " ".join(text)
+
+
 @dataclass(frozen=True)
 class About:
     title: str

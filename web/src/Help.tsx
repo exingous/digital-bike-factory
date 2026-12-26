@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { clock } from "./day.ts";
-import type { Factory } from "./simulator.ts";
+import type { Factory, Method } from "./simulator.ts";
 
 const IN_3D = [
   [
@@ -18,8 +18,13 @@ const IN_3D = [
 ];
 
 /** What one sees, and how honest it is. */
-export function Help(props: { factory: Factory; week: number; isFlat: boolean }) {
-  const { factory, week, isFlat } = props;
+export function Help(props: {
+  factory: Factory;
+  players: Method[];
+  week: number;
+  isFlat: boolean;
+}) {
+  const { factory, players, week, isFlat } = props;
   const { numbers, machines, ordersPerDay } = factory;
   const dialog = useRef<HTMLDialogElement>(null);
   return (
@@ -50,8 +55,14 @@ export function Help(props: { factory: Factory; week: number; isFlat: boolean })
           A simulated bike factory: {machines.length} machines, {numbers.workers.length} workers in
           two shifts, {ordersPerDay} new orders a day. A worker can only do some of the ten steps,
           and only a few bikes can wait before each one. Whoever runs the factory decides which
-          worker makes which bike next.
+          worker makes which bike next, which machine is repaired first, which orders to accept, and
+          whether a machine becomes one for another step.
         </p>
+        <p>
+          The neural network and the genetic algorithm take all these choices themselves: no rule
+          helps them.
+        </p>
+        {players.map(({ name, title, cant }) => cant && <p key={name}>{`${title}: ${cant}`}</p>)}
         {!isFlat && (
           <dl>
             {IN_3D.map(([sign, meaning]) => (

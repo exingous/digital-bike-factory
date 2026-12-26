@@ -38,7 +38,7 @@ from what_happened import (
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import MINUTES_PER_DAY, orders_in_a_row
 from bikefactory.results import run_numbers
-from bikefactory.rules import Rule, RuleName, method_called, new_network
+from bikefactory.rules import Network, Rule, RuleName, method_called, new_network
 from bikefactory.runs import Run, Runs
 from bikefactory.simulator import (
     Breakdown,
@@ -348,9 +348,13 @@ def test_the_files_of_the_website_are_those_of_todays_network_and_factory() -> N
 @pytest.mark.usefixtures("browser_version")
 def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
     rules = [method_called(name).rule for name in get_args(RuleName)]
-    # By chance they refuse some orders and convert some machines.
-    rules += [new_network(seed, with_more=True) for seed in (2, 5)]
-    rules += [new_network(seed, with_more=True, with_sooner=True) for seed in (1, 2)]
+    # Networks that say yes or no to everything by chance, also where a new one begins at 0.
+    luck = random.Random(1)
+    for new in (
+        *(new_network(seed, with_more=True) for seed in (2, 5)),
+        *(new_network(seed, with_more=True, with_sooner=True) for seed in (1, 2)),
+    ):
+        rules.append(Network([number or luck.gauss(0, 0.3) for number in new.numbers]))
     hard = Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, "hard")
     runs = [website_week(WEEK), hard, *_awkward_runs()]
     asked = [

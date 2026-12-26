@@ -118,6 +118,18 @@ struct Inputs {
     closes: u64,
 }
 
+/// The kinds of choices. docs/data-format.md says who takes which.
+#[derive(Clone, Copy)]
+pub enum Choice {
+    Job,
+    Repair,
+    Order,
+    Conversion,
+    ExpressPart,
+    Call,
+    Stay,
+}
+
 /// A run being played. `clone()` copies it, and the copy goes its own way.
 #[derive(Clone)]
 pub struct Simulation {
@@ -142,7 +154,9 @@ pub struct Simulation {
     repairs: Vec<Repair>,
     /// Empty as long as there is something else to choose.
     trios: Vec<Trio>,
-    choices_made: usize,
+    /// How many choices of each kind have been made, a no included. `Choice::Job as usize` is 0, its place
+    /// in here, and so on.
+    made: [usize; 7],
     log: Vec<Event>,
 }
 
@@ -215,7 +229,7 @@ impl Simulation {
             not_wanted: Vec::new(),
             conversions: Vec::new(),
             trios: Vec::new(),
-            choices_made: 0,
+            made: [0; 7],
             log: Vec::new(),
         };
         run.live_through(0);
@@ -438,12 +452,22 @@ impl Simulation {
             .collect()
     }
 
+    /// How many choices of each kind have been made, in the order of `Choice`.
+    pub fn choices_made(&self) -> [usize; 7] {
+        self.made
+    }
+
     /// Pays for what `help()` offers, or not, then runs to the next choice.
     pub fn pay_for_help(&mut self, yes: bool) -> Result<(), String> {
         let Some(help) = self.help.take() else {
             return Err("money can't help any machine now".into());
         };
-        self.choices_made += 1;
+        let kind = match help {
+            Help::Express(_) => Choice::ExpressPart,
+            Help::Call(_) => Choice::Call,
+            Help::Stay(_) => Choice::Stay,
+        };
+        self.made[kind as usize] += 1;
         match help {
             Help::Stay(repair) => self.end_shift(repair, yes),
             Help::Express(part) if yes => {
@@ -474,7 +498,7 @@ impl Simulation {
         let Some(bike) = self.offer().cloned() else {
             return Err("no order waits for an answer".into());
         };
-        self.choices_made += 1;
+        self.made[Choice::Order as usize] += 1;
         if accept {
             self.receive(bike);
         } else {
@@ -493,7 +517,7 @@ impl Simulation {
         let Some(&trio) = self.trios.get(place) else {
             return Err(format!("no trio {place}: there are {options}"));
         };
-        self.choices_made += 1;
+        self.made[Choice::Job as usize] += 1;
         self.record(What::Choice { trio, options });
         self.start(trio);
         self.run_to_next_choice();
@@ -506,7 +530,7 @@ impl Simulation {
         let Some(&repair) = self.repairs.get(place) else {
             return Err(format!("no repair {place}: there are {options}"));
         };
-        self.choices_made += 1;
+        self.made[Choice::Repair as usize] += 1;
         self.record(What::Sent { repair, options });
         mechanics::begin(&mut self.floor, &repair);
         self.run_to_next_choice();
@@ -533,7 +557,7 @@ impl Simulation {
                 options,
             });
         }
-        self.choices_made += 1;
+        self.made[Choice::Conversion as usize] += 1;
         if place.is_none() {
             let factory = &self.inputs.factory;
             let kinds = self.conversions.iter().map(|one| one.kind(factory));
@@ -546,7 +570,7 @@ impl Simulation {
     /// Lets a rule answer all the questions and choose the repairs, the conversions and the jobs, until
     /// the run is over or until `stop_at` choices of all kinds have been made since the start.
     pub fn play(&mut self, rule: &Rule, stop_at: Option<usize>) -> Result<(), String> {
-        while stop_at.is_none_or(|stop| self.choices_made < stop) {
+        while stop_at.is_none_or(|stop| self.made.iter().sum::<usize>() < stop) {
             let factory = &self.inputs.factory;
             if let Some(help) = &self.help {
                 self.pay_for_help(rule.pays_for(factory, &self.floor, help))?;

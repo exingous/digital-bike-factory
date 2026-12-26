@@ -6,11 +6,13 @@ Every number comes from results.py: this module only lays out text.
 from collections import Counter
 from collections.abc import Sequence
 from functools import partial
+from textwrap import fill
 
 from bikefactory.factory import Factory
 from bikefactory.money import cents
 from bikefactory.orders import Day, Order, order_called
 from bikefactory.results import Downtime, OrderResult, RunNumbers, Visit, run_numbers, visits
+from bikefactory.rules import Rule, can_choose, what_it_cant_choose
 from bikefactory.simulator import BlockedEvent, Event, JobEvent, RideEvent, Simulation
 from bikefactory.text import amount, clock, duration, table
 
@@ -61,6 +63,44 @@ def refusals(factory: Factory, run: Simulation, all_accepted: Simulation | None)
         text += f". The same run with every order accepted earns {profit}:\n"
         text += f"refusing brought {gap} more" if more >= 0 else f"refusing cost {gap}"
     return text + "\n"
+
+
+# Each kind of choice, in the order of `Choice` in rust/src/simulator.rs: the question, what a yes
+# is called in the log, and the facts that one has to have learned from to answer it.
+_CHOICES = (
+    ("Which bike, worker and machine next?", None, None),
+    ("Which broken machine to repair next?", None, None),
+    ("Accept this order?", None, "order"),
+    ("Convert a machine, and which one?", "converting", "conversion"),
+    ("Pay for a van that brings the part?", "express part", "sooner for money"),
+    ("Call in the mechanic who is at home?", "called in", "sooner for money"),
+    ("Pay the mechanic to stay and finish?", "stays", "sooner for money"),
+)
+
+
+def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
+    """Every kind of choice that there is in this factory, and who took it."""
+    exists = (
+        True,
+        factory.breakdowns,
+        factory.orders_can_be_refused,
+        factory.machines_can_be_converted,
+        factory.parts_can_come_by_van,
+        factory.mechanics_can_be_called_in,
+        factory.mechanics_can_stay,
+    )
+    happened = Counter[str](event.what for event in run.log())
+    rows = []
+    kinds = zip(_CHOICES, exists, run.choices_made(), strict=True)
+    for (question, yes, facts), there_is, made in kinds:
+        if not there_is:
+            continue
+        said_yes = made - happened["refused"] if facts == "order" else happened[yes] if yes else ""
+        nobody = f"nobody, always {'yes' if facts == 'order' else 'no'}"
+        takes_it = facts is None or can_choose(rule, facts)
+        rows.append([question, made, said_yes, who if takes_it else nobody])
+    text = "Who took the choices:\n" + table(["Choice", "Times", "Yes", "Taken by"], rows)
+    return "\n".join([text, *filter(None, [fill(what_it_cant_choose(rule, factory), 88)])])
 
 
 def journey(factory: Factory, days: Sequence[Day], run: Simulation, order_id: str) -> str:

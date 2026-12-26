@@ -198,7 +198,12 @@ export function Page(props: {
           New week
         </button>
         {hall && <CameraButtons view={view} />}
-        <Help factory={factory} week={game.week.week} isFlat={hall === undefined} />
+        <Help
+          factory={factory}
+          players={[game.who.method, game.rival.method]}
+          week={game.week.week}
+          isFlat={hall === undefined}
+        />
       </footer>
       {hall === undefined && <Legend />}
     </main>

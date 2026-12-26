@@ -70,7 +70,13 @@ export type Week = {
   days: number;
 };
 
-export type Method = { name: string; title: string; rule: Rule };
+export type Method = {
+  name: string;
+  title: string;
+  rule: Rule;
+  /** Which choices of this factory it can't take, in words. */
+  cant?: string;
+};
 /** A name, a list of weights, or the settings of the expert rule: only Rust looks inside. */
 type Rule = string | number[] | Record<string, number> | NetworkRule;
 type NetworkRule = { numbers: number[] };

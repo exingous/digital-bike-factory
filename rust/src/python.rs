@@ -269,6 +269,11 @@ mod bikefactory_core {
             self.0.pay_for_help(yes).map_err(PyValueError::new_err)
         }
 
+        /// In the order of `Choice` in simulator.rs.
+        fn choices_made(&self) -> [usize; 7] {
+            self.0.choices_made()
+        }
+
         /// The order that waits for an answer.
         fn offer(&self) -> Option<usize> {
             self.0.offer().map(|bike| bike.number)

@@ -83,7 +83,7 @@ from bikefactory.records import (
     code_version,
     played_before,
 )
-from bikefactory.report import journey, summary
+from bikefactory.report import journey, summary, who_chose
 from bikefactory.rules import (
     ABOUT,
     COURSE_FILE,
@@ -857,7 +857,10 @@ def _listed(title: str, names: Sequence[str]) -> str:
 
 
 def _run(args: argparse.Namespace) -> str:
-    text, run = _played(args, load_factory(args.factory), summary, journey)
+    factory = load_factory(args.factory)
+    text, run, played, method = _played(args, factory, summary, journey)
+    if args.order is None:
+        text += "\n\n" + who_chose(factory, played, ABOUT[args.rule].title, method.rule)
     return text if args.save is None else f"{text}\n\n{_save(run, Path(args.save))}"
 
 
@@ -872,7 +875,7 @@ def _played(
     factory: Factory,
     about_the_run: Callable[[Factory, Sequence[Day], Simulation, Simulation | None], str],
     about_one_order: Callable[[Factory, Sequence[Day], Simulation, str], str],
-) -> tuple[str, Run]:
+) -> tuple[str, Run, Simulation, Method]:
     """Plays what `run` and `money` were asked for, and writes one of the two texts about it."""
     run, title = _made_up_run(factory, args) if args.week is not None else _own_run(factory, args)
     played = run.start()
@@ -886,7 +889,7 @@ def _played(
             f"Jobs, {ABOUT[args.rule].title}: {ABOUT[args.rule].jobs}.\n"
             f"Mechanic: {ABOUT[args.rule].repairs}.\n\n"
         ) + about_the_run(factory, run.days, played, _all_accepted(run, played, method.rule))
-    return _warning(factory, [method]) + _beginner(method) + text, run
+    return _warning(factory, [method]) + _beginner(method) + text, run, played, method
 
 
 def _all_accepted(run: Run, played: Simulation, rule: Rule) -> Simulation | None:
