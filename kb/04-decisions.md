@@ -489,6 +489,8 @@ Decision: B. M2 ends with one short training that proves that the network learns
 next (E12). Then one big training: 5 networks and 5 genetic algorithms, started once, then the test weeks,
 then the website shows the result.
 - No trainings to choose between options that are nearly equal: the simpler one wins.
+- Said again by Leo on 2026-12-26, more strictly: the whole product first, website included, with no training at all on the way, not even a short
+  one. Then Claude says that it is ready, and Leo starts the one training (E11-S05). Until then the network of E15-S04 stays published.
 - A training runs at low priority, and on as many cores as asked.
 Why: the result that counts is the one on the final factory; all earlier ones are thrown away. Still 5 and not 1:
 one network alone could be lucky.
@@ -774,10 +776,10 @@ Rejected: a wear model, where servicing would matter: breakdowns would depend on
 Consequences: + answers to the breakdowns that converting can't cure / − small on average ($1 in 30), large in the weeks that matter; the express part
 is asked so rarely that the network may not learn it (D-052: no rule steps in for it) · Revisit if: the prices of the bikes change (D-045), or on
 top of the network of E15-S04 the three together bring nothing.
-How it went: the express part (E15-S06, switched off until E15-S10 teaches it) brings the expert rule +$325 ± 158 a week and the network of E15-S04, with
+How it went: the express part (E15-S06, switched off until E11-S05 teaches it) brings the expert rule +$325 ± 158 a week and the network of E15-S04, with
 the rule by hand, +$329 ± 164. It is asked 0.5 times a week. Hours won count only until the last day that brings orders closes: after that yes was never
 right (28 of 346 questions). For Paint one yes brings about $4,900, for Test it costs $3,500.
-The mechanic who stays (E15-S08, switched off until E15-S10) brings the expert rule +$729 ± 205 a week and the network +$318 ± 176. 4 hours at most: 6 earned
+The mechanic who stays (E15-S08, switched off until E11-S05) brings the expert rule +$729 ± 205 a week and the network +$318 ± 176. 4 hours at most: 6 earned
 a little more, inside the margins, but would leave 10 hours of rest where the European Union asks for 11.
 The mechanic called in (E15-S09, switched off too) brings the expert rule +$516 ± 180 a week and the network, with the rule by hand, +$222 ± 139; all three
 together +$1,234 ± 272 and +$893 ± 240. A yes is right only a little more than half of the time.
@@ -802,3 +804,20 @@ Rejected: A, it earns more after a short training, but part of the skill is ours
 cart: many more questions in each week for little.
 Consequences: + everything the network does is its own / − harder to learn: a conversion by dice costs $4,400 to $15,300, and two short trainings
 learned "never" from that (D-048); the profit may be lower at first · Revisit if: Leo wants it.
+
+## D-053 · The factory is too complex for an expert rule to get everything right
+Status: accepted · 2026-12-26 · Decided by: Leo (the goal), Claude (how it is checked)
+Context: The network should be better than the expert rule. That is only possible if the factory asks for decisions that a rule can't always get right.
+Options: A) take the factory as it is and see in the final training who wins  B) make sure before the training that there is enough to win
+Decision: B.
+- Before the big training, a slow player that looks ahead in made-up futures must earn more than the expert rule, by more than the margin of error
+  (E15-S10). It shows for which choices the rule is wrong. If it finds too little, the factory gets more real choices first.
+- Complexity comes from what real factories do (D-050), never from something built to trip the rule.
+- The expert rule stays as good as we can make it, and is tuned for every new choice. All this is measured on tuning weeks, never on test weeks.
+Why: Leo wants the network to win because it decides better, where an expert rule can't take all the right decisions.
+Rejected: A, after hours of training we could learn that there was nothing to win.
+Consequences: + a win means something / − no guarantee: that there is something to win does not say that the network finds it. The report says what
+happened, also a tie or a loss. The genetic algorithm meets the same factory, and was ahead of the network in the last short training (D-046)
+· Revisit if: the slow player finds nothing to win over the expert rule.
+
+## D-054 · Nobody is ill before v1.0 · accepted · 2026-12-26 · Decided by: Leo · Resolves: Q21 — People who are ill come after v1.0, as a what-if on the page (E10-S08). Why: it makes weeks harder (about $3,000 less) but gives the brain little to decide, because calling somebody for each one always pays. Rejected: in the factory before the final training; never. Revisit if: the brain can plan the team (E10-S04), then illness may become a real choice.

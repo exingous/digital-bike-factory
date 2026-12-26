@@ -3032,17 +3032,17 @@
           "title": "Train once more, for profit, and judge honestly",
           "type": "feature",
           "user_story": "As Leo, I want to know what a brain that thinks about money earns, so that its value is an amount of money.",
-          "description": "As E12-S07 (train all, publish, judge), with profit as the goal (D-046) and new test weeks. The rules of D-037 stay, except that the headline is money. Leo starts the big training. The report also says what aiming for profit costs in bikes on time, against the networks of E12-S07.",
+          "description": "As E12-S07 (train all, publish, judge), with profit as the goal (D-046) and new test weeks. The rules of D-037 stay, except that the headline is money. It comes when the product is finished; Claude tells Leo that it is ready, and Leo starts it (D-032). It turns all the choices on. No rule answers for the network (D-052). To keep learning and permission apart, the methods of E15-S04 also play with the new choices answered by the rule by hand (D-046). The report also says what aiming for profit costs in bikes on time, against the networks of E12-S07.",
           "acceptance_criteria": [
             "5 networks and 5 genetic algorithms, the same practice, judged once on test weeks nobody has played",
             "The report says plainly win, tie or loss in profit against the genetic algorithm and the expert rule, with the margin of error, and shows bikes on time beside it",
-            "The genetic algorithm and the expert rule also know the money: they are tuned for profit, so the comparison is fair"
+            "The genetic algorithm and the expert rule also know the money: they are tuned for profit, so the comparison is fair",
+            "On fresh tuning weeks it says what each new choice brings to each method, and how the network's own answers compare with the rule by hand, also when they are worse",
+            "The published methods, the website and the training room fit together, and the website has a week in which an express part comes"
           ],
           "subtasks": [],
           "decision": null,
-          "resolves": [
-            "Q21"
-          ],
+          "resolves": [],
           "depends_on": [
             "E15-S04",
             "E11-S03",
@@ -3050,7 +3050,10 @@
             "E15-S07",
             "E15-S08",
             "E15-S09",
-            "E15-S10"
+            "E15-S10",
+            "E15-S05",
+            "E07-S02",
+            "E06-S09"
           ],
           "priority": "must",
           "size": "L",
@@ -3541,15 +3544,15 @@
         },
         {
           "id": "E15-S10",
-          "title": "Teach the AI the three new ways out",
+          "title": "Get the factory ready for the one big training",
           "type": "feature",
-          "user_story": "As Leo, I want every method to use the express part, the mechanic who stays and the mechanic who is called in, so that the factory is complete before the big training.",
-          "description": "Switches on E15-S06, S08 and S09 in data/factory.json. No rule answers for the network (D-052). One short training from nothing for the network and one for the genetic algorithm (D-032, D-048), the expert rule tuned again. Compared with the methods of E15-S04 that get the new choices by the rule by hand, so that learning and permission stay apart (D-046). Worth one real try before: steps by rank instead of plain profit (PR 80). A website week in which a van comes, chosen with the network that is published.",
+          "user_story": "As Leo, I want everything ready and tried before the big training, so that it runs once and the network has a real chance to beat the expert rule.",
+          "description": "No real training here (D-032): the published network of E15-S04 stays until E11-S05. The expert rule is tuned again for the new choices, because it must stay a serious opponent (D-053). How much there is to win: a slow player that tries each answer in copies of the run with made-up futures, as in research_notes/choices. Worth one real try before: steps by rank instead of plain profit (PR 80).",
           "acceptance_criteria": [
-            "All three are on, for every method, and the published methods, the website and the training room fit together",
-            "On fresh tuning weeks it says what each new choice brings to each method, with the margin of error",
-            "For each question it says how the network's own answers compare with the rule by hand, also when they are worse; no rule steps in for it (D-052)",
-            "The website has a week in which an express part comes"
+            "One switch turns all the new choices on, for the simulator, the training, the website and the training room; until the big training it stays off for what is published",
+            "`train all` learns and judges in profit, tried from start to report with a tiny training that is thrown away",
+            "For each new choice, a test fails when the learners can't see it",
+            "On tuning weeks a slow player that looks ahead earns more than the tuned expert rule, by more than the margin of error, and it says for which choices the expert rule is wrong. If not, Leo hears it before any training"
           ],
           "subtasks": [],
           "decision": null,
@@ -3562,7 +3565,7 @@
             "E15-S12"
           ],
           "priority": "must",
-          "size": "M",
+          "size": "L",
           "estimate": {
             "tokens": 200000,
             "model": "opus",
@@ -3570,7 +3573,7 @@
             "effort": "xhigh"
           },
           "tags": [],
-          "check": "`bikefactory compare --pool tuning`",
+          "check": "`bikefactory train all` with a tiny training, and the table of what there is to win over the expert rule",
           "status": "todo"
         }
       ]
@@ -4856,6 +4859,34 @@
           },
           "tags": [],
           "check": "Ask for a plan and compare it with the usual one",
+          "status": "todo"
+        },
+        {
+          "id": "E10-S08",
+          "title": "Let people fall ill",
+          "type": "feature",
+          "user_story": "As a visitor, I want to see what happens when workers are ill, so that the factory feels like a real one.",
+          "description": "D-054. In US factories 1.8% of the working time is lost, here about 4 people a week. Measured in research_notes/choices: a week earns about $3,000 less, and calling somebody for each one always pays, so it gives the brain little to decide.",
+          "acceptance_criteria": [
+            "A what-if on the page makes people ill, with the same luck for every method",
+            "It says what it costs a week, with the margin of error"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E08-S04"
+          ],
+          "priority": "should",
+          "size": "M",
+          "estimate": {
+            "tokens": 110000,
+            "model": "opus",
+            "why": "well-defined feature",
+            "effort": "high"
+          },
+          "tags": [],
+          "check": "Switch illness on for a week on the page",
           "status": "todo"
         }
       ]
