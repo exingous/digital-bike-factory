@@ -154,6 +154,18 @@ def order_called(order_id: str, days: Sequence[Day]) -> Order:
     raise DataError(f"no order '{order_id}' in this run{example}")
 
 
+def ids_in_a_row(days: Day | Sequence[Day]) -> list[str]:
+    """The ids that `orders_in_a_row` gives, without copying the orders."""
+    days = [days] if isinstance(days, Day) else days
+    if len(days) == 1:
+        return [order.id for order in days[0].orders]
+    return [
+        f"day {number} {order.id}"
+        for number, day in enumerate(days, start=1)
+        for order in day.orders
+    ]
+
+
 def orders_in_a_row(days: Day | Sequence[Day]) -> list[Order]:
     """The orders of one or several days in a row, with times counted from the first morning.
 

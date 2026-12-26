@@ -5,6 +5,7 @@ import re
 import textwrap
 import unicodedata
 from collections.abc import Iterator, Mapping
+from functools import cache
 from pathlib import Path
 from typing import Annotated, Any, Self, TypeVar
 
@@ -87,6 +88,7 @@ CLOCK_PATTERN = r"^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$"
 ClockTime = Annotated[str, Field(pattern=CLOCK_PATTERN)]  # "HH:MM"; midnight at closing is 24:00
 
 
+@cache  # asked for each order of each week, always with the same few times
 def minute_of_day(clock: str) -> int:
     if not re.fullmatch(CLOCK_PATTERN, clock):
         raise ValueError(f"expected minutes or 'HH:MM', got '{clock}'")
