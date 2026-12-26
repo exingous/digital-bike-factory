@@ -57,6 +57,8 @@ and Leo starts it (D-032).
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-26 · Time the whole loop, not only the Rust part: up to 80% of a generation was Python making up weeks on one core. And a check with a time limit
+  must say when it hits it: the stop hook gave up after 4 minutes without a word, and the tests took longer than that.
 - 2026-12-26 · Count who really answered. A table credited the network with 8,442 answers about conversions, but for 83% a filter had left it nothing to
   choose. Correct play, green tests, and still an untrue sentence.
 - 2026-12-25 · A checker that works something out in the same way as the simulator agrees with its mistakes. Check a forecast against what really
