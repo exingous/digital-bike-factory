@@ -797,6 +797,9 @@ Decision: B.
 - Leo, on the two last things: the network also chooses whether a free worker starts a job at once or waits (D-021 let nobody wait). The carts
   drive by themselves, but the network sets their rules, for example "bikes from here are put there, not here, because it is faster" (E15-S12).
 - The genetic algorithm gets the same questions. The expert rule stays a rule: it is the opponent.
+- A step may lose its last machine to a conversion (Claude, 2026-12-26): it is possible, so it is the network's choice. The published methods only
+  learned the narrow question of D-048, so until E11-S05 they answer only that one.
+- An untrained network starts leaning to no (Claude, 2026-12-26): random conversions cost $197,099 a week, with the lean $1,301 (medians).
 Example: 16:00, 20 minutes of a repair are left. Until now the mechanic stayed, always. Now the network is asked: pay $18, or leave it to the next one?
 Why: Leo wants a brain that gets only an objective and how to play the game, and finds its own ways to earn money. With rules on top nobody can say
 what the network found by itself.
@@ -819,5 +822,9 @@ Rejected: A, after hours of training we could learn that there was nothing to wi
 Consequences: + a win means something / − no guarantee: that there is something to win does not say that the network finds it. The report says what
 happened, also a tie or a loss. The genetic algorithm meets the same factory, and was ahead of the network in the last short training (D-046)
 · Revisit if: the slow player finds nothing to win over the expert rule.
+First measured in E15-S11, tuning weeks, most to win over the expert rule's own answers: mechanic stays +$66 ± 68 a week, van -$15 ± 120, call
++$99 ± 127, conversion +$379 ± 291. So these leave little room. Letting workers wait is worth much more, but also to the rule: with a simple rule for
+waiting it earns +$5,659 ± 294 (600 fresh weeks) and ties with the published network (network -$571 ± 353), which can't wait. So the expert rule may
+wait too (E15-S14), and the check in E15-S10 is made against that stronger rule.
 
 ## D-054 · Nobody is ill before v1.0 · accepted · 2026-12-26 · Decided by: Leo · Resolves: Q21 — People who are ill come after v1.0, as a what-if on the page (E10-S08). Why: it makes weeks harder (about $3,000 less) but gives the brain little to decide, because calling somebody for each one always pays. Rejected: in the factory before the final training; never. Revisit if: the brain can plan the team (E10-S04), then illness may become a real choice.
