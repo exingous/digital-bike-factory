@@ -19,6 +19,7 @@ from bikefactory.orders import (
     MINUTES_PER_DAY,
     Day,
     Order,
+    ids_in_a_row,
     open_minutes,
     orders_in_a_row,
     parse_time,
@@ -214,10 +215,10 @@ def draw_variation(factory: Factory, days: Day | Sequence[Day], seed: int | str)
     luck = random.Random(f"step times {seed}")
     typical_gap = factory.step_time_variation_percent
     return {
-        order.id: {
+        order: {
             step: min(max(round(luck.gauss(100, typical_gap)), 1), 199) for step in factory.steps
         }
-        for order in orders_in_a_row(days)
+        for order in ids_in_a_row(days)
     }
 
 
@@ -490,9 +491,8 @@ class Simulation:
         variation: Variation,
         breakdowns: Sequence[Breakdown] = (),
     ) -> None:
-        orders = orders_in_a_row(days)
         self._factory = factory
-        self._orders = [order.id for order in orders]
+        self._orders = ids_in_a_row(days)
         self._workers = list(factory.workers)
         self._mechanics = list(factory.mechanics)
         self._sizes = list(factory.breakdowns)

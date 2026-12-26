@@ -5560,6 +5560,43 @@ window.BACKLOG = {
       ],
       "model": "opus"
      }
+    },
+    {
+     "id": "E22-S10",
+     "title": "Wait less for tests and trainings",
+     "type": "chore",
+     "user_story": "As Leo, I want tests and trainings to take less time on my Mac, so that work goes on faster.",
+     "description": "Measured first: a week was made up on one core while the others waited, and the tests ran one after the other.",
+     "acceptance_criteria": [
+      "The same seed gives the same training as before, number for number",
+      "`make test` runs the same tests in less than half the time",
+      "The stop hook says so when the tests didn't finish"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E22-S06"
+     ],
+     "priority": "should",
+     "size": "S",
+     "estimate": {
+      "tokens": 60000,
+      "model": "opus",
+      "why": "touches the training",
+      "effort": "high"
+     },
+     "tags": [
+      "infra"
+     ],
+     "check": "`make test` ends in about 2 minutes",
+     "status": "done",
+     "result": {
+      "prs": [
+       88
+      ],
+      "model": "opus"
+     }
     }
    ]
   }

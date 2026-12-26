@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -18,7 +19,8 @@ def factory() -> Factory:
 @pytest.fixture(scope="session")
 def browser_version() -> None:
     """The Rust code as a web page loads it, built here so that a test never judges an old one."""
-    subprocess.run(["make", "--silent", "rust-browser"], cwd=ROOT, check=True)
+    if "BROWSER_VERSION_IS_BUILT" not in os.environ:  # `make test` did it for all its parts
+        subprocess.run(["make", "--silent", "rust-browser"], cwd=ROOT, check=True)
 
 
 @pytest.fixture(scope="session")

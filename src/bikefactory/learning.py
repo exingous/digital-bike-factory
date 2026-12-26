@@ -16,9 +16,10 @@ import random
 import statistics
 import time
 from collections.abc import Iterable, Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from itertools import batched
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from pydantic import model_validator
 
@@ -175,12 +176,22 @@ def learn(
     cores: int = HALF_OF_THE_CORES,
 ) -> Iterator[Training]:
     """Goes on until there are this many generations, and gives the whole training after each one:
-    it can be saved and stopped at any of them."""
-    with training(factory) as runs:  # from here on, no test week can be made
+    it can be saved and stopped at any of them.
+
+    Making up the weeks of a generation takes Python seconds, and Rust doesn't need Python to play.
+    So the weeks of the next generation are made while this one plays."""
+    # From here on, no test week can be made. `ahead` is the one who makes weeks meanwhile.
+    with training(factory) as runs, ThreadPoolExecutor(1) as ahead:
         judging = Runs(factory, "tuning").started(judging_weeks)
+        lesson = ahead.submit(_lesson, so_far, max(len(so_far.generations), 1), runs)
         while len(so_far.generations) <= generations:
             began = time.perf_counter()
-            now = _after_a_step(so_far, runs, cores) if so_far.generations else so_far.now
+            now, number = so_far.now, len(so_far.generations)
+            if number:  # the first has learned nothing yet
+                this = lesson.result()
+                if number < generations:
+                    lesson = ahead.submit(_lesson, so_far, number + 1, runs)
+                now = _after_a_step(so_far, this, cores)
             judged = _judged(Network(now.numbers), judging, cores, began)
             so_far = Training(
                 about=so_far.about, now=now, generations=(*so_far.generations, judged)
@@ -188,21 +199,33 @@ def learn(
             yield so_far
 
 
-def _after_a_step(so_far: Training, runs: Runs, cores: int) -> Position:
+class _Lesson(NamedTuple):
+    """What a generation tries, drawn before it plays: for each pair a change and its weeks."""
+
+    changes: list[list[float]]
+    weeks: list[list[Simulation]]
+
+
+def _lesson(training: Training, number: int, runs: Runs) -> _Lesson:
     """All the luck of a generation comes from its number, not from what was drawn before. So a
-    training that was stopped goes on exactly as if it had not been."""
-    number, now = len(so_far.generations), so_far.now
-    about = so_far.about
+    training that was stopped goes on exactly as if it had not been, and a lesson can be made
+    before the network that takes it is known."""
+    about = training.about
     luck = random.Random(f"network {about['seed']} from {about['started_from']}, {number}")
-    changes = []
-    games: list[tuple[Simulation, Network]] = []
+    lesson = _Lesson([], [])
     for _ in range(PAIRS):
-        change = [luck.gauss(0, 1) for _ in now.numbers]
-        weeks = runs.started(luck.randrange(10**9) for _ in range(WEEKS))
+        lesson.changes.append([luck.gauss(0, 1) for _ in training.now.numbers])
+        lesson.weeks.append(runs.started(luck.randrange(10**9) for _ in range(WEEKS)))
+    return lesson
+
+
+def _after_a_step(so_far: Training, lesson: _Lesson, cores: int) -> Position:
+    number, now, changes = len(so_far.generations), so_far.now, lesson.changes
+    games: list[tuple[Simulation, Network]] = []
+    for change, weeks in zip(changes, lesson.weeks, strict=True):
         for size in (CHANGE, -CHANGE):
             numbers = [old + size * new for old, new in zip(now.numbers, change, strict=True)]
             games += [(week, Network(numbers)) for week in weeks]
-        changes.append(change)
 
     worth = [aim(week) for week in play_games(games, cores)]
     copies = [statistics.fmean(weeks) for weeks in batched(worth, WEEKS)]
