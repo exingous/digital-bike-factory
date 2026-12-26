@@ -8,7 +8,8 @@ use crate::factory::{Factory, Order};
 use crate::facts::work_left;
 use crate::floor::Floor;
 use crate::network::Network;
-use crate::sooner::Sooner;
+use crate::published;
+use crate::sooner::Help;
 use crate::weighted_sum::{self, Weights};
 use std::cmp::Ordering;
 
@@ -52,20 +53,15 @@ impl Rule {
         }
     }
 
-    /// Is it worth its price that a machine works again sooner, by a van or by a mechanic who is called in
-    /// (D-051)? `by_hand` is the answer of the rule by hand. The second answer is `true` if this rule
-    /// never learned to say, and the rule by hand did it. The simple rules know nothing of money: they
-    /// never pay.
-    pub fn pays_for(&self, sooner: &Sooner, by_hand: bool) -> (bool, bool) {
-        let own_answer = match self {
-            Rule::Expert(_) => Some(by_hand),
-            Rule::WeightedSum(weights) => weighted_sum::pays_for(weights, sooner),
-            Rule::Network(network) => network.pays_for(sooner),
-            Rule::OldestFirst | Rule::ClosestDeadline | Rule::QuickestFirst => Some(false),
-        };
-        match own_answer {
-            Some(yes) => (yes, false),
-            None => (by_hand, true),
+    /// Is it worth its price that a machine works again sooner: by a van, by a mechanic who is
+    /// called in or by one who stays (D-051)? The simple rules know nothing of money: they never
+    /// pay. Nor does an AI that never learned to answer this.
+    pub fn pays_for(&self, factory: &Factory, floor: &Floor, help: &Help) -> bool {
+        match self {
+            Rule::Expert(settings) => expert::pays_for(settings, factory, floor, help),
+            Rule::WeightedSum(weights) => weighted_sum::pays_for(weights, factory, floor, help),
+            Rule::Network(network) => network.pays_for(factory, floor, help),
+            Rule::OldestFirst | Rule::ClosestDeadline | Rule::QuickestFirst => false,
         }
     }
 
@@ -107,6 +103,31 @@ impl Rule {
     /// The place of the conversion to start (D-048), or `None` to leave all machines as they are. Only
     /// asked where machines can be converted. The simple rules never do it. `conversions` is never empty.
     pub fn choose_conversion(
+        &self,
+        factory: &Factory,
+        floor: &Floor,
+        conversions: &[Conversion],
+    ) -> Option<usize> {
+        if self.learned_from_few() {
+            let few = published::offered_then(factory, floor, conversions);
+            let those: Vec<Conversion> = few.iter().map(|&place| conversions[place]).collect();
+            // `?`: nothing is chosen, so `None` here too.
+            let chosen = self.choose_among(factory, floor, &those)?;
+            return Some(few[chosen]);
+        }
+        self.choose_among(factory, floor, conversions)
+    }
+
+    /// See `published.rs`.
+    pub fn learned_from_few(&self) -> bool {
+        match self {
+            Rule::WeightedSum(weights) => weights.learned_from_few(),
+            Rule::Network(network) => network.learned_from_few(),
+            _ => false,
+        }
+    }
+
+    fn choose_among(
         &self,
         factory: &Factory,
         floor: &Floor,
@@ -245,6 +266,7 @@ mod tests {
             busy_minute_costs: 1.0,
             hours_ahead_are_normal: 1.0,
             conversion_must_ease: 1.0,
+            help_must_win_hours: 1.0,
         }
     }
 
@@ -301,6 +323,7 @@ mod tests {
                 hours_late_to_win_nothing: 8,
             },
             orders_can_be_refused: false,
+            usual_work: vec![0.0; 2],
             conversions: None,
             express_parts: None,
             mechanic_stays: None,

@@ -799,7 +799,8 @@ Decision: B.
 - The genetic algorithm gets the same questions. The expert rule stays a rule: it is the opponent.
 - A step may lose its last machine to a conversion (Claude, 2026-12-26): it is possible, so it is the network's choice. The published methods only
   learned the narrow question of D-048, so until E11-S05 they answer only that one.
-- An untrained network starts leaning to no (Claude, 2026-12-26): random conversions cost $197,099 a week, with the lean $1,301 (medians).
+- A new network starts at 0 for conversions and paid help (Claude, 2026-12-26): that is a no, and a small change can already make it a yes. Random numbers
+  there cost $128,934 a week, 0 costs the same as never converting ($2,286). A lean to no was tried first: it could hardly be unlearned.
 Example: 16:00, 20 minutes of a repair are left. Until now the mechanic stayed, always. Now the network is asked: pay $18, or leave it to the next one?
 Why: Leo wants a brain that gets only an objective and how to play the game, and finds its own ways to earn money. With rules on top nobody can say
 what the network found by itself.

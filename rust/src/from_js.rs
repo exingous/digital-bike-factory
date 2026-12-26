@@ -77,6 +77,7 @@ by_name!(FactoryNumbers {
     paint_change_minutes,
     score,
     orders_can_be_refused,
+    usual_work,
     conversions,
     money
 } or none { express_parts, mechanic_stays, mechanic_called_in });
@@ -86,18 +87,11 @@ by_name!(StayRules {
 });
 by_name!(CallRules {
     minutes,
-    least_minutes_won,
     paid_at_least_minutes,
     price_of_an_hour,
-    rest_minutes,
-    usual_work
+    rest_minutes
 });
-by_name!(ExpressRules {
-    minutes,
-    least_minutes_won,
-    price,
-    usual_work
-});
+by_name!(ExpressRules { minutes, price });
 by_name!(ConversionRules {
     families,
     minutes,
@@ -170,7 +164,8 @@ by_name!(ExpertSettings {
     other_work_delays_times,
     busy_minute_costs,
     hours_ahead_are_normal,
-    conversion_must_ease
+    conversion_must_ease,
+    help_must_win_hours
 });
 
 impl FromJs for f64 {

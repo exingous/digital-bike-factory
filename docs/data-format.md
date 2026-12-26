@@ -108,6 +108,52 @@ error, and so is a price for a model that the factory does not build.
 | `each_day.rent`, `.wear_of_the_machines`, `.insurance_and_office` | paid every day | `3000`, `3800`, `6000` |
 | `where_from.<entry>` | text: "invented", or where the number was found; one for each entry above except `currency` | `"invented"` |
 
+## Who takes which choice
+
+Whoever runs the factory takes each of these choices ([D-052](../kb/04-decisions.md)). `bikefactory run --rule network`
+lists them for a run: how often it was asked, how often there was nothing to choose, and who answered the rest.
+
+| Choice | Asked | Times a week | A no means |
+|---|---|---|---|
+| Which bike, worker and machine next? | when a job can start | 8,100 | it can't say no yet, see below |
+| Which broken machine to repair next? | when a mechanic is free and a part is there | 30 | it can't say no yet, see below |
+| [Accept this order?](#refusing-an-order) | when it arrives | 1,100 | the order goes away |
+| [Convert a machine, and which one?](#converting-a-machine) | when one can be converted | 83 | all machines stay as they are |
+| [Pay for a van that brings the part?](#an-express-part) | when a van would be sooner | 27 | the machine waits for the usual part |
+| [Call in the mechanic who is at home?](#a-mechanic-who-is-called-in) | when a mechanic at home may come | 23 | the machine waits for the mechanics on shift |
+| [Pay the mechanic to stay and finish?](#a-mechanic-who-stays) | when a shift ends in the middle of a repair | 4 | the next mechanic does the rest |
+
+(The expert rule in 100 tuning weeks, with everything allowed. In `data/factory.json` the last three are switched off, and the
+game doesn't ask them. For 1 job in 10 and 9 repairs in 10 only one was possible, so there was nothing to choose.)
+
+**No rule answers for a network or a genetic algorithm.** Where it never learned something it accepts every order, converts
+nothing and pays for nothing. `run` and the website say so. Only the expert rule judges what is wise, with rules made
+by people: see [the rules](#the-rules).
+
+**What the game decides itself** is only what is possible and what it costs:
+
+- What is possible: the shifts, who can work at which step, the waiting places, the families of machines, 4 hours at
+  most for a mechanic who stays, and 11 hours of rest. What has begun goes on until it is done, the shift of its mechanic ends or
+  the machine breaks.
+- What it costs: [the prices](#the-money), also the 4 hours that a mechanic from home is paid at least.
+- Of options that are the same for whoever chooses, only the first is offered: two free machines of one step with the
+  same last colour, or two free mechanics who go home at the same time.
+- When more than one mechanic could come from home, the one who is there first is offered. In this factory there is
+  never more than one.
+- **How long a no counts.** For an order it is final, and a mechanic who doesn't stay goes home. For vans, calls and
+  conversions it counts until something changes for the mechanics (one comes, goes or is done, or a part arrives) or a
+  machine breaks. Then the game asks again. It asks again earlier in two cases:
+  - about vans and calls, in the same minute, as soon as a mechanic is sent to a repair or a conversion, or help is paid for: the
+    other machines may have to wait longer now;
+  - about conversions, when one is possible that was not offered before.
+
+Three things are still decided by a rule of the game. Two have a story of their own:
+
+- **Nobody can wait on purpose**: while a job or a repair could start, one has to (E15-S13).
+- **The carts** choose which bike they fetch, and a free place goes to the bike that has been blocked the longest (E15-S12).
+- **The published network and genetic algorithm** only get to choose among a few conversions, because that is all they
+  learned ([below](#converting-a-machine)). It ends when they learn again (E11-S05).
+
 ## Refusing an order
 
 With `"orders_can_be_refused": true` somebody is asked, for each order that arrives, whether the factory takes it
@@ -140,15 +186,20 @@ a test bench waits two days for its part ([D-048](../kb/04-decisions.md)).
 | `allowed` | `false` switches it all off, and then a run is the same as without this entry | `true` |
 | `families` | lists of steps whose machines can become each other. A step is in one family at most, and never the step where the colour changes | `[["Cut", "Bend", "Sand"], ...]` |
 | `minutes` | of the mechanic, who does it in one go. The machine stands still, whole minutes, > 0 | `60` |
-| `missed_after_hours` | a broken machine is missed if it stays broken for so many opening hours or more, > 0 | `12` |
+| `missed_after_hours` | says nothing about what is possible. The [expert rule](#the-rules) misses a broken machine that stays broken for so many opening hours or more, > 0 | `12` |
 
-- **What is offered**: something only to a step that has fewer machines than usual, because one is missed or was
-  converted. Then it is one machine at most: a free one of the same family. Of the steps that have one, it
-  comes from the step that will be the least busy without it for the next 12 hours. That step must keep another
-  machine that works: not a broken one, nor one that is still being converted.
-- **When**: once each morning and once after each breakdown, after the repairs are chosen and before the jobs. If
-  no mechanic or no machine is free, or the mechanic's shift ends too soon, the question stays open until one is. One
-  answer closes it, and "convert nothing" is always a possible one. That one is not in the log.
+- **What is offered**: every conversion that is possible. Each free machine of a family can become one for each other step
+  of it, also the last one that its step has. The mechanic must be free, and done before the shift ends. Two machines
+  that are for the same step and were made for the same one are the same choice, so only the first is offered.
+- **When**: before the repairs and the jobs, as soon as one is possible, also while a repair waits. After a yes the others are asked again at once. A no
+  counts until something changes for the mechanics (one comes, goes, is done, or a part arrives) or a machine breaks. Until
+  then only a conversion that was not offered before is a new question, for example because its machine is free now. A no
+  is not in the log.
+- **The published network and genetic algorithm** learned when a conversion was only offered to a step that misses a
+  machine: one, of the step that is the least busy without it, and none while a repair waits. Among all the others they would choose
+  badly: they have never met them. So [`rust/src/published.rs`](../rust/src/published.rs) still shows them only those. It
+  recognises them by what they learned from: 10 facts about a conversion, not today's 12. Nothing trained from now on has 10.
+  The file goes when they learn again (E11-S05).
 - **From the first minute** the machine counts for its new step, though it can work only at the end. It stays at its
   square, and the waiting places stay as they are: each step keeps its own. It stays converted, also after the broken
   machine works again, until somebody turns it back. That is a conversion like any other.
@@ -168,43 +219,38 @@ in the night, so that a broken paint booth does not ruin a week ([D-051](../kb/0
 |---|---|---|
 | `allowed` | `false` switches it all off, and then a run is the same as without this entry | `true` |
 | `there_after_hours` | from the order until the van is there, day and night, whole hours, > 0 | `6` |
-| `least_hours_won` | nobody is asked if the van wins fewer opening hours than this, whole hours, > 0 | `1` |
 
-- **When**: once, in the minute when the machine breaks, before any other choice of that minute. Of two machines that break
-  together, one after the other. The answer is final. A machine that breaks again after its repair is a new question.
-- **Only where the answer matters**: the van must win some opening hours, and the other machines
-  of the step must not be able to do the usual work alone. Hours after the closing of the last day that brings orders don't
-  count: a factory knows on Friday that nothing new comes on Saturday. The usual work is that of a day with `orders_per_day` orders,
-  each model as often as the others, in base minutes. A machine that is out itself counts as one of the others only if it works
-  again before the van is there, and that includes the time until a mechanic is free for it, as
-  [our own one](#a-mechanic-who-is-called-in) comes for any repair. In this factory that asks at Bend, Paint, Wheels, Drivetrain, Assemble and Test,
-  and at the others if two of their machines are out.
+- **When**: for each machine that waits for a part, if the van is there sooner. When the machine breaks, before any other
+  choice of that minute, and after a no again each time that something changes for the mechanics or another machine
+  breaks. Also in the same minute, as soon as a mechanic is sent to a repair or a conversion, or help is paid for: the others
+  may have to wait longer now. Several machines are asked about one after the other, in the order of the factory file. Also where a yes would be a waste: that is
+  not for the game to say.
 - **Money**: `money.express_part`, paid when it is ordered, on top of the usual price of the part. It stays paid.
 - **At night** the van comes all the same. The repair begins when a mechanic is there, as with the usual part.
 
-Who pays: see [the rules](#the-rules). `bikefactory run` lists every van that was offered, with the machine, when the van and
-the usual part are there, the answer, and who decided.
+Who pays: see [the rules](#the-rules). `bikefactory run` lists every van that was ordered, with the machine, and when the van and
+the usual part are there.
 
 ## A mechanic who stays
 
-A mechanic who has a repair in hand when the shift ends finishes it, if little is missing. Else a machine would wait all
-night for 20 minutes of work ([D-051](../kb/04-decisions.md)). It is a rule of the factory: no method is asked.
+The shift of a mechanic ends in the middle of a repair. For more money the mechanic stays until it is done. Else a machine
+can wait all night for 20 minutes of work ([D-051](../kb/04-decisions.md)).
 
 | Field of `mechanic_stays` | Meaning | Example |
 |---|---|---|
 | `allowed` | `false` switches it off, and then a run is the same as without this entry | `true` |
-| `at_most_hours` | if more is missing, the mechanic goes home and the repair waits for the next one, whole hours, > 0 | `4` |
+| `at_most_hours` | if more is missing, the mechanic has to go home, whole hours, > 0 | `4` |
 
-- **If nobody can go on with it**, as at midnight, the mechanic always stays. If others are free, as at 16:00, only
-  when each of them has another broken machine to begin with, one that could be repaired now.
-- **Only this one repair**: then the mechanic goes home. Without the rule, the next one goes on with the minutes left.
-- **Never into the next shift**: the repair must be done when the mechanic's own next shift begins.
+- **When**: in the minute when the shift ends, before anything else that this minute brings, for each repair in hand. If not, the
+  mechanic goes home, and the next one goes on with the minutes left.
+- **Only this one repair**: then the mechanic goes home.
+- **Never into the next shift**: the repair must be done when the mechanic's own next shift begins, and where mechanics can be
+  [called in](#a-mechanic-who-is-called-in), the hours of rest must fit in between.
 - **Not after the last closing** of a run: nobody would use the machine any more.
 - **Money**: `money.hour_of_a_mechanic_who_stays` for each minute after the shift, on top of the wages. It is not
   `hour_of_work_after_the_shift`, which is for workers.
-- **What an AI sees**: nothing new. A repair that ends in the night counts as done at closing time.
 
-`bikefactory run` lists who stayed, at which machine, for how long, when it was repaired and what that cost.
+Who pays: see [the rules](#the-rules). `bikefactory run` lists who stayed, at which machine, for how long, when it was repaired and what that cost.
 
 ## A mechanic who is called in
 
@@ -215,19 +261,15 @@ other one comes from home, does this one repair and goes home again ([D-051](../
 |---|---|---|
 | `allowed` | `false` switches it all off, and then a run is the same as without this entry | `true` |
 | `there_after_minutes` | from the call until the mechanic is there, whole minutes, > 0 | `60` |
-| `least_hours_won` | nobody is asked if the machine works again fewer opening hours sooner than this, whole hours, > 0 | `1` |
 | `paid_at_least_hours` | a shorter repair costs as much as one of so many hours, whole hours, > 0 | `4` |
 | `hours_of_rest` | between two days of work of a mechanic, whole hours, 1 to 23 | `11` |
 
-- **When**: once, in the minute when the machine breaks, as for an [express part](#an-express-part). It is never both: one is
-  for a part that is missing, the other for hands. The answer is final.
+- **When**: for each machine that waits for a mechanic and not for a part, at the same moments as for an [express part](#an-express-part).
+  So it is never both: one is for a part that is missing, the other for hands.
 - **When our own one would come**: the simulator plays on what is known at that minute, by the rules of the floor. So it
-  knows the repairs and conversions that go on, what waits, which part arrives when, who goes home and who
-  [stays](#a-mechanic-who-stays). Two things nobody knows: what breaks later, and which repair goes first, because
-  whoever runs the factory chooses that. Here it is the shortest, as for the simple rules.
-  With 60 minutes on the way and 1 hour to win, that means: in 2 hours or later.
-- **Only where the answer matters**: hours after the closing of the last day that brings orders don't count, and nobody is
-  asked if the other machines of the step can do the usual work alone, both as for an express part.
+  knows the repairs and conversions that go on, what waits, which part arrives when and who goes home. What breaks
+  later nobody knows. And two things are **a guess about whoever runs the factory**, who chooses them: here the shortest repair
+  goes first, as for the simple rules, and nobody stays after the shift or is called in later.
 - **Who can come**: a mechanic who is not on shift, not at work and not called yet. Either after the own shift, or
   before it: then the mechanic comes when the hours of rest since the last work are over, and is done when the shift begins.
   In both cases the repair must be done when the factory closes, and the hours of rest must fit before the next day of work.
@@ -237,8 +279,8 @@ other one comes from home, does this one repair and goes home again ([D-051](../
 - **Money**: `money.hour_of_a_mechanic_called_in` for each minute of the repair and at least for `paid_at_least_hours`, paid
   when somebody calls. In this factory that is $216 for a repair of up to 4 hours.
 
-Who pays: see [the rules](#the-rules). `bikefactory run` lists every time that somebody could have come, with who, when, when our
-own one was expected, the answer, the price, and who decided.
+Who pays: see [the rules](#the-rules). `bikefactory run` lists every call, with who came, when, when our own one was expected, and
+the price.
 
 ## Day file
 
@@ -409,24 +451,35 @@ algorithm and the network get ten facts for the same question, and accept an ord
 more. Those that learned without these facts accept every order.
 
 **Where [machines can be converted](#converting-a-machine)**, the first three rules convert none. The expert rule
+only thinks about a step that has fewer machines than usual, because one is missed or was converted, and not while a repair waits.
+For each such step it looks at one machine: of the other steps of the family that keep a machine that works, the one of
+the step that will be the least busy without it for the next 12 hours. Then it
 compares how busy the two steps are: the work ahead of a step, divided by what its machines can do in the next 3 hours,
 or in the next 12 if that is worse. It converts if the busier of the two steps is then more than 0.227 less busy than the
-step that misses a machine is now. The genetic algorithm and the network get ten facts about each possible
-conversion, and choose the one with the highest sum or score, if that is above 0. These ten and the ten about orders
-always go together: whoever learns in a factory with one of the two choices gets all twenty, and can also
+step that misses a machine is now. The genetic algorithm and the network get twelve facts about each possible
+conversion, and choose the one with the highest sum or score, if that is above 0. These twelve and the ten about orders
+always go together: whoever learns in a factory with one of the two choices gets all of them, and can also
 play where both are possible. Those that learned without them convert nothing.
 
-**Where [parts can come by van](#an-express-part) or [mechanics can be called in](#a-mechanic-who-is-called-in)**, the first
-three rules never pay for it. The expert rule always calls in the mechanic. It pays for a van if no other machine can be
-converted to the step: converting is cheaper and nearly as quick. In this factory that means a paint booth, or a second
-welding machine.
+**Where a machine can work again sooner for money**, by [a van](#an-express-part), [a mechanic from home](#a-mechanic-who-is-called-in) or
+[one who stays](#a-mechanic-who-stays), the first three rules never pay. The expert rule pays
 
-To the genetic algorithm and the network both are the same question: pay so much to have this machine back so many hours
-sooner? They get six facts: how much sooner it works again (the same opening hours, more than 16 count as 16), what
-that costs, how busy its step is without it for 3 hours, how busy a usual day keeps the other machines of the step
-(always above 1: else nobody is asked), whether another machine can be converted, and one that is always 1. They pay if their
-sum or score is above 0. None of the six says whether it is about a part or a mechanic. For those that learned without these
-facts, the expert rule decides, and `bikefactory run` says so.
+- for a van or a mechanic from home only in the minute when the machine breaks, if that wins 1 opening hour or more and the
+  other machines of the step can't do the usual work alone. Hours after the closing of the last day that brings orders don't
+  count: a factory knows on Friday that nothing new comes on Saturday. The usual work is that of a day with `orders_per_day`
+  orders, each model as often as the others;
+- for no van if the machine will be missed and another one can be converted to its step: that is cheaper and nearly as quick;
+- for a mechanic who stays unless one of the others is free and has no other machine to repair: then that one goes on with it,
+  at the usual wage.
+
+To the genetic algorithm and the network the three are the same question: pay so much to have this machine back so many hours
+sooner? They get seven facts: how much sooner it works again (the same opening hours, more than 16 count as 16), what
+that costs, how busy its step is without it for 3 hours, how busy a usual day keeps the other machines of the step,
+whether another machine can be converted, how many other repairs wait for a mechanic, and one that is always 1. They pay if their
+sum or score is above 0. None of the seven says what the money is for. Those that learned without these facts pay for nothing.
+
+**How long a machine is out** is worked out in the same way for everybody: the simulator plays on what is known, the queue
+before the mechanic included. It is [a guess about whoever chooses](#a-mechanic-who-is-called-in).
 
 `data/expert-rule.json` holds how much each thing counts. `bikefactory tune` writes it: it tries
 many settings on tuning weeks, keeps the best ones, tries others close to them, and so on. The
@@ -445,6 +498,7 @@ same seed gives the same file.
 | `next_area_full_costs` | lost if no place is free before the bike's next step |
 | `blocked_machine_wins` | won per machine that is blocked because the area where this bike stands is full, 3 at most |
 | `conversion_must_ease` | not marks: how much less busy the busier of the two steps must get for a [conversion](#converting-a-machine) |
+| `help_must_win_hours` | not marks: opening hours that a van or a mechanic from home must win. Not tuned: 1 |
 
 ## The genetic algorithm
 
@@ -458,7 +512,8 @@ spare or the speed of the worker, and 8 for every repair ([D-029](../kb/04-decis
 weight, and the highest sum wins. Of equal ones, the bike that arrived first. The one list of facts, with their
 names, groups and scales, is in [`rust/src/facts.rs`](../rust/src/facts.rs).
 
-Nobody writes the weights. Each of the 60 candidates is a set of weights, at first random:
+Nobody writes the weights. Each of the 60 candidates is a set of weights, at first random. Only the weights for converting a
+machine and for paying to have one back sooner begin at 0, [as in a new network](#how-it-learns):
 
 1. All candidates play the same 6 training weeks. The 12 best become parents.
 2. The 4 best stay. 56 children are made: each weight comes from one of two parents, plus a small
@@ -480,7 +535,8 @@ the start (`--generations`), because the random changes get smaller towards the 
 Weights only mean something with the facts and the factory they were trained with, so
 `data/genetic-algorithm.json` keeps a fingerprint of both, and `data/expert-rule.json` one of the factory:
 
-- **Another list of facts, or another scale or limit**: the weights are refused, and must be trained again.
+- **Another list of facts, or another scale or limit**: the weights are refused, and must be trained again. One older
+  list is still accepted, that of the [published files](#converting-a-machine).
 - **Another factory file, or another number in it**: it plays, with a warning in the output of
   `run`, `compare`, `train genetic` and `show genetic`, because trying a changed factory with the
   same method is a fair question. `bikefactory tune` and `bikefactory train genetic` adapt them.
@@ -496,9 +552,10 @@ uv run bikefactory train network                 # learns again, from nothing
 
 It gives every possible job a score, and the highest wins; of equal ones, the bike that arrived first.
 The same network chooses the repairs. It is small: 1,216 numbers ([D-031](../kb/04-decisions.md)), and
-320 more for the facts about [orders to refuse](#refusing-an-order) and [machines to convert](#converting-a-machine).
-One that learns where [parts can come by van](#an-express-part) or [mechanics can be called in](#a-mechanic-who-is-called-in)
-has 96 more after them:
+352 more for the facts about [orders to refuse](#refusing-an-order) and [machines to convert](#converting-a-machine).
+The published one has 320, because it learned from two facts fewer. One that learns where
+[parts can come by van](#an-express-part) or mechanics can [come from home](#a-mechanic-who-is-called-in) or
+[stay](#a-mechanic-who-stays) has 112 more after them:
 
 1. A first layer of 16 units reads each job alone: the same facts as the genetic algorithm, and whether
    it is a repair.
@@ -510,7 +567,17 @@ has 96 more after them:
 ### How it learns
 
 Nobody shows it a good choice. It starts from random numbers and only gets the results of the weeks it
-plays ([D-018](../kb/04-decisions.md)). In each generation:
+plays ([D-018](../kb/04-decisions.md)).
+
+**It begins by saying no where money is spent.** The numbers for converting a machine and for paying to have one back sooner
+are not random at first, they are 0. So the score of a yes is 0, and only more than 0 is a yes. This
+is a choice about the training and not a rule of the game. With random numbers a new network turns machine after machine
+into another one: put on top of the published network, that costs $128,934 a week (the middle one of 40, 24 tuning weeks), and beginning
+at 0 costs $2,286, as much as never converting. Nothing holds it at no: the copies of the first generation change every number a little, and
+more than half of them already convert something. In a small factory where a van costs $1, 8 generations are enough to
+learn to buy it (`tests/test_learning.py`). How much this start is worth in a full training is not measured yet.
+
+In each generation:
 
 1. 60 small random changes of its numbers are drawn. One copy of the network adds the change,
    another one subtracts it, and both play the same 3 new training weeks.
@@ -535,8 +602,9 @@ not at all. So it can be read while the training runs, and the training can be s
   network, for example with `--factory` for another factory. The same command goes on with this one
   too, also without `--start-from`. Both factories have [orders to refuse](#refusing-an-order) or
   [machines to convert](#converting-a-machine), or neither has: a network that never learned it can't begin with it, so
-  in such a factory it starts from nothing. The same is true of [express parts](#an-express-part) and
-  [mechanics who are called in](#a-mechanic-who-is-called-in), which are one question to it.
+  in such a factory it starts from nothing. The same is true of [express parts](#an-express-part) and mechanics who
+  [are called in](#a-mechanic-who-is-called-in) or [stay](#a-mechanic-who-stays), which are one question to it. The published
+  network can't begin a training at all, because it learned from [fewer conversions](#converting-a-machine).
 - Every training, whatever its seed or start, puts its best network in `data/network.json` when it ends, and how it
   learned in `data/network-training.json`: after several, the last one is there. `--save FILE` keeps the network
   somewhere else, and leaves both as they are.

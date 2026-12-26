@@ -45,6 +45,7 @@ class ExpertSettings(_Record):
     busy_minute_costs: _Marks
     hours_ahead_are_normal: _Marks
     conversion_must_ease: _Marks  # whether a machine is converted (D-048)
+    help_must_win_hours: _Marks  # whether a van or a mechanic from home is paid for (D-051)
 
 
 _Weight = Annotated[float, Field(strict=True, allow_inf_nan=False)]
@@ -54,10 +55,18 @@ _Weight = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.facts()}
 # And of a new order and of a conversion, in a factory that has these choices (D-048).
 MORE_FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.more_facts()}
-# And of a machine that could work again sooner for money, by a van or by a mechanic who is called
-# in from home (D-051).
+# And of a machine that could work again sooner for money, by a van or by a mechanic who comes from
+# home or stays (D-051).
 SOONER_FACTS: Mapping[str, str] = {
     name: group for name, group, *_ in bikefactory_core.sooner_facts()
+}
+
+# The genetic algorithm and the network in data/ learned before these two facts were there. That is
+# how they are recognised, and rust/src/published.rs shows them fewer conversions. E11-S05 trains
+# them again. Then this goes, with `learned_from_few`, and what doesn't work without them.
+_SINCE_PUBLISHED = {
+    "broken machines that the mechanic could repair instead",
+    "another machine that works stays at the old step",
 }
 
 
@@ -77,15 +86,15 @@ _OTHER_FACTS = f"{_FACTS_HAVE_CHANGED}: `bikefactory train genetic`"
 class Weights(RootModel[Mapping[str, _Weight]]):
     """How much each fact counts for whoever chooses by their sum: above 0, more of it is better.
     rust/src/weighted_sum.rs does the sum. Without `MORE_FACTS` all orders are accepted, and no
-    machine is converted. Without `SOONER_FACTS` the rule by hand says when to pay for an express
-    part or for a mechanic who is called in."""
+    machine is converted. Without `SOONER_FACTS` nobody pays for a machine to work again sooner."""
 
     model_config = ConfigDict(frozen=True)
 
     @model_validator(mode="after")
     def _one_for_each_fact(self) -> "Weights":
         odd = self.root.keys() ^ FACTS.keys()
-        if odd and odd not in (MORE_FACTS.keys(), MORE_FACTS.keys() | SOONER_FACTS.keys()):
+        more, published = MORE_FACTS.keys(), MORE_FACTS.keys() - _SINCE_PUBLISHED
+        if odd and odd not in (more, more | SOONER_FACTS.keys(), published):
             raise ValueError(f"missing or unknown: {', '.join(sorted(odd))}. {_OTHER_FACTS}")
         return self
 
@@ -105,7 +114,7 @@ class Network:
 
 def new_network(seed: int, with_more: bool = False, with_sooner: bool = False) -> Network:
     """Random numbers: it has learned nothing. `with_more`: for a factory that has more choices.
-    `with_sooner`: for one with express parts or with mechanics who are called in."""
+    `with_sooner`: for one with express parts, or with mechanics who are called in or stay."""
     luck = random.Random(f"new network {seed}")
     sizes = bikefactory_core.network_first_sizes(with_more, with_sooner)
     return Network(tuple(round(luck.gauss(0, size), 4) for size in sizes))
@@ -117,8 +126,17 @@ def has_more_choices(network: Network) -> bool:
 
 
 def can_pay_for_sooner(network: Network) -> bool:
-    """Whether it has numbers for `SOONER_FACTS`. If not, the rule by hand answers for it."""
+    """Whether it has numbers for `SOONER_FACTS`. If not, it never pays."""
     return len(network.numbers) > len(bikefactory_core.network_first_sizes(True, False))
+
+
+def learned_from_few(rule: "Rule") -> bool:
+    """Whether it learned when only a few conversions were offered, and still gets only those."""
+    if isinstance(rule, Weights):
+        return MORE_FACTS.keys() - rule.root.keys() == _SINCE_PUBLISHED
+    now = len(bikefactory_core.network_first_sizes(True, False))
+    then = now - 16 * len(_SINCE_PUBLISHED)  # 16 numbers for each fact
+    return isinstance(rule, Network) and len(rule.numbers) == then
 
 
 # Who chooses: the name of a rule without settings, or what the others need.
@@ -128,6 +146,46 @@ Rule = (
     | Weights
     | Network
 )
+
+
+def can_choose(rule: Rule, facts: str) -> bool:
+    """Whether it has an answer of its own to the questions about these facts: "order",
+    "conversion" or "sooner for money". Whoever has none accepts every order, converts no machine
+    and pays for no help: no other rule answers instead."""
+    match rule:
+        case Weights():
+            groups = {**FACTS, **MORE_FACTS, **SOONER_FACTS}
+            return facts in {groups[name] for name in rule.root}
+        case Network():
+            is_sooner = facts == "sooner for money"
+            return can_pay_for_sooner(rule) if is_sooner else has_more_choices(rule)
+        case _:
+            return isinstance(rule, ExpertSettings)
+
+
+def what_it_cant_choose(rule: Rule, factory: Factory) -> str:
+    """For `bikefactory run` and the website, in a sentence or two. Empty for whoever takes every
+    choice of this factory."""
+    text = []
+    if learned_from_few(rule):
+        text.append(
+            "It learned when a machine could only be converted where the expert rule finds that "
+            "sensible, so it still only gets to choose among those conversions."
+        )
+    asked = {
+        "refuse an order": ("order", factory.orders_can_be_refused),
+        "convert a machine": ("conversion", factory.machines_can_be_converted),
+        "pay to have a machine back sooner": ("sooner for money", factory.has_sooner_for_money),
+    }
+    cant = [
+        what
+        for what, (facts, is_asked) in asked.items()
+        if is_asked and not can_choose(rule, facts)
+    ]
+    if cant:
+        why = "It never learned to" if isinstance(rule, Weights | Network) else "It has no rule to"
+        text.append(f"{why} {' or to '.join(cant)}, so it never does.")
+    return " ".join(text)
 
 
 @dataclass(frozen=True)
@@ -222,9 +280,21 @@ def _facts_fingerprint(with_more: bool, with_sooner: bool) -> str:
     return _fingerprint(json.dumps(bikefactory_core.facts() + more))
 
 
-def _knows_todays_facts(trained: Mapping[str, str | int]) -> bool:
+FINGERPRINTS = "factory_fingerprint", "facts_fingerprint"  # in each file of something trained
+
+
+def learned_in(factory: Factory, trained: Mapping[str, str | int | float]) -> bool:
+    """Whether it is still the same factory, and the program shows it the same as then."""
+    same = trained.get("factory_fingerprint") == _factory_fingerprint(factory)
+    return same and _knows_todays_facts(trained)
+
+
+def _knows_todays_facts(trained: Mapping[str, str | int | float]) -> bool:
     kinds = (False, False), (True, False), (True, True)
-    return trained.get("facts_fingerprint") in [_facts_fingerprint(*kind) for kind in kinds]
+    before = [fact for fact in bikefactory_core.more_facts() if fact[0] not in _SINCE_PUBLISHED]
+    published = _fingerprint(json.dumps(bikefactory_core.facts() + before))
+    known = [_facts_fingerprint(*kind) for kind in kinds]
+    return trained.get("facts_fingerprint") in [*known, published]
 
 
 class _ExpertFile(_Record):

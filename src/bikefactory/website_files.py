@@ -29,6 +29,7 @@ from bikefactory.rules import (
     load_genetic,
     load_network_and_note,
     method_called,
+    what_it_cant_choose,
 )
 from bikefactory.runs import Run, Runs
 from bikefactory.simulator import average, colours_of, play_many, rule_for_rust, run_for_rust
@@ -52,6 +53,7 @@ def website_files() -> Mapping[str, str]:
                 "name": name,
                 "title": ABOUT[name].title[0].upper() + ABOUT[name].title[1:],
                 "rule": rule_for_rust(method_called(name).rule),
+                "cant": what_it_cant_choose(method_called(name).rule, factory),
             }
             for name in get_args(RuleName)
         ],

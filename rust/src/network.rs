@@ -20,7 +20,8 @@ use crate::factory::{Factory, Order};
 use crate::facts::{CONVERSION_FACTS, JOB_FACTS, Moment, ORDER_FACTS, REPAIR_FACTS, SOONER_FACTS};
 use crate::floor::Floor;
 use crate::offer::Offer;
-use crate::sooner::Sooner;
+use crate::published::CONVERSION_FACTS_THEN;
+use crate::sooner::{Help, Sooner};
 
 /// In each of the two layers.
 const UNITS: usize = 16;
@@ -42,7 +43,8 @@ pub struct Network {
     /// order and leaves every machine as it is.
     order_facts: Vec<Units>,
     conversion_facts: Vec<Units>,
-    /// Empty if it learned where nothing makes a machine work again sooner: see `Sooner`.
+    /// Empty if it learned where nothing makes a machine work again sooner: then it never pays for
+    /// that.
     sooner_facts: Vec<Units>,
     /// What the units have before they read any fact: their own start, and the things that are
     /// the same for all the options of a choice.
@@ -66,13 +68,13 @@ impl Network {
     /// - the last sum;
     /// - maybe the first layer for new orders and for conversions: a row per fact about an order, then
     ///   per fact about a conversion. These units start at 0, because one of the facts is always 1;
-    /// - after them maybe the same for a machine that could work again sooner for money. Without these
-    ///   last rows the rule by hand answers.
+    /// - after them maybe the same for a machine that could work again sooner for money.
     pub fn new(numbers: &[f32]) -> Result<Network, String> {
         let needed = first_sizes(false, false).len();
         let with_more = first_sizes(true, false).len();
         let with_sooner = first_sizes(true, true).len();
-        if ![needed, with_more, with_sooner].contains(&numbers.len()) {
+        let published = with_more - (CONVERSION_FACTS.len() - CONVERSION_FACTS_THEN) * UNITS;
+        if ![needed, with_more, with_sooner, published].contains(&numbers.len()) {
             return Err(format!(
                 "{} numbers for a network of {needed}, or {with_more} with orders and conversions, or \
                  {with_sooner} with express parts and calls too",
@@ -101,7 +103,11 @@ impl Network {
         let average = take(UNITS);
         let ends = take(2);
         let order_facts = take(ORDER_FACTS.len()); // none are left without them
-        let conversion_facts = take(CONVERSION_FACTS.len());
+        let conversion_facts = take(if numbers.len() == published {
+            CONVERSION_FACTS_THEN
+        } else {
+            CONVERSION_FACTS.len()
+        });
         let sooner_facts = take(SOONER_FACTS.len());
 
         let job_start = for_all[1];
@@ -120,6 +126,11 @@ impl Network {
             second_start: ends[0],
             last: ends[1],
         })
+    }
+
+    /// See `published.rs`.
+    pub fn learned_from_few(&self) -> bool {
+        self.conversion_facts.len() == CONVERSION_FACTS_THEN
     }
 
     pub fn choose_job(&self, factory: &Factory, floor: &Floor, trios: &[Trio]) -> usize {
@@ -165,29 +176,28 @@ impl Network {
         floor: &Floor,
         conversions: &[Conversion],
     ) -> Option<usize> {
-        if self.conversion_facts.is_empty() {
+        if self.conversion_facts.is_empty() || conversions.is_empty() {
             return None;
         }
-        // Their order doesn't depend on the factory file: there is one at most for each step.
         let exchanges = Exchange::all(factory, floor, conversions);
-        let of = |exchange| {
-            CONVERSION_FACTS
-                .iter()
-                .map(move |fact| fact.of(exchange) as f32)
-        };
-        let facts: Vec<f32> = exchanges.iter().flat_map(of).collect();
+        let order = in_order_of(conversions, |one| (one.to, one.machine, one.mechanic));
+        let known = &CONVERSION_FACTS[..self.conversion_facts.len()];
+        let mut facts = Vec::with_capacity(conversions.len() * known.len());
+        for &place in &order {
+            facts.extend(known.iter().map(|fact| fact.of(&exchanges[place]) as f32));
+        }
         let scores = self.read_options(&[0.0; UNITS], &self.conversion_facts, &facts);
         let best = first_highest(&scores);
-        (scores[best] > 0.0).then_some(best)
+        (scores[best] > 0.0).then_some(order[best])
     }
 
-    /// `None`: it never learned to say.
-    pub fn pays_for(&self, sooner: &Sooner) -> Option<bool> {
+    pub fn pays_for(&self, factory: &Factory, floor: &Floor, help: &Help) -> bool {
         if self.sooner_facts.is_empty() {
-            return None;
+            return false;
         }
-        let facts: Vec<f32> = SOONER_FACTS.iter().map(|f| f.of(sooner) as f32).collect();
-        Some(self.read_options(&[0.0; UNITS], &self.sooner_facts, &facts)[0] > 0.0)
+        let sooner = Sooner::new(factory, floor, help);
+        let facts: Vec<f32> = SOONER_FACTS.iter().map(|f| f.of(&sooner) as f32).collect();
+        self.read_options(&[0.0; UNITS], &self.sooner_facts, &facts)[0] > 0.0
     }
 
     /// The score of each option of one choice: all jobs, or all repairs. `facts` holds those of
@@ -268,9 +278,14 @@ fn bend(units: Units) -> Units {
 
 /// How large each number of a new network should typically be, in the order of `Network::new`. A
 /// unit that reads n values adds up n products, so each gets 1/√n: then the sum is about as large
-/// as one value, whatever the layer. The starts begin at 0. `with_more`: for a factory where orders can
-/// be refused or machines converted. `with_sooner`: also for one with express parts or mechanics who are
-/// called in, and these rows are never without the ones before them.
+/// as one value, whatever the layer. The starts begin at 0.
+///
+/// So do the rows for converting a machine and for paying to have one back sooner. Then the score of a yes
+/// is 0, which is a no: a new network lets it be. With random numbers it would convert machine after
+/// machine. The first small change can already turn a no into a yes, so it is free to learn it.
+///
+/// `with_more`: for a factory where orders can be refused or machines converted. `with_sooner`: also for one
+/// with express parts or mechanics who are called in, and these rows are never without the ones before them.
 pub fn first_sizes(with_more: bool, with_sooner: bool) -> Vec<f64> {
     let inputs = JOB_FACTS.len() + REPAIR_FACTS.len() + 1;
     let if_more = |facts: usize| if with_more || with_sooner { facts } else { 0 };
@@ -283,11 +298,8 @@ pub fn first_sizes(with_more: bool, with_sooner: bool) -> Vec<f64> {
         (1, 0.0),
         (1, one_of(UNITS)),
         (if_more(ORDER_FACTS.len()), one_of(ORDER_FACTS.len())),
-        (
-            if_more(CONVERSION_FACTS.len()),
-            one_of(CONVERSION_FACTS.len()),
-        ),
-        (if_sooner, one_of(SOONER_FACTS.len())),
+        (if_more(CONVERSION_FACTS.len()), 0.0),
+        (if_sooner, 0.0),
     ];
     rows.into_iter()
         .flat_map(|(rows, size)| vec![size; rows * UNITS])

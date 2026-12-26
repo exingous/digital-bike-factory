@@ -147,7 +147,7 @@ impl MoneyNumbers {
                     entries.push(entry.at(broken.machine));
                     continue;
                 }
-                What::ExpressPart { part, .. } => {
+                What::ExpressPart(part) => {
                     let price = factory
                         .express_parts
                         .as_ref()
@@ -167,7 +167,7 @@ impl MoneyNumbers {
                     entries.push(entry.at(repair.machine));
                     continue;
                 }
-                What::CalledIn { call, .. } => {
+                What::CalledIn(call) => {
                     let rules = factory.mechanic_called_in.as_ref();
                     let price = rules.map_or(0, |rules| rules.price(&call));
                     let entry = goes_out(event.minute, Reason::MechanicCalledIn, price);

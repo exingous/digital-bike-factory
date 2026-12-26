@@ -171,6 +171,16 @@ pub enum MachineState {
     },
 }
 
+impl MachineState {
+    /// It doesn't work: broken, or still being converted.
+    pub fn is_out(&self) -> bool {
+        matches!(
+            self,
+            MachineState::Broken(_) | MachineState::Converting { .. }
+        )
+    }
+}
+
 /// What everybody knows as soon as a machine breaks (D-023).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Broken {

@@ -10,16 +10,19 @@
 //! The textbook multiplies its parts and knows nothing of workers or of room. Here they are added
 //! up, as logarithms: that gives the same order, and marks that can be shown.
 //!
-//! It also refuses orders and converts machines, if the factory may (D-048). The textbook has nothing
-//! for that: see `accepts` and `choose_conversion`.
+//! It also refuses orders, converts machines (D-048) and pays for help (D-051), if the factory may.
+//! The textbook has nothing for that: see `accepts`, `choose_conversion` and `pays_for`. The game
+//! only says what is possible (D-052), so all that is said about what is wise is in this file.
 
-use crate::choices::Trio;
+use crate::choices::{Trio, free_mechanics, waiting_repairs};
 use crate::conversion::{Conversion, Exchange};
 use crate::factory::{Factory, Order};
 use crate::facts::work_left;
-use crate::floor::{Bike, Floor};
+use crate::floor::{Bike, Floor, MachineState};
 use crate::offer::Offer;
+use crate::outlook::minutes_out;
 use crate::score::open_minutes_until;
+use crate::sooner::{Help, Sooner};
 
 /// How much each thing counts, in marks. Found by `bikefactory tune`, in `data/expert-rule.json`.
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
@@ -61,6 +64,9 @@ pub struct ExpertSettings {
     /// How much a conversion must ease the busier of its two steps: 1 is all the work that a machine
     /// can do.
     pub conversion_must_ease: f64,
+
+    /// A van, or a mechanic from home, must win so many opening hours. Not tuned.
+    pub help_must_win_hours: f64,
 }
 
 /// Is this order worth its work? It has to leave something after the materials and the penalty for the
@@ -82,9 +88,47 @@ pub fn accepts(settings: &ExpertSettings, factory: &Factory, floor: &Floor, orde
     left >= a_minute * offer.work
 }
 
-/// The conversion that eases the factory the most, if it is enough. The old step gets busier without
-/// its machine, so what counts is how busy the busier one of the two is then, in the next 3 hours or in
-/// the next 12.
+/// The conversions that are worth a thought, as their places in the list: one at most for each step
+/// that misses a machine, from the step that will be the least busy without it for the next 12
+/// hours. That step must keep another machine that works. And none while a repair waits: that comes
+/// first.
+pub fn sensible_conversions(factory: &Factory, floor: &Floor, all: &[Exchange]) -> Vec<usize> {
+    if waiting_repairs(floor).count() > 0 {
+        return Vec::new();
+    }
+    let busy_without = |place: usize| all[place].old_step_without_it[1];
+    let one_for = |&to: &usize| {
+        let to_it =
+            (0..all.len()).filter(|&place| all[place].conversion.to == to && all[place].keeps_one);
+        // Of equal ones, `min_by` takes the first.
+        to_it.min_by(|&a, &b| busy_without(a).total_cmp(&busy_without(b)))
+    };
+    let missing = steps_that_miss_a_machine(factory, floor);
+    missing.iter().filter_map(one_for).collect()
+}
+
+/// The steps with fewer machines than usual: one is broken for long, or was converted. A machine
+/// that is being converted counts as one of its new step.
+fn steps_that_miss_a_machine(factory: &Factory, floor: &Floor) -> Vec<usize> {
+    let numbers = &factory.numbers;
+    let Some(rules) = &numbers.conversions else {
+        return Vec::new();
+    };
+    let minutes_out = minutes_out(factory, floor);
+    let machines = floor.machines.iter().zip(minutes_out);
+    let there: Vec<usize> = machines
+        .filter(|(_, minutes)| *minutes < rules.missed_after_minutes as f64)
+        .map(|(machine, _)| machine.step)
+        .collect();
+    let how_many = |steps: &[usize], step| steps.iter().filter(|&&other| other == step).count();
+    (0..numbers.places.len())
+        .filter(|&step| how_many(&there, step) < how_many(&numbers.machine_steps, step))
+        .collect()
+}
+
+/// The sensible conversion that eases the factory the most, if it is enough. The old step gets
+/// busier without its machine, so what counts is how busy the busier one of the two is then, in the
+/// next 3 hours or in the next 12.
 pub fn choose_conversion(
     settings: &ExpertSettings,
     factory: &Factory,
@@ -94,7 +138,8 @@ pub fn choose_conversion(
     let mut best = None;
     let mut most = settings.conversion_must_ease;
     let exchanges = Exchange::all(factory, floor, conversions);
-    for (place, exchange) in exchanges.iter().enumerate() {
+    for place in sensible_conversions(factory, floor, &exchanges) {
+        let exchange = &exchanges[place];
         let busiest = |busy: [f64; 2]| busy[0].max(busy[1]);
         let then = busiest(exchange.new_step_with_it).max(busiest(exchange.old_step_without_it));
         let eases = busiest(exchange.new_step) - then;
@@ -104,6 +149,38 @@ pub fn choose_conversion(
         }
     }
     best
+}
+
+/// Is it worth its price that this machine works again sooner?
+///
+/// A mechanic stays if his repair would wait without him, or another one would: if more mechanics
+/// are there with nothing to do than machines wait for one, somebody goes on with it at the usual
+/// wage.
+///
+/// A van or a mechanic from home is only paid for when the machine has just broken, if that wins
+/// enough and the other machines of the step can't do the usual work alone. And no van if the
+/// machine will be missed for so long that another one can be converted instead: that is cheaper,
+/// and nearly as quick.
+pub fn pays_for(settings: &ExpertSettings, factory: &Factory, floor: &Floor, help: &Help) -> bool {
+    let sooner = Sooner::new(factory, floor, help);
+    if let Help::Stay(_) = help {
+        return free_mechanics(factory, floor).len() as f64 <= sooner.other_repairs_wait;
+    }
+    let machine = help.machine();
+    let has_just_broken = matches!(
+        floor.machines[machine].state,
+        MachineState::Broken(broken) if broken.since == floor.now
+    );
+    let conversions = factory.numbers.conversions.as_ref();
+    let minutes_out = minutes_out(factory, floor)[machine];
+    let is_missed_for_long =
+        conversions.is_some_and(|rules| minutes_out >= rules.missed_after_minutes as f64);
+    let is_better_converted =
+        matches!(help, Help::Express(_)) && is_missed_for_long && sooner.can_be_converted_to;
+    has_just_broken
+        && sooner.minutes_won >= settings.help_must_win_hours * 60.0
+        && sooner.others_on_a_usual_day > 1.0
+        && !is_better_converted
 }
 
 /// The place of the job with the most marks. Of equal ones, the bike that arrived first, then

@@ -20,6 +20,7 @@
     "other_work_delays_times": 0.0523,
     "busy_minute_costs": 0.484,
     "hours_ahead_are_normal": 0.521,
-    "conversion_must_ease": 0.227
+    "conversion_must_ease": 0.227,
+    "help_must_win_hours": 1.0
   }
 }

@@ -32,6 +32,7 @@ from bikefactory.rules import (
     _with_fingerprints,
     can_pay_for_sooner,
     has_more_choices,
+    learned_from_few,
     new_network,
 )
 from bikefactory.runs import Runs, training
@@ -126,7 +127,9 @@ class Training(_Record):
 def begin(factory: Factory, seed: int, start: Network | None = None) -> Training:
     """A new training, from random numbers, or from a network that learned something before."""
     knows = here = ""
-    if start and has_more_choices(start) != factory.has_more_choices:
+    if start and learned_from_few(start):
+        knows, here = "learned when only a few conversions were offered", "all of them are"
+    elif start and has_more_choices(start) != factory.has_more_choices:
         knows, here = (
             ("learned to refuse orders and convert machines", "it can do neither")
             if has_more_choices(start)
@@ -134,10 +137,10 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
         )
     elif start and can_pay_for_sooner(start) != factory.has_sooner_for_money:
         knows, here = (
-            ("learned to pay for express parts and to call in mechanics", "it can do neither")
+            ("learned to pay for a machine to work again sooner", "nothing like that is for sale")
             if can_pay_for_sooner(start)
             else (
-                "never learned to pay for express parts or to call in mechanics",
+                "never learned to pay for a machine to work again sooner",
                 "it has to decide that",
             )
         )

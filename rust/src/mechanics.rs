@@ -1,16 +1,17 @@
 //! What our own mechanics will do next, if nobody helps them and nothing else breaks. Whoever is asked to
 //! pay for help must know how it would go without (D-051).
 //!
-//! Nothing is added up here: a copy of the floor is played on by its own rules, the same functions that
-//! the simulator uses. So it is known who goes home at 16:00, who stays and what waits in the queue.
-//! Only one thing is a guess: whoever runs the factory chooses which repair goes first. Here it is
-//! always the shortest, as for the simple rules.
+//! Nothing is added up here: a copy of the floor is played on by its own rules, the same functions
+//! that the simulator uses. So it is known who goes home at 16:00 and what waits in the queue. Two
+//! things are a guess about whoever runs the factory, because he chooses them himself (D-052). Here
+//! the shortest repair always goes first, as for the simple rules, and nobody stays when his shift
+//! ends or is called in later on.
 
 use crate::choices::{Repair, broken_machines, possible_repairs};
 use crate::factory::Factory;
 use crate::floor::{Floor, MachineState, MechanicAtWork};
 use crate::rules::shortest_repair;
-use crate::stays::end_shift;
+use crate::stays::{cut_short, end_shift};
 
 /// What our own mechanics do for each machine, by its place in the factory file. `None`: never, because
 /// there is no mechanic.
@@ -77,7 +78,9 @@ fn do_what_is_due(factory: &Factory, ahead: &mut Floor) {
         }
     }
     for machine in 0..ahead.machines.len() {
-        end_shift(factory, ahead, machine);
+        if cut_short(factory, ahead, machine).is_some() {
+            end_shift(ahead, machine, false);
+        }
     }
     loop {
         let repairs = possible_repairs(factory, ahead);
@@ -97,6 +100,22 @@ pub fn begin(floor: &mut Floor, repair: &Repair) {
             until_done: false,
         });
     }
+}
+
+/// What is left of the repair at this machine, and the mechanic who does it, or who is on the way.
+pub fn repair_going_on(floor: &Floor, machine: usize) -> Option<(Repair, MechanicAtWork)> {
+    let MachineState::Broken(broken) = floor.machines[machine].state else {
+        return None;
+    };
+    let at_work = broken.mechanic?;
+    let repair = Repair {
+        mechanic: at_work.mechanic,
+        machine,
+        size: broken.size,
+        broken_since: broken.since,
+        minutes_left: broken.work_left(floor.now),
+    };
+    Some((repair, at_work))
 }
 
 /// The next minute in which something changes for the mechanics: one of them comes, is done or goes

@@ -83,7 +83,7 @@ from bikefactory.records import (
     code_version,
     played_before,
 )
-from bikefactory.report import journey, summary
+from bikefactory.report import journey, summary, who_chose
 from bikefactory.rules import (
     ABOUT,
     COURSE_FILE,
@@ -240,8 +240,7 @@ def _mechanic_stays(factory: Factory) -> str:
         return ""
     return (
         f"But if {factory.mechanic_stays.at_most_hours} hours or less are missing when the shift "
-        "ends, the mechanic stays until\nit is done, as long as that repair or another one would "
-        "wait without him.\n"
+        "ends, the mechanic can stay\nuntil it is done. That is asked each time.\n"
     )
 
 
@@ -250,10 +249,9 @@ def _mechanic_called_in(factory: Factory) -> str:
     if not call or not factory.mechanics_can_be_called_in:
         return ""
     return (
-        "When a machine breaks and the mechanic on shift has other repairs to do first,\n"
-        "the other one can be called in from home. He is there after "
-        f"{call.there_after_minutes} minutes, or as soon\nas he has had {call.hours_of_rest} "
-        "hours of rest.\n"
+        "When a broken machine waits for a mechanic, one who is at home can be called in. He is\n"
+        f"there after {call.there_after_minutes} minutes, or as soon as he has had "
+        f"{call.hours_of_rest} hours of rest.\n"
     )
 
 
@@ -800,7 +798,8 @@ def _show_genetic(args: argparse.Namespace) -> str:
         "\nIt accepts a new order if the sum of its own facts is 0 or more, and converts a\n"
         "machine if that sum is above 0."
         + (
-            " It pays for an express part, and calls in a\nmechanic, by the same rule."
+            " It pays for an express part,\nand for a mechanic who stays or is called in, by the "
+            "same rule."
             if SOONER_FACTS.keys() <= known
             else ""
         )
@@ -858,7 +857,10 @@ def _listed(title: str, names: Sequence[str]) -> str:
 
 
 def _run(args: argparse.Namespace) -> str:
-    text, run = _played(args, load_factory(args.factory), summary, journey)
+    factory = load_factory(args.factory)
+    text, run, played, method = _played(args, factory, summary, journey)
+    if args.order is None:
+        text += "\n\n" + who_chose(factory, played, ABOUT[args.rule].title, method.rule)
     return text if args.save is None else f"{text}\n\n{_save(run, Path(args.save))}"
 
 
@@ -873,7 +875,7 @@ def _played(
     factory: Factory,
     about_the_run: Callable[[Factory, Sequence[Day], Simulation, Simulation | None], str],
     about_one_order: Callable[[Factory, Sequence[Day], Simulation, str], str],
-) -> tuple[str, Run]:
+) -> tuple[str, Run, Simulation, Method]:
     """Plays what `run` and `money` were asked for, and writes one of the two texts about it."""
     run, title = _made_up_run(factory, args) if args.week is not None else _own_run(factory, args)
     played = run.start()
@@ -887,7 +889,7 @@ def _played(
             f"Jobs, {ABOUT[args.rule].title}: {ABOUT[args.rule].jobs}.\n"
             f"Mechanic: {ABOUT[args.rule].repairs}.\n\n"
         ) + about_the_run(factory, run.days, played, _all_accepted(run, played, method.rule))
-    return _warning(factory, [method]) + _beginner(method) + text, run
+    return _warning(factory, [method]) + _beginner(method) + text, run, played, method
 
 
 def _all_accepted(run: Run, played: Simulation, rule: Rule) -> Simulation | None:

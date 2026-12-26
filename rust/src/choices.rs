@@ -127,20 +127,24 @@ fn paint_change(factory: &Factory, machine: &Machine, bike: &Bike) -> u64 {
 /// mechanic yet, with each free mechanic (D-023).
 pub fn possible_repairs(factory: &Factory, floor: &Floor) -> Vec<Repair> {
     let mut repairs = Vec::new();
-    for (machine, broken) in broken_machines(floor) {
-        if broken.mechanic.is_none() && broken.part_arrives <= floor.now {
-            for mechanic in different_free_mechanics(factory, floor) {
-                repairs.push(Repair {
-                    mechanic,
-                    machine,
-                    size: broken.size,
-                    broken_since: broken.since,
-                    minutes_left: broken.minutes_left,
-                });
-            }
+    for (machine, broken) in waiting_repairs(floor) {
+        for mechanic in different_free_mechanics(factory, floor) {
+            repairs.push(Repair {
+                mechanic,
+                machine,
+                size: broken.size,
+                broken_since: broken.since,
+                minutes_left: broken.minutes_left,
+            });
         }
     }
     repairs
+}
+
+/// The machines that a mechanic could repair now, if one has time.
+pub fn waiting_repairs(floor: &Floor) -> impl Iterator<Item = (usize, &Broken)> {
+    broken_machines(floor)
+        .filter(|(_, broken)| broken.mechanic.is_none() && broken.part_arrives <= floor.now)
 }
 
 /// The broken machines, each with its place in the factory file.

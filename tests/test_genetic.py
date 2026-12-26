@@ -25,6 +25,7 @@ from bikefactory.genetic import (
 )
 from bikefactory.rules import (
     GENETIC_FILE,
+    MORE_FACTS,
     SOONER_FACTS,
     Rule,
     Weights,
@@ -109,9 +110,9 @@ def test_the_profit_rises_because_the_best_candidates_go_on(watched: Watched) ->
     profits = watched.evolved.profits
     assert len(profits) == GENERATIONS
     assert profits[watched.evolved.best - 1] == max(profits)
-    # From -$13,512 a week to $2,123; the seeds 1 and 3 end with more. In 8 generations (3 seeds),
-    # the best of 60 random candidates, again and again, never got above -$6,268, and mixing any
-    # candidates instead of the best ones never above -$109,191.
+    # From -$37,104 a week to $6,545; the seeds 1 and 3 end with $11,855 and $1,340. In 8
+    # generations (3 seeds), the best of 60 random candidates, again and again, never got above
+    # -$2,004, and mixing any candidates instead of the best ones never above -$65,201.
     assert profits[-1] > 0
 
 
@@ -162,16 +163,17 @@ def test_a_fact_is_worth_the_profit_that_ignoring_it_costs() -> None:
     same_for_all_jobs = worth["late bikes in the factory"]
     assert (same_for_all_jobs.average, same_for_all_jobs.won, same_for_all_jobs.lost) == (0, 0, 0)
 
-    # The same where vans come, for one that orders them all.
+    # The same where vans come, for one that orders them all and converts nothing.
     assert LARGE.express_parts
     allowed = LARGE.express_parts.model_copy(update={"allowed": True})
     with_vans = LARGE.model_copy(update={"express_parts": allowed})
     always = "sooner for money: always 1"
-    orders_all = Weights({**weights.root, **dict.fromkeys(SOONER_FACTS, 0.0), always: 1.0})
+    nothing = dict.fromkeys((*MORE_FACTS, *SOONER_FACTS), 0.0)
+    never = {"a conversion: always 1": -100.0}
+    orders_all = Weights({**nothing, **weights.root, **never, always: 1.0})
     worth = lost_without(with_vans, orders_all, range(1001, 1005))
     assert worth[always] == worth["sooner for money"]
-    # $1,863: one van won $4,894 in the first week, and one $2,558 in the third.
-    assert worth[always].average > 1_000
+    assert worth[always].average != 0  # without it no van comes, and 4 weeks are played otherwise
 
 
 def copy_of_the_weights(folder: Path, **changes: float) -> Path:

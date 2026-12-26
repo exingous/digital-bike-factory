@@ -7,7 +7,7 @@ use crate::conversion::Exchange;
 use crate::factory::Factory;
 use crate::floor::{Bike, BikeState, Floor, MachineState};
 use crate::offer::Offer;
-use crate::outlook::works_again_in;
+use crate::outlook::minutes_out;
 use crate::score::open_minutes_until;
 use crate::sooner::Sooner;
 
@@ -192,8 +192,8 @@ pub static ORDER_FACTS: &[Fact<Offer>] = &[
     fact("order", "always 1", |_| 1.0, 1.0, YES_OR_NO),
 ];
 
-/// What is known about a conversion that could start (D-048). The last one says how much is enough, as
-/// for an order.
+/// What is known about a conversion that could start (D-048). The one that is always 1 says how much is
+/// enough, as for an order.
 #[rustfmt::skip]
 pub static CONVERSION_FACTS: &[Fact<Exchange>] = &[
     fact("conversion", "how busy the new step is for 3 hours", |of| of.new_step[0], 1.0, (0.0, 4.0)),
@@ -206,6 +206,10 @@ pub static CONVERSION_FACTS: &[Fact<Exchange>] = &[
     fact("conversion", "share of places taken before the new step", |of| of.places_taken, 1.0, (0.0, 1.5)),
     fact("conversion", "the machine goes back to its own step", |of| yes(of.goes_back), 1.0, YES_OR_NO),
     fact("conversion", "a conversion: always 1", |_| 1.0, 1.0, YES_OR_NO),
+    // The published files don't know these two, so they have to be the last ones: see
+    // `published.rs`.
+    fact("conversion", "broken machines that the mechanic could repair instead", |of| of.repairs_wait, 2.0, (0.0, 3.0)),
+    fact("conversion", "another machine that works stays at the old step", |of| yes(of.keeps_one), 1.0, YES_OR_NO),
 ];
 
 /// What is known when a broken machine could work again sooner for money (D-051). The last one says how
@@ -217,6 +221,7 @@ pub static SOONER_FACTS: &[Fact<Sooner>] = &[
     fact("sooner for money", "how busy its step is without it for 3 hours", |of| of.busy, 1.0, (0.0, 4.0)),
     fact("sooner for money", "how busy a usual day keeps the other machines of its step", |of| of.others_on_a_usual_day, 1.0, (0.0, 4.0)),
     fact("sooner for money", "another machine can be converted to its step", |of| yes(of.can_be_converted_to), 1.0, YES_OR_NO),
+    fact("sooner for money", "other repairs that wait for a mechanic", |of| of.other_repairs_wait, 2.0, (0.0, 3.0)),
     fact("sooner for money", "sooner for money: always 1", |_| 1.0, 1.0, YES_OR_NO),
 ];
 
@@ -343,15 +348,16 @@ impl Moment<'_> {
     }
 
     fn count_machines(&mut self) {
-        for (place, machine) in self.floor.machines.iter().enumerate() {
+        let minutes_out = minutes_out(self.factory, self.floor);
+        for (machine, minutes) in self.floor.machines.iter().zip(minutes_out) {
             let step = &mut self.steps[machine.step];
             step.machines += 1.0;
             match machine.state {
                 MachineState::Free => step.free_machines += 1.0,
                 MachineState::Broken(broken) => {
-                    let left = works_again_in(self.factory, self.floor, place) as f64 / HOUR;
                     let is_repaired = broken.mechanic.is_some();
-                    step.broken_machines += if is_repaired { left.min(1.0) } else { 1.0 };
+                    let hours = minutes / HOUR;
+                    step.broken_machines += if is_repaired { hours.min(1.0) } else { 1.0 };
                 }
                 // One that is being converted is not broken either: it works again within the hour.
                 MachineState::InWork | MachineState::Blocked | MachineState::Converting { .. } => {}
@@ -549,16 +555,15 @@ mod tests {
     use crate::call_in::{CallRules, possible_call};
     use crate::carts::CartNumbers;
     use crate::choices::{possible_repairs, possible_trios};
-    use crate::conversion::{
-        Conversion, ConversionRules, possible_conversions, steps_that_miss_a_machine,
-    };
+    use crate::conversion::{Conversion, ConversionRules, possible_conversions};
     use crate::express::{ExpressPart, ExpressRules, possible_express_part};
     use crate::factory::{FactoryNumbers, Order, Shift, Worker};
     use crate::floor::{Area, Broken, Leg, Machine, MechanicAtWork};
     use crate::map::Drawing;
     use crate::money::{EachDay, LatePenalty, MoneyNumbers};
     use crate::score::ScoreRules;
-    use crate::stays::StayRules;
+    use crate::sooner::Help;
+    use crate::stays::{StayRules, cut_short, may_stay};
 
     const RED: Option<usize> = Some(0);
     const BLUE: Option<usize> = Some(1);
@@ -589,6 +594,7 @@ mod tests {
                 worker(evening, [Some(1.0), Some(1.3), Some(1.0), None]), // not there yet
             ],
             places: vec![None, None, Some(1), Some(4)],
+            usual_work: vec![0.0; 4],
             carts: None,
             mechanics: vec![morning],
             open_minutes: 960,
@@ -966,15 +972,14 @@ mod tests {
     }
 
     #[test]
-    fn a_repair_that_ends_in_the_night_counts_until_midnight_and_one_to_come_from_now() {
+    fn a_repair_counts_until_it_is_done_as_far_as_anybody_knows_and_the_night_does_not() {
         let mut numbers = factory().numbers;
         let (evening, morning) = (0, 1);
         numbers.mechanics = vec![numbers.workers[4].shift, numbers.workers[0].shift];
-        let stays = StayRules {
+        numbers.mechanic_stays = Some(StayRules {
             at_most_minutes: 240,
             price_of_an_hour: 54_00,
-        };
-        numbers.mechanic_stays = Some(stays);
+        });
         let factory = Factory::new(numbers).unwrap();
         let check_repair = |now, minutes_left, at_work, share| {
             let mut floor = floor();
@@ -989,16 +994,15 @@ mod tests {
             let job = Moment::new(&factory, &floor).job(from_paint);
             check(JOB_FACTS, &job, &[(next, share)]);
         };
-        // At 23:50 all of a repair at one of the 2 assemble machines is still to do. 250 minutes: 4 hours
-        // after midnight, so it is out for 10 minutes. One more, and it waits.
+        // At 23:50 there are 40 minutes to go at one of the 2 assemble machines. Nobody knows yet
+        // that he will stay. If not, the next one does the last 30 from 08:00 on: it is out for 40.
         let late = 1440 + 950;
         let at_work = MechanicAtWork {
             mechanic: evening,
             since: late,
             until_done: false,
         };
-        check_repair(late, 250, at_work, 10.0 / 60.0 / 2.0);
-        check_repair(late, 251, at_work, 1.0 / 2.0);
+        check_repair(late, 40, at_work, 40.0 / 60.0 / 2.0);
 
         // At 18:00 the one of the morning was called in and comes at 18:10, for 20 minutes: it is out for 30.
         let now = 1440 + 600;
@@ -1111,27 +1115,25 @@ mod tests {
         let mut with_a_job = floor.machines[4].clone();
         with_a_job.state = MachineState::InWork;
         floor.machines.push(with_a_job);
-        let only_one = |floor: &Floor| {
-            let missing = steps_that_miss_a_machine(&factory, floor);
-            let possible = possible_conversions(&factory, floor, &missing);
-            assert_eq!(possible.len(), 1);
-            (possible[0], Exchange::all(&factory, floor, &possible))
+        floor.machines[2].state = floor.machines[3].state.clone(); // two broken ones at paint
+        let becomes_a_test_bench = |floor: &Floor, machine: usize| {
+            let possible = possible_conversions(&factory, floor);
+            let is_it = |one: &&Conversion| (one.machine, one.to) == (machine, 3);
+            let this = *possible.iter().find(is_it).unwrap();
+            Exchange::all(&factory, floor, &[this]).remove(0)
         };
+        // Of the family only machine 4 is free, and of the mechanics the third one. It is offered
+        // to both other steps, also to the one that misses nothing.
+        let offered = possible_conversions(&factory, &floor);
+        let from_to: Vec<_> = offered.iter().map(|c| (c.mechanic, c.from, c.to)).collect();
+        assert_eq!(from_to, [(2, 2, 0), (2, 2, 3)]);
 
         // Work ahead: 300 minutes at assemble and 20 at test, as for a new order. Without any machine,
         // test counts as a quarter of one. Machine 4 would leave assemble with the one that has a job,
         // the one that is ready in 10 minutes and the one that is repaired in 30.
-        let (offered, facts) = only_one(&floor);
-        let becomes_a_test_bench = Conversion {
-            mechanic: 2,
-            machine: 4,
-            from: 2,
-            to: 3,
-        };
-        assert_eq!(offered, becomes_a_test_bench);
         check(
             CONVERSION_FACTS,
-            &facts[0],
+            &becomes_a_test_bench(&floor, 4),
             &[
                 ("how busy the new step is for 3 hours", 20.0 / 45.0),
                 ("how busy the new step is for 12 hours", 20.0 / 180.0),
@@ -1158,21 +1160,32 @@ mod tests {
                 ("share of places taken before the new step", 0.25),
                 ("the machine goes back to its own step", 0.0),
                 ("a conversion: always 1", 1.0),
+                (
+                    "broken machines that the mechanic could repair instead",
+                    2.0 / 2.0, // those at paint
+                ),
+                ("another machine that works stays at the old step", 1.0),
             ],
         );
 
-        // Without that one nothing could be offered: the conversion of machine 7 can still fail.
+        // Without that one no other machine is sure to stay: the conversion of machine 7 can still
+        // fail. And one of the two at paint works again.
         let last = floor.machines.pop().unwrap();
-        assert_eq!(possible_conversions(&factory, &floor, &[3]), []);
+        floor.machines[3].state = MachineState::Free;
+        let repairs = "broken machines that the mechanic could repair instead";
+        let stays = "another machine that works stays at the old step";
+        let differs = [(repairs, 1.0 / 2.0), (stays, 0.0)];
+        check(CONVERSION_FACTS, &becomes_a_test_bench(&floor, 4), &differs);
         floor.machines.push(last);
 
-        // Then it is ready, and machine 4 has a job: the one that was converted can go back.
+        // Then machine 7 is ready: the one that was converted can go back.
         floor.machines[7].state = MachineState::Free;
-        floor.machines[4].state = MachineState::InWork;
-        let (offered, facts) = only_one(&floor);
-        assert_eq!((offered.machine, offered.to), (7, 3));
         let goes_back = ("the machine goes back to its own step", 1.0);
-        check(CONVERSION_FACTS, &facts[0], &[goes_back]);
+        check(
+            CONVERSION_FACTS,
+            &becomes_a_test_bench(&floor, 7),
+            &[goes_back],
+        );
     }
 
     #[test]
@@ -1180,11 +1193,10 @@ mod tests {
         let (mut numbers, mut floor) = (factory().numbers, floor());
         numbers.express_parts = Some(ExpressRules {
             minutes: 360,
-            least_minutes_won: 60,
             price: 1500_00,
-            // Without machine 5, the other one at assemble can do 960 of these 961 minutes.
-            usual_work: vec![0.0, 0.0, 961.0, 0.0],
         });
+        // Without machine 5, the other one at assemble can do 960 of these 961 minutes.
+        numbers.usual_work = vec![0.0, 0.0, 961.0, 0.0];
         numbers.conversions = Some(ConversionRules {
             families: vec![vec![0, 3]],
             minutes: 60,
@@ -1196,6 +1208,7 @@ mod tests {
         let factory = Factory::new(numbers).unwrap();
         let part = possible_express_part(&factory, &floor, 5).unwrap();
         assert_eq!((part.arrives, part.instead_of), (NOW + 360, NOW + 1560));
+        let by_van = |floor: &Floor| Sooner::new(&factory, floor, &Help::Express(part));
         // 300 minutes of work are ahead of assemble, as for a repair, and machine 4 can do 180 in 3 hours.
         let expected = [
             ("how much sooner the machine works again", 12.0 / 16.0),
@@ -1206,11 +1219,12 @@ mod tests {
                 961.0 / 960.0,
             ),
             ("another machine can be converted to its step", 0.0),
+            // The one at paint. This one still has no part.
+            ("other repairs that wait for a mechanic", 1.0 / 2.0),
             ("sooner for money: always 1", 1.0),
         ];
         assert_eq!(expected.len(), SOONER_FACTS.len());
-        let sooner = Sooner::by_express(&factory, &floor, &part);
-        check(SOONER_FACTS, &sooner, &expected);
+        check(SOONER_FACTS, &by_van(&floor), &expected);
 
         // If the usual part comes a day later, the van wins 9 hours and the whole last day with orders, 25
         // in all. More than 16 count as 16.
@@ -1218,32 +1232,31 @@ mod tests {
             instead_of: part.instead_of + 1440,
             ..part
         };
-        let sooner = Sooner::by_express(&factory, &floor, &later);
+        let sooner = Sooner::new(&factory, &floor, &Help::Express(later));
         assert_eq!(sooner.minutes_won, 25.0 * 60.0);
         let most = ("how much sooner the machine works again", 1.0);
         check(SOONER_FACTS, &sooner, &[most]);
 
         // On the last day that brings orders, only the 9 hours until midnight count.
         floor.orders_end = 1440 + 960;
-        let sooner = Sooner::by_express(&factory, &floor, &part);
         let less = ("how much sooner the machine works again", 9.0 / 16.0);
-        check(SOONER_FACTS, &sooner, &[less]);
+        check(SOONER_FACTS, &by_van(&floor), &[less]);
 
         // The other one is out too, and the mechanic begins with the 45 minutes at paint. With 315 it still
         // works again when the van is there. With one more, assemble is left without any machine: that
-        // counts as a quarter of one. More than 4 times too much counts as 4.
+        // counts as a quarter of one. More than 4 times too much counts as 4. Two others wait now.
         for (minutes, others) in [(315, 961.0 / 960.0), (316, 4.0)] {
             floor.machines[4].state = breaks_now(NOW, minutes, None);
-            let sooner = Sooner::by_express(&factory, &floor, &part);
             let fact = "how busy a usual day keeps the other machines of its step";
-            check(SOONER_FACTS, &sooner, &[(fact, others)]);
+            let waits = "other repairs that wait for a mechanic";
+            let expected = [(fact, others), (waits, 2.0 / 2.0)];
+            check(SOONER_FACTS, &by_van(&floor), &expected);
         }
 
         // If it was converted, it is one for tests now, and a saw could become another one.
         floor.machines[5].step = 3;
-        let sooner = Sooner::by_express(&factory, &floor, &part);
         let can_be_converted = ("another machine can be converted to its step", 1.0);
-        check(SOONER_FACTS, &sooner, &[can_be_converted]);
+        check(SOONER_FACTS, &by_van(&floor), &[can_be_converted]);
     }
 
     fn breaks_now(
@@ -1268,17 +1281,11 @@ mod tests {
         floor.worked_until = vec![None, None];
         numbers.mechanic_called_in = Some(CallRules {
             minutes: 60,
-            least_minutes_won: 60,
             paid_at_least_minutes: 240,
             price_of_an_hour: 54_00,
             rest_minutes: 600,
-            usual_work: vec![0.0, 0.0, 1200.0, 0.0],
         });
-        numbers.conversions = Some(ConversionRules {
-            families: vec![vec![0, 2]],
-            minutes: 60,
-            missed_after_minutes: 91,
-        });
+        numbers.usual_work = vec![0.0, 0.0, 1200.0, 0.0];
         // The one on shift begins with 4 hours of work at paint when an assemble machine breaks for 90
         // minutes. It would work again at 14:30. With a call it is 11:30.
         let at_work = MechanicAtWork {
@@ -1288,9 +1295,10 @@ mod tests {
         };
         floor.machines[3].state = breaks_now(NOW, 240, Some(at_work));
         floor.machines[5].state = breaks_now(NOW, 90, None);
-        let mut factory = Factory::new(numbers).unwrap();
+        let factory = Factory::new(numbers).unwrap();
         let call = possible_call(&factory, &floor, 5).unwrap();
         assert_eq!((call.arrives, call.instead_of), (NOW + 60, NOW + 240));
+        let by_call = |floor: &Floor| Sooner::new(&factory, floor, &Help::Call(call));
         // 4 hours at $54. In the next 3 hours machine 4 can do 180 minutes, and this one nothing.
         let expected = [
             ("how much sooner the machine works again", 3.0 / 16.0),
@@ -1301,14 +1309,13 @@ mod tests {
                 1.25,
             ),
             ("another machine can be converted to its step", 0.0),
+            ("other repairs that wait for a mechanic", 0.0),
             ("sooner for money: always 1", 1.0),
         ];
-        let sooner = Sooner::by_call(&factory, &floor, &call);
-        check(SOONER_FACTS, &sooner, &expected);
+        check(SOONER_FACTS, &by_call(&floor), &expected);
 
         // The other assemble machine is out too, until 09:30. When help is there at 10:00 it works again,
         // and does what it did above. In the next 3 hours it can do 150 minutes.
-        let works = floor.machines[4].state;
         let nearly_done = MechanicAtWork {
             mechanic: 1,
             since: NOW,
@@ -1317,22 +1324,51 @@ mod tests {
         floor.machines[4].state = breaks_now(NOW, 30, Some(nearly_done));
         let others = "how busy a usual day keeps the other machines of its step";
         let busy = "how busy its step is without it for 3 hours";
-        let sooner = Sooner::by_call(&factory, &floor, &call);
-        check(SOONER_FACTS, &sooner, &[(others, 1.25), (busy, 2.0)]);
+        check(
+            SOONER_FACTS,
+            &by_call(&floor),
+            &[(others, 1.25), (busy, 2.0)],
+        );
 
         // It needs the same 30 minutes, but waits until our own one is done at paint, at 13:00. So nobody
         // else assembles when help is there, nor in the next 3 hours: both facts are at their limit.
         floor.machines[4].state = breaks_now(NOW, 30, None);
-        let sooner = Sooner::by_call(&factory, &floor, &call);
-        check(SOONER_FACTS, &sooner, &[(others, 4.0), (busy, 4.0)]);
-        floor.machines[4].state = works;
+        let waits = "other repairs that wait for a mechanic";
+        let expected = [(others, 4.0), (busy, 4.0), (waits, 1.0 / 2.0)];
+        check(SOONER_FACTS, &by_call(&floor), &expected);
+    }
 
-        // Another machine is only converted for one that is out for long.
-        let rules = factory.numbers.conversions.as_mut().unwrap();
-        rules.missed_after_minutes = 90;
-        let sooner = Sooner::by_call(&factory, &floor, &call);
-        let can_be_converted = ("another machine can be converted to its step", 1.0);
-        check(SOONER_FACTS, &sooner, &[can_be_converted]);
+    #[test]
+    fn what_the_ai_sees_of_a_mechanic_who_can_stay_is_the_same_in_the_same_measure() {
+        let (mut numbers, mut floor) = (factory().numbers, floor());
+        numbers.mechanics = vec![numbers.workers[0].shift, numbers.workers[4].shift];
+        numbers.mechanic_stays = Some(StayRules {
+            at_most_minutes: 240,
+            price_of_an_hour: 27_00,
+        });
+        // At 16:00 the first one has 40 minutes left at an assemble machine. A repair of 30 minutes
+        // waits at paint. The second one comes now and begins with that: the shortest goes first.
+        floor.now = 1440 + 480;
+        let since = floor.now - 60;
+        let at_work = MechanicAtWork {
+            mechanic: 0,
+            since,
+            until_done: false,
+        };
+        floor.machines[3].state = breaks_now(since, 30, None);
+        floor.machines[5].state = breaks_now(since, 100, Some(at_work));
+        let factory = Factory::new(numbers).unwrap();
+        let rest = cut_short(&factory, &floor, 5).unwrap();
+        assert!(may_stay(&factory, &floor, 0, rest.minutes_left));
+        // If he stays it works at 16:40, else at 17:10. 40 minutes at $27 an hour are $18.
+        let expected = [
+            ("how much sooner the machine works again", 0.5 / 16.0),
+            ("what that costs", 0.018),
+            ("another machine can be converted to its step", 0.0),
+            ("other repairs that wait for a mechanic", 1.0 / 2.0),
+        ];
+        let sooner = Sooner::new(&factory, &floor, &Help::Stay(rest));
+        check(SOONER_FACTS, &sooner, &expected);
     }
 
     #[test]

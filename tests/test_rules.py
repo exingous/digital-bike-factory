@@ -43,6 +43,7 @@ EXPERT = ExpertSettings(
     busy_minute_costs=0,
     hours_ahead_are_normal=0,
     conversion_must_ease=0.5,
+    help_must_win_hours=1,
 )
 SIMPLE: list[Rule] = ["oldest-first", "closest-deadline", "quickest-first"]
 
@@ -554,7 +555,7 @@ def test_the_expert_rule_and_the_trained_network_are_far_ahead_of_the_others() -
     for week in zip(*played, strict=True):
         expert, network, *others = (aim(one) for one in week)
         assert max(others) < -100_000
-        # At least $14,136. After 10 of its generations the network never had more than $1,829.
+        # At least $12,037. After 10 of its generations the network never had more than $1,829.
         assert min(expert, network) > 10_000
 
 
@@ -583,7 +584,8 @@ def test_tuning_leaves_the_settings_alone_that_change_nothing_in_this_factory() 
         (True, True, set()),
     ):
         now = tuned(refuses, converts)
-        assert {name for name in start if now[name] == start[name]} == unchanged
+        never_tuned = {"help_must_win_hours"}
+        assert {name for name in start if now[name] == start[name]} == unchanged | never_tuned
 
 
 def test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_weeks() -> None:
@@ -602,5 +604,5 @@ def test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_w
     weeks = Runs(large, "tuning").started(range(1001, 1005))
     before, after = (aim(average(played)) for played in play_many(weeks, rules))
     assert after > before
-    # From $9,545 to $16,801 a week. Tuned for points, the seeds 1 to 4 end at $13,376 at most.
+    # From $10,610 to $17,070 a week; the seeds 2 to 4 end at $15,028 at least.
     assert after > 15_000

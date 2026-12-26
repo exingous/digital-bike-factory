@@ -12,8 +12,8 @@ from bikefactory.factory import Factory, MechanicCalledIn, load_factory
 from bikefactory.money_report import earned
 from bikefactory.orders import Day
 from bikefactory.report import summary
-from bikefactory.rules import FACTS, MORE_FACTS, SOONER_FACTS, Rule, Weights
-from bikefactory.simulator import Breakdown, CallEvent, RepairEvent, Simulation
+from bikefactory.rules import FACTS, MORE_FACTS, SOONER_FACTS, Rule, Weights, load_expert
+from bikefactory.simulator import Breakdown, Call, CallEvent, RepairEvent, Simulation
 
 Repairs = list[tuple[int, str, str, str]]
 
@@ -24,7 +24,7 @@ def two_shifts(tiny: Factory, **changes: object) -> Factory:
     hours of rest."""
     shifts = {"Day": {"start": "08:00", "end": "16:00"}, "Late": {"start": "16:00", "end": "24:00"}}
     speed = dict.fromkeys(tiny.steps, 1.0)
-    calls = {"there_after_minutes": 60, "least_hours_won": 1, "paid_at_least_hours": 4}
+    calls = {"there_after_minutes": 60, "paid_at_least_hours": 4}
     both = {
         "shifts": shifts,
         "workers": {
@@ -101,16 +101,15 @@ def test_the_one_at_home_comes_for_this_repair_and_goes_home_and_the_report_says
     ]
     assert run.finished()["day 1 O1"] == 220 + 30
     # 4 x $18. Day 1 and day 2 have orders and a bike each.
-    assert "\nMechanics called in from home: 1, of 1 that could have come, for $72\n" in shown
-    row = "assemble day 1 08:30 Mia day 1 11:00 day 1 11:40 day 1 13:00 yes $72 the method itself"
-    assert f"\n{row}\n" in shown
+    assert "\nMechanics called in from home: 1, for $72\n" in shown
+    assert "\nassemble day 1 08:30 Mia day 1 11:00 day 1 11:40 day 1 13:00 $72\n" in shown
     assert "\nassemble small day 1 08:30 2h30 0 min 2h30 40 min day 1 11:40\n" in shown
     assert "\nMechanics called in -$72.00 -$36.00 -$36.00 1 call\n" in shown
 
-    # Without it, Max comes at 13:00 as was foreseen. The report says that somebody could have paid.
+    # Without it, Max comes at 13:00 as was foreseen.
     slow, shown = played(two_shifts(factory), *breakdowns, rule="oldest-first")
     assert slow.finished()["day 1 O1"] == 300 + 40 + 30
-    assert row.replace("yes $72", "no -") in shown
+    assert "\nMechanics called in from home: none\n" in shown
     assert "Mechanics called in -" not in shown
 
     # From 4 hours on every minute counts: 5 hours at $18.
@@ -118,7 +117,7 @@ def test_the_one_at_home_comes_for_this_repair_and_goes_home_and_the_report_says
     assert "\nMechanics called in -$90.00 " in played(two_shifts(factory), *longer)[1]
 
 
-def test_somebody_is_asked_only_if_the_call_wins_an_hour_and_the_step_is_missed(
+def test_the_expert_rule_calls_only_if_that_wins_an_hour_and_the_step_is_missed(
     factory: Factory,
 ) -> None:
     def called(*breakdowns: Breakdown, orders_per_day: int = 8) -> list[tuple[int, str, str, int]]:
@@ -193,7 +192,7 @@ def test_nobody_is_called_who_is_still_on_the_way_or_at_work(factory: Factory) -
     assert again == [first, (130, "cut-2", "Mia", 190)]
 
 
-def test_who_is_asked_knows_which_other_machines_wait_in_the_queue(factory: Factory) -> None:
+def test_the_expert_rule_knows_which_other_machines_wait_in_the_queue(factory: Factory) -> None:
     # As above, one saw is enough for 26 bikes a day. Max is busy until 13:00. At 10:00 a saw breaks
     # for 40 minutes, and nobody needs Mia. When the other one breaks at 10:10, both are out until
     # Max comes: the first one is not back after 40 minutes.
@@ -206,7 +205,8 @@ def test_who_is_asked_knows_which_other_machines_wait_in_the_queue(factory: Fact
 
     # The same in the large factory. Decals has 2 machines. Victor repairs Weld 1 until 16:00.
     # At 11:10 the first one breaks and at 11:20 the second one. Wanda could be there at 12:20.
-    large = load_factory(Path(__file__).parents[1] / "data/factory.json")
+    root = Path(__file__).parents[1]
+    large = load_factory(root / "data/factory.json")
     rules = large.mechanic_called_in
     assert rules
     allowed = rules.model_copy(update={"allowed": True})
@@ -214,40 +214,73 @@ def test_who_is_asked_knows_which_other_machines_wait_in_the_queue(factory: Fact
     decals = small(190, "decals-1", 45), small(200, "decals-2", 50)
     no_orders = [Day(id="d", seed=0, orders=())] * 2
     run = Simulation(large, no_orders, {}, [small(180, "weld-1", 300), *decals])
-    run.play("oldest-first")
+    run.play(load_expert(root / "data/expert-rule.json").rule)
     assert calls(run) == [(200, "decals-2", "Wanda", 260)]
 
 
-def test_who_is_asked_knows_when_our_own_mechanic_comes(factory: Factory) -> None:
+def test_who_is_asked_knows_when_our_own_mechanic_comes_if_nobody_stays(factory: Factory) -> None:
     def said_and_came(here: Factory, *breakdowns: Breakdown) -> tuple[int, int]:
-        """When it was said that our own one comes for the table, and when he came: nobody pays."""
-        run, _ = played(here, *breakdowns, rule="oldest-first")
-        [said] = [event.call.instead_of for event in run.log() if isinstance(event, CallEvent)]
+        """When it was said that our own one comes for the table, as soon as it broke, and when he
+        came: nobody pays, and nobody stays."""
+        run = Simulation(here, [Day(id="d", seed=0, orders=())] * 3, {}, breakdowns)
+        while not (isinstance(help := run.help(), Call) and help.machine == "assemble"):
+            run.pay_for_help(False) if help else run.send_mechanic(0)
+        run.play("oldest-first")
         [came] = [minute for minute, _, what, _ in repairs(run, ["assemble"]) if what == "sent"]
-        return said, came
+        return help.instead_of, came
 
-    goes_home = two_shifts(factory)
-    stays = two_shifts(factory, mechanic_stays={"allowed": True, "at_most_hours": 4})
+    # What the mechanics will choose at the end of their shift is a guess: also where they may stay,
+    # it is that they go home.
+    may_stay = two_shifts(factory, mechanic_stays={"allowed": True, "at_most_hours": 4})
+    for here in two_shifts(factory), may_stay:
+        # Max is at a saw from 11:00, for 6 hours and a half. The table breaks at 13:59 for 40
+        # minutes. At 16:00 Mia takes the shorter repair.
+        a_saw = small(180, "cut-1", 390)
+        assert said_and_came(here, a_saw, small(359, "assemble", 40)) == (480, 480)
+        # The table needs longer than the 90 minutes that are left at the saw: she ends that first.
+        assert said_and_came(here, a_saw, small(300, "assemble", 100)) == (570, 570)
 
-    # Max is at a saw from 11:00, for 6 hours and a half. The table breaks at 13:59 for 40 minutes.
-    # At 16:00 he stays at the saw if he may, and Mia is free. Else she takes the shorter repair.
-    a_saw = small(180, "cut-1", 390)
-    assert said_and_came(stays, a_saw, small(359, "assemble", 40)) == (480, 480)
-    assert said_and_came(goes_home, a_saw, small(359, "assemble", 40)) == (480, 480)
-    # The table needs longer than the 90 minutes that are left at the saw: she ends that first.
-    assert said_and_came(stays, a_saw, small(300, "assemble", 100)) == (480, 480)
-    assert said_and_came(goes_home, a_saw, small(300, "assemble", 100)) == (570, 570)
+        # Mia is at a saw from 16:20, for 10 hours. The table that breaks at 17:20 waits until
+        # 08:00, or until Max has ended the 140 minutes that are left.
+        a_saw = small(500, "cut-1", 600)
+        assert said_and_came(here, a_saw, small(560, "assemble", 40)) == (1440, 1440)
+        assert said_and_came(here, a_saw, small(560, "assemble", 150)) == (1580, 1580)
 
-    # Mia is at a saw from 16:20, for 10 hours. Whether she stays from midnight until 02:20 or not,
-    # the table that breaks at 17:20 waits until 08:00, or until Max has ended the 140 minutes.
-    a_saw = small(500, "cut-1", 600)
-    assert said_and_came(stays, a_saw, small(560, "assemble", 40)) == (1440, 1440)
-    assert said_and_came(stays, a_saw, small(560, "assemble", 150)) == (1440, 1440)
-    assert said_and_came(goes_home, a_saw, small(560, "assemble", 150)) == (1580, 1580)
+        # A part that comes in time counts too: at 12:00 Max is free, and begins at that saw.
+        first, part_comes = small(0, "cut-1", 240), Breakdown(60, "cut-2", "large", 30, 100)
+        assert said_and_came(here, first, part_comes, small(100, "assemble", 40)) == (270, 270)
 
-    # A part that comes in time is in the queue too: at 12:00 Max is free, and begins at the saw.
-    first, part_comes = small(0, "cut-1", 240), Breakdown(60, "cut-2", "large", 30, 100)
-    assert said_and_came(stays, first, part_comes, small(100, "assemble", 40)) == (270, 270)
+
+def test_a_call_is_offered_again_as_soon_as_our_own_mechanic_is_busy(factory: Factory) -> None:
+    # At 16:20 a saw breaks for 200 minutes and the table for 30. Mia is free, so nobody needs Max.
+    # But she may also begin with the saw, or turn the other one into a table for an hour. Then the
+    # table waits, and Max could be there at 17:20.
+    breakdowns = small(500, "cut-1", 200), small(500, "assemble", 30)
+    families = {"allowed": True, "minutes": 60, "missed_after_hours": 12}
+    here = two_shifts(factory, conversions=families | {"families": [["Cut", "Assemble"]]})
+
+    def ours_comes(run: Simulation) -> dict[str, int]:
+        """When, for each machine that Max is offered for at 16:20. He is not called."""
+        said = {}
+        while run.now == 500 and isinstance(help := run.help(), Call):
+            said[help.machine] = help.instead_of
+            run.pay_for_help(False)
+        return said
+
+    run = Simulation(here, [Day(id="d", seed=0, orders=())] * 2, {}, breakdowns)
+    while run.now < 500:
+        run.convert(None)
+    assert ours_comes(run) == {"cut-1": 530, "assemble": 500}
+    she_converts = run.copy()
+    she_converts.convert(0)
+    assert ours_comes(she_converts) == {"cut-1": 590, "assemble": 560}
+
+    run.convert(None)
+    run.send_mechanic([repair.machine for repair in run.repairs()].index("cut-1"))
+    assert run.help() == Call("assemble", "Max", arrives=560, instead_of=700, repair_minutes=30)
+    run.pay_for_help(True)
+    run.play("oldest-first")
+    assert (590, "Max", "repaired", "assemble") in repairs(run)
 
 
 def test_whoever_was_called_in_that_day_does_not_stay_too(factory: Factory) -> None:
@@ -289,35 +322,30 @@ def test_nobody_is_paid_to_stay_for_a_repair_that_a_free_mechanic_can_take(
     ]
 
 
-def test_the_expert_rule_answers_for_a_method_that_never_learned_it_and_the_report_says_so(
+def test_an_ai_calls_if_it_learned_to_and_no_rule_answers_for_one_that_did_not(
     factory: Factory,
 ) -> None:
     # Max is busy until 13:00. Mia is there at 11:00, so the table works again 2 hours sooner.
     breakdowns = small(0, "cut-1", 300), small(30, "assemble", 40)
 
-    def decided(rule: Rule, factory: Factory) -> tuple[bool, str]:
-        shown = played(factory, *breakdowns, rule=rule)[1]
-        [row] = [line for line in shown.splitlines() if " Mia day 1 11:00 " in line]
-        answer, _, who = row.split(" day 1 13:00 ")[1].split(" ", 2)
-        assert ("never learned" in shown) == (who == "the expert rule")
-        return answer == "yes", who
+    def does_call(rule: Rule, factory: Factory) -> bool:
+        return bool(calls(played(factory, *breakdowns, rule=rule)[0]))
 
-    # By hand it is always a yes, also where another machine can become one for this step.
+    # The expert rule calls, also where another machine can become one for this step.
     here = two_shifts(factory)
     families = {"allowed": True, "minutes": 60, "missed_after_hours": 12}
     a_saw_can = two_shifts(factory, conversions=families | {"families": [["Cut", "Assemble"]]})
-    assert decided(EXPERT, here) == decided(EXPERT, a_saw_can) == (True, "the method itself")
+    assert does_call(EXPERT, here) and does_call(EXPERT, a_saw_can)
 
-    # Those that learned pay if their sum is above 0. 2 hours, of the 16 that count as 1, are 0.125.
+    # The others call if their sum is above 0. 2 hours, of the 16 that count as 1, are 0.125.
     sooner, always = "how much sooner the machine works again", "sooner for money: always 1"
     nothing = dict.fromkeys((*FACTS, *MORE_FACTS, *SOONER_FACTS), 0.0)
-    for start, pays in (-0.124, True), (-0.126, False):
-        weights = Weights(nothing | {sooner: 1.0, always: start})
+    for start, enough in (-0.124, True), (-0.126, False):
         numbers = {(sooner, 0): 1.0, (always, 0): start, ("own 0", 0): 1.0, ("last", 0): 1.0}
-        trained = network(numbers, more=True, sooner=True)
-        assert decided(weights, here) == decided(trained, here) == (pays, "the method itself")
-    for never_learned in network({}), Weights(dict.fromkeys(FACTS, 0.0)):
-        assert decided(never_learned, here) == (True, "the expert rule")
+        assert does_call(network(numbers, more=True, sooner=True), here) == enough
+        assert does_call(Weights(nothing | {sooner: 1.0, always: start}), here) == enough
+    for never_learned in network({}), Weights(dict.fromkeys(FACTS, 1.0)):
+        assert not does_call(never_learned, here)
 
 
 def test_where_it_is_switched_off_the_factory_is_the_one_without_it(factory: Factory) -> None:
@@ -325,7 +353,6 @@ def test_where_it_is_switched_off_the_factory_is_the_one_without_it(factory: Fac
     off = MechanicCalledIn(
         allowed=False,
         there_after_minutes=60,
-        least_hours_won=1,
         paid_at_least_hours=4,
         hours_of_rest=11,
     )

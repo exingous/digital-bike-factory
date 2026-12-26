@@ -371,18 +371,9 @@ def test_every_amount_comes_from_the_log_and_none_is_counted_twice() -> None:
         if seed % 11 < 6:
             factory = with_mechanics_called_in(luck, factory)
         run = Simulation(factory, days, variation, breakdowns)
-        while (
-            run.express_part()
-            or run.call()
-            or run.offer()
-            or run.repairs()
-            or run.conversions()
-            or run.trios()
-        ):
-            if run.express_part():
-                run.order_express(luck.random() < 0.5)
-            elif run.call():
-                run.call_in(luck.random() < 0.7)
+        while run.help() or run.offer() or run.repairs() or run.conversions() or run.trios():
+            if run.help():
+                run.pay_for_help(luck.random() < 0.6)
             elif run.offer():
                 run.answer(accept=luck.random() < 0.7)
             elif run.conversions():

@@ -62,9 +62,7 @@ class _Conversions(TypedDict):
 
 class _ExpressParts(TypedDict):
     minutes: int
-    least_minutes_won: int
     price: int
-    usual_work: Sequence[float]
 
 class _MechanicStays(TypedDict):
     at_most_minutes: int
@@ -72,11 +70,9 @@ class _MechanicStays(TypedDict):
 
 class _MechanicCalledIn(TypedDict):
     minutes: int
-    least_minutes_won: int
     paid_at_least_minutes: int
     price_of_an_hour: int
     rest_minutes: int
-    usual_work: Sequence[float]
 
 class _Factory(TypedDict):
     machine_steps: Sequence[int]
@@ -90,6 +86,7 @@ class _Factory(TypedDict):
     paint_change_minutes: int
     score: _ScoreRules
     orders_can_be_refused: bool
+    usual_work: Sequence[float]
     conversions: _Conversions | None
     express_parts: NotRequired[_ExpressParts]
     mechanic_stays: NotRequired[_MechanicStays]
@@ -147,12 +144,15 @@ _BreakdownEvent = tuple[int, Literal["breakdown"], _Breakdown, None]
 _ConversionEvent = tuple[
     int, Literal["converting", "converted", "not converted"], _Conversion, int | None
 ]
-_ExpressEvent = tuple[
-    int, Literal["express part", "usual part"], tuple[int, int, int, bool], None
-]  # the bool: the rule by hand answered
-_CallEvent = tuple[
-    int, Literal["called in", "not called in"], tuple[int, int, int, int, int, bool], None
-]  # the same
+_ExpressEvent = tuple[int, Literal["express part"], _ExpressPart, None]
+_CallEvent = tuple[int, Literal["called in"], _Call, None]
+
+# What money can do now for a broken machine, named as in the log.
+_Help = (
+    tuple[Literal["express part"], _ExpressPart]
+    | tuple[Literal["called in"], _Call]
+    | tuple[Literal["stays"], _Repair]
+)
 
 # Score, share of the accepted orders on time, hours in the factory, colour changes, profit, refused
 # orders.
@@ -195,7 +195,7 @@ def more_facts() -> list[tuple[str, str, float, float, float]]:
 
 def sooner_facts() -> list[tuple[str, str, float, float, float]]:
     """The same for a machine that could work again sooner for money. They only count where there
-    are express parts or where a mechanic can be called in."""
+    are express parts, or where a mechanic can be called in or stay."""
 
 def play_games(runs: Sequence[Simulation], rules: Sequence[_Rule], cores: int) -> list[_Summary]:
     """The first run played with the first rule, the second with the second, and so on. Plays copies
@@ -204,7 +204,7 @@ def play_games(runs: Sequence[Simulation], rules: Sequence[_Rule], cores: int) -
 def network_first_sizes(with_more: bool, with_sooner: bool) -> list[float]:
     """How large each number of a new network should typically be (src/network.rs). `with_more`:
     for a factory where orders can be refused or machines converted. `with_sooner`: also for one
-    with express parts or with mechanics who are called in."""
+    with express parts, or with mechanics who are called in or stay."""
 
 def network_scores(
     numbers: Sequence[float],
@@ -245,10 +245,10 @@ class Simulation:
     def copy(self) -> Simulation: ...
     def now(self) -> int: ...
     def repairs(self) -> list[_Repair]: ...
-    def express_part(self) -> _ExpressPart | None: ...
-    def order_express(self, yes: bool) -> None: ...
-    def call(self) -> _Call | None: ...
-    def call_in(self, yes: bool) -> None: ...
+    def help(self) -> _Help | None: ...
+    def choices_made(self) -> list[int]: ...
+    def conversions_unseen(self) -> int: ...
+    def pay_for_help(self, yes: bool) -> None: ...
     def offer(self) -> int | None: ...
     def answer(self, accept: bool) -> None: ...
     def conversions(self) -> list[_Conversion]: ...

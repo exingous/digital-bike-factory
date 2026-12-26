@@ -37,6 +37,8 @@ pub struct FactoryNumbers {
     pub score: ScoreRules,
     /// Is somebody asked, for each order that arrives, whether to accept it (D-048)?
     pub orders_can_be_refused: bool,
+    /// What a usual day brings to each step, in base minutes.
+    pub usual_work: Vec<f64>,
     /// `None`: no machine can be converted.
     pub conversions: Option<ConversionRules>,
     /// `None`: a broken machine waits for its usual part. Then the files of the website leave it out.

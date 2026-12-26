@@ -1,19 +1,30 @@
 """What `bikefactory run` says about a day, checked against days worked out by hand."""
 
 import json
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from bikefactory.cli import main
-from bikefactory.factory import Factory
+from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
-from bikefactory.report import journey, summary
-from bikefactory.simulator import BlockedEvent, Breakdown, Simulation
+from bikefactory.report import journey, summary, who_chose
+from bikefactory.rules import (
+    MORE_FACTS,
+    Weights,
+    load_expert,
+    load_genetic,
+    load_network,
+    new_network,
+)
+from bikefactory.runs import Runs
+from bikefactory.simulator import BlockedEvent, Breakdown, JobEvent, RepairEvent, Simulation
 
 ROOT = Path(__file__).parents[1]
 TINY = ROOT / "data/tiny-factory.json"
+EXPERT = ROOT / "data/expert-rule.json"
 Output = pytest.CaptureFixture[str]
 
 
@@ -302,3 +313,70 @@ def test_a_bike_that_gets_stuck_after_the_last_closing_costs_the_day_nothing() -
         (987, "moved on"),
     ]
     assert "Cut 1 2% 0% 0% 98%" in words(summary(slow, days, played))  # 20 of 960 minutes
+
+
+def test_it_says_who_took_each_choice_and_what_an_ai_never_learned(capsys: Output) -> None:
+    """The network and the genetic algorithm of the website, where help can be paid for too."""
+    content = json.loads((ROOT / "data/factory.json").read_text("utf-8"))
+    for help_for_money in "express_parts", "mechanic_called_in", "mechanic_stays":
+        content[help_for_money]["allowed"] = True
+    factory = Factory.model_validate(content)
+    run = Runs(factory, "tuning").run(1002).start()
+    network = load_network(ROOT / "data/network.json").rule
+    run.play(network)
+    shown = words(who_chose(factory, run, "neural network", network))
+    refused = sum(run.refused().values())
+    jobs, repairs, orders, conversions, vans, calls, stays = run.choices_made()
+    # Where only one job or repair could start, nobody has chosen.
+    only_one = Counter(
+        event.what
+        for event in run.log()
+        if isinstance(event, JobEvent | RepairEvent) and event.options == 1
+    )
+    one_job, one_repair = only_one["choice"], only_one["sent"]
+    assert min(one_job, one_repair, refused, conversions, vans, calls, stays) > 0
+    assert shown[2:9] == [
+        f"Which bike, worker and machine next? {jobs} {one_job} {jobs - one_job} neural network",
+        f"Which broken machine to repair next? {repairs} {one_repair} {repairs - one_repair} "
+        "neural network",
+        f"Accept this order? {orders} 0 {orders} {orders - refused} neural network",
+        # In this week none was one of the few that it learned to choose from.
+        f"Convert a machine, and which one? {conversions} {conversions} 0 0 neural network",
+        f"Pay for a van that brings the part? {vans} 0 0 nobody, always no",
+        f"Call in the mechanic who is at home? {calls} 0 0 nobody, always no",
+        f"Pay the mechanic to stay and finish? {stays} 0 0 nobody, always no",
+    ]
+    why = " ".join(shown[9:])
+    assert "a machine could only be converted where the expert rule finds that sensible" in why
+    assert "It never learned to pay to have a machine back sooner, so it never does." in why
+
+    # One that learned all of it takes all of it, and so does the expert rule.
+    for rule in new_network(1, with_more=True, with_sooner=True), load_expert(EXPERT).rule:
+        shown = words(who_chose(factory, run, "it", rule))
+        assert all(line.endswith(" it") for line in shown[2:9])
+        assert shown[9:] == ["Nothing to choose: only one job or repair was possible."]
+    # A simple rule has no answer to most of them.
+    assert "nobody, always yes" in who_chose(factory, run, "it", "oldest-first")
+
+    # And this is how one asks for it.
+    asked = ["run", "--week", "1001", "--pool", "tuning", "--rule", "network"]
+    assert main([*asked, "--factory", str(ROOT / "data/factory.json")]) == 0
+    assert "Who took the choices:" in capsys.readouterr().out
+
+
+def test_an_ai_gets_no_credit_for_conversions_that_it_never_saw() -> None:
+    """This one converts a machine each time that it sees one, so the log says how often it did."""
+    published = load_genetic(ROOT / "data/genetic-algorithm.json").rule
+    assert isinstance(published, Weights)
+    weights = {
+        name: 0.0 if MORE_FACTS.get(name) == "conversion" else weight
+        for name, weight in published.root.items()
+    }
+    always_yes = Weights(weights | {"a conversion: always 1": 1.0})
+    factory = load_factory(ROOT / "data/factory.json")
+    run = Runs(factory, "tuning").run(1001).start()
+    run.play(always_yes)
+    asked, said_yes = run.choices_made()[3], sum(e.what == "converting" for e in run.log())
+    assert 0 < said_yes < asked
+    row = f"Convert a machine, and which one? {asked} {asked - said_yes} {said_yes} {said_yes} it"
+    assert row in words(who_chose(factory, run, "it", always_yes))

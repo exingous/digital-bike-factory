@@ -365,15 +365,10 @@ def why_at_each_minute(this: Played, happened: dict[str, list[str]]) -> dict[str
                     is_done = "true" if after <= 0 else "false"
                     text = f"in repair, until {min(ends, goes_home)}, isDone {is_done}"
                     can_stay = stay and (repair.mechanic, now // MINUTES_PER_DAY) not in came_in
+                    last_closing = minutes - MINUTES_PER_DAY + open_minutes(factory)
                     if can_stay and stay and 0 < after <= 60 * stay.at_most_hours:
-                        # At midnight it is sure, except when nobody will use the machine any more.
-                        is_midnight = goes_home - morning == open_minutes(factory)
-                        if not is_midnight:
-                            text += ", mayStay true"
-                        elif ends <= minutes - MINUTES_PER_DAY + open_minutes(factory):
-                            text = (
-                                f"in repair, until {ends}, isDone true, minutesAfterShift {after}"
-                            )
+                        # It is asked then, except when nobody will use the machine any more.
+                        text += ", mayStay true" * (goes_home < last_closing)
                 elif event.what == "stays":
                     ends = now + repair.minutes_left
                     after = repair.minutes_left

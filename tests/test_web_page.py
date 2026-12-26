@@ -38,7 +38,7 @@ from what_happened import (
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import MINUTES_PER_DAY, orders_in_a_row
 from bikefactory.results import run_numbers
-from bikefactory.rules import Rule, RuleName, method_called, new_network
+from bikefactory.rules import Network, Rule, RuleName, method_called, new_network
 from bikefactory.runs import Run, Runs
 from bikefactory.simulator import (
     Breakdown,
@@ -307,7 +307,7 @@ def played(browser_version: None) -> list[PlayedTwice]:
         (website_week(WEEK), get_args(RuleName)),
         (website_week(WEEKS[-1]), ["network"]),
         (week_of_a_conversion(), ["expert"]),
-        (website_week(WEEK_OF_A_VAN, VANS), ["network"]),
+        (website_week(WEEK_OF_A_VAN, VANS), ["expert"]),
         (website_week(WEEK_OF_STAYS, STAYS), ["expert"]),
         (website_week(WEEK_OF_CALLS, VANS, STAYS, CALLS), ["expert"]),
     ]
@@ -348,9 +348,13 @@ def test_the_files_of_the_website_are_those_of_todays_network_and_factory() -> N
 @pytest.mark.usefixtures("browser_version")
 def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
     rules = [method_called(name).rule for name in get_args(RuleName)]
-    # By chance they refuse some orders and convert some machines.
-    rules += [new_network(seed, with_more=True) for seed in (2, 5)]
-    rules += [new_network(seed, with_more=True, with_sooner=True) for seed in (1, 2)]
+    # Networks that say yes or no to everything by chance, also where a new one begins at 0.
+    luck = random.Random(1)
+    for new in (
+        *(new_network(seed, with_more=True) for seed in (2, 5)),
+        *(new_network(seed, with_more=True, with_sooner=True) for seed in (1, 2)),
+    ):
+        rules.append(Network([number or luck.gauss(0, 0.3) for number in new.numbers]))
     hard = Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, "hard")
     runs = [website_week(WEEK), hard, *_awkward_runs()]
     asked = [
@@ -381,7 +385,7 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
                 summary.colour_changes,
                 summary.profit,
             )
-    assert len(seen) == 22  # every kind of event was compared
+    assert len(seen) == 20  # every kind of event was compared
 
 
 def _awkward_runs() -> list[Run]:
@@ -430,9 +434,13 @@ def _in_numbers(run: Run, log: list[Event]) -> Iterator[dict[str, Any]]:
                 JobEvent(trio=about) | RepairEvent(repair=about) | ConversionEvent(conversion=about)
             ):
                 numbers["options"] = event.options or 0
-            case ExpressEvent(part=about) | CallEvent(call=about):
-                numbers["byHand"] = event.by_hand
-            case RideEvent(ride=about) | BreakdownEvent(breakdown=about) | about:
+            case (
+                RideEvent(ride=about)
+                | BreakdownEvent(breakdown=about)
+                | ExpressEvent(part=about)
+                | CallEvent(call=about)
+                | about
+            ):
                 pass
         for key, value in vars(about).items():
             first, *others = key.split("_")
@@ -601,15 +609,14 @@ def test_a_broken_machine_says_that_a_van_was_ordered_what_it_cost_and_when_it_c
     for at in (ordered, waits, there):
         assert at["line"]["parts"] == [{"name": "Paint 3, 1 van", "cents": -1_500_00}]
 
-    # The published network never learned it, and the page doesn't say that it was its idea.
-    published = said(method_called("network").rule)[0]["sentence"]
-    assert published == ordered["sentence"].replace(
-        "An express part was ordered", "The expert rule ordered an express part"
-    )
-    # Nobody pays with a simple rule, so nobody mentions a van.
-    nobody = said("closest-deadline")[1]
-    assert nobody["sentence"].startswith("Paint 3 is broken. The new part comes in 2 days at 16:10")
-    assert (nobody["line"]["parts"], nobody["van"]) == ([], None)
+    # A simple rule never pays, and no rule answers for the published network, which never learned
+    # it. So nobody mentions a van.
+    rules: tuple[Rule, ...] = ("closest-deadline", method_called("network").rule)
+    for rule in rules:
+        nobody = said(rule)[1]
+        usual = "Paint 3 is broken. The new part comes in 2 days at 16:10"
+        assert nobody["sentence"].startswith(usual)
+        assert (nobody["line"]["parts"], nobody["van"]) == ([], None)
 
 
 ASK_ABOUT_MECHANICS = """
@@ -645,29 +652,27 @@ def test_a_machine_says_until_when_the_mechanic_stays_and_what_that_costs() -> N
     numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
     colours = colours_of(orders_in_a_row(run.days))
     week = {**numbers, "factory": None, "colours": colours, "weekdays": WEEKDAYS}
-    # On Monday the repair of Bend 2 begins at 12:20 and takes 5h34. On Wednesday that of Bend 1
-    # begins at 22:21 and takes 4h01, so that 2h22 are missing at midnight.
+    # On Monday the repair of Bend 2 begins at 12:20 and takes 5h34. On Wednesday 2h11 of that of
+    # Test 2 are missing at midnight.
     midnight = WEDNESDAY + 960
-    minutes = [(479, "B2"), (480, "B2"), (midnight - 1, "B1"), (midnight, "B1")]
-    asked = {"week": week, "numbers": numbers["factory"], "minutes": minutes}
-    asked |= {"rule": "closest-deadline", "line": "Mechanics who stay"}
+    minutes = [(479, "B2"), (480, "B2"), (midnight - 1, "T2"), (midnight, "T2")]
+    asked: dict[str, Any] = {"week": week, "numbers": numbers["factory"], "minutes": minutes}
+    asked |= {"rule": rule_for_rust(method_called("expert").rule), "line": "Mechanics who stay"}
     before, stays, evening, night = [json.loads(it) for it in ask_node(ASK_ABOUT_MECHANICS, asked)]
 
     start = "Bend 2 is broken. The mechanic"
-    # Before 16:00 it depends on what else will be broken then.
-    unsure = (
-        "is at work, but goes home at 16:00, before it is done, unless another repair waits then."
-    )
-    assert before["sentence"] == f"{start} {unsure}"
+    # Somebody says so when the shift ends, not before.
+    home = "before it is done, unless the mechanic is asked to stay."
+    assert before["sentence"] == f"{start} is at work, but goes home at 16:00, {home}"
     until = "repairs it until 17:54, and stays after the shift for that: 1h54 for $102.60."
     assert stays["sentence"] == f"{start} {until}"
     assert (before["news"], stays["news"]) == ([], [-102_60])
     assert stays["line"]["parts"] == [{"name": "Bend 2, 1 repair", "cents": -102_60}]
-    # Nobody comes at midnight, so it is sure before. It is paid when the shift ends.
-    until = "until tomorrow at 02:22, and stays after the shift for that: 2h22 for $127.80."
-    assert evening["sentence"] == f"Bend 1 is broken. The mechanic repairs it {until}"
-    assert night["sentence"] == evening["sentence"]
-    assert (evening["news"], night["news"]) == ([], [-127_80])
+    start = "Test 2 is broken. The mechanic"
+    assert evening["sentence"] == f"{start} is at work, but goes home at 24:00, {home}"
+    until = "until tomorrow at 02:11, and stays after the shift for that: 2h11 for $117.90."
+    assert night["sentence"] == f"{start} repairs it {until}"
+    assert (evening["news"], night["news"]) == ([], [-117_90])
     assert [at["there"] for at in (before, stays, evening, night)] == [VICTOR] * 2 + [WANDA] * 2
 
 
@@ -718,11 +723,9 @@ def test_a_broken_machine_says_who_was_called_in_what_it_cost_and_when_that_mech
     assert (called["news"], waits["news"], there["news"]) == ([-100_00 - 216_00], [], [])
     assert {"name": "Assemble 1, 1 call", "cents": -216_00} in called["line"]["parts"]
 
-    # The published network never learned it, and the page doesn't say that it was its idea.
+    # The published network never learned it, and no rule answers for it: nobody is called.
     published = said(method_called("network").rule)[0]["sentence"]
-    assert published.startswith(
-        "Assemble 1 is broken. The expert rule called in the mechanic whose shift begins at 08:00 "
-    )
+    assert published.startswith("Assemble 1 is broken. The mechanic is still busy at Assemble 4.")
 
 
 def test_jams_begin_when_and_cost_what_bikefactory_run_says(played: list[PlayedTwice]) -> None:

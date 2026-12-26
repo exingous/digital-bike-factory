@@ -156,9 +156,9 @@ class RunNumbers:
     travel: Travel | None  # None: no carts, or not one ride
     downtimes: tuple[Downtime, ...]  # by the time of the breakdown
     converted: tuple[Converted, ...]
-    vans: tuple[ExpressEvent, ...]  # each one that was offered, ordered or not
+    vans: tuple[ExpressEvent, ...]  # each one that was ordered
     stays: tuple[RepairEvent, ...]  # each time a mechanic stayed after the shift
-    calls: tuple[CallEvent, ...]  # each one that was possible, made or not
+    calls: tuple[CallEvent, ...]  # each one that was made
 
 
 def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNumbers:
@@ -482,7 +482,7 @@ def _downtime(story: Sequence[Event], end_of_run: int) -> Downtime:
     breakdown = first.breakdown
     part_there = breakdown.minute + breakdown.wait_for_part_minutes
     for event in story[1:]:
-        if isinstance(event, ExpressEvent) and event.what == "express part":
+        if isinstance(event, ExpressEvent):
             part_there = event.part.arrives
     came = [event.minute for event in story[1:] if event.what in ("sent", "came in")]
     left = [event.minute for event in story[1:] if event.what in ("stopped", "repaired")]

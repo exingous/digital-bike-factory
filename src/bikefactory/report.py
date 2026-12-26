@@ -6,12 +6,21 @@ Every number comes from results.py: this module only lays out text.
 from collections import Counter
 from collections.abc import Sequence
 from functools import partial
+from textwrap import fill
 
 from bikefactory.factory import Factory
 from bikefactory.money import cents
 from bikefactory.orders import Day, Order, order_called
 from bikefactory.results import Downtime, OrderResult, RunNumbers, Visit, run_numbers, visits
-from bikefactory.simulator import BlockedEvent, Event, JobEvent, RideEvent, Simulation
+from bikefactory.rules import Rule, can_choose, learned_from_few, what_it_cant_choose
+from bikefactory.simulator import (
+    BlockedEvent,
+    Event,
+    JobEvent,
+    RepairEvent,
+    RideEvent,
+    Simulation,
+)
 from bikefactory.text import amount, clock, duration, table
 
 # So that a week of 1100 orders still fits on a screen.
@@ -61,6 +70,59 @@ def refusals(factory: Factory, run: Simulation, all_accepted: Simulation | None)
         text += f". The same run with every order accepted earns {profit}:\n"
         text += f"refusing brought {gap} more" if more >= 0 else f"refusing cost {gap}"
     return text + "\n"
+
+
+# Each kind of choice, in the order of `Choice` in rust/src/simulator.rs: the question, what a yes
+# is called in the log, and the facts that one has to have learned from to answer it.
+_CHOICES = (
+    ("Which bike, worker and machine next?", None, None),
+    ("Which broken machine to repair next?", None, None),
+    ("Accept this order?", None, "order"),
+    ("Convert a machine, and which one?", "converting", "conversion"),
+    ("Pay for a van that brings the part?", "express part", "sooner for money"),
+    ("Call in the mechanic who is at home?", "called in", "sooner for money"),
+    ("Pay the mechanic to stay and finish?", "stays", "sooner for money"),
+)
+
+
+def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
+    """Every kind of choice that there is in this factory, how often there was one, and who took it.
+    `who` only gets the credit for what it answered."""
+    exists = (
+        True,
+        factory.breakdowns,
+        factory.orders_can_be_refused,
+        factory.machines_can_be_converted,
+        factory.parts_can_come_by_van,
+        factory.mechanics_can_be_called_in,
+        factory.mechanics_can_stay,
+    )
+    log = run.log()
+    happened = Counter[str](event.what for event in log)
+    only_one = Counter[str](
+        event.what
+        for event in log
+        if isinstance(event, JobEvent | RepairEvent) and event.options == 1
+    )
+    nothing = [only_one["choice"], only_one["sent"], 0, run.conversions_unseen(), 0, 0, 0]
+    rows = []
+    kinds = zip(_CHOICES, exists, run.choices_made(), nothing, strict=True)
+    for (question, yes, facts), there_is, asked, no_choice in kinds:
+        if not there_is:
+            continue
+        said_yes = asked - happened["refused"] if facts == "order" else happened[yes] if yes else ""
+        if facts is None or can_choose(rule, facts):
+            rows.append([question, asked, no_choice, asked - no_choice, said_yes, who])
+        else:
+            nobody = f"nobody, always {'yes' if facts == 'order' else 'no'}"
+            rows.append([question, asked, "", 0, said_yes, nobody])
+    headers = ["Choice", "Asked", "Nothing to choose", "Answered", "Yes", "By"]
+    why = "Nothing to choose: only one job or repair was possible"
+    if learned_from_few(rule):
+        why += ", or no conversion that it learned to choose from. Then no machine is converted"
+    notes = filter(None, [why + ".", what_it_cant_choose(rule, factory)])
+    text = "Who took the choices:\n" + table(headers, rows)
+    return "\n".join([text, *(fill(note, 88) for note in notes)])
 
 
 def journey(factory: Factory, days: Sequence[Day], run: Simulation, order_id: str) -> str:
@@ -414,54 +476,31 @@ def _mechanics_who_stayed(
 
 
 def _express_parts(factory: Factory, numbers: RunNumbers, at: partial[str]) -> list[str]:
-    """Also those that nobody wanted: only so one can see who decided what."""
     if not factory.parts_can_come_by_van:
         return []
-    ordered = sum(event.what == "express part" for event in numbers.vans)
-    text = f"Express parts: {ordered} ordered, of {len(numbers.vans)} that a van could bring"
     if not numbers.vans:
-        return [text]
+        return ["Express parts: none"]
+    text = f"Express parts: {len(numbers.vans)}"
     if factory.money:
-        text += f" for {amount(cents(factory.money.express_part), factory.money.currency)} more"
+        text += f", each for {amount(cents(factory.money.express_part), factory.money.currency)}"
+        text += " more"
     rows = [
-        [
-            event.part.machine,
-            at(event.minute),
-            at(event.part.arrives),
-            at(event.part.instead_of),
-            "yes" if event.what == "express part" else "no",
-            "the expert rule" if event.by_hand else "the method itself",
-        ]
+        [event.part.machine, at(event.minute), at(event.part.arrives), at(event.part.instead_of)]
         for event in numbers.vans[:MOST_ROWS_LISTED]
     ]
-    headers = ["Machine", "Broke", "Van there", "Usual part", "Ordered", "Decided by"]
-    never_learned = (
-        "\nThe expert rule decides for a method that never learned to. It pays if no other\n"
-        "machine can be converted to the step."
-        if any(event.by_hand for event in numbers.vans)
-        else ""
-    )
-    return [f"{text}\n{table(headers, rows)}{_more(numbers.vans, 'offered')}{never_learned}"]
+    headers = ["Machine", "Ordered", "Van there", "Usual part"]
+    return [f"{text}\n{table(headers, rows)}{_more(numbers.vans, 'ordered')}"]
 
 
 def _mechanics_called_in(
     factory: Factory, numbers: RunNumbers, run: Simulation, at: partial[str]
 ) -> list[str]:
-    """Also those who were not wanted, as for the express parts."""
     if not factory.mechanics_can_be_called_in:
         return []
-    called = [event for event in numbers.calls if event.what == "called in"]
-    text = f"Mechanics called in from home: {len(called)}, of {len(numbers.calls)} that could have"
-    text += " come"
     if not numbers.calls:
-        return [text]
-    headers = ["Machine", "Broke", "Mechanic", "There", "Repaired", "Our own one", "Called"]
-    paid: dict[tuple[int, str | None], str] = {}
-    if factory.money:
-        currency = factory.money.currency
-        entries = [e for e in run.entries() or () if e.reason == "mechanic called in"]
-        paid = {(e.minute, e.machine): amount(-e.cents, currency) for e in entries}
-        text += f", for {amount(-sum(e.cents for e in entries), currency)}"
+        return ["Mechanics called in from home: none"]
+    text = f"Mechanics called in from home: {len(numbers.calls)}"
+    headers = ["Machine", "Called", "Mechanic", "There", "Repaired", "Our own one"]
     rows = [
         [
             event.call.machine,
@@ -470,18 +509,22 @@ def _mechanics_called_in(
             at(event.call.arrives),
             at(event.call.arrives + event.call.repair_minutes),
             at(event.call.instead_of),
-            "yes" if event.what == "called in" else "no",
-            *([paid.get((event.minute, event.call.machine), "-")] if factory.money else []),
-            "the expert rule" if event.by_hand else "the method itself",
         ]
         for event in numbers.calls[:MOST_ROWS_LISTED]
     ]
-    headers += ["Paid"] if factory.money else []
-    headers += ["Decided by"]
-    note = "\nOur own one: when the mechanic on shift would have come, as far as one could know."
-    if any(event.by_hand for event in numbers.calls):
-        note += "\nThe expert rule decides for a method that never learned to. It always calls."
-    return [f"{text}\n{table(headers, rows)}{_more(numbers.calls, 'possible calls')}{note}"]
+    if factory.money:
+        currency = factory.money.currency
+        entries = [e for e in run.entries() or () if e.reason == "mechanic called in"]
+        paid = {(e.minute, e.machine): amount(-e.cents, currency) for e in entries}
+        text += f", for {amount(-sum(e.cents for e in entries), currency)}"
+        headers.append("Paid")
+        for row, event in zip(rows, numbers.calls, strict=False):  # only the first are listed
+            row.append(paid[event.minute, event.call.machine])
+    note = (
+        "\nOur own one: when the mechanic on shift would have come, if nobody stays after the\n"
+        "shift and the shortest repair goes first."
+    )
+    return [f"{text}\n{table(headers, rows)}{_more(numbers.calls, 'called in')}{note}"]
 
 
 def _conversions(factory: Factory, numbers: RunNumbers, at: partial[str]) -> list[str]:
@@ -500,8 +543,8 @@ def _conversions(factory: Factory, numbers: RunNumbers, at: partial[str]) -> lis
         for this in numbers.converted[:MOST_ROWS_LISTED]
     ]
     return [
-        f"Converted machines: {len(numbers.converted)}. A mechanic turned them into machines for a "
-        "step that was short of machines:\n"
+        f"Converted machines: {len(numbers.converted)}. A mechanic turned them into machines for "
+        "another step:\n"
         + table(["Machine", "Was for", "Became one for", "Began", "Ready"], rows)
         + _more(numbers.converted, "converted")
     ]
