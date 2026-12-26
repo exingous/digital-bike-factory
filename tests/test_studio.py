@@ -309,6 +309,7 @@ def test_a_network_goes_in_the_menu_of_the_website_here_and_out_again_and_git_se
     method = json.loads(file.read_text("utf-8"))
     assert method["title"] == "night/mine"
     assert method["rule"]["numbers"] == list(saved(COURSE_FILE).generations[10].numbers)
+    assert "where the expert rule finds that sensible" in method["cant"]  # the page says it
 
     page.send("start", name="small", generations=1, cores=1)
     page.wait(is_over)

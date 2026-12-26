@@ -74,7 +74,8 @@ export type Method = {
   name: string;
   title: string;
   rule: Rule;
-  /** Which choices of this factory it can't take, in words. */
+  /** Which choices of this factory it can't take, in words. Empty if it takes them all. A file in
+   *  my-networks/ that is older doesn't say it. */
   cant?: string;
 };
 /** A name, a list of weights, or the settings of the expert rule: only Rust looks inside. */

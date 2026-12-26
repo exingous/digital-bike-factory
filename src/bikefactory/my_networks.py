@@ -11,7 +11,7 @@ from typing import Any
 
 from bikefactory.factory import DataError, load_factory
 from bikefactory.learning import Training
-from bikefactory.rules import FINGERPRINTS, Network, learned_in
+from bikefactory.rules import FINGERPRINTS, Network, learned_in, what_it_cant_choose
 from bikefactory.simulator import rule_for_rust
 from bikefactory.website_files import FACTORY
 
@@ -34,14 +34,17 @@ def in_menu(folder: Path) -> list[dict[str, Any]]:
 
 def put_in_menu(folder: Path, name: str, training: Training, generation: int) -> None:
     """One for each training: another generation of it takes the place of the first."""
-    if not learned_in(load_factory(FACTORY), training.about):
+    factory = load_factory(FACTORY)
+    if not learned_in(factory, training.about):
         raise DataError("The website shows another factory than the one it learned in")
+    network = Network(training.generations[generation].numbers)
     content = {
         "name": f"mine/{name}",  # so it can't be mixed up with "network" and the others
         "title": name,
         "generation": generation,
         "made_for": {which: training.about[which] for which in FINGERPRINTS},
-        "rule": rule_for_rust(Network(training.generations[generation].numbers)),
+        "rule": rule_for_rust(network),
+        "cant": what_it_cant_choose(network, factory),
     }
     file = folder / f"{name}.json"
     file.parent.mkdir(parents=True, exist_ok=True)

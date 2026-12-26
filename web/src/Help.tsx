@@ -58,11 +58,12 @@ export function Help(props: {
           worker makes which bike next, which machine is repaired first, which orders to accept, and
           whether a machine becomes one for another step.
         </p>
-        <p>
-          The neural network and the genetic algorithm take all these choices themselves: no rule
-          helps them.
-        </p>
-        {players.map(({ name, title, cant }) => cant && <p key={name}>{`${title}: ${cant}`}</p>)}
+        {players.map(
+          ({ name, title, cant }) =>
+            cant !== undefined && (
+              <p key={name}>{`${title}: ${cant || "It takes all these choices itself."}`}</p>
+            ),
+        )}
         {!isFlat && (
           <dl>
             {IN_3D.map(([sign, meaning]) => (
