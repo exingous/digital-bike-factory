@@ -5275,7 +5275,7 @@
             "decision"
           ],
           "check": "kb/04 has the entry",
-          "status": "todo"
+          "status": "done"
         },
         {
           "id": "E13-S03",

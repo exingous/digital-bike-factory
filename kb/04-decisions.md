@@ -872,3 +872,13 @@ what limits them is probably the factory, not the way of learning. New choices b
 Rejected: A, 20 to 40 more trainings for a tie; trying other settings until one wins, that is luck.
 Consequences: + hours of training saved, and an honest result to show / − one run with one setting: a small gain may have been missed ·
 Revisit if: the network clearly loses against the genetic algorithm in the final training.
+
+## D-058 · A machine is paid with the factory's own money
+Status: accepted · 2026-12-26 · Decided by: Leo · Resolves: E13-S02
+Context: something has to stop the factory from buying everything.
+Options: A) a fixed budget in coins  B) the money of the factory  C) only the room limits it
+Decision: B. A machine has a price in dollars, and its use is told as a boss would: more profit a week, and after how many weeks it is paid back.
+Why: the profit is the one goal already (D-046), so a machine has to pay itself back, which is the question of a real factory.
+Rejected: A, coins don't say if the factory makes a profit; C, buying is then always good until the floor is full.
+Consequences: + one currency, and advice that a boss can check / − prices are invented examples until somebody types in real offers ·
+Revisit if: visitors compete with the brain (E14-S02) and need the same start.
