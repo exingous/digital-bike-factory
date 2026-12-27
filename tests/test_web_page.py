@@ -701,10 +701,10 @@ def test_a_machine_says_until_when_the_mechanic_stays_and_what_that_costs() -> N
     numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
     colours = colours_of(orders_in_a_row(run.days))
     week = {**numbers, "factory": None, "colours": colours, "orders": _lines(run)}
-    # On Monday the repair of Bend 2 begins at 12:20 and takes 5h34. On Wednesday 22 minutes of that
-    # of Weld 5 are missing at midnight.
+    # On Monday at 16:00 the repair of Bend 2 still needs 1h54, and on Wednesday at midnight that of
+    # Test 2 needs 2h11. A mechanic who stays gets $54 an hour.
     midnight = WEDNESDAY + 960
-    minutes = [(479, "B2"), (480, "B2"), (midnight - 1, "W5"), (midnight, "W5")]
+    minutes = [(479, "B2"), (480, "B2"), (midnight - 1, "T2"), (midnight, "T2")]
     asked: dict[str, Any] = {"week": week, "numbers": numbers["factory"], "minutes": minutes}
     asked |= {"rule": rule_for_rust(method_called("expert").rule), "line": "Mechanics who stay"}
     before, stays, evening, night = [json.loads(it) for it in ask_node(ASK_ABOUT_MECHANICS, asked)]
@@ -717,11 +717,11 @@ def test_a_machine_says_until_when_the_mechanic_stays_and_what_that_costs() -> N
     assert stays["sentence"] == f"{start} {until}"
     assert (before["news"], stays["news"]) == ([], [-102_60])
     assert stays["line"]["parts"] == [{"name": "Bend 2, 1 repair", "cents": -102_60}]
-    start = "Weld 5 is broken. The mechanic"
+    start = "Test 2 is broken. The mechanic"
     assert evening["sentence"] == f"{start} is at work, but goes home at 24:00, {home}"
-    until = "until tomorrow at 00:22, and stays after the shift for that: 22 min for $19.80."
+    until = "until tomorrow at 02:11, and stays after the shift for that: 2h11 for $117.90."
     assert night["sentence"] == f"{start} repairs it {until}"
-    assert (evening["news"], night["news"]) == ([], [-19_80])
+    assert (evening["news"], night["news"]) == ([], [-117_90])
     assert [at["there"] for at in (before, stays, evening, night)] == [VICTOR] * 2 + [WANDA] * 2
 
 

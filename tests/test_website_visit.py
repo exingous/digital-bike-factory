@@ -310,7 +310,7 @@ def test_a_network_from_an_older_version_says_so_and_the_one_before_goes_on(
     [file] = folder.glob("assets/methods-*.json")
     methods = json.loads(file.read_text("utf-8"))
     [genetic] = [method for method in methods if method["name"] == "genetic"]
-    genetic |= {"title": "my old network", "rule": {"numbers": [0.5] * 1232}}  # it had 16 more
+    genetic |= {"title": "my old network", "rule": {"numbers": [0.5] * 1216}}  # it knew a fact less
     file.write_text(json.dumps(methods), "utf-8")
     steps = """
       await until(isPlayed);
