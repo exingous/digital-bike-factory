@@ -6,6 +6,8 @@
 //!    one that is already too late lets the others pass.
 //! 3. A fast worker earns more, and a change of colour costs.
 //! 4. A bike whose next area is full can wait, and one that frees a blocked machine goes first.
+//! 5. A large machine (D-063) gets more marks, the more bikes go in for each person who is needed, and
+//!    the shorter it takes. It is always filled up, with the bikes that have the most marks.
 //!
 //! The textbook multiplies its parts and knows nothing of workers or of room. Here they are added
 //! up, as logarithms: that gives the same order, and marks that can be shown.
@@ -211,7 +213,7 @@ pub fn choose_job(
             for_the_bike = marks_of_bike(settings, factory, floor, &floor.bikes[bike])
                 + marks_of_room(settings, factory, floor, &floor.bikes[bike], trio.step);
         }
-        let marks = for_the_bike + marks_of_worker_and_machine(settings, factory, trio);
+        let marks = for_the_bike + marks_of_worker_and_machine(settings, factory, floor, trio);
         if marks > most || (marks == most && names(trio) < names(&trios[best])) {
             best = place;
             most = marks;
@@ -269,8 +271,29 @@ fn marks_of_room(
     marks
 }
 
-fn marks_of_worker_and_machine(settings: &ExpertSettings, factory: &Factory, trio: &Trio) -> f64 {
-    let speed = factory.numbers.workers[trio.worker].speeds[trio.step].unwrap_or(0.0);
-    settings.speed_wins * 10.0 * speed
+fn marks_of_worker_and_machine(
+    settings: &ExpertSettings,
+    factory: &Factory,
+    floor: &Floor,
+    trio: &Trio,
+) -> f64 {
+    let speed = factory.speed_at(trio.machine, trio.worker, trio.step);
+    settings.speed_wins * 10.0 * speed.unwrap_or(0.0)
         - settings.paint_change_minute_costs * trio.paint_change_minutes as f64
+        + marks_of_large(settings, factory, floor, trio)
+}
+
+/// None at an ordinary machine. The points are those of all the bikes that can go in, for each person who
+/// is needed. And the length of the job is compared with that of the same steps on ordinary machines.
+fn marks_of_large(settings: &ExpertSettings, factory: &Factory, floor: &Floor, trio: &Trio) -> f64 {
+    let order = &floor.bikes[trio.bike].order;
+    let large = factory.large(trio.machine);
+    let Some(minutes) = large.and_then(|large| large.minutes_with(trio.step, order)) else {
+        return 0.0;
+    };
+    let steps = trio.step..=factory.last_step(trio.machine, trio.step);
+    let base = factory.numbers.base_minutes[order.model][steps].iter();
+    let one_by_one: f64 = base.flatten().sum();
+    libm::log(trio.together as f64 / factory.people_needed(trio.machine) as f64)
+        - settings.long_job_costs * libm::log(minutes / one_by_one)
 }

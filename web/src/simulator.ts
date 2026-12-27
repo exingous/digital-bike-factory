@@ -104,14 +104,16 @@ export type Event = { minute: number } & (
 // `order` is one bike in all of them: to Rust each bike is an order of its own. Those of
 // one order follow each other, here and in `movesOf`.
 type JobEvent = {
-  what: "choice" | "start" | "pause" | "end";
+  // Helps, goes in too: before the job at a large machine starts (D-063). The page doesn't draw that
+  // yet: it shows the first worker, and each bike as if it were alone.
+  what: "choice" | "helps" | "goes in too" | "start" | "pause" | "end";
   order: number;
   worker: number;
   machine: number;
   step: number;
   plannedMinutes: number;
   paintChangeMinutes: number;
-  options: number; // a choice: among how many; else 0
+  options: number; // what was picked: among how many; else 0
 };
 type BlockedEvent = {
   what: "blocked" | "spot taken" | "moved on";
@@ -363,6 +365,8 @@ const KINDS = [
   "used",
   "missing",
   "there again",
+  "helps",
+  "goes in too",
 ] as const;
 const NUMBERS_PER_EVENT = 11;
 
@@ -376,6 +380,8 @@ function readEvents(log: Uint32Array): Event[] {
     const about = (place: number) => log[first + 3 + place];
     switch (what) {
       case "choice":
+      case "helps":
+      case "goes in too":
       case "start":
       case "pause":
       case "end":

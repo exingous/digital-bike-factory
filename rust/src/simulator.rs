@@ -7,17 +7,22 @@
 //! Or `repairs()` lists the broken machines a mechanic can go to, and `send_mechanic()` picks one.
 //! Or `trios()` lists the jobs that can start, and `choose()` picks one. All of them then run on to
 //! the next choice. When there is none, the run is over.
+//!
+//! At a large machine (D-063) the job doesn't start at once. `trios()` then lists who else can come,
+//! until there are enough people, and then which bike can go in too. `may_start()` says that there it
+//! can also be nothing: the job starts with the bikes that are in.
 
 use crate::buying::{self, Purchase};
 use crate::call_in::{Call, possible_call};
-use crate::carts::{Carts, Ride, next_ride};
-use crate::choices::{Jobs, Repair, Trio, possible_jobs, possible_repairs};
+use crate::carts::{Carts, Ride, next_ride, who_rides_along};
+use crate::choices::{Jobs, Repair, Trio, possible_additions, possible_jobs, possible_repairs};
 use crate::conversion::{Conversion, possible_conversions};
 use crate::express::{ExpressPart, possible_express_part};
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
 use crate::floor::{
     Area, Bike, BikeState, Broken, Cart, Floor, Leg, Machine, MachineState, MechanicAtWork,
 };
+use crate::large::Loading;
 use crate::made_up::WORKING_DAYS;
 use crate::mechanics::{self, repair_going_on};
 use crate::money::{self, Entry, last_day_with_orders};
@@ -44,8 +49,21 @@ pub enum What {
         trio: Trio,
         options: usize,
     },
+    /// This worker was picked to help at a large machine that needs several people. The trio is that of
+    /// the first bike, and of him.
+    Helps {
+        trio: Trio,
+        options: usize,
+    },
+    /// This bike was picked to go in too, at a machine for several bikes.
+    GoesInToo {
+        trio: Trio,
+        options: usize,
+    },
+    /// Of several bikes on one machine each has its own event, all in the same minute. The worker is
+    /// always the first one, and the minutes are those of the whole job.
     Start(Trio),
-    /// The machine broke: the job stops and the worker is free.
+    /// The machine broke: the job stops and whoever was there is free.
     Pause(Trio),
     End(Trio),
     /// Its job is done, but there is no place before its next step: it stays on the machine.
@@ -118,6 +136,38 @@ struct RunningJob {
     /// the work has started.
     bike_before: BikeState,
     colour_before: Option<usize>,
+    /// How long the job would really take with the first bike alone.
+    minutes_of_first: u64,
+    /// Only at a large machine: the other people, and the other bikes: as they were, and how long the
+    /// job would take with each alone.
+    helpers: Vec<usize>,
+    others: Vec<(usize, BikeState, u64)>,
+}
+
+impl RunningJob {
+    fn people(&self) -> impl Iterator<Item = usize> {
+        std::iter::once(self.trio.worker).chain(self.helpers.iter().copied())
+    }
+
+    /// Who sets the speed, and that speed.
+    fn slowest(&self, factory: &Factory) -> (usize, f64) {
+        let Trio { machine, step, .. } = self.trio;
+        let with_speed = |worker| Some((worker, factory.speed_at(machine, worker, step)?));
+        let people = self.people().filter_map(with_speed);
+        // Of equal ones, `min_by` takes the first.
+        let slowest = people.min_by(|(_, one), (_, other)| one.total_cmp(other));
+        slowest.unwrap_or((self.trio.worker, 1.0)) // can't be needed: all of them know the job
+    }
+
+    /// Of each bike on the machine the trio, how the bike was before, and how long the job would take
+    /// with that bike alone.
+    fn bikes(&self) -> impl Iterator<Item = (Trio, BikeState, u64)> {
+        let trio = self.trio;
+        let others = self.others.iter();
+        let others =
+            others.map(move |&(bike, before, minutes)| (Trio { bike, ..trio }, before, minutes));
+        std::iter::once((trio, self.bike_before, self.minutes_of_first)).chain(others)
+    }
 }
 
 /// What never changes during the run.
@@ -146,7 +196,13 @@ pub enum Choice {
     Call,
     Stay,
     Purchase,
+    /// Who else comes to a large machine that needs several people?
+    Helper,
+    /// Which bike goes in too, or does the job start with those that are in?
+    NextBike,
 }
+
+const KINDS_OF_CHOICES: usize = 9;
 
 /// A run being played. `clone()` copies it, and the copy goes its own way.
 #[derive(Clone)]
@@ -179,7 +235,7 @@ pub struct Simulation {
     jobs: Jobs,
     /// How many choices of each kind have been made, a no included. `Choice::Job as usize` is 0, its place
     /// in here, and so on.
-    made: [usize; 7],
+    made: [usize; KINDS_OF_CHOICES],
     /// How many of them were about conversions of which the rule that plays got to see none: see
     /// `published.rs`.
     unseen: usize,
@@ -217,11 +273,13 @@ impl Simulation {
             step,
             state: MachineState::Free,
             colour: None,
-            exit_spot: None,
+            exit_spot: Vec::new(),
+            bikes_on_it: 0,
         };
         let cart = Cart {
             before_step: None,
             ride: None,
+            others: Vec::new(),
         };
         let how_many = factory.carts.as_ref().map_or(0, |carts| carts.number);
         let empty_area = |&places: &Option<usize>| Area {
@@ -241,6 +299,7 @@ impl Simulation {
             worker_is_busy: vec![false; factory.numbers.workers.len()],
             worked_until: vec![None; factory.numbers.mechanics.len()],
             areas: factory.numbers.places.iter().map(empty_area).collect(),
+            loading: None,
             carts: vec![cart; how_many],
             stock: Vec::new(),
         };
@@ -265,7 +324,7 @@ impl Simulation {
             not_wanted: Vec::new(),
             conversions: Vec::new(),
             jobs: Jobs::default(),
-            made: [0; 7],
+            made: [0; KINDS_OF_CHOICES],
             unseen: 0,
             log: Vec::new(),
         };
@@ -325,9 +384,17 @@ impl Simulation {
         &self.conversions
     }
 
-    /// The jobs that could start now. Empty while there is something else to choose.
+    /// The jobs that could start now. Empty while there is something else to choose. While a job at a
+    /// large machine is put together, they are who or what can come to it.
     pub fn trios(&self) -> &[Trio] {
         &self.jobs.trios
+    }
+
+    /// The job at a large machine that is put together now can start as it is: enough people are
+    /// there, and the bikes in `trios()` could go in too.
+    pub fn may_start(&self) -> bool {
+        let loading = self.floor.loading.as_ref();
+        loading.is_some_and(|loading| !loading.needs_people(&self.inputs.factory))
     }
 
     pub fn log(&self) -> &[Event] {
@@ -411,9 +478,20 @@ impl Simulation {
 
     /// How often a job started with a change of the paint colour.
     pub fn colour_changes(&self) -> usize {
-        let changes =
-            |event: &&Event| matches!(event.what, What::Start(t) if t.paint_change_minutes > 0);
-        self.log.iter().filter(changes).count()
+        let mut changes = 0;
+        let mut last = None;
+        for event in &self.log {
+            let What::Start(trio) = event.what else {
+                continue;
+            };
+            // Several bikes that go in together are one change.
+            let this = Some((event.minute, trio.machine));
+            if trio.paint_change_minutes > 0 && this != last {
+                changes += 1;
+            }
+            last = this;
+        }
+        changes
     }
 
     /// Which orders were finished on time, in the order of the day file.
@@ -516,7 +594,7 @@ impl Simulation {
     }
 
     /// How many choices of each kind have been made, in the order of `Choice`.
-    pub fn choices_made(&self) -> [usize; 7] {
+    pub fn choices_made(&self) -> [usize; KINDS_OF_CHOICES] {
         self.made
     }
 
@@ -577,17 +655,85 @@ impl Simulation {
         Ok(())
     }
 
-    /// Starts the trio at this place in the list, then runs to the next choice.
-    pub fn choose(&mut self, place: usize) -> Result<(), String> {
+    /// Starts the trio at this place in the list, then runs to the next choice. At a large machine it
+    /// comes to the job that is put together. `None`: nothing more, if `may_start()`.
+    pub fn choose(&mut self, place: Option<usize>) -> Result<(), String> {
         let options = self.jobs.trios.len();
-        let Some(&trio) = self.jobs.trios.get(place) else {
-            return Err(format!("no trio {place}: there are {options}"));
+        let trio = match place {
+            Some(place) => Some(*self.jobs.trios.get(place).ok_or_else(|| {
+                format!("no trio {place}: there are {options}") // only made if it is needed
+            })?),
+            None if self.may_start() && options > 0 => None,
+            None => return Err("no job is waiting to start".into()),
         };
-        self.made[Choice::Job as usize] += 1;
-        self.record(What::Choice { trio, options });
-        self.start(trio);
+        let may_start = self.may_start();
+        let kind = match (&mut self.floor.loading, trio) {
+            (None, Some(trio)) => {
+                self.record(What::Choice { trio, options });
+                let job = self.first_of(trio);
+                if self.inputs.factory.large(trio.machine).is_some() {
+                    self.floor.loading = Some(job);
+                } else {
+                    self.start(job);
+                }
+                Choice::Job
+            }
+            (Some(loading), Some(trio)) if !may_start => {
+                loading.helpers.push(trio.worker);
+                loading.trio.planned_minutes = trio.planned_minutes;
+                self.floor.worker_is_busy[trio.worker] = true;
+                self.record(What::Helps { trio, options });
+                Choice::Helper
+            }
+            (Some(loading), Some(trio)) => {
+                loading.others.push(trio.bike);
+                loading.trio.planned_minutes = trio.planned_minutes;
+                self.lay_out_material(trio);
+                self.record(What::GoesInToo { trio, options });
+                Choice::NextBike
+            }
+            (_, None) => {
+                self.start_what_is_loaded();
+                Choice::NextBike
+            }
+        };
+        self.made[kind as usize] += 1;
         self.run_to_next_choice();
         Ok(())
+    }
+
+    /// A job with its first bike and its first worker. At an ordinary machine that is all.
+    fn first_of(&mut self, trio: Trio) -> Loading {
+        self.floor.worker_is_busy[trio.worker] = true;
+        let last = self.inputs.factory.last_step(trio.machine, trio.step);
+        Loading {
+            trio,
+            helpers: Vec::new(),
+            others: Vec::new(),
+            used: stock::use_up(
+                &self.inputs.factory,
+                &mut self.floor,
+                trio.bike,
+                trio.step,
+                last,
+            ),
+        }
+    }
+
+    /// Takes the material for one more bike, so that nobody else counts on it.
+    fn lay_out_material(&mut self, trio: Trio) {
+        let factory = &self.inputs.factory;
+        let last = factory.last_step(trio.machine, trio.step);
+        let used = stock::use_up(factory, &mut self.floor, trio.bike, trio.step, last);
+        if let Some(loading) = &mut self.floor.loading {
+            loading.used.extend(used);
+        }
+    }
+
+    fn start_what_is_loaded(&mut self) {
+        if let Some(loading) = self.floor.loading.take() {
+            self.start(loading);
+        }
     }
 
     /// Starts the repair at this place in the list, then runs to the next choice.
@@ -651,10 +797,12 @@ impl Simulation {
                 self.convert(rule.choose_conversion(factory, &self.floor, &self.conversions))?;
             } else if !self.repairs.is_empty() {
                 self.send_mechanic(rule.choose_repair(factory, &self.floor, &self.repairs))?;
-            } else if !self.jobs.trios.is_empty() {
-                self.choose(rule.choose_job(factory, &self.floor, &self.jobs))?;
-            } else {
+            } else if self.jobs.trios.is_empty() {
                 break;
+            } else if self.may_start() {
+                self.choose(rule.choose_next_bike(factory, &self.floor, &self.jobs))?;
+            } else {
+                self.choose(Some(rule.choose_job(factory, &self.floor, &self.jobs)))?;
             }
         }
         Ok(())
@@ -686,6 +834,13 @@ impl Simulation {
         self.repairs = Vec::new();
         self.conversions = Vec::new();
         self.jobs = Jobs::default();
+        if let Some(loading) = &self.floor.loading {
+            self.jobs = possible_additions(&self.inputs.factory, &self.floor, loading);
+            if !self.jobs.trios.is_empty() {
+                return;
+            }
+            self.start_what_is_loaded(); // it is full, or nothing more fits
+        }
         if !self.to_buy.is_empty() {
             return; // the rest of the morning has to wait for the answer
         }
@@ -778,7 +933,8 @@ impl Simulation {
         self.to_buy = buying::who_is_first(&self.inputs.factory, &self.floor);
     }
 
-    /// Notes which bikes wait for material, and when none does any more.
+    /// Notes which bikes wait for material of their next step, and when none does any more. A machine
+    /// that does more steps in one go needs more, but another machine may do that step alone.
     fn look_for_missing_material(&mut self) {
         let low = stock::low(&self.inputs.factory, &self.floor);
         for material in 0..self.floor.stock.len() {
@@ -788,7 +944,12 @@ impl Simulation {
                 now.clone_from(&self.floor.unfinished);
                 now.retain(|&place| {
                     let bike = &self.floor.bikes[place];
-                    stock::is_missing(&self.inputs.factory, &self.floor, material, bike)
+                    let (BikeState::WaitingFor { step } | BikeState::Paused { step, .. }) =
+                        bike.state
+                    else {
+                        return false;
+                    };
+                    stock::is_missing(&self.inputs.factory, &self.floor, material, bike, step)
                 });
             }
             // Both lists are in order of arrival, so looking in one of them is quick.
@@ -858,52 +1019,82 @@ impl Simulation {
         self.floor.bikes.push(bike);
     }
 
-    fn start(&mut self, trio: Trio) {
+    /// Everybody and everything is there. How long it really takes is the luck of the first bike for
+    /// which the job begins, at its first step. The rest of a stopped job holds no surprise: how much is
+    /// left was seen.
+    fn start(&mut self, loading: Loading) {
         let factory = &self.inputs.factory;
-        let bike = &mut self.floor.bikes[trio.bike];
-        let machine = &mut self.floor.machines[trio.machine];
+        let Loading { trio, .. } = loading;
         let step = trio.step;
-
-        let minutes = match bike.state {
-            // How much is left was seen, so it holds no surprise.
-            BikeState::Paused { .. } => trio.planned_minutes,
-            _ => real_minutes(
-                trio.planned_minutes,
-                self.inputs.percents[bike.number][step],
-            ),
+        let bikes = &self.floor.bikes;
+        let is_a_rest = |place: usize| {
+            let rest = factory.minutes_of_the_rest(trio.machine, trio.worker, &bikes[place]);
+            rest.is_some()
+        };
+        let begins = loading.bikes().find(|&place| !is_a_rest(place));
+        let percent = begins.map_or(100, |place| self.inputs.percents[bikes[place].number][step]);
+        // With this bike alone. All of them together take as long as the longest.
+        let minutes_of = |place: usize| {
+            let of = |worker| factory.minutes_here(trio.machine, worker, step, &bikes[place]);
+            let planned = loading.people().filter_map(of).max().unwrap_or(0);
+            if is_a_rest(place) {
+                planned
+            } else {
+                real_minutes(planned, percent)
+            }
         };
         let work_starts = self.floor.now + trio.paint_change_minutes;
-        self.running.push(RunningJob {
+        let first = &bikes[trio.bike];
+        let others = loading.others.iter();
+        let mut job = RunningJob {
             trio,
             work_starts,
-            end: work_starts + minutes,
-            bike_before: bike.state,
-            colour_before: machine.colour,
-        });
+            end: work_starts,
+            bike_before: first.state,
+            colour_before: self.floor.machines[trio.machine].colour,
+            minutes_of_first: minutes_of(trio.bike),
+            helpers: loading.helpers.clone(),
+            others: others
+                .map(|&bike| (bike, bikes[bike].state, minutes_of(bike)))
+                .collect(),
+        };
+        job.end += job.bikes().map(|(.., minutes)| minutes).max().unwrap_or(0);
+        let machine = &mut self.floor.machines[trio.machine];
 
-        if bike.stands_in_area(factory) {
-            self.floor.areas[step].taken -= 1;
+        machine.state = MachineState::InWork;
+        machine.bikes_on_it = 1 + job.others.len();
+        if let Some(colour) = factory.colour_from(trio.machine, step, &first.order) {
+            machine.colour = Some(colour);
         }
-        bike.state = BikeState::InWork {
-            step,
-            worker: trio.worker,
+        let last = factory.last_step(trio.machine, step);
+        let count_for = factory.counts_for(trio.machine, machine, last);
+        let in_work = BikeState::InWork {
+            step: last,
+            speed: job.slowest(factory).1,
+            counts_for: count_for / machine.bikes_on_it as f64,
             planned_end: work_starts + trio.planned_minutes,
         };
-        machine.state = MachineState::InWork;
-        if step == factory.numbers.paint_step && bike.order.colour.is_some() {
-            machine.colour = bike.order.colour;
+        for place in loading.bikes() {
+            let bike = &mut self.floor.bikes[place];
+            if bike.stands_in_area(factory) {
+                self.floor.areas[step].taken -= 1;
+            }
+            bike.state = in_work;
         }
-        self.floor.worker_is_busy[trio.worker] = true;
-        self.record(What::Start(trio));
-        let used = stock::use_up(&self.inputs.factory, &mut self.floor, trio.bike, step);
-        self.record_all(used, What::Used);
-        self.let_one_in(step);
+        for (trio, ..) in job.bikes() {
+            self.record(What::Start(trio));
+        }
+        self.running.push(job);
+        self.record_all(loading.used, What::Used);
+        for _ in 0..=loading.others.len() {
+            self.let_one_in(step);
+        }
         self.send_carts();
         self.look_for_missing_material();
     }
 
     /// If there is a free place before this step, the bike that has been blocked the longest gets
-    /// it. Called for each job that starts, and that frees one place at most.
+    /// it. Called for each bike that starts, and that frees one place at most.
     fn let_one_in(&mut self, step: usize) {
         let area = &mut self.floor.areas[step];
         if area.blocked.is_empty() || !area.has_room() {
@@ -925,8 +1116,8 @@ impl Simulation {
     }
 
     /// The bike is done and has got a place before its next step. Without carts it is there at once.
-    /// With carts it waits for one on the exit spot of its machine. In both cases the machine is free
-    /// and the answer is `true`. `false`: the spot is taken, so it stays on the machine.
+    /// With carts it waits for one on the exit spot of its machine. In both cases it is off the machine
+    /// and the answer is `true`. `false`: the spot is full, so it stays on the machine.
     fn set_off(&mut self, bike: BlockedBike) -> bool {
         let BlockedBike {
             bike: place,
@@ -939,39 +1130,54 @@ impl Simulation {
             leg,
         };
         let this = &mut self.floor.machines[machine];
-        let is_broken = matches!(this.state, MachineState::Broken(_)); // and it stays broken
         if self.floor.carts.is_empty() {
             self.floor.bikes[place].state = BikeState::WaitingFor { step: next_step };
-        } else if this.exit_spot.is_none() {
-            this.exit_spot = Some(place);
+        } else if this.exit_spot.len() < self.inputs.factory.bikes_at_once(machine) {
+            this.exit_spot.push(place);
             let since = self.floor.now;
             self.floor.bikes[place].state = on_the_way(Leg::ExitSpot { since, cart: None });
         } else {
             self.floor.bikes[place].state = on_the_way(Leg::Machine);
-            if !is_broken {
+            if !matches!(this.state, MachineState::Broken(_)) {
                 this.state = MachineState::Blocked;
             }
             self.record(What::SpotTaken(bike));
             return false;
         }
-        if !is_broken {
-            this.state = MachineState::Free;
-        }
+        self.one_is_off(machine);
         true
+    }
+
+    /// One bike less on this machine. Only the last one makes it free: nothing goes in while another
+    /// one is still on it. A broken machine stays broken.
+    fn one_is_off(&mut self, machine: usize) {
+        let this = &mut self.floor.machines[machine];
+        this.bikes_on_it -= 1;
+        if !matches!(this.state, MachineState::Broken(_)) {
+            this.state = if this.bikes_on_it == 0 {
+                MachineState::Free
+            } else {
+                MachineState::Blocked
+            };
+        }
     }
 
     /// Sends idle carts to the bikes that wait for one, as long as there are both.
     fn send_carts(&mut self) {
         while let Some(ride) = next_ride(&self.inputs.factory, &self.floor) {
-            self.floor.carts[ride.cart].ride = Some(ride);
-            if let BikeState::OnTheWay {
-                leg: Leg::ExitSpot { cart, .. },
-                ..
-            } = &mut self.floor.bikes[ride.bike].state
-            {
-                *cart = Some(ride.cart);
+            let others = who_rides_along(&self.floor, &ride);
+            for bike in std::iter::once(ride.bike).chain(others.iter().copied()) {
+                if let BikeState::OnTheWay {
+                    leg: Leg::ExitSpot { cart, .. },
+                    ..
+                } = &mut self.floor.bikes[bike].state
+                {
+                    *cart = Some(ride.cart);
+                }
+                self.record(What::CartSent(Ride { bike, ..ride }));
             }
-            self.record(What::CartSent(ride));
+            let cart = &mut self.floor.carts[ride.cart];
+            (cart.ride, cart.others) = (Some(ride), others);
         }
     }
 
@@ -986,29 +1192,43 @@ impl Simulation {
                 self.fetch(ride);
             }
             if ride.arrives == now {
-                self.floor.bikes[ride.bike].state = BikeState::WaitingFor {
-                    step: ride.next_step,
-                };
+                let others = std::mem::take(&mut self.floor.carts[cart].others);
+                for bike in std::iter::once(ride.bike).chain(others) {
+                    self.floor.bikes[bike].state = BikeState::WaitingFor {
+                        step: ride.next_step,
+                    };
+                }
                 self.floor.carts[cart] = Cart {
                     before_step: Some(ride.next_step),
                     ride: None,
+                    others: Vec::new(),
                 };
             }
         }
     }
 
-    /// The cart takes the bike from the exit spot. If another one is waiting for the spot on the
-    /// machine, also on a broken one, it moves there.
+    /// The cart takes the bike from the exit spot, with those that ride along. If others are waiting
+    /// for the spot on the machine, also on a broken one, they move there.
     fn fetch(&mut self, ride: Ride) {
         let Ride { machine, .. } = ride;
-        self.floor.machines[machine].exit_spot = None;
-        if let BikeState::OnTheWay { leg, .. } = &mut self.floor.bikes[ride.bike].state {
-            *leg = Leg::Cart(ride.cart);
-        }
-        if let MachineState::Free | MachineState::InWork = self.floor.machines[machine].state {
-            return; // nobody is stuck on it, and this is quicker than looking at every bike
-        }
-        if let Some(bike) = self.floor.stuck_on(machine)
+        let bikes = &mut self.floor.bikes;
+        self.floor.machines[machine].exit_spot.retain(|&bike| {
+            let BikeState::OnTheWay { leg, .. } = &mut bikes[bike].state else {
+                return true; // cannot happen: it stands there until a cart comes
+            };
+            let is_taken =
+                matches!(leg, Leg::ExitSpot { cart: Some(cart), .. } if *cart == ride.cart);
+            if is_taken {
+                *leg = Leg::Cart(ride.cart);
+            }
+            !is_taken
+        });
+        // Mostly nobody is stuck on it, and this is quicker than looking at every bike.
+        while let MachineState::Blocked | MachineState::Broken(_) =
+            self.floor.machines[machine].state
+            && self.floor.machines[machine].exit_spot.len()
+                < self.inputs.factory.bikes_at_once(machine)
+            && let Some(bike) = self.floor.waits_for_the_spot(machine)
             && let BikeState::OnTheWay { next_step, .. } = self.floor.bikes[bike].state
         {
             let bike = BlockedBike {
@@ -1030,30 +1250,35 @@ impl Simulation {
                 self.running.push(job);
                 continue;
             }
-            self.floor.worker_is_busy[job.trio.worker] = false;
-            self.record(What::End(job.trio));
-            ended.push(job.trio);
+            for worker in job.people() {
+                self.floor.worker_is_busy[worker] = false;
+            }
+            for (trio, ..) in job.bikes() {
+                self.record(What::End(trio));
+                ended.push(trio);
+            }
         }
         // Several bikes may want the last place in the same minute: the one that arrived first
         // gets it, whichever job was started first.
         ended.sort_by_key(|trio| trio.bike);
         for trio in ended {
-            self.leave_machine(trio.bike, trio.machine);
+            let last = self.inputs.factory.last_step(trio.machine, trio.step);
+            self.leave_machine(trio.bike, trio.machine, last);
         }
     }
 
-    /// The bike sets off to its next step. Without a place there, it stays and blocks the machine.
-    fn leave_machine(&mut self, place: usize, machine: usize) {
+    /// The bike sets off to the step after `step`. Without a place there, it stays and blocks the
+    /// machine. Only a machine that still does that step or a later one, in another job, can't be
+    /// blocked by it, or the factory could stand still for ever: then the bike is put aside there.
+    fn leave_machine(&mut self, place: usize, machine: usize, step: usize) {
         let now = self.floor.now;
         let factory = &self.inputs.factory;
-        let step = self.floor.machines[machine].step;
         let bike = &mut self.floor.bikes[place];
-        bike.has_material = false; // for the next step it needs other material
         let next = state_from(factory, &bike.order, step + 1, now);
         let BikeState::WaitingFor { step: next_step } = next else {
             bike.state = next; // finished
             self.floor.unfinished.retain(|&other| other != place);
-            self.floor.machines[machine].state = MachineState::Free;
+            self.one_is_off(machine);
             return;
         };
         let leaving = BlockedBike {
@@ -1061,8 +1286,10 @@ impl Simulation {
             machine,
             next_step,
         };
+        // Would it block a machine that itself has to empty that area?
+        let is_put_aside = factory.does_one_from(machine, next_step);
         let area = &mut self.floor.areas[next_step];
-        if area.has_room() {
+        if area.has_room() || is_put_aside {
             area.taken += 1;
             self.set_off(leaving);
             return;
@@ -1087,7 +1314,7 @@ impl Simulation {
             if repair.minutes_left > 0 {
                 continue;
             }
-            let is_blocked = self.floor.stuck_on(place).is_some();
+            let is_blocked = self.floor.machines[place].bikes_on_it > 0;
             self.floor.machines[place].state = if is_blocked {
                 MachineState::Blocked
             } else {
@@ -1202,24 +1429,42 @@ impl Simulation {
     /// Stops a job whose machine broke. If the work had not started, because the colour was
     /// still being changed, the bike and the colour are as if the job had never begun. The bike is
     /// put aside before its step, even if no place is free there.
+    ///
+    /// Of several bikes each keeps the same share of what it needed itself, and goes its own way.
     fn pause(&mut self, job: RunningJob) {
-        let RunningJob { trio, end, .. } = job;
-        let bike = &mut self.floor.bikes[trio.bike];
-        if self.floor.now > job.work_starts {
-            bike.state = BikeState::Paused {
-                step: trio.step,
-                minutes_left: end - self.floor.now,
-                worker: trio.worker,
+        let factory = &self.inputs.factory;
+        let has_begun = self.floor.now > job.work_starts;
+        let machine = &mut self.floor.machines[job.trio.machine];
+        if !has_begun {
+            machine.colour = job.colour_before;
+        }
+        machine.bikes_on_it = 0;
+        let all = job.end - job.work_starts;
+        let worker = job.slowest(factory).0;
+        let large = factory.large(job.trio.machine).map(|_| job.trio.machine);
+        for (trio, before, minutes) in job.bikes() {
+            let bike = &mut self.floor.bikes[trio.bike];
+            bike.state = if has_begun {
+                BikeState::Paused {
+                    step: trio.step,
+                    // The bike that takes the longest needs all that is left.
+                    minutes_left: (minutes * (job.end - self.floor.now)).div_ceil(all),
+                    worker,
+                    large,
+                }
+            } else {
+                before
             };
-        } else {
-            bike.state = job.bike_before;
-            self.floor.machines[trio.machine].colour = job.colour_before;
+            if bike.stands_in_area(factory) {
+                self.floor.areas[trio.step].taken += 1;
+            }
         }
-        if bike.stands_in_area(&self.inputs.factory) {
-            self.floor.areas[trio.step].taken += 1;
+        for worker in job.people() {
+            self.floor.worker_is_busy[worker] = false;
         }
-        self.floor.worker_is_busy[trio.worker] = false;
-        self.record(What::Pause(trio));
+        for (trio, ..) in job.bikes() {
+            self.record(What::Pause(trio));
+        }
     }
 
     fn record(&mut self, what: What) {
@@ -1242,7 +1487,7 @@ fn in_order_of_arrival(factory: &Factory, orders: Vec<Order>) -> Vec<Bike> {
             number,
             order,
             same_order_before: None,
-            has_material: false,
+            has_material_until: 0,
             state,
         });
     }
@@ -1282,6 +1527,8 @@ mod tests {
     use crate::buying::Supply;
     use crate::carts::{CartNumbers, Carts};
     use crate::factory::{FactoryNumbers, Shift, Worker};
+    use crate::facts::work_ahead;
+    use crate::large::LargeNumbers;
     use crate::map::Drawing;
     use crate::score::ScoreRules;
     use crate::stock::{MaterialNumbers, StockNumbers};
@@ -1300,7 +1547,7 @@ mod tests {
             let mut run =
                 Simulation::new(factory, orders, percents, breakdowns, vec![], 1).unwrap();
             run.send_mechanic(0).unwrap();
-            run.choose(0).unwrap();
+            run.choose(Some(0)).unwrap();
             run
         };
         let calm = second_choice(60, vec![]);
@@ -1342,7 +1589,7 @@ mod tests {
             let mut run = Simulation::new(factory, orders, percents, vec![], vec![], 5).unwrap();
             run.buy(Purchase::default()).unwrap(); // the warehouse is full
             for _ in 0..3 {
-                run.choose(0).unwrap();
+                run.choose(Some(0)).unwrap();
             }
             run // it stops on day 2 and asks how much to buy
         };
@@ -1387,7 +1634,7 @@ mod tests {
         // all three are done, and bike 0 gets the place. Bike 3 is only on paper.
         for _ in 0..3 {
             assert_eq!(run.floor().now, 0);
-            run.choose(0).unwrap();
+            run.choose(Some(0)).unwrap();
         }
         assert_eq!(run.floor().now, 10);
         assert_eq!(area(&run, 0), (None, 0, vec![]));
@@ -1398,13 +1645,13 @@ mod tests {
         assert!(run.trios().iter().all(|trio| [0, 3].contains(&trio.bike)));
 
         // Bike 0 starts on machine 3, so bike 1 gets the place and machine 1 is free again.
-        run.choose(0).unwrap();
+        run.choose(Some(0)).unwrap();
         assert_eq!(run.floor().now, 10);
         assert_eq!(area(&run, 1), (Some(1), 1, vec![2]));
         assert_eq!(run.floor().machines[1].state, MachineState::Free);
 
         // Bike 3 starts too. Then bike 0 is put aside because its machine broke: 2 on 1 place.
-        run.choose(0).unwrap();
+        run.choose(Some(0)).unwrap();
         assert_eq!(run.floor().now, 15);
         assert_eq!(area(&run, 1), (Some(1), 2, vec![2]));
     }
@@ -1439,12 +1686,12 @@ mod tests {
         let mut run = Simulation::new(factory, orders, percents, vec![], vec![], 1).unwrap();
 
         // At minute 10 bike 0 is done, and bike 1 can be started on the same machine.
-        run.choose(0).unwrap();
+        run.choose(Some(0)).unwrap();
         let floor = run.floor();
         assert_eq!(floor.now, 10);
         assert!(run.trios().iter().all(|trio| trio.bike == 1));
         assert_eq!(floor.machines[0].state, MachineState::Free);
-        assert_eq!(floor.machines[0].exit_spot, Some(0));
+        assert_eq!(floor.machines[0].exit_spot, [0]);
         let on_the_way = BikeState::OnTheWay {
             machine: 0,
             next_step: 1,
@@ -1457,6 +1704,35 @@ mod tests {
         assert_eq!(floor.areas[1].taken, 1); // its place is kept
         let ride = floor.carts[0].ride.unwrap();
         assert_eq!((ride.bike, ride.fetches, ride.arrives), (0, 13, 16));
+    }
+
+    #[test]
+    fn a_job_on_a_large_machine_counts_as_the_work_that_it_keeps_the_machine_from() {
+        // One step of 10 minutes. The first machine does it for 4 bikes at once, like 4 ordinary ones.
+        let mut numbers = factory(vec![0, 0], vec![Some(10.0)], vec![None], 2).numbers;
+        numbers.large_machines = Some(vec![LargeNumbers {
+            machine: 0,
+            also: vec![],
+            in_one_go: false,
+            bikes: 4,
+            people: 1,
+            minutes: Some(10.0),
+            paint_change_minutes: None,
+        }]);
+        let orders = vec![order(0), order(0), order(5)];
+        let percents = vec![vec![100]; 3];
+        let factory = Factory::new(numbers).unwrap();
+        let mut run = Simulation::new(factory, orders, percents, vec![], vec![], 1).unwrap();
+        run.choose(Some(0)).unwrap(); // the first bike goes to the large machine
+        run.choose(Some(0)).unwrap(); // the second one too, and nobody else is there: it starts
+
+        // The third bike comes at minute 5 and brings 10 minutes. The large machine is busy for 5 more, and
+        // in that time it could do 4 x 5 minutes of work. That it is only half full doesn't help.
+        assert_eq!(
+            (run.floor().now, run.floor().machines[0].bikes_on_it),
+            (5, 2)
+        );
+        assert_eq!(work_ahead(&run.inputs.factory, run.floor()), [10.0 + 20.0]);
     }
 
     /// One model and `workers` workers who can do all of it, for the first 8 hours.
@@ -1493,6 +1769,7 @@ mod tests {
             mechanic_called_in: None,
             stock: None,
             reputation: None,
+            large_machines: None,
             money: None,
         };
         Factory::new(numbers).unwrap()

@@ -21,10 +21,7 @@ from bikefactory.aim import aim, refuse_what_played_for_points
 from bikefactory.comparison import FIRST_WEEK, Difference, difference
 from bikefactory.factory import DataError, Factory, _load, _Record
 from bikefactory.rules import (
-    FACTS,
-    MORE_FACTS,
-    SOONER_FACTS,
-    STOCK_FACTS,
+    ALL_FACTS,
     Rule,
     Weights,
     _with_fingerprints,
@@ -106,9 +103,9 @@ def begin_evolution(
     """A new training, with random candidates. How many generations it gets is fixed here, because
     the changes get smaller towards the last one."""
     luck = random.Random(f"genetic algorithm {seed}")
-    # Like a new network, they begin without converting a machine or paying to have one back sooner:
-    # see `first_sizes` in rust/src/network.rs.
-    lets_be = {"conversion", "sooner for money"}
+    # Like a new network, they begin without converting a machine or paying to have one back sooner,
+    # and they fill up a large one: see `first_sizes` in rust/src/network.rs.
+    lets_be = {"conversion", "sooner for money", "goes in too"}
     sizes = [0.0 if group in lets_be else 1.0 for group in facts_in(factory).values()]
     candidates = tuple(
         tuple(round(luck.gauss(0, size), 3) for size in sizes) for _ in range(CANDIDATES)
@@ -192,8 +189,7 @@ def _changed(weights: Sequence[float], typical_change: float, luck: random.Rando
 
 def _weights(candidate: Candidate) -> Weights:
     # Not strict: one that learned where no machine can be converted has no weights for that.
-    names = (*FACTS, *MORE_FACTS, *SOONER_FACTS, *STOCK_FACTS)
-    return Weights(dict(zip(names, candidate, strict=False)))
+    return Weights(dict(zip(ALL_FACTS, candidate, strict=False)))
 
 
 def _average_profits(runs: Sequence[Simulation], rules: Sequence[Rule], cores: int) -> list[float]:
@@ -237,8 +233,7 @@ def lost_without(
     for all the options. So each fact is ignored in turn (its weight is set to 0), and what counts
     is how much profit that costs on the same weeks.
     """
-    groups = {**FACTS, **MORE_FACTS, **SOONER_FACTS, **STOCK_FACTS}
-    known = {name: group for name, group in groups.items() if name in weights.root}
+    known = {name: group for name, group in ALL_FACTS.items() if name in weights.root}
     ignored = {group: [name for name in known if known[name] == group] for group in known.values()}
     ignored |= {name: [name] for name in known}
     without = [

@@ -84,18 +84,29 @@ impl Sooner {
         let mut minutes_out = minutes_out(factory, floor);
         minutes_out[machine] = f64::INFINITY; // so it is not one of the others either
         let until_then = open_minutes_between(floor.now, there, numbers.open_minutes) as f64;
-        let others = floor.machines.iter().zip(&minutes_out);
-        let others = others.filter(|(other, out)| other.step == step && **out <= until_then);
-        let others_can_do = (others.count() as f64).max(0.25) * numbers.open_minutes as f64;
+        // The machine itself is out, so it is not in here.
+        let others = floor.machines.iter().zip(&minutes_out).enumerate();
+        let others = others.filter(|(_, (_, out))| **out <= until_then);
+        let count_for: f64 =
+            (others.map(|(place, (other, _))| factory.counts_for(place, other, step))).sum();
+        let others_can_do = count_for.max(0.25) * numbers.open_minutes as f64;
         let outlook = Outlook::if_out_for(factory, floor, &minutes_out);
         let others_wait = waiting_repairs(floor).filter(|&(other, _)| other != machine);
-        let families = numbers.conversions.iter().flat_map(|rules| &rules.families);
+        // The machine that it is made of is an ordinary one.
+        let mut families = numbers.conversions.iter().flat_map(|rules| &rules.families);
+        let can_become_one = |family: &Vec<usize>| {
+            let mut made_for = numbers.machine_steps.iter().enumerate();
+            family.contains(&step)
+                && made_for.any(|(place, made_for)| {
+                    *made_for != step && family.contains(made_for) && factory.large(place).is_none()
+                })
+        };
         Sooner {
             minutes_won: open_minutes_between(from, until, numbers.open_minutes) as f64,
             price: price.unwrap_or(0) as f64 / 100.0,
             busy: outlook.busy(step, [0.0; 2])[0],
             others_on_a_usual_day: numbers.usual_work[step] / others_can_do,
-            can_be_converted_to: families.into_iter().any(|family| family.contains(&step)),
+            can_be_converted_to: families.any(can_become_one),
             other_repairs_wait: others_wait.count() as f64,
         }
     }

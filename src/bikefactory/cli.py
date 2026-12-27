@@ -85,10 +85,11 @@ from bikefactory.records import (
 from bikefactory.report import how_it_moves, journey, summary, who_chose
 from bikefactory.rules import (
     ABOUT,
+    ALL_FACTS,
     COURSE_FILE,
     EXPERT_FILE,
-    FACTS,
     GENETIC_FILE,
+    LARGE_FACTS,
     MORE_FACTS,
     NETWORK_FILE,
     SOONER_FACTS,
@@ -233,9 +234,38 @@ def _steps(factory: Factory) -> str:
     rows = []
     for step in factory.steps:
         shifts = [factory.workers[name].shift for name in eligible_workers(factory, step)]
-        machines = ", ".join(machine.id for machine in factory.machines if machine.step == step)
+        machines = ", ".join(machine.id for machine in factory.machines if step in machine.steps)
         rows.append([step, machines, *(shifts.count(shift) for shift in factory.shifts)])
     return table(["Step", "Machines", *factory.shifts], rows)
+
+
+def _large_machines(factory: Factory) -> str:
+    """Empty if there is none."""
+    if not factory.has_large_machines:
+        return ""
+    rows = []
+    for machine in factory.machines:
+        if not machine.is_large:
+            continue
+        steps = sorted(machine.steps, key=factory.steps.index)
+        change = "-"
+        if factory.paint_change.step in steps:
+            change = f"{machine.colour_change_minutes or factory.paint_change.minutes} min"
+        rows.append(
+            [
+                machine.id,
+                (" and " if machine.in_one_go else " or ").join(steps),
+                machine.bikes,
+                machine.people,
+                "as below" if machine.minutes is None else f"{machine.minutes} min",
+                change,
+            ]
+        )
+    headers = ["Machine", "Does", "Bikes", "People", "A job takes", "Colour change"]
+    return (
+        "Large machines. The bikes of a job start and end together, all in one colour, and its\n"
+        "people stay until the end. The slowest of them sets the speed:\n" + table(headers, rows)
+    )
 
 
 def _range(shortest: float, longest: float, unit: str) -> str:
@@ -309,6 +339,7 @@ def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
         f"{len(factory.mechanics)} mechanics",
         _shifts(factory),
         "Steps, in order, and how many workers of each shift can do them:\n" + _steps(factory),
+        *filter(None, [_large_machines(factory)]),
         _room(factory),
         _carts(factory),
         _material(factory),
@@ -871,7 +902,6 @@ def _show_genetic(args: argparse.Namespace) -> str:
     assert isinstance(weights, Weights)
     weeks = UNSEEN_WEEKS[:60]  # enough to see what matters most
     lost = lost_without(factory, weights, weeks)
-    group_of = {**FACTS, **MORE_FACTS, **SOONER_FACTS, **STOCK_FACTS}
     known = weights.root.keys()
     more = "\nIt converts a machine if the sum of the facts about that is above 0." + (
         " It pays for an express part,\nand for a mechanic who stays or is called in, by the "
@@ -884,15 +914,20 @@ def _show_genetic(args: argparse.Namespace) -> str:
             "\nEach morning it buys material until there is enough for the days until a delivery, "
             "times\n2 to the power of the sum of the facts about buying."
         )
+    if LARGE_FACTS.keys() <= known:
+        more += (
+            "\nOne more bike goes into a large machine if the sum of the facts about that is 0 or "
+            "more."
+        )
 
     def in_dollars(what: str) -> str:
         return f"{lost[what].average:,.0f} ± {lost[what].margin:,.0f}"
 
     most_first = sorted(lost, key=lambda what: -lost[what].average)
-    groups = [[group, in_dollars(group)] for group in most_first if group not in group_of]
+    groups = [[group, in_dollars(group)] for group in most_first if group not in ALL_FACTS]
     facts, too_little, nothing = [], [], []
     for name in most_first:
-        if name not in group_of:
+        if name not in ALL_FACTS:
             continue
         if lost[name].won == lost[name].lost == 0:  # not one run ended differently
             nothing.append(name)
@@ -900,7 +935,7 @@ def _show_genetic(args: argparse.Namespace) -> str:
             too_little.append(name)
         else:
             sign = "a plus" if weights.root[name] > 0 else "a minus"
-            facts.append([name, group_of[name], sign, in_dollars(name)])
+            facts.append([name, ALL_FACTS[name], sign, in_dollars(name)])
     parts = [
         _warning(factory, [method])
         + "What the genetic algorithm learned. For each job or repair that could start it\n"

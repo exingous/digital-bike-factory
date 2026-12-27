@@ -14,7 +14,7 @@ pub const HOURS: [f64; 2] = [16.0, 80.0];
 pub struct Outlook {
     /// The work still to come at each step, in base minutes.
     pub ahead: Vec<f64>,
-    /// What the machines of each step can do in that time, in minutes: `can_do[0]` in a day.
+    /// What the machines of each step can do in that time, in base minutes: `can_do[0]` in a day.
     can_do: [Vec<f64>; 2],
 }
 
@@ -28,8 +28,11 @@ impl Outlook {
         let ahead = work_ahead(factory, floor);
         let can_do = HOURS.map(|hours| {
             let mut minutes = vec![0.0; ahead.len()];
-            for (machine, out) in floor.machines.iter().zip(minutes_out) {
-                minutes[machine.step] += (hours * 60.0 - out).max(0.0);
+            for (place, (machine, out)) in floor.machines.iter().zip(minutes_out).enumerate() {
+                for &step in factory.steps_of(place, machine) {
+                    let works_like = factory.counts_for(place, machine, step);
+                    minutes[step] += works_like * (hours * 60.0 - out).max(0.0);
+                }
             }
             minutes
         });

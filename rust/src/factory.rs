@@ -6,6 +6,7 @@ use crate::carts::{CartNumbers, Carts};
 use crate::conversion::ConversionRules;
 use crate::durations::{ExactSpeed, minutes_for_job, minutes_for_rest};
 use crate::express::ExpressRules;
+use crate::large::{self, Large, LargeNumbers, Usual};
 use crate::money::MoneyNumbers;
 use crate::reputation::ReputationRules;
 use crate::score::ScoreRules;
@@ -56,6 +57,10 @@ pub struct FactoryNumbers {
     /// `None`: every order comes, however many bikes were late. Left out of those files too.
     #[cfg_attr(feature = "python", pyo3(default))]
     pub reputation: Option<ReputationRules>,
+    /// Those that do more than 1 step for 1 bike with 1 person (D-063). `None`: there are none. Left
+    /// out of those files too.
+    #[cfg_attr(feature = "python", pyo3(default))]
+    pub large_machines: Option<Vec<LargeNumbers>>,
     /// `None`: the factory file has no money, so nobody can say what a run earns.
     pub money: Option<MoneyNumbers>,
 }
@@ -140,11 +145,15 @@ pub struct Breakdown {
 pub struct Factory {
     pub numbers: FactoryNumbers,
     pub carts: Option<Carts>,
+    /// Each at its place in the factory file, `None` for the ordinary ones. Empty if all are.
+    pub(crate) large: Vec<Option<Large>>,
+    /// How long the steps take where the usual machines of this factory do them.
+    pub usual: Usual,
     /// `speeds[worker][step]`, exact.
     speeds: Vec<Vec<Option<ExactSpeed>>>,
     /// Minutes for one bike: `planned[worker][model][step]`.
     planned: Vec<Vec<Vec<Option<u64>>>>,
-    /// Base minutes of all the steps after this one, for one bike: `later[model][step]`.
+    /// Usual minutes of all the steps after this one, for one bike: `later[model][step]`.
     later: Vec<Vec<f64>>,
     /// The usual minutes of all the ways after this step, with each machine at its usual step:
     /// `ways[model][step]`.
@@ -152,7 +161,11 @@ pub struct Factory {
 }
 
 impl Factory {
-    pub fn new(numbers: FactoryNumbers) -> Result<Factory, String> {
+    pub fn new(mut numbers: FactoryNumbers) -> Result<Factory, String> {
+        // `take` leaves `None` behind: from here on they are in `large`.
+        let large = numbers.large_machines.take().unwrap_or_default();
+        let large = large::ready(&numbers, large)?;
+        let usual = Usual::new(&numbers, &large);
         let mut planned = Vec::new();
         let mut speeds = Vec::new();
         for worker in &numbers.workers {
@@ -174,24 +187,27 @@ impl Factory {
         // a mistake on.
         let carts = numbers.carts.as_ref().map(Carts::new).transpose()?;
         let ways_of = |minutes: &Vec<Option<f64>>| {
-            ways_by_step(minutes, &numbers.machine_steps, carts.as_ref())
+            ways_by_step(minutes, &numbers.machine_steps, &large, carts.as_ref())
         };
         Ok(Factory {
-            later: numbers.base_minutes.iter().map(later_steps).collect(),
+            later: usual.minutes.iter().map(later_steps).collect(),
             ways: numbers.base_minutes.iter().map(ways_of).collect(),
             carts,
+            large,
+            usual,
             numbers,
             speeds,
             planned,
         })
     }
 
-    /// The base minutes of this step for this bike; `None` if the model skips it.
-    pub fn base_minutes(&self, step: usize, order: &Order) -> Option<f64> {
-        self.numbers.base_minutes[order.model][step]
+    /// How long this step usually takes this bike, at speed 1.0; `None` if the model skips it. Where
+    /// only ordinary machines do the step, that is its base minutes.
+    pub fn usual_minutes(&self, step: usize, order: &Order) -> Option<f64> {
+        self.usual.minutes[order.model][step]
     }
 
-    /// The base minutes of all the steps after this one.
+    /// The same for all the steps after this one.
     pub fn work_after(&self, step: usize, order: &Order) -> f64 {
         self.later[order.model][step]
     }
@@ -239,6 +255,7 @@ impl Factory {
 fn ways_by_step(
     base_minutes: &[Option<f64>],
     machine_steps: &[usize],
+    large: &[Option<Large>],
     carts: Option<&Carts>,
 ) -> Vec<f64> {
     let mut ways = vec![0.0; base_minutes.len()];
@@ -251,8 +268,13 @@ fn ways_by_step(
     for step in (0..base_minutes.len()).rev() {
         if base_minutes[step].is_some() {
             if let Some(next) = next {
-                let is_here = |&machine: &usize| machine_steps[machine] == step;
+                let is_here = |&machine: &usize| match large.get(machine) {
+                    Some(Some(large)) => large.does(step),
+                    _ => machine_steps[machine] == step,
+                };
                 let machines: Vec<usize> = (0..machine_steps.len()).filter(is_here).collect();
+                // No ride is needed where a machine does the next step in the same go. That is only
+                // a minute or two, so it is counted all the same.
                 so_far += carts.usual_minutes(&machines, next);
             }
             next = Some(step);

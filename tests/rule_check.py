@@ -1,5 +1,5 @@
 """Checks a finished run against the rules of the floor (D-021 to D-023, D-025, D-030, D-035,
-D-048, D-051).
+D-048, D-051, D-063).
 
 Independent of the simulator: it reads only what was asked and offered at each choice, the log, the
 factory, the orders, the variation and the breakdowns, and works everything out again, slowly:
@@ -11,10 +11,11 @@ import copy
 import math
 from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
+from typing import NamedTuple
 
-from bikefactory.factory import Factory
+from bikefactory.factory import Factory, Machine
 from bikefactory.orders import Day, Order, parse_time
 from bikefactory.simulator import (
     BlockedEvent,
@@ -119,10 +120,28 @@ def check_run(
                 assert not replay.possible_repairs(minute), f"the mechanic comes first: {event}"
                 replay.check_trios(minute, [o for o in options if isinstance(o, Trio)])
                 assert event.trio in options, f"was not offered: {event}"
-                follows: list[Event] = [JobEvent(minute, "start", event.trio, None)]
-                follows += replay.start(minute, event.trio)
-                follows += replay.send_carts(minute)
                 position += 1
+                people, bikes = [event.trio.worker], [event.trio.order]
+                # At a large machine, who and what comes to the job before it starts.
+                while added := replay.can_be_added(minute, event.trio, people, bikes):
+                    now, offered = next(offers_left)
+                    assert (now, offered) == (minute, added), f"minute {minute}: {added}, {offered}"
+                    asks_for_people = len(people) < replay.machines[event.trio.machine].people
+                    what = "helps" if asks_for_people else "goes in too"
+                    comes = log[position] if position < len(log) else None
+                    if not isinstance(comes, JobEvent) or comes.what != what:
+                        assert not asks_for_people, f"too few people: {event}"
+                        replay.seen["started with room for a bike that was there"] += 1
+                        break
+                    assert comes.minute == minute and comes.trio in added, comes
+                    assert comes.options == len(added), comes
+                    if asks_for_people:
+                        people.append(comes.trio.worker)
+                    else:
+                        bikes.append(comes.trio.order)
+                    position += 1
+                follows = replay.start(minute, event.trio, people, bikes)
+                follows += replay.send_carts(minute)
                 assert log[position : position + len(follows)] == follows
                 position += len(follows)
             assert event.options == len(options), f"{len(options)} were offered: {event}"
@@ -141,17 +160,33 @@ def check_run(
 
 @dataclass
 class Job:
+    """What is done to one bike. Those of several bikes on one machine only differ by the order."""
+
     trio: Trio
+    people: list[str]
+    steps: int  # so many of its steps_left are done with it
     work_starts: int  # after the change of colour
     end: int
+    minutes: int  # that it would take with this bike alone
     colour_before: str | None
     from_paper: bool  # its first job: until then the order took no place anywhere
+
+
+class Rest(NamedTuple):
+    """What is left of a job that was stopped. All of it can be seen."""
+
+    minutes: int  # for him, at that machine
+    slowest: str
+    machine: str | None  # None: an ordinary one, it doesn't matter which
+    share: Fraction  # of the whole job
+    steps: list[str]  # that the job was about
 
 
 @dataclass
 class Cart:
     where: str  # a sign of the map
     ride: Ride | None = None
+    orders: list[str] = field(default_factory=list)  # all that are on it, that of the ride first
 
 
 @dataclass
@@ -196,8 +231,10 @@ class Replay:
         # Orders of the same minute arrive in the order of the file.
         by_arrival = sorted(self.orders, key=lambda name: self.orders[name].release)
         self.arrival = {name: place for place, name in enumerate(by_arrival)}
+        self.machines = {machine.id: machine for machine in factory.machines}
         self.places = {
-            step: per_machine * sum(machine.step == step for machine in factory.machines)
+            step: per_machine
+            * sum(it.bikes for it in factory.machines if step in (it.step, *it.also))
             for step, per_machine in factory.waiting_places_per_machine.items()
         }
         self.waiting: set[str] = set()  # the orders that stand before the first of their steps_left
@@ -206,8 +243,8 @@ class Replay:
         # With carts (D-035): the orders that have a place before the first of their steps_left, but
         # are not there yet. Then those of them that are still on their machine or its exit spot.
         self.on_the_way: set[str] = set()
-        self.behind_the_spot: dict[str, str] = {}  # machine -> order
-        self.on_the_spot: dict[str, tuple[int, str]] = {}  # machine -> since when, order
+        self.behind_the_spot: dict[str, str] = {}  # order -> machine
+        self.on_the_spot: dict[str, tuple[int, str]] = {}  # order -> since when, beside which one
         self.carts: list[Cart] = []
         if factory.carts and factory.map:
             self.carts = [Cart("IN") for _ in range(factory.carts.number)]
@@ -221,8 +258,9 @@ class Replay:
                 letter = self.area_of[machine.step].upper()
                 self.sign_of[machine.id] = f"{letter}{number[machine.step]}"
         self.step_of = {machine.id: machine.step for machine in factory.machines}
+        self.large = {it.id for it in factory.machines if it != Machine(id=it.id, step=it.step)}
         self.jobs: dict[str, Job] = {}  # by order
-        self.rests: dict[str, tuple[int, str]] = {}  # paused order -> minutes left, for whom
+        self.rests: dict[str, Rest] = {}  # paused order -> what is left of its job
         self.broken: dict[str, Broken] = {}  # by machine
         self.ours_comes: dict[tuple[int, str], int] = {}  # what was said in a minute for a machine
         self.looked_at: set[str] = set()  # of them, those that were asked about: see `next_help`
@@ -301,7 +339,7 @@ class Replay:
             (mechanic, machine, step)
             for mechanic in mechanics
             for machine, its in self.step_of.items()
-            if machine not in self.busy()
+            if machine not in self.busy() | self.large  # a large one stays what it is (D-063)
             for family in rules.families
             if its in family
             for step in family
@@ -538,7 +576,7 @@ class Replay:
         for order, job in list(self.jobs.items()):
             if job.end == minute:
                 del self.jobs[order]
-                self.steps_left[order].pop(0)
+                del self.steps_left[order][: job.steps]
                 self.rests.pop(order, None)
                 if not self.steps_left[order]:
                     self.finished[order] = minute
@@ -560,7 +598,7 @@ class Replay:
                 del self.repairs[machine], self.broken[machine]
                 self.until_done.discard(machine)
                 still_blocked = any(on == machine for _, on in self.blocked.values())
-                still_blocked |= machine in self.behind_the_spot
+                still_blocked |= machine in self.behind_the_spot.values()
                 self.seen["machine blocked again after its repair"] += still_blocked
                 yield RepairEvent(minute, "repaired", replace(repair, minutes_left=0), None)
         for machine, (conversion, end) in list(self.conversions.items()):
@@ -633,9 +671,22 @@ class Replay:
         for order, job in list(self.jobs.items()):
             if job.trio.machine == machine:
                 del self.jobs[order]
+                self.seen["large machine breaks during a job"] += machine in self.large
                 if minute > job.work_starts:
                     self.seen["job paused again"] += order in self.rests
-                    self.rests[order] = (job.end - minute, job.trio.worker)
+                    # Its own minutes go by as evenly as those of the job.
+                    part = Fraction(job.end - minute, job.end - job.work_starts)
+                    left = math.ceil(job.minutes * part)
+                    slowest = max(
+                        job.people, key=lambda one: self.exact_minutes(machine, one, order)
+                    )
+                    self.rests[order] = Rest(
+                        left,
+                        slowest,
+                        machine if machine in self.large else None,
+                        left / self.exact_minutes(machine, slowest, order),
+                        self.bike_steps(machine, order),
+                    )
                 else:  # nothing painted yet: as if it had never begun
                     self.seen["paused during the change of colour"] += 1
                     self.colours[machine] = job.colour_before
@@ -662,14 +713,26 @@ class Replay:
         stuck = set()
         for order in sorted(ended, key=self.arrival.__getitem__):
             step = self.steps_left[order][0]
-            if self.is_full(step):
+            place_of = self.factory.steps.index
+            does = self.step_of[ended[order]], *self.machines[ended[order]].also
+            still_does = place_of(step) <= max(map(place_of, does))
+            if self.is_full(step) and still_does:  # else it could wait for itself, for ever
+                self.seen["put aside by a machine that has to empty the area"] += 1
+                self.put_aside.add(order)
+            elif self.is_full(step):
                 stuck.add(order)
                 self.blocked[order] = (minute, ended[order])
                 yield BlockedEvent(minute, "blocked", order, ended[order], step)
-            elif not self.carts:
+                continue
+            if not self.carts:
                 self.waiting.add(order)
             else:
                 yield from self.set_off(minute, order, ended[order], was_stuck=False)
+        # Of several bikes on one machine, did some leave it and others not?
+        for left in {ended[order] for order in stuck}:
+            self.seen["blocked by some of its bikes"] += any(
+                on == left and order not in stuck for order, on in ended.items()
+            )
         # Did it matter that they were sorted? `ended` is in the order in which the jobs started.
         for step in {self.steps_left[order][0] for order in stuck}:
             got_in = [o not in stuck for o in ended if self.steps_left[o][0] == step]
@@ -711,20 +774,23 @@ class Replay:
         machine, or on the machine if the spot is taken."""
         step = self.steps_left[order][0]
         self.on_the_way.add(order)
-        if machine in self.on_the_spot:
-            assert machine not in self.behind_the_spot, f"minute {minute}: two bikes on {machine}"
-            self.behind_the_spot[machine] = order
+        beside = sum(where == machine for _, where in self.on_the_spot.values())
+        if beside == self.machines[machine].bikes:
+            behind = sum(where == machine for where in self.behind_the_spot.values())
+            assert behind < self.machines[machine].bikes, f"minute {minute}: too many on {machine}"
+            self.behind_the_spot[order] = machine
             self.seen["exit spot taken"] += 1
             self.seen["place before the spot is empty"] += was_stuck
             yield BlockedEvent(minute, "spot taken", order, machine, step)
         else:
-            self.on_the_spot[machine] = (minute, order)
+            self.on_the_spot[order] = (minute, machine)
             if was_stuck:
                 yield BlockedEvent(minute, "moved on", order, machine, step)
 
     def send_carts(self, minute: int) -> Iterator[Event]:
-        """The nearest idle cart to each bike, the nearest bike to each cart."""
-        fetched = {cart.ride.order for cart in self.carts if cart.ride}
+        """The nearest idle cart to each bike, the nearest bike to each cart. The others that stand
+        beside the same machine for the same step ride along."""
+        fetched = {order for cart in self.carts for order in cart.orders}
         while True:
             pairs = [
                 # Of equal ones: the longest wait, the order of arrival, the order of the carts.
@@ -733,22 +799,22 @@ class Replay:
                     since,
                     self.arrival[order],
                     number,
-                    machine,
+                    order,
                 )
                 for number, cart in enumerate(self.carts)
                 if cart.ride is None
-                for machine, (since, order) in self.on_the_spot.items()
+                for order, (since, machine) in self.on_the_spot.items()
                 if order not in fetched
             ]
             if not pairs:
                 return
-            empty, since, _, number, machine = min(pairs)
+            empty, since, _, number, order = min(pairs)
             for name, place in {"wait": 1, "arrival": 2, "cart": 3}.items():
                 self.seen[f"cart sent by {name}"] += any(
                     pair[:place] == min(pairs)[:place] and pair[place] != min(pairs)[place]
                     for pair in pairs
                 )
-            order = self.on_the_spot[machine][1]
+            machine = self.on_the_spot[order][1]
             step = self.steps_left[order][0]
             loaded = self.metres[self.sign_of[machine]][self.area_of[step]]
             fetches, arrives = (
@@ -756,32 +822,45 @@ class Replay:
             )
             assert minute < fetches <= arrives
             ride = Ride(order, number + 1, machine, step, empty, loaded, fetches, arrives)
+            along = [
+                other
+                for other, (_, where) in self.on_the_spot.items()
+                if where == machine and self.steps_left[other][0] == step
+                if other != order and other not in fetched
+            ]
             self.carts[number].ride = ride
-            fetched.add(order)
+            self.carts[number].orders = [order, *along]
+            fetched |= {order, *along}
             self.seen["cart sent after closing"] += not self.somebody_is_here(minute)
             self.seen["cart sent after the last closing"] += minute >= self.last_midnight
-            yield RideEvent(minute, "cart sent", ride)
+            if self.large:
+                self.seen["several bikes on one cart"] += bool(along)
+            yield from (
+                RideEvent(minute, "cart sent", replace(ride, order=one)) for one in [order, *along]
+            )
 
     def move_carts(self, minute: int) -> Iterator[Event]:
         for cart in self.carts:
             ride = cart.ride
             if ride and ride.fetches == minute:
-                _, order = self.on_the_spot.pop(ride.machine)
-                assert order == ride.order
+                for order in cart.orders:
+                    assert self.on_the_spot.pop(order)[1] == ride.machine
                 self.seen["bike fetched from a broken machine"] += ride.machine in self.broken
                 ends_now = any(
                     job.trio.machine == ride.machine and job.end == minute
                     for job in self.jobs.values()
                 )
                 self.seen["spot is emptied as the next job ends"] += ends_now
-                if ride.machine in self.behind_the_spot:
-                    behind = self.behind_the_spot.pop(ride.machine)
-                    self.on_the_way.discard(behind)
-                    yield from self.set_off(minute, behind, ride.machine, was_stuck=True)
+                behind = [o for o, on in self.behind_the_spot.items() if on == ride.machine]
+                behind.sort(key=self.arrival.__getitem__)
+                for order in behind[: len(cart.orders)]:
+                    del self.behind_the_spot[order]
+                    self.on_the_way.discard(order)
+                    yield from self.set_off(minute, order, ride.machine, was_stuck=True)
             if ride and ride.arrives == minute:
-                self.on_the_way.remove(ride.order)
-                self.waiting.add(ride.order)
-                cart.where, cart.ride = self.area_of[ride.next_step], None
+                self.on_the_way -= set(cart.orders)
+                self.waiting |= set(cart.orders)
+                cart.where, cart.ride, cart.orders = self.area_of[ride.next_step], None, []
 
     def somebody_is_here(self, minute: int) -> bool:
         return any(self.is_present(shift, minute) for shift in self.factory.shifts)
@@ -830,12 +909,13 @@ class Replay:
     def busy(self) -> set[str]:
         """Workers and machines in a job, and machines that are broken, blocked by a bike or being
         converted."""
-        in_a_job = {n for job in self.jobs.values() for n in (job.trio.worker, job.trio.machine)}
-        in_the_way = {machine for _, machine in self.blocked.values()} | set(self.behind_the_spot)
+        in_a_job = {n for job in self.jobs.values() for n in (*job.people, job.trio.machine)}
+        in_the_way = {machine for _, machine in self.blocked.values()}
+        in_the_way |= set(self.behind_the_spot.values())
         return in_a_job | set(self.broken) | in_the_way | set(self.conversions)
 
-    def possible_trios(self, minute: int) -> set[tuple[str, str, str | None]]:
-        """Each order that can go on, with each worker and each last colour of a machine. Of
+    def possible_trios(self, minute: int) -> set[tuple[str, str, str | None, str]]:
+        """Each order that can go on, with each worker and each last colour and kind of machine. Of
         several that look the same, only the one that arrived first."""
         busy = self.busy()
         workers = [
@@ -844,37 +924,60 @@ class Replay:
             if name not in busy and self.is_present(worker.shift, minute)
         ]
         machines = {
-            (step, self.colours.get(machine))
-            for machine, step in self.step_of.items()
+            (step, self.colours.get(machine), self.looks_of(machine)): machine
+            for machine, own_step in self.step_of.items()
             if machine not in busy
+            for step in (own_step, *self.machines[machine].also)
         }
-        can_go_on = [
+        can_go_on = self.can_go_on(minute)
+        # What can be seen of an order that waits -> the first one that looks like this. How long
+        # its jobs will really take can't be seen.
+        different: dict[str, str] = {}
+        for order in can_go_on:
+            looks = self.looks_of_bike(order)
+            self.seen["equal bike waits"] += looks in different
+            different.setdefault(looks, order)
+        possible = set()
+        for order in different.values():
+            for (step, colour, looks), machine in machines.items():
+                if step != self.steps_left[order][0]:
+                    continue
+                needed = self.steps_of_job(machine, step)
+                able = [name for name, speed in workers if set(needed) <= speed.keys()]
+                enough = len(able) >= self.machines[machine].people
+                if machine in self.large:
+                    self.seen["too few people for a large machine"] += bool(able) and not enough
+                if enough:
+                    possible |= {(order, worker, colour, looks) for worker in able}
+        return possible
+
+    def looks_of(self, machine: str) -> str:
+        """All that the factory file says of it, but its name. Its steps in any order."""
+        it = self.machines[machine]
+        if machine not in self.large:
+            return ""
+        steps = {"steps": sorted((it.step, *it.also))}
+        return repr(it.model_dump(exclude={"id", "step", "also"}) | steps)
+
+    def looks_of_bike(self, order: str) -> str:
+        on_paper = self.orders[order].model_dump(exclude={"id"})
+        return repr((on_paper, self.steps_left[order], self.rests.get(order)))
+
+    def can_go_on(self, minute: int) -> list[str]:
+        return [
             order
             for order in self.arrival  # these are in order of arrival
             if self.steps_left[order] and order not in self.jobs and order not in self.blocked
             if order not in self.on_the_way
             if self.orders[order].release <= minute
         ]
-        # What can be seen of an order that waits -> the first one that looks like this. How long
-        # its jobs will really take can't be seen.
-        different: dict[str, str] = {}
-        for order in can_go_on:
-            on_paper = self.orders[order].model_dump(exclude={"id"})
-            looks = repr((on_paper, self.steps_left[order], self.rests.get(order)))
-            self.seen["equal bike waits"] += looks in different
-            different.setdefault(looks, order)
-        return {
-            (order, worker, colour)
-            for order in different.values()
-            for step, colour in machines
-            if step == self.steps_left[order][0]
-            for worker, speed in workers
-            if step in speed
-        }
 
     def check_trios(self, minute: int, trios: list[Trio]) -> None:
         """Exactly the trios that are possible, each one once and with the right minutes."""
-        offered = [(trio.order, trio.worker, self.colours.get(trio.machine)) for trio in trios]
+        offered = [
+            (trio.order, trio.worker, self.colours.get(trio.machine), self.looks_of(trio.machine))
+            for trio in trios
+        ]
         assert len(offered) == len(set(offered)), f"minute {minute}: a trio is offered twice"
         # Released, not in work, a worker who is there, free and able, a free machine that works.
         possible = self.possible_trios(minute)
@@ -882,47 +985,170 @@ class Replay:
         busy = self.busy()
         for trio in trios:
             assert trio.machine not in busy, f"minute {minute}: busy or broken machine: {trio}"
-            assert trio.step == self.step_of[trio.machine] == self.steps_left[trio.order][0], trio
+            assert trio.step == self.steps_left[trio.order][0], trio
+            assert trio.step in (self.step_of[trio.machine], *self.machines[trio.machine].also)
             planned, cost = self.planned_minutes(trio), self.colour_minutes(trio)
             assert trio.planned_minutes == planned, f"{planned} minutes expected: {trio}"
             assert trio.paint_change_minutes == cost, f"{cost} for the colour expected: {trio}"
 
-    def planned_minutes(self, trio: Trio) -> int:
-        if trio.order in self.rests:  # the rest, at the speed of the new worker
-            left, before = self.rests[trio.order]
-            old, new = (
-                Fraction(str(self.factory.workers[worker].speed[trio.step]))
-                for worker in (before, trio.worker)
+    # Large machines (D-063).
+
+    def steps_of_job(self, machine: str, first: str) -> list[str]:
+        """All that whoever does it must know."""
+        it = self.machines[machine]
+        if not it.in_one_go:
+            return [first]
+        return [step for step in self.factory.steps if step in (it.step, *it.also)]
+
+    def bike_steps(self, machine: str, order: str) -> list[str]:
+        """What such a job does to this bike."""
+        job = self.steps_of_job(machine, self.steps_left[order][0])
+        return [step for step in self.steps_left[order] if step in job]
+
+    def exact_minutes(self, machine: str, worker: str, order: str) -> Fraction:
+        """Of the whole job with this bike alone, not rounded yet. The speed's decimal text counts,
+        not its binary float: 21 / 0.7 must be 30, not 30.000...04. In one go his slowest step
+        counts."""
+        first = self.steps_left[order][0]
+        job = self.steps_of_job(machine, first)
+        speeds = self.factory.workers[worker].speed
+        speed = min(Fraction(str(speeds[step])) for step in job[job.index(first) :])
+        base = self.factory.models[self.orders[order].model].minutes
+        in_all = sum(base[step] for step in self.bike_steps(machine, order))
+        return (self.machines[machine].minutes or in_all) / speed
+
+    def goes_on(self, machine: str, order: str) -> bool:
+        """With what is left of a stopped job. A job about other steps begins again."""
+        return order in self.rests and self.rests[order].steps == self.bike_steps(machine, order)
+
+    def minutes_of_job(self, machine: str, people: Sequence[str], bikes: Sequence[str]) -> int:
+        """The slowest of these people, with the bike that takes the longest. Rounded up (D-009)."""
+        return max(
+            math.ceil(
+                self.exact_minutes(machine, worker, bike)
+                * (self.rests[bike].share if self.goes_on(machine, bike) else 1)
             )
-            return math.ceil(left * old / new)
-        order = self.orders[trio.order]
-        # Rounded up (D-009). The speed's decimal text,
-        # not its binary float: 21 / 0.7 must be 30, not 30.000...04.
-        speed = Fraction(str(self.factory.workers[trio.worker].speed[trio.step]))
-        minutes = self.factory.models[order.model].minutes[trio.step]
-        return math.ceil(minutes / speed)
+            for worker in people
+            for bike in bikes
+        )
+
+    def colour_given(self, machine: str, order: str) -> str | None:
+        """None if it isn't painted there, or if any colour will do."""
+        paint = self.factory.paint_change.step
+        return self.orders[order].colour if paint in self.bike_steps(machine, order) else None
+
+    def can_be_added(
+        self, minute: int, first: Trio, people: Sequence[str], bikes: Sequence[str]
+    ) -> list[Trio]:
+        """Who can still come to this job, until there are enough. Then which bike can go in too:
+        one that waits here for the same step, for the same colour. Of equal ones the first."""
+        machine = self.machines[first.machine]
+        planned = self.minutes_of_job
+        if len(people) < machine.people:
+            taken = self.busy() | set(people)
+            needed = set(self.steps_of_job(machine.id, first.step))
+            return [
+                replace(
+                    first, worker=name, planned_minutes=planned(machine.id, [*people, name], bikes)
+                )
+                for name, worker in self.factory.workers.items()
+                if name not in taken and self.is_present(worker.shift, minute)
+                if needed <= worker.speed.keys()
+            ]
+        if len(bikes) == machine.bikes:
+            return []
+        fits: dict[str, str] = {}
+        for order in self.can_go_on(minute):
+            if order in bikes or self.steps_left[order][0] != first.step:
+                continue
+            if self.colour_given(machine.id, order) != self.colour_given(machine.id, bikes[0]):
+                self.seen["another colour can't go in"] += 1
+                continue
+            fits.setdefault(self.looks_of_bike(order), order)
+        return [
+            replace(
+                first, order=order, planned_minutes=planned(machine.id, people, [*bikes, order])
+            )
+            for order in fits.values()
+        ]
+
+    def planned_minutes(self, trio: Trio) -> int:
+        return self.minutes_of_job(trio.machine, [trio.worker], [trio.order])
 
     def colour_minutes(self, trio: Trio) -> int:
-        last, next = self.colours.get(trio.machine), self.orders[trio.order].colour
+        last = self.colours.get(trio.machine)
+        next = self.colour_given(trio.machine, trio.order)
         changes = None not in (last, next) and last != next
-        return self.factory.paint_change.minutes if changes else 0
+        its_own = self.machines[trio.machine].colour_change_minutes
+        return (its_own or self.factory.paint_change.minutes) if changes else 0
 
-    def start(self, minute: int, trio: Trio) -> Iterator[Event]:
-        """Its place gets free, and somebody may take it at once."""
-        colour = self.orders[trio.order].colour
-        real = trio.planned_minutes
-        if trio.order not in self.rests:
-            percent = self.variation[trio.order][trio.step]
-            real = max((real * percent + 50) // 100, 1)
-        work_starts = minute + trio.paint_change_minutes
-        before = self.colours.get(trio.machine)
-        from_paper = trio.order not in self.waiting
-        self.jobs[trio.order] = Job(trio, work_starts, work_starts + real, before, from_paper)
-        if trio.step == self.factory.paint_change.step and colour is not None:
-            self.colours[trio.machine] = colour
-        self.waiting.discard(trio.order)
-        self.put_aside.discard(trio.order)
-        yield from self.give_free_places(minute, trio.step)
+    def start(
+        self, minute: int, first: Trio, people: Sequence[str], bikes: Sequence[str]
+    ) -> list[Event]:
+        """Their places get free, and somebody may take them at once."""
+        machine = first.machine
+        if machine in self.large:
+            planned = self.minutes_of_job(machine, people, bikes)
+            first = replace(first, planned_minutes=planned)
+            self.look_at_large_job(minute, first, people, bikes)
+        # The luck is that of the first bike that is new. The rest of a stopped job has none.
+        alone = {bike: self.minutes_of_job(machine, people, [bike]) for bike in bikes}
+        new = [bike for bike in bikes if not self.goes_on(machine, bike)]
+        for bike in bikes:
+            if rest := self.rests.get(bike):
+                here = machine if machine in self.large else None
+                kinds = {here, rest.machine} - {None}
+                self.seen["a stopped job begins again: about other steps"] += bike in new
+                self.seen["a stopped job goes on at another kind of machine"] += (
+                    bike not in new and here != rest.machine and bool(kinds)
+                )
+                self.seen["a stopped job and a new one together"] += 0 < len(new) < len(bikes)
+        for bike in new:
+            percent = self.variation[new[0]][first.step]
+            alone[bike] = max((alone[bike] * percent + 50) // 100, 1)
+        work_starts = minute + first.paint_change_minutes
+        before = self.colours.get(machine)
+        happens: list[Event] = []
+        for order in bikes:
+            trio = replace(first, order=order)
+            self.jobs[order] = Job(
+                trio,
+                list(people),
+                len(self.bike_steps(machine, order)),
+                work_starts,
+                work_starts + max(alone.values()),
+                alone[order],
+                before,
+                from_paper=order not in self.waiting,
+            )
+            self.waiting.discard(order)
+            self.put_aside.discard(order)
+            happens.append(JobEvent(minute, "start", trio, None))
+        self.colours[machine] = self.colour_given(machine, first.order) or before
+        return [*happens, *self.give_free_places(minute, first.step)]
+
+    def look_at_large_job(
+        self, minute: int, trio: Trio, people: Sequence[str], bikes: Sequence[str]
+    ) -> None:
+        machine = self.machines[trio.machine]
+        steps = self.bike_steps(machine.id, trio.order)
+        ends = {self.factory.shifts[self.factory.workers[one].shift].end for one in people}
+        rare = {
+            "several bikes in one job": len(bikes) > 1,
+            "several people at one job": len(people) > 1,
+            "people of two shifts at one job": len(ends) > 1,
+            "several steps in one go": len(steps) > 1,
+            "a later step alone at a machine for several in one go": (
+                machine.in_one_go and trio.step != machine.step
+            ),
+            "one of several steps that are not done in one go": (
+                bool(machine.also) and not machine.in_one_go
+            ),
+            "its own time for a change of colour": (
+                trio.paint_change_minutes == machine.colour_change_minutes
+            ),
+        }
+        self.seen.update(name for name, is_so in rare.items() if is_so)
 
 
 def enough_rest(extra_work: Sequence[tuple[int, int]], shift: range, rest: int) -> bool:

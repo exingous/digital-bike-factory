@@ -1,7 +1,6 @@
 //! What a run earns and spends (D-045), entry by entry. Every number comes from the factory file.
 //! All amounts are whole numbers of cents, so they add up to the same everywhere.
 
-use crate::choices::Trio;
 use crate::factory::{FactoryNumbers, MINUTES_PER_DAY, Order};
 use crate::floor::Bike;
 use crate::reputation::Week;
@@ -33,6 +32,18 @@ pub struct LatePenalty {
     /// A working day of lateness. One that has begun counts whole (D-071).
     pub each_day: u64,
     pub at_most: u64,
+}
+
+/// What is going on at one machine.
+#[derive(Clone, Default)]
+struct AtWork {
+    start: u64,
+    paint_change_minutes: u64,
+    /// In the order in which they went in. Several only at a large machine.
+    bikes: Vec<usize>,
+    people: Vec<usize>,
+    /// How many of these bikes have paid their share.
+    paid: usize,
 }
 
 /// What a whole day costs, whatever happens.
@@ -134,6 +145,9 @@ impl MoneyNumbers {
 
     /// What the jobs and the breakdowns of the log cost. After a breakdown the rest of a job is
     /// another job, with its own start and end, so no minute counts twice.
+    ///
+    /// Several bikes on one machine share what their job costs, to the cent. An hour of a large machine
+    /// costs as much as one of any other, and so does its change of colour.
     fn of_the_work(
         &self,
         factory: &FactoryNumbers,
@@ -142,26 +156,39 @@ impl MoneyNumbers {
         now: Option<u64>,
     ) -> Vec<Entry> {
         let mut entries = Vec::new();
-        let mut at_work = vec![None; factory.machine_steps.len()]; // the job on each machine
+        let mut at_work = vec![AtWork::default(); factory.machine_steps.len()]; // on each machine
         let mut is_begun = vec![false; bikes.len()];
-        let mut begin = |entries: &mut Vec<Entry>, start: u64, trio: &Trio| {
-            let Bike { number, order, .. } = &bikes[trio.bike];
+        // `place` is that of the bike among those on the machine.
+        let mut begin = |entries: &mut Vec<Entry>, machine: usize, job: &AtWork, place: usize| {
+            let bike = job.bikes[place];
+            let Bike { number, order, .. } = &bikes[bike];
             let mut book = |reason, cents| {
-                let minute = start + trio.paint_change_minutes;
-                entries.push(goes_out(minute, reason, cents).of(*number).at(trio.machine));
+                let minute = job.start + job.paint_change_minutes;
+                entries.push(goes_out(minute, reason, cents).of(*number).at(machine));
             };
-            if trio.paint_change_minutes > 0 {
-                book(Reason::Paint, self.paint_for_a_colour_change);
+            if job.paint_change_minutes > 0 {
+                let paint = self.paint_for_a_colour_change;
+                book(Reason::Paint, share(paint, place, job.bikes.len()));
             }
-            if !is_begun[trio.bike] && factory.stock.is_none() {
-                is_begun[trio.bike] = true;
+            if !is_begun[bike] && factory.stock.is_none() {
+                is_begun[bike] = true;
                 book(Reason::Materials, self.materials(order));
             }
         };
         for event in log {
             let trio = match event.what {
+                What::Helps { trio, .. } => {
+                    at_work[trio.machine].people.push(trio.worker); // before the start of the job
+                    continue;
+                }
                 What::Start(trio) => {
-                    at_work[trio.machine] = Some((event.minute, trio));
+                    let job = &mut at_work[trio.machine];
+                    if job.bikes.is_empty() {
+                        job.start = event.minute;
+                        job.paint_change_minutes = trio.paint_change_minutes;
+                        job.people.push(trio.worker);
+                    }
+                    job.bikes.push(trio.bike);
                     continue;
                 }
                 What::Breakdown(broken) => {
@@ -206,39 +233,49 @@ impl MoneyNumbers {
                 What::End(trio) | What::Pause(trio) => trio,
                 _ => continue,
             };
-            let Some((start, _)) = at_work[trio.machine].take() else {
+            let job = &mut at_work[trio.machine];
+            let (start, end) = (job.start, event.minute);
+            let (place, all) = (job.paid, job.bikes.len());
+            if place == all {
                 continue; // can't be: what ends has started
-            };
-            let end = event.minute;
+            }
+            job.paid += 1;
             // If the machine broke before the work began, during the change of colour, then it still has
             // the old colour and the bike is as before (D-026). So nothing was used or thrown away
             // yet: that counts when the job is started again.
-            if end > start + trio.paint_change_minutes {
-                begin(&mut entries, start, &trio);
+            if end > start + job.paint_change_minutes {
+                begin(&mut entries, trio.machine, job, place);
             }
             let mut book = |reason, cents| {
                 let number = bikes[trio.bike].number;
                 entries.push(goes_out(end, reason, cents).of(number).at(trio.machine));
             };
             let minutes = end - start;
-            book(
-                Reason::Energy,
-                minutes_at(minutes, self.energy_for_a_machine_hour),
-            );
-            // Nobody starts a job outside their shift, but a started one is finished (D-022).
-            let after = minutes
-                - factory.workers[trio.worker]
-                    .shift
-                    .minutes_within(start, end);
+            let energy = minutes_at(minutes, self.energy_for_a_machine_hour);
+            book(Reason::Energy, share(energy, place, all));
+            // Nobody starts a job outside their shift, but a started one is finished (D-022), by all
+            // who are there.
+            let after = |&worker: &usize| {
+                minutes - factory.workers[worker].shift.minutes_within(start, end)
+            };
+            let after: u64 = job.people.iter().map(after).sum();
             if after > 0 {
                 let wage = minutes_at(after, self.hour_of_work_after_the_shift);
-                book(Reason::WorkAfterTheShift, wage);
+                book(Reason::WorkAfterTheShift, share(wage, place, all));
+            }
+            if job.paid == all {
+                // `clear` keeps the memory for the next job.
+                job.bikes.clear();
+                job.people.clear();
+                job.paid = 0;
             }
         }
         // The jobs that go on now.
-        for (start, trio) in at_work.into_iter().flatten() {
-            if now.is_some_and(|now| now >= start + trio.paint_change_minutes) {
-                begin(&mut entries, start, &trio);
+        for (machine, job) in at_work.iter().enumerate() {
+            if now.is_some_and(|now| now >= job.start + job.paint_change_minutes) {
+                for place in 0..job.bikes.len() {
+                    begin(&mut entries, machine, job, place);
+                }
             }
         }
         entries
@@ -386,6 +423,12 @@ impl Entry {
 /// What some minutes cost, at this price for an hour.
 pub fn minutes_at(minutes: u64, an_hour: u64) -> u64 {
     divided(minutes * an_hour, 60)
+}
+
+/// What one of several bikes pays, by its place among them. All together pay exactly the whole.
+fn share(cents: u64, place: usize, of: usize) -> u64 {
+    let (place, of) = (place as u64, of as u64);
+    divided(cents * (place + 1), of) - divided(cents * place, of)
 }
 
 /// To the nearest whole cent; a half goes up.

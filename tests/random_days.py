@@ -170,6 +170,41 @@ def with_conversions(luck: random.Random, factory: Factory) -> Factory:
     return Factory.model_validate(data)
 
 
+def with_large_machines(luck: random.Random, factory: Factory) -> Factory:
+    """The same factory with some large machines (D-063): for several steps, in one go or one at a
+    time, for several bikes, with several people."""
+    data = json.loads(factory.model_dump_json())
+    steps = list(factory.steps)
+    for place, machine in enumerate(factory.machines):
+        later = steps[steps.index(machine.step) + 1 :]
+        others = [step for step in steps if step != machine.step]
+        while luck.random() < 0.7:
+            in_one_go = bool(later) and luck.random() < 0.4
+            also = later[: luck.randint(1, 2)] if in_one_go else []
+            if not in_one_go and luck.random() < 0.4:
+                also = luck.sample(others, luck.randint(1, 2))
+            large = {
+                "id": machine.id,
+                "step": machine.step,
+                "also": also,
+                "in_one_go": in_one_go,
+                "bikes": luck.choice([1, 2, 5]),
+                "people": luck.choice([1, 2, 3]),
+                "minutes": luck.choice([None, luck.randint(1, 60)]),
+            }
+            if "Paint" in (machine.step, *also):
+                large["colour_change_minutes"] = luck.choice([None, 1, 30])
+            machines = [*data["machines"]]
+            machines[place] = large
+            try:
+                Factory.model_validate(data | {"machines": machines})
+            except ValidationError:
+                continue  # never enough people who know it
+            data["machines"] = machines
+            break
+    return Factory.model_validate(data)
+
+
 def with_express_parts(luck: random.Random, factory: Factory) -> Factory:
     """The same factory, where a van can bring the part of a broken machine (D-051)."""
     data = json.loads(factory.model_dump_json())

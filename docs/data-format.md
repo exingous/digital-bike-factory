@@ -62,6 +62,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `waiting_places_per_machine.<step>` | optional: how many bikes can wait before the step, for each of its machines, integer, > 0; a step left out has no limit ([below](#room-between-the-steps)) | `{"Weld": 2, ...}` |
 | `machines[].id` | machine name, unique | `"cut-1"` |
 | `machines[].step` | the step it performs; a step may have several machines | `"Cut"` |
+| `machines[].also`, `.in_one_go`, `.bikes`, `.people`, `.minutes`, `.colour_change_minutes` | optional: a [large machine](#large-machines) | see there |
 | `map` | optional: where everything stands ([below](#the-map)) | see below |
 | `map.metres_per_square`, `map.metres_per_minute` | size of a square and pace of a cart, integers, 1 to 1000 | `6`, `60` |
 | `map.signs.<letter>` | the step that the letter stands for in the drawing; each step has one, A to Z | `{"C": "Cut", ...}` |
@@ -126,6 +127,8 @@ lists them for a run: how often it was asked, how often there was nothing to cho
 | [Pay for a van that brings the part?](#an-express-part) | when a van would be sooner | 105 | the machine waits for the usual part |
 | [Call in the mechanic who is at home?](#a-mechanic-who-is-called-in) | when a mechanic at home may come | 73 | the machine waits for the mechanics on shift |
 | [Pay the mechanic to stay and finish?](#a-mechanic-who-stays) | when a shift ends in the middle of a repair | 12 | the next mechanic does the rest |
+| [Who else comes to a large machine?](#large-machines) | when a job needs more people, once for each | none in this factory | it can't say no: the job has begun |
+| [Which bike goes in too, or start?](#large-machines) | while there is room in the machine and a bike that fits | none in this factory | the machine starts with room left |
 
 (The expert rule in 20 tuning runs, with everything allowed. In `data/factory.json` the last three are switched off, and the
 game doesn't ask them. For 1 job in 11 and 9 repairs in 10 only one was possible, so there was nothing to choose.)
@@ -174,7 +177,7 @@ a test bench waits two days for its part ([D-048](../kb/04-decisions.md)).
 | `missed_after_hours` | says nothing about what is possible. The [expert rule](#the-rules) misses a broken machine that stays broken for so many opening hours or more, > 0 | `12` |
 
 - **What is offered**: every conversion that is possible. Each free machine of a family can become one for each other step
-  of it, also the last one that its step has. The mechanic must be free, and done before the shift ends. Two machines
+  of it, also the last one that its step has, but not a [large machine](#large-machines). The mechanic must be free, and done before the shift ends. Two machines
   that are for the same step and were made for the same one are the same choice, so only the first is offered.
 - **When**: before the repairs and the jobs, as soon as one is possible, also while a repair waits. After a yes the others are asked again at once. A no
   counts until something changes for the mechanics (one comes, goes, is done, or a part arrives) or a machine breaks. Until
@@ -659,7 +662,7 @@ The same network chooses the repairs. It is small: 1,232 numbers ([D-031](../kb/
 The published one has 48 numbers fewer, because it learned from three facts fewer. One that learns where
 [parts can come by van](#an-express-part) or mechanics can [come from home](#a-mechanic-who-is-called-in) or
 [stay](#a-mechanic-who-stays) has 112 more after them, and one that learns to [buy material](#buying-material) has these and 304
-more:
+more. One that learns with [large machines](#large-machines) has all of them and 192 more:
 
 1. A first layer of 16 units reads each job alone: the same facts as the genetic algorithm, and whether
    it is a repair.
@@ -711,7 +714,7 @@ not at all. So it can be read while the training runs, and the training can be s
   [machines to convert](#converting-a-machine), or neither has: a network that never learned it can't begin with it, so
   in such a factory it starts from nothing. The same is true of [express parts](#an-express-part) and mechanics who
   [are called in](#a-mechanic-who-is-called-in) or [stay](#a-mechanic-who-stays), which are one question to it, and of
-  [buying material](#buying-material). The published
+  [buying material](#buying-material) and [large machines](#large-machines). The published
   network can't begin a training at all, because it learned from [fewer conversions](#converting-a-machine).
 - Every training, whatever its seed or start, puts its best network in `data/network.json` when it ends, and how it
   learned in `data/network-training.json`: after several, the last one is there. `--save FILE` keeps the network
@@ -876,6 +879,60 @@ described above; `settings` says so.
   10 minutes left at speed 1.0 take 13 at 0.8. If the colour was still being changed, the work
   had not begun: the bike and the colour of the machine are as they were before.
 
+## Large machines
+
+A machine does one step for one bike with one person. One that does more says so
+([D-063](../kb/04-decisions.md)). `data/tiny-large-machines.json` has two of them:
+
+```json
+{ "id": "tube machine", "step": "Cut", "also": ["Weld"], "in_one_go": true, "minutes": 24 }
+{ "id": "paint tunnel", "step": "Paint", "bikes": 3, "people": 2, "minutes": 32, "colour_change_minutes": 15 }
+```
+
+| Field | Meaning | Left out |
+|---|---|---|
+| `also` | the other steps that it does | only `step` |
+| `in_one_go` | `true`: all its steps in one job for the same bike. They follow each other, and `step` is the first. `false`: one of them at a time | `false` |
+| `bikes` | the most bikes in one job, integer, > 0 | 1 |
+| `people` | how many workers a job needs, integer, > 0 | 1 |
+| `minutes` | of a job at speed 1.0, whatever goes in, integer, > 0 | as long as on ordinary machines: the steps of a bike add up, and the bike that takes the longest counts |
+| `colour_change_minutes` | of a change of colour, integer, > 0; only where bikes are painted | `paint_change.minutes` |
+
+**What the game decides:**
+
+- **Several bikes** wait for the same step, and start and end together. Nothing goes in or out in between. Where they are
+  painted, all have the same colour. After the job they leave in the order in which they arrived, as far as there is
+  [room](#room-between-the-steps). The machine is blocked until the last one is off.
+- **Several people** all stay until the job ends, also after their shift. Each knows every step that the machine does in one go.
+  The slowest one, at the slowest of the steps of this job, sets the speed.
+- **A machine that does two steps in one go** also takes a bike that only needs one of them, for as many `minutes`. All the
+  material for both steps must be there at the start.
+- **If it breaks, each bike keeps its share of the job that is left** ([D-022](../kb/04-decisions.md)), and its material. Somebody goes
+  on with it at any machine that does the same steps in one job. Half left is half of what that machine needs: half of a tunnel's
+  400 minutes are half of a booth's 25. The bikes don't have to go in together again. In a job with several the one that
+  needs the longest counts, so with one new bike the tunnel takes the full time. Where a job is about more steps, or
+  fewer, it begins again: half of "cut and weld in one go" is no half of a cut.
+- **Places before a step** are counted per machine and per bike that goes into it. With 2 per machine, a tunnel for 12
+  bikes has 24.
+- **A machine that does one of its steps at a time** is never blocked by a bike that goes to a step which it still does
+  itself. If that area is full, the bike is put aside there. Else the machine could wait for ever for room that only it can make.
+- **Carts**: one ride takes all the bikes beside a machine that go to the same step and have a place there.
+- **Money**: an hour of the machine costs the same, however full it is. The bikes share it, to the cent.
+- **Such a machine is never [converted](#converting-a-machine)**, and no other one becomes one like it. The ordinary machines for
+  the same steps still can be. Where a rule or a fact asks whether a step keeps a machine that works, a large one counts.
+
+**What the method decides**: which job starts, who else comes, then one bike after the other goes in, or the machine starts with
+room left. Nobody can wait for a bike that is not there yet (E15-S13).
+
+**What each method does.** The three simple rules add whoever is the quickest, and fill the machine up with the bikes that
+they would start first. The expert rule does too, with its marks. A large machine gets more marks, the more bikes go in for each person, and
+the shorter it takes. For whoever asks how busy a step is, it works like several ordinary machines: a tunnel that paints 12 bikes
+in 40 minutes, where one bike takes 25 in a booth, like 7.5 booths.
+
+The genetic algorithm and the network get 4 facts more about a job, and 8 about the next bike that could go in. It
+goes in unless the sum or score is below 0 (for the network: below -0.1). So a new network fills every machine up, until it learns when not to. One that
+learned without these facts always does, and `run` says so.
+
 ## Room between the steps
 
 `"waiting_places_per_machine": {"Weld": 2}` with 5 welding machines means that 10 bikes can wait
@@ -1014,6 +1071,8 @@ Factory file:
 - every step named by a machine, model, worker, `paint_change` or `waiting_places_per_machine` is
   listed in `steps`
 - a step in `waiting_places_per_machine` is one that some bike reaches from an earlier step
+- a [large machine](#large-machines) makes sense: steps in one go follow each other, enough people who know them are there
+  at the same time, and only one that paints has `colour_change_minutes`
 - everything on the map can be reached ([the map](#the-map)), and there is a map if there are carts
 - every shift named by a worker or a mechanic is listed in `shifts`
 - `steps` and `machines[].id` have no duplicates

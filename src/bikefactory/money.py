@@ -33,6 +33,7 @@ EveryDay = Literal["wages", "rent", "wear of the machines", "insurance and offic
 Reason = Literal["sale"] | Choice | EveryDay
 BY_CHOICE: tuple[Reason, ...] = get_args(Choice)
 EVERY_DAY: tuple[Reason, ...] = get_args(EveryDay)  # paid whatever is chosen
+OF_A_JOB: tuple[Reason, ...] = "paint", "energy", "work after the shift"  # not of a bike
 
 
 @dataclass(frozen=True)
@@ -72,7 +73,7 @@ class Accounts:
     """A run in cents. What goes out is below 0."""
 
     totals: Mapping[Reason, int]
-    times: Mapping[Reason, int]  # how many entries
+    times: Mapping[Reason, int]  # how many entries, or jobs for what is paid `OF_A_JOB`
     days: tuple[DayAccounts, ...]
     # With wages and rent, until the last bike is finished (D-067). The last one is only a part.
     paid_days: Fraction
@@ -137,6 +138,7 @@ def add_up(
         return min(minute // MINUTES_PER_DAY, days - 1)
 
     lost = 0
+    shared = set[tuple[int, Reason, str | None]]()
     totals, times = Counter[Reason](), Counter[Reason]()
     comes_in, goes_out, by_day = Counter[int](), Counter[int](), Counter[int]()
     sales, own_costs, by_model = Counter[str](), Counter[str](), Counter[str]()
@@ -150,7 +152,10 @@ def add_up(
             by_day[day_of(end)] += order.quantity
     for entry in entries:
         totals[entry.reason] += entry.cents
-        times[entry.reason] += 1
+        # Several bikes on one machine share what their job costs: that is one time.
+        job = entry.minute, entry.reason, entry.machine
+        times[entry.reason] += entry.reason not in OF_A_JOB or job not in shared
+        shared.add(job)
         (comes_in if entry.cents > 0 else goes_out)[day_of(entry.minute)] += entry.cents
         if entry.order is not None:
             model = by_id[entry.order].model
@@ -163,12 +168,12 @@ def add_up(
             lost -= price
     whole_days = Fraction(-sum(totals[reason] for reason in EVERY_DAY), paid_each_day(factory) or 1)
     of_no_order = totals.total() - sales.total() - own_costs.total()
-    models, shared, so_far = {}, 0, 0
+    models, given, so_far = {}, 0, 0
     for model in (name for name in factory.models if minutes[name]):
         # Rounded so that the shares add up to exactly the whole.
         so_far += minutes[model]
-        share = round(of_no_order * so_far / minutes.total()) - shared
-        shared += share
+        share = round(of_no_order * so_far / minutes.total()) - given
+        given += share
         models[model] = ModelAccounts(by_model[model], sales[model], own_costs[model], share)
     return Accounts(
         totals,

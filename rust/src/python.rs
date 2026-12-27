@@ -18,9 +18,10 @@ mod bikefactory_core {
     use crate::express::ExpressPart;
     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
     use crate::facts::{
-        BUYING_FACTS, CONVERSION_FACTS, Fact, JOB_FACTS, JOB_FACTS_WITH_STOCK, REPAIR_FACTS,
-        SOONER_FACTS,
+        BUYING_FACTS, CONVERSION_FACTS, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE,
+        JOB_FACTS_WITH_STOCK, NEXT_BIKE_FACTS, REPAIR_FACTS, SOONER_FACTS,
     };
+    use crate::large;
     use crate::made_up::{self, BreakdownSize, Kind, LuckNumbers, Pool};
     use crate::map;
     use crate::money::Reason;
@@ -87,6 +88,26 @@ mod bikefactory_core {
         jobs.chain(BUYING_FACTS.iter().map(fact_numbers)).collect()
     }
 
+    /// Those about a job where there are large machines, then those about the next bike that goes in.
+    /// They only count where there are such machines.
+    #[pyfunction]
+    fn large_facts() -> Vec<FactNumbers> {
+        let jobs = JOB_FACTS_WITH_LARGE.iter().map(fact_numbers);
+        jobs.chain(NEXT_BIKE_FACTS.iter().map(fact_numbers))
+            .collect()
+    }
+
+    /// What makes no sense about the large machines of this factory, see large.rs. The names are those
+    /// of the steps and of the machines.
+    #[pyfunction]
+    fn wrong_large_machines(
+        factory: FactoryNumbers,
+        steps: Vec<String>,
+        machines: Vec<String>,
+    ) -> Vec<String> {
+        large::mistakes(&factory, &steps, &machines)
+    }
+
     fn fact_numbers<Of>(fact: &Fact<Of>) -> FactNumbers {
         let (lowest, highest) = fact.limits;
         (fact.name, fact.group, fact.divided_by, lowest, highest)
@@ -94,8 +115,13 @@ mod bikefactory_core {
 
     /// How large each number of a new network should typically be.
     #[pyfunction]
-    fn network_first_sizes(with_more: bool, with_sooner: bool, with_stock: bool) -> Vec<f64> {
-        network::first_sizes(with_more, with_sooner, with_stock)
+    fn network_first_sizes(
+        with_more: bool,
+        with_sooner: bool,
+        with_stock: bool,
+        with_large: bool,
+    ) -> Vec<f64> {
+        network::first_sizes(with_more, with_sooner, with_stock, with_large)
     }
 
     /// The score the network gives each option of one choice, see `Network::scores`.
@@ -412,8 +438,8 @@ mod bikefactory_core {
         }
 
         /// In the order of `Choice` in simulator.rs.
-        fn choices_made(&self) -> [usize; 7] {
-            self.0.choices_made()
+        fn choices_made(&self) -> Vec<usize> {
+            self.0.choices_made().to_vec()
         }
 
         fn conversions_unseen(&self) -> usize {
@@ -438,7 +464,11 @@ mod bikefactory_core {
             self.0.convert(place).map_err(PyValueError::new_err)
         }
 
-        fn choose(&mut self, place: usize) -> PyResult<()> {
+        fn may_start(&self) -> bool {
+            self.0.may_start()
+        }
+
+        fn choose(&mut self, place: Option<usize>) -> PyResult<()> {
             self.0.choose(place).map_err(PyValueError::new_err)
         }
 
@@ -530,6 +560,8 @@ mod bikefactory_core {
             for event in self.0.log() {
                 let (what, subject, options) = match &event.what {
                     What::Choice { trio, options } => ("choice", job(trio), Some(*options)),
+                    What::Helps { trio, options } => ("helps", job(trio), Some(*options)),
+                    What::GoesInToo { trio, options } => ("goes in too", job(trio), Some(*options)),
                     What::Start(trio) => ("start", job(trio), None),
                     What::Pause(trio) => ("pause", job(trio), None),
                     What::End(trio) => ("end", job(trio), None),

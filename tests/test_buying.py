@@ -108,7 +108,7 @@ def test_everybody_buys_as_worked_out_by_hand(example: str) -> None:
         run.play(rule)
         frames = [(day, one.amount / 45_000, one.express) for day, one in bought(run)]
         assert frames == expected, type(rule).__name__
-        assert run.choices_made()[-1] == 4  # one material on 4 mornings
+        assert run.choices_made()[6] == 4  # one material on 4 mornings
 
 
 def test_the_last_room_goes_to_what_covers_the_smallest_share_of_its_delivery() -> None:
