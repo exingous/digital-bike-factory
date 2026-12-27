@@ -319,7 +319,7 @@ class Room:
         if file == self._published:
             refused = "It is the network of the website, and only some of its generations were kept"
         elif not same_factory:
-            refused = "It learned in another factory, or before the program changed"
+            refused = "It learned in another factory, or the factory or program has changed since"
         elif not same_weeks:
             refused = "It played other weeks than today's, so new generations can't be compared"
         else:

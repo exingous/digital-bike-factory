@@ -708,7 +708,7 @@ It uses the same files: `trainings/NAME.json` goes on in the terminal with `--tr
   writing the same one. It can stay, or be deleted when nothing trains.
 
 The two lines on the curve are the genetic algorithm and the expert rule. They play the same 34 judging runs when the
-page starts, for about 5 seconds on one core. If the training was made for another factory or other facts, the page
+page starts, for about 5 seconds on one core. If the training was made for another factory or other facts, or a number of the factory has changed since, the page
 doesn't compare, and neither does it when the weeks are made up in another way now. A file from an earlier version of the program, when everybody played for points, is listed
 with a sentence that says so. Not noticed, as above: a change of the Rust code.
 
