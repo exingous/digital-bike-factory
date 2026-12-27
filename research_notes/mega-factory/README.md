@@ -13,17 +13,20 @@ Leo: 4 to 5 times the small factory, with machines like those of really large fa
 | Welding robots | 3 minutes a frame, 5 for an e-bike, against 35 to 45 by hand | a seller and a forum, only seen in search results |
 | Laser cutting of tubes | parts for 1,600 frames a day | Raleigh in the 1990s, only seen in search results |
 
-## The proposal: 1,250 bikes a day, 5 times the small factory
-That is 78 bikes an hour in two shifts, so by these numbers:
+## The machines: 1,250 bikes a day, 5 times the small factory
+Leo wants no lines: large machines, each for its own thing, and some that do two (D-063). That is 78 bikes an hour in two shifts. The numbers of bikes at once and of people are invented,
+from the speeds above.
 
-| Step | Small factory | Mega factory | Why that many |
-|---|---|---|---|
-| Cut, Bend | 5 tables, one bike each | 2 laser cutters, 2 bending robots | one laser would be enough; the second for breakdowns |
-| Weld | 5 people with a torch | 5 robot cells, 20 frames an hour each | 4 would be just enough |
-| Sand, Paint | 3 tables, 3 booths, 8 minutes to change colour | 2 sanding robots, 2 chain lines, many frames at once, all of one colour, 15 minutes to change | one line is just too little |
-| Decals | 2 tables | 4 tables, still by hand | 5 minutes a bike, and only half of the models have them. Gazelle does it by hand too |
-| Wheels | 3 stations | 2 automatic lines, 40 bikes an hour each | 2 are just enough |
-| Drivetrain, Assemble, Test | 9 benches | 3 long lines with a crew | Gazelle has 3 |
+| Machine | Steps | Bikes at once | Minutes | People | An hour | How many |
+|---|---|---|---|---|---|---|
+| Tube machine: laser and bender in one | Cut and Bend | 4 | 6 | 1 | 40 | 3 |
+| Welding robot cell with a turning table | Weld | 2 | 6 | 1 | 20 | 5 |
+| Sanding robot | Sand | 2 | 4 | 1 | 30 | 3 |
+| Paint tunnel, all of one colour, 15 minutes to change | Paint | 12 | 9 | 2 | 80 | 2 |
+| Decals table, by hand | Decals | 1 | 5 | 1 | 12 | 4 |
+| Wheel machine: laces and trues | Wheels | 2 | 3 | 1 | 40 | 3 |
+| Assembly station with lifts | Drivetrain and Assemble | 4 | 20 | 4 | 12 | 8 |
+| Test stand | Test | 4 | 6 | 1 | 40 | 3 |
 
-So the mega factory does not have 5 times the machines, but fewer and much larger ones. That is the difference to see in 3D, and it gives other problems: one colour change
-stops a whole line, and one broken line stops half of the factory. Numbers of people and prices are still to be chosen, and will be invented.
+31 machines, about as many as in the small factory, for 5 times the bikes. Machines that cut and bend tubes in one go exist ([BLM Group](https://blmgroup.com/all-in-one), read as a search result).
+One spare of the most important ones is for breakdowns. E19-S02 checks by playing whether 1,250 a day really fit.

@@ -3057,7 +3057,9 @@ window.BACKLOG = {
       "E18-S02",
       "E13-S04",
       "E19-S02",
-      "E20-S01"
+      "E20-S01",
+      "E21-S02",
+      "E21-S03"
      ],
      "priority": "must",
      "size": "L",
@@ -4048,23 +4050,153 @@ window.BACKLOG = {
    ]
   },
   {
+   "id": "E21",
+   "phase": "M3",
+   "title": "Stock and reputation",
+   "goal": "The factory buys its material in time, in a warehouse with a limit, and feels it for weeks when it is late.",
+   "showcase_value": "The brain runs the whole company: it buys, plans, builds and keeps its customers.",
+   "kb_refs": [],
+   "stories": [
+    {
+     "id": "E21-S01",
+     "title": "Material that is used up, bought and delivered",
+     "type": "feature",
+     "user_story": "As the boss of a bike factory, I want my stock in the simulator, so that a missing part stops work as it does for me.",
+     "description": "D-065. The warehouse, deliveries, express, and the money for them. A factory file without stock plays as before.",
+     "acceptance_criteria": [
+      "A job only starts if its material is there, and uses it up",
+      "Material that is bought comes after its delivery time, never fits more than the warehouse, and is paid when it is bought",
+      "What came in, was used and is left adds up for every material, on many random weeks",
+      "An example with an express delivery, worked by hand, agrees with the simulator"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E18-S08"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 250000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`bikefactory run --week 3` says what ran out and when",
+     "status": "todo"
+    },
+    {
+     "id": "E21-S02",
+     "title": "Late orders cost reputation",
+     "type": "feature",
+     "user_story": "As the boss of a bike factory, I want late orders to cost me customers, so that the advice does not cheat.",
+     "description": "D-066.",
+     "acceptance_criteria": [
+      "The number of orders follows the reputation, by the rule of D-066 worked out by hand",
+      "Two methods with the same reputation meet exactly the same orders",
+      "The report shows the reputation of each week and what was lost by it"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E18-S08",
+      "E18-S01"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 150000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`bikefactory run` with a method that is often late",
+     "status": "todo"
+    },
+    {
+     "id": "E21-S03",
+     "title": "The methods learn to buy",
+     "type": "feature",
+     "user_story": "As the boss of a bike factory, I want the brain to say when to buy what, so that nothing runs out and the warehouse is not full of the wrong things.",
+     "description": "D-065. A question each morning for each material. The expert rule gets a simple way to buy: fill up to some days of use, tuned.",
+     "acceptance_criteria": [
+      "The network and the genetic algorithm are asked each morning, and see what is there, what is coming and what the orders need",
+      "The expert rule buys sensibly, tuned on tuning weeks",
+      "It is measured how much good buying can win over the simple rule, with its margin of error; if nothing, we say so",
+      "Taking a fact away from the learners makes a test fail"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E21-S01"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 250000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`bikefactory compare` on tuning weeks",
+     "status": "todo"
+    },
+    {
+     "id": "E21-S04",
+     "title": "Show the warehouse",
+     "type": "feature",
+     "user_story": "As a visitor, I want to see the stock go up and down, so that I understand why something was bought.",
+     "description": "D-065, D-066. In 3D: shelves that fill, and a truck.",
+     "acceptance_criteria": [
+      "For each material: how much is there, for how many days it lasts, and what is on its way",
+      "The warehouse shows how full it is, in 3D too",
+      "The reputation stands beside the profit, and a click says what changed it"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E21-S03",
+      "E21-S02"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 250000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`make demo`",
+     "status": "todo"
+    }
+   ]
+  },
+  {
    "id": "E19",
    "phase": "M3",
    "title": "The mega factory",
-   "goal": "A second factory, 5 times the small one, with the machines of really large factories.",
+   "goal": "A second factory, 5 times the small one, with the large machines of really large factories.",
    "showcase_value": "The same brain idea works for a small company and for one that builds bikes almost on a chain.",
    "kb_refs": [],
    "stories": [
     {
      "id": "E19-S01",
-     "title": "Machines that work on several bikes",
+     "title": "Machines that do two steps, or several bikes",
      "type": "feature",
      "user_story": "As the boss of a large factory, I want my robots and lines in the simulator, so that it is my factory.",
-     "description": "Q25, research_notes/mega-factory. Colour changes of a line take longer, and all its bikes have one colour.",
+     "description": "D-063, research_notes/mega-factory. All the bikes in a paint tunnel have one colour, and its colour change takes longer.",
      "acceptance_criteria": [
-      "A machine says how many bikes at once, how long and how many people, and the small factory plays as before",
-      "A line paints only bikes of one colour at once",
-      "An example worked by hand agrees with the simulator"
+      "A machine says which steps it does, for how many bikes at once, in how many minutes and with how many people; the small factory plays as before, move for move",
+      "A paint tunnel only takes bikes of one colour",
+      "A day worked by hand, with a machine for two steps and one for several bikes, agrees with the simulator"
      ],
      "subtasks": [],
      "decision": null,
@@ -4089,7 +4221,7 @@ window.BACKLOG = {
      "title": "Describe the mega factory",
      "type": "feature",
      "user_story": "As a visitor, I want a second factory that is really different, so that I see what the brain can do.",
-     "description": "D-062. Numbers from research_notes/mega-factory; what is invented says so.",
+     "description": "D-062, D-063. Numbers from research_notes/mega-factory; what is invented says so.",
      "acceptance_criteria": [
       "It builds 1,250 bikes a day in a normal week, and not many more",
       "All rules and the methods can play it",
@@ -4118,8 +4250,8 @@ window.BACKLOG = {
      "id": "E19-S03",
      "title": "Build the mega factory in 3D",
      "type": "feature",
-     "user_story": "As a visitor, I want to see robots and lines at work, so that it feels like a real large factory.",
-     "description": "D-062. New models: laser cutter, bending and welding robots, paint line with frames on a chain, wheel line, assembly line with a moving belt.",
+     "user_story": "As a visitor, I want to see robots and large machines at work, so that it feels like a real large factory.",
+     "description": "D-062, D-063. New models: tube machine with laser and bender, welding robots with a turning table, sanding robot, paint tunnel with frames on hooks, wheel machine, assembly station with lifts, test stand, warehouse.",
      "acceptance_criteria": [
       "Each large machine has a model of its own, and one sees how many bikes are in it",
       "A switch goes from one factory to the other",
@@ -4184,13 +4316,14 @@ window.BACKLOG = {
     },
     {
      "id": "E20-S02",
-     "title": "Show each person, and whom to teach",
+     "title": "What if somebody is ill or leaves",
      "type": "feature",
      "user_story": "As the boss of a bike factory, I want to see what each person means for the factory, so that I plan my team well.",
-     "description": "Q26. The method of D-059: try each change on the same weeks.",
+     "description": "D-064. The method of D-059: play the same weeks without the person. How much somebody matters is never shown as a score or a ranking.",
      "acceptance_criteria": [
-      "For each person: steps, speeds, how sure they are, and what the factory loses without them",
-      "It says which lesson brings the most, with its margin of error, and where only one or two people know a step",
+      "Ill for some days, or gone for good: the page shows the profit, the late orders and who can take over, with the margin of error",
+      "It names the steps that only one or two people of a shift know, and which lesson helps most",
+      "No page, file or text ranks people or proposes to let somebody go",
       "A click on a person in 3D opens it"
      ],
      "subtasks": [],
@@ -4209,7 +4342,7 @@ window.BACKLOG = {
       "effort": "xhigh"
      },
      "tags": [],
-     "check": "Click on Noah",
+     "check": "Click on Noah, then \"What if Noah is ill?\"",
      "status": "todo"
     }
    ]
@@ -5328,34 +5461,6 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Ask for a plan and compare it with the usual one",
-     "status": "todo"
-    },
-    {
-     "id": "E10-S08",
-     "title": "Let people fall ill",
-     "type": "feature",
-     "user_story": "As a visitor, I want to see what happens when workers are ill, so that the factory feels like a real one.",
-     "description": "D-054. In US factories 1.8% of the working time is lost, here about 4 people a week. Measured in research_notes/choices: a week earns about $3,000 less, and calling somebody for each one always pays, so it gives the brain little to decide.",
-     "acceptance_criteria": [
-      "A what-if on the page makes people ill, with the same luck for every method",
-      "It says what it costs a week, with the margin of error"
-     ],
-     "subtasks": [],
-     "decision": null,
-     "resolves": [],
-     "depends_on": [
-      "E08-S04"
-     ],
-     "priority": "should",
-     "size": "M",
-     "estimate": {
-      "tokens": 110000,
-      "model": "opus",
-      "why": "well-defined feature",
-      "effort": "high"
-     },
-     "tags": [],
-     "check": "Switch illness on for a week on the page",
      "status": "todo"
     }
    ]

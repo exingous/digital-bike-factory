@@ -77,6 +77,9 @@ Leo: orders come in big batches, mostly at the start of the week, each with a da
 - **It is slower:** a run takes 357 ms instead of 26 ms, because so many bikes wait. In a choice between 157 options only 46 are different: bikes of the same order in the same state
   are the same choice. Counting them once should make it about 3 times faster (not built yet).
 
+**Then Leo chose 14 to 21 days, and 7 to 14 for express** (`later_dates.py`, 6 runs only). With 1,250 bikes a week every method has at least 99.9% on time, also "closest deadline first".
+The published network earns $164,000 in a run, the genetic algorithm $161,000, the expert rule $154,000. So being late is no danger any more, unless something is missing: the stock of D-065.
+
 `weeks.py` makes these orders; `load.py`, `ceiling.py` and `slow.py` measure.
 
 `packs.py` makes the weeks, `big.py` the large factory; `rules.py`, `worst_weeks.py` and `sizes.py` measure (`uv run python research_notes/orders/sizes.py`). Throwaway code.
