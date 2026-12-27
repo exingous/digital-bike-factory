@@ -44,7 +44,8 @@ beats big (D-019). What v1.0 must be, in Leo's words: D-042.
 - research_notes/prototype-large-factory/: throwaway code and results behind D-017/D-018.
   Take ideas and numbers from it, not code.
 - results/runs.tsv: experiment results, appended by code only (from E03-S06).
-- Languages: Rust for the simulator and for running the network, Python for the rest (D-020).
+- Languages: Rust for every rule of the business, the simulator and the methods (D-068); Python for
+  files, commands and reports; TypeScript for what one sees. Some rules are still in Python: write no new ones there.
   Leo is new to Rust: keep it plain and explain it in the PR.
 - reports/: background research for the first plan; its E## numbers are the old epics.
   Don't load unless I ask.
