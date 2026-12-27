@@ -1,11 +1,11 @@
 // Lets one generation of a network play one week, in this browser: the program behind the page only
-// gives its numbers and the week, so the training loses no time. No React here.
+// gives its numbers, so the training loses no time. No React here.
 
 import type { Simulation } from "../../../rust/web/pkg/bikefactory_core.js";
 import { movesOf } from "../moves.ts";
 import { type Factory, openWeek, type Week, waysOf } from "../simulator.ts";
-import { letPlay, type Played } from "../weeks.ts";
-import { askNetwork, askWeek, type Network } from "./room.ts";
+import { letPlay, type Played, WEEKS_TO_WATCH } from "../weeks.ts";
+import { askNetwork, type Network } from "./room.ts";
 
 /** Without a training nobody chooses, so nobody works. */
 export type Choice = { training: string | null; generation: number; week: number };
@@ -13,8 +13,8 @@ type One = Pick<Played, "moves" | "booksAt"> & { generation: number; network?: N
 /** The same week played by the generation that was chosen, and by another one to compare with. */
 export type Game = { choice: Choice; week: Week; who: One; rival?: One };
 
-/** Made up like the twelve weeks of the public page, but none of those. */
-export const newWeek = () => 13 + Math.floor(Math.random() * 999_987);
+/** Made up like the weeks of the public page, but none of those. */
+export const newWeek = () => WEEKS_TO_WATCH + 1 + Math.floor(Math.random() * 999_987);
 
 const REMEMBERED = 12; // each holds all that happened in a week
 
@@ -33,10 +33,8 @@ export class Games {
     isWanted: () => boolean,
   ): Promise<Game | undefined> {
     if (this.open?.number !== choice.week) {
-      const week = await askWeek(choice.week);
-      if (!isWanted()) return undefined;
       this.open?.start.free(); // the browser doesn't clean up Rust's memory by itself
-      const start = openWeek(this.factory, week);
+      const { week, start } = openWeek(this.factory, choice.week);
       this.open = { number: choice.week, week, start, played: new Map() };
     }
     const { week, start, played } = this.open;

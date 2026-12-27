@@ -5,10 +5,10 @@ the names back on what it answers.
 
 import copy
 import os
-import random
 import statistics
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Literal
 
 import bikefactory_core
@@ -16,7 +16,6 @@ import bikefactory_core
 from bikefactory.factory import Factory, map_for_rust
 from bikefactory.money import Entry, cents, money_for_rust
 from bikefactory.orders import (
-    MINUTES_PER_DAY,
     Day,
     Order,
     open_minutes,
@@ -195,55 +194,61 @@ Event = (
 
 
 def draw_variation(factory: Factory, days: Day | Sequence[Day], seed: int | str) -> Variation:
-    """How much longer or shorter than planned each step of each bike really takes (D-025).
+    """How much longer or shorter than planned each step of each bike really takes (D-025), for days
+    that were not made up. rust/src/made_up.rs draws it, as for the made-up runs."""
+    bikes = [bike for order in orders_in_a_row(days) for bike in order.bikes]
+    percents = bikefactory_core.step_times(
+        len(bikes), len(factory.steps), factory.step_time_variation_percent, str(seed)
+    )
+    return named_variation(factory, bikes, percents)
 
-    Drawn before the day starts, so the luck is the same whoever chooses. 100 on average; the
-    factory file gives the typical gap. Never below 1 nor above 199: cutting both ends at the
-    same distance keeps the average.
-    """
-    # A text seed, so that other draws from the same number don't repeat this one.
-    luck = random.Random(f"step times {seed}")
-    typical_gap = factory.step_time_variation_percent
+
+def named_variation(
+    factory: Factory, bikes: Sequence[str], percents: Sequence[Sequence[int]]
+) -> Variation:
     return {
-        bike: {
-            step: min(max(round(luck.gauss(100, typical_gap)), 1), 199) for step in factory.steps
-        }
-        for order in orders_in_a_row(days)
-        for bike in order.bikes
+        bike: dict(zip(factory.steps, steps, strict=True))
+        for bike, steps in zip(bikes, percents, strict=True)
     }
 
 
 def draw_breakdowns(factory: Factory, seed: int | str, days: int = 1) -> tuple[Breakdown, ...]:
-    """What breaks during `days` days in a row, by time (D-023). Drawn before the run starts.
+    """What breaks during `days` days in a row, by time (D-023), when they were not made up."""
+    drawn = bikefactory_core.breakdowns(
+        breakdown_sizes_for_rust(factory),
+        len(factory.machines),
+        open_minutes(factory),
+        days,
+        str(seed),
+    )
+    return tuple(named_breakdown(factory, numbers) for numbers in drawn)
 
-    Each size comes as often as the factory file says on average, at any minute between the
-    first shift and midnight, on any machine. A longer run begins with the same breakdowns.
-    """
-    open_each_day = open_minutes(factory)
-    breakdowns = []
-    for size, numbers in factory.breakdowns.items():
-        luck = random.Random(f"{size} breakdowns {seed}")
-        work, wait = numbers.hands_on_minutes, numbers.wait_for_part_hours
-        # In opening days: 1.5 is the middle of the second day. The time from one breakdown to
-        # the next is drawn so that any moment is as likely as any other.
-        moment = 0.0
-        while numbers.average_per_day > 0:
-            moment += luck.expovariate(numbers.average_per_day)
-            if moment >= days:
-                break
-            day = int(moment)
-            breakdowns.append(
-                Breakdown(
-                    minute=day * MINUTES_PER_DAY + int((moment - day) * open_each_day),
-                    machine=luck.choice(factory.machines).id,
-                    size=size,
-                    hands_on_minutes=luck.randint(work.shortest, work.longest),
-                    wait_for_part_minutes=(
-                        luck.randint(wait.shortest * 60, wait.longest * 60) if wait else 0
-                    ),
-                )
-            )
-    return tuple(sorted(breakdowns, key=lambda breakdown: breakdown.minute))
+
+def named_breakdown(factory: Factory, numbers: tuple[int, int, int, int, int]) -> Breakdown:
+    minute, machine, size, hands_on_minutes, wait_for_part_minutes = numbers
+    return Breakdown(
+        minute,
+        factory.machines[machine].id,
+        list(factory.breakdowns)[size],
+        hands_on_minutes,
+        wait_for_part_minutes,
+    )
+
+
+def breakdown_sizes_for_rust(factory: Factory) -> "list[bikefactory_core._BreakdownSize]":
+    sizes: list[bikefactory_core._BreakdownSize] = []
+    for size in factory.breakdowns.values():
+        work, wait = size.hands_on_minutes, size.wait_for_part_hours
+        sizes.append(
+            {
+                "average_per_day": size.average_per_day,
+                "hands_on_minutes": (work.shortest, work.longest),
+                "wait_for_part_minutes": (wait.shortest * 60, wait.longest * 60)
+                if wait
+                else (0, 0),
+            }
+        )
+    return sizes
 
 
 @dataclass(frozen=True)
@@ -383,51 +388,62 @@ def _mechanic_called_in_for_rust(
     }
 
 
+def factory_for_rust(factory: Factory) -> "bikefactory_core._Factory":
+    """The factory as Rust wants it: every name is a place in a list ("Ana" is worker 0). Only here,
+    for Python and for the website (website_files.py)."""
+    opens = factory.opens
+    shifts: dict[str, bikefactory_core._Shift] = {
+        name: {"start": parse_time(shift.start, opens), "end": parse_time(shift.end, opens)}
+        for name, shift in factory.shifts.items()
+    }
+    numbers: bikefactory_core._Factory = {
+        "machine_steps": [factory.steps.index(m.step) for m in factory.machines],
+        "base_minutes": [
+            [model.minutes.get(step) for step in factory.steps] for model in factory.models.values()
+        ],
+        "workers": [
+            {
+                "shift": shifts[worker.shift],
+                "speeds": [worker.speed.get(step) for step in factory.steps],
+            }
+            for worker in factory.workers.values()
+        ],
+        "places": [factory.waiting_places(step) for step in factory.steps],
+        "carts": _carts_for_rust(factory),
+        "mechanics": [shifts[mechanic.shift] for mechanic in factory.mechanics.values()],
+        "open_minutes": open_minutes(factory),
+        "paint_step": factory.steps.index(factory.paint_change.step),
+        "paint_change_minutes": factory.paint_change.minutes,
+        "score": {
+            "rush_order_counts": factory.score.rush_order_counts,
+            "late_order_wins": factory.score.late_order_wins,
+            "hours_late_to_win_nothing": factory.score.hours_late_to_win_nothing,
+        },
+        "usual_work": _usual_work(factory),
+        "conversions": _conversions_for_rust(factory),
+        "money": money_for_rust(factory),
+    }
+    if express_parts := _express_parts_for_rust(factory):
+        numbers["express_parts"] = express_parts  # not even named where there are none
+    if mechanic_stays := _mechanic_stays_for_rust(factory):
+        numbers["mechanic_stays"] = mechanic_stays  # the same
+    if mechanic_called_in := _mechanic_called_in_for_rust(factory):
+        numbers["mechanic_called_in"] = mechanic_called_in
+    return numbers
+
+
 def run_for_rust(
     factory: Factory,
     days: Day | Sequence[Day],
     variation: Variation,
     breakdowns: Sequence[Breakdown],
 ) -> "bikefactory_core._Run":
-    """A run as Rust wants it: every name is a place in a list ("Ana" is worker 0). Only here, for
-    Python and for the website, whose files hold what this returns (website_files.py)."""
+    """A run as Rust wants it, with a line for each bike."""
     orders = orders_in_a_row(days)
     machines = [machine.id for machine in factory.machines]
     models, colours, sizes = list(factory.models), colours_of(orders), list(factory.breakdowns)
-    opens = factory.opens
-    shifts: dict[str, bikefactory_core._Shift] = {
-        name: {"start": parse_time(shift.start, opens), "end": parse_time(shift.end, opens)}
-        for name, shift in factory.shifts.items()
-    }
-    run: bikefactory_core._Run = {
-        "factory": {
-            "machine_steps": [factory.steps.index(m.step) for m in factory.machines],
-            "base_minutes": [
-                [model.minutes.get(step) for step in factory.steps]
-                for model in factory.models.values()
-            ],
-            "workers": [
-                {
-                    "shift": shifts[worker.shift],
-                    "speeds": [worker.speed.get(step) for step in factory.steps],
-                }
-                for worker in factory.workers.values()
-            ],
-            "places": [factory.waiting_places(step) for step in factory.steps],
-            "carts": _carts_for_rust(factory),
-            "mechanics": [shifts[mechanic.shift] for mechanic in factory.mechanics.values()],
-            "open_minutes": open_minutes(factory),
-            "paint_step": factory.steps.index(factory.paint_change.step),
-            "paint_change_minutes": factory.paint_change.minutes,
-            "score": {
-                "rush_order_counts": factory.score.rush_order_counts,
-                "late_order_wins": factory.score.late_order_wins,
-                "hours_late_to_win_nothing": factory.score.hours_late_to_win_nothing,
-            },
-            "usual_work": _usual_work(factory),
-            "conversions": _conversions_for_rust(factory),
-            "money": money_for_rust(factory),
-        },
+    return {
+        "factory": factory_for_rust(factory),
         "orders": [
             {
                 "model": models.index(order.model),
@@ -456,13 +472,6 @@ def run_for_rust(
         ],
         "days": 1 if isinstance(days, Day) else len(days),
     }
-    if express_parts := _express_parts_for_rust(factory):
-        run["factory"]["express_parts"] = express_parts  # not even named where there are none
-    if mechanic_stays := _mechanic_stays_for_rust(factory):
-        run["factory"]["mechanic_stays"] = mechanic_stays  # the same
-    if mechanic_called_in := _mechanic_called_in_for_rust(factory):
-        run["factory"]["mechanic_called_in"] = mechanic_called_in
-    return run
 
 
 def colours_of(orders: Sequence[Order]) -> list[str | None]:
@@ -490,16 +499,42 @@ class Simulation:
         variation: Variation,
         breakdowns: Sequence[Breakdown] = (),
     ) -> None:
+        core = bikefactory_core.Simulation(**run_for_rust(factory, days, variation, breakdowns))
+        self._begin(factory, core, weeks_of_orders(days), lambda: days)
+
+    @classmethod
+    def of_a_made_up_run(
+        cls,
+        factory: Factory,
+        core: bikefactory_core.Simulation,
+        weeks: int,
+        days: Callable[[], Sequence[Day]],
+    ) -> "Simulation":
+        """One that Rust has made up by itself (runs.py). `days` are only asked for when somebody
+        wants to know the name of an order."""
+        run = cls.__new__(cls)
+        run._begin(factory, core, weeks, days)
+        return run
+
+    def _begin(
+        self,
+        factory: Factory,
+        core: bikefactory_core.Simulation,
+        weeks: int,
+        days: Callable[[], Day | Sequence[Day]],
+    ) -> None:
         self._factory = factory
-        # The ids of the bikes. What follows calls each of them an order, as Rust does: D-061.
-        self._orders = [bike for order in orders_in_a_row(days) for bike in order.bikes]
-        self._weeks = weeks_of_orders(days)
+        self._core = core
+        self._weeks = weeks
+        self._days = days
         self._workers = list(factory.workers)
         self._mechanics = list(factory.mechanics)
         self._sizes = list(factory.breakdowns)
-        self._core = bikefactory_core.Simulation(
-            **run_for_rust(factory, days, variation, breakdowns)
-        )
+
+    @cached_property
+    def _orders(self) -> list[str]:
+        """The ids of the bikes. What follows calls each of them an order, as Rust does: D-061."""
+        return [bike for order in orders_in_a_row(self._days()) for bike in order.bikes]
 
     @property
     def now(self) -> int:
@@ -575,7 +610,9 @@ class Simulation:
         for event in self._core.log():
             if event[1] == "breakdown":
                 minute, what, breakdown, _ = event
-                events.append(BreakdownEvent(minute, what, self._named_breakdown(breakdown)))
+                events.append(
+                    BreakdownEvent(minute, what, named_breakdown(self._factory, breakdown))
+                )
             elif event[1] == "cart sent":
                 events.append(RideEvent(event[0], event[1], self._named_ride(event[2])))
             elif event[1] in ("blocked", "spot taken", "moved on"):
@@ -709,14 +746,4 @@ class Simulation:
             self._sizes[size],
             broken_since,
             minutes_left,
-        )
-
-    def _named_breakdown(self, breakdown: tuple[int, int, int, int, int]) -> Breakdown:
-        minute, machine, size, hands_on_minutes, wait_for_part_minutes = breakdown
-        return Breakdown(
-            minute,
-            self._factory.machines[machine].id,
-            self._sizes[size],
-            hands_on_minutes,
-            wait_for_part_minutes,
         )

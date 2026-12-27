@@ -29,7 +29,7 @@ from bikefactory.rules import (
     _with_fingerprints,
     facts_in,
 )
-from bikefactory.runs import Runs, runs_for, training
+from bikefactory.runs import Runs, runs_fingerprint, runs_for, training
 from bikefactory.simulator import HALF_OF_THE_CORES, Simulation, average, play_many
 from bikefactory.training_file import refuse_another
 
@@ -112,7 +112,7 @@ def begin_evolution(
     candidates = tuple(
         tuple(round(luck.gauss(0, size), 3) for size in sizes) for _ in range(CANDIDATES)
     )
-    about = {
+    about: dict[str, str | int | float] = {
         "seed": seed,
         "generations": generations,
         "candidates": CANDIDATES,
@@ -121,6 +121,7 @@ def begin_evolution(
         "survivors": SURVIVORS,
         "first_change": FIRST_CHANGE,
         "last_change": LAST_CHANGE,
+        "runs_fingerprint": runs_fingerprint(factory),
     }
     return Evolution(
         about=_with_fingerprints(about, factory), luck=luck.getstate(), candidates=candidates

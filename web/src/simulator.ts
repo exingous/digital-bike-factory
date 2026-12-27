@@ -1,11 +1,11 @@
 // The passage to the simulator, which is written in Rust and is the one that Python uses too (D-020).
 // It only knows numbers: a machine, an order or a worker is its place in a list.
 
-import { Simulation } from "../../rust/web/pkg/bikefactory_core.js";
+import { MadeUpRun, type Simulation } from "../../rust/web/pkg/bikefactory_core.js";
 
-// Three files, written by src/bikefactory/website_files.py. What Rust gets of them (`numbers`,
-// `rule` and the last four of the week) goes there as it is. rust/src/factory.rs explains it; here
-// is only what the page reads too.
+// Two files, written by src/bikefactory/website_files.py. What Rust gets of them (`numbers`, `luck`
+// and `rule`) goes there as it is. rust/src/factory.rs and made_up.rs explain it; here is only what
+// the page reads too.
 
 export type Factory = {
   opens: number; // minutes after midnight
@@ -15,6 +15,8 @@ export type Factory = {
   machines: { sign: string; name: string }[];
   areas: { sign: string; step: string }[]; // one before each step
   models: string[];
+  colours: string[];
+  luck: unknown; // what Rust needs to make up weeks for it
   currency: string; // "$"
   numbers: {
     machine_steps: number[]; // as the week begins. A machine can be converted: see `stepAt`
@@ -57,8 +59,6 @@ export type Week = {
   week: number;
   colours: string[];
   orders: Order[];
-  percents: unknown; // of each bike
-  breakdowns: unknown;
   days: number;
 };
 
@@ -96,7 +96,8 @@ export type Event = { minute: number } & (
   | ExpressEvent
   | CallEvent
 );
-// `order` is one bike in all of them: Rust gets each bike as an order of its own (`openWeek`).
+// `order` is one bike in all of them: to Rust each bike is an order of its own. Those of
+// one order follow each other, here and in `movesOf`.
 type JobEvent = {
   what: "choice" | "start" | "pause" | "end";
   order: number;
@@ -171,11 +172,29 @@ type CallEvent = {
   repairMinutes: number;
 };
 
-/** The first Monday morning, before the first choice. Each bike goes its own way, so to Rust it is an
- * order of its own. Those of one order follow each other, here and in `movesOf`. */
-export function openWeek({ numbers }: Pick<Factory, "numbers">, week: Week): Simulation {
-  const bikes = week.orders.flatMap(({ quantity, ...bike }) => Array(quantity).fill(bike));
-  return new Simulation(numbers, bikes, week.percents, week.breakdowns, week.days);
+const NUMBERS_PER_ORDER = 6;
+
+/** Makes up the weeks with this number, the same as `--pool website` in Python. `start`: the first
+ * Monday morning, before the first choice. Rust knows there how long each step will take and what
+ * will break; the page doesn't get to see it. */
+export function openWeek(factory: Factory, number: number): { week: Week; start: Simulation } {
+  const run = new MadeUpRun(factory.luck, "website", number, "normal");
+  const numbers = run.orders();
+  const orders = Array.from({ length: numbers.length / NUMBERS_PER_ORDER }, (_, n) => {
+    const first = n * NUMBERS_PER_ORDER;
+    return {
+      quantity: numbers[first],
+      model: numbers[first + 1],
+      release: numbers[first + 2],
+      deadline: numbers[first + 3],
+      colour: numbers[first + 4],
+      rush: numbers[first + 5] === 1,
+    };
+  });
+  const week = { week: number, colours: factory.colours, orders, days: run.days() };
+  const start = run.start(factory.numbers);
+  run.free(); // the browser doesn't clean up Rust's memory by itself
+  return { week, start };
 }
 
 export type Square = [row: number, column: number];

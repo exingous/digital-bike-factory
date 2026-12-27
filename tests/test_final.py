@@ -247,6 +247,12 @@ def test_another_training_in_the_folder_is_refused_before_anything_is_trained(
     Path("trainings/try-2/network-1.json").unlink()
     assert main(["train", "all", *TRY]) == 2
     assert "seed is 4, not 5" in capsys.readouterr().err
+    # What was learned on runs that were made up in another way can't go on with today's.
+    begun = json.loads(Path("trainings/try-2/genetic-4.json").read_text("utf-8"))
+    begun["about"] |= {"seed": 5, "runs_fingerprint": "older"}
+    last.write_text(json.dumps(begun), "utf-8")
+    assert main(["train", "all", *TRY]) == 2
+    assert "weeks that were made up in another way" in capsys.readouterr().err
     last.unlink()
     factory = json.loads(Path("data/factory.json").read_text("utf-8"))
     Path("data/factory.json").write_text(json.dumps(factory | {"bikes_per_day": 7}), "utf-8")

@@ -7,7 +7,8 @@ import json
 import random
 import subprocess
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, get_args
@@ -39,13 +40,13 @@ from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import (
     MINUTES_PER_DAY,
     Order,
-    after_open_minutes,
     bikes_in_a_row,
+    open_minutes,
     orders_in_a_row,
 )
 from bikefactory.results import run_numbers
 from bikefactory.rules import ExpertSettings, Network, Rule, RuleName, method_called, new_network
-from bikefactory.runs import Run, Runs
+from bikefactory.runs import Kind, Pool, Run, Runs, training
 from bikefactory.simulator import (
     Breakdown,
     BreakdownEvent,
@@ -61,15 +62,10 @@ from bikefactory.simulator import (
     rule_for_rust,
     run_for_rust,
 )
-from bikefactory.website_files import FOLDER, RUNS, website_files
+from bikefactory.website_files import FOLDER, website_files
 
 ROOT = Path(__file__).parents[1]
 type Square = tuple[int, int]  # row and column
-WEEK = RUNS[0]
-WEEK_OF_A_VAN = 13  # on its Monday at 09:15 a paint booth breaks, for two days
-WEEK_OF_STAYS = 4  # on its Monday at 16:00 the mechanic stays for a repair, on Wednesday at 24:00
-WEEK_OF_CALLS = 10  # on its Wednesday the mechanic of the evening is called in, then the other one
-WEEK_OF_BREAKDOWNS = 4  # on its Monday two machines have to wait for a part
 
 VICTOR, WANDA = 0, 1  # the mechanics, by their places in the factory file: early and late shift
 MONDAY, WEDNESDAY, THURSDAY = [day * MINUTES_PER_DAY for day in (0, 2, 3)]
@@ -80,19 +76,42 @@ MOMENTS = [
 ]
 WEEK_IS_OVER = 5 * MINUTES_PER_DAY + 960  # Saturday at midnight
 
+# A paint booth, on Monday at 09:15: its new part comes on Wednesday at 16:10.
+FOR_A_VAN = [Breakdown(MONDAY + 75, "paint-3", "large", 120, wait_for_part_minutes=55 * 60 - 5)]
+# On Monday at 16:00 the first repair still needs 1h54 (194 minutes from 14:40 on), and on Wednesday
+# at midnight the last one 2h11 (291 from 21:20 on). The one in between waits for the next mechanic.
+FOR_STAYS = [
+    Breakdown(MONDAY + 400, "bend-2", "medium", 194),
+    Breakdown(MONDAY + 450, "paint-1", "medium", 300),
+    Breakdown(WEDNESDAY + 800, "test-2", "medium", 291),
+]
+# On Wednesday Victor is busy from 08:30 to 12:00, and at 09:33 something breaks for Wanda, who is
+# at home. On Thursday she is busy from 18:00 to 22:54, and at 18:41 something breaks for him.
+FOR_CALLS = [
+    Breakdown(WEDNESDAY + 30, "weld-1", "medium", 210),
+    Breakdown(WEDNESDAY + 93, "wheels-1", "medium", 177),
+    Breakdown(THURSDAY + 600, "assemble-4", "medium", 294),
+    Breakdown(THURSDAY + 641, "assemble-1", "small", 40),
+]
+
 START = """
 import { readFileSync } from "node:fs";
-import { initSync } from "../rust/web/pkg/bikefactory_core.js";
-import { openWeek, playWeek, waysOf } from "./src/simulator.ts";
+import { initSync, MadeUpRun, Simulation } from "../rust/web/pkg/bikefactory_core.js";
+import { playWeek, waysOf } from "./src/simulator.ts";
 
 initSync({ module: readFileSync("../rust/web/pkg/bikefactory_core_bg.wasm") });
 const asked = JSON.parse(readFileSync(0, "utf8"));
+// The weeks of these tests are not only those that the page makes up by itself.
+const openWeek = ({ numbers }, { orders, percents, breakdowns, days }) => {
+  const bikes = orders.flatMap(({ quantity, ...bike }) => Array(quantity).fill(bike));
+  return new Simulation(numbers, bikes, percents, breakdowns, days);
+};
 """
 
 # One line for each week and method.
 PLAY_WEEKS = """
-for (const { numbers, lines, rules } of asked) {
-  const start = openWeek({ numbers: numbers.factory }, { ...numbers, orders: lines });
+for (const { numbers, week, rules } of asked) {
+  const start = openWeek({ numbers }, week);
   for (const rule of rules) {
     console.log(JSON.stringify(await playWeek(start, { rule })));
   }
@@ -233,15 +252,8 @@ for (const { week, numbers, rules, moments } of asked) {
 # which every machine breaks a minute later.
 BREAK_EVERYTHING_LATER = """
 const read = (name) => JSON.parse(readFileSync(`src/files/${name}.json`, "utf8"));
-const [factory, methods, all] = [read("factory"), read("methods"), read(`week-${asked.week}`)];
+const [factory, methods, { week }] = [read("factory"), read("methods"), asked];
 const rule = methods.find(({ name }) => name === "closest-deadline");
-// Like `shorter` below: the first week and a day, and so little time that many bikes are late.
-const orders = all.orders.filter(({ release }) => release < 5 * 24 * 60).map((order) => (
-  { ...order, deadline: order.release + Math.floor((order.deadline - order.release) / 10) }
-));
-const bikes = orders.reduce((sum, { quantity }) => sum + quantity, 0);
-const breakdowns = all.breakdowns.filter(({ minute }) => minute < 5 * 24 * 60);
-const week = { ...all, orders, percents: all.percents.slice(0, bikes), breakdowns, days: 6 };
 const real = await playWeek(openWeek(factory, week), rule);
 for (let day = 0; day < week.days; day++) {
   for (let hour = 0; hour < 16; hour++) {
@@ -284,10 +296,10 @@ class PlayedTwice(Played):
 
 
 def week_of_a_conversion() -> Run:
-    """On Monday at 14:18 `CONVERTS` begins to turn Wheels 2 into a machine to test bikes. Here it
+    """On Monday at 22:49 `CONVERTS` begins to turn Decals 1 into a machine for wheels. Here it
     breaks half an hour later. Another conversion succeeds."""
-    run = shorter(Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(5011))
-    breaks = Breakdown(MONDAY + 408, "wheels-2", "small", hands_on_minutes=5)
+    run = shorter(Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(5019))
+    breaks = Breakdown(MONDAY + 919, "decals-1", "small", hands_on_minutes=5)
     return replace(run, breakdowns=(*run.breakdowns, breaks))
 
 
@@ -300,14 +312,16 @@ CONVERTS = EXPERT.model_copy(update={"conversion_must_ease": 1.0})
 VANS, STAYS, CALLS = "express_parts", "mechanic_stays", "mechanic_called_in"
 
 
-def website_week(week: int, *allowed: str) -> Run:
-    """`allowed`: what is still switched off in the factory file. `VANS`: parts can come by van.
-    `STAYS`: mechanics stay after the shift to end a repair. `CALLS`: they come from home for it."""
+def website_week(week: int, *allowed: str, breakdowns: Sequence[Breakdown] | None = None) -> Run:
+    """`breakdowns`: instead of those that were made up. `allowed`: what is still switched off in
+    the factory file. `VANS`: parts can come by van. `STAYS`: mechanics stay after the shift to end
+    a repair. `CALLS`: they come from home for it."""
     factory = load_factory(ROOT / "data/factory.json")
     for name in allowed:
         switched_on = getattr(factory, name).model_copy(update={"allowed": True})
         factory = factory.model_copy(update={name: switched_on})
-    return shorter(Runs(factory, "website").run(week))
+    run = shorter(Runs(factory, "website").run(week))
+    return run if breakdowns is None else replace(run, breakdowns=tuple(breakdowns))
 
 
 def shorter(run: Run) -> Run:
@@ -315,8 +329,11 @@ def shorter(run: Run) -> Run:
     is due in a day or two instead of weeks, so that many bikes are late."""
 
     def soon(order: Order) -> Order:
-        wait = (order.deadline - order.release) // 10
-        deadline = after_open_minutes(run.factory, order.release, wait)
+        day, minute = divmod(
+            order.release + (order.deadline - order.release) // 10, MINUTES_PER_DAY
+        )
+        # Never in the night, as in every made-up run: then at midnight.
+        deadline = day * MINUTES_PER_DAY + min(minute, open_minutes(run.factory))
         return order.model_copy(update={"deadline": deadline})
 
     days = [
@@ -329,44 +346,37 @@ def shorter(run: Run) -> Run:
     return replace(run, days=tuple(days), breakdowns=tuple(breakdowns))
 
 
-def _lines(run: Run) -> list[dict[str, Any]]:
-    """The orders as the files of the website have them: `week_for_page`."""
-    bikes = iter(run_for_rust(run.factory, run.days, run.variation, run.breakdowns)["orders"])
-    lines = []
+def for_page(run: Run) -> dict[str, Any]:
+    """The week as the page has it, and what the page must not see of it."""
+    numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
+    orders, bikes = [], iter(numbers["orders"])
     for order in orders_in_a_row(run.days):
         first, *_ = [next(bikes) for _ in order.bikes]
-        lines.append({"quantity": order.quantity, **first})
-    return lines
+        orders.append({"quantity": order.quantity, **first})
+    colours = colours_of(orders_in_a_row(run.days))
+    week = {**numbers, "factory": None, "colours": colours, "orders": orders}
+    return {"week": week, "numbers": numbers["factory"]}
 
 
 @pytest.fixture(scope="module")
 def played(browser_version: None) -> list[PlayedTwice]:
-    """Two weeks of the website, the first one by all methods. In a third week two machines are
+    """Two weeks of the website, the first one by all methods. In a third week machines are
     converted, and the first one breaks meanwhile. In a fourth one a van brings a part, and in a
-    fifth one mechanics stay after the shift six times. In the sixth one all three are possible, and
-    a mechanic is called in twice."""
+    fifth one mechanics stay after the shift twice. In the sixth one all three are possible, and a
+    mechanic is called in twice."""
     by: dict[RuleName, Rule] = {name: method_called(name).rule for name in get_args(RuleName)}
     games: list[tuple[Run, dict[RuleName, Rule]]] = [
-        (website_week(WEEK), by),
-        (website_week(RUNS[-1]), {"network": by["network"]}),
+        (website_week(1), by),
+        (website_week(12), {"network": by["network"]}),
         (week_of_a_conversion(), {"expert": CONVERTS}),
-        (website_week(WEEK_OF_A_VAN, VANS), {"expert": by["expert"]}),
-        (website_week(WEEK_OF_STAYS, STAYS), {"expert": by["expert"]}),
-        (website_week(WEEK_OF_CALLS, VANS, STAYS, CALLS), {"expert": by["expert"]}),
+        (website_week(3, VANS, breakdowns=FOR_A_VAN), {"expert": by["expert"]}),
+        (website_week(4, STAYS, breakdowns=FOR_STAYS), {"expert": by["expert"]}),
+        (website_week(5, VANS, STAYS, CALLS, breakdowns=FOR_CALLS), {"expert": by["expert"]}),
     ]
     asked = []
     for run, rules in games:
-        numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
-        colours = colours_of(orders_in_a_row(run.days))
-        week = {**numbers, "factory": None, "colours": colours, "orders": _lines(run)}
-        asked.append(
-            {
-                "week": week,
-                "numbers": numbers["factory"],
-                "rules": [rule_for_rust(rule) for rule in rules.values()],
-                "moments": MOMENTS,
-            }
-        )
+        by_whom = {"rules": [rule_for_rust(rule) for rule in rules.values()]}
+        asked.append(for_page(run) | by_whom | {"moments": MOMENTS})
     answers = iter(ask_node(ASK_THE_PAGE, asked))
     both = []
     for run, rules in games:
@@ -404,15 +414,8 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
     ):
         rules.append(Network([number or luck.gauss(0, 0.3) for number in new.numbers]))
     hard = shorter(Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, "hard"))
-    runs = [website_week(WEEK), hard, *_awkward_runs()]
-    asked = [
-        {
-            "numbers": run_for_rust(run.factory, run.days, run.variation, run.breakdowns),
-            "lines": _lines(run),
-            "rules": [rule_for_rust(rule) for rule in rules],
-        }
-        for run in runs
-    ]
+    runs = [website_week(1), hard, *_awkward_runs()]
+    asked = [for_page(run) | {"rules": [rule_for_rust(rule) for rule in rules]} for run in runs]
     answers = iter(ask_node(PLAY_WEEKS, asked))
 
     seen = set()
@@ -435,6 +438,68 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
                 summary.profit,
             )
     assert len(seen) == 19  # every kind of event was compared
+
+
+MAKE_UP = """
+import { openWeek as makeUp } from "./src/simulator.ts";
+
+const factory = JSON.parse(readFileSync("src/files/factory.json", "utf8"));
+const method = { rule: "closest-deadline" };
+for (const [pool, number, kind] of asked) {
+  const run = new MadeUpRun(factory.luck, pool, number, kind);
+  const start = run.start(factory.numbers);
+  const { events, profit } = await playWeek(start, method);
+  const { week } = makeUp(factory, number);
+  const orders = [...run.orders()];
+  console.log(JSON.stringify({ days: run.days(), orders, events, profit, week }));
+}
+for (const [pool, number] of [["test", 1], ["website", 1.5], ["holidays", 1]]) {
+  try {
+    new MadeUpRun(factory.luck, pool, number, "normal");
+    console.log("made");
+  } catch (error) {
+    console.log(error.message);
+  }
+}
+"""
+
+
+@pytest.mark.usefixtures("browser_version")
+def test_the_browser_makes_up_the_same_runs_as_python_but_never_a_test_run() -> None:
+    factory = load_factory(ROOT / "data/factory.json")
+    asked: list[tuple[Pool, int, Kind]] = [
+        ("website", 12, "normal"),
+        ("tuning", 1, "hard"),
+        ("training", 999_999_999, "calm"),
+    ]
+    *answers, test_run, half, unknown = ask_node(MAKE_UP, asked)
+    assert "Test runs are only for the results" in test_run
+    assert "not a whole number" in half
+    assert "unknown pool" in unknown
+
+    assert factory.new_orders is not None
+    models, colours = list(factory.models), factory.new_orders.colours
+    for (pool, number, kind), answer in zip(asked, answers, strict=True):
+        there = json.loads(answer)
+        with training(factory) if pool == "training" else nullcontext(Runs(factory, pool)) as runs:
+            run = runs.run(number, kind)
+        orders = [
+            [o.quantity, models.index(o.model), o.release, o.deadline]
+            + [colours.index(o.colour), int(o.rush)]
+            for o in orders_in_a_row(run.days)
+        ]
+        assert there["days"] == len(run.days)
+        assert there["orders"] == list(itertools.chain.from_iterable(orders))
+        if pool == "website":  # as the page asks for it
+            shown = [[*order.values()] for order in there["week"]["orders"]]
+            assert shown == orders
+        # The breakdowns are in the log, and every step ends when it really was done.
+        here = run.start()
+        here.play("closest-deadline")
+        summary = here.summary()
+        assert summary is not None and summary.profit is not None
+        assert there["profit"] == pytest.approx(summary.profit * 3)  # weeks
+        assert there["events"] == list(_in_numbers(run, here.log()))
 
 
 def _awkward_runs() -> list[Run]:
@@ -536,7 +601,7 @@ def test_the_money_on_the_page_is_what_python_counts_and_its_parts_add_up_to_it(
 def test_the_money_at_each_hour_knows_nothing_of_what_comes_later() -> None:
     """The same week once more for each hour, but in the next minute every machine breaks for good.
     Nobody can know that yet, so the money is the same."""
-    answers = ask_node(BREAK_EVERYTHING_LATER, {"week": WEEK_OF_BREAKDOWNS})
+    answers = ask_node(BREAK_EVERYTHING_LATER, for_page(website_week(4)))
 
     differences = [json.loads(answer) for answer in answers]
     assert len(differences) == 6 * 16
@@ -632,12 +697,9 @@ for (const now of minutes) {
 
 @pytest.mark.usefixtures("browser_version")
 def test_a_broken_machine_says_that_a_van_was_ordered_what_it_cost_and_when_it_comes() -> None:
-    run = website_week(WEEK_OF_A_VAN, VANS)
-    numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
-    colours = colours_of(orders_in_a_row(run.days))
-    week = {**numbers, "factory": None, "colours": colours, "orders": _lines(run)}
+    run = website_week(3, VANS, breakdowns=FOR_A_VAN)
     # Monday 09:15, when it breaks, then 13:15 and 15:15, when the van is there. Then it leaves.
-    asked = {"week": week, "numbers": numbers["factory"], "minutes": [75, 315, 435, 452]}
+    asked = for_page(run) | {"minutes": [75, 315, 435, 452]}
 
     def said(rule: Rule) -> list[Any]:
         answers = ask_node(ASK_ABOUT_A_VAN, asked | {"rule": rule_for_rust(rule)})
@@ -697,16 +759,13 @@ for (const [now, sign] of minutes) {
 
 @pytest.mark.usefixtures("browser_version")
 def test_a_machine_says_until_when_the_mechanic_stays_and_what_that_costs() -> None:
-    run = website_week(WEEK_OF_STAYS, STAYS)
-    numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
-    colours = colours_of(orders_in_a_row(run.days))
-    week = {**numbers, "factory": None, "colours": colours, "orders": _lines(run)}
+    run = website_week(4, STAYS, breakdowns=FOR_STAYS)
     # On Monday at 16:00 the repair of Bend 2 still needs 1h54, and on Wednesday at midnight that of
     # Test 2 needs 2h11. A mechanic who stays gets $54 an hour.
     midnight = WEDNESDAY + 960
     minutes = [(479, "B2"), (480, "B2"), (midnight - 1, "T2"), (midnight, "T2")]
-    asked: dict[str, Any] = {"week": week, "numbers": numbers["factory"], "minutes": minutes}
-    asked |= {"rule": rule_for_rust(method_called("expert").rule), "line": "Mechanics who stay"}
+    asked = for_page(run) | {"minutes": minutes, "line": "Mechanics who stay"}
+    asked["rule"] = rule_for_rust(method_called("expert").rule)
     before, stays, evening, night = [json.loads(it) for it in ask_node(ASK_ABOUT_MECHANICS, asked)]
 
     start = "Bend 2 is broken. The mechanic"
@@ -729,16 +788,12 @@ def test_a_machine_says_until_when_the_mechanic_stays_and_what_that_costs() -> N
 def test_a_broken_machine_says_who_was_called_in_what_it_cost_and_when_that_mechanic_comes() -> (
     None
 ):
-    run = website_week(WEEK_OF_CALLS, CALLS)
-    numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
-    colours = colours_of(orders_in_a_row(run.days))
-    week = {**numbers, "factory": None, "colours": colours, "orders": _lines(run)}
+    run = website_week(5, CALLS, breakdowns=FOR_CALLS)
     # On Thursday at 18:41 Assemble 1 breaks for 40 minutes, while Wanda is busy. On Wednesday
     # Victor is, when Wheels 1 breaks at 09:33 for 177.
     minutes = [(THURSDAY + minute, "A1") for minute in (641, 700, 701, 741)]
     minutes += [(WEDNESDAY + 180, "H1")]
-    asked = {"week": week, "numbers": numbers["factory"], "minutes": minutes}
-    asked |= {"line": "Mechanics called in"}
+    asked = for_page(run) | {"minutes": minutes, "line": "Mechanics called in"}
 
     def said(rule: Rule) -> list[Any]:
         answers = ask_node(ASK_ABOUT_MECHANICS, asked | {"rule": rule_for_rust(rule)})

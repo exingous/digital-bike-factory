@@ -49,10 +49,10 @@ from bikefactory.learning import (
 )
 from bikefactory.my_networks import MY_NETWORKS, in_menu, put_in_menu, take_from_menu
 from bikefactory.rules import COURSE_FILE, Method, Network, learned_in
-from bikefactory.runs import Runs
+from bikefactory.runs import Runs, played_todays_runs
 from bikefactory.simulator import HALF_OF_THE_CORES, average, play_many, rule_for_rust
 from bikefactory.training_file import alone, in_training, let_others_go_first, save_training
-from bikefactory.website_files import factory_for_page, week_for_page
+from bikefactory.website_files import factory_for_page
 
 PAGE = Path("web/dist")  # relative to the repository root; `npm run build` in web/ writes it
 PORT = 8017  # always the same, so that the address can be kept
@@ -138,10 +138,6 @@ class Room:
         if self.factory.map is None or self.factory.money is None:
             return None
         return factory_for_page(self.factory)
-
-    def week(self, number: object) -> dict[str, object]:
-        """Like those of the public website: nobody learns from them, or is judged on them."""
-        return week_for_page(self.factory, _whole(number, "the week", 1_000_000_000))
 
     def network(self, name: object, generation: object) -> dict[str, Any]:
         """One generation: its numbers, and how it did on the weeks that all generations play."""
@@ -318,11 +314,14 @@ class Room:
                 return {"kind": "unknown", "refused": str(why).splitlines()[1].strip()}
         refused = None
         same_factory = learned_in(self.factory, training.about)
+        same_weeks = played_todays_runs(self.factory, training.about)
         seed = int(training.about["seed"])
         if file == self._published:
             refused = "It is the network of the website, and only some of its generations were kept"
         elif not same_factory:
             refused = "It learned in another factory, or before the program changed"
+        elif not same_weeks:
+            refused = "It played other weeks than today's, so new generations can't be compared"
         else:
             try:
                 check_it_goes_on(file, training, begin(self.factory, seed))
@@ -342,6 +341,7 @@ class Room:
             "seed": seed,
             "from_nothing": training.about.get("started_from") == NOTHING,
             "same_factory": same_factory,
+            "same_weeks": same_weeks,
             "refused": refused,
             "becomes_a_copy": file.parent != self.folder,
             "lately": _lately(training, values),
@@ -463,7 +463,6 @@ def room_server(room: Room, page: Path = PAGE, port: int = 0) -> PatientServer:
             answers: dict[str, Callable[[], object]] = {
                 "/state": room.state,
                 "/factory": room.floor,
-                "/week": lambda: room.week(number),
                 "/network": lambda: room.network(asked.get("training"), number),
             }
             if path in answers:

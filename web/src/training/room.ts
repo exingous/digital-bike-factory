@@ -1,7 +1,7 @@
 // What the program behind the page says and does: src/bikefactory/studio.py.
 
 import type { Aim, Learned, Other } from "../learning.ts";
-import type { Factory, Method, Week } from "../simulator.ts";
+import type { Factory, Method } from "../simulator.ts";
 
 export type Training = Learned & {
   name: string; // that of the file; with a folder, like final/network-1
@@ -13,6 +13,7 @@ export type Training = Learned & {
   seed: number;
   from_nothing: boolean;
   same_factory: boolean;
+  same_weeks: boolean; // as the others play today; never in another factory
   refused: string | null; // why it can't go on
   becomes_a_copy: boolean; // when it goes on
   lately: { generations: number; seconds: number; gain: number } | null;
@@ -82,7 +83,6 @@ export const isNetwork = (training: Training | OtherFile): training is Training 
 export const ask = () => send<State>("state"); // on the public website there is no such file: an error
 /** Null: it has no map, so it can't be drawn. */
 export const askFactory = () => send<Factory | null>("factory");
-export const askWeek = (number: number) => send<Week>(`week?number=${number}`);
 export const askNetwork = (training: string, generation: number) =>
   send<Network>(`network?training=${encodeURIComponent(training)}&number=${generation}`);
 

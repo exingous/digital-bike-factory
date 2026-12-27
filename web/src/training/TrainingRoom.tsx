@@ -167,7 +167,7 @@ export function TrainingRoom({ state, factory, isLost, onNews, ...props }: Props
             <p>
               {against(training, state)} <span>{lately(training, aim)}</span>
             </p>
-            {training.same_factory && (
+            {training.same_weeks && (
               <small>
                 All play the same 102 weeks. These also choose the best generation, which flatters
                 it a little.

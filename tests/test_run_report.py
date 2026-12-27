@@ -327,7 +327,7 @@ def test_it_says_who_took_each_choice_and_what_an_ai_never_learned(capsys: Outpu
     for help_for_money in "express_parts", "mechanic_called_in", "mechanic_stays":
         content[help_for_money]["allowed"] = True
     factory = Factory.model_validate(content)
-    run = Runs(factory, "tuning").run(1002).start()
+    run = Runs(factory, "tuning").run(1003).start()
     run.play(OLD)
     shown = words(who_chose(factory, run, "old AI", OLD))
     jobs, repairs, conversions, vans, calls, stays = run.choices_made()

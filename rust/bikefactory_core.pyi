@@ -1,7 +1,8 @@
 """What Python can call in the Rust code. Written by hand: keep it equal to src/python.rs.
 
 The dicts are the structs of src/factory.rs, src/call_in.rs, src/carts.rs, src/conversion.rs,
-src/express.rs, src/map.rs, src/money.rs, src/score.rs and src/stays.rs, which explain each key.
+src/express.rs, src/made_up.rs, src/map.rs, src/money.rs, src/score.rs and src/stays.rs, which
+explain each key.
 """
 
 from collections.abc import Mapping, Sequence
@@ -113,6 +114,34 @@ class _Run(TypedDict):
     breakdowns: Sequence[_BreakdownToCome]
     days: int
 
+class _BreakdownSize(TypedDict):
+    average_per_day: float
+    hands_on_minutes: tuple[int, int]
+    wait_for_part_minutes: tuple[int, int]
+
+class _DueAfter(TypedDict):
+    calm: tuple[float, float]
+    normal: tuple[float, float]
+    hard: tuple[float, float]
+    rush: tuple[float, float]
+
+class _Luck(TypedDict):
+    models: int
+    colours: int
+    steps: int
+    machines: int
+    open_minutes: int
+    bikes_per_day: int
+    orders_by_size: Sequence[tuple[int, int]]
+    percent_on_monday_morning: float
+    last_arrival: int
+    rush_percent: float
+    due_after_working_days: _DueAfter
+    step_time_variation_percent: float
+    breakdowns: Sequence[_BreakdownSize]
+
+# How many bikes, model, release, deadline, colour, rush.
+_MadeUpOrder = tuple[int, int, int, int, int | None, bool]
 # Order, worker, machine, step, planned minutes, paint change minutes.
 _Trio = tuple[int, int, int, int, int, int]
 # Machine, mechanic, size, broken since, minutes left.
@@ -208,6 +237,32 @@ def network_scores(
 ) -> list[float]:
     """The score the network gives each option of one choice. `facts`: all those of the first
     option, then of the second, and so on, already divided and limited."""
+
+WORKING_DAYS: int  # in a week
+WEEKS: int  # with new orders, one after the other, in each made-up run
+DAYS_TO_FINISH: int  # after them, without new orders
+OPEN_TRAININGS: str  # the environment variable that says how many trainings are open
+
+class PoolError(RuntimeError):
+    """A test run asked for during training, or a training run outside of it."""
+
+class MadeUpRun:
+    """One that nobody has played yet (src/made_up.rs). Raises PoolError. `days`: with orders."""
+
+    def __init__(self, numbers: _Luck, pool: str, number: int, kind: str, days: int) -> None: ...
+    def orders(self) -> list[_MadeUpOrder]:
+        """By time, with minutes from the first morning."""
+    def percents(self) -> list[list[int]]: ...
+    def breakdowns(self) -> list[_Breakdown]: ...
+    def start(self, factory: _Factory) -> Simulation: ...
+
+def step_times(bikes: int, steps: int, typical_gap: float, seed: str) -> list[list[int]]:
+    """For days that were not made up: the percents of each step of each bike."""
+
+def breakdowns(
+    sizes: Sequence[_BreakdownSize], machines: int, open_minutes: int, days: int, seed: str
+) -> list[_Breakdown]:
+    """For days that were not made up."""
 
 def minutes_for_job(base_minutes: float, speed: float) -> int:
     """Whole minutes for a job: base minutes / worker speed, rounded up (D-009).

@@ -34,7 +34,7 @@ from bikefactory.rules import (
     load_network,
 )
 from bikefactory.runs import Runs
-from bikefactory.simulator import average, play_many, run_for_rust
+from bikefactory.simulator import average, play_many
 from bikefactory.studio import Room, room_server
 from bikefactory.training_file import alone, save_training
 
@@ -213,16 +213,21 @@ def test_all_trainings_are_listed_and_what_was_judged_or_is_from_another_factory
     save_training(begun, folder / "final/network-1.json")
     elsewhere = begin(small.model_copy(update={"bikes_per_day": 5}), seed=2).about
     save_training(begun.model_copy(update={"about": elsewhere}), folder / "b.json")
+    # From before the weeks were made up in Rust: no training of that time says how they were.
+    long_ago = {name: is_ for name, is_ in begun.about.items() if name != "runs_fingerprint"}
+    save_training(begun.model_copy(update={"about": long_ago}), folder / "old.json")
     (folder / "broken.json").write_text("{", "utf-8")
     contents = {file: file.read_bytes() for file in folder.rglob("*.json")}
 
     listed = {training["name"]: training for training in page.state()["trainings"]}
-    assert set(listed) == {"a", "b", "broken", "final/network-1"}
+    assert set(listed) == {"a", "b", "broken", "final/network-1", "old"}
     assert (listed["a"]["learned"], listed["a"]["seconds"], listed["a"]["result"]) == (30, 60, 9000)
     assert listed["a"]["lately"] == {"generations": 20, "seconds": 40, "gain": 100}
     assert listed["a"]["same_factory"] and not listed["b"]["same_factory"]
+    assert listed["a"]["same_weeks"] and not listed["old"]["same_weeks"]
+    assert listed["old"]["same_factory"]  # so its network can still run the website
 
-    for name in "b", "broken", "../small/factory":
+    for name in "b", "old", "broken", "../small/factory":
         assert page.send("start", go_on=name, name="new", generations=1, cores=1)
     for name in "a", "../a", "", "final/network-2":  # there is one, or it leads somewhere else
         assert page.send("start", name=name, generations=1, cores=1)
@@ -232,9 +237,7 @@ def test_all_trainings_are_listed_and_what_was_judged_or_is_from_another_factory
     assert {file: file.read_bytes() for file in contents} == contents
 
 
-def test_the_page_gets_each_network_as_it_was_judged_and_weeks_that_no_training_uses(
-    page: Page, small: Factory
-) -> None:
+def test_the_page_gets_each_network_as_it_was_judged(page: Page, small: Factory) -> None:
     page.send("start", name="mine", generations=1, cores=1)
     state = page.wait(lambda state: is_over(state) and state["others"])
     judging = Runs(small, "tuning").started(JUDGING_WEEKS)  # so are the lines of the others
@@ -253,13 +256,6 @@ def test_the_page_gets_each_network_as_it_was_judged_and_weeks_that_no_training_
         assert told["colour_changes"] == judged.colour_changes
     assert "0 to 1" in page.ask("network", training="mine", number=2)
     assert "not there" in page.ask("network", training="../small/factory", number=0)
-
-    week = Runs(small, "website").run(4321)
-    for_rust = run_for_rust(small, week.days, week.variation, week.breakdowns)
-    told = page.ask("week", number=4321)
-    bikes = [order | {"quantity": 1} for order in told["orders"] for _ in range(order["quantity"])]
-    assert bikes == [bike | {"quantity": 1} for bike in for_rust["orders"]]
-    assert told["breakdowns"] == for_rust["breakdowns"]
 
 
 def test_after_a_clone_one_can_watch_how_the_published_network_learned(

@@ -4,6 +4,7 @@ import statistics
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
+from itertools import pairwise
 from multiprocessing import get_context
 from pathlib import Path
 from typing import get_args
@@ -12,7 +13,7 @@ import pytest
 
 from bikefactory.cli import main
 from bikefactory.factory import Factory, load_factory
-from bikefactory.orders import Order, after_open_minutes, load_day
+from bikefactory.orders import Order, load_day
 from bikefactory.runs import Kind, Pool, PoolError, Run, Runs, training
 
 ROOT = Path(__file__).parents[1]
@@ -44,6 +45,10 @@ def test_the_same_number_is_always_the_same_run_and_a_shorter_run_is_its_beginni
     week = Runs(large, "test").run(3)
     assert Runs(large, "test").run(3) == week
     assert in_a_new_process(make_run, large, "test", 3) == week  # another launch
+    [quick], slow = Runs(large, "test").started([3]), week.start()  # quick: as for a training
+    for played in quick, slow:
+        played.play()
+    assert quick.log() == slow.log()
 
     one_day = Runs(large, "test").run(3, days=1)
     monday = [bike for order in week.days[0].orders for bike in order.bikes]
@@ -127,6 +132,9 @@ def test_over_many_weeks_the_orders_are_those_that_were_decided(large: Factory) 
         counted = Counter(getattr(order, name) for order in orders)
         assert len(counted) == known
         assert all(n / many == pytest.approx(1 / known, abs=0.01) for n in counted.values())
+        # Nor are they dealt in turn: the next order has the same one as often as any other.
+        again = sum(getattr(a, name) == getattr(b, name) for a, b in pairwise(orders))
+        assert again / many == pytest.approx(1 / known, abs=0.01)
 
     # On Monday morning 70% of the bikes are there. The others come at any moment until 22:00.
     first = sum(
@@ -163,14 +171,6 @@ def test_an_order_is_due_after_as_many_working_days_as_decided(large: Factory, k
 
     assert without_deadlines(run) == without_deadlines(normal)
     assert (run.variation, run.breakdowns) == (normal.variation, normal.breakdowns)
-
-
-def test_a_deadline_counts_the_hours_the_factory_is_open(large: Factory) -> None:
-    # Open from 08:00 to 24:00. The example of D-028: 60 min of work, twice, asked at 23:00.
-    assert after_open_minutes(large, 15 * 60, 120) == 1440 + 60  # 09:00 the next day
-    assert after_open_minutes(large, 15 * 60, 60) == 16 * 60  # midnight, not 08:00
-    # 23:00 on day 1 + 1 h + two whole days of 16 h + 1 h: 09:00 on day 4.
-    assert after_open_minutes(large, 15 * 60, 34 * 60) == 3 * 1440 + 60
 
 
 def test_after_the_last_new_order_nothing_breaks_but_repairs_and_bikes_go_on(

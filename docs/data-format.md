@@ -308,10 +308,14 @@ An order is for 1 to 12 bikes of one model and one colour. Each week brings the 
 factory is open count: an order of Tuesday at 11:00 that is due after 10 working days is due on the Tuesday
 two weeks later at 11:00.
 
-Runs come from three pools that share nothing: `training`, `tuning` to compare settings, and
-`test` for the results. While something trains, asking for a test run is an error,
+Runs come from four pools that share nothing: `training`, `tuning` to compare settings, `test` for the results, and
+`website` for the weeks that visitors watch. While something trains, asking for a test run is an error,
 also in the processes that the training starts. Not covered: a test run made before the training
 began, and a process that was already running by then.
+
+`rust/src/made_up.rs` makes up all runs, so the website has exactly those of the terminal: `--week 3 --pool website` is its
+week 3. In the browser there are no test runs at all. The random numbers come from xoshiro256++, a small published
+generator, and are the same on every computer.
 
 A saved day holds the orders only. Played from its file, the step times and breakdowns come from
 `--seed`, so the result is not that of the run.
@@ -615,12 +619,12 @@ It uses the same files: `trainings/NAME.json` goes on in the terminal with `--tr
 
 The two lines on the curve are the genetic algorithm and the expert rule. They play the same 34 judging runs when the
 page starts, for about 5 seconds on one core. If the training was made for another factory or other facts, the page
-doesn't compare. A file from an earlier version of the program, when everybody played for points, is listed
+doesn't compare, and neither does it when the weeks are made up in another way now. A file from an earlier version of the program, when everybody played for points, is listed
 with a sentence that says so. Not noticed, as above: a change of the Rust code.
 
 | In the file | |
 |---|---|
-| `about` | what decides the result: seed, start, fingerprints of the factory and the facts, sizes of the steps. A training that differs in one of them needs a file of its own |
+| `about` | what decides the result: seed, start, sizes of the steps, fingerprints of the factory, of the facts and of a made-up run. A training that differs in one of them needs a file of its own |
 | `generations` | one after the other. The first has learned nothing yet |
 | ... `profit`, `score`, `on_time`, `hours_in_factory`, `colour_changes` | averages of the 34 judging runs, 102 weeks of orders. `profit` is that of a week |
 | ... `seconds` | how long the generation took |
@@ -630,7 +634,8 @@ with a sentence that says so. Not noticed, as above: a change of the Rust code.
 The file grows by about 10 kB per generation, and git ignores its folder. `data/network-training.json` is the same
 file made small, 150 kB: `numbers` is empty except for the best generation and for generations 0, 1, 2, 5, 10, 15, 20, 30, 50 and 100,
 and so is `now`, so it can be watched but not continued. The best network is in
-`data/network.json`, with the same two fingerprints as the genetic algorithm. If that file is
+`data/network.json`, with the same two fingerprints as the genetic algorithm. Not that of the run: when the weeks are
+made up in another way by the same rules, a trained network stays as good as it was, only its training can't go on. If that file is
 missing, `--rule network` plays with a new network that has learned nothing, and says so.
 
 ## The big training and the final comparison

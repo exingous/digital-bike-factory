@@ -1,25 +1,20 @@
-"""Write what the website needs to play some weeks by itself: `make website-files`.
+"""Write what the website needs to make up and play weeks by itself: `make website-files`.
 
-The luck of the weeks is drawn here, and the names become numbers here, by the same code that gives
-Python's own simulator its numbers. The page hands these numbers to the same Rust code, as they are.
-web/src/simulator.ts describes the files.
+Names become numbers here, by the same code that gives Python's own simulator its numbers. The page
+hands these numbers to the same Rust code, as they are. web/src/simulator.ts describes the files.
 """
 
 import json
 import re
 from collections.abc import Mapping
-from itertools import accumulate
 from pathlib import Path
 from typing import get_args
-
-import bikefactory_core
 
 from bikefactory.aim import aim, aim_for_page
 from bikefactory.factory import DataError, Factory, _load, load_factory, minute_of_day
 from bikefactory.genetic import JUDGING_WEEKS
 from bikefactory.learning import Training
 from bikefactory.money import money_of
-from bikefactory.orders import orders_in_a_row
 from bikefactory.rules import (
     ABOUT,
     COURSE_FILE,
@@ -27,23 +22,18 @@ from bikefactory.rules import (
     Network,
     RuleName,
     learned_from_few,
-    learned_in,
     load_expert,
     load_genetic,
     load_network_and_note,
     method_called,
     what_it_cant_choose,
 )
-from bikefactory.runs import WEEKS, Run, Runs
-from bikefactory.simulator import average, colours_of, play_many, rule_for_rust, run_for_rust
+from bikefactory.runs import WEEKS, Runs, luck_for_rust, played_todays_runs
+from bikefactory.simulator import average, factory_for_rust, play_many, rule_for_rust
 
 # Relative to the repository root.
 FACTORY = Path("data/factory.json")
 FOLDER = Path("web/src/files")
-# From a pool of their own, so no method learned from them, was tuned on them or was chosen by them.
-# The first twelve runs, whatever happens in them. A visitor loads one at a time, about 230 kB,
-# of which 57 kB travel.
-RUNS = range(1, 13)
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
 
 
@@ -64,7 +54,6 @@ def website_files() -> Mapping[str, str]:
         ],
     }
     files["learning.json"] = learning_for_page(factory)
-    files |= {f"week-{week}.json": week_for_page(factory, week) for week in RUNS}
     return {
         name: json.dumps(content, separators=(",", ":")) + "\n" for name, content in files.items()
     }
@@ -78,7 +67,8 @@ def learning_for_page(factory: Factory) -> dict[str, object]:
     one_of = re.search(r"the middle one of (\d+)", str(note.get("chosen")))
     # The same weeks as in the training, so that these two are lines on its curve. If it learned in
     # another factory, or with other orders, nobody can play the same weeks again.
-    others = [load_genetic(), load_expert()] if learned_in(factory, training.about) else []
+    same_weeks = played_todays_runs(factory, training.about)
+    others = [load_genetic(), load_expert()] if same_weeks else []
     runs = Runs(factory, "tuning").started(JUDGING_WEEKS)
     pairs, weeks_a_pair = int(training.about["pairs"]), int(training.about["weeks_a_pair"])
     played = play_many(runs, [other.rule for other in others]) if others else []
@@ -106,8 +96,9 @@ def learning_for_page(factory: Factory) -> dict[str, object]:
 
 
 def factory_for_page(factory: Factory) -> dict[str, object]:
-    """What a page draws, and `numbers` for the simulator. Only for a factory with a map."""
-    assert factory.map is not None
+    """What a page draws, `numbers` for the simulator and `luck` to make up its weeks. Only for a
+    factory with a map and new orders."""
+    assert factory.map is not None and factory.new_orders is not None
     signs = {step: letter for letter, step in factory.map.signs.items()}
     return {
         "opens": minute_of_day(factory.opens),
@@ -116,35 +107,12 @@ def factory_for_page(factory: Factory) -> dict[str, object]:
         "squares": [row.split() for row in factory.map.squares],
         "machines": _machines(factory, signs),
         "models": list(factory.models),
+        "colours": list(factory.new_orders.colours),
         "currency": money_of(factory).currency,
         "areas": [{"sign": signs[step].lower(), "step": step} for step in factory.steps],
-        "numbers": _week(factory, RUNS[0])[1]["factory"],
+        "numbers": factory_for_rust(factory),
+        "luck": luck_for_rust(factory),
     }
-
-
-def week_for_page(factory: Factory, week: int) -> dict[str, object]:
-    """The same number always gives the same weeks. There are some for every number, not only for
-    those that the public page has as files. Rust gets a line for each bike. The file has one for
-    each order, which says how many bikes it is."""
-    run, numbers = _week(factory, week)
-    orders = orders_in_a_row(run.days)
-    first_bikes = accumulate((order.quantity for order in orders[:-1]), initial=0)
-    return {
-        "week": week,
-        "colours": colours_of(orders),
-        "orders": [
-            {"quantity": order.quantity, **numbers["orders"][first]}
-            for order, first in zip(orders, first_bikes, strict=True)
-        ],
-        "percents": numbers["percents"],
-        "breakdowns": numbers["breakdowns"],
-        "days": numbers["days"],
-    }
-
-
-def _week(factory: Factory, week: int) -> "tuple[Run, bikefactory_core._Run]":
-    run = Runs(factory, "website").run(week)
-    return run, run_for_rust(factory, run.days, run.variation, run.breakdowns)
 
 
 def _machines(factory: Factory, signs: Mapping[str, str]) -> list[dict[str, str]]:
@@ -160,8 +128,6 @@ def _machines(factory: Factory, signs: Mapping[str, str]) -> list[dict[str, str]
 
 if __name__ == "__main__":
     FOLDER.mkdir(exist_ok=True)
-    for old in FOLDER.glob("week-*.json"):  # the page takes every week that is there
-        old.unlink()
     for name, text in website_files().items():
         (FOLDER / name).write_text(text, encoding="utf-8")
         print(f"{FOLDER / name}: {len(text) / 1000:.0f} kB")

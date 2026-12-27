@@ -8,6 +8,7 @@ use crate::conversion::ConversionRules;
 use crate::expert::ExpertSettings;
 use crate::express::ExpressRules;
 use crate::factory::{Breakdown, FactoryNumbers, Order, Shift, Worker};
+use crate::made_up::{BreakdownSize, DueAfter, LuckNumbers};
 use crate::map::Drawing;
 use crate::money::{EachDay, LatePenalty, MoneyNumbers};
 use crate::score::ScoreRules;
@@ -144,6 +145,32 @@ by_name!(Breakdown {
     minute,
     machine,
     size,
+    hands_on_minutes,
+    wait_for_part_minutes
+});
+by_name!(LuckNumbers {
+    models,
+    colours,
+    steps,
+    open_minutes,
+    bikes_per_day,
+    orders_by_size,
+    percent_on_monday_morning,
+    last_arrival,
+    rush_percent,
+    due_after_working_days,
+    step_time_variation_percent,
+    machines,
+    breakdowns
+});
+by_name!(DueAfter {
+    calm,
+    normal,
+    hard,
+    rush
+});
+by_name!(BreakdownSize {
+    average_per_day,
     hands_on_minutes,
     wait_for_part_minutes
 });

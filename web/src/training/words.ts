@@ -18,6 +18,8 @@ export function duration(seconds: number): string {
 export function against(training: Training, { aim, others }: State): string {
   if (!training.same_factory)
     return "It learned in another factory, or before the program changed, so there is nothing to compare it with.";
+  if (!training.same_weeks)
+    return "It played weeks that were made up in another way than today's, so there is nothing to compare it with.";
   if (!others) return "The others are still playing the same weeks.";
   const sayings = others.map(({ name, value }) => {
     const ahead = training.result - value;
