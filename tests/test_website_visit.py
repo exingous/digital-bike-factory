@@ -366,9 +366,10 @@ def test_a_click_on_the_money_shows_what_it_is_made_of(
         "Energy": "Energy",
     }.items():
         assert panel[on_page] == [money[in_terminal] for money in printed]
-    # What the wages are made of: 3 weeks with new orders, and the ends of jobs after a shift.
+    # What the wages are made of: 3 weeks with new orders, the days until the last bike is finished,
+    # and the ends of jobs after a shift.
     parts = [row[0] for row in opened["panel"] if row[2:] == [""] and row[0]]
-    assert parts == ["Week 1", "Week 2", "Week 3", "Work after a shift"]
+    assert parts == [*(f"Week {week}" for week in range(1, 6)), "Work after a shift"]
     assert panel["Work after a shift"][0] == printed[0]["Work after the shift"]
 
 
