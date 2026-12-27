@@ -236,7 +236,7 @@ def visits(bike: Order, log: Sequence[Event], factory: Factory | None = None) ->
     journey: list[Visit] = []
     ready = bike.release
     started: JobEvent | None = None
-    begun = False  # some work of the current step is done
+    begun: tuple[str, ...] | None = None  # the steps of a job that was stopped in the middle
     missed: list[MissingEvent] = []
     for event in log:
         if isinstance(event, MissingEvent) and event.order == bike.id:
@@ -272,7 +272,7 @@ def visits(bike: Order, log: Sequence[Event], factory: Factory | None = None) ->
                     left=event.minute,
                     paint_change_minutes=trio.paint_change_minutes,
                     broke=broke,
-                    rest=begun and trio.machine not in large,
+                    rest=begun == steps,  # else it begins again, see rust/src/large.rs
                     also=steps[1:],
                     helpers=tuple(helpers.get(trio.machine, ())),
                     bikes=together.get(trio.machine, 1),
@@ -281,9 +281,10 @@ def visits(bike: Order, log: Sequence[Event], factory: Factory | None = None) ->
             )
             missed = []
             # A machine that breaks during the colour change leaves the step as it was (D-026).
-            worked = event.minute > started.minute + trio.paint_change_minutes
-            # A large one leaves no rest either: the job begins again (D-063).
-            begun = broke and (begun or worked) and trio.machine not in large
+            if not broke:
+                begun = None
+            elif event.minute > started.minute + trio.paint_change_minutes:
+                begun = steps
             ready = event.minute
     return journey
 

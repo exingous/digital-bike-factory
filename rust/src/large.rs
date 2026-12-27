@@ -16,14 +16,16 @@
 //! A job with less than there is room for takes as long as a full one, if the factory file says how
 //! long it takes. And a tube machine also takes a bike that only has to be bent.
 //!
-//! If the machine breaks, the job is lost: the bikes go back to where they waited, with the material
-//! that was already laid out for them, and somebody begins again. (On an ordinary machine only the
-//! rest is left to do.)
+//! If the machine breaks, each bike keeps the share of the job that is left (D-022), and goes its own
+//! way: somebody goes on with it at any machine that does the same steps in one job, large or
+//! ordinary. Half left is half of what that machine needs, and the bike that takes the longest
+//! counts. Where a job is about more steps, or fewer, it begins again: half of "cut and weld in one
+//! go" is no half of a cut.
 
 use crate::choices::Trio;
-use crate::durations::minutes_for_job;
+use crate::durations::{ExactSpeed, minutes_for_job, minutes_for_share};
 use crate::factory::{Factory, FactoryNumbers, Order};
-use crate::floor::{Floor, Machine};
+use crate::floor::{Bike, BikeState, Floor, Machine};
 use crate::stock::Used;
 
 /// What the factory file says about a large machine.
@@ -207,17 +209,6 @@ pub fn mistakes(factory: &FactoryNumbers, steps: &[String], machines: &[String])
                 steps[factory.paint_step]
             ));
         }
-        let families = factory
-            .conversions
-            .iter()
-            .flat_map(|rules| rules.families.iter().flatten());
-        for step in families.filter(|step| all.contains(step)) {
-            say(format!(
-                "step: '{}' is in conversions.families, but nobody can turn a machine like this one \
-                 into another one, nor another one into this",
-                steps[*step]
-            ));
-        }
         // In one go everybody must know all of it, and else whoever is there for that step.
         let jobs = if large.in_one_go {
             vec![(names, all)]
@@ -269,6 +260,15 @@ impl Factory {
         match self.large(place) {
             Some(large) => &large.steps,
             None => std::slice::from_ref(&machine.step),
+        }
+    }
+
+    /// Like how many ordinary machines this one works at the step: 1 for an ordinary machine of the
+    /// step, and 0 for one that doesn't do it. See `Usual::counts_for`.
+    pub fn counts_for(&self, place: usize, machine: &Machine, step: usize) -> f64 {
+        match self.large(place) {
+            Some(_) => self.usual.counts_for[place][step],
+            None => f64::from(u8::from(machine.step == step)),
         }
     }
 
@@ -336,12 +336,109 @@ impl Factory {
     }
 }
 
-impl Large {
-    /// What anybody expects a job to take with this bike and this worker.
-    pub fn planned_minutes(&self, worker: usize, step: usize, order: &Order) -> Option<u64> {
-        self.minutes[worker][order.model][step]
+/// What is left of a stopped job: so many `minutes` at speed 1.0, `of` all that it took. It goes on
+/// until the step `last`.
+pub struct Rest {
+    pub minutes: f64,
+    pub of: f64,
+    pub last: usize,
+}
+
+/// What a job takes, and what is left of one that was stopped.
+impl Factory {
+    /// What anybody expects a job of this worker with this bike to take here, if no other bike is on
+    /// the machine. `None` if he can't do it.
+    pub fn minutes_here(
+        &self,
+        place: usize,
+        worker: usize,
+        step: usize,
+        bike: &Bike,
+    ) -> Option<u64> {
+        let rest = self.minutes_of_the_rest(place, worker, bike);
+        rest.or_else(|| match self.large(place) {
+            Some(large) => large.minutes[worker][bike.order.model][step],
+            None => self.planned_minutes(worker, step, &bike.order),
+        })
     }
 
+    /// What is left of the job of a stopped bike, at speed 1.0. 10 minutes left to a worker of speed 1.2
+    /// are 12.
+    pub fn rest_of(&self, bike: &Bike) -> Option<Rest> {
+        let BikeState::Paused {
+            step,
+            minutes_left,
+            worker,
+            large,
+        } = bike.state
+        else {
+            return None;
+        };
+        let large = large.and_then(|place| self.large(place));
+        let (speed, of) = self.speed_and_minutes(large, worker, step, &bike.order)?;
+        Some(Rest {
+            minutes: minutes_left as f64 * speed,
+            of,
+            last: self.last_of(large, step, &bike.order),
+        })
+    }
+
+    /// How fast this worker is there, and what the whole job takes at speed 1.0 with this bike alone.
+    fn speed_and_minutes(
+        &self,
+        large: Option<&Large>,
+        worker: usize,
+        step: usize,
+        order: &Order,
+    ) -> Option<(f64, f64)> {
+        let speeds = &self.numbers.workers[worker].speeds;
+        match large {
+            Some(large) => Some((large.speed(speeds, step)?, large.minutes_with(step, order)?)),
+            None => Some((speeds[step]?, self.numbers.base_minutes[order.model][step]?)),
+        }
+    }
+
+    /// The rest of a job that was stopped by a breakdown, for this worker at this machine: see the top
+    /// of this file. `None`: it begins here, or he can't do it.
+    pub fn minutes_of_the_rest(&self, place: usize, worker: usize, bike: &Bike) -> Option<u64> {
+        let BikeState::Paused {
+            step,
+            minutes_left,
+            worker: before,
+            large: large_before,
+        } = bike.state
+        else {
+            return None;
+        };
+        let large = self.large(place);
+        if large.is_none() && large_before.is_none() {
+            return self.minutes_for_rest(worker, step, minutes_left, before);
+        }
+        let large_before = large_before.and_then(|place| self.large(place));
+        let is_the_same_work =
+            self.last_of(large, step, &bike.order) == self.last_of(large_before, step, &bike.order);
+        if !is_the_same_work {
+            return None;
+        }
+        let exact = |large: Option<&Large>, worker: usize| {
+            let (speed, minutes) = self.speed_and_minutes(large, worker, step, &bike.order)?;
+            Some((ExactSpeed::new(speed)?, minutes as u64)) // whole ones, or sums of them
+        };
+        let (before, of) = exact(large_before, before)?;
+        let (after, all) = exact(large, worker)?;
+        Some(minutes_for_share(minutes_left, before, of, after, all))
+    }
+
+    /// The last step that this bike gets in a job that begins with this one. `None`: at an ordinary
+    /// machine.
+    fn last_of(&self, large: Option<&Large>, step: usize, order: &Order) -> usize {
+        let last = large.map_or(step, |large| large.last_step(step));
+        let is_needed = |step: &usize| self.numbers.base_minutes[order.model][*step].is_some();
+        (step..=last).rev().find(is_needed).unwrap_or(step)
+    }
+}
+
+impl Large {
     /// How long a job with this bike takes at speed 1.0.
     pub fn minutes_with(&self, step: usize, order: &Order) -> Option<f64> {
         self.at_speed_1[order.model][step]
@@ -383,130 +480,95 @@ impl Loading {
 
     /// How long the job takes if this worker and this bike were there too. The slowest sets the
     /// speed, and the bike that takes the longest counts.
-    pub fn minutes_with(&self, factory: &Factory, worker: usize, order: &Order) -> u64 {
-        let large = factory.large(self.trio.machine);
-        let of_this_one =
-            large.and_then(|large| large.planned_minutes(worker, self.trio.step, order));
+    pub fn minutes_with(&self, factory: &Factory, worker: usize, bike: &Bike) -> u64 {
+        let Trio { machine, step, .. } = self.trio;
+        let of_this_one = factory.minutes_here(machine, worker, step, bike);
         self.trio.planned_minutes.max(of_this_one.unwrap_or(0))
     }
 }
 
-/// How long a step keeps a bike, and how long a bike keeps a machine, at speed 1.0. On an ordinary
-/// machine both are the base minutes. In a tunnel that paints 12 bikes in 9 minutes, a bike is there
-/// for 9 minutes, and takes 45 seconds of the tunnel.
+/// How long the steps take in this factory, and how much its large machines can do.
 pub struct Usual {
-    /// `bike[model][step]`, `None` if the model skips the step.
-    pub bike: Vec<Vec<Option<f64>>>,
-    pub machine: Vec<Vec<Option<f64>>>,
-    /// The last step of the shortest job that begins with this step: `first_end[step]`. The same step,
-    /// unless all machines for it do the next one in the same go.
-    pub first_end: Vec<usize>,
-    /// The share of its time that each machine has for this step: `part[machine][step]`. 1 for one
-    /// that does no other. Empty without large machines.
-    part: Vec<Vec<f64>>,
+    /// How long a step keeps a bike, at speed 1.0: `minutes[model][step]`, `None` if the model skips
+    /// it. The base minutes where all machines are ordinary. Else the average over the machines of the
+    /// step, and one that does more counts more.
+    pub minutes: Vec<Vec<Option<f64>>>,
+    /// Like how many ordinary machines each large one works: `counts_for[machine][step]`. A tunnel that
+    /// paints 12 bikes in 30 minutes, 10 base minutes each, does the work of 4 booths. One that does
+    /// several steps counts like that for each of them. Empty without large machines.
+    counts_for: Vec<Vec<f64>>,
 }
 
 impl Usual {
     pub fn new(factory: &FactoryNumbers, large: &[Option<Large>]) -> Usual {
         let mut usual = Usual {
-            bike: factory.base_minutes.clone(),
-            machine: factory.base_minutes.clone(),
-            first_end: (0..factory.places.len()).collect(),
-            part: Vec::new(),
+            minutes: factory.base_minutes.clone(),
+            counts_for: Vec::new(),
         };
         if large.is_empty() {
             return usual;
         }
-        let of_all_models = |step: usize| -> f64 {
-            let minutes = factory.base_minutes.iter();
-            minutes.filter_map(|by_step| by_step[step]).sum()
-        };
+        let steps = 0..factory.places.len();
         for (large, own_step) in large.iter().zip(&factory.machine_steps) {
-            let mut part = vec![0.0; factory.places.len()];
-            let steps = large
-                .as_ref()
-                .map_or(std::slice::from_ref(own_step), |large| &large.steps);
-            let all: f64 = steps.iter().map(|&step| of_all_models(step)).sum();
-            for &step in steps {
-                part[step] = if steps.len() == 1 || all == 0.0 {
-                    1.0 / steps.len() as f64
-                } else {
-                    of_all_models(step) / all
-                };
-            }
-            usual.part.push(part);
-        }
-        for (step, first_end) in usual.first_end.iter_mut().enumerate() {
-            let machines = large.iter().zip(&factory.machine_steps);
-            let ends = machines.filter_map(|(large, &own_step)| match large {
-                Some(large) => large.does(step).then(|| large.last_step(step)),
-                None => (own_step == step).then_some(step),
-            });
-            *first_end = ends.min().unwrap_or(step);
+            let counts_for = |step| match large {
+                Some(large) => large.counts_for(&factory.base_minutes, step),
+                None => f64::from(u8::from(step == *own_step)),
+            };
+            usual
+                .counts_for
+                .push(steps.clone().map(counts_for).collect());
         }
         for (model, base_minutes) in factory.base_minutes.iter().enumerate() {
-            for step in 0..base_minutes.len() {
-                if let Some((bike, machine)) = usual_minutes(factory, large, base_minutes, step) {
-                    usual.bike[model][step] = Some(bike);
-                    usual.machine[model][step] = Some(machine);
+            for step in steps.clone() {
+                let Some(base) = base_minutes[step] else {
+                    continue;
+                };
+                let (mut minutes, mut machines) = (0.0, 0.0);
+                for (large, counts_for) in large.iter().zip(&usual.counts_for) {
+                    // Several steps in one go share the minutes of the job like their base minutes.
+                    let job = large
+                        .as_ref()
+                        .and_then(|it| it.job_with(base_minutes, step));
+                    let here = job.map_or(base, |(minutes, of_all)| minutes * base / of_all);
+                    minutes += counts_for[step] * here;
+                    machines += counts_for[step];
+                }
+                if machines > 0.0 {
+                    usual.minutes[model][step] = Some(minutes / machines);
                 }
             }
         }
         usual
     }
-
-    pub fn part(&self, machine: usize, step: usize) -> f64 {
-        self.part.get(machine).map_or(1.0, |part| part[step])
-    }
-
-    /// How much of the base minutes of a step its machines really need: 1 where all are ordinary.
-    pub fn machine_against_base(&self, factory: &FactoryNumbers, step: usize) -> f64 {
-        let of_all_models = |minutes: &[Vec<Option<f64>>]| -> f64 {
-            minutes.iter().filter_map(|by_step| by_step[step]).sum()
-        };
-        let base = of_all_models(&factory.base_minutes);
-        if self.part.is_empty() || base == 0.0 {
-            return 1.0;
-        }
-        of_all_models(&self.machine) / base
-    }
 }
 
-/// Of a bike at this step, then of a machine for that bike. `None` where only ordinary machines do the
-/// step, or if the bike skips it.
-///
-/// Where several kinds of machines do it, a machine counts the more the more bikes it does: a tunnel
-/// for 80 bikes an hour more than a booth for 6.
-fn usual_minutes(
-    factory: &FactoryNumbers,
-    all: &[Option<Large>],
-    base_minutes: &[Option<f64>],
-    step: usize,
-) -> Option<(f64, f64)> {
-    let base = base_minutes[step]?;
-    let mut has_large = false;
-    let (mut machines, mut bikes_a_minute, mut minutes_of_bikes) = (0.0, 0.0, 0.0);
-    for (large, &own_step) in all.iter().zip(&factory.machine_steps) {
-        let (minutes, bikes) = match large {
-            None if own_step == step => (base, 1.0),
-            Some(large) if large.does(step) => {
-                has_large = true;
-                // The minutes of several steps in one go are shared out like their base minutes.
-                let first = if large.numbers.in_one_go {
-                    large.steps[0]
-                } else {
-                    step
-                };
-                let of_all = base_minutes[first..=large.last_step(step)].iter().flatten();
-                let share = base / of_all.sum::<f64>();
-                let minutes = large.numbers.minutes.map_or(base, |all| all * share);
-                (minutes, large.numbers.bikes as f64)
-            }
-            _ => continue,
+impl Large {
+    /// A job in which this bike gets this step: its minutes, and the base minutes of all that it does.
+    /// `None` if the bike doesn't get the step here.
+    fn job_with(&self, base_minutes: &[Option<f64>], step: usize) -> Option<(f64, f64)> {
+        base_minutes[step].filter(|_| self.does(step))?;
+        let first = if self.numbers.in_one_go {
+            self.steps[0]
+        } else {
+            step
         };
-        machines += 1.0;
-        bikes_a_minute += bikes / minutes;
-        minutes_of_bikes += bikes;
+        let its_steps = base_minutes[first..=self.last_step(step)].iter().flatten();
+        let base: f64 = its_steps.sum();
+        Some((self.numbers.minutes.unwrap_or(base), base))
     }
-    has_large.then_some((minutes_of_bikes / bikes_a_minute, machines / bikes_a_minute))
+
+    /// See `Usual::counts_for`. Each model counts the same, as on a usual day.
+    fn counts_for(&self, base_minutes: &[Vec<Option<f64>>], step: usize) -> f64 {
+        let (mut work, mut minutes) = (0.0, 0.0);
+        for of_model in base_minutes {
+            if let Some((of_the_job, _)) = self.job_with(of_model, step) {
+                work += of_model[step].unwrap_or(0.0);
+                minutes += of_the_job;
+            }
+        }
+        if minutes == 0.0 {
+            return 0.0; // no bike needs it
+        }
+        self.numbers.bikes as f64 * work / minutes
+    }
 }

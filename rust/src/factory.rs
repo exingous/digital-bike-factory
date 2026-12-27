@@ -38,8 +38,7 @@ pub struct FactoryNumbers {
     pub paint_step: usize,
     pub paint_change_minutes: u64,
     pub score: ScoreRules,
-    /// What a usual day brings to each step, in base minutes. In a `Factory` it is what that is for
-    /// the machines of the step.
+    /// What a usual day brings to each step, in base minutes.
     pub usual_work: Vec<f64>,
     /// `None`: no machine can be converted.
     pub conversions: Option<ConversionRules>,
@@ -156,8 +155,6 @@ pub struct Factory {
     planned: Vec<Vec<Vec<Option<u64>>>>,
     /// Usual minutes of all the steps after this one, for one bike: `later[model][step]`.
     later: Vec<Vec<f64>>,
-    /// The same for the machines that do them.
-    later_for_machines: Vec<Vec<f64>>,
     /// The usual minutes of all the ways after this step, with each machine at its usual step:
     /// `ways[model][step]`.
     ways: Vec<Vec<f64>>,
@@ -169,9 +166,6 @@ impl Factory {
         let large = numbers.large_machines.take().unwrap_or_default();
         let large = large::ready(&numbers, large)?;
         let usual = Usual::new(&numbers, &large);
-        for step in 0..numbers.usual_work.len() {
-            numbers.usual_work[step] *= usual.machine_against_base(&numbers, step);
-        }
         let mut planned = Vec::new();
         let mut speeds = Vec::new();
         for worker in &numbers.workers {
@@ -196,8 +190,7 @@ impl Factory {
             ways_by_step(minutes, &numbers.machine_steps, &large, carts.as_ref())
         };
         Ok(Factory {
-            later: usual.bike.iter().map(later_steps).collect(),
-            later_for_machines: usual.machine.iter().map(later_steps).collect(),
+            later: usual.minutes.iter().map(later_steps).collect(),
             ways: numbers.base_minutes.iter().map(ways_of).collect(),
             carts,
             large,
@@ -211,22 +204,12 @@ impl Factory {
     /// How long this step usually takes this bike, at speed 1.0; `None` if the model skips it. Where
     /// only ordinary machines do the step, that is its base minutes.
     pub fn usual_minutes(&self, step: usize, order: &Order) -> Option<f64> {
-        self.usual.bike[order.model][step]
+        self.usual.minutes[order.model][step]
     }
 
     /// The same for all the steps after this one.
     pub fn work_after(&self, step: usize, order: &Order) -> f64 {
         self.later[order.model][step]
-    }
-
-    /// How long this bike usually keeps a machine of this step. Less than `usual_minutes` where a
-    /// machine works on several bikes at once.
-    pub fn machine_minutes(&self, step: usize, order: &Order) -> f64 {
-        self.usual.machine[order.model][step].unwrap_or(0.0)
-    }
-
-    pub fn machine_minutes_after(&self, step: usize, order: &Order) -> f64 {
-        self.later_for_machines[order.model][step]
     }
 
     /// The usual minutes of all the ways that a bike still has to go after this step, the wait for
@@ -289,18 +272,10 @@ fn ways_by_step(
                     Some(Some(large)) => large.does(step),
                     _ => machine_steps[machine] == step,
                 };
-                let here: Vec<usize> = (0..machine_steps.len()).filter(is_here).collect();
-                // From a machine that does the next step in the same go there is no way.
-                let stays = |machine: usize| match large.get(machine) {
-                    Some(Some(large)) => large.last_step(step) >= next,
-                    _ => false,
-                };
-                let leaves = |&machine: &usize| !stays(machine);
-                let machines: Vec<usize> = here.iter().copied().filter(leaves).collect();
-                if !machines.is_empty() {
-                    let share = machines.len() as f64 / here.len() as f64;
-                    so_far += carts.usual_minutes(&machines, next) * share;
-                }
+                let machines: Vec<usize> = (0..machine_steps.len()).filter(is_here).collect();
+                // No ride is needed where a machine does the next step in the same go. That is only
+                // a minute or two, so it is counted all the same.
+                so_far += carts.usual_minutes(&machines, next);
             }
             next = Some(step);
         }

@@ -111,7 +111,7 @@ pub fn possible_jobs(factory: &Factory, floor: &Floor) -> Jobs {
             if last > step && is_missing(last) {
                 continue;
             }
-            if let Some(planned_minutes) = planned_minutes(factory, bike, step, worker, machine) {
+            if let Some(planned_minutes) = factory.minutes_here(machine, worker, step, bike) {
                 let this = &floor.machines[machine];
                 jobs.trios.push(Trio {
                     worker,
@@ -134,7 +134,8 @@ pub fn possible_jobs(factory: &Factory, floor: &Floor) -> Jobs {
     jobs
 }
 
-/// Says of each job at a large machine how many bikes could go in.
+/// Says of each job at a large machine how many bikes could go in. That can be too many if material is
+/// short: 3 frames that are left are enough for each of 5 bikes here, but not for all of them.
 fn count_who_fits(factory: &Factory, floor: &Floor, jobs: &mut Jobs) {
     // Mostly a few kinds of jobs, each with many bikes.
     let (mut kinds, mut counts) = (Vec::new(), Vec::new());
@@ -179,12 +180,12 @@ pub fn possible_additions(factory: &Factory, floor: &Floor, loading: &Loading) -
     let first = loading.trio;
     let Trio { machine, step, .. } = first;
     if loading.needs_people(factory) {
-        let order = &floor.bikes[first.bike].order;
+        let bike = &floor.bikes[first.bike];
         for worker in free_workers(factory, floor) {
             if factory.speed_at(machine, worker, step).is_some() {
                 jobs.trios.push(Trio {
                     worker,
-                    planned_minutes: loading.minutes_with(factory, worker, order),
+                    planned_minutes: loading.minutes_with(factory, worker, bike),
                     ..first
                 });
             }
@@ -218,7 +219,7 @@ pub fn possible_additions(factory: &Factory, floor: &Floor, loading: &Loading) -
             continue;
         }
         jobs.bikes.push((place, jobs.bikes.len()));
-        let with_it = |worker| loading.minutes_with(factory, worker, &bike.order);
+        let with_it = |worker| loading.minutes_with(factory, worker, bike);
         jobs.trios.push(Trio {
             bike: place,
             planned_minutes: loading.people().map(with_it).max().unwrap_or(0),
@@ -231,27 +232,6 @@ pub fn possible_additions(factory: &Factory, floor: &Floor, loading: &Loading) -
         trio.together = together;
     }
     jobs
-}
-
-/// A paused job only needs its rest. On a large machine it is done again, with the others.
-fn planned_minutes(
-    factory: &Factory,
-    bike: &Bike,
-    step: usize,
-    worker: usize,
-    machine: usize,
-) -> Option<u64> {
-    if let Some(large) = factory.large(machine) {
-        return large.planned_minutes(worker, step, &bike.order);
-    }
-    match bike.state {
-        BikeState::Paused {
-            minutes_left,
-            worker: before,
-            ..
-        } => factory.minutes_for_rest(worker, step, minutes_left, before),
-        _ => factory.planned_minutes(worker, step, &bike.order),
-    }
 }
 
 fn free_workers(factory: &Factory, floor: &Floor) -> Vec<usize> {

@@ -120,12 +120,12 @@ pub enum BikeState {
         step: usize,
     },
     /// `planned_end`: when the job should be over, change of colour included. When it really is,
-    /// nobody knows. `step` is the last one of the job, `speed` that of the slowest person at it, and
-    /// `bikes` are on the machine together.
+    /// nobody knows. `step` is the last one of the job and `speed` that of the slowest person at it.
+    /// The machine works like so many ordinary ones on each of its bikes: `counts_for`.
     InWork {
         step: usize,
         speed: f64,
-        bikes: usize,
+        counts_for: f64,
         planned_end: u64,
     },
     /// Done at this machine since that minute, but still on it: the area before its next step is
@@ -143,11 +143,13 @@ pub enum BikeState {
         leg: Leg,
     },
     /// Its machine broke in the middle of a job. Everybody can see how much is left:
-    /// `minutes_left` for a worker as fast as `worker`, who had started it.
+    /// `minutes_left` for a worker as fast as `worker`, the slowest one who was at it. `large` says
+    /// at which large machine that was, `None` at an ordinary one: see large.rs.
     Paused {
         step: usize,
         minutes_left: u64,
         worker: usize,
+        large: Option<usize>,
     },
     Finished {
         minute: u64,

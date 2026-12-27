@@ -356,6 +356,7 @@ mod tests {
             step: 0,
             minutes_left: 1,
             worker: 0,
+            large: None,
         };
         let waiting = |step| BikeState::WaitingFor { step };
         let states = [waiting(0), waiting(0), paused, paused, waiting(1)];

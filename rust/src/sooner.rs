@@ -10,7 +10,7 @@ use crate::call_in::Call;
 use crate::choices::{Repair, waiting_repairs};
 use crate::express::ExpressPart;
 use crate::factory::Factory;
-use crate::floor::{Floor, Machine};
+use crate::floor::Floor;
 use crate::mechanics::without_help;
 use crate::money::minutes_at;
 use crate::outlook::{Outlook, minutes_out};
@@ -87,15 +87,9 @@ impl Sooner {
         // The machine itself is out, so it is not in here.
         let others = floor.machines.iter().zip(&minutes_out).enumerate();
         let others = others.filter(|(_, (_, out))| **out <= until_then);
-        let part = |(place, (other, _)): (usize, (&Machine, &f64))| {
-            let does_it = factory.steps_of(place, other).contains(&step);
-            if does_it {
-                factory.usual.part(place, step)
-            } else {
-                0.0
-            }
-        };
-        let others_can_do = others.map(part).sum::<f64>().max(0.25) * numbers.open_minutes as f64;
+        let count_for: f64 =
+            (others.map(|(place, (other, _))| factory.counts_for(place, other, step))).sum();
+        let others_can_do = count_for.max(0.25) * numbers.open_minutes as f64;
         let outlook = Outlook::if_out_for(factory, floor, &minutes_out);
         let others_wait = waiting_repairs(floor).filter(|&(other, _)| other != machine);
         let families = numbers.conversions.iter().flat_map(|rules| &rules.families);

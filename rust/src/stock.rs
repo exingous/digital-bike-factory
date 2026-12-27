@@ -171,25 +171,6 @@ pub fn is_missing(
         && about.need(&bike.order) > floor.stock[material].there
 }
 
-/// The same, whichever machine of its step the bike goes to: the one with the shortest job says it.
-pub fn is_missing_everywhere(
-    factory: &Factory,
-    floor: &Floor,
-    material: usize,
-    bike: &Bike,
-) -> bool {
-    let (BikeState::WaitingFor { step } | BikeState::Paused { step, .. }) = bike.state else {
-        return false;
-    };
-    is_missing(
-        factory,
-        floor,
-        material,
-        bike,
-        factory.usual.first_end[step],
-    )
-}
-
 /// The job that starts now, with `first` and maybe later steps in one go, takes the material that the
 /// bike doesn't have already.
 pub fn use_up(

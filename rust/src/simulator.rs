@@ -136,9 +136,12 @@ struct RunningJob {
     /// the work has started.
     bike_before: BikeState,
     colour_before: Option<usize>,
-    /// Only at a large machine: the other people, and the other bikes as they were.
+    /// How long the job would really take with the first bike alone.
+    minutes_of_first: u64,
+    /// Only at a large machine: the other people, and the other bikes: as they were, and how long the
+    /// job would take with each alone.
     helpers: Vec<usize>,
-    others: Vec<(usize, BikeState)>,
+    others: Vec<(usize, BikeState, u64)>,
 }
 
 impl RunningJob {
@@ -146,12 +149,24 @@ impl RunningJob {
         std::iter::once(self.trio.worker).chain(self.helpers.iter().copied())
     }
 
-    /// Of each bike on the machine the trio, and how the bike was before.
-    fn bikes(&self) -> impl Iterator<Item = (Trio, BikeState)> {
+    /// Who sets the speed, and that speed.
+    fn slowest(&self, factory: &Factory) -> (usize, f64) {
+        let Trio { machine, step, .. } = self.trio;
+        let with_speed = |worker| Some((worker, factory.speed_at(machine, worker, step)?));
+        let people = self.people().filter_map(with_speed);
+        // Of equal ones, `min_by` takes the first.
+        let slowest = people.min_by(|(_, one), (_, other)| one.total_cmp(other));
+        slowest.unwrap_or((self.trio.worker, 1.0)) // can't be needed: all of them know the job
+    }
+
+    /// Of each bike on the machine the trio, how the bike was before, and how long the job would take
+    /// with that bike alone.
+    fn bikes(&self) -> impl Iterator<Item = (Trio, BikeState, u64)> {
         let trio = self.trio;
         let others = self.others.iter();
-        let others = others.map(move |&(bike, before)| (Trio { bike, ..trio }, before));
-        std::iter::once((trio, self.bike_before)).chain(others)
+        let others =
+            others.map(move |&(bike, before, minutes)| (Trio { bike, ..trio }, before, minutes));
+        std::iter::once((trio, self.bike_before, self.minutes_of_first)).chain(others)
     }
 }
 
@@ -918,7 +933,8 @@ impl Simulation {
         self.to_buy = buying::who_is_first(&self.inputs.factory, &self.floor);
     }
 
-    /// Notes which bikes wait for material, and when none does any more.
+    /// Notes which bikes wait for material of their next step, and when none does any more. A machine
+    /// that does more steps in one go needs more, but another machine may do that step alone.
     fn look_for_missing_material(&mut self) {
         let low = stock::low(&self.inputs.factory, &self.floor);
         for material in 0..self.floor.stock.len() {
@@ -928,7 +944,12 @@ impl Simulation {
                 now.clone_from(&self.floor.unfinished);
                 now.retain(|&place| {
                     let bike = &self.floor.bikes[place];
-                    stock::is_missing_everywhere(&self.inputs.factory, &self.floor, material, bike)
+                    let (BikeState::WaitingFor { step } | BikeState::Paused { step, .. }) =
+                        bike.state
+                    else {
+                        return false;
+                    };
+                    stock::is_missing(&self.inputs.factory, &self.floor, material, bike, step)
                 });
             }
             // Both lists are in order of arrival, so looking in one of them is quick.
@@ -998,50 +1019,59 @@ impl Simulation {
         self.floor.bikes.push(bike);
     }
 
-    /// Everybody and everything is there. How long it really takes is the luck of the first bike at
-    /// its first step, also for the others that are on the machine with it.
+    /// Everybody and everything is there. How long it really takes is the luck of the first bike for
+    /// which the job begins, at its first step. The rest of a stopped job holds no surprise: how much is
+    /// left was seen.
     fn start(&mut self, loading: Loading) {
         let factory = &self.inputs.factory;
         let Loading { trio, .. } = loading;
         let step = trio.step;
-        let first = &self.floor.bikes[trio.bike];
-        let is_large = factory.large(trio.machine).is_some();
-        let minutes = match first.state {
-            // How much is left was seen, so it holds no surprise.
-            BikeState::Paused { .. } if !is_large => trio.planned_minutes,
-            _ => real_minutes(
-                trio.planned_minutes,
-                self.inputs.percents[first.number][step],
-            ),
+        let bikes = &self.floor.bikes;
+        let is_a_rest = |place: usize| {
+            let rest = factory.minutes_of_the_rest(trio.machine, trio.worker, &bikes[place]);
+            rest.is_some()
+        };
+        let begins = loading.bikes().find(|&place| !is_a_rest(place));
+        let percent = begins.map_or(100, |place| self.inputs.percents[bikes[place].number][step]);
+        // With this bike alone. All of them together take as long as the longest.
+        let minutes_of = |place: usize| {
+            let of = |worker| factory.minutes_here(trio.machine, worker, step, &bikes[place]);
+            let planned = loading.people().filter_map(of).max().unwrap_or(0);
+            if is_a_rest(place) {
+                planned
+            } else {
+                real_minutes(planned, percent)
+            }
         };
         let work_starts = self.floor.now + trio.paint_change_minutes;
-        let machine = &mut self.floor.machines[trio.machine];
+        let first = &bikes[trio.bike];
         let others = loading.others.iter();
-        let job = RunningJob {
+        let mut job = RunningJob {
             trio,
             work_starts,
-            end: work_starts + minutes,
+            end: work_starts,
             bike_before: first.state,
-            colour_before: machine.colour,
+            colour_before: self.floor.machines[trio.machine].colour,
+            minutes_of_first: minutes_of(trio.bike),
             helpers: loading.helpers.clone(),
             others: others
-                .map(|&bike| (bike, self.floor.bikes[bike].state))
+                .map(|&bike| (bike, bikes[bike].state, minutes_of(bike)))
                 .collect(),
         };
+        job.end += job.bikes().map(|(.., minutes)| minutes).max().unwrap_or(0);
+        let machine = &mut self.floor.machines[trio.machine];
 
         machine.state = MachineState::InWork;
         machine.bikes_on_it = 1 + job.others.len();
         if let Some(colour) = factory.colour_from(trio.machine, step, &first.order) {
             machine.colour = Some(colour);
         }
-        let speed_of = |worker| factory.speed_at(trio.machine, worker, step);
+        let last = factory.last_step(trio.machine, step);
+        let count_for = factory.counts_for(trio.machine, machine, last);
         let in_work = BikeState::InWork {
-            step: factory.last_step(trio.machine, step),
-            speed: job
-                .people()
-                .filter_map(speed_of)
-                .fold(f64::INFINITY, f64::min),
-            bikes: 1 + job.others.len(),
+            step: last,
+            speed: job.slowest(factory).1,
+            counts_for: count_for / machine.bikes_on_it as f64,
             planned_end: work_starts + trio.planned_minutes,
         };
         for place in loading.bikes() {
@@ -1051,7 +1081,7 @@ impl Simulation {
             }
             bike.state = in_work;
         }
-        for (trio, _) in job.bikes() {
+        for (trio, ..) in job.bikes() {
             self.record(What::Start(trio));
         }
         self.running.push(job);
@@ -1223,7 +1253,7 @@ impl Simulation {
             for worker in job.people() {
                 self.floor.worker_is_busy[worker] = false;
             }
-            for (trio, _) in job.bikes() {
+            for (trio, ..) in job.bikes() {
                 self.record(What::End(trio));
                 ended.push(trio);
             }
@@ -1400,7 +1430,7 @@ impl Simulation {
     /// still being changed, the bike and the colour are as if the job had never begun. The bike is
     /// put aside before its step, even if no place is free there.
     ///
-    /// On a large machine no rest is left to do: the job is lost, and all its bikes are as before.
+    /// Of several bikes each keeps the same share of what it needed itself, and goes its own way.
     fn pause(&mut self, job: RunningJob) {
         let factory = &self.inputs.factory;
         let has_begun = self.floor.now > job.work_starts;
@@ -1409,14 +1439,18 @@ impl Simulation {
             machine.colour = job.colour_before;
         }
         machine.bikes_on_it = 0;
-        let leaves_a_rest = has_begun && factory.large(job.trio.machine).is_none();
-        for (trio, before) in job.bikes() {
+        let all = job.end - job.work_starts;
+        let worker = job.slowest(factory).0;
+        let large = factory.large(job.trio.machine).map(|_| job.trio.machine);
+        for (trio, before, minutes) in job.bikes() {
             let bike = &mut self.floor.bikes[trio.bike];
-            bike.state = if leaves_a_rest {
+            bike.state = if has_begun {
                 BikeState::Paused {
                     step: trio.step,
-                    minutes_left: job.end - self.floor.now,
-                    worker: trio.worker,
+                    // The bike that takes the longest needs all that is left.
+                    minutes_left: (minutes * (job.end - self.floor.now)).div_ceil(all),
+                    worker,
+                    large,
                 }
             } else {
                 before
@@ -1428,7 +1462,7 @@ impl Simulation {
         for worker in job.people() {
             self.floor.worker_is_busy[worker] = false;
         }
-        for (trio, _) in job.bikes() {
+        for (trio, ..) in job.bikes() {
             self.record(What::Pause(trio));
         }
     }
@@ -1493,6 +1527,8 @@ mod tests {
     use crate::buying::Supply;
     use crate::carts::{CartNumbers, Carts};
     use crate::factory::{FactoryNumbers, Shift, Worker};
+    use crate::facts::work_ahead;
+    use crate::large::LargeNumbers;
     use crate::map::Drawing;
     use crate::score::ScoreRules;
     use crate::stock::{MaterialNumbers, StockNumbers};
@@ -1668,6 +1704,35 @@ mod tests {
         assert_eq!(floor.areas[1].taken, 1); // its place is kept
         let ride = floor.carts[0].ride.unwrap();
         assert_eq!((ride.bike, ride.fetches, ride.arrives), (0, 13, 16));
+    }
+
+    #[test]
+    fn a_job_on_a_large_machine_counts_as_the_work_that_it_keeps_the_machine_from() {
+        // One step of 10 minutes. The first machine does it for 4 bikes at once, like 4 ordinary ones.
+        let mut numbers = factory(vec![0, 0], vec![Some(10.0)], vec![None], 2).numbers;
+        numbers.large_machines = Some(vec![LargeNumbers {
+            machine: 0,
+            also: vec![],
+            in_one_go: false,
+            bikes: 4,
+            people: 1,
+            minutes: Some(10.0),
+            paint_change_minutes: None,
+        }]);
+        let orders = vec![order(0), order(0), order(5)];
+        let percents = vec![vec![100]; 3];
+        let factory = Factory::new(numbers).unwrap();
+        let mut run = Simulation::new(factory, orders, percents, vec![], vec![], 1).unwrap();
+        run.choose(Some(0)).unwrap(); // the first bike goes to the large machine
+        run.choose(Some(0)).unwrap(); // the second one too, and nobody else is there: it starts
+
+        // The third bike comes at minute 5 and brings 10 minutes. The large machine is busy for 5 more, and
+        // in that time it could do 4 x 5 minutes of work. That it is only half full doesn't help.
+        assert_eq!(
+            (run.floor().now, run.floor().machines[0].bikes_on_it),
+            (5, 2)
+        );
+        assert_eq!(work_ahead(&run.inputs.factory, run.floor()), [10.0 + 20.0]);
     }
 
     /// One model and `workers` workers who can do all of it, for the first 8 hours.

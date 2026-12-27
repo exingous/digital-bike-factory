@@ -56,6 +56,19 @@ pub fn minutes_for_rest(minutes_left: u64, before: ExactSpeed, after: ExactSpeed
     work.div_ceil(before.scale * after.digits) as u64
 }
 
+/// The same where the rest is done in another kind of job (D-063): `minutes_left` were left of one
+/// that takes `of` minutes at speed 1.0, and there all of it takes `all`. So half left is half.
+pub fn minutes_for_share(
+    minutes_left: u64,
+    before: ExactSpeed,
+    of: u64,
+    after: ExactSpeed,
+    all: u64,
+) -> u64 {
+    let work = u128::from(minutes_left) * before.digits * after.scale * u128::from(all);
+    work.div_ceil(before.scale * after.digits * u128::from(of)) as u64
+}
+
 // Only compiled by `cargo test`.
 #[cfg(test)]
 mod tests {
