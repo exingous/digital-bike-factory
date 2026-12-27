@@ -689,8 +689,6 @@ fn pressing(to_spare: f64) -> f64 {
     libm::exp(-to_spare.max(0.0) / SOON)
 }
 
-// Only compiled by `cargo test`: what the AI sees can only be looked at from here.
-
 /// All the material at one moment, for whoever learned to look at it.
 pub struct Shelves<'a> {
     factory: &'a Factory,
@@ -768,6 +766,7 @@ impl Shelves<'_> {
     }
 }
 
+// Only compiled by `cargo test`: what the AI sees can only be looked at from here.
 #[cfg(test)]
 mod tests {
     use super::*;
