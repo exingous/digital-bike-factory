@@ -38,7 +38,7 @@
       {
         "id": "M3",
         "title": "The real factory and the show",
-        "description": "The factory gets a map, then money (a late bike costs), machines that can be converted and moved, and orders that can be refused. The brain plays for profit. You see it all in one large 3D factory, train networks from a page on your own computer and watch each new one play; then the final training, the judgement and v1.0."
+        "description": "The factory gets a map, money, machines that can be converted, bought and sold, and orders that can be refused. The brain plays for profit. Everybody can describe a factory, train for it on the website, get advice and run it live in 3D; then the final training, the judgement and v1.0."
       },
       {
         "id": "M4",
@@ -52,8 +52,8 @@
       },
       {
         "id": "M7",
-        "title": "The machine market",
-        "description": "Right after v1.0: with the money it earned, the brain buys, moves and sells machines to build a better factory, and visitors try to beat it."
+        "title": "The contest",
+        "description": "After v1.0: watch the brain rebuild its factory, and try to beat it with the same budget."
       }
     ],
     "version": "2026-12-22",
@@ -3053,7 +3053,9 @@
             "E15-S10",
             "E15-S05",
             "E07-S02",
-            "E06-S09"
+            "E06-S09",
+            "E18-S02",
+            "E13-S04"
           ],
           "priority": "must",
           "size": "L",
@@ -3308,7 +3310,7 @@
           "title": "Say what to do next",
           "type": "feature",
           "user_story": "As a factory owner, I want to ask 'this is what I have, what can I do next?', so that the simulator is useful to me.",
-          "description": "It tries one change at a time in the simulator: a machine converted for good, one more worker able to do a step, one more cart, one more machine. Not learning, but measuring; E13 later lets the brain buy. What was measured and does not pay (overtime, Saturdays, temporary workers, another firm: research_notes/choices) is worth a line too, and so is what does for good: a third mechanic from 12:00 to 20:00 brings $1,904 a week and costs $1,440.",
+          "description": "D-056, step 3: the advice for the factory that was described. It tries one change at a time in the simulator: a machine converted for good, one more worker able to do a step, one more cart, one more machine. Not learning, but measuring; E13 later lets the brain buy. What was measured and does not pay (overtime, Saturdays, temporary workers, another firm: research_notes/choices) is worth a line too, and so is what does for good: a third mechanic from 12:00 to 20:00 brings $1,904 a week and costs $1,440.",
           "acceptance_criteria": [
             "One command and one panel on the page list the best changes, each with the extra profit a week and its margin of error",
             "Changes that don't clearly pay are said not to",
@@ -3318,9 +3320,10 @@
           "decision": null,
           "resolves": [],
           "depends_on": [
-            "E15-S10"
+            "E15-S10",
+            "E13-S05"
           ],
-          "priority": "should",
+          "priority": "must",
           "size": "M",
           "estimate": {
             "tokens": 110000,
@@ -3737,7 +3740,7 @@
       "goal": "A page on your own computer where you start, continue and stop trainings, by generations or by hours, and watch each new network run the factory.",
       "showcase_value": "Machine learning you can hold in your hands: press start and watch a brain get better.",
       "kb_refs": [
-        "kb/04 D-044"
+        "kb/04 D-055"
       ],
       "stories": [
         {
@@ -3813,6 +3816,201 @@
             ],
             "model": "opus"
           }
+        }
+      ]
+    },
+    {
+      "id": "E18",
+      "phase": "M3",
+      "title": "My factory",
+      "goal": "Somebody describes a bike factory, trains for it on the website, gets advice, and runs it live against the other methods.",
+      "showcase_value": "The AI works on the visitor's own numbers, in the visitor's own browser.",
+      "kb_refs": [
+        "kb/04 D-055",
+        "kb/04 D-056"
+      ],
+      "stories": [
+        {
+          "id": "E18-S01",
+          "title": "Make up weeks in Rust",
+          "type": "feature",
+          "user_story": "As Leo, I want one way to make up weeks, so that a training in the browser and one in the terminal meet the same.",
+          "description": "D-055. Orders, step times and breakdowns are drawn in Python today (runs.py, simulator.py), which the browser can't do. The luck changes, so all made-up weeks do: website files and tuned settings are made again. Pools stay apart as now.",
+          "acceptance_criteria": [
+            "The same pool and number give the same week in Python and in the browser",
+            "No week of one pool can be a week of another; test weeks stay closed during a training",
+            "The new weeks are like the old ones: orders, rush orders, deadlines and breakdowns, checked over many weeks",
+            "Making up a week takes less than 1 ms (10 ms today)"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E22-S10"
+          ],
+          "priority": "must",
+          "size": "L",
+          "estimate": {
+            "tokens": 250000,
+            "model": "opus",
+            "why": "touches the simulator, the AI or the published numbers",
+            "effort": "xhigh"
+          },
+          "tags": [],
+          "check": "`make bench`",
+          "status": "todo"
+        },
+        {
+          "id": "E18-S02",
+          "title": "Learn in Rust",
+          "type": "feature",
+          "user_story": "As Leo, I want the learning itself in Rust, so that the website can train without a second copy of it.",
+          "description": "D-055. One step of the network (learning.py) and one of the genetic algorithm (genetic.py). Python keeps the commands, files and reports.",
+          "acceptance_criteria": [
+            "The network and the genetic algorithm learn the same in the browser and in the terminal, number for number",
+            "A training that was stopped goes on as if it had not been",
+            "It is as fast as today or faster",
+            "No training for the published methods: only tiny ones inside tests (D-032)"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E18-S01"
+          ],
+          "priority": "must",
+          "size": "L",
+          "estimate": {
+            "tokens": 250000,
+            "model": "opus",
+            "why": "touches the simulator, the AI or the published numbers",
+            "effort": "xhigh"
+          },
+          "tags": [],
+          "check": "A tiny training in the browser and in the terminal ends with the same numbers",
+          "status": "todo"
+        },
+        {
+          "id": "E18-S04",
+          "title": "Describe my factory",
+          "type": "feature",
+          "user_story": "As the boss of a bike factory, I want to say what I have, so that everything after it is about my factory.",
+          "description": "D-056, step 1. A clickable sketch exists. A typical factory is filled in.",
+          "acceptance_criteria": [
+            "Place, move and take away machines on the map; set workers, orders a day, room and money to invest",
+            "What can't work is said at once in plain words, like a step without a machine or a machine that no cart can reach",
+            "Past orders can be given as a file, and are optional",
+            "The factory can be saved, opened again and sent to somebody as a file"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E16-S02"
+          ],
+          "priority": "must",
+          "size": "L",
+          "estimate": {
+            "tokens": 250000,
+            "model": "opus",
+            "why": "well-defined feature",
+            "effort": "high"
+          },
+          "tags": [],
+          "check": "Take away a paint booth, add a welding machine, and watch a week in that factory",
+          "status": "todo"
+        },
+        {
+          "id": "E18-S05",
+          "title": "Train in the browser",
+          "type": "feature",
+          "user_story": "As the boss of a bike factory, I want to train for my factory on the page, so that I install nothing.",
+          "description": "D-055. Web Workers, one for each core, and SIMD. In the final build measure Safari and Firefox too.",
+          "acceptance_criteria": [
+            "Start, pause, go on and stop; choose how many cores; the page stays usable meanwhile",
+            "At most 20% slower than the terminal on the same computer, with the same cores",
+            "A training is saved as a file and goes on from it, also on another computer",
+            "A trained file for another factory is refused with the reason"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E18-S02",
+            "E18-S04"
+          ],
+          "priority": "must",
+          "size": "L",
+          "estimate": {
+            "tokens": 250000,
+            "model": "opus",
+            "why": "touches the simulator, the AI or the published numbers",
+            "effort": "xhigh"
+          },
+          "tags": [],
+          "check": "Train 10 generations in Chrome and in the terminal, and compare",
+          "status": "todo"
+        },
+        {
+          "id": "E18-S06",
+          "title": "See everything about a training",
+          "type": "feature",
+          "user_story": "As the boss of a bike factory, I want to see how it learns, so that I trust what comes out.",
+          "description": "D-055, asked by Leo: real, clean and beautiful. From the sketch: the curve against the other methods, any generation with one slider, what it does (on time, refused, colour changes, hours), and the 60 changes that it tries now.",
+          "acceptance_criteria": [
+            "Every number on it comes from the training that runs, none is made up",
+            "One sentence says in plain words what it has learned until now",
+            "It says when more training hardly helps any more",
+            "All methods that learn can be seen side by side with the same practice",
+            "Works on a phone, with a keyboard, light and dark"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E18-S05"
+          ],
+          "priority": "must",
+          "size": "L",
+          "estimate": {
+            "tokens": 200000,
+            "model": "opus",
+            "why": "well-defined feature",
+            "effort": "high"
+          },
+          "tags": [],
+          "check": "Watch a training from its first generation",
+          "status": "todo"
+        },
+        {
+          "id": "E18-S07",
+          "title": "Run it live, order by order",
+          "type": "feature",
+          "user_story": "As the boss of a bike factory, I want to see each order come in and what the network does with it, so that I can imagine it in my factory.",
+          "description": "D-056, step 4. The 3D factory with the orders beside it, and the profit of each method during the same week.",
+          "acceptance_criteria": [
+            "Each order shows if it was accepted, and later if it was done on time",
+            "The profit until this minute is compared with the other methods in the same week, also when the network is behind",
+            "A click on an order follows it through the factory"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E18-S04",
+            "E18-S05"
+          ],
+          "priority": "must",
+          "size": "M",
+          "estimate": {
+            "tokens": 150000,
+            "model": "opus",
+            "why": "well-defined feature",
+            "effort": "high"
+          },
+          "tags": [],
+          "check": "Play a week in your own factory",
+          "status": "todo"
         }
       ]
     },
@@ -4142,7 +4340,8 @@
             "E06-S05",
             "E06-S06",
             "E06-S07",
-            "E06-S12"
+            "E06-S12",
+            "E18-S04"
           ],
           "priority": "must",
           "size": "M",
@@ -4537,7 +4736,10 @@
             "E08-S01",
             "E08-S02",
             "E08-S03",
-            "E06-S09"
+            "E06-S09",
+            "E18-S06",
+            "E18-S07",
+            "E15-S05"
           ],
           "priority": "must",
           "size": "S",
@@ -4960,7 +5162,7 @@
     },
     {
       "id": "E13",
-      "phase": "M7",
+      "phase": "M3",
       "title": "The machine market: a brain that builds its factory",
       "goal": "With a budget, the brain buys, sells and moves machines, finds the best place for each, and shows on weeks it never saw that its factory is better.",
       "showcase_value": "The AI does not only run the factory, it redesigns it, and can prove that the new machine was worth its price.",
@@ -4970,10 +5172,10 @@
       "stories": [
         {
           "id": "E13-S01",
-          "title": "Decide who buys, and when",
+          "title": "Decide how the machine to buy is found",
           "type": "decision",
           "user_story": "As Leo, I want to choose this with its consequences in front of me: How does the brain decide to buy, sell or move a machine?",
-          "description": "E12-S01 measured one more machine at each step: only Paint (+3.0 points) and Test (+2.5) matter today. No extra notes.",
+          "description": "Decided: D-059, try each purchase on the same weeks and keep the best. The options below are the old ones.",
           "acceptance_criteria": [
             "Leo sees each option with a concrete consequence, and chooses",
             "kb/04 records the choice and its Why; answered questions leave kb/03"
@@ -5006,8 +5208,7 @@
           },
           "resolves": [],
           "depends_on": [
-            "E12-S01",
-            "E08-S04"
+            "E12-S01"
           ],
           "priority": "must",
           "size": "S",
@@ -5021,7 +5222,7 @@
             "decision"
           ],
           "check": "kb/04 has the entry",
-          "status": "todo"
+          "status": "done"
         },
         {
           "id": "E13-S02",
@@ -5060,8 +5261,7 @@
           },
           "resolves": [],
           "depends_on": [
-            "E12-S01",
-            "E08-S04"
+            "E12-S01"
           ],
           "priority": "must",
           "size": "S",
@@ -5075,26 +5275,26 @@
             "decision"
           ],
           "check": "kb/04 has the entry",
-          "status": "todo"
+          "status": "done"
         },
         {
           "id": "E13-S03",
-          "title": "Open the machine market",
+          "title": "List the machines that can be bought and sold",
           "type": "feature",
-          "user_story": "As Leo, I want a shop window of machines that differ for good reasons, so that choosing one is a real decision.",
-          "description": "Ideas: new (dear, reliable), second-hand (cheap, breaks more often), fast, small, one that does two steps, and an automatic one that works without a worker. All invented, and the file says so. From the old E11-S07: for a purchase, say after how many weeks it is paid back, or that it never is.",
+          "user_story": "As the boss of a bike factory, I want to compare machines with my own prices, so that the advice is about real offers.",
+          "description": "D-058, D-059. One machine for each of the 10 steps, no more. Prices are examples and the page says so; everybody can type in their own.",
           "acceptance_criteria": [
-            "Each offer has a price, a size on the map, a speed, how often it breaks, and the days until delivery",
-            "Every week there are other offers, and a used machine can be sold for less than it cost; same seed, same offers",
-            "No offer is better than another in everything",
-            "An impossible offer is refused with the reason"
+            "Each machine has a price, a price when it is sold, and the days until delivery",
+            "Every price can be changed",
+            "What is impossible is refused with the reason"
           ],
           "subtasks": [],
           "decision": null,
           "resolves": [],
           "depends_on": [
             "E13-S02",
-            "E12-S04"
+            "E12-S04",
+            "E18-S01"
           ],
           "priority": "must",
           "size": "M",
@@ -5105,7 +5305,7 @@
             "effort": "high"
           },
           "tags": [],
-          "check": "`bikefactory show market --week 3`",
+          "check": "`bikefactory show machines`",
           "status": "todo"
         },
         {
@@ -5142,15 +5342,15 @@
         },
         {
           "id": "E13-S05",
-          "title": "Train the architect",
+          "title": "Say which machine to buy",
           "type": "feature",
-          "user_story": "As Leo, I want a brain that finds which machine to buy and where to put it, so that the factory gets better by itself.",
-          "description": "It tries changes on training weeks only. Opponents: change nothing; buy for the longest queue and put it in the nearest free place; and a random change.",
+          "user_story": "As the boss of a bike factory, I want to know which machine to buy first, so that my money goes where it earns the most.",
+          "description": "D-059: play the same tuning weeks once with each purchase or sale, keep the best, and try again with it. Weeks that chose nothing then judge the result.",
           "acceptance_criteria": [
-            "It proposes purchases, sales and moves, each with what it expects to win and why, in plain words",
-            "On weeks it never saw, its factory is compared with those of the opponents, with the same budget and margins of error; a tie is a tie",
+            "Each purchase and sale has its extra profit a week, the margin of error and the weeks until it is paid back",
+            "The gain that is shown comes from weeks that did not choose the machine; a tie is a tie",
             "If buying nothing is best, it says so",
-            "The fast brain runs the new factory without new training, and it is measured what training again would add"
+            "It is measured what training again for the new factory would add"
           ],
           "subtasks": [],
           "decision": null,
@@ -5168,7 +5368,7 @@
             "effort": "xhigh"
           },
           "tags": [],
-          "check": "`bikefactory architect` shows its plan and the comparison",
+          "check": "`bikefactory advice` shows the table",
           "status": "todo"
         }
       ]
@@ -5203,7 +5403,7 @@
             "E06-S04",
             "E13-S05"
           ],
-          "priority": "must",
+          "priority": "should",
           "size": "L",
           "estimate": {
             "tokens": 200000,

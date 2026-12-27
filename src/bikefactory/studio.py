@@ -1,4 +1,4 @@
-"""The training room: a page on this computer to train networks, and to train them further (D-044).
+"""The training room: a page on this computer to train networks, and to train them further (D-055).
 
 It does what `bikefactory train network` does, with the same functions and the same files, so each
 goes on with what the other began. The training is a program of its own: closing the page doesn't

@@ -442,7 +442,7 @@ a factory so complex that the network beats every simple rule, and wants to see 
 Decision:
 - A map where bikes travel and get stuck (E12), a market where the brain buys, moves and sells machines
   (E13), and a contest against the brain on screen (E14).
-- Order, chosen by Leo: the floor is built in M3, before the website; the market is stage M7, right after v1.0 (D-042).
+- Order, chosen by Leo: the floor is built in M3, before the website; the market too, before v1.0 (D-056).
 - First step, measured and adopted (E04-S03, E04-S04): 2 bikes can wait per machine of a step, and a full area
   blocks the machine before it. The rule fixed beforehand: only if the network's lead clearly grows.
   Throwaway code, 300 unseen weeks, everybody tuned or trained again, one training each; scores:
@@ -630,15 +630,6 @@ Why: beside each other, a machine was about 50 pixels wide, so it could only be 
 Rejected: A, lighter, but one can't look behind a machine, and drawing 30 machines by hand is no less work.
 Consequences: + the first impression is a real factory / − one more library (Three.js), more to download, two views to keep right ·
 Revisit if: it is not smooth on an ordinary laptop, or visitors can't tell what blocks what (E06-S09).
-
-## D-044 · Training happens on your own computer, from a page
-Status: accepted · 2026-12-24 · Decided by: Leo
-Options: A) a page served by a small program on the own computer  B) in the visitor's browser  C) on a server
-Decision: A. One command opens the training room: start from nothing or continue, choose generations or hours, watch each new network
-run the factory. The public website shows trainings that were made before, and lets a visitor play any of their rounds.
-Why: full speed (one network took about 20 minutes on 4 cores), nothing to pay and nothing to guard.
-Rejected: B, probably slower, not measured; C, costs money and care every month.
-Consequences: + training becomes something you do and see / − a visitor must install the project to train · Revisit if: visitors ask to train.
 
 ## D-045 · Which money is counted
 Status: accepted · 2026-12-24 · Decided by: Leo (all the money, a late bike costs), Claude (the list and the numbers, Leo asked not to be waited for)
@@ -829,3 +820,77 @@ waiting it earns +$5,659 ± 294 (600 fresh weeks) and ties with the published ne
 wait too (E15-S14), and the check in E15-S10 is made against that stronger rule.
 
 ## D-054 · Nobody is ill before v1.0 · accepted · 2026-12-26 · Decided by: Leo · Resolves: Q21 — People who are ill come after v1.0, as a what-if on the page (E10-S08). Why: it makes weeks harder (about $3,000 less) but gives the brain little to decide, because calling somebody for each one always pays. Rejected: in the factory before the final training; never. Revisit if: the brain can plan the team (E10-S04), then illness may become a real choice.
+
+## D-055 · Trainings run in the browser, on the website
+Status: accepted · 2026-12-26 · Decided by: Leo (in the website if it is as fast as on the Mac), Claude (how) · Replaces D-044 (on the own computer)
+Context: Whoever describes a factory must be able to train for it at once, without installing anything.
+Options: A) on the own computer, the website shows trainings made before  B) in the visitor's browser
+Decision: B, because the measurement says so. The same 12 weeks, the same network, on an M3 with 8 cores, two runs each (ms a week):
+
+| Cores | Chrome, as built today | Chrome, with SIMD | The Mac directly |
+|---|---|---|---|
+| 1 | 64 to 65 | 54 to 55 | 45 to 51 |
+| 4 | 16.4 to 17.3 | 14.3 to 14.4 | 13.7 to 15.5 |
+| 8 | 12.4 to 13.0 | 9.9 to 11.5 | 9.9 to 10.7 |
+
+- The profit of all 12 weeks is the same to the dollar. SIMD are instructions that do several sums at once.
+- A dashboard shows all of the training: the curve, what it has learned to do, and what it tries now. A training can be saved as a file, and a
+  trained file can be opened on the site (Leo).
+- Making up weeks and learning move from Python to Rust, so that the website and the terminal use the same code. A second copy in TypeScript
+  was the other way; two copies drift apart. The weeks get other luck than today's, so this comes before the final training.
+- `make studio` stays until the website can do what it does.
+Why: nothing to install and no server, at the same speed.
+Rejected: A, a visitor could only watch.
+Consequences: + anybody can train / − a slow computer or a phone trains slowly, and there a trained file is opened instead · Revisit if: Safari or
+Firefox is more than twice as slow as Chrome (not tried yet).
+
+## D-056 · My factory: describe it, train, get advice, run it live
+Status: accepted · 2026-12-26 · Decided by: Leo
+Context: The page shows one factory that is always the same. Leo wants something that the boss of a bike factory would want to use at once.
+Decision: the website becomes four steps, each with the real 3D factory beside it (Leo liked the prototype on 2026-12-26).
+1. Factory: machines and their places, workers, orders a day, room, money to invest. A typical one is filled in; past orders are optional.
+2. Train: every factory learns from nothing, never from the network of another one.
+3. Advice: what to buy, sell, store, move or convert, with the extra profit, the margin of error and the weeks until it is paid back.
+4. Run: the orders come in one by one, and the network runs against the other methods. Break something, and see the answer and its price.
+- The machine market (E13) is therefore built before v1.0. The contest of a visitor against the brain (E14-S02) stays after it.
+Why: buying and selling is the first thing a boss wants to know. A network from one factory would not work in a very different one.
+Rejected: the market after v1.0, the advice would miss its best part; starting from a network trained elsewhere, quicker, but it fails where factories differ.
+Consequences: + useful with one's own numbers / − v1.0 comes later, and each factory needs its own training, about 12 to 17 minutes on the M3
+· Revisit if: visitors don't wait for the training.
+
+## D-057 · No third player made of the network and the genetic algorithm
+Status: accepted · 2026-12-26 · Decided by: Leo (the idea, and the check that could reject it), Claude (the rule, fixed before the run)
+Context: Leo wanted to keep both and add a combination. 34 papers were read (research_notes/combination). The best candidate: the genetic algorithm
+finds a sum of facts, the sum is copied into a network, and the network learns on from there.
+Options: A) that one, as a third player, with a control  B) no third player
+Decision: B. The network learned on from the published genetic algorithm for 50 generations. On 300 fresh tuning weeks its best generation earns
++$170 ± 299 more than its start: a tie, and the rule asked for a clear gain. The last generation has +$334 ± 210, but it was not the one that
+counts, and on 300 other weeks it had only +$56. So the rule is not bent afterwards.
+Why: if the network can't improve a finished sum, a half-finished one won't make it a winner. All good players end between $27,400 and $28,100 on these weeks:
+what limits them is probably the factory, not the way of learning. New choices bring more: waiting on purpose is worth about $5,700 (D-053).
+Rejected: A, 20 to 40 more trainings for a tie; trying other settings until one wins, that is luck.
+Consequences: + hours of training saved, and an honest result to show / − one run with one setting: a small gain may have been missed ·
+Revisit if: the network clearly loses against the genetic algorithm in the final training.
+
+## D-058 · A machine is paid with the factory's own money
+Status: accepted · 2026-12-26 · Decided by: Leo · Resolves: E13-S02
+Context: something has to stop the factory from buying everything.
+Options: A) a fixed budget in coins  B) the money of the factory  C) only the room limits it
+Decision: B. A machine has a price in dollars, and its use is told as a boss would: more profit a week, and after how many weeks it is paid back.
+Why: the profit is the one goal already (D-046), so a machine has to pay itself back, which is the question of a real factory.
+Rejected: A, coins don't say if the factory makes a profit; C, buying is then always good until the floor is full.
+Consequences: + one currency, and advice that a boss can check / − prices are invented examples until somebody types in real offers ·
+Revisit if: visitors compete with the brain (E14-S02) and need the same start.
+
+## D-059 · The machine to buy is found by trying each one
+Status: accepted · 2026-12-26 · Decided by: Leo · Resolves: Q-E13-S01
+Context: the advice has to name the best purchase. Measured in research_notes/machine-choice: there are 10 kinds of machines.
+Options: A) try every purchase on the same weeks, keep the best, and try again with it  B) the genetic algorithm looks for whole sets of machines
+C) the network buys too
+Decision: A. A sale is tried in the same way. The genetic algorithm stays what it is, the opponent of the network.
+Example: one more paint booth brings $2,574 ± 446 a week, a test bench $1,298 ± 331, a cutting table $274 ± 332, which is a tie. Both of the
+first two together bring $3,915 ± 551, about their sum, so one after the other finds them.
+Why: trying all 10 takes about a minute, and one sentence explains it. A cleverer search would find the same.
+Rejected: B, more code for the same answer; C, a purchase pays off weeks later, which is very hard to learn.
+Consequences: + simple, and each gain has its margin of error / − two machines that only help together could be missed; one pair was tried
+· Revisit if: a larger catalogue makes trying everything slow, or a pair is found that is worth much more than its sum.

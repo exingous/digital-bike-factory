@@ -165,10 +165,10 @@ Clickable sketch of the future page: download and open [docs/preview.html](docs/
 |---|---|
 | **M1 The factory** | A fast, checked simulator, random days, a score, and strong opponents |
 | **M2 The AI** | The genetic algorithm, and a network that visibly learns from nothing |
-| **M3 The real factory and the show** | A map with limited room, money, machines that can be converted; one large factory in 3D, a training room, a brain judged by its profit, v1.0 |
+| **M3 The real factory and the show** | A map with limited room, money, machines that can be converted, bought and sold; describe your own factory, train for it in the browser, get advice, run it live in 3D; a brain judged by its profit, v1.0 |
 | **M4 Live twin** | Optional, after v1.0: follow and steer an emulated real factory |
 | **M5 The people** | After v1.0: workers with stats, shifts and breaks, assigned to a place and a time |
-| **M7 The machine market** | Right after v1.0: the brain buys and places machines with a budget, and visitors try to beat it |
+| **M7 The contest** | After v1.0: watch the brain rebuild its factory, and try to beat it with the same budget |
 
 ## How it is built
 
