@@ -62,11 +62,15 @@ runs: network $48,487 a week, genetic algorithm $47,604, expert rule $29,759. Ne
 the last word. Nearly nobody is late: the difficulty is in the colours. A simple rule by hand, one colour at a time, earned only $5,700 in 10 runs
 (research_notes/orders/one_colour.py).
 Material is bought, delivered and used up, in a warehouse of 240 m³ (E21-S01), but only in data/factory-with-stock.json: the network of that night does
-not see the stock and fails with it. It learns to buy in E21-S03, and then data/factory.json gets the stock too.
+not see the stock and fails with it. Late bikes cost customers (E21-S02), but only in data/factory-with-reputation.json.
+Leo, 2026-12-27: all the rules first, then one training. So stock, reputation, large machines, learned speeds, illness, lessons, waiting and buying machines are
+built one by one, each switched off in data/factory.json, and all go on together for the big training (E15-S10, E11-S05). Every rule ends up in Rust (D-068).
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-27 · For each new rule, let a reviewer play against it on purpose. Reputation as a share of the bikes due in a week looked right and every test agreed, but being late on
+  purpose earned $126,322 a run; with the same cost for each late bike it is a tie.
 - 2026-12-27 · A fallback that never tries again looks like a second, worse product: Leo saw the page flat for good after one failure of the 3D. Say why, and offer a way back.
 - 2026-12-26 · Look up which weeks are unused before a run, not during it. And when three good ways to learn end at the same profit, look for new choices in
   the factory, not for a fourth way to learn (D-057).
