@@ -675,7 +675,7 @@ saving paint is gone (it was D-033): wasted paint is in the profit.
 ## D-047 · The headline: the network wins, by a little · accepted · 2026-12-24 · Decided by: Claude (rule fixed before in D-037) · Resolves: Q6 — "It beats the genetic algorithm by 0.70 ± 0.35 points and the expert rule by 2.40 ± 0.39; in calm weeks it only ties with the genetic algorithm." Why: that is what the test weeks say, and the tie belongs in the same sentence. Rejected: only the win. Revisit if: E11-S05 judges the brain that plays for profit; its result then becomes the headline.
 
 ## D-048 · The brain may refuse an order and convert a machine, but not move one
-Status: accepted, but refusing ends with E18-S08 (D-061) · 2026-12-24 · Decided by: Claude (Leo asked for changes of the factory that earn money, and not to be waited for)
+Status: accepted, but refusing ends with E18-S09 (D-061) · 2026-12-24 · Decided by: Claude (Leo asked for changes of the factory that earn money, and not to be waited for)
 Context: D-042 asks to build only changes that a measurement shows to be worth it. Measured in throwaway code (research_notes/layout), 300
 normal tuning weeks, simple rules by hand on top of the published network, which earns $8,540 a week (with the penalty of D-049; moving was measured before it):
 
@@ -706,7 +706,7 @@ How it went (E15-S04): the network learned by itself when to convert, +$1,665 ±
 weeks). So every method decides by itself.
 
 ## D-049 · 220 orders a day, and every hour begun counts as late
-Status: accepted, until E18-S08 changes the orders (D-061) · 2026-12-24 · Decided by: Claude (Leo asked for a training that is worth it, and not to be waited for; tell Leo, both change numbers they chose)
+Status: accepted, until E18-S09 changes the orders (D-061) · 2026-12-24 · Decided by: Claude (Leo asked for a training that is worth it, and not to be waited for; tell Leo, both change numbers they chose)
 Options for the orders: A) 200 a day, as today  B) 220  C) 240
 Options for lateness: A) 5% of the price for each hour, counted by the minute  B) 5% for each hour begun
 Decision: B and B. The penalty changes at once (E11-S08), the orders with the training that needs them (E15-S04).

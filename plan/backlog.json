@@ -3836,20 +3836,50 @@
       "stories": [
         {
           "id": "E18-S08",
-          "title": "Take every order, and count equal bikes once",
+          "title": "Count equal bikes once",
           "type": "feature",
-          "user_story": "As the boss of a bike factory, I want the rules of orders to be like mine, so that I believe the result.",
-          "description": "D-061. First take away all that refuses orders: code, facts, words on the page. Then bikes of one order in the same state are one option: 157 options become about 46.",
+          "user_story": "As Leo, I want a week with many waiting bikes to play fast, so that a training stays possible.",
+          "description": "D-061. Bikes of one order in the same state are one option: 157 options become about 46 (research_notes/orders/slow.py). The first of them is the one that is offered, so whoever takes the best option takes the same as before.",
           "acceptance_criteria": [
-            "No method can refuse an order, and nothing about refusing is left in the code or on the page",
-            "Equal bikes are one option, and play is the same as before, move for move, when no two bikes are equal",
-            "A run of three weeks from research_notes/orders is at least twice as fast"
+            "Every method plays exactly as before, move for move, on weeks without equal bikes and on weeks of batches; only the number of options in the log is smaller",
+            "Two bikes that differ in anything that a method can see are still two options",
+            "A run of three weeks from research_notes/orders is at least twice as fast, and a week of today is not slower"
           ],
           "subtasks": [],
           "decision": null,
           "resolves": [],
           "depends_on": [
             "E22-S10"
+          ],
+          "priority": "must",
+          "size": "M",
+          "estimate": {
+            "tokens": 150000,
+            "model": "opus",
+            "why": "touches the simulator, the AI or the published numbers",
+            "effort": "xhigh"
+          },
+          "tags": [],
+          "check": "`uv run python research_notes/orders/slow.py`",
+          "status": "todo"
+        },
+        {
+          "id": "E18-S09",
+          "title": "The new orders: batches, dates in weeks, and nobody says no",
+          "type": "feature",
+          "user_story": "As the boss of a bike factory, I want the orders to be like mine, so that I believe the result.",
+          "description": "D-061, tried in research_notes/orders/weeks.py. Still in Python; E18-S01 moves it to Rust. All in one story, because the website is published from main: without refusing and with the old dates it would show a factory that loses $37,000 a week. The published methods never learned these orders: the page and the report say so until E11-S05.",
+          "acceptance_criteria": [
+            "Orders come as in D-061, checked over many weeks: batches of one model and colour, how many on Monday, dates, express",
+            "No method can refuse an order, and nothing about refusing is left in the code or on the page",
+            "The website plays the new weeks, shows an order as one line with its bikes, and says that the network did not learn with these orders",
+            "The expert rule is tuned for the new orders; no training (D-032)"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E18-S08"
           ],
           "priority": "must",
           "size": "L",
@@ -3860,7 +3890,7 @@
             "effort": "xhigh"
           },
           "tags": [],
-          "check": "`make bench`",
+          "check": "`bikefactory run --week 3`, then `make demo`",
           "status": "todo"
         },
         {
@@ -3868,7 +3898,7 @@
           "title": "Make up weeks in Rust, with orders in batches",
           "type": "feature",
           "user_story": "As Leo, I want one way to make up weeks, so that a training in the browser and one in the terminal meet the same.",
-          "description": "D-055, D-061. Orders, step times and breakdowns are drawn in Python today (runs.py, simulator.py), which the browser can't do. All made-up weeks change, so website files and tuned settings are made again. Pools stay apart as now. research_notes/orders/weeks.py shows the orders. A run has several weeks of orders in a row, because dates are up to two weeks away.",
+          "description": "D-055, D-061. Orders, step times and breakdowns are drawn in Python today (runs.py, simulator.py), which the browser can't do. All made-up weeks change, so website files and tuned settings are made again. Pools stay apart as now. A run has several weeks of orders in a row, because dates are up to two weeks away.",
           "acceptance_criteria": [
             "The same pool and number give the same week in Python and in the browser",
             "No week of one pool can be a week of another; test weeks stay closed during a training",
@@ -3879,8 +3909,7 @@
           "decision": null,
           "resolves": [],
           "depends_on": [
-            "E22-S10",
-            "E18-S08"
+            "E18-S09"
           ],
           "priority": "must",
           "size": "L",
@@ -4073,7 +4102,7 @@
           "decision": null,
           "resolves": [],
           "depends_on": [
-            "E18-S08"
+            "E18-S09"
           ],
           "priority": "must",
           "size": "L",
@@ -4102,7 +4131,7 @@
           "decision": null,
           "resolves": [],
           "depends_on": [
-            "E18-S08",
+            "E18-S09",
             "E18-S01"
           ],
           "priority": "must",
