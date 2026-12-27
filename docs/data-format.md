@@ -297,8 +297,8 @@ to buy.
   morning of day 9, before anybody works. Every day of a run is a working day.
 - **The warehouse** keeps the place free for what is on its way, so a delivery always fits. An amount that doesn't fit is cut
   to what does.
-- **It is paid when it is bought.** What is left at the end of a run, there or on its way, counts with the price that was paid. A
-  job takes its share of what was paid for all that was there of the material.
+- **It is paid when it is bought.** What is left at the end of a run, there or on its way, counts with the normal price, also if
+  it came by express. So a hurry always costs something. It belongs to no bike: the material of a bike costs the normal price.
 - **Who buys**: nobody chooses it yet. Until the methods learn it (E21-S03), the same simple rule buys for all of them. Each
   morning it fills up every material, with what is on its way, to `buy_for_days` usual days (`bikes_per_day`, with each model
   and colour as likely). If what is there, or comes in time, wouldn't last until an express delivery is there, it buys
@@ -405,7 +405,7 @@ Each amount belongs to one event of the run and is rounded to whole cents (a hal
 | Late orders | then too: a percent of what the customer pays, for each hour late, up to the highest. An hour that has begun counts whole: 1 minute late costs as much as 60. **Late** is as in the score, so nights don't count. An order that is not finished at the last closing brings nothing and costs the highest penalty, even if it is not due yet |
 | Materials | once for each bike, when its first job starts. In a factory with [stock](#material-and-the-warehouse): when they are bought |
 | Express material | only with stock: when it is bought, what the hurry costs on top |
-| Material left | only with stock: at the end of the run, what was paid for all that nobody used. It counts as money that comes in |
+| Material left | only with stock: at the end of the run, the normal price of all that nobody used. It counts as money that comes in |
 | Paint thrown away | when a job starts with a colour change |
 | Energy | for each minute a machine works, colour changes included. Waiting and being blocked cost nothing |
 | Repair parts | when the machine breaks |

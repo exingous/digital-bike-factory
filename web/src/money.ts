@@ -115,7 +115,7 @@ function kindsOf(factory: Factory, moves: Moves): Kind[] {
   };
   const bought: Kind = {
     name: "Materials",
-    about: `Paid when they are bought. Express costs ${stock?.express_percent_more}% more. What is left counts with the price that was paid.`,
+    about: `Paid when they are bought. Express costs ${stock?.express_percent_more}% more. What is left counts with the normal price.`,
     reasons: ["materials", "express material", "material left"],
     partOf: ({ reason }) => reason[0].toUpperCase() + reason.slice(1),
   };

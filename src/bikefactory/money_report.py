@@ -65,7 +65,7 @@ def price_list(factory: Factory, factory_file: str | Path) -> str:
         **(
             {
                 "Express material": f"{factory.stock.express_costs_percent_more}% more, when it is "
-                "bought. What is left at the end of a run counts with the price that was paid"
+                "bought. What is left at the end of a run counts with the normal price"
             }
             if factory.stock
             else {}
@@ -170,7 +170,7 @@ def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     """What `bikefactory money` prints about a run that is over."""
     finished, bikes, weeks = run.finished(), bikes_in_a_row(days), weeks_of_orders(days)
     log = run.log()
-    used = [(event.order, event.paid) for event in log if isinstance(event, UsedEvent)]
+    used = [(event.order, event.amount) for event in log if isinstance(event, UsedEvent)]
     sums = add_up(factory, bikes, len(days), run.entries() or [], finished, used)
     shown = _Shown(money_of(factory).currency, sums.totals["sale"])
     never = sum(finished[bike.id] is None for bike in bikes)
@@ -325,7 +325,7 @@ def paid_for(factory: Factory, days: Sequence[Day], run: Simulation, name: str) 
         if entry.order in order.bikes
     ]
     amounts += [
-        (event.minute, event.material, "warehouse", -event.paid)
+        (event.minute, event.material, "warehouse", -event.amount)
         for event in run.log()
         if isinstance(event, UsedEvent) and event.order in order.bikes
     ]

@@ -66,8 +66,8 @@ pub enum Reason {
     InsuranceAndOffice,
     /// What an express delivery costs on top of the normal price.
     ExpressMaterial,
-    /// What was paid for the material that nobody has used, also for that on its way. It is worth
-    /// as much, so it comes in.
+    /// The normal price of the material that nobody has used, also of that on its way. It is worth
+    /// as much, so it comes in. A hurry that nobody needed is lost.
     MaterialLeft,
 }
 
@@ -309,22 +309,22 @@ impl MoneyNumbers {
     }
 }
 
-/// Material is paid when it is bought (D-065). What is left of it at this minute counts with the price
-/// that was paid.
+/// Material is paid when it is bought (D-065). What is left of it at this minute counts with the normal
+/// price, also if it came by express.
 fn of_the_stock(log: &[Event], now: u64) -> Vec<Entry> {
     let mut entries = Vec::new();
     let mut left = 0;
     for Event { minute, what } in log {
         match what {
             What::Bought(one) => {
-                left += one.paid;
+                left += one.amount;
                 entries.push(goes_out(*minute, Reason::Materials, one.amount));
                 if one.express {
                     let more = one.paid - one.amount;
                     entries.push(goes_out(*minute, Reason::ExpressMaterial, more));
                 }
             }
-            What::Used(used) => left -= used.paid,
+            What::Used(used) => left -= used.amount,
             _ => {}
         }
     }

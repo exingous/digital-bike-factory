@@ -185,7 +185,7 @@ type MaterialEvent =
       express: boolean;
       arrives: number;
     }
-  | { what: "used"; order: number; material: number; amount: number; paid: number }
+  | { what: "used"; order: number; material: number; amount: number }
   | { what: "missing"; order: number; material: number } // too little of it for this bike
   | { what: "there again"; material: number }; // no bike waits for it any more
 
@@ -460,14 +460,7 @@ function readEvents(log: Uint32Array): Event[] {
         });
         break;
       case "used":
-        events.push({
-          minute,
-          what,
-          order: about(0),
-          material: about(1),
-          amount: about(2),
-          paid: about(3),
-        });
+        events.push({ minute, what, order: about(0), material: about(1), amount: about(2) });
         break;
       case "missing":
         events.push({ minute, what, order: about(0), material: about(1) });

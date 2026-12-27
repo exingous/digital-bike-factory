@@ -174,8 +174,8 @@ _Blocked = tuple[int, int, int]
 _Ride = tuple[int, int, int, int, int, int, int, int]
 # Material, amount, paid, by express, when it arrives.
 _Delivery = tuple[int, int, int, bool, int]
-# Order, material, amount, what was paid for it.
-_Used = tuple[int, int, int, int]
+# Order, material, amount.
+_Used = tuple[int, int, int]
 # Minute, machine, size, hands-on minutes, wait for part minutes.
 _Breakdown = tuple[int, int, int, int, int]
 
@@ -331,9 +331,8 @@ class Simulation:
     def choose(self, place: int) -> None: ...
     def send_mechanic(self, place: int) -> None: ...
     def play(self, rule: _Rule, stop_at: int | None) -> None: ...
-    def stock(self) -> list[tuple[int, int, list[_Delivery]]]:
-        """Each material, in the order of the factory file: what is there, what was paid for that,
-        and what is on its way."""
+    def stock(self) -> list[tuple[int, list[_Delivery]]]:
+        """Each material, in the order of the factory file: what is there and what is on its way."""
     def finish_minutes(self) -> list[int | None]: ...
     def minutes_late(self) -> list[int]: ...
     def on_time(self) -> list[bool]: ...

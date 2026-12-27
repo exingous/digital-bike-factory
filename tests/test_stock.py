@@ -82,16 +82,16 @@ def test_an_example_with_an_express_delivery_agrees_with_the_one_worked_by_hand(
     # On the 2 mornings with orders: 3 frames there, then none there and 3 on their way.
     assert "1.5 m³ were taken on average, and 1.5 m³ at most. On average 0.8 m³ of that" in text
     assert "4 purchases for $3,555, 2 of them by express, for $405 more." in text
-    # Bought: 3 + 2 + 1 + 1 = 7 frames at $450, and 30% more for 3 of them. Left: one of $585 is
-    # there, and one of $450 and one of $585 are on their way. The bike of day 2 is an hour late: 5%
-    # of $600.
+    # Bought: 3 + 2 + 1 + 1 = 7 frames at $450, and 30% more for 3 of them. Left: one is there and
+    # two are on their way. They count at $450, also the two that were bought by express. The
+    # bike of day 2 is an hour late: 5% of $600.
     money = shown("money")
     for line in (
-        "Profit: $435.00",
+        "Profit: $165.00",
         "Sales $2,400.00 $800.00 $600.00 4 bikes",
         "Materials -$3,150.00 -$1,050.00 -$787.50 4 purchases",
         "Express material -$405.00 -$135.00 -$101.25 on top, for 2 purchases",
-        "Material left $1,620.00 $540.00 $405.00 in the warehouse, or on its way",
+        "Material left $1,350.00 $450.00 $337.50 in the warehouse, or on its way",
         "Late orders -$30.00 -$10.00 -$7.50 1 late, 0 never finished",
     ):
         assert line in money, "\n".join(money)
@@ -139,13 +139,13 @@ def follow_the_material(factory: Factory, days: list[Day], run: Simulation) -> C
     assert factory.stock and factory.money
     met: Counter[str] = Counter()
     about = {kind.name: kind for kind in kinds(factory)}
-    there, paid = dict.fromkeys(about, 0), dict.fromkeys(about, 0)
+    there = dict.fromkeys(about, 0)
     on_the_way: list[Delivery] = []
     bikes = {bike.id: bike for bike in bikes_in_a_row(days)}
     used: dict[str, Counter[str]] = {bike: Counter() for bike in bikes}
     missing: set[tuple[str | None, str]] = set()  # until the next delivery
     paused = set()
-    all_paid = 0
+    all_used = for_the_hurry = 0
     started: JobEvent | None = None
     for event in run.log():
         if isinstance(event, DeliveryEvent):
@@ -155,7 +155,6 @@ def follow_the_material(factory: Factory, days: list[Day], run: Simulation) -> C
                 on_the_way.remove(one)
                 assert one.arrives == event.minute
                 there[one.material] += one.amount
-                paid[one.material] += one.paid
                 missing = {pair for pair in missing if pair[1] != one.material}
                 continue
             material = about[one.material].about
@@ -179,9 +178,8 @@ def follow_the_material(factory: Factory, days: list[Day], run: Simulation) -> C
             assert about[event.material].colour in (None, bikes[event.order].colour)
             used[event.order][event.material] = event.amount
             there[event.material] -= event.amount
-            paid[event.material] -= event.paid
-            all_paid += event.paid
-            assert there[event.material] >= 0 and paid[event.material] >= 0, event
+            all_used += event.amount
+            assert there[event.material] >= 0, event
             assert (event.order, event.material) not in missing, f"it was there: {event}"
         elif isinstance(event, MissingEvent) and event.what == "missing":
             assert event.order and (event.order, event.material) not in missing
@@ -201,18 +199,16 @@ def follow_the_material(factory: Factory, days: list[Day], run: Simulation) -> C
             100 * factory.money.bikes[bike.model].materials
         )
     left = run.stock()
-    assert {name: (one.there, one.paid) for name, one in left.items()} == {
-        name: (there[name], paid[name]) for name in about
-    }
+    assert {name: one.there for name, one in left.items()} == there
     assert sorted(map(repr, on_the_way)) == sorted(
         repr(one) for stock in left.values() for one in stock.on_the_way
     )
-    # So a run pays for what was used, and for nothing else.
+    # So a run pays for what was used and for every hurry, and for nothing else.
     amounts = Counter[str]()
     for entry in run.entries() or []:
         amounts[entry.reason] += entry.cents
     about_material = ("materials", "express material", "material left")
-    assert sum(amounts[reason] for reason in about_material) == -all_paid
+    assert sum(amounts[reason] for reason in about_material) == -all_used - for_the_hurry
     met["something is left"] += amounts["material left"] > 0
     return met
 
@@ -222,6 +218,7 @@ def test_with_plenty_of_everything_it_plays_and_earns_as_a_factory_without_stock
     with_stock = load_factory(WITH_STOCK)
     assert with_stock.stock is not None
     assert with_stock.model_copy(update={"stock": None}) == without
+            for_the_hurry += one.paid - one.amount
     changes = {"warehouse_m3": 100_000, "express_costs_percent_more": 0}
     data = json.loads(with_stock.model_dump_json())
     data["stock"] |= changes

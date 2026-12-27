@@ -211,7 +211,6 @@ class UsedEvent:
     order: str
     material: str
     amount: int
-    paid: int  # its share of what was paid for all that was there
 
 
 @dataclass(frozen=True)
@@ -230,7 +229,6 @@ class InStock:
     """One material at one moment."""
 
     there: int
-    paid: int  # for what is there
     on_the_way: tuple[Delivery, ...]  # its place in the warehouse is kept free
 
 
@@ -701,9 +699,9 @@ class Simulation:
                 delivery = self._named_delivery(event[2])
                 events.append(DeliveryEvent(event[0], event[1], delivery))
             elif event[1] == "used":
-                order, material, *amounts = event[2]
+                order, material, amount = event[2]
                 names = self._orders[order], self._materials[material]
-                events.append(UsedEvent(event[0], event[1], *names, *amounts))
+                events.append(UsedEvent(event[0], event[1], *names, amount))
             elif event[1] in ("missing", "there again"):
                 waits, material = event[2]
                 bike = None if waits is None else self._orders[waits]
@@ -719,10 +717,8 @@ class Simulation:
     def stock(self) -> dict[str, InStock]:
         """Each material, now. Empty in a factory without stock."""
         return {
-            name: InStock(there, paid, tuple(self._named_delivery(one) for one in on_the_way))
-            for name, (there, paid, on_the_way) in zip(
-                self._materials, self._core.stock(), strict=True
-            )
+            name: InStock(there, tuple(self._named_delivery(one) for one in on_the_way))
+            for name, (there, on_the_way) in zip(self._materials, self._core.stock(), strict=True)
         }
 
     def finished(self) -> dict[str, int | None]:

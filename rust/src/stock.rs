@@ -61,8 +61,6 @@ impl MaterialNumbers {
 pub struct InStock {
     /// In the warehouse.
     pub there: u64,
-    /// What was paid for that. More than `there` if some of it came by express.
-    pub paid: u64,
     /// Bought and not there yet. Its place in the warehouse is kept free.
     pub on_the_way: Vec<Delivery>,
     /// The bikes that wait for it, as places in `Floor::bikes`: they could start their step, but too
@@ -93,8 +91,6 @@ pub struct Used {
     pub bike: usize,
     pub material: usize,
     pub amount: u64,
-    /// Its share of what was paid for all that was there.
-    pub paid: u64,
 }
 
 /// The materials of which there is too little for some bikes. Mostly none, and then nobody has to look
@@ -140,17 +136,12 @@ pub fn use_up(factory: &Factory, floor: &mut Floor, place: usize, step: usize) -
         if about.step != step || amount == 0 {
             continue;
         }
-        let stock = &mut floor.stock[material];
-        // To the nearest cent. The last job gets all that is left, so nothing is lost.
-        let paid = (stock.paid * amount + stock.there / 2) / stock.there;
-        stock.there -= amount;
-        stock.paid -= paid;
+        floor.stock[material].there -= amount;
         bike.has_material = true;
         used.push(Used {
             bike: place,
             material,
             amount,
-            paid,
         });
     }
     used
@@ -246,7 +237,6 @@ pub fn receive(floor: &mut Floor) -> Vec<Delivery> {
         stock.on_the_way = later;
         for one in &here {
             stock.there += one.amount;
-            stock.paid += one.paid;
         }
         arrived.extend(here);
     }

@@ -249,12 +249,7 @@ impl Simulation {
             What::Bought(one) => (19, 0, delivery_numbers(one)),
             What::Delivered(one) => (20, 0, delivery_numbers(one)),
             What::Used(one) => {
-                let about = vec![
-                    self.order(one.bike),
-                    one.material as u64,
-                    one.amount,
-                    one.paid,
-                ];
+                let about = vec![self.order(one.bike), one.material as u64, one.amount];
                 (21, 0, about)
             }
             What::Missing { bike, material } => (22, 0, vec![self.order(*bike), *material as u64]),

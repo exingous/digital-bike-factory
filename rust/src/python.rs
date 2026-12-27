@@ -161,14 +161,14 @@ mod bikefactory_core {
     /// Material, amount, paid, by express, when it arrives.
     type DeliveryNumbers = (usize, u64, u64, bool, u64);
 
-    /// Order, material, amount, what was paid for it.
-    type UsedNumbers = (usize, usize, u64, u64);
+    /// Order, material, amount.
+    type UsedNumbers = (usize, usize, u64);
 
     /// The order that waits, or `None` if none does any more, and the material.
     type MissingNumbers = (Option<usize>, usize);
 
-    /// There, what was paid for that, and what is on its way.
-    type InStockNumbers = (u64, u64, Vec<DeliveryNumbers>);
+    /// There, and what is on its way.
+    type InStockNumbers = (u64, Vec<DeliveryNumbers>);
 
     /// Minute, machine, size, hands-on minutes, wait for part minutes.
     type BreakdownNumbers = (u64, usize, usize, u64, u64);
@@ -419,7 +419,7 @@ mod bikefactory_core {
         fn stock(&self) -> Vec<InStockNumbers> {
             let numbers = self.0.floor().stock.iter().map(|stock| {
                 let on_the_way = stock.on_the_way.iter().map(delivery_numbers);
-                (stock.there, stock.paid, on_the_way.collect())
+                (stock.there, on_the_way.collect())
             });
             numbers.collect()
         }
@@ -532,7 +532,7 @@ mod bikefactory_core {
         }
 
         fn used_numbers(&self, used: &Used) -> UsedNumbers {
-            (self.order(used.bike), used.material, used.amount, used.paid)
+            (self.order(used.bike), used.material, used.amount)
         }
 
         fn ride_numbers(&self, ride: &Ride) -> RideNumbers {
