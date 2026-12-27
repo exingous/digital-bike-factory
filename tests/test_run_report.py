@@ -11,14 +11,7 @@ from bikefactory.cli import main
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
 from bikefactory.report import journey, summary, who_chose
-from bikefactory.rules import (
-    MORE_FACTS,
-    Weights,
-    load_expert,
-    load_genetic,
-    load_network,
-    new_network,
-)
+from bikefactory.rules import FACTS, MORE_FACTS, Weights, load_expert, new_network
 from bikefactory.runs import Runs
 from bikefactory.simulator import BlockedEvent, Breakdown, JobEvent, RepairEvent, Simulation
 
@@ -26,6 +19,19 @@ ROOT = Path(__file__).parents[1]
 TINY = ROOT / "data/tiny-factory.json"
 EXPERT = ROOT / "data/expert-rule.json"
 Output = pytest.CaptureFixture[str]
+
+
+# An AI from before three of the facts, that likes every conversion it gets to see. It only gets
+# those that the expert rule finds sensible.
+NEWEST = {
+    "share of its colour among the other bikes on their way to Paint",
+    "broken machines that the mechanic could repair instead",
+    "another machine that works stays at the old step",
+}
+OLD = Weights(
+    dict.fromkeys((FACTS.keys() | MORE_FACTS.keys()) - NEWEST, 0.0)
+    | {"a conversion: always 1": 1.0}
+)
 
 
 def words(text: str) -> list[str]:
@@ -316,15 +322,14 @@ def test_a_bike_that_gets_stuck_after_the_last_closing_costs_the_day_nothing() -
 
 
 def test_it_says_who_took_each_choice_and_what_an_ai_never_learned(capsys: Output) -> None:
-    """The network and the genetic algorithm of the website, where help can be paid for too."""
+    """An AI of an older version, where help can be paid for too."""
     content = json.loads((ROOT / "data/factory.json").read_text("utf-8"))
     for help_for_money in "express_parts", "mechanic_called_in", "mechanic_stays":
         content[help_for_money]["allowed"] = True
     factory = Factory.model_validate(content)
     run = Runs(factory, "tuning").run(1002).start()
-    network = load_network(ROOT / "data/network.json").rule
-    run.play(network)
-    shown = words(who_chose(factory, run, "neural network", network))
+    run.play(OLD)
+    shown = words(who_chose(factory, run, "old AI", OLD))
     jobs, repairs, conversions, vans, calls, stays = run.choices_made()
     # Where only one job or repair could start, nobody has chosen.
     only_one = Counter(
@@ -339,11 +344,11 @@ def test_it_says_who_took_each_choice_and_what_an_ai_never_learned(capsys: Outpu
     assert 0 < not_sensible < conversions
     converted = sum(event.what == "converting" for event in run.log())
     assert shown[2:8] == [
-        f"Which bike, worker and machine next? {jobs} {one_job} {jobs - one_job} neural network",
+        f"Which bike, worker and machine next? {jobs} {one_job} {jobs - one_job} old AI",
         f"Which broken machine to repair next? {repairs} {one_repair} {repairs - one_repair} "
-        "neural network",
+        "old AI",
         f"Convert a machine, and which one? {conversions} {not_sensible} "
-        f"{conversions - not_sensible} {converted} neural network",
+        f"{conversions - not_sensible} {converted} old AI",
         f"Pay for a van that brings the part? {vans} 0 0 nobody, always no",
         f"Call in the mechanic who is at home? {calls} 0 0 nobody, always no",
         f"Pay the mechanic to stay and finish? {stays} 0 0 nobody, always no",
@@ -368,17 +373,10 @@ def test_it_says_who_took_each_choice_and_what_an_ai_never_learned(capsys: Outpu
 
 def test_an_ai_gets_no_credit_for_conversions_that_it_never_saw() -> None:
     """This one converts a machine each time that it sees one, so the log says how often it did."""
-    published = load_genetic(ROOT / "data/genetic-algorithm.json").rule
-    assert isinstance(published, Weights)
-    weights = {
-        name: 0.0 if MORE_FACTS.get(name) == "conversion" else weight
-        for name, weight in published.root.items()
-    }
-    always_yes = Weights(weights | {"a conversion: always 1": 1.0})
     factory = load_factory(ROOT / "data/factory.json")
     run = Runs(factory, "tuning").run(1001).start()
-    run.play(always_yes)
+    run.play(OLD)
     asked, said_yes = run.choices_made()[2], sum(e.what == "converting" for e in run.log())
     assert 0 < said_yes < asked
     row = f"Convert a machine, and which one? {asked} {asked - said_yes} {said_yes} {said_yes} it"
-    assert row in words(who_chose(factory, run, "it", always_yes))
+    assert row in words(who_chose(factory, run, "it", OLD))

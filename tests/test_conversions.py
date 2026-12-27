@@ -180,9 +180,8 @@ def test_every_possible_one_is_offered_and_the_expert_rule_picks_the_sensible_on
     assert begins(EXPERT, 20, Breakdown(50, "cut-2", "large", 30, 20 * 60)) == []
     assert begins(EXPERT, 20, Breakdown(60, "Paint", "small", 60))[0] == (120, "cut-1")
 
-    # An AI that learned to like every conversion begins at once. The published ones learned before
-    # there were three of the facts, and only from what the expert rule finds sensible: they still
-    # get no more than that.
+    # An AI that learned to like every conversion begins at once. One from before three of the facts
+    # only learned from what the expert rule finds sensible: it still gets no more than that.
     nothing = dict.fromkeys((*FACTS, *MORE_FACTS), 0.0)
     always = Weights(nothing | {"a conversion: always 1": 1.0})
     *_, before_last, last = MORE_FACTS

@@ -658,9 +658,9 @@ def test_a_broken_machine_says_that_a_van_was_ordered_what_it_cost_and_when_it_c
     for at in (ordered, waits, there):
         assert at["line"]["parts"] == [{"name": "Paint 3, 1 van", "cents": -1_500_00}]
 
-    # A simple rule never pays, and no rule answers for the published network, which never learned
-    # it. So nobody mentions a van.
-    rules: tuple[Rule, ...] = ("closest-deadline", method_called("network").rule)
+    # A simple rule never pays, and no rule answers for a network that never learned it. So nobody
+    # mentions a van.
+    rules: tuple[Rule, ...] = ("closest-deadline", new_network(1, with_more=True))
     for rule in rules:
         nobody = said(rule)[1]
         usual = "Paint 3 is broken. The new part comes Wednesday at 16:10"
@@ -772,9 +772,9 @@ def test_a_broken_machine_says_who_was_called_in_what_it_cost_and_when_that_mech
     assert (called["news"], waits["news"], there["news"]) == ([-100_00 - 216_00], [], [])
     assert {"name": "Assemble 1, 1 call", "cents": -216_00} in called["line"]["parts"]
 
-    # The published network never learned it, and no rule answers for it: nobody is called.
-    published = said(method_called("network").rule)[0]["sentence"]
-    assert published.startswith("Assemble 1 is broken. The mechanic is still busy at Assemble 4.")
+    # A network that never learned it, and no rule answers for it: nobody is called.
+    nobody = said(new_network(1, with_more=True))[0]["sentence"]
+    assert nobody.startswith("Assemble 1 is broken. ") and "called in" not in nobody
 
 
 def test_jams_begin_when_and_cost_what_bikefactory_run_says(played: list[PlayedTwice]) -> None:

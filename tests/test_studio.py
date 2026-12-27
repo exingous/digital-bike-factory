@@ -274,8 +274,8 @@ def test_after_a_clone_one_can_watch_how_the_published_network_learned(
     [training] = room.state()["trainings"]
     assert training["same_factory"] == learned_in(large, saved(COURSE_FILE).about)
     assert training["from_nothing"] and training["refused"]
-    assert len(training["values"]) == 151  # with the one from before it learned
-    assert {0, 10, 20, 50, 100, training["best"]} <= {*training["kept"]}
+    generations = len(training["values"])  # with the one from before it learned
+    assert {0, 1, 2, 5, 10, training["best"]} <= {*training["kept"]}
     assert COURSE_FILE.stat().st_size < 200_000  # git keeps every version of it for ever
 
     # Its best generation is the network in data/.
@@ -283,8 +283,9 @@ def test_after_a_clone_one_can_watch_how_the_published_network_learned(
     published = load_network().rule
     assert isinstance(published, Network)
     assert tuple(best) == published.numbers
+    not_kept = min({*range(generations)} - {*training["kept"]})
     with pytest.raises(DataError, match="was not kept"):
-        room.network(training["name"], 101)
+        room.network(training["name"], not_kept)
     # This file is what `publish` makes of a whole training, where every generation has its numbers.
     kept = saved(COURSE_FILE)
     whole = [
@@ -295,7 +296,8 @@ def test_after_a_clone_one_can_watch_how_the_published_network_learned(
 
     # Without the other networks it can't go on, and training by accident doesn't harm it.
     before = COURSE_FILE.read_bytes()
-    assert main(["train", "network", "--training", str(COURSE_FILE), "--generations", "151"]) == 2
+    more = ["--generations", str(generations)]
+    assert main(["train", "network", "--training", str(COURSE_FILE), *more]) == 2
     assert "can't go on" in capsys.readouterr().err
     assert COURSE_FILE.read_bytes() == before
 

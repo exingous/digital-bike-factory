@@ -25,7 +25,7 @@ from bikefactory.rules import Network, RuleName, learned_in, load_expert, load_g
 from bikefactory.runs import Runs
 from bikefactory.simulator import average, play_many
 from bikefactory.studio import PatientServer, Room, room_server
-from bikefactory.text import amount
+from bikefactory.text import amount, duration
 
 ROOT = Path(__file__).parents[1]
 CHROMES = [
@@ -298,8 +298,8 @@ def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_sam
     # Of a single short training nobody may read that it was the middle one of several.
     trained_how = json.loads((ROOT / "data/network.json").read_text("utf-8"))["trained"]
     assert ("networks learned like this" in words) == ("chosen" in trained_how)
-    minutes = sum(each.seconds for each in training.generations[1:]) / 60
-    assert f"It learned for {minutes:.0f} min." in words
+    minutes = round(sum(each.seconds for each in training.generations[1:]) / 60)
+    assert f"It learned for {duration(minutes)}." in words
 
 
 def test_a_network_from_an_older_version_says_so_and_the_one_before_goes_on(

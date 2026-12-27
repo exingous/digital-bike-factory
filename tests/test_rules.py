@@ -468,7 +468,7 @@ def test_the_expert_rule_and_the_trained_network_earn_more_than_the_others_in_ev
     played = play_many(weeks, [*(method.rule for method in good), *SIMPLE, untrained])
     for run in zip(*played, strict=True):
         expert, network, *others = (aim(one) for one in run)
-        # Between $22,583 and $25,630 more than the next best.
+        # Between $25,936 and $27,771 more than the next best.
         assert min(expert, network) > max(others) + 15_000
 
 
