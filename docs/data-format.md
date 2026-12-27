@@ -813,8 +813,8 @@ it in a copy of the repository, because `publish` writes in `data/`.
 ## Comparing methods
 
 ```sh
-uv run bikefactory compare                 # 300 test runs of each kind: a result
-uv run bikefactory compare --pool tuning   # while developing, so that test runs stay unseen
+uv run bikefactory compare               # 300 tuning runs of each kind: while developing, so that test runs stay unseen
+uv run bikefactory compare --pool test   # 300 test runs of each kind: a result
 ```
 
 Every method plays exactly the same normal, calm and hard runs. Normal ones are the headline

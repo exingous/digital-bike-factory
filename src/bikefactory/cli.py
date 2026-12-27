@@ -1244,8 +1244,8 @@ def build_parser() -> argparse.ArgumentParser:
     compare_.add_argument(
         "--pool",
         choices=get_args(ComparedPool),
-        default="test",
-        help="tuning while you develop, test for a result (default: test)",
+        default="tuning",
+        help="tuning while you develop, test only for a result to keep (default: tuning)",
     )
     compare_.add_argument(
         "--all-pairs",
