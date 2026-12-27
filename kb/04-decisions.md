@@ -1028,7 +1028,7 @@ Decision: A.
   takes half as long again.
 - Then the learner may do it alone: at first at 0.7 of the usual speed, and at the usual speed after 100 more jobs.
 - Who teaches whom, what and when is a choice of the network and of the genetic algorithm (D-052). Nobody tells them when it is wise.
-Example: only two people of each shift can sand. Noah shows it to Lea on a quiet day: 20 frames take longer, and both can't do anything else. A week later Noah is ill, and Lea sands.
+Example: only two people of each shift can sand. Noah shows it to Nora on a quiet day: 20 frames take longer, and both can't do anything else. A week later Noah is ill, and Nora sands.
 Why: that is how it goes in a real factory: a lesson costs time today and helps later.
 Rejected: B, nothing gets done in it, and small factories learn at the machine; C, the danger of D-064 could be seen but never solved.
 Where from: the numbers are invented, no page gave real ones; that work gets slower for a while is known.
