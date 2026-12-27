@@ -58,11 +58,19 @@ def numbers_at(this: Played, moments: list[tuple[int, int]]) -> list[dict[str, i
     """What the page should count between each morning and this minute of the same day."""
     finished = this.simulation.finished()
     numbers = []
+    ordered = [order for order in this.orders if order.id in finished]
     for morning, now in moments:
-        here_today = [o for o in this.orders if (finished[o.id] or now + 1) >= morning]
+        here_today = [o for o in ordered if (finished[o.id] or now + 1) >= morning]
         late = [o for o in here_today if o.deadline < min(now, finished[o.id] or now)]
         done = [end for end in finished.values() if end and morning <= end <= now]
-        numbers.append({"late": len(late), "finished": len(done)})
+        waits = {  # the orders with a bike that nobody has started
+            order.id.rpartition("-")[0] or order.id
+            for order, journey in zip(this.orders, this.journeys, strict=True)
+            if order.id in finished
+            and order.release <= now
+            and not (journey and journey[0].start <= now)
+        }
+        numbers.append({"late": len(late), "finished": len(done), "onPaper": len(waits)})
     return numbers
 
 
@@ -101,6 +109,8 @@ def money_at(this: Played, now: int) -> Counter[Reason]:
             totals[entry.reason] += entry.cents if entry.minute <= now else 0
     percent = money.late_order_costs_percent
     for order in this.orders:  # what its delay costs until now, each hour that has begun
+        if order.id not in finished:
+            continue  # it was never ordered
         end = finished[order.id]
         late = open_until(now if end is None else min(end, now)) - open_until(order.deadline)
         more = money.rush_order_pays_percent_more if order.rush else 0
@@ -170,6 +180,8 @@ def what_happened(
     for number, (order, journey) in enumerate(zip(orders, journeys, strict=True)):
         bike = f"order {number}"
         states[bike] = [""] * minutes
+        if order.id not in finished:
+            continue  # it was never ordered, so it is never seen
         first = factory.steps.index(next(iter(factory.models[order.model].minutes)))
         for minute in range(order.release, journey[0].start if journey else minutes):
             on_paper[first][minute] += 1

@@ -7,6 +7,7 @@ use crate::conversion::ConversionRules;
 use crate::durations::{ExactSpeed, minutes_for_job, minutes_for_rest};
 use crate::express::ExpressRules;
 use crate::money::MoneyNumbers;
+use crate::reputation::ReputationRules;
 use crate::score::ScoreRules;
 use crate::stays::StayRules;
 use crate::stock::StockNumbers;
@@ -52,6 +53,9 @@ pub struct FactoryNumbers {
     /// `None`: all material is always there. Left out of those files too.
     #[cfg_attr(feature = "python", pyo3(default))]
     pub stock: Option<StockNumbers>,
+    /// `None`: every order comes, however many bikes were late. Left out of those files too.
+    #[cfg_attr(feature = "python", pyo3(default))]
+    pub reputation: Option<ReputationRules>,
     /// `None`: the factory file has no money, so nobody can say what a run earns.
     pub money: Option<MoneyNumbers>,
 }

@@ -491,6 +491,7 @@ then the website shows the result.
 - No trainings to choose between options that are nearly equal: the simpler one wins.
 - Said again by Leo on 2026-12-26, more strictly: the whole product first, website included, with no training at all on the way, not even a short
   one. Then Claude says that it is ready, and Leo starts the one training (E11-S05). Until then the network of E15-S04 stays published.
+- Said again on 2026-12-27, after the one training of the night: all the rules of the factory first (stock, reputation, large machines, people, buying machines), then train.
 - A training runs at low priority, and on as many cores as asked.
 Why: the result that counts is the one on the final factory; all earlier ones are thrown away. Still 5 and not 1:
 one network alone could be lucky.
@@ -985,10 +986,15 @@ Consequences: + buying becomes part of the brain's job / − a new kind of choic
 Status: accepted · 2026-12-26 · Decided by: Leo (late costs money and reputation, less reputation means fewer orders), Claude (the numbers)
 Options: A) one number from 0 to 100% that decides how many orders come  B) every shop remembers by itself  C) only money, as today
 Decision: A.
-- It starts at 100%. Each week it falls by a quarter of the share of bikes that were late, and rises by 2 points if none was late. Next week's orders follow it.
+- It starts at 100%. Each late bike takes off the same: a quarter of 100 points, divided by the bikes of a usual week (0.02 points in the small factory). After a week without a late one it
+  rises by 2 points. Next week's orders follow it. (First: divided by the bikes due in that week. With few bikes due, one late bike cost 12 times more, and in a run with too many orders
+  it paid to be late on purpose early, because fewer orders came: +$126,322 ± 100,070 a run, stock on, 8 of 8 runs.)
 - Each order has a number between 0 and 100 drawn before the run. It only comes if the reputation is at least that high. So every method meets the same orders with the same luck, and loses
   only those that it deserves to lose.
-Example: 20% of the bikes were late, so the reputation falls from 100 to 95%. Next week 1,250 bikes become about 1,190. A bike leaves about $150 after its material, so that costs about $9,500 a week
+- A bike counts in the week in which it was due: late if it was not out by then. The days after the last order count too. (Claude, 2026-12-27, tell Leo)
+- Orders are due in 2 to 3 weeks, so in a run of 3 weeks most of the harm comes after the end. The run therefore also pays for the customers that will still be missing from the first week without orders until the
+  reputation is back at 100%, at what an average bike leaves after its material. Without this, being late would cost no customers in a run, and nobody would learn to avoid it. (Claude, same day)
+Example: 250 bikes, 20% of a usual week, were late, so the reputation falls from 100 to 95%. Next week 1,250 bikes become about 1,190. A bike leaves about $150 after its material, so that costs about $9,500 a week
 until it is back, on top of the penalties.
 Why: a customer who waits too long goes somewhere else. In one study about a quarter of the customers never ordered again after one late delivery ("The Cost of Being Late", read in a search result).
 Rejected: B, more to explain for the same effect; C, being late would be too cheap.

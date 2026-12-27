@@ -16,9 +16,11 @@ use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
 use crate::floor::{
     Area, Bike, BikeState, Broken, Cart, Floor, Leg, Machine, MachineState, MechanicAtWork,
 };
+use crate::made_up::WORKING_DAYS;
 use crate::mechanics::{self, repair_going_on};
-use crate::money::{Entry, last_day_with_orders};
+use crate::money::{self, Entry, last_day_with_orders};
 use crate::published;
+use crate::reputation::{self, MINUTES_PER_WEEK, Week};
 use crate::rules::Rule;
 use crate::score::{self, Outcome, Summary};
 use crate::sooner::Help;
@@ -125,6 +127,9 @@ struct Inputs {
     breakdowns: Vec<Breakdown>,
     /// Real time in percent of the planned time: `percents[order in the file][step]`.
     percents: Vec<Vec<u64>>,
+    /// The reputation from which on each order comes (D-066), in the order of the file. Only looked
+    /// at in a factory with that rule.
+    needs_reputation: Vec<f64>,
     /// Midnight of the last day. After it, only started jobs go on (D-025).
     closes: u64,
 }
@@ -182,8 +187,14 @@ impl Simulation {
         orders: Vec<Order>,
         percents: Vec<Vec<u64>>,
         mut breakdowns: Vec<Breakdown>,
+        needs_reputation: Vec<f64>,
         days: u64,
     ) -> Result<Simulation, String> {
+        let rules = factory.numbers.reputation.as_ref();
+        if rules.is_some() && needs_reputation.len() != orders.len() {
+            return Err("each order must say what reputation it needs to come".into());
+        }
+        let starts_at = rules.map_or(reputation::BEST, |rules| rules.starts_at);
         let open_minutes = factory.numbers.open_minutes;
         let closes = days.saturating_sub(1) * MINUTES_PER_DAY + open_minutes;
         for &Breakdown { minute, .. } in &breakdowns {
@@ -217,6 +228,7 @@ impl Simulation {
             now: 0,
             orders_end: last_day_with_orders(&coming, closes) * MINUTES_PER_DAY + open_minutes,
             closes,
+            reputation: starts_at,
             bikes: Vec::new(),
             unfinished: Vec::new(),
             machines: factory.numbers.machine_steps.iter().map(machine).collect(),
@@ -231,6 +243,7 @@ impl Simulation {
             breakdowns,
             factory,
             percents,
+            needs_reputation,
             closes,
         };
         let mut run = Simulation {
@@ -306,6 +319,36 @@ impl Simulation {
         &self.log
     }
 
+    /// Which orders came, in the order of the day file: all but those that needed a better reputation
+    /// than the factory had (D-066). One that is still to come counts too.
+    pub fn came(&self) -> Vec<bool> {
+        let mut came = vec![true; self.inputs.coming.len()];
+        for bike in &self.floor.bikes {
+            came[bike.number] = bike.state != BikeState::NeverCame;
+        }
+        came
+    }
+
+    /// How the reputation went, week by week, in a run that is over, and until it is back at its
+    /// best. `None` in a factory without that rule.
+    pub fn reputation(&self) -> Option<Vec<Week>> {
+        let numbers = &self.inputs.factory.numbers;
+        let (rules, money) = (numbers.reputation.as_ref()?, numbers.money.as_ref()?);
+        let last_day = last_day_with_orders(&self.inputs.coming, self.inputs.closes);
+        let with_orders = last_day / WORKING_DAYS + 1;
+        let bikes = &self.floor.bikes;
+        // Those after the last closing count as not built, here as in the score.
+        let too_late = &self.inputs.coming[bikes.len()..];
+        let bikes: Vec<&Bike> = bikes.iter().chain(too_late).collect();
+        Some(rules.weeks(&bikes, with_orders, money, numbers.open_minutes))
+    }
+
+    /// What an average bike leaves after its material, in cents. `None` without money.
+    pub fn a_bike_leaves(&self) -> Option<f64> {
+        let money = self.inputs.factory.numbers.money.as_ref()?;
+        Some(reputation::a_bike_leaves(money))
+    }
+
     /// When each order was finished, in the order of the day file; `None` if it was not.
     pub fn finish_minutes(&self) -> Vec<Option<u64>> {
         let mut minutes = vec![None; self.inputs.coming.len()];
@@ -360,20 +403,27 @@ impl Simulation {
 
     /// Which orders were finished on time, in the order of the day file.
     pub fn on_time(&self) -> Vec<bool> {
-        self.outcomes().iter().map(Outcome::on_time).collect()
+        let outcomes = self.outcomes().into_iter();
+        outcomes
+            .map(|outcome| outcome.is_some_and(|it| it.on_time()))
+            .collect()
     }
 
     /// Points won out of 100 (D-027), or `None` for a run without orders. Before the end of
     /// the run: the score if nothing more were finished.
     pub fn score(&self) -> Option<f64> {
-        score::score(&self.inputs.factory.numbers.score, &self.outcomes())
+        // `flatten` leaves out the orders that never came.
+        let outcomes: Vec<Outcome> = self.outcomes().into_iter().flatten().collect();
+        score::score(&self.inputs.factory.numbers.score, &outcomes)
     }
 
     /// The run in a few numbers, or `None` for a run without orders.
     pub fn summary(&self) -> Option<Summary> {
-        let bikes = self.inputs.coming.len() as f64;
+        let came = self.came();
+        let bikes = came.iter().filter(|&&yes| yes).count() as f64;
         let on_time = self.on_time().into_iter().filter(|&yes| yes).count();
-        let minutes: u64 = self.minutes_in_factory().iter().sum();
+        let in_factory = self.minutes_in_factory().into_iter().zip(came);
+        let minutes: u64 = in_factory.map(|(it, came)| if came { it } else { 0 }).sum();
         Some(Summary {
             score: self.score()?, // `?`: without a score, `None` is also the answer here
             on_time: on_time as f64 / bikes,
@@ -412,7 +462,16 @@ impl Simulation {
         }
         let until = now.unwrap_or(*closes);
         let late = self.open_minutes_since(|order| order.deadline, &finished, until);
-        Some(money.entries(numbers, coming, &self.log, &finished, &late, *closes, now))
+        let came = self.came();
+        let mut entries = money.entries(
+            numbers, coming, &self.log, &came, &finished, &late, *closes, now,
+        );
+        // At the very end: until then nobody knows how long the customers will stay away.
+        if now.is_none() {
+            let weeks = self.reputation().unwrap_or_default();
+            entries.extend(money::of_lost_customers(&weeks, *closes));
+        }
+        Some(entries)
     }
 
     /// What came in, less what went out, in the currency of the factory file. Not for a run that still
@@ -423,18 +482,20 @@ impl Simulation {
         Some(cents as f64 / 100.0)
     }
 
-    /// How each order ended, in the order of the day file.
-    fn outcomes(&self) -> Vec<Outcome> {
+    /// How each order ended, in the order of the day file. `None`: it never came.
+    fn outcomes(&self) -> Vec<Option<Outcome>> {
         let mut rush = vec![false; self.inputs.coming.len()];
         for bike in &self.inputs.coming {
             rush[bike.number] = bike.order.rush;
         }
         let ends = self.finish_minutes().into_iter().zip(self.minutes_late());
-        (rush.into_iter().zip(ends))
-            .map(|(rush, (finished, minutes_late))| Outcome {
-                rush,
-                finished: finished.is_some(),
-                minutes_late,
+        (rush.into_iter().zip(ends).zip(self.came()))
+            .map(|((rush, (finished, minutes_late)), came)| {
+                came.then_some(Outcome {
+                    rush,
+                    finished: finished.is_some(),
+                    minutes_late,
+                })
             })
             .collect()
     }
@@ -651,6 +712,7 @@ impl Simulation {
     fn live_through_the_rest(&mut self) {
         self.begin_repairs_of_those_called_in();
         self.break_machines();
+        self.judge_the_last_week();
         self.receive_orders();
         self.send_carts();
         let Floor { now, closes, .. } = self.floor;
@@ -658,6 +720,21 @@ impl Simulation {
             self.open_the_warehouse();
         }
         self.look_for_missing_material();
+    }
+
+    /// On Monday morning, before anybody orders: was every bike out that was due last week?
+    fn judge_the_last_week(&mut self) {
+        let now = self.floor.now;
+        let numbers = &self.inputs.factory.numbers;
+        if let Some(rules) = &numbers.reputation
+            && now.is_multiple_of(MINUTES_PER_WEEK)
+            && now > 0
+        {
+            let last_week = now / MINUTES_PER_WEEK - 1;
+            let bikes = self.floor.bikes.iter();
+            let (_, late) = reputation::due_in(last_week, bikes, numbers.open_minutes);
+            self.floor.reputation = rules.after(self.floor.reputation, late);
+        }
     }
 
     /// Each morning: what was bought for today arrives, then more is bought.
@@ -698,6 +775,7 @@ impl Simulation {
         let numbers = &self.inputs.factory.numbers;
         let shifts = numbers.workers.iter().map(|worker| &worker.shift);
         let morning = (now / MINUTES_PER_DAY + 1) * MINUTES_PER_DAY;
+        let monday = (now / MINUTES_PER_WEEK + 1) * MINUTES_PER_WEEK;
         let arrival = self.inputs.coming.get(self.floor.bikes.len());
         let breakdown = self.inputs.breakdowns.get(self.breakdowns_past);
         let before_closing = shifts
@@ -706,6 +784,7 @@ impl Simulation {
             .chain(arrival.map(|bike| bike.order.release))
             .chain(breakdown.map(|breakdown| breakdown.minute))
             .chain((!self.floor.stock.is_empty()).then_some(morning))
+            .chain(numbers.reputation.as_ref().map(|_| monday))
             .filter(|&minute| minute <= self.inputs.closes);
 
         let job_ends = self.running.iter().map(|job| job.end);
@@ -716,19 +795,31 @@ impl Simulation {
         after_closing.chain(before_closing).min()
     }
 
-    /// The orders that arrive now.
+    /// The orders that arrive now. One that needs a better reputation never comes. The bikes of one
+    /// order need the same, so they all come or none does.
     fn receive_orders(&mut self) {
         let now = self.floor.now;
         // They are in order of arrival, so after one that comes later all the others do too.
         while let Some(bike) = self.inputs.coming.get(self.floor.bikes.len())
             && bike.order.release <= now
         {
-            self.receive(bike.clone());
+            let mut bike = bike.clone();
+            let needs = self.inputs.needs_reputation.get(bike.number);
+            // After the last closing there is nobody to hear of an order: it counts as not built.
+            if bike.order.release <= self.inputs.closes
+                && needs.is_some_and(|&needs| needs > self.floor.reputation)
+            {
+                bike.state = BikeState::NeverCame;
+            }
+            self.receive(bike);
         }
     }
 
     fn receive(&mut self, bike: Bike) {
-        if !matches!(bike.state, BikeState::Finished { .. }) {
+        if !matches!(
+            bike.state,
+            BikeState::Finished { .. } | BikeState::NeverCame
+        ) {
             self.floor.unfinished.push(self.floor.bikes.len());
         }
         self.floor.bikes.push(bike);
@@ -1172,7 +1263,8 @@ mod tests {
             let orders = vec![order(0), order(5), order(50)];
             let breakdowns = [vec![breakdown(0, 0)], later].concat();
             let percents = vec![vec![percent]; 3];
-            let mut run = Simulation::new(factory, orders, percents, breakdowns, 1).unwrap();
+            let mut run =
+                Simulation::new(factory, orders, percents, breakdowns, vec![], 1).unwrap();
             run.send_mechanic(0).unwrap();
             run.choose(0).unwrap();
             run
@@ -1213,7 +1305,7 @@ mod tests {
             let today = [0, 0, 0, MINUTES_PER_DAY].map(order).to_vec();
             let orders = [today, later].concat();
             let percents = vec![vec![100]; orders.len()];
-            let mut run = Simulation::new(factory, orders, percents, vec![], 5).unwrap();
+            let mut run = Simulation::new(factory, orders, percents, vec![], vec![], 5).unwrap();
             for _ in 0..3 {
                 run.choose(0).unwrap();
             }
@@ -1240,7 +1332,7 @@ mod tests {
         let percents = vec![vec![100, 100]; 4];
         let orders = vec![order(0), order(0), order(0), order(0)];
         let mut run =
-            Simulation::new(factory, orders, percents, vec![breakdown(15, 3)], 1).unwrap();
+            Simulation::new(factory, orders, percents, vec![breakdown(15, 3)], vec![], 1).unwrap();
         let area = |run: &Simulation, step: usize| {
             let area = &run.floor().areas[step];
             (area.places, area.taken, area.blocked.clone())
@@ -1304,7 +1396,7 @@ mod tests {
         factory.carts = Some(Carts::new(&carts).unwrap());
         let percents = vec![vec![100, 100]; 2];
         let orders = vec![order(0), order(0)];
-        let mut run = Simulation::new(factory, orders, percents, vec![], 1).unwrap();
+        let mut run = Simulation::new(factory, orders, percents, vec![], vec![], 1).unwrap();
 
         // At minute 10 bike 0 is done, and bike 1 can be started on the same machine.
         run.choose(0).unwrap();
@@ -1360,6 +1452,7 @@ mod tests {
             mechanic_stays: None,
             mechanic_called_in: None,
             stock: None,
+            reputation: None,
             money: None,
         };
         Factory::new(numbers).unwrap()

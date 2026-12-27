@@ -6,7 +6,7 @@ import random
 from pydantic import ValidationError
 
 from bikefactory.factory import Factory, Money
-from bikefactory.orders import Day
+from bikefactory.orders import MINUTES_PER_DAY, Day
 from bikefactory.simulator import Breakdown, Event, JobEvent, Simulation, Variation, draw_breakdowns
 from bikefactory.stock import m3_when_full
 
@@ -232,6 +232,39 @@ def with_stock(luck: random.Random, factory: Factory) -> Factory:
     full = m3_when_full(Factory.model_validate(data))
     data["stock"]["warehouse_m3"] = round(full * luck.choice([1, 1.5]), 6)
     return Factory.model_validate(data)
+
+
+def with_reputation(luck: random.Random, factory: Factory) -> Factory:
+    """The same factory, where late orders cost reputation (D-066). It moves fast, so that a few
+    weeks show everything. Some open long before the first worker is there."""
+    data = json.loads(factory.model_dump_json())
+    if luck.random() < 0.3:
+        data["shifts"]["Nobody"] = {"start": "03:00", "end": "04:00"}
+    data["reputation"] = {
+        "starts_at": luck.choice([100, 100, 70]),
+        "falls_if_all_are_late": luck.choice([25, 60, 100]),
+        "rises_if_none_is_late": luck.choice([1, 7, 30]),
+    }
+    data["reputation"]["where_from"] = dict.fromkeys(data["reputation"], "invented")
+    return Factory.model_validate(data)
+
+
+def needing_reputation(luck: random.Random, days: list[Day]) -> list[Day]:
+    """The same days with orders that need any reputation, and some of them later: due tomorrow, or
+    in another week."""
+    changed = []
+    for day in days:
+        orders = [
+            order.model_copy(
+                update={
+                    "needs_reputation": luck.choice([0, 100, round(luck.uniform(0, 100), 2)]),
+                    "deadline": order.deadline + luck.choice([0, 1, 5, 11]) * MINUTES_PER_DAY,
+                }
+            )
+            for order in day.orders
+        ]
+        changed.append(day.model_copy(update={"orders": tuple(orders)}))
+    return changed
 
 
 def _hall(luck: random.Random, things: list[str]) -> list[str]:

@@ -11,6 +11,7 @@ use crate::factory::{Breakdown, FactoryNumbers, Order, Shift, Worker};
 use crate::made_up::{BreakdownSize, DueAfter, LuckNumbers};
 use crate::map::Drawing;
 use crate::money::{EachDay, LatePenalty, MoneyNumbers};
+use crate::reputation::ReputationRules;
 use crate::score::ScoreRules;
 use crate::stays::StayRules;
 use crate::stock::{MaterialNumbers, StockNumbers};
@@ -81,7 +82,13 @@ by_name!(FactoryNumbers {
     usual_work,
     conversions,
     money
-} or none { express_parts, mechanic_stays, mechanic_called_in, stock });
+} or none { express_parts, mechanic_stays, mechanic_called_in, stock, reputation });
+by_name!(ReputationRules {
+    starts_at,
+    falls_if_all_are_late,
+    rises_if_none_is_late,
+    bikes_per_day
+});
 by_name!(StockNumbers {
     warehouse_cm3,
     express_percent_more,

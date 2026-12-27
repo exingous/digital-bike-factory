@@ -39,7 +39,7 @@ export class Games {
     }
     const { week, start, played } = this.open;
     if (choice.training === null) {
-      const moves = movesOf(this.factory, week, [], waysOf(start));
+      const moves = movesOf(this.factory, week, { events: [], neverOrdered: [] }, waysOf(start));
       const booksAt = (minute: number) => ({ minute, earned: 0, entries: [], inWork: [] });
       return { choice, week, who: { generation: 0, moves, booksAt } };
     }

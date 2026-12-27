@@ -232,6 +232,21 @@ class InStock:
     on_the_way: tuple[Delivery, ...]  # its place in the warehouse is kept free
 
 
+@dataclass(frozen=True)
+class Week:
+    """What one week did to the reputation, and what the reputation did to it (D-066).
+    rust/src/reputation.rs works it out."""
+
+    reputation: float  # on Monday morning, in points
+    due: int  # bikes, and
+    late: int  # so many of them were not out by then
+    ordered: int | None  # bikes. None: after the last week that brings orders
+    # The bikes of the customers who went somewhere else. Without new orders: so many as would be
+    # missing in a usual week.
+    stayed_away: float
+    lost: int  # what those would have left, in cents
+
+
 Event = (
     JobEvent
     | BlockedEvent
@@ -485,6 +500,13 @@ def factory_for_rust(factory: Factory) -> "bikefactory_core._Factory":
         numbers["mechanic_called_in"] = mechanic_called_in
     if stock := stock_for_rust(factory):
         numbers["stock"] = stock
+    if rules := factory.reputation:
+        numbers["reputation"] = {
+            "starts_at": rules.starts_at,
+            "falls_if_all_are_late": rules.falls_if_all_are_late,
+            "rises_if_none_is_late": rules.rises_if_none_is_late,
+            "bikes_per_day": factory.bikes_per_day,
+        }
     return numbers
 
 
@@ -527,6 +549,7 @@ def run_for_rust(
             }
             for breakdown in breakdowns
         ],
+        "needs_reputation": [order.needs_reputation for order in orders for _ in order.bikes],
         "days": 1 if isinstance(days, Day) else len(days),
     }
 
@@ -722,8 +745,24 @@ class Simulation:
         }
 
     def finished(self) -> dict[str, int | None]:
-        """The minute each order was finished, or None for one that is not."""
-        return dict(zip(self._orders, self._core.finish_minutes(), strict=True))
+        """The minute each order was finished, or None for one that is not. Here, in `minutes_late`
+        and in `on_time`, an order is left out if it never came because the reputation was too low
+        (D-066)."""
+        return self._of_those_that_came(self._core.finish_minutes())
+
+    def _of_those_that_came[T](self, values: Sequence[T]) -> dict[str, T]:
+        orders = zip(self._orders, values, self._core.came(), strict=True)
+        return {order: value for order, value, came in orders if came}
+
+    def reputation(self) -> list[Week] | None:
+        """Every week of a run that is over, and then until the reputation is back at 100. None
+        where late orders cost no reputation."""
+        weeks = self._core.reputation()
+        return None if weeks is None else [Week(*week) for week in weeks]
+
+    def a_bike_leaves(self) -> float | None:
+        """After its material, on average, in cents. None without money."""
+        return self._core.a_bike_leaves()
 
     def choices_made(self) -> list[int]:
         """How many of each kind so far, a no included, in the order of `Choice` in
@@ -738,11 +777,11 @@ class Simulation:
     def minutes_late(self) -> dict[str, int]:
         """How late each order is, counting opening hours only (D-027); 0 if it is on
         time. An order that is not finished is late until the last closing time of the run."""
-        return dict(zip(self._orders, self._core.minutes_late(), strict=True))
+        return self._of_those_that_came(self._core.minutes_late())
 
     def on_time(self) -> dict[str, bool]:
         """Which orders were finished, and not late. rust/src/score.rs says it, for everybody."""
-        return dict(zip(self._orders, self._core.on_time(), strict=True))
+        return self._of_those_that_came(self._core.on_time())
 
     def score(self) -> float | None:
         """Points won out of 100 (D-027), or None for a run without orders. An order that is

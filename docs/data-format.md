@@ -26,7 +26,8 @@ Run both from the repository root: without a `schemas/` folder they exit 2.
 
 `data/factory.json` is the large factory, used unless `--factory` says otherwise.
 `data/tiny-factory.json` is small enough to check by hand; `sample-day.json` is a day of
-that one. `data/factory-with-stock.json` is the large factory with [material that is used up](#material-and-the-warehouse).
+that one. `data/factory-with-stock.json` is the large factory with [material that is used up](#material-and-the-warehouse),
+`data/factory-with-reputation.json` the one where [late orders cost reputation](#reputation).
 
 `"same_as": "factory.json"` makes a file that only says what differs: everything else is taken from that other file, in the
 same folder. Each field that is written replaces the whole field of the other file. The schema doesn't know `same_as`.
@@ -78,6 +79,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `score.hours_late_to_win_nothing` | integer, > 0; that share melts away evenly until then | `8` |
 | `money` | optional: what everything [brings and costs](#the-money); without it the factory plays the same | see below |
 | `stock` | optional, and only with `money`: [material that has to be bought](#material-and-the-warehouse); without it all material is always there | see there |
+| `reputation` | optional, and only with `money`: [late orders bring fewer orders](#reputation); without it every order comes | see there |
 
 A large breakdown lasts 1 to 3 days in total: 22 to 70 hours of waiting plus 2 hours of work.
 The wait runs on the clock, also while the factory is closed: 70 hours from Monday 10:00 end on
@@ -308,6 +310,43 @@ to buy.
 - **An amount** of a material in the log is what it costs at the normal price, in cents. A dear bike needs more of it than a
   cheap one, and more place.
 
+## Reputation
+
+```sh
+uv run bikefactory run --week 3 --kind hard --rule quickest-first --factory data/factory-with-reputation.json     # each week
+uv run bikefactory money --week 3 --kind hard --rule quickest-first --factory data/factory-with-reputation.json   # what it cost
+```
+
+With `reputation`, a customer who waited too long goes somewhere else next time ([D-066](../kb/04-decisions.md)). Without it a
+factory plays exactly as if this didn't exist. `data/factory.json` has none yet, because the published network never learned
+what being late does. `rust/src/reputation.rs` has the whole rule.
+
+| Field of `reputation` | Meaning, in points from 0 to 100 | Example |
+|---|---|---|
+| `starts_at` | on the first Monday | `100` |
+| `falls_if_all_are_late` | after a week with as many late bikes as a usual week brings (`bikes_per_day` x 5, here 1,250). Each late bike takes off the same part of it, here 25 / 1,250 = 0.02 points | `25` |
+| `rises_if_none_is_late` | after a week without a late bike, at least 1 | `2` |
+| `where_from.<entry>` | "invented", or where the number was found, as for `money` | |
+
+- **Which orders come**: each order has a number from 0.01 to 100, drawn before the run with luck of its own. It comes if the
+  reputation is at least that high, with all its bikes or with none. So every method meets the same orders, and with the same
+  reputation the same ones come. What decides is the reputation of the week in which the order arrives.
+- **When it changes**: every Monday morning, before anybody orders. What counts are the bikes that were due in the week before:
+  late are those that are finished late, or not finished yet. A bike that is due later doesn't count yet, not even
+  if everybody can see that it will be late. A week in which nothing was due counts as one without a late bike. How many were due
+  makes no difference, only how many were late. The reputation never falls below 0.
+- **An order that never came** is not late and not refused, and costs nothing by itself. It is left out of the score, the
+  profit and all averages. It is only missing.
+- **At the end of the run**: orders are due 2 to 3 weeks after they come, so most of the harm shows when the 3 weeks with orders are
+  over. The run pays for that on its last day. From week 4 on, until the reputation is back at 100%, each week costs what
+  its missing customers would have left: with 95%, 5 of 100 bikes of a usual week (`bikes_per_day` x 5).
+- **What a bike leaves**: price less materials, on average over all models, because each is ordered as often as the others.
+  That is $152.08 in this factory. The 15% more that a rush order pays are left out.
+
+An example with the numbers above: 250 of the bikes that are due in week 3 are late, so the reputation falls by 250 x 0.02 = 5 points
+to 95%. Week 4 would lose 62.5 bikes, which is $9,505, week 5 at 97% $5,703, and week 6 at 99% $1,901. Together
+the run pays $17,109.
+
 ## Day file
 
 ```json
@@ -331,6 +370,7 @@ to buy.
 | `orders[].release` | time (below), earliest start | no, default `0` |
 | `orders[].colour` | name of the paint colour | no; without one, painting the order never costs a colour change and leaves the machine's colour as it was |
 | `orders[].rush` | `true` for a rush order, which counts 3 times in the score ([D-027](../kb/04-decisions.md)) | no, default `false` |
+| `orders[].needs_reputation` | from 0 to 100: the order only comes if the [reputation](#reputation) is at least this high. Only looked at in a factory with `reputation` | no, default `0`: it always comes |
 
 A time is either whole minutes from the day start (`360`) or a clock text (`"14:00"`).
 The day starts when the factory opens: with `"08:00"`, both examples mean the same moment. The loader stores
@@ -414,6 +454,7 @@ Each amount belongs to one event of the run and is rounded to whole cents (a hal
 | Work after the shift | for the minutes a worker needs to end a job after the shift, on top of the wages |
 | Mechanics who stay | when their shift ends, for all the minutes they stay, on top of the wages |
 | Mechanics called in | when somebody calls, for the whole repair, on top of the wages |
+| Customers lost | only with [reputation](#reputation): at the end of the run, what the customers would have left who still stay away after the last week with orders |
 | Wages, rent, wear of the machines, insurance and office | each day with new orders, and after them each minute that the factory is open, until the last bike is finished |
 
 - **Wages and rent stop with the last bike** ([D-067](../kb/04-decisions.md)). The days until the last one with new
@@ -943,6 +984,7 @@ Factory file:
 - `new_orders.colours` has no duplicates
 - what `stock` names exists, each bike that costs material needs some of it, and the warehouse holds all that is bought up
   to `buy_for_days`
+- `stock` and `reputation` need `money`, and a `where_from` for each of their numbers
 
 Day file:
 

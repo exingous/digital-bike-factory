@@ -105,6 +105,7 @@ impl Simulation {
         orders: &JsValue,
         percents: &JsValue,
         breakdowns: &JsValue,
+        needs_reputation: &JsValue,
         days: u32,
     ) -> Result<Simulation, JsError> {
         let factory = FromJs::from_js(factory).and_then(Factory::new);
@@ -113,6 +114,7 @@ impl Simulation {
             FromJs::from_js(orders).map_err(js_error)?,
             FromJs::from_js(percents).map_err(js_error)?,
             FromJs::from_js(breakdowns).map_err(js_error)?,
+            FromJs::from_js(needs_reputation).map_err(js_error)?,
             days.into(),
         )
         .map(Simulation)
@@ -135,6 +137,16 @@ impl Simulation {
     #[wasm_bindgen(js_name = isOver)]
     pub fn is_over(&self) -> bool {
         self.0.is_over()
+    }
+
+    /// The bikes of customers who went somewhere else because the reputation was too low (D-066), by
+    /// their places in the week, as in `log`. Only ask when the run is over.
+    #[wasm_bindgen(js_name = neverOrdered)]
+    pub fn never_ordered(&self) -> Vec<u32> {
+        let came = self.0.came().into_iter().enumerate();
+        came.filter(|(_, came)| !came)
+            .map(|(bike, _)| bike as u32)
+            .collect()
     }
 
     /// Points won out of 100, or `undefined` for a run without orders.

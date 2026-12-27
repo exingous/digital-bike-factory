@@ -110,6 +110,9 @@ class Order(_Record):
         default=None, validate_default=True
     )  # without one, painting it never costs a colour change (D-025)
     rush: bool = Field(default=False, strict=True)  # counts 3 times in the score (D-027)
+    # The order only comes if the reputation of the factory is at least this high (D-066). 0: it
+    # comes anyway. Only looked at in a factory with `reputation`.
+    needs_reputation: Annotated[float, Field(strict=True, ge=0, le=100)] = 0
 
     @property
     def bikes(self) -> list[str]:

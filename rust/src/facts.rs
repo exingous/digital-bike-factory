@@ -36,7 +36,8 @@ pub fn work_left(factory: &Factory, bike: &Bike) -> Option<WorkLeft> {
         BikeState::InWork { .. }
         | BikeState::Blocked { .. }
         | BikeState::OnTheWay { .. }
-        | BikeState::Finished { .. } => return None,
+        | BikeState::Finished { .. }
+        | BikeState::NeverCame => return None,
     };
     Some(WorkLeft {
         here,
@@ -73,7 +74,7 @@ pub fn work_ahead(factory: &Factory, floor: &Floor) -> Vec<f64> {
             BikeState::Blocked { next_step, .. } | BikeState::OnTheWay { next_step, .. } => {
                 next_step
             }
-            BikeState::Finished { .. } => continue,
+            BikeState::Finished { .. } | BikeState::NeverCame => continue,
         };
         for (step, ahead) in ahead.iter_mut().enumerate().skip(next) {
             *ahead += factory.base_minutes(step, &bike.order).unwrap_or(0.0);
@@ -434,7 +435,7 @@ impl Moment<'_> {
         let time_left = self.minutes_until(bike.order.deadline);
         let mut waits = None;
         let (work, ways) = match bike.state {
-            BikeState::Finished { .. } => (0.0, 0.0), // not in `unfinished`
+            BikeState::Finished { .. } | BikeState::NeverCame => (0.0, 0.0), // not in `unfinished`
             BikeState::InWork {
                 step,
                 worker,
@@ -621,7 +622,7 @@ fn goes_to_paint(factory: &Factory, bike: &Bike) -> Option<usize> {
         BikeState::Blocked { next_step, .. } | BikeState::OnTheWay { next_step, .. } => {
             next_step <= paint
         }
-        BikeState::Finished { .. } => false,
+        BikeState::Finished { .. } | BikeState::NeverCame => false,
     };
     bike.order.colour.filter(|_| it_does)
 }
@@ -701,6 +702,7 @@ mod tests {
             mechanic_stays: None,
             mechanic_called_in: None,
             stock: None,
+            reputation: None,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -780,6 +782,7 @@ mod tests {
             now: NOW,
             orders_end: 2 * 1440 + 960,
             closes: 3 * 1440 + 960,
+            reputation: 100.0,
             bikes: bikes.collect(),
             unfinished: vec![0, 1, 2, 3, 4, 6, 7, 8, 9, 10],
             machines: vec![

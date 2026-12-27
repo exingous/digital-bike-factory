@@ -1,0 +1,144 @@
+//! Late orders cost reputation, and with it future orders (D-066).
+//!
+//! The reputation goes from 0 to 100 points, and changes once a week: on Monday morning, before
+//! anybody orders. Each order has a number too, drawn before the run. It only comes if the reputation
+//! is at least that high, so with 95 points 95% of the orders come. Every method meets the same orders
+//! with the same numbers, and loses only those that it deserves to lose.
+
+use crate::factory::MINUTES_PER_DAY;
+use crate::floor::{Bike, BikeState};
+use crate::made_up::WORKING_DAYS;
+use crate::money::MoneyNumbers;
+use crate::score::{Outcome, open_minutes_between};
+
+pub const MINUTES_PER_WEEK: u64 = WORKING_DAYS * MINUTES_PER_DAY;
+/// Then every customer orders.
+pub const BEST: f64 = 100.0;
+
+/// The part of the factory file about reputation, in points.
+#[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
+pub struct ReputationRules {
+    pub starts_at: f64,
+    /// After a week with as many late bikes as a usual week has bikes. Each late bike takes off the
+    /// same part of this, however many were due: else being late is cheap in a week with many.
+    pub falls_if_all_are_late: f64,
+    /// After a week in which none was late.
+    pub rises_if_none_is_late: f64,
+    /// That are ordered with the best reputation.
+    pub bikes_per_day: u64,
+}
+
+/// One week, as the report shows it.
+pub struct Week {
+    /// On Monday morning. It decides which orders of this week come.
+    pub reputation: f64,
+    /// So many bikes should have been out by a moment of this week, and so many of them were not.
+    pub due: u64,
+    pub late: u64,
+    /// The bikes that were ordered. `None` after the last week that brings orders.
+    pub ordered: Option<u64>,
+    /// The bikes of the customers who went somewhere else. After the last week that brings orders: so
+    /// many as would be missing in a usual week.
+    pub stayed_away: f64,
+    /// What those bikes would have left, in cents.
+    pub lost: u64,
+}
+
+impl ReputationRules {
+    /// The reputation on the Monday after a week with so many late bikes, when it was `before` on the
+    /// Monday of that week.
+    pub fn after(&self, before: f64, late: u64) -> f64 {
+        if late == 0 {
+            (before + self.rises_if_none_is_late).min(BEST)
+        } else {
+            let falls = self.falls_if_all_are_late * late as f64 / self.usual_week();
+            (before - falls).max(0.0)
+        }
+    }
+
+    /// How many bikes a week brings with the best reputation.
+    fn usual_week(&self) -> f64 {
+        (WORKING_DAYS * self.bikes_per_day) as f64
+    }
+
+    /// Every week of a run that is over, and more of them until every bike was due and the reputation
+    /// is back at its best. The first `with_orders` weeks bring orders.
+    pub fn weeks(
+        &self,
+        bikes: &[&Bike],
+        with_orders: u64,
+        money: &MoneyNumbers,
+        open_each_day: u64,
+    ) -> Vec<Week> {
+        let last_due = bikes.iter().map(|bike| week_of(bike.order.deadline)).max();
+        let mut weeks = Vec::new();
+        let mut reputation = self.starts_at;
+        for week in 0.. {
+            if week >= with_orders && Some(week) > last_due && reputation >= BEST {
+                break;
+            }
+            let (due, late) = due_in(week, bikes.iter().copied(), open_each_day);
+            let is_with_orders = week < with_orders;
+            let of_this_week = bikes.iter().filter(|b| week_of(b.order.release) == week);
+            let (gone, ordered): (Vec<&Bike>, Vec<&Bike>) =
+                of_this_week.partition(|bike| bike.state == BikeState::NeverCame);
+            let stayed_away = if is_with_orders {
+                gone.len() as f64
+            } else {
+                self.usual_week() * (BEST - reputation) / BEST
+            };
+            weeks.push(Week {
+                reputation,
+                due,
+                late,
+                ordered: is_with_orders.then_some(ordered.len() as u64),
+                stayed_away,
+                lost: (stayed_away * a_bike_leaves(money)).round() as u64,
+            });
+            reputation = self.after(reputation, late);
+        }
+        weeks
+    }
+}
+
+/// How many bikes were due in this week, which is over, and how many of them were late. An order
+/// that never came was never due.
+pub fn due_in<'a>(
+    week: u64,
+    bikes: impl Iterator<Item = &'a Bike>,
+    open_each_day: u64,
+) -> (u64, u64) {
+    let is_due =
+        |bike: &&Bike| week_of(bike.order.deadline) == week && bike.state != BikeState::NeverCame;
+    let (mut due, mut late) = (0, 0);
+    for bike in bikes.filter(is_due) {
+        due += 1;
+        late += u64::from(!was_on_time(bike, open_each_day));
+    }
+    (due, late)
+}
+
+/// What an average bike leaves after its material, in cents. Each model is ordered as often as the
+/// others: see `made_up.rs`.
+pub fn a_bike_leaves(money: &MoneyNumbers) -> f64 {
+    let sum = |amounts: &[u64]| amounts.iter().sum::<u64>() as f64;
+    let left = sum(&money.prices) - sum(&money.materials);
+    left.max(0.0) / money.prices.len() as f64
+}
+
+/// 0 is the first one of the run.
+fn week_of(minute: u64) -> u64 {
+    minute / MINUTES_PER_WEEK
+}
+
+fn was_on_time(bike: &Bike, open_each_day: u64) -> bool {
+    let BikeState::Finished { minute } = bike.state else {
+        return false;
+    };
+    let outcome = Outcome {
+        rush: bike.order.rush,
+        finished: true,
+        minutes_late: open_minutes_between(bike.order.deadline, minute, open_each_day),
+    };
+    outcome.on_time()
+}

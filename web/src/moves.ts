@@ -1,7 +1,7 @@
 // Turns the events of a week into where each bike, cart, worker and mechanic is, and into what the
 // page counts. No drawing and no React here. Minutes count from the first morning of the week.
 
-import type { Event, Factory, FindWay, Square, Week } from "./simulator.ts";
+import type { Factory, FindWay, PlayedWeek, Square, Week } from "./simulator.ts";
 
 export const MINUTES_PER_DAY = 24 * 60;
 
@@ -22,7 +22,7 @@ export type Order = {
   model: number;
   colour: string;
   rush: boolean;
-  arrives: number; // on paper. The bike exists when its first job starts.
+  arrives: number; // on paper. The bike exists when its first job starts. Infinity: never ordered
   deadline: number;
   painted: number; // Infinity: never
   gone: number; // finished; Infinity: never
@@ -118,7 +118,12 @@ export type Ride = {
 
 const NEVER = Number.POSITIVE_INFINITY;
 
-export function movesOf(factory: Factory, week: Week, events: Event[], findWay: FindWay): Moves {
+export function movesOf(
+  factory: Factory,
+  week: Week,
+  { events, neverOrdered }: Pick<PlayedWeek, "events" | "neverOrdered">,
+  findWay: FindWay,
+): Moves {
   const { base_minutes, carts, paint_step } = factory.numbers;
   const stepsOf = (model: number) =>
     base_minutes[model].flatMap((minutes, step) => (minutes === null ? [] : [step]));
@@ -139,6 +144,7 @@ export function movesOf(factory: Factory, week: Week, events: Event[], findWay: 
     moves: [],
     places: [],
   }));
+  for (const bike of neverOrdered) orders[bike].arrives = NEVER;
   const jobs: Job[][] = factory.machines.map(() => []);
   const repairs: Broken[][] = factory.machines.map(() => []);
   const conversions: Conversion[][] = factory.machines.map(() => []);
@@ -360,8 +366,8 @@ export function resultsOf(factory: Factory, moves: Moves, morning: number): Resu
   const closes = morning + factory.numbers.open_minutes;
   const late: number[] = [];
   const finished: number[] = [];
-  for (const { deadline, gone } of moves.orders) {
-    if (gone < morning) continue; // not here today
+  for (const { arrives, deadline, gone } of moves.orders) {
+    if (arrives === NEVER || gone < morning) continue; // not here today
     if (gone <= closes) finished.push(gone);
     if (gone > deadline) late.push(Math.max(deadline + 1, morning));
   }

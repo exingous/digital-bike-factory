@@ -660,6 +660,50 @@
       "title": "Range",
       "type": "object"
     },
+    "Reputation": {
+      "additionalProperties": false,
+      "description": "Late orders cost reputation, and with it future orders (D-066). In points: with 100 every\ncustomer orders, with 95 only 95%. rust/src/reputation.rs has the rules.",
+      "properties": {
+        "falls_if_all_are_late": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Falls If All Are Late",
+          "type": "integer"
+        },
+        "rises_if_none_is_late": {
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Rises If None Is Late",
+          "type": "integer"
+        },
+        "starts_at": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Starts At",
+          "type": "integer"
+        },
+        "where_from": {
+          "additionalProperties": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Where From",
+          "type": "object"
+        }
+      },
+      "required": [
+        "starts_at",
+        "falls_if_all_are_late",
+        "rises_if_none_is_late",
+        "where_from"
+      ],
+      "title": "Reputation",
+      "type": "object"
+    },
     "Score": {
       "additionalProperties": false,
       "description": "An order on time wins all its points, a late one less, a very late one none (D-027).",
@@ -970,6 +1014,17 @@
     },
     "paint_change": {
       "$ref": "#/$defs/PaintChange"
+    },
+    "reputation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Reputation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "score": {
       "$ref": "#/$defs/Score"

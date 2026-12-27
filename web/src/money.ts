@@ -70,7 +70,8 @@ export function linesOf(factory: Factory, moves: Moves, books: Books): { in: Lin
 
 function kindsOf(factory: Factory, moves: Moves): Kind[] {
   const { machines, areas, models, numbers } = factory;
-  const { money, conversions, express_parts, mechanic_stays, mechanic_called_in, stock } = numbers;
+  const { money, conversions, express_parts, mechanic_stays, mechanic_called_in } = numbers;
+  const { stock, reputation } = numbers;
   const { each_hour, at_most } = money.late_order_costs_percent;
   const dollars = (cents: number) => inMoney(factory, cents, cents % 100 ? 2 : 0);
   const orderOf = ({ order = 0 }: Entry) => moves.orders[order];
@@ -105,6 +106,13 @@ function kindsOf(factory: Factory, moves: Moves): Kind[] {
     reasons: ["mechanic called in"],
     partOf: machineOf,
     counted: "call",
+  };
+  const lost: Kind = {
+    name: "Customers lost",
+    about:
+      "After late bikes fewer customers order. This is what they would have left after the last week with orders, until the reputation is back at 100%.",
+    reasons: ["lost customers"],
+    partOf: () => "After the last week with orders",
   };
   const materials: Kind = {
     name: "Materials",
@@ -178,6 +186,7 @@ function kindsOf(factory: Factory, moves: Moves): Kind[] {
     ...(express_parts ? [express] : []),
     ...(mechanic_stays ? [stays] : []),
     ...(mechanic_called_in ? [calledIn] : []),
+    ...(reputation ? [lost] : []),
   ];
 }
 

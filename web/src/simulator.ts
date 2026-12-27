@@ -41,6 +41,8 @@ export type Factory = {
     mechanic_called_in?: { paid_at_least_minutes: number; price_of_an_hour: number };
     /** Material that has to be bought (D-065). Missing: all of it is always there. */
     stock?: { warehouse_cm3: number; express_percent_more: number };
+    /** Late orders cost reputation, and with it future orders (D-066). Missing: every order comes. */
+    reputation?: { falls_if_all_are_late: number };
     /** In cents. Rust works with it; the page only says how much something costs. */
     money: {
       prices: number[]; // of each model
@@ -264,12 +266,15 @@ const REASONS = [
   "insurance and office",
   "express material",
   "material left",
+  "lost customers",
 ] as const;
 export type Reason = (typeof REASONS)[number];
 const NUMBERS_PER_ENTRY = 5;
 
 export type PlayedWeek = {
   events: Event[];
+  /** Bikes of the week that nobody ordered, because the reputation was too low by then. */
+  neverOrdered: number[];
   /** What has come in and gone out until this minute, with nothing from the time after it. */
   moneyUntil: (minute: number) => Entry[];
   score: number;
@@ -309,6 +314,7 @@ export async function playWeek(
   // nobody holds `moneyUntil` any more.
   return {
     events: readEvents(run.log()),
+    neverOrdered: [...run.neverOrdered()],
     moneyUntil: (minute) => readEntries(run.money(minute)),
     score: run.score() ?? 0,
     colourChanges: run.colourChanges(),

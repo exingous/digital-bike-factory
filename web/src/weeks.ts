@@ -29,7 +29,7 @@ export async function letPlay(
 ): Promise<Played | undefined> {
   const run = await playWeek(start, method, isWanted);
   if (run === undefined) return undefined;
-  const moves = movesOf(factory, week, run.events, waysOf(start));
+  const moves = movesOf(factory, week, run, waysOf(start));
   const { moneyUntil } = run;
   const closes = (week.days - 1) * MINUTES_PER_DAY + factory.numbers.open_minutes;
   const booksAt = (minute: number) => booksOf(moneyUntil(minute), minute, minute >= closes);
