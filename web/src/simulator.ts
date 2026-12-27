@@ -273,6 +273,8 @@ const NUMBERS_PER_ENTRY = 5;
 
 export type PlayedWeek = {
   events: Event[];
+  /** Bikes of the week that nobody ordered, because the reputation was too low by then. */
+  neverOrdered: number[];
   /** What has come in and gone out until this minute, with nothing from the time after it. */
   moneyUntil: (minute: number) => Entry[];
   score: number;
@@ -312,6 +314,7 @@ export async function playWeek(
   // nobody holds `moneyUntil` any more.
   return {
     events: readEvents(run.log()),
+    neverOrdered: [...run.neverOrdered()],
     moneyUntil: (minute) => readEntries(run.money(minute)),
     score: run.score() ?? 0,
     colourChanges: run.colourChanges(),

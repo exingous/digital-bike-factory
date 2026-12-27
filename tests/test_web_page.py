@@ -137,7 +137,7 @@ import { jamAt, lateIn, waitsOf } from "./src/jams.ts";
 import { movesOf, resultsOf } from "./src/moves.ts";
 import { routeOf } from "./src/route.ts";
 import { walkerAt, walksOf } from "./src/walks.ts";
-import { chainFrom, reasonOf } from "./src/why.ts";
+import { chainFrom, ordersOnPaper, reasonOf } from "./src/why.ts";
 
 const factory = JSON.parse(readFileSync("src/files/factory.json", "utf8"));
 
@@ -189,11 +189,13 @@ const WEEK_IS_OVER = 5 * 24 * 60 + 960;
 async function play(factory, week, method, moments) {
   const minutes = week.days * 24 * 60;
   const start = openWeek(factory, week);
-  const { events, moneyUntil } = await playWeek(start, method);
-  const moves = movesOf(factory, week, events, waysOf(start));
-  const numbers = moments.map(([morning, now]) =>
-    numbersAt(resultsOf(factory, moves, morning), now),
-  );
+  const run = await playWeek(start, method);
+  const { moneyUntil } = run;
+  const moves = movesOf(factory, week, run, waysOf(start));
+  const numbers = moments.map(([morning, now]) => ({
+    ...numbersAt(resultsOf(factory, moves, morning), now),
+    onPaper: ordersOnPaper(moves, now).length,
+  }));
   const money = [...moments.map(([, now]) => now), WEEK_IS_OVER].map((now) => {
     const books = booksOf(moneyUntil(now), now, now >= WEEK_IS_OVER);
     return { ...books, lines: Object.values(linesOf(factory, moves, books)).flat() };
@@ -320,11 +322,22 @@ CONVERTS = EXPERT.model_copy(update={"conversion_must_ease": 1.0})
 VANS, STAYS, CALLS = "express_parts", "mechanic_stays", "mechanic_called_in"
 
 
-def website_week(week: int, *allowed: str, breakdowns: Sequence[Breakdown] | None = None) -> Run:
+def website_week(
+    week: int,
+    *allowed: str,
+    breakdowns: Sequence[Breakdown] | None = None,
+    reputation: int | None = None,
+) -> Run:
     """`breakdowns`: instead of those that were made up. `allowed`: what is still switched off in
     the factory file. `VANS`: parts can come by van. `STAYS`: mechanics stay after the shift to end
-    a repair. `CALLS`: they come from home for it."""
+    a repair. `CALLS`: they come from home for it. `reputation`: late orders cost it, and it begins
+    with so many points."""
     factory = load_factory(ROOT / "data/factory.json")
+    if reputation is not None:
+        rules = load_factory(ROOT / "data/factory-with-reputation.json").reputation
+        assert rules is not None
+        rules = rules.model_copy(update={"starts_at": reputation})
+        factory = factory.model_copy(update={"reputation": rules})
     for name in allowed:
         switched_on = getattr(factory, name).model_copy(update={"allowed": True})
         factory = factory.model_copy(update={name: switched_on})
@@ -368,14 +381,15 @@ def for_page(run: Run) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def played(browser_version: None) -> list[PlayedTwice]:
-    """Two weeks of the website, the first one by all methods. In a third week machines are
+    """Two weeks of the website, the first one by all methods. In the second one late orders cost
+    reputation, and it begins with 70 points, so some never come. In a third week machines are
     converted, and the first one breaks meanwhile. In a fourth one a van brings a part, and in a
     fifth one mechanics stay after the shift twice. In the sixth one all three are possible, and a
     mechanic is called in twice."""
     by: dict[RuleName, Rule] = {name: method_called(name).rule for name in get_args(RuleName)}
     games: list[tuple[Run, dict[RuleName, Rule]]] = [
         (website_week(1), by),
-        (website_week(12), {"network": by["network"]}),
+        (website_week(12, reputation=70), {"network": by["network"]}),
         (week_of_a_conversion(), {"expert": CONVERTS}),
         (website_week(3, VANS, breakdowns=FOR_A_VAN), {"expert": by["expert"]}),
         (website_week(4, STAYS, breakdowns=FOR_STAYS), {"expert": by["expert"]}),
@@ -708,11 +722,11 @@ import { sentence, signsOf } from "./src/words.ts";
 const { week, numbers, rule, minutes } = asked;
 const factory = { ...JSON.parse(readFileSync("src/files/factory.json", "utf8")), numbers };
 const start = openWeek(factory, week);
-const { events, moneyUntil } = await playWeek(start, { rule });
-const moves = movesOf(factory, week, events, waysOf(start));
+const run = await playWeek(start, { rule });
+const moves = movesOf(factory, week, run, waysOf(start));
 for (const now of minutes) {
   const floor = floorAt(factory, moves, now);
-  const books = booksOf(moneyUntil(now), now, false);
+  const books = booksOf(run.moneyUntil(now), now, false);
   console.log(JSON.stringify({
     sentence: sentence({ factory, moves, floor }, "P3"),
     sign: signsOf(factory, floor).find(({ of }) => of === "P3")?.text,
@@ -768,11 +782,11 @@ import { sentence, signsOf } from "./src/words.ts";
 const { week, numbers, minutes, rule, line } = asked;
 const factory = { ...JSON.parse(readFileSync("src/files/factory.json", "utf8")), numbers };
 const start = openWeek(factory, week);
-const { events, moneyUntil } = await playWeek(start, { rule });
-const moves = movesOf(factory, week, events, waysOf(start));
+const run = await playWeek(start, { rule });
+const moves = movesOf(factory, week, run, waysOf(start));
 for (const [now, sign] of minutes) {
   const floor = floorAt(factory, moves, now);
-  const books = booksOf(moneyUntil(now), now, false);
+  const books = booksOf(run.moneyUntil(now), now, false);
   const { out } = linesOf(factory, moves, books);
   const machine = factory.machines.findIndex((one) => one.sign === sign);
   console.log(JSON.stringify({
@@ -908,8 +922,11 @@ def test_the_route_of_a_bike_is_its_journey_until_now_with_the_steps_it_skips(
     played: list[PlayedTwice],
 ) -> None:
     for this in played:
+        ordered = this.simulation.finished()  # nobody can click on the others
         for (_, now), routes in zip(MOMENTS, this.page["routes"], strict=True):
             for order, journey, route in zip(this.orders, this.journeys, routes, strict=True):
+                if order.id not in ordered:
+                    continue
                 expected = route_at(this.run.factory, order, journey, now)
                 assert route == expected, f"{this.name}, {order.id}, minute {now}"
 

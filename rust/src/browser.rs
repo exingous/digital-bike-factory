@@ -139,6 +139,16 @@ impl Simulation {
         self.0.is_over()
     }
 
+    /// The bikes of customers who went somewhere else because the reputation was too low (D-066), by
+    /// their places in the week, as in `log`. Only ask when the run is over.
+    #[wasm_bindgen(js_name = neverOrdered)]
+    pub fn never_ordered(&self) -> Vec<u32> {
+        let came = self.0.came().into_iter().enumerate();
+        came.filter(|(_, came)| !came)
+            .map(|(bike, _)| bike as u32)
+            .collect()
+    }
+
     /// Points won out of 100, or `undefined` for a run without orders.
     pub fn score(&self) -> Option<f64> {
         self.0.score()
