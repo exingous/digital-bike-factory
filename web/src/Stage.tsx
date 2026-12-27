@@ -54,7 +54,7 @@ type StageProps = Omit<PictureProps, "chosen" | "picture" | "onDrawn"> & {
   edges?: Edges;
   hall?: typeof View; // no 3D: undefined
   view: RefObject<View | null>; // for the buttons that move the camera
-  onLost: () => void; // the browser took the 3D away
+  onLost: () => void; // the browser takes the 3D away again and again
   asked?: string; // the machine, the area or the bike that a panel tells more about
   onAsk?: (thing: string) => void; // somebody clicked on one. Without it, a click does nothing.
 };
@@ -66,8 +66,18 @@ export function Stage(props: StageProps) {
   const signs = useRef<HTMLDivElement>(null);
   const [chosen, setChosen] = useState<string>();
   const pressed = useRef<[x: number, y: number]>([0, 0]);
+  const losses = useRef<number[]>([]);
+  const [canvas, setCanvas] = useState(0); // which one
   const floor = floorOf(time.now);
   const { columns, rows } = shape(factory);
+
+  /** On a new canvas the 3D goes on at the same moment. */
+  const comeBack = useCallback(() => {
+    const now = performance.now();
+    losses.current = [...losses.current, now].filter((moment) => now - moment < A_WHILE);
+    if (losses.current.length < TOO_OFTEN) setCanvas((number) => number + 1);
+    else onLost();
+  }, [onLost]);
 
   /** The signs are not in the picture but above it, and go with it. */
   const placeSigns = useCallback(() => {
@@ -126,7 +136,7 @@ export function Stage(props: StageProps) {
       onPointerLeave={({ pointerType }) => pointerType === "mouse" && setChosen(undefined)}
     >
       {hall ? (
-        <Hall {...{ hall, view, onLost, covered, edges }} {...drawn} />
+        <Hall key={canvas} {...{ hall, view, covered, edges }} onLost={comeBack} {...drawn} />
       ) : (
         <FlatPicture {...drawn} />
       )}
@@ -160,6 +170,9 @@ export function Stage(props: StageProps) {
     </div>
   );
 }
+
+const TOO_OFTEN = 3; // times that the browser takes the 3D away
+const A_WHILE = 10 * 60_000; // milliseconds
 
 const NEWS = 2; // seconds that an amount rises: as in page.css
 const FAST = 1; // minutes in a second. Faster, too many amounts would rise at once.
@@ -276,7 +289,14 @@ function Hall(
   useEffect(() => {
     const { current } = canvas;
     if (current === null) return;
-    const scene = new hall(factory, current);
+    let scene: View;
+    try {
+      scene = new hall(factory, current);
+    } catch (error) {
+      console.error(error);
+      onLost();
+      return;
+    }
     view.current = scene;
     picture.current = scene;
     const page = document.documentElement;
@@ -347,21 +367,6 @@ function Hall(
       onContextMenu={(event) => event.preventDefault()} // the right button moves the factory
     />
   );
-}
-
-/** A phone: there the flat factory is easier to read, and loads faster. */
-export const SMALL_SCREEN = window.matchMedia("(max-width: 760px), (max-height: 480px)");
-
-/** The 3D is the largest part of the page, so it comes by itself. Not on a phone, and not on a computer
- * without a graphics chip: that is too slow, but ?view=3d in the address asks for it. */
-export function loadHall(): Promise<typeof View> | undefined {
-  const view = new URLSearchParams(window.location.search).get("view");
-  if (view === "flat" || SMALL_SCREEN.matches) return undefined;
-  const options = { failIfMajorPerformanceCaveat: view !== "3d" };
-  const canvas = document.createElement("canvas");
-  const test = canvas.getContext("webgl2", options) as WebGL2RenderingContext | null;
-  test?.getExtension("WEBGL_lose_context")?.loseContext(); // a browser has only a few
-  return test ? import("./hall/view.ts").then((file) => file.View) : undefined;
 }
 
 /** Visitors can ask their system for less movement. */

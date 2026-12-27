@@ -355,6 +355,17 @@ footer .main {
   display: flex;
 }
 
+/* The page is flat, but should not be (useHall.tsx). */
+.why-flat {
+  padding: 0 var(--edge) 14px;
+  color: var(--quiet);
+}
+.why-flat button {
+  margin-left: 6px;
+  background: var(--rule);
+  color: var(--ink);
+}
+
 dialog {
   width: min(620px, 100vw - 24px);
   max-height: calc(100dvh - 24px);

@@ -119,10 +119,16 @@ def website(browser_version: None, tmp_path_factory: pytest.TempPathFactory) -> 
 
 
 def visit(
-    folder: Path, address: str, steps: str, *flags: str, room: str | None = None
+    folder: Path,
+    address: str,
+    steps: str,
+    *flags: str,
+    room: str | None = None,
+    is_outdated: bool = False,
 ) -> list[dict[str, Any]]:
     """What a visitor sees who does these steps. Any complaint of the browser is a failure.
-    `room`: the address of a training room that serves the folder, to visit that instead."""
+    `room`: the address of a training room that serves the folder, to visit that instead.
+    `is_outdated`: when the page asks for itself, it hears that there is a newer one."""
     chrome = next(filter(None, map(shutil.which, CHROMES)), None)
     if chrome is None and "CI" not in os.environ:
         pytest.skip("needs Google Chrome")
@@ -131,6 +137,15 @@ def visit(
     told: queue.Queue[dict[str, Any]] = queue.Queue()
 
     class Server(SimpleHTTPRequestHandler):
+        def do_GET(self) -> None:
+            is_question = self.headers["Sec-Fetch-Mode"] != "navigate"
+            if is_outdated and is_question and "/visit.html" in self.path:
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"the page after an update")
+            else:
+                super().do_GET()
+
         def do_POST(self) -> None:
             told.put(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
             self.send_response(204)
@@ -491,6 +506,58 @@ def test_without_3d_the_flat_factory_comes_with_the_same_numbers(website: Path) 
 
     assert seen["picture"] == "flat"
     assert seen["rows"] == rows(1, {"network": NETWORK, "expert": EXPERT}, day=2)
+
+
+def test_a_lost_3d_comes_back_at_the_same_moment_until_it_is_lost_again_and_again(
+    website: Path,
+) -> None:
+    steps = """
+      const lose = async () => {
+        await until(() => page.dataset.near);  // it was drawn
+        const lost = one(".stage canvas");
+        lost.getContext("webgl2").getExtension("WEBGL_lose_context").loseContext();
+        await until(() => !lost.isConnected);
+      };
+      await until(isPlayed);
+      choose(".clock select", "3");
+      button("What came in").click();
+      await lose();
+      await until(() => page.dataset.near);
+      look();
+      await lose();
+      await lose();
+      look();
+      one(".why-flat button").click();
+      await until(() => page.dataset.near);
+      look();
+    """
+
+    back, lost, asked = visit(website, "?week=1&view=3d", steps)
+
+    assert [seen["picture"] for seen in (back, lost, asked)] == [
+        *("in-3d has-panel", "flat has-panel", "in-3d has-panel")
+    ]
+    assert back["now"] == lost["now"] == asked["now"] == "Thursday of week 1 15:45"
+
+
+def test_a_page_from_before_an_update_loads_itself_again_but_only_once(
+    website: Path, tmp_path: Path
+) -> None:
+    folder = tmp_path / "server" / website.name
+    shutil.copytree(website, folder)
+    [file] = folder.glob("assets/view-*.js")
+    file.unlink()
+    steps = """
+      await until(() => one(".why-flat"));
+      const [visit] = performance.getEntriesByType("navigation");
+      if (visit.type !== "reload") complain("it did not get the new version");
+      await pause(2);  // in a circle, it would never get to the end of this
+      look();
+    """
+
+    [seen] = visit(folder, "?week=1&view=3d", steps, is_outdated=True)
+
+    assert seen["picture"] == "flat"
 
 
 def test_while_it_trains_the_newest_network_takes_over_and_an_earlier_one_plays_the_same_week(

@@ -4,8 +4,8 @@
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import startRust from "../../../rust/web/pkg/bikefactory_core.js";
-import { loadHall } from "../Stage.tsx";
 import type { Factory } from "../simulator.ts";
+import { loadHall } from "../useHall.tsx";
 import { ask, askFactory, type State } from "./room.ts";
 import { TrainingRoom } from "./TrainingRoom.tsx";
 import "../shared.css";

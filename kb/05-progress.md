@@ -67,6 +67,7 @@ not see the stock and fails with it. It learns to buy in E21-S03, and then data/
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-27 · A fallback that never tries again looks like a second, worse product: Leo saw the page flat for good after one failure of the 3D. Say why, and offer a way back.
 - 2026-12-26 · Look up which weeks are unused before a run, not during it. And when three good ways to learn end at the same profit, look for new choices in
   the factory, not for a fourth way to learn (D-057).
 - 2026-12-26 · Time the whole loop, not only the Rust part: up to 80% of a generation was Python making up weeks on one core. And a check with a time limit

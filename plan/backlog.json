@@ -3739,6 +3739,42 @@
             "model": "opus",
             "tokens": 310000
           }
+        },
+        {
+          "id": "E16-S03",
+          "title": "The 3D comes back by itself",
+          "type": "feature",
+          "user_story": "As a visitor, I want to see the factory in 3D each time I come, so that the page never looks like a lesser one by accident.",
+          "description": "Leo saw the page flat at one address and in 3D at another on 2026-12-27; the address was not the reason. The page tries the 3D once. If the graphics chip drops it, or the 3D file is gone because a new version was put online (GitHub keeps the old page for 10 minutes), it stays flat for good, without a word.",
+          "acceptance_criteria": [
+            "When the browser takes the 3D away, it comes back by itself, at the same moment of the run",
+            "When the 3D file can't be loaded because the page is from before an update, the page gets the new version once, and never reloads in a circle",
+            "Where the page stays flat on a computer, it says why in a few words and one button tries the 3D"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E16-S02"
+          ],
+          "priority": "must",
+          "size": "S",
+          "estimate": {
+            "tokens": 80000,
+            "model": "opus",
+            "why": "well-defined fix",
+            "effort": "high"
+          },
+          "tags": [],
+          "check": "In Chrome, take the 3D away with WEBGL_lose_context: the hall comes back",
+          "status": "done",
+          "result": {
+            "prs": [
+              96
+            ],
+            "model": "opus",
+            "tokens": 178000
+          }
         }
       ]
     },
@@ -4130,8 +4166,7 @@
           },
           "tags": [],
           "check": "Break data/factory.json in five ways and read the same message in the terminal and in the browser",
-          "status": "todo",
-          "result": null
+          "status": "todo"
         },
         {
           "id": "E18-S11",
@@ -4167,8 +4202,7 @@
           },
           "tags": [],
           "check": "Read the list, and `make check`",
-          "status": "todo",
-          "result": null
+          "status": "todo"
         }
       ]
     },
@@ -4504,8 +4538,7 @@
           },
           "tags": [],
           "check": "Play a run with a method that teaches a third person to sand, and read who can sand at the end",
-          "status": "todo",
-          "result": null
+          "status": "todo"
         },
         {
           "id": "E20-S04",
@@ -4535,8 +4568,7 @@
           },
           "tags": [],
           "check": "`bikefactory run` with illness switched on says who was missing",
-          "status": "todo",
-          "result": null
+          "status": "todo"
         }
       ]
     },
@@ -6322,8 +6354,7 @@
           },
           "tags": [],
           "check": "`time make test`",
-          "status": "todo",
-          "result": null
+          "status": "todo"
         }
       ]
     }
