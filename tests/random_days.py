@@ -157,7 +157,10 @@ def with_conversions(luck: random.Random, factory: Factory) -> Factory:
     """The same factory, where a mechanic can turn a machine into one for another step (D-048). The
     steps are in one family, or in two."""
     data = json.loads(factory.model_dump_json())
-    steps = [step for step in factory.steps if step != factory.paint_change.step]
+    of_large = {step for machine in factory.machines if machine.is_large for step in machine.steps}
+    steps = [s for s in factory.steps if s != factory.paint_change.step and s not in of_large]
+    if len(steps) < 2:
+        return factory
     luck.shuffle(steps)
     end = luck.randint(2, len(steps))
     families = [steps[:end], steps[end:]] if end <= len(steps) - 2 else [steps[:end]]
@@ -167,6 +170,41 @@ def with_conversions(luck: random.Random, factory: Factory) -> Factory:
         "minutes": luck.choice([1, 30, 60, 200]),
         "missed_after_hours": luck.choice([1, 1, 3, 12]),
     }
+    return Factory.model_validate(data)
+
+
+def with_large_machines(luck: random.Random, factory: Factory) -> Factory:
+    """The same factory with some large machines (D-063): for several steps, in one go or one at a
+    time, for several bikes, with several people."""
+    data = json.loads(factory.model_dump_json())
+    steps = list(factory.steps)
+    for place, machine in enumerate(factory.machines):
+        later = steps[steps.index(machine.step) + 1 :]
+        others = [step for step in steps if step != machine.step]
+        while luck.random() < 0.7:
+            in_one_go = bool(later) and luck.random() < 0.4
+            also = later[: luck.randint(1, 2)] if in_one_go else []
+            if not in_one_go and luck.random() < 0.4:
+                also = luck.sample(others, luck.randint(1, 2))
+            large = {
+                "id": machine.id,
+                "step": machine.step,
+                "also": also,
+                "in_one_go": in_one_go,
+                "bikes": luck.choice([1, 2, 5]),
+                "people": luck.choice([1, 2, 3]),
+                "minutes": luck.choice([None, luck.randint(1, 60)]),
+            }
+            if "Paint" in (machine.step, *also):
+                large["colour_change_minutes"] = luck.choice([None, 1, 30])
+            machines = [*data["machines"]]
+            machines[place] = large
+            try:
+                Factory.model_validate(data | {"machines": machines})
+            except ValidationError:
+                continue  # never enough people who know it
+            data["machines"] = machines
+            break
     return Factory.model_validate(data)
 
 

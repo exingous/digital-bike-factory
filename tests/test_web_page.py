@@ -22,6 +22,7 @@ from random_days import (
     with_carts,
     with_conversions,
     with_express_parts,
+    with_large_machines,
     with_mechanics_called_in,
     with_mechanics_who_stay,
     with_reputation,
@@ -434,6 +435,7 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
         *(new_network(seed, with_more=True) for seed in (2, 5)),
         *(new_network(seed, with_more=True, with_sooner=True) for seed in (1, 2)),
         new_network(1, with_stock=True),  # it also buys the material
+        new_network(1, with_large=True),  # it also says which bikes go into a large machine
     ):
         rules.append(Network([number or luck.gauss(0, 0.3) for number in new.numbers]))
     hard = shorter(Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, "hard"))
@@ -463,7 +465,7 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
                 summary.colour_changes * weeks,
                 sum(entry.cents for entry in entries) / 100,
             )
-    assert len(seen) == 24  # every kind of event was compared
+    assert len(seen) == 26  # every kind of event was compared
     assert stayed_away > 1_000
 
 
@@ -539,15 +541,18 @@ def _awkward_runs() -> list[Run]:
     """Small factories: half of them without a map and carts, some without limits, and half with
     machines that can be converted, where every machine breaks after 3 hours. In some of them a van
     can bring a part, in some mechanics stay after the shift or are called in, and in some material
-    has to be bought. In the last ones late orders cost reputation: these go on for 3 weeks."""
+    has to be bought. In 4 of them late orders cost reputation: these go on for 3 weeks. The last
+    ones have large machines."""
     runs = []
-    for seed in range(24):
+    for seed in range(32):
         luck = random.Random(seed)
         factory = small_factory(luck)
+        if seed >= 24:
+            factory = with_large_machines(luck, factory)
         if seed % 2:
             factory = with_carts(luck, factory)
-        days = [small_day(luck, factory) for _ in range(2 if seed < 20 else 13)]
-        if seed >= 20:
+        days = [small_day(luck, factory) for _ in range(13 if 20 <= seed < 24 else 2)]
+        if 20 <= seed < 24:
             factory = with_reputation(luck, factory)
             days = needing_reputation(luck, days)
         variation = draw_variation(factory, days, seed)

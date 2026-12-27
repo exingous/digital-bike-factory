@@ -3,6 +3,7 @@
 import json
 import random
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,7 @@ from random_days import (
     small_factory,
     with_conversions,
     with_express_parts,
+    with_large_machines,
     with_mechanics_called_in,
     with_mechanics_who_stay,
 )
@@ -343,9 +345,12 @@ def test_a_breakdown_makes_nobody_pay_twice_for_the_same_paint_materials_or_minu
 def test_every_amount_comes_from_the_log_and_none_is_counted_twice() -> None:
     """Worked out again from the journey of each order, slowly, minute by minute."""
     met = set()
-    for seed in range(200):
+    shared = 0
+    for seed in range(300):  # the last 100 have large machines (D-063)
         luck = random.Random(f"money {seed}")
         factory = small_factory(luck)
+        if seed >= 200:
+            factory = with_large_machines(luck, factory)
         days = [_some_rush(luck, small_day(luck, factory)) for _ in range(luck.randint(1, 2))]
         days += [Day(id="rest", seed=0, orders=())] * luck.randint(0, 1)
         variation = draw_variation(factory, days, seed)
@@ -371,11 +376,32 @@ def test_every_amount_comes_from_the_log_and_none_is_counted_twice() -> None:
         met |= {entry.reason for entry in entries}
 
         by_hand = _from_the_journeys(factory, days, run)
-        assert sorted(entries, key=repr) == sorted(by_hand, key=repr), seed
+        one_for_each_job = _with_shares_added_up(entries)
+        shared += len(one_for_each_job) < len(entries)
+        assert sorted(one_for_each_job, key=repr) == sorted(by_hand, key=repr), seed
         summary = run.summary()
         assert summary is not None
         assert summary.profit == sum(entry.cents for entry in by_hand) / 100
     assert len(met) == 15  # every reason was compared
+    assert shared > 30  # so many runs had several bikes on one machine
+
+
+def _with_shares_added_up(entries: Sequence[Entry]) -> list[Entry]:
+    """Bikes that are on one machine together share the paint, the energy and the extra hours: each
+    pays the same, to the cent. Here the job pays, and no order."""
+    jobs: dict[tuple[int, Reason, str | None], list[Entry]] = {}
+    others = []
+    for entry in entries:
+        if entry.reason in ("paint", "energy", "work after the shift"):
+            jobs.setdefault((entry.minute, entry.reason, entry.machine), []).append(entry)
+        else:
+            others.append(entry)
+    for shares in jobs.values():
+        cents = [entry.cents for entry in shares]
+        assert max(cents) - min(cents) <= 1, shares
+        order = shares[0].order if len(shares) == 1 else None
+        others.append(replace(shares[0], cents=sum(cents), order=order))
+    return others
 
 
 def _some_rush(luck: random.Random, day: Day) -> Day:
@@ -387,6 +413,7 @@ def _from_the_journeys(factory: Factory, days: list[Day], run: Simulation) -> li
     money, log, late = factory.money, run.log(), run.minutes_late()
     assert money is not None
     entries = []
+    jobs_paid: set[tuple[str, int]] = set()  # machine and start
     orders = bikes_in_a_row(days)
     closes = (len(days) - 1) * MINUTES_PER_DAY + open_minutes(factory)
 
@@ -402,24 +429,31 @@ def _from_the_journeys(factory: Factory, days: list[Day], run: Simulation) -> li
 
     for order in orders:
         one, begun = money.bikes[order.model], False
-        for visit in visits(order, log):
+        for visit in visits(order, log, factory):
             this = order.id, visit.machine
-            shift = factory.shifts[factory.workers[visit.worker].shift]
-            here = range(
-                parse_time(shift.start, factory.opens), parse_time(shift.end, factory.opens)
-            )
             minutes = range(visit.start, visit.end)
+            # The job pays once for all the bikes that are in it.
+            is_paid = (visit.machine, visit.start) in jobs_paid
+            jobs_paid.add((visit.machine, visit.start))
+            job = order.id if visit.bikes == 1 else None, visit.machine
             energy = Fraction(str(money.energy_for_a_machine_hour)) * len(minutes) / 60
-            pay(visit.end, "energy", energy, *this)
-            after = sum(minute % MINUTES_PER_DAY not in here for minute in minutes)
-            if after:
+            if not is_paid:
+                pay(visit.end, "energy", energy, *job)
+            after = 0
+            for worker in (visit.worker, *visit.helpers):
+                shift = factory.shifts[factory.workers[worker].shift]
+                here = range(
+                    parse_time(shift.start, factory.opens), parse_time(shift.end, factory.opens)
+                )
+                after += sum(minute % MINUTES_PER_DAY not in here for minute in minutes)
+            if after and not is_paid:
                 an_hour = Fraction(str(money.hour_of_work_after_the_shift))
-                pay(visit.end, "work after the shift", an_hour * after / 60, *this)
+                pay(visit.end, "work after the shift", an_hour * after / 60, *job)
             if len(minutes) > visit.paint_change_minutes:  # the work itself has begun
                 begins = visit.start + visit.paint_change_minutes
-                if visit.paint_change_minutes:
+                if visit.paint_change_minutes and not is_paid:
                     paint = Fraction(str(money.paint_for_a_colour_change))
-                    pay(begins, "paint", paint, *this)
+                    pay(begins, "paint", paint, *job)
                 if not begun:
                     materials = Fraction(str(one.materials))
                     pay(begins, "materials", materials, *this)

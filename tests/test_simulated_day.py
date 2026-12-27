@@ -17,6 +17,7 @@ from random_days import (
     with_carts,
     with_conversions,
     with_express_parts,
+    with_large_machines,
     with_mechanics_called_in,
     with_mechanics_who_stay,
 )
@@ -591,12 +592,15 @@ def test_a_free_cart_takes_the_nearest_bike_even_after_closing_or_from_a_broken_
 
 def test_the_factory_never_locks_up_for_ever() -> None:
     """With one place per machine, hardly any workers and many breakdowns, every bike is finished
-    in the end, whoever chooses. In two of three factories carts bring the bikes, often only one."""
+    in the end, whoever chooses. In two of three factories carts bring the bikes, often only one.
+    The last 100 have large machines (D-063)."""
     rest = [Day(id="rest", seed=0, orders=())] * 90
     blocked = waited_for_a_cart = 0
-    for seed in range(300):
+    for seed in range(400):
         luck = random.Random(f"cramped {seed}")
         factory = cramped(luck, small_factory(luck))
+        if seed >= 300:
+            factory = with_large_machines(luck, factory)
         if seed % 3:
             factory = with_carts(luck, factory)
         days = [small_day(luck, factory) for _ in range(3)]
@@ -621,9 +625,11 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
     expert = load_expert(ROOT / "data/expert-rule.json").rule
     assert isinstance(expert, ExpertSettings)
     rules.append(expert.model_copy(update={"conversion_must_ease": 0}))  # it converts more often
-    for seed in range(400):
+    for seed in range(700):  # the last 300 have large machines (D-063)
         luck = random.Random(seed)
         factory = large if seed < 4 else small_factory(luck)
+        if seed >= 400:
+            factory = with_large_machines(random.Random(f"large {seed}"), factory)
         days = [small_day(luck, factory) for _ in range(luck.randint(1, 3))]
         if seed < 4:  # then a day without new orders
             days = list(Runs(large, "tuning").run(seed, days=luck.randint(1, 2)).days)
@@ -637,6 +643,7 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
         breakdowns = small_breakdowns(luck, factory, days, variation)
         if can_convert := seed % 5 < 4:
             factory = with_conversions(random.Random(f"conversions {seed}"), factory)
+            can_convert = factory.machines_can_be_converted
         if can_hurry := seed % 7 < 5:
             factory = with_express_parts(random.Random(f"express {seed}"), factory)
         # The second one: so that a next shift begins at once.
@@ -680,6 +687,8 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
                 played.play(rules[seed // 2 % 4], stop_at=made + 1)
             elif played.conversions() and luck.random() < 0.6:
                 played.convert(None)
+            elif played.may_start() and luck.random() < 0.2:
+                played.choose(None)
             else:  # any choice at all must respect the rules
                 place = luck.randrange(len(options))
                 picks.append(options[place])
@@ -688,14 +697,17 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
         log = played.log()
         chose = Counter(type(options[0]).__name__ for _, options in offers)
         paid_for = Counter(type(help).__name__ for _, help, _ in help_offered)
+        happened = Counter(event.what for event in log)
         assert played.choices_made() == [
-            chose["Trio"],
+            happened["choice"],
             chose["Repair"],
             chose["Conversion"],
             paid_for["ExpressPart"],
             paid_for["Call"],
             paid_for["Repair"],  # done by a mechanic who may stay
             0,  # nobody has to buy material here
+            happened["helps"],
+            chose["Trio"] - happened["choice"] - happened["helps"],  # no more bikes: not in the log
         ]
 
         finished = played.finished()
@@ -709,13 +721,15 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
                 met["worked outside the shift more than once"] += len(work) > 1
         if seed % 2:
             chosen = [
-                event.trio
-                if event.what == "choice"
-                else event.repair
+                event.repair
                 if event.what == "sent"
                 else event.conversion
+                if event.what == "converting"
+                else event.trio
                 for event in log
-                if event.what == "choice" or event.what == "sent" or event.what == "converting"
+                if event.what in ("choice", "helps", "goes in too")
+                or event.what == "sent"
+                or event.what == "converting"
             ]
             assert chosen == picks
 
@@ -726,8 +740,8 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
         )
         met["machine broken at the end"] += bool(replay.broken)
         met["bike blocked at the end"] += bool(replay.blocked)
-    # All 51 rare situations were met at least 3 times, or the days are too easy to prove much.
-    assert len(met) == 51 and min(met.values()) >= 3, met.most_common()
+    # All 66 rare situations were met at least 3 times, or the days are too easy to prove much.
+    assert len(met) == 66 and min(met.values()) >= 3, met.most_common()
 
 
 def test_every_method_plays_as_if_each_of_several_equal_bikes_were_offered() -> None:

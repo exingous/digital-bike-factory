@@ -351,7 +351,7 @@ def test_it_says_who_took_each_choice_and_what_an_ai_never_learned(capsys: Outpu
     run = Runs(factory, "tuning").run(1003).start()
     run.play(OLD)
     shown = words(who_chose(factory, run, "old AI", OLD))
-    jobs, repairs, conversions, vans, calls, stays, _ = run.choices_made()
+    jobs, repairs, conversions, vans, calls, stays, *_ = run.choices_made()
     # Where only one job or repair could start, nobody has chosen.
     only_one = Counter(
         event.what
@@ -391,7 +391,7 @@ def test_it_says_who_took_each_choice_and_what_an_ai_never_learned(capsys: Outpu
     with_stock = load_factory(ROOT / "data/factory-with-stock.json")
     run = Runs(with_stock, "tuning").run(1003).start()
     run.play("closest-deadline")
-    times = run.choices_made()[-1]
+    times = run.choices_made()[6]
     assert times % len(run.stock()) == 0 < times
     for rule, who in ("closest-deadline", "the simple rule"), (load_expert(EXPERT).rule, "it"):
         text = " ".join(who_chose(with_stock, run, "it", rule).split())
