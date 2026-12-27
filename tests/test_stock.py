@@ -97,6 +97,59 @@ def test_an_example_with_an_express_delivery_agrees_with_the_one_worked_by_hand(
         assert line in money, "\n".join(money)
 
 
+def test_a_bike_never_waits_for_material_that_it_does_not_need() -> None:
+    """Paint for 2 red and 2 blue bikes is there, and 2 motors. A bike is painted, and gets its
+    motor, in one job of an hour. More comes on day 3."""
+    colours = ("red", "blue")
+    large = json.loads((ROOT / "data/factory.json").read_text("utf-8"))
+    factory = json.loads(one_worker(60).model_dump_json())
+    paint = {
+        "step": "Paint",
+        "normal_days": 2,
+        "express_days": 1,
+        "m3_for_a_bike": 0.1,
+        "share_of_the_price": 1,
+        "buy_for_days": 1,
+    }
+    models = {"City": factory["models"]["City"], "E-City": factory["models"]["City"]}
+    factory |= {
+        "bikes_per_day": 4,  # one of each model and colour
+        "models": models,
+        "paint_change": {"step": "Paint", "minutes": 0},
+        "new_orders": large["new_orders"] | {"colours": colours},
+        "stock": FRAMES
+        | {
+            "materials": {
+                "Paint": paint | {"one_for_each_colour": True},
+                "Motor": paint | {"only_for": ["E-City"]},
+            }
+        },
+    }
+    factory["money"]["bikes"] = {
+        "City": {"price": 600, "materials": 100},
+        "E-City": {"price": 900, "materials": 200},
+    }
+    both_run_out = {"model": "E-City", "colour": "red", "quantity": 2, "deadline": "10:00"}
+    needs_red = {"model": "City", "colour": "red", "deadline": "11:00"}
+    needs_a_motor = {"model": "E-City", "colour": "blue", "deadline": "11:00"}
+    needs_neither = {"model": "City", "colour": "blue", "deadline": "24:00"}
+    built = Factory.model_validate(factory)
+    days = [
+        Day.model_validate(day, context={"factory": built})
+        for day in (a_day(both_run_out, needs_red, needs_a_motor, needs_neither), a_day(), a_day())
+    ]
+    exactly = {bike.id: {"Paint": 100} for bike in bikes_in_a_row(days)}
+
+    run = Simulation(built, days, exactly, [])
+    run.play()
+
+    waits = {(e.order, e.material) for e in run.log() if isinstance(e, MissingEvent) and e.order}
+    assert waits == {("day 1 O2", "Paint red"), ("day 1 O3", "Motor")}
+    finished = run.finished()
+    assert finished["day 1 O4"] == 3 * 60  # right after the first two
+    assert finished["day 1 O2"] == 2 * MINUTES_PER_DAY + 60
+
+
 def test_what_came_in_was_used_or_is_left_on_many_random_runs() -> None:
     """Each material is followed through the whole log. If the warehouse is large enough, every bike
     is finished: none waits for ever for something that is never bought."""
@@ -168,6 +221,7 @@ def follow_the_material(factory: Factory, days: list[Day], run: Simulation) -> C
             more = factory.stock.express_costs_percent_more if one.express else 0
             assert abs(one.paid - one.amount * (100 + more) / 100) <= 0.5 and one.amount > 0
             on_the_way.append(one)
+            for_the_hurry += one.paid - one.amount
             met["bought by express"] += one.express
             m3 = sum(kind.m3_for_1 * there[name] for name, kind in about.items())
             m3 += sum(about[other.material].m3_for_1 * other.amount for other in on_the_way)
@@ -187,7 +241,9 @@ def follow_the_material(factory: Factory, days: list[Day], run: Simulation) -> C
             assert (event.order, event.material) not in missing, f"it was there: {event}"
         elif isinstance(event, MissingEvent) and event.what == "missing":
             assert event.order and (event.order, event.material) not in missing
-            assert there[event.material] < about[event.material].needs[bikes[event.order].model]
+            bike, kind = bikes[event.order], about[event.material]
+            assert kind.colour in (None, bike.colour)
+            assert there[event.material] < kind.needs[bike.model]
             missing.add((event.order, event.material))
             met["a bike waits for material"] += 1
         elif isinstance(event, JobEvent):
@@ -221,7 +277,6 @@ def test_with_plenty_of_everything_it_plays_and_earns_as_a_factory_without_stock
     without = load_factory(ROOT / "data/factory.json")
     with_stock = load_factory(WITH_STOCK)
     assert with_stock.stock is not None
-            for_the_hurry += one.paid - one.amount
     assert with_stock.model_copy(update={"stock": None}) == without
     changes = {"warehouse_m3": 100_000, "express_costs_percent_more": 0}
     data = json.loads(with_stock.model_dump_json())
@@ -284,6 +339,9 @@ def test_a_stock_that_could_not_work_is_refused_with_every_reason(tmp_path: Path
         data["stock"] |= changes
         file = tmp_path / "factory.json"
         file.write_text(json.dumps(data), "utf-8")
+        return file
+
+    def refused(changes: dict[str, Any], **materials: dict[str, Any]) -> str:
         with pytest.raises(FactoryError) as error:
             load_factory(changed(changes, **materials))
         return str(error.value)
@@ -307,6 +365,3 @@ def test_a_stock_that_could_not_work_is_refused_with_every_reason(tmp_path: Path
     assert load_factory(changed({"warehouse_m3": full})).stock
     too_small = refused({"warehouse_m3": round(full - 0.000_001, 6)})
     assert f"too small for all that is bought up to buy_for_days: that takes {full}" in too_small
-        return file
-
-    def refused(changes: dict[str, Any], **materials: dict[str, Any]) -> str:

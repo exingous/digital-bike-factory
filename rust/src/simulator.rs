@@ -1159,6 +1159,7 @@ mod tests {
     use crate::factory::{FactoryNumbers, Shift, Worker};
     use crate::map::Drawing;
     use crate::score::ScoreRules;
+    use crate::stock::{MaterialNumbers, StockNumbers};
 
     #[test]
     fn whoever_chooses_sees_neither_real_times_nor_orders_and_breakdowns_to_come() {
@@ -1186,6 +1187,48 @@ mod tests {
         // `{:?}` writes out every field, also those somebody adds later.
         let seen = |run: &Simulation| format!("{:?}", run.floor());
         assert_eq!(seen(&calm), seen(&unlucky));
+    }
+
+    #[test]
+    fn whoever_buys_sees_no_order_to_come() {
+        // One material, and a bike needs 100 of it. A usual day is one bike, and the warehouse is filled
+        // up for 4 days. The two runs only differ in how many bikes will be ordered on days 2 to 4.
+        let morning_of_day_2 = |later: Vec<Order>| {
+            let mut factory = factory(vec![0], vec![Some(10.0)], vec![None], 1);
+            factory.numbers.stock = Some(StockNumbers {
+                warehouse_cm3: 1000,
+                express_percent_more: 30,
+                materials: vec![MaterialNumbers {
+                    step: 0,
+                    colour: None,
+                    needs: vec![100],
+                    place: (1, 1),
+                    used_on_a_usual_day: 100,
+                    buy_for_days: 4,
+                    normal_days: 3,
+                    express_days: 1,
+                }],
+            });
+            // Three bikes on day 1. The one of day 2 makes the run stop there, with a choice.
+            let today = [0, 0, 0, MINUTES_PER_DAY].map(order).to_vec();
+            let orders = [today, later].concat();
+            let percents = vec![vec![100]; orders.len()];
+            let mut run = Simulation::new(factory, orders, percents, vec![], 5).unwrap();
+            for _ in 0..3 {
+                run.choose(0).unwrap();
+            }
+            run
+        };
+        // Everybody knows on which day the last orders come, so that is the same.
+        let calm = morning_of_day_2(vec![order(3 * MINUTES_PER_DAY + 60)]);
+        let five_a_day = (0..15).map(|n| order((1 + n / 5) * MINUTES_PER_DAY + 60));
+        let busy = morning_of_day_2(five_a_day.collect());
+
+        assert_eq!(calm.floor().now, MINUTES_PER_DAY);
+        assert!(!calm.floor().stock[0].on_the_way.is_empty()); // it did buy something
+        assert_eq!(calm.log(), busy.log());
+        let seen = |run: &Simulation| format!("{:?}", run.floor());
+        assert_eq!(seen(&calm), seen(&busy));
     }
 
     #[test]
