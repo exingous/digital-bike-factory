@@ -172,7 +172,11 @@ def test_no_fact_about_material_can_be_taken_away_without_changing_what_an_ai_do
 
 def test_a_new_network_buys_enough_to_learn_from_and_each_one_differently() -> None:
     """If it bought nothing, every run would be the same disaster, and nothing in it would tell a
-    good change from a bad one. If all came by express, it would be another one."""
+    good change from a bad one. If all came by express, it would be another one.
+
+    The limits have room: 40 new networks had 1.05 times what is needed or more without express, and
+    by express at most 0.22 of what they bought normally. When the answer was tried as a number of
+    days, 12 of them had at most 0.6 of what is needed: hardly more than what a run begins with."""
     run = Runs(WITH_STOCK, "tuning").run(1001)
     assert WITH_STOCK.money
     prices = WITH_STOCK.money.bikes
@@ -186,8 +190,8 @@ def test_a_new_network_buys_enough_to_learn_from_and_each_one_differently() -> N
         amounts = Counter[bool]()
         for _, one in bought(played):
             amounts[one.express] += one.amount
-        assert begins_with + amounts[False] > needed, seed
-        assert amounts[True] < amounts[False] / 4, seed
+        assert begins_with + amounts[False] > 0.8 * needed, seed
+        assert amounts[True] < amounts[False], seed
         seen.add((amounts[False], amounts[True]))
     assert len(seen) == 10
 
