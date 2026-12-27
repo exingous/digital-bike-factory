@@ -15,6 +15,7 @@ from typing import Any, get_args
 
 import pytest
 from random_days import (
+    needing_reputation,
     small_breakdowns,
     small_day,
     small_factory,
@@ -23,6 +24,7 @@ from random_days import (
     with_express_parts,
     with_mechanics_called_in,
     with_mechanics_who_stay,
+    with_reputation,
     with_stock,
 )
 from what_happened import (
@@ -45,6 +47,7 @@ from bikefactory.orders import (
     bikes_in_a_row,
     open_minutes,
     orders_in_a_row,
+    weeks_of_orders,
 )
 from bikefactory.results import run_numbers
 from bikefactory.rules import ExpertSettings, Network, Rule, RuleName, method_called, new_network
@@ -62,6 +65,7 @@ from bikefactory.simulator import (
     RideEvent,
     colours_of,
     draw_variation,
+    factory_for_rust,
     rule_for_rust,
     run_for_rust,
 )
@@ -106,9 +110,9 @@ import { playWeek, waysOf } from "./src/simulator.ts";
 initSync({ module: readFileSync("../rust/web/pkg/bikefactory_core_bg.wasm") });
 const asked = JSON.parse(readFileSync(0, "utf8"));
 // The weeks of these tests are not only those that the page makes up by itself.
-const openWeek = ({ numbers }, { orders, percents, breakdowns, days }) => {
+const openWeek = ({ numbers }, { orders, percents, breakdowns, needs_reputation, days }) => {
   const bikes = orders.flatMap(({ quantity, ...bike }) => Array(quantity).fill(bike));
-  return new Simulation(numbers, bikes, percents, breakdowns, days);
+  return new Simulation(numbers, bikes, percents, breakdowns, needs_reputation, days);
 };
 """
 
@@ -423,10 +427,12 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
     answers = iter(ask_node(PLAY_WEEKS, asked))
 
     seen = set()
+    stayed_away = 0
     for number, run in enumerate(runs):
         for rule in rules:
             here = run.start()
             here.play(rule)
+            stayed_away += len(bikes_in_a_row(run.days)) - len(here.finished())
             events = list(_in_numbers(run, here.log()))
             seen |= {event["what"] for event in events}
             there = json.loads(next(answers))
@@ -434,24 +440,26 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
             assert len(there["events"]) == len(events), where
             for in_browser, in_python in zip(there["events"], events, strict=True):
                 assert in_browser == in_python, where
-            summary = here.summary()
-            assert summary is not None
+            summary, entries = here.summary(), here.entries()
+            assert summary is not None and entries is not None
+            weeks = weeks_of_orders(run.days)  # the page shows the whole run
             assert (there["score"], there["colourChanges"], there["profit"]) == (
                 summary.score,
-                summary.colour_changes,
-                summary.profit,
+                summary.colour_changes * weeks,
+                sum(entry.cents for entry in entries) / 100,
             )
     assert len(seen) == 24  # every kind of event was compared
+    assert stayed_away > 1_000
 
 
 MAKE_UP = """
 import { openWeek as makeUp } from "./src/simulator.ts";
 
 const factory = JSON.parse(readFileSync("src/files/factory.json", "utf8"));
-const method = { rule: "closest-deadline" };
-for (const [pool, number, kind] of asked) {
+const method = { rule: "quickest-first" };
+for (const [pool, number, kind, reputation] of asked) {
   const run = new MadeUpRun(factory.luck, pool, number, kind);
-  const start = run.start(factory.numbers);
+  const start = run.start({ ...factory.numbers, reputation });
   const { events, profit } = await playWeek(start, method);
   const { week } = makeUp(factory, number);
   const orders = [...run.orders()];
@@ -471,19 +479,23 @@ for (const [pool, number] of [["test", 1], ["website", 1.5], ["holidays", 1]]) {
 @pytest.mark.usefixtures("browser_version")
 def test_the_browser_makes_up_the_same_runs_as_python_but_never_a_test_run() -> None:
     factory = load_factory(ROOT / "data/factory.json")
-    asked: list[tuple[Pool, int, Kind]] = [
-        ("website", 12, "normal"),
-        ("tuning", 1, "hard"),
-        ("training", 999_999_999, "calm"),
+    with_rule = load_factory(ROOT / "data/factory-with-reputation.json")
+    asked: list[tuple[Pool, int, Kind, Factory]] = [
+        ("website", 12, "normal", factory),
+        ("tuning", 1, "hard", factory),
+        ("tuning", 1, "hard", with_rule),  # many are late, so some orders never come
+        ("training", 999_999_999, "calm", factory),
     ]
-    *answers, test_run, half, unknown = ask_node(MAKE_UP, asked)
+    *answers, test_run, half, unknown = ask_node(
+        MAKE_UP, [(*which, factory_for_rust(it).get("reputation")) for *which, it in asked]
+    )
     assert "Test runs are only for the results" in test_run
     assert "not a whole number" in half
     assert "unknown pool" in unknown
 
     assert factory.new_orders is not None
     models, colours = list(factory.models), factory.new_orders.colours
-    for (pool, number, kind), answer in zip(asked, answers, strict=True):
+    for (pool, number, kind, factory), answer in zip(asked, answers, strict=True):
         there = json.loads(answer)
         with training(factory) if pool == "training" else nullcontext(Runs(factory, pool)) as runs:
             run = runs.run(number, kind)
@@ -499,25 +511,30 @@ def test_the_browser_makes_up_the_same_runs_as_python_but_never_a_test_run() -> 
             assert shown == orders
         # The breakdowns are in the log, and every step ends when it really was done.
         here = run.start()
-        here.play("closest-deadline")
+        here.play("quickest-first")
         summary = here.summary()
         assert summary is not None and summary.profit is not None
         assert there["profit"] == pytest.approx(summary.profit * 3)  # weeks
         assert there["events"] == list(_in_numbers(run, here.log()))
+        some_stayed_away = len(here.finished()) < len(bikes_in_a_row(run.days))
+        assert some_stayed_away == (factory is with_rule)
 
 
 def _awkward_runs() -> list[Run]:
     """Small factories: half of them without a map and carts, some without limits, and half with
     machines that can be converted, where every machine breaks after 3 hours. In some of them a van
     can bring a part, in some mechanics stay after the shift or are called in, and in some material
-    has to be bought."""
+    has to be bought. In the last ones late orders cost reputation: these go on for 3 weeks."""
     runs = []
-    for seed in range(20):
+    for seed in range(24):
         luck = random.Random(seed)
         factory = small_factory(luck)
         if seed % 2:
             factory = with_carts(luck, factory)
-        days = [small_day(luck, factory) for _ in range(2)]
+        days = [small_day(luck, factory) for _ in range(2 if seed < 20 else 13)]
+        if seed >= 20:
+            factory = with_reputation(luck, factory)
+            days = needing_reputation(luck, days)
         variation = draw_variation(factory, days, seed)
         breakdowns = small_breakdowns(luck, factory, days, variation)
         if seed % 4 < 2:
