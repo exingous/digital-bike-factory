@@ -177,7 +177,7 @@ a test bench waits two days for its part ([D-048](../kb/04-decisions.md)).
 | `missed_after_hours` | says nothing about what is possible. The [expert rule](#the-rules) misses a broken machine that stays broken for so many opening hours or more, > 0 | `12` |
 
 - **What is offered**: every conversion that is possible. Each free machine of a family can become one for each other step
-  of it, also the last one that its step has. The mechanic must be free, and done before the shift ends. Two machines
+  of it, also the last one that its step has, but not a [large machine](#large-machines). The mechanic must be free, and done before the shift ends. Two machines
   that are for the same step and were made for the same one are the same choice, so only the first is offered.
 - **When**: before the repairs and the jobs, as soon as one is possible, also while a repair waits. After a yes the others are asked again at once. A no
   counts until something changes for the mechanics (one comes, goes, is done, or a part arrives) or a machine breaks. Until
@@ -907,22 +907,29 @@ A machine does one step for one bike with one person. One that does more says so
   The slowest one, at the slowest of the steps of this job, sets the speed.
 - **A machine that does two steps in one go** also takes a bike that only needs one of them, for as many `minutes`. All the
   material for both steps must be there at the start.
-- **If it breaks, the job is lost**: the bikes go back to where they waited, with their material, and somebody begins again. The
-  time drawn for each bike stays the same. On an ordinary machine only the rest is left to do.
+- **If it breaks, each bike keeps its share of the job that is left** ([D-022](../kb/04-decisions.md)), and its material. Somebody goes
+  on with it at any machine that does the same steps in one job. Half left is half of what that machine needs: half of a tunnel's
+  400 minutes are half of a booth's 25. The bikes don't have to go in together again. In a job with several the one that
+  needs the longest counts, so with one new bike the tunnel takes the full time. Where a job is about more steps, or
+  fewer, it begins again: half of "cut and weld in one go" is no half of a cut.
 - **Places before a step** are counted per machine and per bike that goes into it. With 2 per machine, a tunnel for 12
   bikes has 24.
 - **A machine that does one of its steps at a time** is never blocked by a bike that goes to a step which it still does
   itself. If that area is full, the bike is put aside there. Else the machine could wait for ever for room that only it can make.
 - **Carts**: one ride takes all the bikes beside a machine that go to the same step and have a place there.
 - **Money**: an hour of the machine costs the same, however full it is. The bikes share it, to the cent.
-- Such a machine can't be [converted](#converting-a-machine). A file where it is in one of the `families` is refused.
+- **Such a machine is never [converted](#converting-a-machine)**, and no other one becomes one like it. The ordinary machines for
+  the same steps still can be. Where a rule or a fact asks whether a step keeps a machine that works, a large one counts.
 
 **What the method decides**: which job starts, who else comes, then one bike after the other goes in, or the machine starts with
 room left. Nobody can wait for a bike that is not there yet (E15-S13).
 
 **What each method does.** The three simple rules add whoever is the quickest, and fill the machine up with the bikes that
 they would start first. The expert rule does too, with its marks. A large machine gets more marks, the more bikes go in for each person, and
-the shorter it takes. The genetic algorithm and the network get 4 facts more about a job, and 8 about the next bike that could go in. It
+the shorter it takes. For whoever asks how busy a step is, it works like several ordinary machines: a tunnel that paints 12 bikes
+in 40 minutes, where one bike takes 25 in a booth, like 7.5 booths.
+
+The genetic algorithm and the network get 4 facts more about a job, and 8 about the next bike that could go in. It
 goes in unless the sum or score is below 0 (for the network: below -0.1). So a new network fills every machine up, until it learns when not to. One that
 learned without these facts always does, and `run` says so.
 
@@ -1065,7 +1072,7 @@ Factory file:
   listed in `steps`
 - a step in `waiting_places_per_machine` is one that some bike reaches from an earlier step
 - a [large machine](#large-machines) makes sense: steps in one go follow each other, enough people who know them are there
-  at the same time, it is in no family of `conversions`, and only one that paints has `colour_change_minutes`
+  at the same time, and only one that paints has `colour_change_minutes`
 - everything on the map can be reached ([the map](#the-map)), and there is a map if there are carts
 - every shift named by a worker or a mechanic is listed in `shifts`
 - `steps` and `machines[].id` have no duplicates

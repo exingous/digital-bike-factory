@@ -248,8 +248,9 @@ def what_it_cant_choose(rule: Rule, factory: Factory) -> str:
         )
     if factory.has_large_machines and not can_choose(rule, "goes in too"):
         text.append(
-            "It never learned with large machines. It sees one of them as any other machine for "
-            "the same step, and fills it up with the bikes that it would start first."
+            "It never learned with large machines. It sees that more bikes win more points there, "
+            "but not how many people come or how full the machine is. So it always fills it up, "
+            "with the bikes that it would start first."
         )
     return " ".join(text)
 
