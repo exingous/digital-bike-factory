@@ -1033,4 +1033,17 @@ Why: that is how it goes in a real factory: a lesson costs time today and helps 
 Rejected: B, nothing gets done in it, and small factories learn at the machine; C, the danger of D-064 could be seen but never solved.
 Where from: the numbers are invented, no page gave real ones; that work gets slower for a while is known.
 Consequences: + the brain can make the team stronger / − a cost now for a gain much later is hard to learn, and in a run without ill people a lesson brings nothing (+$111 ± 298 a week,
-research_notes/people) · Revisit if: Q27 says that nobody is ill by chance.
+research_notes/people) · Revisit if: after the training nobody ever teaches, although people are ill by chance (D-070).
+
+## D-070 · People are ill by chance during a run
+Status: accepted · 2026-12-27 · Decided by: Leo (yes), Claude (the numbers) · Resolves: Q27 · Changes: D-064 (illness was only a what-if)
+Options: A) yes, like breakdowns  B) no, only as a what-if of the visitor
+Decision: A.
+- Everybody is ill about 7 days a year, for 1 to 5 working days each time. With 40 people about one is missing each day. It is drawn before the run, so every method meets the same.
+- One hears it in the morning of the first day, and not how long it will last. The wage is paid.
+- The what-if of D-064 stays: there the visitor says who is ill.
+Example: Noah is ill on Tuesday. Only Martin can sand in the evening, unless somebody was taught before (D-069).
+Why: it happens in every factory, and without it a lesson only costs, so the brain would learn never to teach.
+Rejected: B, see the Why.
+Where from: manual workers in British industry had 6.8 days in 2018 (Make UK, read in a search result). The 1 to 5 days are invented.
+Consequences: + the brain has to keep the factory strong / − runs differ more, so a comparison needs more of them · Revisit if: the margins of error get too wide to say who is better.

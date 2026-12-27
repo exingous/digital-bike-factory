@@ -3061,7 +3061,8 @@ window.BACKLOG = {
       "E21-S02",
       "E21-S03",
       "E20-S03",
-      "E18-S11"
+      "E18-S11",
+      "E20-S04"
      ],
      "priority": "must",
      "size": "L",
@@ -3580,7 +3581,8 @@ window.BACKLOG = {
       "E15-S12",
       "E15-S13",
       "E15-S14",
-      "E20-S03"
+      "E20-S03",
+      "E20-S04"
      ],
      "priority": "must",
      "size": "L",
@@ -4152,7 +4154,8 @@ window.BACKLOG = {
       "E19-S01",
       "E20-S03",
       "E21-S02",
-      "E21-S03"
+      "E21-S03",
+      "E20-S04"
      ],
      "priority": "must",
      "size": "L",
@@ -4477,7 +4480,7 @@ window.BACKLOG = {
      "title": "One person teaches another",
      "type": "feature",
      "user_story": "As the boss of a bike factory, I want people to teach each other a machine, so that the factory does not depend on one person.",
-     "description": "D-069. The numbers go in the factory file. A lesson is one more thing the brain may start: a job with a teacher and a learner. Mind the speed: with 40 people there are many pairs. Switched off for the published methods until the big training. Measured before (research_notes/people): with everybody there a second sander brings +$111 a week, a tie; without Noah the factory loses $105,212 a week. So whether a lesson ever pays depends on Q27.",
+     "description": "D-069. The numbers go in the factory file. A lesson is one more thing the brain may start: a job with a teacher and a learner. Mind the speed: with 40 people there are many pairs. Switched off for the published methods until the big training. Measured before (research_notes/people): with everybody there a second sander brings +$111 a week, a tie; without Noah the factory loses $105,212 a week. So lessons only pay with people who are ill by chance (D-070, E20-S04).",
      "acceptance_criteria": [
       "Nobody works alone at a step they don't know; a lesson needs a teacher who knows it, and both are busy until the slower job ends",
       "After enough lessons the learner works alone, slowly at first and faster with each job, worked out by hand in a test",
@@ -4488,7 +4491,8 @@ window.BACKLOG = {
      "decision": null,
      "resolves": [],
      "depends_on": [
-      "E20-S01"
+      "E20-S01",
+      "E20-S04"
      ],
      "priority": "must",
      "size": "L",
@@ -4500,6 +4504,37 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Play a run with a method that teaches a third person to sand, and read who can sand at the end",
+     "status": "todo",
+     "result": null
+    },
+    {
+     "id": "E20-S04",
+     "title": "People are ill by chance",
+     "type": "feature",
+     "user_story": "As the boss of a bike factory, I want people to be ill now and then during a run, so that the brain gets ready for it as I have to.",
+     "description": "D-070. Drawn in Rust before the run, like breakdowns, from a stream of its own. Off in data/factory.json until the big training, as the stock is. E20-S03 (lessons) comes after it.",
+     "acceptance_criteria": [
+      "Everybody is ill about as many days a year as the factory file says; every method meets the same ill people on the same days",
+      "Nobody knows it before the morning of the first day, and no method can see how long it will last",
+      "The wage is still paid, and the report says who was missing when",
+      "Switched off, everybody plays as before, move for move"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E18-S01"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 150000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`bikefactory run` with illness switched on says who was missing",
      "status": "todo",
      "result": null
     }
