@@ -6406,7 +6406,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`time make test`",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       101
+      ],
+      "model": "opus",
+      "tokens": 90000
+     }
     }
    ]
   }
