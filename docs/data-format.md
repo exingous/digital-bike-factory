@@ -302,8 +302,9 @@ to buy.
 - **It is paid when it is bought.** What is left at the end of a run, there or on its way, counts with the normal price, also if
   it came by express. So a hurry always costs something. It belongs to no bike: the material of a bike costs the normal price.
 - **Who buys**: whoever chooses the jobs. Each morning, when the deliveries are in, it is asked about one material after the
-  other: how much by express, and how much at the normal price? The one that would run out first comes first, so that the last
-  room goes to it. All of them know only the orders that have arrived, and what is there and on its way.
+  other: how much by express, and how much at the normal price? The one that covers the smallest share of what is used until a
+  normal delivery is there comes first, so that the last room goes to it: paint for 2 of 3 days comes before wheels for 7 of 9.
+  All of them know only the orders that have arrived, and what is there and on its way.
   - **The simple rule** buys for whoever has no answer: the simple rules, and an AI that never learned it, like the published
     ones. It fills up every material, with what is on its way, to `buy_for_days` usual days (`bikes_per_day`, with each model
     and colour as likely). If what is there, or comes in time, wouldn't last until an express delivery is there, it buys

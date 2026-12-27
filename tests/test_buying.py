@@ -111,6 +111,32 @@ def test_everybody_buys_as_worked_out_by_hand(example: str) -> None:
         assert run.choices_made()[-1] == 4  # one material on 4 mornings
 
 
+def test_the_last_room_goes_to_what_covers_the_smallest_share_of_its_delivery() -> None:
+    """A usual day needs the frame and the paint of one bike, $225 each. A normal delivery of paint
+    is there after 2 days and one of frames after 8: with today, 3 days and 9 days. The run begins
+    with paint for 2 of the 3 and frames for 7 of the 9. More days of frames are missing, two and
+    not one, but the paint covers less: 67%, and the frames 78%.
+
+    There they take 0.2 and 2.8 m³, so 0.5 of the 3.5 m³ are free. The paint for one day takes 0.1,
+    and the rest holds one of the two frames. If frames came first, they would take all of it."""
+    content = json.loads(one_worker(60).model_dump_json())
+    [about] = FRAMES["materials"].values()
+    frames = about | {"normal_days": 8, "express_days": 2, "m3_for_a_bike": 0.4, "buy_for_days": 7}
+    paint = about | {"normal_days": 2, "express_days": 1, "m3_for_a_bike": 0.1, "buy_for_days": 2}
+    stock = FRAMES | {"warehouse_m3": 3.5, "materials": {"Frames": frames, "Paint": paint}}
+    content |= {"bikes_per_day": 1, "breakdowns": {}, "stock": stock}
+    content["money"]["repair_parts"] = {}
+    factory = Factory.model_validate(content)
+    day = Day.model_validate(
+        a_day({"model": "City", "deadline": "24:00"}), context={"factory": factory}
+    )
+    for rule in (weights({}), network({}, stock=True)):  # both want what is used until then
+        run = Simulation(factory, [day], {"O1": {"Paint": 100}}, [])
+        run.play(rule)
+        purchases = [(one.material, one.amount, one.express) for _, one in bought(run)]
+        assert purchases == [("Paint", 22_500, False), ("Frames", 22_500, False)]
+
+
 def test_no_fact_about_material_can_be_taken_away_without_changing_what_an_ai_does() -> None:
     """It plays once with all these facts at 0, and once with a single one that counts."""
     [start] = Runs(WITH_STOCK, "tuning").started([1001])

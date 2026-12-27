@@ -22,7 +22,7 @@
     "blocked_machine_wins": 2.29,
     "conversion_must_ease": 1.19,
     "help_must_win_hours": 1.0,
-    "days_to_spare": 5.47,
-    "express_days_to_spare": 1.61
+    "days_to_spare": 3.91,
+    "express_days_to_spare": 0.99
   }
 }

@@ -18,24 +18,26 @@ pub struct Purchase {
     pub normally: u64,
 }
 
-/// In which order the materials are asked about: first the one that will soonest run out, whoever
-/// buys. That is the one that lasts the fewest usual days with what is on its way, less the days of
-/// a normal delivery. In the order of the file, the first ones would take the last room every
-/// morning.
+/// In which order the materials are asked about, whoever buys: the last room in the warehouse goes to
+/// the first ones. First comes the one that covers the smallest share of what is used until a normal
+/// delivery is there, today included, with what is on its way.
+///
+/// A share, as in the answer of a learner, and not the days that are missing: paint for 2 of 3 days is
+/// closer to running out than wheels for 7 of 9, though more days of wheels are missing.
 pub fn who_is_first(factory: &Factory, floor: &Floor) -> Vec<usize> {
     let materials = factory
         .numbers
         .stock
         .iter()
         .flat_map(|stock| &stock.materials);
-    let to_spare: Vec<f64> = (materials.zip(&floor.stock))
+    let covered: Vec<f64> = (materials.zip(&floor.stock))
         .map(|(about, here)| {
-            let lasts = here.with_what_is_on_the_way() as f64 / about.used_on_a_usual_day as f64;
-            lasts - about.normal_days as f64
+            let used_until_then = about.used_on_a_usual_day * (about.normal_days + 1);
+            here.with_what_is_on_the_way() as f64 / used_until_then as f64
         })
         .collect();
-    let mut order: Vec<usize> = (0..to_spare.len()).collect();
-    order.sort_by(|&a, &b| to_spare[a].total_cmp(&to_spare[b])); // equal ones stay as in the file
+    let mut order: Vec<usize> = (0..covered.len()).collect();
+    order.sort_by(|&a, &b| covered[a].total_cmp(&covered[b])); // equal ones stay as in the file
     order
 }
 
