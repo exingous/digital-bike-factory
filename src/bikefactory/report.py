@@ -98,8 +98,8 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
 
 
 def journey(factory: Factory, days: Sequence[Day], run: Simulation, name: str) -> str:
-    """What `bikefactory run --order` prints: where one bike went, and what it waited for. Or, for an
-    order of several bikes, when each of them was done."""
+    """What `bikefactory run --order` prints: where one bike went, and what it waited for. Or, for
+    an order of several bikes, when each of them was done."""
     order = called(name, days)
     at = partial(clock, day_start=factory.opens, several_days=len(days) > 1)
     log = run.log()
@@ -217,7 +217,8 @@ def _headline(factory: Factory, numbers: RunNumbers, days: Sequence[Day]) -> str
     average = duration(round(numbers.average_minutes_late))
     stay = duration(round(numbers.summary.hours_in_factory * 60))
     how = (
-        f"On time: {on_time:,} of {count(len(numbers.bikes), 'bike')}, {numbers.summary.on_time:.1%}\n"
+        f"On time: {on_time:,} of {count(len(numbers.bikes), 'bike')}, "
+        f"{numbers.summary.on_time:.1%}\n"
         f"Average lateness: {average} (0 if on time; if not finished, until the run ended)\n"
         f"Time in the factory: {stay} per bike on average, from its order, nights left out\n"
     )

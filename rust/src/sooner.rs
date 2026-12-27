@@ -42,7 +42,7 @@ pub struct Sooner {
     pub minutes_won: f64,
     /// In the currency of the factory file.
     pub price: f64,
-    /// How busy its step is without it, for 3 hours: see `Outlook::busy`.
+    /// How busy its step is without it, for a day: see `Outlook::busy`.
     pub busy: f64,
     /// How busy a usual day keeps the other machines of its step that work when the help comes. No
     /// other machine counts as a quarter of one, as in `Outlook::busy`.

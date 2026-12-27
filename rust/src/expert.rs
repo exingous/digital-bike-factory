@@ -56,8 +56,8 @@ pub struct ExpertSettings {
 }
 
 /// The conversions that are worth a thought, as their places in the list: one at most for each step
-/// that misses a machine, from the step that will be the least busy without it for the next 12
-/// hours. That step must keep another machine that works. And none while a repair waits: that comes
+/// that misses a machine, from the step that will be the least busy without it for the next
+/// week. That step must keep another machine that works. And none while a repair waits: that comes
 /// first.
 pub fn sensible_conversions(factory: &Factory, floor: &Floor, all: &[Exchange]) -> Vec<usize> {
     if waiting_repairs(floor).count() > 0 {
@@ -95,7 +95,7 @@ fn steps_that_miss_a_machine(factory: &Factory, floor: &Floor) -> Vec<usize> {
 
 /// The sensible conversion that eases the factory the most, if it is enough. The old step gets
 /// busier without its machine, so what counts is how busy the busier one of the two is then, in the
-/// next 3 hours or in the next 12.
+/// next day or in the next week.
 pub fn choose_conversion(
     settings: &ExpertSettings,
     factory: &Factory,

@@ -283,7 +283,7 @@ def _model_by_model(sums: Accounts, shown: _Shown) -> str:
 
 
 def paid_for(factory: Factory, days: Sequence[Day], run: Simulation, name: str) -> str:
-    """What `bikefactory money --order` prints: every amount of one order, or of one of its bikes."""
+    """What `bikefactory money --order` prints: every amount of an order or of one bike."""
     order, currency = called(name, days), money_of(factory).currency
     at = partial(clock, day_start=factory.opens, several_days=len(days) > 1)
     entries = [entry for entry in run.entries() or [] if entry.order in order.bikes]

@@ -110,7 +110,7 @@ class Order(_Record):
 
     @property
     def bikes(self) -> list[str]:
-        """What its bikes are called: "O3-1", "O3-2" and so on, or like the order if there is only one."""
+        """Their names: "O3-1", "O3-2" and so on, or that of the order if it is only one."""
         if self.quantity == 1:
             return [self.id]
         return [f"{self.id}-{number}" for number in range(1, self.quantity + 1)]

@@ -6,9 +6,13 @@
 use crate::choices::{Repair, Trio};
 use crate::conversion::{Conversion, Exchange};
 use crate::factory::Factory;
-use crate::facts::{CONVERSION_FACTS, Fact, JOB_FACTS, Moment, REPAIR_FACTS, SOONER_FACTS};
+use crate::facts::{
+    CONVERSION_FACTS, Fact, JOB_FACTS, Job, Mending, Moment, REPAIR_FACTS, SOONER_FACTS,
+};
 use crate::floor::Floor;
-use crate::published::CONVERSION_FACTS_THEN;
+use crate::published::{
+    CONVERSION_FACTS_THEN, FACTS_ABOUT_CONVERSIONS_THEN, JOB_FACTS_THEN, REPAIR_FACTS_THEN,
+};
 use crate::sooner::{Help, Sooner};
 
 pub struct Weights {
@@ -58,6 +62,29 @@ impl Weights {
     }
 }
 
+/// The facts, in the scale in which these weights were learned.
+struct Known {
+    job: &'static [Fact<Job>],
+    repair: &'static [Fact<Mending>],
+    conversion: &'static [Fact<Exchange>],
+}
+
+fn known(weights: &Weights) -> Known {
+    if weights.learned_from_few() {
+        Known {
+            job: &JOB_FACTS_THEN,
+            repair: &REPAIR_FACTS_THEN,
+            conversion: &FACTS_ABOUT_CONVERSIONS_THEN,
+        }
+    } else {
+        Known {
+            job: JOB_FACTS,
+            repair: REPAIR_FACTS,
+            conversion: CONVERSION_FACTS,
+        }
+    }
+}
+
 pub fn choose_conversion(
     weights: &Weights,
     factory: &Factory,
@@ -68,7 +95,8 @@ pub fn choose_conversion(
         return None;
     }
     let exchanges = Exchange::all(factory, floor, conversions);
-    let sum = |exchange: &Exchange| sum(&weights.conversion, CONVERSION_FACTS, exchange);
+    let facts = known(weights).conversion;
+    let sum = |exchange: &Exchange| sum(&weights.conversion, facts, exchange);
     let names = |exchange: &Exchange| {
         let Conversion {
             to,
@@ -95,9 +123,10 @@ pub fn choose_job(weights: &Weights, factory: &Factory, floor: &Floor, trios: &[
         return 0; // nothing to compare: saves time
     }
     let moment = Moment::new(factory, floor);
+    let facts = known(weights).job;
     highest(
         trios,
-        |trio| sum(&weights.job, JOB_FACTS, &moment.job(trio)),
+        |trio| sum(&weights.job, facts, &moment.job(trio)),
         |trio| (trio.bike, trio.worker, trio.machine),
     )
 }
@@ -112,9 +141,10 @@ pub fn choose_repair(
         return 0;
     }
     let moment = Moment::new(factory, floor);
+    let facts = known(weights).repair;
     highest(
         repairs,
-        |repair| sum(&weights.repair, REPAIR_FACTS, &moment.repair(repair)),
+        |repair| sum(&weights.repair, facts, &moment.repair(repair)),
         |repair| (repair.machine, repair.mechanic),
     )
 }

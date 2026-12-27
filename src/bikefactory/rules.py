@@ -129,7 +129,8 @@ def can_pay_for_sooner(network: Network) -> bool:
 
 
 def learned_from_few(rule: "Rule") -> bool:
-    """Whether it learned when only a few conversions were offered, and still gets only those."""
+    """Whether it learned before the orders were as they are now (D-061), and when only a few
+    conversions were offered. It still gets only those."""
     if isinstance(rule, Weights):
         return MORE_FACTS.keys() - rule.root.keys() == _SINCE_PUBLISHED
     now = len(bikefactory_core.network_first_sizes(True, False))
@@ -167,8 +168,9 @@ def what_it_cant_choose(rule: Rule, factory: Factory) -> str:
     text = []
     if learned_from_few(rule):
         text.append(
-            "It learned when a machine could only be converted where the expert rule finds that "
-            "sensible, so it still only gets to choose among those conversions."
+            "It has not learned with these orders: in its training an order was one or two bikes, "
+            "due within hours. And a machine could only be converted where the expert rule finds "
+            "that sensible, so it still only gets to choose among those conversions."
         )
     asked = {
         "convert a machine": ("conversion", factory.machines_can_be_converted),

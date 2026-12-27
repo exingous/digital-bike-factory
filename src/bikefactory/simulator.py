@@ -256,9 +256,9 @@ class Summary:
     # until the last closing time of the run, which is longer than finishing it.
     hours_in_factory: float
     colour_changes: float  # in a week: all of them, divided by the weeks that brought new orders
-    # In a week too: what came in less what went out, in the currency of the factory file. None if it
-    # has no money. Only of a run that is over: before that it already holds the rent of all days, and the highest
-    # penalty of each order that is not finished, even of those that have not arrived.
+    # In a week too: what came in less what went out, in the currency of the factory file. None if
+    # it has no money. Only of a run that is over: before that it already holds the rent of all
+    # days, and the highest penalty of each bike that is not finished, even if it is still to come.
     profit: float | None = None
 
     @classmethod
@@ -476,10 +476,11 @@ class Simulation:
     `help()` is what money can do now for a broken machine: a part that a van could bring, a
     mechanic who could be called in, or one who could stay after his shift. `pay_for_help(yes)`
     does it or not. When there is none, `conversions()` lists what machines can become, if this
-    factory may convert some, and `convert(place)` picks one or none. When there are none, `repairs()` lists the broken machines a
-    mechanic can go to now and `send_mechanic(place)` picks one. When there are none, `trios()`
-    lists the jobs that can start and `choose(place)` picks one. All run on to the next choice; when
-    there is none of them, the run is over. `play()` lets the built-in rules do it.
+    factory may convert some, and `convert(place)` picks one or none. When there are none,
+    `repairs()` lists the broken machines a mechanic can go to now and `send_mechanic(place)` picks
+    one. When there are none, `trios()` lists the jobs that can start and `choose(place)` picks one.
+    All run on to the next choice; when there is none of them, the run is over. `play()` lets the
+    built-in rules do it.
     """
 
     def __init__(

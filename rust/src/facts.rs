@@ -97,6 +97,11 @@ pub struct Fact<Of> {
 }
 
 impl<Of> Fact<Of> {
+    /// The same fact, written in another scale.
+    pub fn with_scale(&self, divided_by: f64, limits: (f64, f64)) -> Fact<Of> {
+        fact(self.group, self.name, self.number, divided_by, limits)
+    }
+
     pub fn of(&self, option: &Of) -> f64 {
         let (lowest, highest) = self.limits;
         ((self.number)(option) / self.divided_by).clamp(lowest, highest)
@@ -121,13 +126,15 @@ const fn fact<Of>(
 }
 
 const HOUR: f64 = 60.0;
+/// Five days of 16 opening hours. Orders are due after two or three weeks (D-061).
+const WEEK: f64 = 80.0 * HOUR;
 const YES_OR_NO: (f64, f64) = (0.0, 1.0);
 
 /// What is known about a job that could start. `|job| job.to_spare` is a small function: it
 /// gets a job and gives its minutes to spare.
 #[rustfmt::skip] // one fact per line
 pub static JOB_FACTS: &[Fact<Job>] = &[
-    fact("bike", "time to spare after work and ways", |job| job.to_spare, HOUR, (-2.0, 4.0)),
+    fact("bike", "time to spare after work and ways", |job| job.to_spare, WEEK, (-1.0, 3.0)),
     fact("bike", "time to spare, compared with the work left", |job| job.to_spare / (job.work_left + 5.0), 1.0, (-3.0, 3.0)),
     fact("bike", "too late already", |job| yes(job.to_spare < 0.0), 1.0, YES_OR_NO),
     fact("bike", "time past the deadline", |job| job.past_deadline, 4.0 * HOUR, (0.0, 2.0)),
@@ -157,7 +164,7 @@ pub static JOB_FACTS: &[Fact<Job>] = &[
     fact("floor", "no free place before the next step", |job| yes(job.next.places_taken >= 1.0), 1.0, YES_OR_NO),
     fact("floor", "blocked machines that wait for the place of this bike", |job| job.can_unblock, 3.0, (0.0, 2.0)),
     fact("floor", "share of places taken before this step", |job| job.here.places_taken, 1.0, (0.0, 1.5)),
-    fact("floor", "all the work in the factory", |job| job.all_the_work, 100.0 * HOUR, (0.0, 3.0)),
+    fact("floor", "all the work in the factory", |job| job.all_the_work, 1000.0 * HOUR, (0.0, 4.0)),
     fact("floor", "late bikes in the factory", |job| job.late_bikes, 30.0, (0.0, 3.0)),
 ];
 
@@ -168,7 +175,7 @@ pub static REPAIR_FACTS: &[Fact<Mending>] = &[
     fact("repair", "time since it broke", |repair| repair.broken_for, 16.0 * HOUR, (0.0, 3.0)),
     fact("repair", "work waiting at its step", |repair| repair.here.work_waiting, HOUR, (0.0, 3.0)),
     fact("repair", "pressing work at its step", |repair| repair.here.pressing, 3.0, (0.0, 3.0)),
-    fact("repair", "all the work still to come at its step", |repair| repair.work_to_come, 8.0 * HOUR, (0.0, 3.0)),
+    fact("repair", "all the work still to come at its step", |repair| repair.work_to_come, 32.0 * HOUR, (0.0, 4.0)),
     fact("repair", "share of free machines at its step", |repair| repair.here.free_share(), 1.0, YES_OR_NO),
     fact("repair", "share of broken machines at its step, less if nearly repaired", |repair| repair.here.broken_share(), 1.0, YES_OR_NO),
     fact("repair", "blocked machines that wait for a place before its step", |repair| repair.here.blocked_before, 3.0, (0.0, 2.0)),
@@ -178,12 +185,12 @@ pub static REPAIR_FACTS: &[Fact<Mending>] = &[
 /// is enough.
 #[rustfmt::skip]
 pub static CONVERSION_FACTS: &[Fact<Exchange>] = &[
-    fact("conversion", "how busy the new step is for 3 hours", |of| of.new_step[0], 1.0, (0.0, 4.0)),
-    fact("conversion", "how busy the new step is for 12 hours", |of| of.new_step[1], 1.0, (0.0, 4.0)),
-    fact("conversion", "how busy the new step is with the machine for 3 hours", |of| of.new_step_with_it[0], 1.0, (0.0, 4.0)),
-    fact("conversion", "how busy the new step is with the machine for 12 hours", |of| of.new_step_with_it[1], 1.0, (0.0, 4.0)),
-    fact("conversion", "how busy the old step is without the machine for 3 hours", |of| of.old_step_without_it[0], 1.0, (0.0, 4.0)),
-    fact("conversion", "how busy the old step is without the machine for 12 hours", |of| of.old_step_without_it[1], 1.0, (0.0, 4.0)),
+    fact("conversion", "how busy the new step is for a day", |of| of.new_step[0], 4.0, (0.0, 4.0)),
+    fact("conversion", "how busy the new step is for a week", |of| of.new_step[1], 1.0, (0.0, 4.0)),
+    fact("conversion", "how busy the new step is with the machine for a day", |of| of.new_step_with_it[0], 4.0, (0.0, 4.0)),
+    fact("conversion", "how busy the new step is with the machine for a week", |of| of.new_step_with_it[1], 1.0, (0.0, 4.0)),
+    fact("conversion", "how busy the old step is without the machine for a day", |of| of.old_step_without_it[0], 4.0, (0.0, 4.0)),
+    fact("conversion", "how busy the old step is without the machine for a week", |of| of.old_step_without_it[1], 1.0, (0.0, 4.0)),
     fact("conversion", "blocked machines that wait for a place before the new step", |of| of.blocked_before, 3.0, (0.0, 2.0)),
     fact("conversion", "share of places taken before the new step", |of| of.places_taken, 1.0, (0.0, 1.5)),
     fact("conversion", "the machine goes back to its own step", |of| yes(of.goes_back), 1.0, YES_OR_NO),
@@ -200,7 +207,7 @@ pub static CONVERSION_FACTS: &[Fact<Exchange>] = &[
 pub static SOONER_FACTS: &[Fact<Sooner>] = &[
     fact("sooner for money", "how much sooner the machine works again", |of| of.minutes_won, 16.0 * HOUR, (0.0, 1.0)),
     fact("sooner for money", "what that costs", |of| of.price, 1000.0, (0.0, 4.0)),
-    fact("sooner for money", "how busy its step is without it for 3 hours", |of| of.busy, 1.0, (0.0, 4.0)),
+    fact("sooner for money", "how busy its step is without it for a day", |of| of.busy, 4.0, (0.0, 4.0)),
     fact("sooner for money", "how busy a usual day keeps the other machines of its step", |of| of.others_on_a_usual_day, 1.0, (0.0, 4.0)),
     fact("sooner for money", "another machine can be converted to its step", |of| yes(of.can_be_converted_to), 1.0, YES_OR_NO),
     fact("sooner for money", "other repairs that wait for a mechanic", |of| of.other_repairs_wait, 2.0, (0.0, 3.0)),
@@ -774,7 +781,7 @@ mod tests {
             ),
             // 70 + 48 + 25 + 82 + 70 + 70 + 40 + 5 + 40: with the rest of the job at cut, and with all
             // that the blocked bikes still need
-            ("all the work in the factory", 450.0 / 6000.0),
+            ("all the work in the factory", 450.0 / 60000.0),
             ("late bikes in the factory", 3.0 / 30.0),
             ("time left in the shift", 420.0 / 480.0),
             // Bike 2 has the only place before assemble. Paint has no limit.
@@ -791,7 +798,7 @@ mod tests {
             JOB_FACTS,
             &rush,
             &[
-                ("time to spare after work and ways", 30.0 / 60.0),
+                ("time to spare after work and ways", 30.0 / 4800.0),
                 ("time to spare, compared with the work left", 30.0 / 75.0),
                 ("too late already", 0.0),
                 ("time past the deadline", 0.0),
@@ -824,8 +831,8 @@ mod tests {
             JOB_FACTS,
             &stopped,
             &[
-                ("time to spare after work and ways", -2.0), // -2.8 hours: beyond the limit
-                ("time to spare, compared with the work left", -3.0), // -168 / 53, as well
+                ("time to spare after work and ways", -168.0 / 4800.0),
+                ("time to spare, compared with the work left", -3.0), // -168 / 53: beyond the limit
                 ("too late already", 1.0),
                 ("time past the deadline", 120.0 / 240.0), // the night doesn't count
                 ("rush order", 0.0),
@@ -866,7 +873,7 @@ mod tests {
             JOB_FACTS,
             &job(8, 0, 7),
             &[
-                ("time to spare after work and ways", 95.0 / 60.0),
+                ("time to spare after work and ways", 95.0 / 4800.0),
                 ("work left", 5.0 / 60.0),
                 ("steps left", 1.0 / 5.0),
                 ("work waiting at this step", 5.0 / 60.0),
@@ -906,7 +913,10 @@ mod tests {
                     (3.0 * 0.367879 + 1.0) / 4.0 / 3.0,
                 ),
                 // The 68 that wait, and 30 for the bike that is being cut.
-                ("all the work still to come at its step", 98.0 / 4.0 / 480.0),
+                (
+                    "all the work still to come at its step",
+                    98.0 / 4.0 / 1920.0,
+                ),
                 ("share of free machines at its step", 2.0 / 4.0),
                 (
                     "share of broken machines at its step, less if nearly repaired",
@@ -927,7 +937,7 @@ mod tests {
                 // 20 that wait, 6 x 40, and 2 x 20 for the bikes that are not cut yet
                 (
                     "all the work still to come at its step",
-                    300.0 / 2.0 / 480.0,
+                    300.0 / 2.0 / 1920.0,
                 ),
                 (
                     "share of broken machines at its step, less if nearly repaired",
@@ -949,7 +959,10 @@ mod tests {
             &Moment::new(&factory, &converted).repair(&repairs[1]),
             &[
                 ("work waiting at its step", 5.0 / 2.0 / 60.0),
-                ("all the work still to come at its step", 20.0 / 2.0 / 480.0),
+                (
+                    "all the work still to come at its step",
+                    20.0 / 2.0 / 1920.0,
+                ),
                 ("share of free machines at its step", 0.5),
                 (
                     "share of broken machines at its step, less if nearly repaired",
@@ -1086,23 +1099,23 @@ mod tests {
             CONVERSION_FACTS,
             &becomes_a_test_bench(&floor, 4),
             &[
-                ("how busy the new step is for 3 hours", 20.0 / 45.0),
-                ("how busy the new step is for 12 hours", 20.0 / 180.0),
+                ("how busy the new step is for a day", 20.0 / 240.0 / 4.0),
+                ("how busy the new step is for a week", 20.0 / 1200.0),
                 (
-                    "how busy the new step is with the machine for 3 hours",
-                    20.0 / 120.0,
+                    "how busy the new step is with the machine for a day",
+                    20.0 / 900.0 / 4.0,
                 ),
                 (
-                    "how busy the new step is with the machine for 12 hours",
-                    20.0 / 660.0,
+                    "how busy the new step is with the machine for a week",
+                    20.0 / 4740.0,
                 ),
                 (
-                    "how busy the old step is without the machine for 3 hours",
-                    300.0 / (180.0 + 170.0 + 150.0),
+                    "how busy the old step is without the machine for a day",
+                    300.0 / (960.0 + 950.0 + 930.0) / 4.0,
                 ),
                 (
-                    "how busy the old step is without the machine for 12 hours",
-                    300.0 / (720.0 + 710.0 + 690.0),
+                    "how busy the old step is without the machine for a week",
+                    300.0 / (4800.0 + 4790.0 + 4770.0),
                 ),
                 (
                     "blocked machines that wait for a place before the new step",
@@ -1160,11 +1173,14 @@ mod tests {
         let part = possible_express_part(&factory, &floor, 5).unwrap();
         assert_eq!((part.arrives, part.instead_of), (NOW + 360, NOW + 1560));
         let by_van = |floor: &Floor| Sooner::new(&factory, floor, &Help::Express(part));
-        // 300 minutes of work are ahead of assemble, as for a repair, and machine 4 can do 180 in 3 hours.
+        // 300 minutes of work are ahead of assemble, as for a repair, and machine 4 can do 960 in a day.
         let expected = [
             ("how much sooner the machine works again", 12.0 / 16.0),
             ("what that costs", 1.5),
-            ("how busy its step is without it for 3 hours", 300.0 / 180.0),
+            (
+                "how busy its step is without it for a day",
+                300.0 / 960.0 / 4.0,
+            ),
             (
                 "how busy a usual day keeps the other machines of its step",
                 961.0 / 960.0,
@@ -1250,11 +1266,14 @@ mod tests {
         let call = possible_call(&factory, &floor, 5).unwrap();
         assert_eq!((call.arrives, call.instead_of), (NOW + 60, NOW + 240));
         let by_call = |floor: &Floor| Sooner::new(&factory, floor, &Help::Call(call));
-        // 4 hours at $54. In the next 3 hours machine 4 can do 180 minutes, and this one nothing.
+        // 4 hours at $54. In a day machine 4 can do 960 minutes, and this one nothing.
         let expected = [
             ("how much sooner the machine works again", 3.0 / 16.0),
             ("what that costs", 0.216),
-            ("how busy its step is without it for 3 hours", 300.0 / 180.0),
+            (
+                "how busy its step is without it for a day",
+                300.0 / 960.0 / 4.0,
+            ),
             (
                 "how busy a usual day keeps the other machines of its step",
                 1.25,
@@ -1266,7 +1285,7 @@ mod tests {
         check(SOONER_FACTS, &by_call(&floor), &expected);
 
         // The other assemble machine is out too, until 09:30. When help is there at 10:00 it works again,
-        // and does what it did above. In the next 3 hours it can do 150 minutes.
+        // and does what it did above. In a day it can do 930 minutes.
         let nearly_done = MechanicAtWork {
             mechanic: 1,
             since: NOW,
@@ -1274,18 +1293,22 @@ mod tests {
         };
         floor.machines[4].state = breaks_now(NOW, 30, Some(nearly_done));
         let others = "how busy a usual day keeps the other machines of its step";
-        let busy = "how busy its step is without it for 3 hours";
+        let busy = "how busy its step is without it for a day";
         check(
             SOONER_FACTS,
             &by_call(&floor),
-            &[(others, 1.25), (busy, 2.0)],
+            &[(others, 1.25), (busy, 300.0 / 930.0 / 4.0)],
         );
 
         // It needs the same 30 minutes, but waits until our own one is done at paint, at 13:00. So nobody
-        // else assembles when help is there, nor in the next 3 hours: both facts are at their limit.
+        // else assembles when help is there: that fact is at its limit. From 13:30 on it can do 690.
         floor.machines[4].state = breaks_now(NOW, 30, None);
         let waits = "other repairs that wait for a mechanic";
-        let expected = [(others, 4.0), (busy, 4.0), (waits, 1.0 / 2.0)];
+        let expected = [
+            (others, 4.0),
+            (busy, 300.0 / 690.0 / 4.0),
+            (waits, 1.0 / 2.0),
+        ];
         check(SOONER_FACTS, &by_call(&floor), &expected);
     }
 
@@ -1373,7 +1396,7 @@ mod tests {
             JOB_FACTS,
             &job(0), // from paint to assemble, 30 minutes to spare without the ride
             &[
-                ("time to spare after work and ways", 28.25 / 60.0),
+                ("time to spare after work and ways", 28.25 / 4800.0),
                 ("too late already", 0.0),
                 ("work left", 70.0 / 60.0), // the ride is not work
                 // 3 points x exp(-28.25 / 30), and 1 for each of bikes 1 and 4, which are too late
@@ -1387,7 +1410,7 @@ mod tests {
         check(JOB_FACTS, &job(4), &[("too late already", 1.0)]);
         // A bike at the saw, with two rides to go: 2 + 1 minutes of the 85 to spare. Bike 8 has no ride
         // any more.
-        let to_spare = |minutes: f64| [("time to spare after work and ways", minutes / 60.0)];
+        let to_spare = |minutes: f64| [("time to spare after work and ways", minutes / 4800.0)];
         check(JOB_FACTS, &job(6), &to_spare(82.0));
         check(JOB_FACTS, &job(8), &to_spare(95.0));
 
@@ -1435,7 +1458,10 @@ mod tests {
             JOB_FACTS,
             &job(0, 1), // paints blue where red was
             &[
-                ("all the work in the factory", (450.0 + 70.0 + 5.0) / 6000.0),
+                (
+                    "all the work in the factory",
+                    (450.0 + 70.0 + 5.0) / 60000.0,
+                ),
                 ("late bikes in the factory", 4.0 / 30.0),
                 ("work waiting at this step", 68.0 / 4.0 / 60.0), // the same
                 ("bikes waiting for the colour that is lost", 1.0 / 5.0), // the same
@@ -1451,8 +1477,8 @@ mod tests {
         );
         let repairs = possible_repairs(&factory, &floor);
         let to_come = "all the work still to come at its step";
-        let paint = [(to_come, (98.0 + 30.0) / 4.0 / 480.0)];
-        let assemble = [(to_come, (300.0 + 40.0) / 2.0 / 480.0)];
+        let paint = [(to_come, (98.0 + 30.0) / 4.0 / 1920.0)];
+        let assemble = [(to_come, (300.0 + 40.0) / 2.0 / 1920.0)];
         check(REPAIR_FACTS, &moment.repair(&repairs[0]), &paint);
         check(REPAIR_FACTS, &moment.repair(&repairs[1]), &assemble);
     }

@@ -17,9 +17,13 @@
 use crate::choices::{Jobs, Repair};
 use crate::conversion::{Conversion, Exchange};
 use crate::factory::Factory;
-use crate::facts::{CONVERSION_FACTS, JOB_FACTS, Moment, REPAIR_FACTS, SOONER_FACTS};
+use crate::facts::{
+    CONVERSION_FACTS, Fact, JOB_FACTS, Job, Mending, Moment, REPAIR_FACTS, SOONER_FACTS,
+};
 use crate::floor::Floor;
-use crate::published::CONVERSION_FACTS_THEN;
+use crate::published::{
+    CONVERSION_FACTS_THEN, FACTS_ABOUT_CONVERSIONS_THEN, JOB_FACTS_THEN, REPAIR_FACTS_THEN,
+};
 use crate::sooner::{Help, Sooner};
 use std::ops::Range;
 
@@ -129,6 +133,15 @@ impl Network {
         self.conversion_facts.len() == CONVERSION_FACTS_THEN
     }
 
+    /// The facts about jobs and about repairs, in the scale in which it learned them.
+    fn knows(&self) -> (&'static [Fact<Job>], &'static [Fact<Mending>]) {
+        if self.learned_from_few() {
+            (&JOB_FACTS_THEN, &REPAIR_FACTS_THEN)
+        } else {
+            (JOB_FACTS, REPAIR_FACTS)
+        }
+    }
+
     pub fn choose_job(&self, factory: &Factory, floor: &Floor, jobs: &Jobs) -> usize {
         let trios = &jobs.trios;
         if trios.len() == 1 {
@@ -136,10 +149,11 @@ impl Network {
         }
         let moment = Moment::new(factory, floor);
         let order = in_order_of(trios, |trio| (trio.bike, trio.worker, trio.machine));
-        let mut facts = Vec::with_capacity(trios.len() * JOB_FACTS.len());
+        let known = self.knows().0;
+        let mut facts = Vec::with_capacity(trios.len() * known.len());
         for &place in &order {
             let job = moment.job(&trios[place]);
-            facts.extend(JOB_FACTS.iter().map(|fact| fact.of(&job) as f32));
+            facts.extend(known.iter().map(|fact| fact.of(&job) as f32));
         }
         // Equal bikes are offered once, but each of them counts in the average.
         let mut all: Vec<Range<usize>> = Vec::with_capacity(jobs.bikes.len());
@@ -165,10 +179,11 @@ impl Network {
         }
         let moment = Moment::new(factory, floor);
         let order = in_order_of(repairs, |repair| (repair.machine, repair.mechanic));
-        let mut facts = Vec::with_capacity(repairs.len() * REPAIR_FACTS.len());
+        let known = self.knows().1;
+        let mut facts = Vec::with_capacity(repairs.len() * known.len());
         for &place in &order {
             let repair = moment.repair(&repairs[place]);
-            facts.extend(REPAIR_FACTS.iter().map(|fact| fact.of(&repair) as f32));
+            facts.extend(known.iter().map(|fact| fact.of(&repair) as f32));
         }
         order[first_highest(&self.scores(true, &facts))]
     }
@@ -184,7 +199,11 @@ impl Network {
         }
         let exchanges = Exchange::all(factory, floor, conversions);
         let order = in_order_of(conversions, |one| (one.to, one.machine, one.mechanic));
-        let known = &CONVERSION_FACTS[..self.conversion_facts.len()];
+        let known: &[Fact<Exchange>] = if self.learned_from_few() {
+            &FACTS_ABOUT_CONVERSIONS_THEN
+        } else {
+            CONVERSION_FACTS
+        };
         let mut facts = Vec::with_capacity(conversions.len() * known.len());
         for &place in &order {
             facts.extend(known.iter().map(|fact| fact.of(&exchanges[place]) as f32));
