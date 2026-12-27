@@ -7,6 +7,7 @@ use crate::durations;
 use crate::express::ExpressPart;
 use crate::factory::Factory;
 use crate::from_js::{FromJs, key};
+use crate::made_up::{self, Kind, Pool, WEEKS, WORKING_DAYS};
 use crate::money::Entry;
 use crate::network::Network;
 use crate::rules::Rule;
@@ -32,6 +33,62 @@ pub fn network_scores(
 ) -> Result<Vec<f32>, JsError> {
     let network = Network::new(numbers).map_err(js_error)?;
     Ok(network.scores(are_repairs, facts))
+}
+
+/// A JavaScript class around a made-up run that nobody has played yet: the same run as in Python.
+#[wasm_bindgen]
+pub struct MadeUpRun(made_up::MadeUpRun);
+
+#[wasm_bindgen]
+impl MadeUpRun {
+    /// A web page is always "during a training": it may train at any moment, so it can make training
+    /// runs and never a test run.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        luck: &JsValue,
+        pool: &str,
+        number: &JsValue,
+        kind: &str,
+    ) -> Result<MadeUpRun, JsError> {
+        let numbers = FromJs::from_js(luck).map_err(js_error)?;
+        let number = FromJs::from_js(number).map_err(js_error)?;
+        let pool = Pool::called(pool).map_err(js_error)?;
+        let kind = Kind::called(kind).map_err(js_error)?;
+        let days = WEEKS * WORKING_DAYS;
+        made_up::MadeUpRun::new(&numbers, pool, number, kind, days, true)
+            .map(MadeUpRun)
+            .map_err(js_error)
+    }
+
+    /// Those with new orders and those to finish them.
+    pub fn days(&self) -> u32 {
+        self.0.days as u32
+    }
+
+    /// 6 numbers each, one order after the other like in `log`: how many bikes, the model, when it
+    /// comes and when it is due, the colour, and 1 for a rush order.
+    pub fn orders(&self) -> Vec<u32> {
+        let orders = self.0.orders.iter();
+        let numbers = orders.flat_map(|order| {
+            let each = &order.each;
+            [
+                order.quantity as u32,
+                each.model as u32,
+                each.release as u32,
+                each.deadline as u32,
+                each.colour.map_or(0, |colour| colour as u32), // a made-up order always has one
+                each.rush.into(),
+            ]
+        });
+        numbers.collect()
+    }
+
+    /// The run at its first choice, in the factory with these numbers.
+    pub fn start(&self, factory: &JsValue) -> Result<Simulation, JsError> {
+        let factory = FromJs::from_js(factory).and_then(Factory::new);
+        let started = factory.and_then(|factory| self.0.start(factory));
+        started.map(Simulation).map_err(js_error)
+    }
 }
 
 /// A JavaScript class around the simulator, the twin of the Python class in `python.rs`.

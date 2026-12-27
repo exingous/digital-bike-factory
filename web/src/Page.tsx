@@ -231,7 +231,7 @@ function useGame(weeks: Weeks, first: Game) {
       setProblem(
         error instanceof OtherVersion
           ? `“${error.message}” is from an older version of this program and can’t play any more. Train it again.`
-          : "This week could not be loaded. Is there a connection to the internet?",
+          : "This week could not be played. Please try to reload the page.",
       );
     }
   }

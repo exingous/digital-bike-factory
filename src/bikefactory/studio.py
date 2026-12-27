@@ -52,7 +52,7 @@ from bikefactory.rules import COURSE_FILE, Method, Network, learned_in
 from bikefactory.runs import Runs
 from bikefactory.simulator import HALF_OF_THE_CORES, average, play_many, rule_for_rust
 from bikefactory.training_file import alone, in_training, let_others_go_first, save_training
-from bikefactory.website_files import factory_for_page, week_for_page
+from bikefactory.website_files import factory_for_page
 
 PAGE = Path("web/dist")  # relative to the repository root; `npm run build` in web/ writes it
 PORT = 8017  # always the same, so that the address can be kept
@@ -138,10 +138,6 @@ class Room:
         if self.factory.map is None or self.factory.money is None:
             return None
         return factory_for_page(self.factory)
-
-    def week(self, number: object) -> dict[str, object]:
-        """Like those of the public website: nobody learns from them, or is judged on them."""
-        return week_for_page(self.factory, _whole(number, "the week", 1_000_000_000))
 
     def network(self, name: object, generation: object) -> dict[str, Any]:
         """One generation: its numbers, and how it did on the weeks that all generations play."""
@@ -463,7 +459,6 @@ def room_server(room: Room, page: Path = PAGE, port: int = 0) -> PatientServer:
             answers: dict[str, Callable[[], object]] = {
                 "/state": room.state,
                 "/factory": room.floor,
-                "/week": lambda: room.week(number),
                 "/network": lambda: room.network(asked.get("training"), number),
             }
             if path in answers:

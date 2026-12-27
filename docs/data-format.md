@@ -308,10 +308,14 @@ An order is for 1 to 12 bikes of one model and one colour. Each week brings the 
 factory is open count: an order of Tuesday at 11:00 that is due after 10 working days is due on the Tuesday
 two weeks later at 11:00.
 
-Runs come from three pools that share nothing: `training`, `tuning` to compare settings, and
-`test` for the results. While something trains, asking for a test run is an error,
+Runs come from four pools that share nothing: `training`, `tuning` to compare settings, `test` for the results, and
+`website` for the weeks that visitors watch. While something trains, asking for a test run is an error,
 also in the processes that the training starts. Not covered: a test run made before the training
 began, and a process that was already running by then.
+
+`rust/src/made_up.rs` makes up all runs, so the website has exactly those of the terminal: `--week 3 --pool website` is its
+week 3. In the browser there are no test runs at all. The random numbers come from xoshiro256++, a small published
+generator, and are the same on every computer.
 
 A saved day holds the orders only. Played from its file, the step times and breakdowns come from
 `--seed`, so the result is not that of the run.

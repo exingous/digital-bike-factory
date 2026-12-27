@@ -39,8 +39,8 @@ it has earned next to the expert rule, and other weeks with one click. A click o
 what it is made of. A click on a machine says why it stands still and where the jam begins, and from there you can
 follow one bike, or see where bikes wait the most in the whole run. An order is one line, and opens to its bikes. A click on "It learned from nothing, only by
 playing" shows how the network learned: choose a generation, and it runs the factory at the same minute of the
-same weeks. Phones, and computers without 3D, get a flat picture. Your browser plays the week with the
-same Rust simulator that Python uses. `make demo` opens it on your computer. After a change of the network, the
+same weeks. Phones, and computers without 3D, get a flat picture. Your browser makes up the week and plays
+it with the same Rust code that Python uses. `make demo` opens it on your computer. After a change of the network, the
 factory or the rules, `make website-files` writes the files it needs again.
 
 ![The factory on the first Wednesday at 15:47, run by the neural network](docs/website.jpg)
