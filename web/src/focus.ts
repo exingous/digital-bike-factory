@@ -72,7 +72,7 @@ export function focusOn(here: Here, thing: string): Focus | undefined {
   return { signs: [thing, ...signs, ...waiting], notes: isJam ? notes : [] };
 }
 
-/** Where bikes waited the most in the whole week, in the same measure for areas and machines. */
+/** Where bikes waited the most in all the weeks, in the same measure for areas and machines. */
 export function heatOf(factory: Factory, waits: Waits): Focus {
   const minutes = new Map([
     ...factory.areas.map(({ sign }, step) => [sign, waits.before[step]] as const),

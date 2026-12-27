@@ -4,7 +4,7 @@ import { duration } from "./words.ts";
 
 const MACHINES = 5; // the first ones are enough
 
-/** Where bikes waited the most in the whole week: the numbers of `bikefactory run`, which are also on
+/** Where bikes waited the most in all the weeks: the numbers of `bikefactory run`, which are also on
  * the map now. */
 export function WeekPanel({ factory, waits }: { factory: Factory; waits: Waits }) {
   const list = (names: { name: string }[], minutes: number[]) =>
