@@ -246,15 +246,15 @@
           "title": "At Most",
           "type": "integer"
         },
-        "each_hour": {
+        "each_day": {
           "maximum": 100,
           "minimum": 0,
-          "title": "Each Hour",
+          "title": "Each Day",
           "type": "integer"
         }
       },
       "required": [
-        "each_hour",
+        "each_day",
         "at_most"
       ],
       "title": "LatePenalty",

@@ -17,8 +17,8 @@ export type Learned = {
 export type Learning = {
   aim: Aim;
   values: number[]; // of the aim, after each generation
-  others: Other[];
-  otherOrders: boolean; // than those of this factory: then nobody else played the same weeks
+  others: Other[]; // none if the trained network earns something else today: then they don't compare
+  changedSince: boolean; // the factory or its orders, since the curve was measured
   weeks: number; // that all of these played
   weeksPerGeneration: number; // that it learned from
   seconds: number; // that it took

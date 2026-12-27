@@ -17,7 +17,7 @@ export function duration(seconds: number): string {
 /** Against the others, on the same weeks. */
 export function against(training: Training, { aim, others }: State): string {
   if (!training.same_factory)
-    return "It learned in another factory, or before the program changed, so there is nothing to compare it with.";
+    return "It learned in another factory, or the factory or the program has changed since, so there is nothing to compare it with.";
   if (!training.same_weeks)
     return "It played weeks that were made up in another way than today's, so there is nothing to compare it with.";
   if (!others) return "The others are still playing the same weeks.";
@@ -29,7 +29,7 @@ export function against(training: Training, { aim, others }: State): string {
   });
   const text = sayings.join(", ");
   const strangers = others.some(({ suits }) => !suits)
-    ? " They were made for another factory, so they may play badly here."
+    ? " They were not made for today's factory, so they may play badly here."
     : "";
   return `${text[0].toUpperCase()}${text.slice(1)}.${strangers}`;
 }

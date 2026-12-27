@@ -639,15 +639,15 @@ Decision: B, in two groups, because only the first one judges the brain.
 - Changed by choices: the price of a finished bike, and more for a rush order; materials; a late penalty; paint thrown away at each colour
   change; energy of machines at work; repair parts; work after the end of a shift; later, conversions.
 - Paid whatever happens: wages, rent, wear of the machines, insurance and office.
-- Late penalty: 5% of the price for each opening hour late, at most half of the price (each hour begun counts whole: D-049). An order that is not finished when the run ends brings
+- Late penalty: 5% of the price for each working day late, at most half of the price (D-071). An order that is not finished when the run ends brings
   nothing, costs the highest penalty, and its materials are lost if work on it had begun.
 - Size of the numbers: the factory sells to shops, so a bike leaves about a quarter of its price after materials. With good choices a week
   earns money, with bad ones it loses. All invented, in dollars, and the file says so.
-- While a week plays on the page (E11-S06, Claude): wages and rent grow with every minute, a late penalty with each hour that begins, everything else counts when it happens, and
+- While a week plays on the page (E11-S06, Claude): wages and rent grow with every minute, a late penalty with each working day of lateness that begins, everything else counts when it happens, and
   the materials of a bike count when it is sold. Why: otherwise a week that ends at +$20,357 says -$14,068 on Wednesday, because the money stands in
   half-made bikes. The panel says how much is not counted yet. `bikefactory money` books materials when a bike is begun; the totals are the same.
-Example: a bike sells for $600, its materials cost $450. On time it leaves $150. 2 h late: 2 x $30 less, so $90. 5 h late: $0. More than 9 h
-late: $300 less, a loss of $150. Refusing it would have been better.
+Example: a bike sells for $600, its materials cost $450. On time it leaves $150. 2 working days late: 2 x $30 less, so $90. 5 days late: $0. 10 days
+late or more: $300 less, a loss of $150.
 Why: a thin margin and a real penalty make a late bike, wasted paint and a refused order real choices.
 Rejected: A, can look profitable when it isn't; C, a project of its own. No tax and no loan interest: profit before tax is what is compared.
 Consequences: + every choice has a price / − about 40 invented numbers · Revisit if: one cost decides everything, or changes nobody's choices.
@@ -678,7 +678,7 @@ saving paint is gone (it was D-033): wasted paint is in the profit.
 ## D-048 · The brain may refuse an order and convert a machine, but not move one
 Status: accepted, but refusing ends with E18-S09 (D-061) · 2026-12-24 · Decided by: Claude (Leo asked for changes of the factory that earn money, and not to be waited for)
 Context: D-042 asks to build only changes that a measurement shows to be worth it. Measured in throwaway code (research_notes/layout), 300
-normal tuning weeks, simple rules by hand on top of the published network, which earns $8,540 a week (with the penalty of D-049; moving was measured before it):
+normal tuning weeks, simple rules by hand on top of the published network, which earns $8,540 a week (with 5% for each hour late; moving was measured before it):
 
 | Change | More profit a week | Decision |
 |---|---|---|
@@ -705,30 +705,6 @@ Consequences: + the brain runs a business, not only a queue / − converting is 
 happens · Revisit if: converting earns nothing any more once an express part can be bought (D-051).
 How it went (E15-S04): the network learned by itself when to convert, +$1,665 ± 670 a week, and does it as well as the simple rule (-110 ± 127 on 600
 weeks). So every method decides by itself.
-
-## D-049 · 220 orders a day, and every hour begun counts as late
-Status: accepted, until E18-S09 changes the orders (D-061) · 2026-12-24 · Decided by: Claude (Leo asked for a training that is worth it, and not to be waited for; tell Leo, both change numbers they chose)
-Options for the orders: A) 200 a day, as today  B) 220  C) 240
-Options for lateness: A) 5% of the price for each hour, counted by the minute  B) 5% for each hour begun
-Decision: B and B. The penalty changes at once (E11-S08), the orders with the training that needs them (E15-S04).
-
-Measured with the new penalty:
-
-| Orders a day | Profit a week, nothing refused | With refusing and converting by hand | Refused |
-|---|---|---|---|
-| 200 | $8,540 | $15,079 | 32 of 1,000 (counted with the old penalty) |
-| **220** | -$4,597 | $23,605 | 147 of 1,100 |
-| 240 | -$32,260 | $29,673 | 266 of 1,200 |
-
-Example: a $600 bike that is 1 minute late costs $30, 61 minutes late $60, and never more than $300.
-Why: with 200 orders refusing is first aid; with 220 it is a choice of every day, which gives the network more to learn. That is what Leo asked
-for: selling less can earn more. And lateness by the minute made a few minutes free: a network trained for profit let 139 bikes a week be late
-instead of 89, half of them by less than 12 minutes.
-Rejected: 240, one order in four refused looks like a factory that is too small; a penalty by the minute for that reason.
-Consequences: + more to learn, and "late" means something / − all results so far belong to the factory with 200 orders · Revisit if: the network no
-longer earns clearly more than the expert rule, or more than about 1 accepted order in 10 is late.
-How it went (E15-S04): 7 to 8% of the accepted orders are late. But all methods refuse nearly the same orders, the same answer for 95 of 100, which was
-the other reason to look again. Kept at 220: the network still earns $4,938 ± 376 more than the expert rule.
 
 ## D-050 · The factory can do what a real one can, express parts first
 Status: accepted · 2026-12-24 · Decided by: Leo (express parts yes, "be realistic for everything a factory could be able to do"), Claude (how) · Resolves: Q20
@@ -906,7 +882,7 @@ Rejected: B, see the example.
 Consequences: + honest results for each factory / − one training more for each new factory · Revisit if: the network of one factory is as good in others.
 
 ## D-061 · Orders come in big batches, with a date in 14 to 21 days, and all are taken
-Status: accepted · 2026-12-26 · Decided by: Leo (batches, dates, express, saying no is not realistic), Claude (the numbers) · Resolves: Q23 · Changes: D-010, D-028, D-048, D-049
+Status: accepted · 2026-12-26 · Decided by: Leo (batches, dates, express, saying no is not realistic), Claude (the numbers) · Resolves: Q23 · Changes: D-010, D-028, D-048
 Context: today each order is one bike, due a few hours later, so the network has to refuse 1 bike in 7. Leo: that is not realistic.
 Options: A) take all, dates in days  B) a no is possible and costs money  C) as today
 Decision: A.
@@ -1053,3 +1029,12 @@ Why: it happens in every factory, and without it a lesson only costs, so the bra
 Rejected: B, see the Why.
 Where from: manual workers in British industry had 6.8 days in 2018 (Make UK, read in a search result). The 1 to 5 days are invented.
 Consequences: + the brain has to keep the factory strong / − runs differ more, so a comparison needs more of them · Revisit if: the margins of error get too wide to say who is better.
+
+## D-071 · A late bike costs 5% of its price for each working day
+Status: accepted · 2026-12-27 · Decided by: Leo (5% a working day, at most 50%), Claude (a day begun counts whole) · Changes: D-045 · Replaces: D-049 (5% an hour; its 220 orders a day were replaced by D-061)
+Options: A) 5% for each opening hour, at most half, as before  B) 5% for each working day, at most half
+Decision: B. A working day of lateness is one day of opening hours after the deadline, and one that has begun counts whole.
+Example: a City bike costs the shop $320 and leaves $80. A day late it leaves $64, five days late nothing, and from ten days on the factory loses $80.
+Why: orders are due in weeks (D-061). By the hour, the most was reached in less than a day, and after that nobody had a reason to finish the bike soon.
+Rejected: A, see the Why.
+Consequences: + a late bike is worth finishing for two weeks / − a short delay hurts less; the reputation (D-066) punishes it · Revisit if: a trained method is late on purpose because it is cheap.

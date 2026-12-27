@@ -177,7 +177,7 @@
       "Race":       { "price": 1000, "materials": 720 }
     },
     "rush_order_pays_percent_more": 15,
-    "late_order_costs_percent": { "each_hour": 5, "at_most": 50 },
+    "late_order_costs_percent": { "each_day": 5, "at_most": 50 },
     "paint_for_a_colour_change": 30,
     "energy_for_a_machine_hour": 4.80,
     "repair_parts": { "small": 100, "medium": 400, "large": 2500 },
@@ -191,7 +191,7 @@
     "where_from": {
       "bikes": "invented: sold to shops, and about a quarter of the price is left after the materials",
       "rush_order_pays_percent_more": "invented",
-      "late_order_costs_percent": "invented: 5 hours late, and an average bike has nothing left",
+      "late_order_costs_percent": "invented: 5 working days late, and an average bike has nothing left",
       "paint_for_a_colour_change": "invented",
       "energy_for_a_machine_hour": "invented",
       "repair_parts": "invented",

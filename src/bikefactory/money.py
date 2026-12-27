@@ -213,7 +213,7 @@ def money_for_rust(factory: Factory) -> "bikefactory_core._Money | None":
         "materials": [cents(money.bikes[model].materials) for model in factory.models],
         "rush_order_pays_percent_more": money.rush_order_pays_percent_more,
         "late_order_costs_percent": {
-            "each_hour": money.late_order_costs_percent.each_hour,
+            "each_day": money.late_order_costs_percent.each_day,
             "at_most": money.late_order_costs_percent.at_most,
         },
         "paint_for_a_colour_change": cents(money.paint_for_a_colour_change),

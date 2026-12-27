@@ -100,7 +100,7 @@ def odd_prices(factory: Factory) -> Money:
             "Cargo": {"price": 201.49, "materials": 0},
         },
         "rush_order_pays_percent_more": 13,
-        "late_order_costs_percent": {"each_hour": 7, "at_most": 33},
+        "late_order_costs_percent": {"each_day": 7, "at_most": 33},
         "paint_for_a_colour_change": 3.21 if factory.paint_change.minutes else 0,
         "energy_for_a_machine_hour": 4.87,
         "repair_parts": {"small": 10.01, "large": 99.99},

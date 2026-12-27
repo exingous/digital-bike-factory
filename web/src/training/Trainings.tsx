@@ -50,7 +50,7 @@ export function Trainings({ state, chosen, onChoose }: Props) {
               <i className="live" />
             )}
             {length(network)}
-            {!network.same_factory && " · another factory"}
+            {!network.same_factory && " · not today's factory"}
           </span>
         </button>
       ))}

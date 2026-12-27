@@ -78,15 +78,18 @@ expert rule was tuned. Then they played 300 runs of three weeks that nobody had 
 |---|---|---|---|---|
 | Expert rule, tuned | $29,759 | 100.0% | 391 | $9,432 |
 | Genetic algorithm | $47,604 | 100.0% | 52 | $26,592 |
-| **Neural network** | **$48,487** | 100.0% | 47 | $28,950 |
+| **Neural network** | **$48,488** | 100.0% | 47 | $29,068 |
 
-- The network earns **$18,728 ± 312** more than the expert rule. Most of it comes from painting bikes of one colour together.
-- It earns $883 ± 149 more than the genetic algorithm, and wins 83% of the runs. That margin only covers the luck of the weeks, not that
+- The network earns **$18,729 ± 312** more than the expert rule. Most of it comes from painting bikes of one colour together.
+- It earns $884 ± 149 more than the genetic algorithm, and wins 83% of the runs. That margin only covers the luck of the weeks, not that
   of the training: another training of either could end differently. Several of each will say who is better.
 - Hardly any bike is late, whoever chooses. So the difference is money, not punctuality.
-- Before its first lesson, the same network lost $145,542 a week.
+- Before its first lesson, the same network lost $106,520 a week.
 - Both learned the night before the program began to make up its runs in another way, by the same rules. Every generation was judged
   again on the new runs, the best one of each was kept, and this table was measured after that.
+- They learned when a late bike lost 5% of its price for each opening hour. Now it is 5% for each working day
+  ([D-071](kb/04-decisions.md)). Nobody was trained or tuned again, so the program warns that they were made for another factory.
+  These numbers were measured again with today's rule. The averages moved by $1 at most, because so few bikes are late.
 
 **The rest is about an older factory.** Until December 26 an order was one or two bikes, due within hours, more was ordered than
 the factory could build, and an order could be turned down ([D-061](kb/04-decisions.md)).

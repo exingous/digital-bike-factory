@@ -30,8 +30,8 @@ pub struct MoneyNumbers {
 #[derive(Clone, Copy)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct LatePenalty {
-    /// An hour that the factory is open. One that has begun counts whole (D-049).
-    pub each_hour: u64,
+    /// A working day of lateness. One that has begun counts whole (D-071).
+    pub each_day: u64,
     pub at_most: u64,
 }
 
@@ -90,8 +90,8 @@ pub struct Entry {
 impl MoneyNumbers {
     /// Every amount of a run that is over, or what is true at the minute `now` of it: then nothing that
     /// happens later is looked at. Most amounts count at the moment when it happens. Only wages, rent
-    /// and the other costs of each day grow minute by minute, and the penalty of a late order hour by
-    /// hour.
+    /// and the other costs of each day grow minute by minute, and the penalty of a late order by the
+    /// working day.
     ///
     /// The days that bring new orders are paid whole. After the last of them, wages and rent go on for
     /// each minute that the factory is open, until the last bike is finished: so a factory that is done
@@ -120,7 +120,8 @@ impl MoneyNumbers {
         let ordered = || bikes.iter().filter(|bike| came[bike.number]);
         for bike in ordered() {
             let (end, late) = (finished[bike.number], minutes_late[bike.number]);
-            entries.extend(self.of_the_customer(bike, end, late, closes, now));
+            let days_late = late.div_ceil(factory.open_minutes);
+            entries.extend(self.of_the_customer(bike, end, days_late, closes, now));
         }
         let ends = ordered().map(|bike| finished[bike.number].unwrap_or(closes));
         let last_bike = ends.max();
@@ -250,7 +251,7 @@ impl MoneyNumbers {
         &self,
         bike: &Bike,
         finished: Option<u64>,
-        minutes_late: u64,
+        days_late: u64,
         closes: u64,
         now: Option<u64>,
     ) -> Vec<Entry> {
@@ -265,7 +266,7 @@ impl MoneyNumbers {
         }
         let penalty = match finished.or(now) {
             None => divided(price * self.late_order_costs_percent.at_most, 100),
-            Some(_) => self.penalty(price, minutes_late),
+            Some(_) => self.penalty(price, days_late),
         };
         if penalty > 0 {
             let minute = finished.or(now).unwrap_or(closes);
@@ -284,12 +285,12 @@ impl MoneyNumbers {
         divided(self.prices[order.model] * (100 + more), 100)
     }
 
-    /// What is taken off that price if the bike is so many opening minutes late. An hour that has begun
-    /// counts whole (D-049).
-    pub fn penalty(&self, price: u64, minutes_late: u64) -> u64 {
-        let LatePenalty { each_hour, at_most } = self.late_order_costs_percent;
-        let hours_begun = minutes_late.div_ceil(60);
-        divided(price * each_hour * hours_begun, 100).min(divided(price * at_most, 100))
+    /// What is taken off that price if the bike is so many working days late. A working day of lateness
+    /// is as many minutes as the factory is open in a day, counted from the deadline: due at 15:00, the
+    /// second one begins after 15:00 on the next working day. One that has begun counts whole (D-071).
+    pub fn penalty(&self, price: u64, days_late: u64) -> u64 {
+        let LatePenalty { each_day, at_most } = self.late_order_costs_percent;
+        divided(price * (each_day * days_late).min(at_most), 100)
     }
 
     pub fn materials(&self, order: &Order) -> u64 {
