@@ -10,10 +10,9 @@ central brain must decide which worker does which bike on which machine. There a
 many plans to test them all: 250 jobs on one machine can be ordered in about 10⁴⁹² ways. So
 a neural network learns to choose, from nothing, only by running the factory again and again.
 
-> **Status: the factory has new orders, and nobody has learned with them yet.** They come in batches of one model and
-> colour, are due in weeks, and must all be taken; a late bike costs, and so does wasted paint. The network and the
-> genetic algorithm here still come from a single short training with other orders, one or two bikes due within hours
-> (results below). They learn again, from nothing, before anything here is a result. Full plan:
+> **Status: a first network has learned with the new orders.** They come in batches of one model and colour, are due in
+> weeks, and must all be taken. One network and one genetic algorithm learned from nothing, in one night (results below). It is
+> one training of each, not the final judgement, and stock, reputation and a mega factory are still to come. Full plan:
 > [plan/ROADMAP.md](plan/ROADMAP.md).
 
 You need [uv](https://docs.astral.sh/uv/), [Rust](https://rustup.rs) (with rustup) and
@@ -68,11 +67,27 @@ make rust-page
 4. **A web page** shows the factory running, why each choice was made, the network going
    from beginner to expert, and what happens when you break a machine.
 
-## Results so far, all with older orders
+## Results so far
 
-**None of these numbers is about today's factory.** Until December 26 an order was one or two bikes, due within hours,
-more was ordered than the factory could build, and an order could be turned down. Since then nothing has learned
-([D-061](kb/04-decisions.md)).
+### Orders in batches, due in weeks
+
+One network and one genetic algorithm learned from nothing, once each and with as much practice: 54,000 weeks of orders. The
+expert rule was tuned. Then they played 300 runs of three weeks that nobody had learned from (tuning runs 2601 to 2900):
+
+| Who runs the factory | **Profit a week** | On time | Colour changes a week | Worst run, profit a week |
+|---|---|---|---|---|
+| Expert rule, tuned | $29,430 | 100.0% | 393 | $14,556 |
+| Genetic algorithm | $46,753 | 99.9% | 49 | -$46,050 |
+| **Neural network** | **$48,228** | 100.0% | 46 | $32,256 |
+
+- The network earns **$18,798 ± 298** more than the expert rule. Most of it comes from painting bikes of one colour together.
+- It earns $1,474 ± 858 more than the genetic algorithm, and wins 80% of the runs. That margin only covers the luck of the weeks, not that
+  of the training: another training of either could end differently. Several of each will say who is better.
+- Hardly any bike is late, whoever chooses. So the difference is money, not punctuality.
+- Before its first lesson, the same network lost $148,683 a week.
+
+**The rest is about an older factory.** Until December 26 an order was one or two bikes, due within hours, more was ordered than
+the factory could build, and an order could be turned down ([D-061](kb/04-decisions.md)).
 
 ### A first look at playing for money
 
