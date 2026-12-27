@@ -35,7 +35,7 @@ export function InMenu({ state, training, generation, onNews }: Props) {
             <li key={one.training}>
               <span>
                 Generation {one.generation} of <b>{one.training}</b> is in the website’s menu
-                {one.suits ? "" : ", but was made for another factory"}.
+                {one.suits ? "" : ", but was not made for today's factory"}.
               </span>
               <button type="button" onClick={() => change(one.training)}>
                 Take it out

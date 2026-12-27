@@ -905,17 +905,17 @@ def test_jams_begin_when_and_cost_what_bikefactory_run_says(played: list[PlayedT
         assert waits["machines"] == [lost_by[machine] for machine in machines]
 
 
-def test_a_late_order_in_a_jam_costs_each_hour_what_the_customer_takes_off(
+def test_a_late_order_in_a_jam_costs_each_day_what_the_customer_takes_off(
     played: list[PlayedTwice],
 ) -> None:
     seen = 0
     for this in played:
         log = this.simulation.log()
         for (_, now), on_page in zip(MOMENTS, this.page["late"], strict=True):
-            for step, (orders, an_hour) in enumerate(late_orders_at(this, log, this.happened, now)):
+            for step, (orders, a_day) in enumerate(late_orders_at(this, log, this.happened, now)):
                 assert on_page[step]["bikes"] == orders
-                assert on_page[step]["anHour"] == pytest.approx(an_hour)
-                seen += an_hour > 0
+                assert on_page[step]["aDay"] == pytest.approx(a_day)
+                seen += a_day > 0
     assert seen > 10
 
 

@@ -22,13 +22,14 @@ from bikefactory.rules import (
     Network,
     RuleName,
     learned_from_few,
+    learned_in,
     load_expert,
     load_genetic,
     load_network_and_note,
     method_called,
     what_it_cant_choose,
 )
-from bikefactory.runs import WEEKS, Runs, luck_for_rust, played_todays_runs
+from bikefactory.runs import WEEKS, Runs, luck_for_rust
 from bikefactory.simulator import average, factory_for_rust, play_many, rule_for_rust
 
 # Relative to the repository root.
@@ -65,23 +66,26 @@ def learning_for_page(factory: Factory) -> dict[str, object]:
     training = _load(COURSE_FILE, Training, DataError)
     _, note = load_network_and_note(NETWORK_FILE)
     one_of = re.search(r"the middle one of (\d+)", str(note.get("chosen")))
-    # The same weeks as in the training, so that these two are lines on its curve. If it learned in
-    # another factory, or with other orders, nobody can play the same weeks again.
-    same_weeks = played_todays_runs(factory, training.about)
-    others = [load_genetic(), load_expert()] if same_weeks else []
+    # On the weeks of the training, so that these two are lines on its curve. But the curve was
+    # measured when it learned. If the factory or its orders have changed since, the lines only
+    # belong there if the trained network still earns what it did then, to the dollar.
+    others = [load_genetic(), load_expert()]
+    trained = Network(training.generations[training.best].numbers)
     runs = Runs(factory, "tuning").started(JUDGING_WEEKS)
+    played = play_many(runs, [trained, *(other.rule for other in others)])
+    values = [round(aim(each)) for each in training.generations]
+    today, *of_others = [round(aim(average(how))) for how in played]
+    lines = [
+        {"name": other.name, "value": value} for other, value in zip(others, of_others, strict=True)
+    ]
+    earns_the_same = today == values[training.best]
     pairs, weeks_a_pair = int(training.about["pairs"]), int(training.about["weeks_a_pair"])
-    played = play_many(runs, [other.rule for other in others]) if others else []
     return {
         "aim": aim_for_page(factory),
-        "values": [round(aim(each)) for each in training.generations],
-        "others": [
-            {"name": other.name, "value": round(aim(average(how)))}
-            for other, how in zip(others, played, strict=True)
-        ],
-        "otherOrders": not others,
-        # The one with other orders was judged on 100 single weeks. To be deleted with it (E11-S05).
-        "weeks": len(JUDGING_WEEKS) * WEEKS if others else 100,
+        "values": values,
+        "others": lines if earns_the_same else [],
+        "changedSince": not (earns_the_same and learned_in(factory, training.about)),
+        "weeks": len(JUDGING_WEEKS) * WEEKS,
         "weeksPerGeneration": 2 * pairs * weeks_a_pair,
         "seconds": sum(training.seconds),
         "networks": int(one_of[1]) if one_of else 1,

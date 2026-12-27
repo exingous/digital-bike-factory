@@ -83,14 +83,14 @@ def test_three_weeks_and_the_pay_at_the_end_agree_with_the_example_worked_by_han
         "This customer only orders with a reputation of 95.01% or more,\n"
         "and in week 2 it was at 95.00%." in shown("run", "--order", "day 6 too-much")
     )
-    # Late by 30 and by 90 minutes, twice: 6 hours that have begun, for 5% of $600 each.
-    # 10 x 150 - 180 - 300 = 1,020.
+    # Late by 30 and by 90 minutes, twice: one day that has begun, for 5% of $600 each.
+    # 10 x 150 - 120 - 300 = 1,080.
     money = shown("money")
-    assert "\nProfit: $1,020.00" in money
+    assert "\nProfit: $1,080.00" in money
     assert "who stay away after week 3, the last one with orders" in " ".join(money.split())
     for amount in (
         "Sales $6,000.00 $545.45 $600.00 10 bikes, 5 never ordered",
-        "Late orders -$180.00 -$16.36 -$18.00 4 late, 0 never finished",
+        "Late orders -$120.00 -$10.91 -$12.00 4 late, 0 never finished",
         "Customers lost -$300.00 -$27.27 -$30.00 until the reputation is back at 100%",
     ):
         assert amount in money.splitlines(), money

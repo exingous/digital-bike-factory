@@ -21,8 +21,16 @@ from bikefactory.cli import main
 from bikefactory.factory import load_factory
 from bikefactory.learning import Training
 from bikefactory.orders import MINUTES_PER_DAY, orders_in_a_row
-from bikefactory.rules import Network, RuleName, load_expert, load_genetic
-from bikefactory.runs import Runs, played_todays_runs
+from bikefactory.rules import (
+    Network,
+    RuleName,
+    learned_from_few,
+    learned_in,
+    load_expert,
+    load_genetic,
+    load_network,
+)
+from bikefactory.runs import Runs
 from bikefactory.simulator import average, play_many
 from bikefactory.studio import PatientServer, Room, room_server
 from bikefactory.text import amount, duration
@@ -298,18 +306,23 @@ def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_sam
     profit = in_dollars(training.generations[middle].profit)
     assert f"Generation {middle}: {profit} a week" in words
     assert "A single week is partly luck" in words
-    # The lines: everybody on the curve has played the same 34 runs. Without them, it says why.
+    # The lines: everybody on the curve has played the same 34 runs. They are only there if the
+    # trained one earns today what the curve says. If anything has changed, the page says so.
     factory = load_factory(ROOT / "data/factory.json")
-    with_these_orders = played_todays_runs(factory, training.about)
-    assert ("It learned with other orders than" in words) != with_these_orders
-    assert ("It learned with other orders than" in trained["about"]) != with_these_orders
-    others = [load_genetic(ROOT / "data/genetic-algorithm.json").rule]
-    others += [load_expert(ROOT / "data/expert-rule.json").rule]
+    network = load_network(ROOT / "data/network.json").rule
+    playing = [network, load_genetic(ROOT / "data/genetic-algorithm.json").rule]
+    playing += [load_expert(ROOT / "data/expert-rule.json").rule]
     judging = Runs(factory, "tuning").started(range(641, 675))
-    genetic, expert = [in_dollars(average(played).profit) for played in play_many(judging, others)]
+    today, genetic, expert = [
+        in_dollars(average(played).profit) for played in play_many(judging, playing)
+    ]
+    earns_the_same = today == in_dollars(training.generations[training.best].profit)
     lines = f"genetic algorithm {genetic} expert rule {expert}"
-    assert (lines in words) == with_these_orders
-    assert ("genetic algorithm" in words) == with_these_orders
+    assert (lines in words) == ("genetic algorithm" in words) == earns_the_same
+    is_todays_factory = earns_the_same and learned_in(factory, training.about)
+    assert ("have changed since it learned" in words) != is_todays_factory
+    assert ("can't be compared" in words) != earns_the_same
+    assert ("It learned with other orders than" in trained["about"]) == learned_from_few(network)
     # Of a single short training nobody may read that it was the middle one of several.
     trained_how = json.loads((ROOT / "data/network.json").read_text("utf-8"))["trained"]
     assert ("networks learned like this" in words) == ("chosen" in trained_how)

@@ -277,6 +277,26 @@ def test_the_journey_of_a_paused_job_shows_the_pause_the_wait_and_the_rest() -> 
     assert "Jobs stopped by a breakdown: O1 (weld)" in words(summary(welding, days, played))
 
 
+def test_a_bike_that_is_late_by_more_than_a_day_says_how_many_working_days(
+    tmp_path: Path, capsys: Output
+) -> None:
+    factory = factory_with(
+        shifts={"Day": {"start": "08:00", "end": "24:00"}},
+        models={"City": {"minutes": {"Cut": 1800}}},  # Ana takes 1,500: until day 2 at 09:00
+    )
+    path = write(tmp_path / "factory.json", factory)
+    day = write(tmp_path / "day.json", a_day({"release": "08:00", "deadline": "08:05"}))
+    no_orders = write(tmp_path / "no-orders.json", a_day())
+    run_it = ["run", day, no_orders, "--factory", path]
+
+    # From 08:05 to 08:05 on the next day is one day of 16 opening hours, and then 55 minutes.
+    assert main(run_it) == 0
+    assert "day 1 O1 day 1 08:05 day 2 09:00 1 day 55 min" in words(capsys.readouterr().out)
+    assert main([*run_it, "--order", "day 1 O1"]) == 0
+    late = "Finished day 2 09:00: 1 day 55 min late, counting opening hours only."
+    assert late in words(capsys.readouterr().out)
+
+
 def test_several_days_say_the_day_also_for_a_bike_finished_after_midnight(
     tmp_path: Path, capsys: Output
 ) -> None:

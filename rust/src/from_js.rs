@@ -150,7 +150,7 @@ by_name!(MoneyNumbers {
     conversion_of_a_machine,
     each_day
 });
-by_name!(LatePenalty { each_hour, at_most });
+by_name!(LatePenalty { each_day, at_most });
 by_name!(EachDay {
     wages,
     rent,

@@ -100,7 +100,7 @@ error, and so is a price for a model that the factory does not build.
 | `currency` | the sign before each amount | `"$"` |
 | `bikes.<model>.price`, `.materials` | what a finished bike brings, and what is used as soon as work on it begins; each model needs both | `{"price": 600, "materials": 450}` |
 | `rush_order_pays_percent_more` | on top of the price | `15` |
-| `late_order_costs_percent.each_hour`, `.at_most` | percent of what the customer pays, for each hour that the factory is open; an hour that has begun counts whole; an order that is never finished costs the most | `{"each_hour": 5, "at_most": 50}` |
+| `late_order_costs_percent.each_day`, `.at_most` | percent of what the customer pays, for each working day late; one that has begun counts whole; an order that is never finished costs the most | `{"each_day": 5, "at_most": 50}` |
 | `paint_for_a_colour_change` | the paint that is thrown away; 0 if `paint_change.minutes` is 0 | `30` |
 | `energy_for_a_machine_hour` | of a machine at work | `4.80` |
 | `repair_parts.<size>` | for each size of breakdown; `{}` without breakdowns | `{"small": 100, ...}` |
@@ -423,7 +423,8 @@ shows the score beside it ([D-027](../kb/04-decisions.md)): points won / points 
   wins 0, even if it is not due yet. A rush order counts 3 times. Each bike counts as an order of its own.
 - **Late** counts the minutes the factory is open, from the first shift to midnight. Due at 23:50
   and finished at 08:10 the next day is 20 minutes late. Due at 24:00 and finished at 00:07, by a
-  worker who stayed to end the job, is on time.
+  worker who stayed to end the job, is on time. The report says it in working days: "1 day 55 min" is 16 opening
+  hours and 55 minutes.
 - **Average lateness** is over all bikes: 0 for one on time, and for one that is not finished
   the time until the last closing.
 - **Time in the factory** goes from the arrival of an order until it is finished, counting only the
@@ -449,7 +450,7 @@ Each amount belongs to one event of the run and is rounded to whole cents (a hal
 | Amount | When it counts |
 |---|---|
 | Sales | when the order is finished: its price, and more for a rush order |
-| Late orders | then too: a percent of what the customer pays, for each hour late, up to the highest. An hour that has begun counts whole: 1 minute late costs as much as 60. **Late** is as in the score, so nights don't count. An order that is not finished at the last closing brings nothing and costs the highest penalty, even if it is not due yet |
+| Late orders | then too: a percent of what the customer pays, for each working day late, up to the highest ([D-071](../kb/04-decisions.md)). A working day of lateness is as many minutes as the factory is open in a day, here 16 hours, counted from the deadline. One that has begun counts whole. Due at 15:00, a bike costs the same at 15:01, at midnight, or at 15:00 on the next working day, and twice as much a minute later. **Late** is as in the score, so nights and weekends don't count. An order that is not finished at the last closing brings nothing and costs the highest penalty, even if it is not due yet |
 | Materials | once for each bike, when its first job starts. In a factory with [stock](#material-and-the-warehouse): when they are bought |
 | Express material | only with stock: when it is bought, what the hurry costs on top |
 | Material left | only with stock: at the end of the run, the normal price of all that nobody used. It counts as money that comes in |
@@ -512,7 +513,7 @@ The expert rule gives marks to every possible worker, bike and machine together:
 
 The textbook rule has the points, the length, the time to spare and the colour change. Added here:
 the worker and the room, which it doesn't know, and "must go now" and "already too late", because a
-late order costs more with each hour, up to a limit. "Already too late" is judged for a worker of
+late order costs more with each working day, up to a limit. "Already too late" is judged for a worker of
 speed 1.0: a few faster ones could still make it.
 
 **The time to spare** is what is left until the deadline after all the work and all the ways still to go. The
@@ -746,7 +747,7 @@ It uses the same files: `trainings/NAME.json` goes on in the terminal with `--tr
   writing the same one. It can stay, or be deleted when nothing trains.
 
 The two lines on the curve are the genetic algorithm and the expert rule. They play the same 34 judging runs when the
-page starts, for about 5 seconds on one core. If the training was made for another factory or other facts, the page
+page starts, for about 5 seconds on one core. If the training was made for another factory or other facts, or a number of the factory has changed since, the page
 doesn't compare, and neither does it when the weeks are made up in another way now. A file from an earlier version of the program, when everybody played for points, is listed
 with a sentence that says so. Not noticed, as above: a change of the Rust code.
 

@@ -33,7 +33,7 @@ class _Carts(TypedDict):
     map: _Drawing
 
 class _LatePenalty(TypedDict):
-    each_hour: int
+    each_day: int
     at_most: int
 
 class _EachDay(TypedDict):
