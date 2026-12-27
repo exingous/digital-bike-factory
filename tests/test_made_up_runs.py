@@ -44,6 +44,10 @@ def test_the_same_number_is_always_the_same_run_and_a_shorter_run_is_its_beginni
     week = Runs(large, "test").run(3)
     assert Runs(large, "test").run(3) == week
     assert in_a_new_process(make_run, large, "test", 3) == week  # another launch
+    [quick], slow = Runs(large, "test").started([3]), week.start()  # quick: as for a training
+    for played in quick, slow:
+        played.play()
+    assert quick.log() == slow.log()
 
     one_day = Runs(large, "test").run(3, days=1)
     monday = [bike for order in week.days[0].orders for bike in order.bikes]
