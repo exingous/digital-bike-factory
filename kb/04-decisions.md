@@ -960,7 +960,8 @@ Options: A) 10 kinds of material with a place in m³ and a delivery time  B) eve
 Decision: A.
 - Each step uses up what it needs when a job starts. If it isn't there, the job can't start.
 - Every morning the network says for each material how much to buy, normal or express: nothing, or enough for some days. What does not fit any more can't be bought.
-- It is paid when it is bought. Express costs 30% more. What is left at the end of a run counts with the price that was paid.
+- It is paid when it is bought. Express costs 30% more. What is left or on its way at the end of a run counts with the normal price: an express purchase that
+  nobody needed is lost money.
 
 | Material | For | Normal | Express | Place for one bike |
 |---|---|---|---|---|
@@ -971,7 +972,8 @@ Decision: A.
 | Saddle, brakes, handlebar and small parts | Assemble | 5 | 2 | 0.03 m³ |
 | Motor and battery, only for e-bikes | Assemble | 10 | 3 | 0.02 m³ |
 
-- The warehouse of the small factory holds 300 m³. A week of 1,250 bikes needs about 165 m³, so it is full after not quite two weeks.
+- The warehouse of the small factory holds 240 m³. A week of 1,250 bikes needs about 165 m³, so it is full after a week and a half. (First 300: with good days to buy for, that
+  cost nothing any more, E21-S01.)
 Example: the drivetrains run out on Friday. Normal ones come in two weeks, too late for an order due next Thursday. Express ones come on Wednesday and cost 30% more.
 Why: a real factory lives with this, and buying too early, too late or too much are three different mistakes.
 Where from: paint from stock the next day (Thermaset), tubes in 8 days (TW Metals), a drivetrain in about two weeks (a guide about Shimano), 30% for the hurry (D-051); all read in summaries of

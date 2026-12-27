@@ -61,6 +61,8 @@ The complete training of that night: one network and one genetic algorithm, 150 
 runs: network $48,487 a week, genetic algorithm $47,604, expert rule $29,759. Network against genetic algorithm: +$883 ± 149, one training each, so not
 the last word. Nearly nobody is late: the difficulty is in the colours. A simple rule by hand, one colour at a time, earned only $5,700 in 10 runs
 (research_notes/orders/one_colour.py).
+Material is bought, delivered and used up, in a warehouse of 240 m³ (E21-S01), but only in data/factory-with-stock.json: the network of that night does
+not see the stock and fails with it. It learns to buy in E21-S03, and then data/factory.json gets the stock too.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 

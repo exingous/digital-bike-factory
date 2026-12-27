@@ -4135,7 +4135,14 @@
           },
           "tags": [],
           "check": "`bikefactory run --week 3` says what ran out and when",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              94
+            ],
+            "model": "opus",
+            "tokens": 660000
+          }
         },
         {
           "id": "E21-S02",
@@ -4172,7 +4179,7 @@
           "title": "The methods learn to buy",
           "type": "feature",
           "user_story": "As the boss of a bike factory, I want the brain to say when to buy what, so that nothing runs out and the warehouse is not full of the wrong things.",
-          "description": "D-065. A question each morning for each material. The expert rule gets a simple way to buy: fill up to some days of use, tuned.",
+          "description": "D-065. A question each morning for each material. The expert rule gets a simple way to buy: fill up to some days of use, tuned. Measured in E21-S01, 20 tuning runs: the methods of 27 December don't see the stock, paint long runs of one colour until its paint is gone, and lose $290,633 (network) and $168,383 (genetic algorithm) a week, the expert rule $14,588. With paint for 8 days instead of 3 all are on time again. So the facts have to say how long the paint of a colour lasts, also for jobs at Cut. The simple rule buys too much by express.",
           "acceptance_criteria": [
             "The network and the genetic algorithm are asked each morning, and see what is there, what is coming and what the orders need",
             "The expert rule buys sensibly, tuned on tuning weeks",
