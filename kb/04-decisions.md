@@ -675,7 +675,7 @@ saving paint is gone (it was D-033): wasted paint is in the profit.
 ## D-047 · The headline: the network wins, by a little · accepted · 2026-12-24 · Decided by: Claude (rule fixed before in D-037) · Resolves: Q6 — "It beats the genetic algorithm by 0.70 ± 0.35 points and the expert rule by 2.40 ± 0.39; in calm weeks it only ties with the genetic algorithm." Why: that is what the test weeks say, and the tie belongs in the same sentence. Rejected: only the win. Revisit if: E11-S05 judges the brain that plays for profit; its result then becomes the headline.
 
 ## D-048 · The brain may refuse an order and convert a machine, but not move one
-Status: accepted · 2026-12-24 · Decided by: Claude (Leo asked for changes of the factory that earn money, and not to be waited for)
+Status: accepted, but refusing ends with E18-S08 (D-061) · 2026-12-24 · Decided by: Claude (Leo asked for changes of the factory that earn money, and not to be waited for)
 Context: D-042 asks to build only changes that a measurement shows to be worth it. Measured in throwaway code (research_notes/layout), 300
 normal tuning weeks, simple rules by hand on top of the published network, which earns $8,540 a week (with the penalty of D-049; moving was measured before it):
 
@@ -706,7 +706,7 @@ How it went (E15-S04): the network learned by itself when to convert, +$1,665 ±
 weeks). So every method decides by itself.
 
 ## D-049 · 220 orders a day, and every hour begun counts as late
-Status: accepted · 2026-12-24 · Decided by: Claude (Leo asked for a training that is worth it, and not to be waited for; tell Leo, both change numbers they chose)
+Status: accepted, until E18-S08 changes the orders (D-061) · 2026-12-24 · Decided by: Claude (Leo asked for a training that is worth it, and not to be waited for; tell Leo, both change numbers they chose)
 Options for the orders: A) 200 a day, as today  B) 220  C) 240
 Options for lateness: A) 5% of the price for each hour, counted by the minute  B) 5% for each hour begun
 Decision: B and B. The penalty changes at once (E11-S08), the orders with the training that needs them (E15-S04).
@@ -894,3 +894,38 @@ Why: trying all 10 takes about a minute, and one sentence explains it. A clevere
 Rejected: B, more code for the same answer; C, a purchase pays off weeks later, which is very hard to learn.
 Consequences: + simple, and each gain has its margin of error / − two machines that only help together could be missed; one pair was tried
 · Revisit if: a larger catalogue makes trying everything slow, or a pair is found that is worth much more than its sum.
+
+## D-060 · Each factory has its own network and its own genetic algorithm
+Status: accepted · 2026-12-26 · Decided by: Leo, Claude (when to train again) · Resolves: Q24
+Options: A) each factory learns from nothing  B) the network of the small factory runs all of them
+Decision: A.
+- A what-if (a broken machine, one machine more) is played by the network that the factory already has, even when the factory grows by it.
+- A new factory, or one that grew a lot, is trained again. After each change the page compares the network with the expert rule on the same weeks, and says when training again is worth it.
+Example: the published network learned with dates of a few hours. With dates of 5 to 10 working days it earns $122,000 in a run, the expert rule $160,000.
+Why: the mega factory is so different that what one network learned does not help in the other one.
+Rejected: B, see the example.
+Consequences: + honest results for each factory / − one training more for each new factory · Revisit if: the network of one factory is as good in others.
+
+## D-061 · Orders come in big batches, with a date in 7 to 14 days, and all are taken
+Status: accepted · 2026-12-26 · Decided by: Leo (batches, dates, express, saying no is not realistic), Claude (the numbers) · Resolves: Q23 · Changes: D-010, D-028, D-048, D-049
+Context: today each order is one bike, due a few hours later, so the network has to refuse 1 bike in 7. Leo: that is not realistic.
+Options: A) take all, dates in days  B) a no is possible and costs money  C) as today
+Decision: A.
+- An order is 1 to 12 bikes of one model and one colour. 70% of the week's bikes arrive on Monday morning, the others at any moment.
+- It is due in 5 to 10 working days, which is 7 to 14 days. 1 order in 10 is express, due in 1 to 3 days, and pays more.
+- Nobody refuses an order. The network decides when to build what. A late bike costs its penalty, as today.
+- 250 bikes a day in the small factory instead of 220: with these dates it can build that many.
+- Each bike still moves by itself through the factory.
+Example: 8 blue City bikes, ordered on Monday, due on Thursday of the next week. The network may paint them on Wednesday, together with other blue ones.
+Why: that is how a factory works, and it gives the network a real decision: if changing colour cost nothing, a week would earn $13,282 ± 330 more.
+Rejected: B, nobody knows what an annoyed customer costs; C, unrealistic.
+Consequences: + simple rules, one kind of choice less / − all has to be trained again, and a run is slower until equal bikes count as one choice; sizes and dates are invented, no page gave the real ones
+· Revisit if: trained networks still have ruined weeks. Then a later date for a lower price may be promised.
+
+## D-062 · Two factories: a small one and a mega factory 5 times its size
+Status: accepted · 2026-12-26 · Decided by: Leo (two sizes, 4 to 5 times, other machines), Claude (the numbers) · Changes: D-043 (one factory)
+Options: A) twice the small one, with the same machines  B) 5 times, with the machines of really large factories  C) only the small one
+Decision: B, and the small one stays. A switch chooses. The mega factory builds 1,250 bikes a day with robots, chain lines and assembly lines, all with 3D models of their own.
+Why: the difference has to be big: a small company, and one that builds bikes almost on a chain. Gazelle aims at 1,000 a day, so the size exists (research_notes/mega-factory).
+Rejected: A, it was tried in the prototype and looks like the same factory again.
+Consequences: + shows that it works for very different companies / − new machines in the simulator (Q25) and in 3D, and a training that may take a night · Revisit if: training it takes longer than a night.

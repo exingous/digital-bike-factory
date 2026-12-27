@@ -3055,7 +3055,9 @@ window.BACKLOG = {
       "E07-S02",
       "E06-S09",
       "E18-S02",
-      "E13-S04"
+      "E13-S04",
+      "E19-S02",
+      "E20-S01"
      ],
      "priority": "must",
      "size": "L",
@@ -3831,22 +3833,52 @@ window.BACKLOG = {
    ],
    "stories": [
     {
-     "id": "E18-S01",
-     "title": "Make up weeks in Rust",
+     "id": "E18-S08",
+     "title": "Take every order, and count equal bikes once",
      "type": "feature",
-     "user_story": "As Leo, I want one way to make up weeks, so that a training in the browser and one in the terminal meet the same.",
-     "description": "D-055. Orders, step times and breakdowns are drawn in Python today (runs.py, simulator.py), which the browser can't do. The luck changes, so all made-up weeks do: website files and tuned settings are made again. Pools stay apart as now.",
+     "user_story": "As the boss of a bike factory, I want the rules of orders to be like mine, so that I believe the result.",
+     "description": "D-061. First take away all that refuses orders: code, facts, words on the page. Then bikes of one order in the same state are one option: 157 options become about 46.",
      "acceptance_criteria": [
-      "The same pool and number give the same week in Python and in the browser",
-      "No week of one pool can be a week of another; test weeks stay closed during a training",
-      "The new weeks are like the old ones: orders, rush orders, deadlines and breakdowns, checked over many weeks",
-      "Making up a week takes less than 1 ms (10 ms today)"
+      "No method can refuse an order, and nothing about refusing is left in the code or on the page",
+      "Equal bikes are one option, and play is the same as before, move for move, when no two bikes are equal",
+      "A run of three weeks from research_notes/orders is at least twice as fast"
      ],
      "subtasks": [],
      "decision": null,
      "resolves": [],
      "depends_on": [
       "E22-S10"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 250000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`make bench`",
+     "status": "todo"
+    },
+    {
+     "id": "E18-S01",
+     "title": "Make up weeks in Rust, with orders in batches",
+     "type": "feature",
+     "user_story": "As Leo, I want one way to make up weeks, so that a training in the browser and one in the terminal meet the same.",
+     "description": "D-055, D-061. Orders, step times and breakdowns are drawn in Python today (runs.py, simulator.py), which the browser can't do. All made-up weeks change, so website files and tuned settings are made again. Pools stay apart as now. research_notes/orders/weeks.py shows the orders. A run has several weeks of orders in a row, because dates are up to two weeks away.",
+     "acceptance_criteria": [
+      "The same pool and number give the same week in Python and in the browser",
+      "No week of one pool can be a week of another; test weeks stay closed during a training",
+      "An order is 1 to 12 bikes of one model and colour; batches on Monday, dates and express orders are as in D-061, checked over many weeks; breakdowns and step times are like the old ones",
+      "Making up a week takes less than 1 ms (10 ms today)"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E22-S10",
+      "E18-S08"
      ],
      "priority": "must",
      "size": "L",
@@ -3892,14 +3924,14 @@ window.BACKLOG = {
     },
     {
      "id": "E18-S04",
-     "title": "Describe my factory",
+     "title": "Create my factory",
      "type": "feature",
      "user_story": "As the boss of a bike factory, I want to say what I have, so that everything after it is about my factory.",
      "description": "D-056, step 1. A clickable sketch exists. A typical factory is filled in.",
      "acceptance_criteria": [
-      "Place, move and take away machines on the map; set workers, orders a day, room and money to invest",
+      "A button starts a new factory, from the small one, the mega one or an empty hall; place, move and take away machines; set people, bikes a day, room and money to invest",
       "What can't work is said at once in plain words, like a step without a machine or a machine that no cart can reach",
-      "Past orders can be given as a file, and are optional",
+      "Past orders and finished jobs can be given as a file, and are optional: without them the page starts with usual numbers and says so",
       "The factory can be saved, opened again and sent to somebody as a file"
      ],
      "subtasks": [],
@@ -3925,7 +3957,7 @@ window.BACKLOG = {
      "title": "Train in the browser",
      "type": "feature",
      "user_story": "As the boss of a bike factory, I want to train for my factory on the page, so that I install nothing.",
-     "description": "D-055. Web Workers, one for each core, and SIMD. In the final build measure Safari and Firefox too.",
+     "description": "D-055. Web Workers, one for each core, and SIMD. In the final build measure Safari and Firefox too. D-060: every new factory is trained, and the page says when a change makes a new training worth it.",
      "acceptance_criteria": [
       "Start, pause, go on and stop; choose how many cores; the page stays usable meanwhile",
       "At most 20% slower than the terminal on the same computer, with the same cores",
@@ -3987,11 +4019,12 @@ window.BACKLOG = {
      "title": "Run it live, order by order",
      "type": "feature",
      "user_story": "As the boss of a bike factory, I want to see each order come in and what the network does with it, so that I can imagine it in my factory.",
-     "description": "D-056, step 4. The 3D factory with the orders beside it, and the profit of each method during the same week.",
+     "description": "D-056, step 4, and Leo on 2026-12-26: \"I have this order, what do I do with it?\" The 3D factory with the orders beside it, and the profit of each method during the same week.",
      "acceptance_criteria": [
-      "Each order shows if it was accepted, and later if it was done on time",
+      "An order can be typed in or loaded from a file, and the page says at once when it will be ready and what it changes for the others",
       "The profit until this minute is compared with the other methods in the same week, also when the network is behind",
-      "A click on an order follows it through the factory"
+      "A click on an order follows it through the factory",
+      "A list says for each person what to do now and next, at which machine"
      ],
      "subtasks": [],
      "decision": null,
@@ -4010,6 +4043,173 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Play a week in your own factory",
+     "status": "todo"
+    }
+   ]
+  },
+  {
+   "id": "E19",
+   "phase": "M3",
+   "title": "The mega factory",
+   "goal": "A second factory, 5 times the small one, with the machines of really large factories.",
+   "showcase_value": "The same brain idea works for a small company and for one that builds bikes almost on a chain.",
+   "kb_refs": [],
+   "stories": [
+    {
+     "id": "E19-S01",
+     "title": "Machines that work on several bikes",
+     "type": "feature",
+     "user_story": "As the boss of a large factory, I want my robots and lines in the simulator, so that it is my factory.",
+     "description": "Q25, research_notes/mega-factory. Colour changes of a line take longer, and all its bikes have one colour.",
+     "acceptance_criteria": [
+      "A machine says how many bikes at once, how long and how many people, and the small factory plays as before",
+      "A line paints only bikes of one colour at once",
+      "An example worked by hand agrees with the simulator"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E18-S08"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 250000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`make check`",
+     "status": "todo"
+    },
+    {
+     "id": "E19-S02",
+     "title": "Describe the mega factory",
+     "type": "feature",
+     "user_story": "As a visitor, I want a second factory that is really different, so that I see what the brain can do.",
+     "description": "D-062. Numbers from research_notes/mega-factory; what is invented says so.",
+     "acceptance_criteria": [
+      "It builds 1,250 bikes a day in a normal week, and not many more",
+      "All rules and the methods can play it",
+      "It says for each number where it comes from"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E19-S01",
+      "E18-S01"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 150000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`bikefactory show factory` with the new file",
+     "status": "todo"
+    },
+    {
+     "id": "E19-S03",
+     "title": "Build the mega factory in 3D",
+     "type": "feature",
+     "user_story": "As a visitor, I want to see robots and lines at work, so that it feels like a real large factory.",
+     "description": "D-062. New models: laser cutter, bending and welding robots, paint line with frames on a chain, wheel line, assembly line with a moving belt.",
+     "acceptance_criteria": [
+      "Each large machine has a model of its own, and one sees how many bikes are in it",
+      "A switch goes from one factory to the other",
+      "It stays smooth on an ordinary laptop"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E19-S02"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 250000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`make demo`, then switch to the mega factory",
+     "status": "todo"
+    }
+   ]
+  },
+  {
+   "id": "E20",
+   "phase": "M3",
+   "title": "The people get known",
+   "goal": "The factory learns from finished jobs what each person can do and how fast, and uses it to place and to teach them.",
+   "showcase_value": "The brain does not get the speeds for free, it finds them out.",
+   "kb_refs": [],
+   "stories": [
+    {
+     "id": "E20-S01",
+     "title": "Learn how fast each person is",
+     "type": "feature",
+     "user_story": "As the boss of a bike factory, I want the system to find out who is good at what, so that I type in nothing.",
+     "description": "research_notes/people: a week is enough for a first picture. Steps that somebody can do are given, speeds are learned.",
+     "acceptance_criteria": [
+      "Every method decides with the learned speeds, never with the true ones",
+      "Without past jobs everybody starts as average; with a file of past jobs from there",
+      "When a person gets faster or slower, the number follows"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E18-S01"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 250000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "Play two weeks and compare the learned speeds with the true ones",
+     "status": "todo"
+    },
+    {
+     "id": "E20-S02",
+     "title": "Show each person, and whom to teach",
+     "type": "feature",
+     "user_story": "As the boss of a bike factory, I want to see what each person means for the factory, so that I plan my team well.",
+     "description": "Q26. The method of D-059: try each change on the same weeks.",
+     "acceptance_criteria": [
+      "For each person: steps, speeds, how sure they are, and what the factory loses without them",
+      "It says which lesson brings the most, with its margin of error, and where only one or two people know a step",
+      "A click on a person in 3D opens it"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E20-S01",
+      "E18-S04"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 250000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "Click on Noah",
      "status": "todo"
     }
    ]

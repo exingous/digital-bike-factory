@@ -55,4 +55,28 @@ Twice the machines (60), people (80), mechanics, carts, daily costs, breakdowns 
 Nobody was trained for these rules. The sizes of the orders, the deadlines and the large factory are invented. The late penalty is still 5% for each hour, which may be hard when
 orders are due in days.
 
+# Orders in big batches, due in 7 to 14 days (Leo, later the same day)
+
+Leo: orders come in big batches, mostly at the start of the week, each with a date 7 to 14 days later; some are express; the factory decides when to build what.
+
+- **How realistic?** It is quick, but possible for a factory that has its parts in stock. Found on the web: 7 days if the frame is in stock, 2 to 3 weeks for bikes that a
+  shop builds to order, 4 to 12 weeks for made-to-measure frames. No page gave the date that a large factory promises to its shops. Read in summaries of search results.
+- **Tried:** 70% of the week's bikes arrive on Monday morning, the others at any moment. Due in 5 to 10 working days, 1 in 10 orders is express: 1 to 3 days. 12 runs of
+  three weeks of orders, then 6 days to finish. Profit of the whole run:
+
+| Bikes a week | Network | Genetic algorithm | Expert rule |
+|---|---|---|---|
+| 1,100 | $101,000, 99.0% on time | $99,000, 99.6% | $94,000, 100% |
+| 1,250 | $122,000, 91.8% | $160,000, 98.1% | $160,000, 100% |
+| 1,400 | -$119,000, 62.1% | $100,000, 75.2% | $118,000, 89.5% |
+
+- **250 bikes a day** fill the factory without drowning it. "Closest deadline first" loses $82,000 with them.
+- **The published network is no good here:** it learned with dates of a few hours. That is the proof that a network has to be trained for its own factory and orders.
+- **There is much to win:** if changing colour were free, a week would earn $13,282 ± 330 more with 1,250 bikes, and $51,982 ± 12,011 with 1,400. Nobody can win all of that, but
+  building bikes of one colour together, on the right day, is a real decision now.
+- **It is slower:** a run takes 357 ms instead of 26 ms, because so many bikes wait. In a choice between 157 options only 46 are different: bikes of the same order in the same state
+  are the same choice. Counting them once should make it about 3 times faster (not built yet).
+
+`weeks.py` makes these orders; `load.py`, `ceiling.py` and `slow.py` measure.
+
 `packs.py` makes the weeks, `big.py` the large factory; `rules.py`, `worst_weeks.py` and `sizes.py` measure (`uv run python research_notes/orders/sizes.py`). Throwaway code.
