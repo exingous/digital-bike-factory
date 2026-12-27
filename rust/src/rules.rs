@@ -312,6 +312,7 @@ mod tests {
             express_parts: None,
             mechanic_stays: None,
             mechanic_called_in: None,
+            stock: None,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -336,6 +337,7 @@ mod tests {
                 rush: false,
             },
             same_order_before: None,
+            has_material: false,
             state,
         });
         let machine = |step, state, colour| Machine {
@@ -373,6 +375,7 @@ mod tests {
             // No place is free before the second step, and two bikes are blocked because of it.
             areas: vec![area(None, vec![]), area(Some(3), vec![4, 9])],
             carts: vec![],
+            stock: vec![],
         }
     }
 }

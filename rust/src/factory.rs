@@ -9,6 +9,7 @@ use crate::express::ExpressRules;
 use crate::money::MoneyNumbers;
 use crate::score::ScoreRules;
 use crate::stays::StayRules;
+use crate::stock::StockNumbers;
 
 pub const MINUTES_PER_DAY: u64 = 24 * 60;
 
@@ -48,6 +49,9 @@ pub struct FactoryNumbers {
     /// `None`: nobody is called in from home. Left out of those files too.
     #[cfg_attr(feature = "python", pyo3(default))]
     pub mechanic_called_in: Option<CallRules>,
+    /// `None`: all material is always there. Left out of those files too.
+    #[cfg_attr(feature = "python", pyo3(default))]
+    pub stock: Option<StockNumbers>,
     /// `None`: the factory file has no money, so nobody can say what a run earns.
     pub money: Option<MoneyNumbers>,
 }

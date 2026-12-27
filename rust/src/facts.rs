@@ -700,6 +700,7 @@ mod tests {
             express_parts: None,
             mechanic_stays: None,
             mechanic_called_in: None,
+            stock: None,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -756,6 +757,7 @@ mod tests {
                     rush,
                 },
                 same_order_before: None,
+                has_material: false,
                 state,
             },
         );
@@ -799,6 +801,7 @@ mod tests {
                 area(Some(4), 1, vec![]),
             ],
             carts: vec![],
+            stock: vec![],
         }
     }
 

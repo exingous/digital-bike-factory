@@ -38,6 +38,7 @@ def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     parts = [_headline(factory, numbers, days), *_bikes(factory, numbers, log, at)]
     parts.append(_steps(factory, numbers))
     parts += _jams(factory, numbers, at)
+    parts += _material(factory, numbers, at)
     parts += _travel(factory, numbers)
     parts += _breakdowns(factory, numbers, log, at)
     parts += _mechanics_who_stayed(factory, numbers, run, at)
@@ -164,7 +165,7 @@ def heading(order: Order, at: partial[str]) -> str:
 
 
 def _note(visit: Visit, at: partial[str]) -> str:
-    notes = []
+    notes = [f"no {event.material} from {at(event.minute)}" for event in visit.missed[:1]]
     if visit.rest:
         notes.append("the rest")
     if visit.paint_change_minutes:
@@ -379,6 +380,48 @@ def _jams(factory: Factory, numbers: RunNumbers, at: partial[str]) -> list[str]:
         + table(["Waited for", "From", "Until", "Lost", "Blocked machines, longest first"], rows)
         + (f"\n... and {len(jams) - len(rows)} more jams" if len(jams) > len(rows) else "")
     ]
+
+
+def _material(factory: Factory, numbers: RunNumbers, at: partial[str]) -> list[str]:
+    stock, warehouse = factory.stock, numbers.warehouse
+    if stock is None or warehouse is None or factory.money is None:
+        return []
+    if warehouse.ran_out:
+        rows = []
+        for one in warehouse.ran_out:
+            start, end = max(one.spans, key=lambda span: span[1] - span[0])
+            longest = f"{at(start)} to {at(end)}"
+            rows.append(
+                [one.material, len(one.spans), at(one.spans[0][0]), longest]
+                + [duration(one.minutes), one.bikes]
+            )
+        headers = ["Material", "Times", "First", "The longest time", "Missing for", "Bikes waited"]
+        text = (
+            "Material that ran out, so that bikes had to wait for it before their step.\n"
+            "Missing for: all times together, opening hours only.\n" + table(headers, rows)
+        )
+    else:
+        text = "Material that ran out: none. No bike had to wait for any."
+    currency = factory.money.currency
+    express = "none of them by express"
+    if warehouse.by_express:
+        more = amount(warehouse.express_paid, currency, 0)
+        express = f"{warehouse.by_express} of them by express, for {more} more"
+    busy = numbers.busy.days
+    days = "day 1" if busy == 1 else f"days 1 to {busy}"
+
+    def m3(number: float) -> str:
+        return f"{number:.0f} m³" if number >= 10 else f"{number:.1f} m³"
+
+    note = (
+        f"The warehouse holds {stock.warehouse_m3:g} m³. When the factory opened on {days}, "
+        f"{m3(warehouse.average)} were taken on average, and {m3(warehouse.fullest)} at most. "
+        f"On average {m3(warehouse.average_there)} of that were there, and the rest was kept "
+        "free for what was on its way. "
+        f"{count(warehouse.purchases, 'purchase')} for {amount(warehouse.paid, currency, 0)}, "
+        f"{express}. Nobody chooses what to buy yet: the same simple rule buys for every method."
+    )
+    return [f"{text}\n{fill(note, 88)}"]
 
 
 def _travel(factory: Factory, numbers: RunNumbers) -> list[str]:

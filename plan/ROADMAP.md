@@ -2607,7 +2607,7 @@ D-066.
 
 > As the boss of a bike factory, I want the brain to say when to buy what, so that nothing runs out and the warehouse is not full of the wrong things.
 
-D-065. A question each morning for each material. The expert rule gets a simple way to buy: fill up to some days of use, tuned.
+D-065. A question each morning for each material. The expert rule gets a simple way to buy: fill up to some days of use, tuned. Measured in E21-S01, 20 tuning runs: the methods of 27 December don't see the stock, paint long runs of one colour until its paint is gone, and lose $290,633 (network) and $168,383 (genetic algorithm) a week, the expert rule $14,588. With paint for 8 days instead of 3 all are on time again. So the facts have to say how long the paint of a colour lasts, also for jobs at Cut. The simple rule buys too much by express.
 
 **Acceptance criteria**
 

@@ -12,6 +12,7 @@ use crate::money::Entry;
 use crate::network::Network;
 use crate::rules::Rule;
 use crate::simulator::{self, BlockedBike, Event, What};
+use crate::stock::Delivery;
 use crate::weighted_sum::Weights;
 use wasm_bindgen::prelude::*;
 
@@ -245,6 +246,14 @@ impl Simulation {
             What::Stays(repair) => (16, 0, repair_numbers(repair)),
             What::CalledIn(call) => (17, 0, call_numbers(call)),
             What::CameIn(repair) => (18, 0, repair_numbers(repair)),
+            What::Bought(one) => (19, 0, delivery_numbers(one)),
+            What::Delivered(one) => (20, 0, delivery_numbers(one)),
+            What::Used(one) => {
+                let about = vec![self.order(one.bike), one.material as u64, one.amount];
+                (21, 0, about)
+            }
+            What::Missing { bike, material } => (22, 0, vec![self.order(*bike), *material as u64]),
+            What::ThereAgain(material) => (23, 0, vec![*material as u64]),
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;
@@ -311,6 +320,16 @@ fn call_numbers(call: &Call) -> Vec<u64> {
         call.arrives,
         call.instead_of,
         call.repair_minutes,
+    ]
+}
+
+fn delivery_numbers(one: &Delivery) -> Vec<u64> {
+    vec![
+        one.material as u64,
+        one.amount,
+        one.paid,
+        one.express.into(),
+        one.arrives,
     ]
 }
 

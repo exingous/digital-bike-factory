@@ -26,6 +26,7 @@ mod bikefactory_core {
     use crate::score::Summary;
     use crate::simulator::{self, BlockedBike, What};
     use crate::sooner::Help;
+    use crate::stock::{Delivery, Used};
     use crate::weighted_sum::Weights;
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
@@ -157,6 +158,18 @@ mod bikefactory_core {
     /// it arrives.
     type RideNumbers = (usize, usize, usize, usize, u64, u64, u64, u64);
 
+    /// Material, amount, paid, by express, when it arrives.
+    type DeliveryNumbers = (usize, u64, u64, bool, u64);
+
+    /// Order, material, amount.
+    type UsedNumbers = (usize, usize, u64);
+
+    /// The order that waits, or `None` if none does any more, and the material.
+    type MissingNumbers = (Option<usize>, usize);
+
+    /// There, and what is on its way.
+    type InStockNumbers = (u64, Vec<DeliveryNumbers>);
+
     /// Minute, machine, size, hands-on minutes, wait for part minutes.
     type BreakdownNumbers = (u64, usize, usize, u64, u64);
 
@@ -179,6 +192,12 @@ mod bikefactory_core {
         ExpressPart(ExpressNumbers),
         #[pyo3(transparent)]
         Call(CallNumbers),
+        #[pyo3(transparent)]
+        Delivery(DeliveryNumbers),
+        #[pyo3(transparent)]
+        Used(UsedNumbers),
+        #[pyo3(transparent)]
+        Missing(MissingNumbers),
     }
 
     /// How Python says who chooses: a name, the settings of the expert rule, one weight per fact, or
@@ -396,6 +415,15 @@ mod bikefactory_core {
             self.0.play(&rule, stop_at).map_err(PyValueError::new_err)
         }
 
+        /// Each material, in the order of the factory file.
+        fn stock(&self) -> Vec<InStockNumbers> {
+            let numbers = self.0.floor().stock.iter().map(|stock| {
+                let on_the_way = stock.on_the_way.iter().map(delivery_numbers);
+                (stock.there, on_the_way.collect())
+            });
+            numbers.collect()
+        }
+
         fn finish_minutes(&self) -> Vec<Option<u64>> {
             self.0.finish_minutes()
         }
@@ -438,6 +466,7 @@ mod bikefactory_core {
             let repair = |repair: &Repair| Subject::Repair(repair_numbers(repair));
             let breakdown = |b: &Breakdown| Subject::Breakdown(breakdown_numbers(b));
             let conversion = |c: &Conversion| Subject::Conversion(conversion_numbers(c));
+            let delivery = |one: &Delivery| Subject::Delivery(delivery_numbers(one));
             let mut events = Vec::new();
             for event in self.0.log() {
                 let (what, subject, options) = match &event.what {
@@ -463,6 +492,16 @@ mod bikefactory_core {
                     } => ("converting", conversion(c), Some(*options)),
                     What::Converted(c) => ("converted", conversion(c), None),
                     What::NotConverted(c) => ("not converted", conversion(c), None),
+                    What::Bought(one) => ("bought", delivery(one), None),
+                    What::Delivered(one) => ("delivered", delivery(one), None),
+                    What::Used(one) => ("used", Subject::Used(self.used_numbers(one)), None),
+                    What::Missing { bike, material } => {
+                        let about = (Some(self.order(*bike)), *material);
+                        ("missing", Subject::Missing(about), None)
+                    }
+                    What::ThereAgain(material) => {
+                        ("there again", Subject::Missing((None, *material)), None)
+                    }
                 };
                 events.push((event.minute, what, subject, options));
             }
@@ -490,6 +529,10 @@ mod bikefactory_core {
 
         fn blocked_numbers(&self, blocked: &BlockedBike) -> BlockedNumbers {
             (self.order(blocked.bike), blocked.machine, blocked.next_step)
+        }
+
+        fn used_numbers(&self, used: &Used) -> UsedNumbers {
+            (self.order(used.bike), used.material, used.amount)
         }
 
         fn ride_numbers(&self, ride: &Ride) -> RideNumbers {
@@ -523,6 +566,8 @@ mod bikefactory_core {
             Reason::Rent => "rent",
             Reason::WearOfTheMachines => "wear of the machines",
             Reason::InsuranceAndOffice => "insurance and office",
+            Reason::ExpressMaterial => "express material",
+            Reason::MaterialLeft => "material left",
         }
     }
 
@@ -558,6 +603,17 @@ mod bikefactory_core {
             to,
         } = *conversion;
         (machine, mechanic, from, to)
+    }
+
+    fn delivery_numbers(one: &Delivery) -> DeliveryNumbers {
+        let Delivery {
+            material,
+            amount,
+            paid,
+            express,
+            arrives,
+        } = *one;
+        (material, amount, paid, express, arrives)
     }
 
     fn breakdown_numbers(breakdown: &Breakdown) -> BreakdownNumbers {

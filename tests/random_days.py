@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from bikefactory.factory import Factory, Money
 from bikefactory.orders import Day
 from bikefactory.simulator import Breakdown, Event, JobEvent, Simulation, Variation, draw_breakdowns
+from bikefactory.stock import m3_when_full
 
 
 def small_factory(luck: random.Random) -> Factory:
@@ -197,6 +198,39 @@ def with_mechanics_called_in(luck: random.Random, factory: Factory) -> Factory:
         "paid_at_least_hours": luck.choice([1, 4]),
         "hours_of_rest": luck.choice([1, 4, 10, 10, 11]),
     }
+    return Factory.model_validate(data)
+
+
+def with_stock(luck: random.Random, factory: Factory) -> Factory:
+    """The same factory, where material has to be bought (D-065). Each step uses one, and two
+    materials are only for City bikes. The warehouse is just large enough, to the cm³, or has some
+    room left."""
+    data = json.loads(factory.model_dump_json())
+    data["bikes_per_day"] = luck.choice([3, 10, 25])
+    steps = [*factory.steps, luck.choice(factory.steps), "Test"]
+    materials = {}
+    for number, step in enumerate(steps):
+        express_days = luck.randint(1, 3)
+        materials[f"{number} for {step}"] = {
+            "step": step,
+            "normal_days": express_days + luck.randint(1, 3),
+            "express_days": express_days,
+            "m3_for_a_bike": luck.choice([0.001, 0.07, 1.3]),
+            "share_of_the_price": luck.randint(1, 80),
+            "buy_for_days": luck.randint(1, 4),
+        }
+        if number >= len(factory.steps):
+            materials[f"{number} for {step}"]["only_for"] = ["City"]
+    data["stock"] = {
+        "warehouse_m3": 1_000_000,
+        "express_costs_percent_more": luck.choice([0, 17, 30]),
+        "materials": materials,
+        "where_from": dict.fromkeys(
+            ["warehouse_m3", "express_costs_percent_more", "materials"], "invented"
+        ),
+    }
+    full = m3_when_full(Factory.model_validate(data))
+    data["stock"]["warehouse_m3"] = round(full * luck.choice([1, 1.5]), 6)
     return Factory.model_validate(data)
 
 

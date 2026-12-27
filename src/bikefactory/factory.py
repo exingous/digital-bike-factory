@@ -341,6 +341,36 @@ class Money(_Record):
     where_from: Frozen[Name]
 
 
+CubicMetres = Annotated[float, Field(strict=True, ge=0.000_001, le=1_000_000)]
+
+
+class Material(_Record):
+    """One kind of material (D-065), that a job at this step uses up."""
+
+    step: Name
+    only_for: tuple[Name, ...] | None = None  # models. None: all that need the step
+    one_for_each_colour: Annotated[bool, Field(strict=True)] = False  # of `new_orders`: paint
+    # Working days, from the morning when it is bought to the morning when it is there.
+    normal_days: Count
+    express_days: Count
+    m3_for_a_bike: CubicMetres  # the average bike of those that need it
+    # The materials of a bike cost what `Money` says. This is how that is shared out: with 25 and 5,
+    # the first one costs 5 times as much as the second. Only those that the bike needs count.
+    share_of_the_price: Count
+    # The simple rule buys each morning until there is enough for so many usual days.
+    buy_for_days: Count
+
+
+class Stock(_Record):
+    """Material has to be bought, and stands in a warehouse (D-065)."""
+
+    warehouse_m3: CubicMetres
+    express_costs_percent_more: Percent
+    materials: Frozen[Material]
+    # One for each entry above: "invented", or where it was found.
+    where_from: Frozen[Name]
+
+
 class Factory(_Record):
     shifts: Frozen[Shift]
     bikes_per_day: Count
@@ -381,6 +411,15 @@ class Factory(_Record):
     # Without it the factory plays all the same, and nobody can say what it earns. Not written out
     # then, as above.
     money: Money | None = Field(default=None, exclude_if=lambda money: money is None)
+    # Without it all material is always there. Not written out then, as above.
+    stock: Stock | None = Field(default=None, exclude_if=lambda stock: stock is None)
+
+    def models_that_need(self, material: Material) -> list[str]:
+        return [
+            name
+            for name, model in self.models.items()
+            if material.step in model.minutes and name in (material.only_for or self.models)
+        ]
 
     @property
     def opens(self) -> str:
@@ -437,7 +476,9 @@ class Factory(_Record):
             *_impossible_new_orders(self),
             *_wrong_map(self),
             *_wrong_money(self),
+            *_wrong_stock(self),
         ]
+        errors = errors or _too_small_a_warehouse(self)
         if errors:
             raise ValueError("\n".join(errors))
         return self
@@ -598,6 +639,60 @@ def _wrong_money(factory: Factory) -> list[str]:
     return errors
 
 
+def _wrong_stock(factory: Factory) -> list[str]:
+    stock = factory.stock
+    if stock is None:
+        return []
+    errors = []
+    for name, material in stock.materials.items():
+        where = f"stock.materials.{name}"
+        users = factory.models_that_need(material)
+        if material.step not in factory.steps:
+            errors.append(f"{where}.step: unknown step '{material.step}'")
+        errors += [
+            f"{where}.only_for: unknown model '{model}', or one that skips the step"
+            for model in material.only_for or ()
+            if model not in users
+        ]
+        if factory.money and not any(
+            factory.money.bikes[m].materials for m in users if m in factory.money.bikes
+        ):
+            errors.append(f"{where}: no bike pays for it, because none needs it")
+        if material.express_days >= material.normal_days:
+            errors.append(f"{where}.express_days: must be less than normal_days")
+        if material.one_for_each_colour and factory.new_orders is None:
+            errors.append(f"{where}.one_for_each_colour: needs the colours of `new_orders`")
+    if factory.money is None:
+        errors.append("stock: needs `money`, which says what the materials of a bike cost")
+    else:
+        errors += [
+            f"stock.materials: '{model}' needs none of them, but its materials cost something"
+            for model in factory.models
+            if model in factory.money.bikes
+            and factory.money.bikes[model].materials
+            and not any(model in factory.models_that_need(m) for m in stock.materials.values())
+        ]
+    numbers = [name for name in Stock.model_fields if name != "where_from"]
+    if sorted(stock.where_from) != sorted(numbers):
+        errors.append(f"stock.where_from: needs one entry for each of {', '.join(numbers)}")
+    return errors
+
+
+def _too_small_a_warehouse(factory: Factory) -> list[str]:
+    """Then the last material would never be bought, and no bike that needs it be built."""
+    from bikefactory.stock import m3_when_full  # here, because that module needs this one
+
+    if factory.stock is None:
+        return []
+    warehouse, full = factory.stock.warehouse_m3, m3_when_full(factory)
+    if warehouse >= full:
+        return []
+    return [
+        f"stock.warehouse_m3: {warehouse} is too small for all that is bought up to "
+        f"buy_for_days: that takes {full}"
+    ]
+
+
 def floor_map(factory: Factory) -> bikefactory_core.FloorMap:
     """The map, ready to be asked for distances. ValueError without one, or if it has mistakes."""
     if factory.map is None:
@@ -647,6 +742,12 @@ def _describe(error: ValidationError) -> str:
     return "\n".join(lines)
 
 
+def _read(path: str | Path) -> Any:
+    # Not Path(path): that would rewrite "./x.json" to "x.json" in an OSError.
+    with open(path, encoding="utf-8") as file:
+        return json.loads(file.read(), object_pairs_hook=_reject_duplicate_keys)
+
+
 def _load[R: _Record](
     path: str | Path,
     record: type[R],
@@ -662,10 +763,10 @@ def _load[R: _Record](
         return error_type(f"{path}:\n{textwrap.indent(problems, '  ')}")
 
     try:
-        # Not Path(path): that would rewrite "./x.json" to "x.json" in an OSError.
-        with open(path, encoding="utf-8") as file:
-            text = file.read()
-        data = json.loads(text, object_pairs_hook=_reject_duplicate_keys)
+        data = _read(path)
+        if record is Factory and isinstance(data, dict) and "same_as" in data:
+            # Beside this file. What this one says itself goes first.
+            data = _read(Path(path).parent / str(data.pop("same_as"))) | data
         return record.model_validate(data, context=context)
     except ValidationError as error:
         raise invalid(_describe(error)) from error

@@ -23,6 +23,7 @@ from random_days import (
     with_express_parts,
     with_mechanics_called_in,
     with_mechanics_who_stay,
+    with_stock,
 )
 from what_happened import (
     Played,
@@ -39,6 +40,7 @@ from what_happened import (
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import (
     MINUTES_PER_DAY,
+    Day,
     Order,
     bikes_in_a_row,
     open_minutes,
@@ -52,6 +54,7 @@ from bikefactory.simulator import (
     BreakdownEvent,
     CallEvent,
     ConversionEvent,
+    DeliveryEvent,
     Event,
     ExpressEvent,
     JobEvent,
@@ -62,6 +65,7 @@ from bikefactory.simulator import (
     rule_for_rust,
     run_for_rust,
 )
+from bikefactory.stock import kinds
 from bikefactory.website_files import FOLDER, website_files
 
 ROOT = Path(__file__).parents[1]
@@ -353,7 +357,7 @@ def for_page(run: Run) -> dict[str, Any]:
     for order in orders_in_a_row(run.days):
         first, *_ = [next(bikes) for _ in order.bikes]
         orders.append({"quantity": order.quantity, **first})
-    colours = colours_of(orders_in_a_row(run.days))
+    colours = colours_of(run.factory, orders_in_a_row(run.days))
     week = {**numbers, "factory": None, "colours": colours, "orders": orders}
     return {"week": week, "numbers": numbers["factory"]}
 
@@ -437,7 +441,7 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
                 summary.colour_changes,
                 summary.profit,
             )
-    assert len(seen) == 19  # every kind of event was compared
+    assert len(seen) == 24  # every kind of event was compared
 
 
 MAKE_UP = """
@@ -505,7 +509,8 @@ def test_the_browser_makes_up_the_same_runs_as_python_but_never_a_test_run() -> 
 def _awkward_runs() -> list[Run]:
     """Small factories: half of them without a map and carts, some without limits, and half with
     machines that can be converted, where every machine breaks after 3 hours. In some of them a van
-    can bring a part, and in some mechanics stay after the shift or are called in."""
+    can bring a part, in some mechanics stay after the shift or are called in, and in some material
+    has to be bought."""
     runs = []
     for seed in range(20):
         luck = random.Random(seed)
@@ -524,6 +529,9 @@ def _awkward_runs() -> list[Run]:
             factory = with_mechanics_who_stay(luck, factory)
         if seed % 7 < 4:
             factory = with_mechanics_called_in(luck, factory)
+        if seed % 5 < 2:
+            factory = with_stock(luck, factory)
+            days += [Day(id="rest", seed=0, orders=())] * 4  # until more material comes
         runs.append(Run(factory, tuple(days), variation, tuple(breakdowns)))
     return runs
 
@@ -539,6 +547,7 @@ def _in_numbers(run: Run, log: list[Event]) -> Iterator[dict[str, Any]]:
         "worker": list(factory.workers),
         "mechanic": list(factory.mechanics),
         "size": list(factory.breakdowns),
+        "material": [kind.name for kind in kinds(factory)],
     }
     places = {key: {name: n for n, name in enumerate(names)} for key, names in lists.items()}
     for event in log:
@@ -553,10 +562,13 @@ def _in_numbers(run: Run, log: list[Event]) -> Iterator[dict[str, Any]]:
                 | BreakdownEvent(breakdown=about)
                 | ExpressEvent(part=about)
                 | CallEvent(call=about)
+                | DeliveryEvent(delivery=about)
                 | about
             ):
                 pass
         for key, value in vars(about).items():
+            if value is None:  # no bike waits for a material that is there again
+                continue
             first, *others = key.split("_")
             name = first + "".join(word.capitalize() for word in others)
             numbers[name] = places[key][value] if key in places else value

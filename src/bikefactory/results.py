@@ -20,15 +20,19 @@ from bikefactory.simulator import (
     BreakdownEvent,
     CallEvent,
     ConversionEvent,
+    DeliveryEvent,
     Event,
     ExpressEvent,
     JobEvent,
+    MissingEvent,
     RepairEvent,
     Ride,
     RideEvent,
     Simulation,
     Summary,
+    UsedEvent,
 )
+from bikefactory.stock import kinds
 
 Span = tuple[int, int]  # from this minute to that one
 
@@ -48,6 +52,7 @@ class Visit:
     broke: bool  # the machine broke, so the step is not done
     rest: bool  # goes on with work that an earlier visit began
     ride: Ride | None = None  # from here to the next step
+    missed: tuple[MissingEvent, ...] = ()  # the material that it had to wait for before
 
 
 @dataclass(frozen=True)
@@ -146,6 +151,29 @@ class Travel:
 
 
 @dataclass(frozen=True)
+class RanOut:
+    """A material that jobs had to wait for (D-065)."""
+
+    material: str
+    spans: tuple[Span, ...]  # each time, until enough of it came or the run ended
+    minutes: int  # all of them together, opening hours only
+    bikes: int  # that waited for it
+
+
+@dataclass(frozen=True)
+class Warehouse:
+    ran_out: tuple[RanOut, ...]  # the longest first
+    purchases: int
+    by_express: int  # of these
+    paid: int  # in cents
+    express_paid: int  # of this, only what the hurry cost
+    # In m3, when the factory opens and has bought, on the days of `Busy`.
+    average: float  # with what is on its way: its place is kept free
+    fullest: float
+    average_there: float  # only what is there
+
+
+@dataclass(frozen=True)
 class RunNumbers:
     summary: Summary | None  # None: no orders
     bikes: tuple[BikeResult, ...]
@@ -158,6 +186,7 @@ class RunNumbers:
     vans: tuple[ExpressEvent, ...]  # each one that was ordered
     stays: tuple[RepairEvent, ...]  # each time a mechanic stayed after the shift
     calls: tuple[CallEvent, ...]  # each one that was made
+    warehouse: Warehouse | None  # None: all material is always there
 
 
 def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNumbers:
@@ -183,6 +212,7 @@ def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNu
         tuple(event for event in log if isinstance(event, ExpressEvent)),
         tuple(event for event in log if isinstance(event, RepairEvent) and event.what == "stays"),
         tuple(event for event in log if isinstance(event, CallEvent)),
+        _warehouse(factory, len(days), busy_days, log, end) if factory.stock else None,
     )
 
 
@@ -192,7 +222,10 @@ def visits(bike: Order, log: Sequence[Event]) -> list[Visit]:
     ready = bike.release
     started: JobEvent | None = None
     begun = False  # some work of the current step is done
+    missed: list[MissingEvent] = []
     for event in log:
+        if isinstance(event, MissingEvent) and event.order == bike.id:
+            missed.append(event)
         if isinstance(event, BlockedEvent) and event.order == bike.id:
             left = event.minute if event.what == "moved on" else None
             journey[-1] = replace(journey[-1], left=left)
@@ -217,8 +250,10 @@ def visits(bike: Order, log: Sequence[Event]) -> list[Visit]:
                     paint_change_minutes=trio.paint_change_minutes,
                     broke=broke,
                     rest=begun,
+                    missed=tuple(missed),
                 )
             )
+            missed = []
             # A machine that breaks during the colour change leaves the step as it was (D-026).
             worked = event.minute > started.minute + trio.paint_change_minutes
             begun = broke and (begun or worked)
@@ -454,6 +489,77 @@ def _travel(
         longest_wait=max(waits),
         busy=driving / (factory.carts.number * on_shift),
     )
+
+
+def _warehouse(
+    factory: Factory, days: int, busy_days: int, log: Sequence[Event], end_of_run: int
+) -> Warehouse:
+    m3 = {kind.name: kind.m3_for_1 for kind in kinds(factory)}
+    bought = [e for e in log if isinstance(e, DeliveryEvent) and e.what == "bought"]
+    used = [(e.minute, e.amount * m3[e.material]) for e in log if isinstance(e, UsedEvent)]
+    there, on_the_way = [], []
+    for day in range(busy_days):
+        morning = day * MINUTES_PER_DAY
+        came, coming = 0.0, 0.0
+        for one in (event.delivery for event in bought if event.minute <= morning):
+            size = one.amount * m3[one.material]
+            if one.arrives <= morning:
+                came += size
+            else:
+                coming += size
+        # The first jobs of this morning start after the delivery.
+        there.append(came - sum(size for minute, size in used if minute < morning))
+        on_the_way.append(coming)
+    everything = [sum(both) for both in zip(there, on_the_way, strict=True)]
+    paid = [event.delivery for event in bought]
+    return Warehouse(
+        _ran_out(factory, days, log, end_of_run),
+        purchases=len(paid),
+        by_express=sum(one.express for one in paid),
+        paid=sum(one.paid for one in paid),
+        express_paid=sum(one.paid - one.amount for one in paid),
+        average=sum(everything) / busy_days,
+        fullest=max(everything),
+        average_there=sum(there) / busy_days,
+    )
+
+
+def _ran_out(
+    factory: Factory, days: int, log: Sequence[Event], end_of_run: int
+) -> tuple[RanOut, ...]:
+    since: dict[str, int] = {}
+    spans: dict[str, list[Span]] = {}
+    bikes: dict[str, set[str | None]] = {}
+    for event in log:
+        if not isinstance(event, MissingEvent):
+            continue
+        name = event.material
+        if event.what == "missing":
+            since.setdefault(name, event.minute)
+            bikes.setdefault(name, set()).add(event.order)
+        else:
+            _add_span(spans.setdefault(name, []), (since.pop(name), event.minute))
+    for name, start in since.items():
+        _add_span(spans.setdefault(name, []), (start, end_of_run))
+    open_each_day = [(0, open_minutes(factory))]
+    ran_out = [
+        RanOut(
+            name,
+            tuple(times),
+            sum(_minutes_within(span, open_each_day, days) for span in times),
+            len(bikes[name]),
+        )
+        for name, times in spans.items()
+    ]
+    return tuple(sorted(ran_out, key=lambda one: -one.minutes))
+
+
+def _add_span(spans: list[Span], span: Span) -> None:
+    """A delivery that was too small ends one time and begins the next in the same minute: that is
+    one time."""
+    if spans and spans[-1][1] == span[0]:
+        span = spans.pop()[0], span[1]
+    spans.append(span)
 
 
 def _downtimes(end_of_run: int, log: Sequence[Event]) -> tuple[Downtime, ...]:

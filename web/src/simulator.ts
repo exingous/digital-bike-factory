@@ -39,6 +39,8 @@ export type Factory = {
     mechanic_stays?: { at_most_minutes: number; price_of_an_hour: number };
     /** One who is at home can be called in for a repair. In cents. Missing: nobody is called. */
     mechanic_called_in?: { paid_at_least_minutes: number; price_of_an_hour: number };
+    /** Material that has to be bought (D-065). Missing: all of it is always there. */
+    stock?: { warehouse_cm3: number; express_percent_more: number };
     /** In cents. Rust works with it; the page only says how much something costs. */
     money: {
       prices: number[]; // of each model
@@ -95,6 +97,7 @@ export type Event = { minute: number } & (
   | ConversionEvent
   | ExpressEvent
   | CallEvent
+  | MaterialEvent
 );
 // `order` is one bike in all of them: to Rust each bike is an order of its own. Those of
 // one order follow each other, here and in `movesOf`.
@@ -172,6 +175,20 @@ type CallEvent = {
   repairMinutes: number;
 };
 
+/** Only in a factory with stock. An amount is what it costs at the normal price, in cents. */
+type MaterialEvent =
+  | {
+      what: "bought" | "delivered";
+      material: number;
+      amount: number;
+      paid: number;
+      express: boolean;
+      arrives: number;
+    }
+  | { what: "used"; order: number; material: number; amount: number }
+  | { what: "missing"; order: number; material: number } // too little of it for this bike
+  | { what: "there again"; material: number }; // no bike waits for it any more
+
 const NUMBERS_PER_ORDER = 6;
 
 /** Makes up the weeks with this number, the same as `--pool website` in Python. `start`: the first
@@ -245,6 +262,8 @@ const REASONS = [
   "rent",
   "wear of the machines",
   "insurance and office",
+  "express material",
+  "material left",
 ] as const;
 export type Reason = (typeof REASONS)[number];
 const NUMBERS_PER_ENTRY = 5;
@@ -333,6 +352,11 @@ const KINDS = [
   "stays",
   "called in",
   "came in",
+  "bought",
+  "delivered",
+  "used",
+  "missing",
+  "there again",
 ] as const;
 const NUMBERS_PER_EVENT = 11;
 
@@ -422,6 +446,27 @@ function readEvents(log: Uint32Array): Event[] {
           insteadOf: about(3),
           repairMinutes: about(4),
         });
+        break;
+      case "bought":
+      case "delivered":
+        events.push({
+          minute,
+          what,
+          material: about(0),
+          amount: about(1),
+          paid: about(2),
+          express: about(3) === 1,
+          arrives: about(4),
+        });
+        break;
+      case "used":
+        events.push({ minute, what, order: about(0), material: about(1), amount: about(2) });
+        break;
+      case "missing":
+        events.push({ minute, what, order: about(0), material: about(1) });
+        break;
+      case "there again":
+        events.push({ minute, what, material: about(0) });
         break;
       default:
         events.push({

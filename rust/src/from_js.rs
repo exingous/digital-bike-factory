@@ -13,6 +13,7 @@ use crate::map::Drawing;
 use crate::money::{EachDay, LatePenalty, MoneyNumbers};
 use crate::score::ScoreRules;
 use crate::stays::StayRules;
+use crate::stock::{MaterialNumbers, StockNumbers};
 use wasm_bindgen::convert::TryFromJsValue;
 use wasm_bindgen::prelude::*;
 
@@ -80,7 +81,22 @@ by_name!(FactoryNumbers {
     usual_work,
     conversions,
     money
-} or none { express_parts, mechanic_stays, mechanic_called_in });
+} or none { express_parts, mechanic_stays, mechanic_called_in, stock });
+by_name!(StockNumbers {
+    warehouse_cm3,
+    express_percent_more,
+    materials
+});
+by_name!(MaterialNumbers {
+    step,
+    colour,
+    needs,
+    place,
+    used_on_a_usual_day,
+    buy_for_days,
+    normal_days,
+    express_days
+});
 by_name!(StayRules {
     at_most_minutes,
     price_of_an_hour

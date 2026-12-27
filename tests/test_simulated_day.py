@@ -33,14 +33,17 @@ from bikefactory.simulator import (
     Call,
     CallEvent,
     ConversionEvent,
+    DeliveryEvent,
     Event,
     ExpressEvent,
     ExpressPart,
     JobEvent,
+    MissingEvent,
     Repair,
     RepairEvent,
     RideEvent,
     Simulation,
+    UsedEvent,
     Variation,
     draw_breakdowns,
     draw_variation,
@@ -118,6 +121,8 @@ def story_of(machine: str, played: Simulation) -> list[tuple[int, str]]:
             where = event.part.machine
         elif isinstance(event, CallEvent):
             where = event.call.machine
+        elif isinstance(event, DeliveryEvent | UsedEvent | MissingEvent):
+            continue
         else:
             where = (event.breakdown if event.what == "breakdown" else event.repair).machine
         if where == machine and event.what != "choice":
