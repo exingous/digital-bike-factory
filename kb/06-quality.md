@@ -42,6 +42,22 @@ The lead answers these by running the code, in this order, and stops at the firs
 A finding needs an input that shows it. Ask for a fix if it breaks a promise or could
 really happen in this project; otherwise mention it and move on.
 
+## What the lead does for each kind of work
+A worker's report and green tests are not enough. The lead sees these with their own eyes, and writes in the verdict what came out.
+
+| The story changes | The lead does | Stop if |
+|---|---|---|
+| **Rules of the simulator** | Plays the same 80 weeks before and after with the new rule switched off, and compares them. Works one small example out by hand with the rule on. Follows one person, one bike and one material through a whole log. | one number differs with the rule off; somebody is in two places; material appears from nowhere |
+| **What the network sees or chooses** | Takes the new fact or choice away and runs the tests. Counts how often each choice is asked, and how often yes. Checks a fact against what really happened later in the log. | no test fails; a choice is never asked; it knows something it can't know yet |
+| **Learning** | A tiny training: stopped and continued it must give the same numbers as in one go. Once with the goal turned around, it must get worse. No long training (D-032). | it also "learns" with the goal turned around |
+| **A number that somebody will read** | Works it out a second way, on weeks that did not choose it, with its margin of error. | the second way gives something else; a tie is called a win |
+| **The page** | Opens it in a real browser, on a wide screen and at 400 pixels, with the keyboard, light and dark, and reads the console. Compares one number on the page with the terminal. | an error in the console; the numbers differ; Leo would have to ask what a word means |
+| **Speed** | Measures before and after on the same weeks, three times, with nothing else running. | the results of the weeks changed too |
+| **People** | Looks for every place where a person is shown. | anything ranks people or says whom to let go (D-064) |
+
+Two more rules: a story that changes the simulator, the choices or the learning is also read by the `reviewer` agent. And a story is only ready to start when its criteria
+can be seen or measured; the lead rewrites those that can't.
+
 ## How Leo checks
 Every PR has "See it work": one or two commands and what to expect. Then the test names,
 which read as the list of promises, and the lead's verdict comment. `make check` runs

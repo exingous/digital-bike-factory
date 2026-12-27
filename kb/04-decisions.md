@@ -675,7 +675,7 @@ saving paint is gone (it was D-033): wasted paint is in the profit.
 ## D-047 · The headline: the network wins, by a little · accepted · 2026-12-24 · Decided by: Claude (rule fixed before in D-037) · Resolves: Q6 — "It beats the genetic algorithm by 0.70 ± 0.35 points and the expert rule by 2.40 ± 0.39; in calm weeks it only ties with the genetic algorithm." Why: that is what the test weeks say, and the tie belongs in the same sentence. Rejected: only the win. Revisit if: E11-S05 judges the brain that plays for profit; its result then becomes the headline.
 
 ## D-048 · The brain may refuse an order and convert a machine, but not move one
-Status: accepted · 2026-12-24 · Decided by: Claude (Leo asked for changes of the factory that earn money, and not to be waited for)
+Status: accepted, but refusing ends with E18-S09 (D-061) · 2026-12-24 · Decided by: Claude (Leo asked for changes of the factory that earn money, and not to be waited for)
 Context: D-042 asks to build only changes that a measurement shows to be worth it. Measured in throwaway code (research_notes/layout), 300
 normal tuning weeks, simple rules by hand on top of the published network, which earns $8,540 a week (with the penalty of D-049; moving was measured before it):
 
@@ -706,7 +706,7 @@ How it went (E15-S04): the network learned by itself when to convert, +$1,665 ±
 weeks). So every method decides by itself.
 
 ## D-049 · 220 orders a day, and every hour begun counts as late
-Status: accepted · 2026-12-24 · Decided by: Claude (Leo asked for a training that is worth it, and not to be waited for; tell Leo, both change numbers they chose)
+Status: accepted, until E18-S09 changes the orders (D-061) · 2026-12-24 · Decided by: Claude (Leo asked for a training that is worth it, and not to be waited for; tell Leo, both change numbers they chose)
 Options for the orders: A) 200 a day, as today  B) 220  C) 240
 Options for lateness: A) 5% of the price for each hour, counted by the minute  B) 5% for each hour begun
 Decision: B and B. The penalty changes at once (E11-S08), the orders with the training that needs them (E15-S04).
@@ -819,8 +819,6 @@ First measured in E15-S11, tuning weeks, most to win over the expert rule's own 
 waiting it earns +$5,659 ± 294 (600 fresh weeks) and ties with the published network (network -$571 ± 353), which can't wait. So the expert rule may
 wait too (E15-S14), and the check in E15-S10 is made against that stronger rule.
 
-## D-054 · Nobody is ill before v1.0 · accepted · 2026-12-26 · Decided by: Leo · Resolves: Q21 — People who are ill come after v1.0, as a what-if on the page (E10-S08). Why: it makes weeks harder (about $3,000 less) but gives the brain little to decide, because calling somebody for each one always pays. Rejected: in the factory before the final training; never. Revisit if: the brain can plan the team (E10-S04), then illness may become a real choice.
-
 ## D-055 · Trainings run in the browser, on the website
 Status: accepted · 2026-12-26 · Decided by: Leo (in the website if it is as fast as on the Mac), Claude (how) · Replaces D-044 (on the own computer)
 Context: Whoever describes a factory must be able to train for it at once, without installing anything.
@@ -894,3 +892,102 @@ Why: trying all 10 takes about a minute, and one sentence explains it. A clevere
 Rejected: B, more code for the same answer; C, a purchase pays off weeks later, which is very hard to learn.
 Consequences: + simple, and each gain has its margin of error / − two machines that only help together could be missed; one pair was tried
 · Revisit if: a larger catalogue makes trying everything slow, or a pair is found that is worth much more than its sum.
+
+## D-060 · Each factory has its own network and its own genetic algorithm
+Status: accepted · 2026-12-26 · Decided by: Leo, Claude (when to train again) · Resolves: Q24
+Options: A) each factory learns from nothing  B) the network of the small factory runs all of them
+Decision: A.
+- A what-if (a broken machine, one machine more) is played by the network that the factory already has, even when the factory grows by it.
+- A new factory, or one that grew a lot, is trained again. After each change the page compares the network with the expert rule on the same weeks, and says when training again is worth it.
+Example: the published network learned with dates of a few hours. With dates of 5 to 10 working days it earns $122,000 in a run, the expert rule $160,000.
+Why: the mega factory is so different that what one network learned does not help in the other one.
+Rejected: B, see the example.
+Consequences: + honest results for each factory / − one training more for each new factory · Revisit if: the network of one factory is as good in others.
+
+## D-061 · Orders come in big batches, with a date in 14 to 21 days, and all are taken
+Status: accepted · 2026-12-26 · Decided by: Leo (batches, dates, express, saying no is not realistic), Claude (the numbers) · Resolves: Q23 · Changes: D-010, D-028, D-048, D-049
+Context: today each order is one bike, due a few hours later, so the network has to refuse 1 bike in 7. Leo: that is not realistic.
+Options: A) take all, dates in days  B) a no is possible and costs money  C) as today
+Decision: A.
+- An order is 1 to 12 bikes of one model and one colour. 70% of the week's bikes arrive on Monday morning, the others at any moment.
+- It is due in 14 to 21 days, which is 10 to 15 working days. 1 order in 10 is express, due in 7 to 14 days, and pays more. (Leo first said 7 to 14 and express in 1 to 3.)
+- Nobody refuses an order. The network decides when to build what. A late bike costs its penalty, as today, and reputation (D-066).
+- 250 bikes a day in the small factory instead of 220: with these dates it can build that many.
+- Each bike still moves by itself through the factory.
+Example: 8 blue City bikes, ordered on Monday, due on Thursday in two weeks. The network may paint them next Wednesday, together with other blue ones.
+Why: that is how a factory works, and it gives the network a real decision: if changing colour cost nothing, a week would earn $13,282 ± 330 more (measured with 7 to 14 days).
+Rejected: B, nobody knows what an annoyed customer costs; C, unrealistic.
+Consequences: + simple rules, one kind of choice less / − all has to be trained again, and a run is slower until equal bikes count as one choice; sizes and dates are invented, no page gave the real ones
+· Revisit if: it gets too easy. With 250 bikes a day even "closest deadline first" has everything on time (6 runs, research_notes/orders/later_dates.py), so the difficulty has to
+come from colours, stock (D-065) and breakdowns; otherwise more bikes a day.
+
+## D-062 · Two factories: a small one and a mega factory 5 times its size
+Status: accepted · 2026-12-26 · Decided by: Leo (two sizes, 4 to 5 times, other machines), Claude (the numbers) · Changes: D-043 (one factory)
+Options: A) twice the small one, with the same machines  B) 5 times, with the machines of really large factories  C) only the small one
+Decision: B, and the small one stays. A switch chooses. The mega factory builds 1,250 bikes a day with robots and large machines (D-063), all with 3D models of their own. No assembly lines (Leo).
+Why: the difference has to be big: a small company, and one that builds bikes almost on a chain. Gazelle aims at 1,000 a day, so the size exists (research_notes/mega-factory).
+Rejected: A, it was tried in the prototype and looks like the same factory again.
+Consequences: + shows that it works for very different companies / − new machines in the simulator (Q25) and in 3D, and a training that may take a night · Revisit if: training it takes longer than a night.
+
+## D-063 · A machine has a list of steps and three numbers
+Status: accepted · 2026-12-26 · Decided by: Leo (no lines, large machines, some do two things), Claude (the rest, handed over by Leo) · Resolves: Q25 · Changes: D-062
+Options: A) each machine says which steps it does, for how many bikes at once, in how many minutes and with how many people  B) every station of an assembly line is a machine
+C) a large machine is only a faster small one
+Decision: A.
+- Several steps: either it does them in one go, like a tube machine that cuts and then bends, or one of them at a time.
+- Several bikes: they start and end together. In a paint tunnel they all have the same colour.
+- Several people: they all stay until the job ends, and the slowest sets the speed.
+Example: a paint tunnel takes 12 frames of one colour, 9 minutes, 2 people. A table of the small factory is 1 step, 1 bike, 1 person, and plays as before.
+Why: one rule for both factories, and numbers that a boss knows about each machine.
+Rejected: B, 81 stations to follow, and very slow to train; C, it never works on several bikes.
+Consequences: + any factory can be described / − choosing which bikes go in together is a new kind of choice · Revisit if: the choice of the bikes makes a training too slow.
+
+## D-064 · What if somebody is ill or leaves, and no list of the worst people
+Status: accepted · 2026-12-26 · Decided by: Leo · Resolves: Q26 · Replaces: D-054 (illness only after v1.0)
+Options: A) what each person can do, how fast, and what happens without them  B) A, and a list of the worst people to let go  C) only skills and speeds
+Decision: A.
+- The page asks "What if Noah is ill this week?" and "What if Noah leaves?", and shows the profit, the late orders, who can take over, and whom to teach.
+- How much somebody matters is calculated, but never shown as a score or a ranking of people. The page speaks of steps that only one or two people know.
+- Speeds are learned from finished jobs (E20). They are used to give out work, not to judge.
+Example: without Noah a week earns $105,212 ± 7,042 less, because only one other person can sand in the evening. The advice: teach a third one.
+Why: the best people are not only the fastest, and a ranking would not be ethical (Leo).
+Rejected: B, it would point at the wrong people, and in the European Union it is a high-risk AI; C, the boss would not see the danger.
+Consequences: + useful before it hurts / − the page must choose its words well · Revisit if: Leo wants people to plan the team themselves (E10).
+
+## D-065 · Material is bought in advance and stands in a warehouse
+Status: accepted · 2026-12-26 · Decided by: Leo (stock, delivery times, express, a warehouse with a limit in m³), Claude (the numbers)
+Options: A) 10 kinds of material with a place in m³ and a delivery time  B) every screw  C) material is always there, as today
+Decision: A.
+- Each step uses up what it needs when a job starts. If it isn't there, the job can't start.
+- Every morning the network says for each material how much to buy, normal or express: nothing, or enough for some days. What does not fit any more can't be bought.
+- It is paid when it is bought. Express costs 30% more. What is left at the end of a run counts with the price that was paid.
+
+| Material | For | Normal | Express | Place for one bike |
+|---|---|---|---|---|
+| Tubes | Cut | 6 working days | 2 | 0.02 m³ |
+| Paint, 5 colours | Paint | 2 | 1 | 0.001 m³ |
+| Wheel parts with tyres | Wheels | 8 | 2 | 0.07 m³ |
+| Drivetrain | Drivetrain | 10 | 3 | 0.01 m³ |
+| Saddle, brakes, handlebar and small parts | Assemble | 5 | 2 | 0.03 m³ |
+| Motor and battery, only for e-bikes | Assemble | 10 | 3 | 0.02 m³ |
+
+- The warehouse of the small factory holds 300 m³. A week of 1,250 bikes needs about 165 m³, so it is full after not quite two weeks.
+Example: the drivetrains run out on Friday. Normal ones come in two weeks, too late for an order due next Thursday. Express ones come on Wednesday and cost 30% more.
+Why: a real factory lives with this, and buying too early, too late or too much are three different mistakes.
+Where from: paint from stock the next day (Thermaset), tubes in 8 days (TW Metals), a drivetrain in about two weeks (a guide about Shimano), 30% for the hurry (D-051); all read in summaries of
+search results. The other times and all m³ are invented; a whole boxed bike takes 0.25 m³.
+Rejected: B, nobody could follow it; C, not realistic.
+Consequences: + buying becomes part of the brain's job / − a new kind of choice whose result shows days later, which is hard to learn · Revisit if: a simple rule buys as well as the network. Then we say so.
+
+## D-066 · Late orders cost reputation, and with it future orders
+Status: accepted · 2026-12-26 · Decided by: Leo (late costs money and reputation, less reputation means fewer orders), Claude (the numbers)
+Options: A) one number from 0 to 100% that decides how many orders come  B) every shop remembers by itself  C) only money, as today
+Decision: A.
+- It starts at 100%. Each week it falls by a quarter of the share of bikes that were late, and rises by 2 points if none was late. Next week's orders follow it.
+- Each order has a number between 0 and 100 drawn before the run. It only comes if the reputation is at least that high. So every method meets the same orders with the same luck, and loses
+  only those that it deserves to lose.
+Example: 20% of the bikes were late, so the reputation falls from 100 to 95%. Next week 1,250 bikes become about 1,190. A bike leaves about $150 after its material, so that costs about $9,500 a week
+until it is back, on top of the penalties.
+Why: a customer who waits too long goes somewhere else. In one study about a quarter of the customers never ordered again after one late delivery ("The Cost of Being Late", read in a search result).
+Rejected: B, more to explain for the same effect; C, being late would be too cheap.
+Consequences: + late orders hurt for weeks, as in reality / − runs have to last several weeks to feel it, and training gets slower · Revisit if: nobody is ever late.
