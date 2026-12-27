@@ -4,6 +4,7 @@ import statistics
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
+from itertools import pairwise
 from multiprocessing import get_context
 from pathlib import Path
 from typing import get_args
@@ -131,6 +132,9 @@ def test_over_many_weeks_the_orders_are_those_that_were_decided(large: Factory) 
         counted = Counter(getattr(order, name) for order in orders)
         assert len(counted) == known
         assert all(n / many == pytest.approx(1 / known, abs=0.01) for n in counted.values())
+        # Nor are they dealt in turn: the next order has the same one as often as any other.
+        again = sum(getattr(a, name) == getattr(b, name) for a, b in pairwise(orders))
+        assert again / many == pytest.approx(1 / known, abs=0.01)
 
     # On Monday morning 70% of the bikes are there. The others come at any moment until 22:00.
     first = sum(

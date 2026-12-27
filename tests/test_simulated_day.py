@@ -959,6 +959,9 @@ def test_machines_break_as_often_and_for_as_long_as_the_factory_file_says() -> N
     assert hands_on == {120}
     assert 22 * 60 <= min(waits) < 23 * 60 and 69 * 60 < max(waits) <= 70 * 60
 
-    # From 08:00 to midnight, all day long and on every machine.
+    # From 08:00 to midnight, all day long, and each of the 30 machines as often as another: about
+    # 1,030 times, and chance moves that by about 32.
     assert {b.minute % 1440 // 60 for b in drawn} == set(range(16))
-    assert {b.machine for b in drawn} == {machine.id for machine in factory.machines}
+    on_each = Counter(b.machine for b in drawn)
+    for machine in factory.machines:
+        assert on_each[machine.id] == pytest.approx(len(drawn) / 30, abs=130), machine.id
