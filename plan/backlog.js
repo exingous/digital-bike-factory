@@ -3767,8 +3767,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "In Chrome, take the 3D away with WEBGL_lose_context: the hall comes back",
-     "status": "todo",
-     "result": null
+     "status": "done",
+     "result": {
+      "prs": [
+       96
+      ],
+      "model": "opus",
+      "tokens": 178000
+     }
     }
    ]
   },
@@ -4160,8 +4166,7 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Break data/factory.json in five ways and read the same message in the terminal and in the browser",
-     "status": "todo",
-     "result": null
+     "status": "todo"
     },
     {
      "id": "E18-S11",
@@ -4197,8 +4202,7 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Read the list, and `make check`",
-     "status": "todo",
-     "result": null
+     "status": "todo"
     }
    ]
   },
@@ -4534,8 +4538,7 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Play a run with a method that teaches a third person to sand, and read who can sand at the end",
-     "status": "todo",
-     "result": null
+     "status": "todo"
     },
     {
      "id": "E20-S04",
@@ -4565,8 +4568,7 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory run` with illness switched on says who was missing",
-     "status": "todo",
-     "result": null
+     "status": "todo"
     }
    ]
   },
@@ -6352,8 +6354,7 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`time make test`",
-     "status": "todo",
-     "result": null
+     "status": "todo"
     }
    ]
   }
