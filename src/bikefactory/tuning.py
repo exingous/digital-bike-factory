@@ -12,7 +12,7 @@ from bikefactory.runs import Runs
 from bikefactory.simulator import HALF_OF_THE_CORES, average, play_many
 
 ROUNDS = 20
-WEEKS_A_ROUND = 32  # new ones each round
+RUNS_A_ROUND = 12  # of three weeks each, and new ones each round
 CANDIDATES = 32
 KEPT = 8
 
@@ -20,7 +20,7 @@ KEPT = 8
 _START = {
     "work_takes_times": (1.5, 0.3),
     "long_job_costs": (1.0, 1.0),
-    "hour_to_spare_costs": (1.0, 1.0),
+    "hour_to_spare_costs": (0.02, 1.0),  # orders are due after 80 to 240 opening hours
     "must_go_now_wins": (1.0, 1.0),
     "too_late_costs": (1.0, 1.0),
     "paint_change_minute_costs": (0.1, 1.0),
@@ -30,7 +30,7 @@ _START = {
 }
 # The same for whether to convert a machine. In a factory without that choice it changes nothing, so
 # it stays as it is.
-_START_FOR_CONVERSIONS = {"conversion_must_ease": (0.3, 0.5)}
+_START_FOR_CONVERSIONS = {"conversion_must_ease": (1.0, 1.0)}
 _NOT_TUNED = {"help_must_win_hours": 1.0}
 
 
@@ -38,11 +38,11 @@ def tune(
     factory: Factory,
     seed: int,
     rounds: int = ROUNDS,
-    weeks: int = WEEKS_A_ROUND,
+    runs: int = RUNS_A_ROUND,
     cores: int = HALF_OF_THE_CORES,
     say: Callable[[str], None] = print,
 ) -> ExpertSettings:
-    """Each round draws settings around the best ones so far, lets them all play the same weeks,
+    """Each round draws settings around the best ones so far, lets them all play the same runs,
     and moves to the average of those that did best. The draws get closer and closer.
 
     The best is the highest profit (D-046).
@@ -58,8 +58,8 @@ def tune(
             for _ in range(CANDIDATES)
         ]
         rules = [_settings(candidate) for candidate in candidates]
-        first = number * weeks + 1
-        met = Runs(factory, "tuning").started(range(first, first + weeks))
+        first = number * runs + 1
+        met = Runs(factory, "tuning").started(range(first, first + runs))
         profits = [aim(average(played)) for played in play_many(met, rules, cores)]
         ranking = sorted(range(CANDIDATES), key=lambda place: -profits[place])
         best = [candidates[place] for place in ranking[:KEPT]]
