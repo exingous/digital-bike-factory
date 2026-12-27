@@ -22,14 +22,13 @@ from bikefactory.rules import (
     Network,
     RuleName,
     learned_from_few,
-    learned_in,
     load_expert,
     load_genetic,
     load_network_and_note,
     method_called,
     what_it_cant_choose,
 )
-from bikefactory.runs import WEEKS, Runs, luck_for_rust
+from bikefactory.runs import WEEKS, Runs, luck_for_rust, played_todays_runs
 from bikefactory.simulator import average, factory_for_rust, play_many, rule_for_rust
 
 # Relative to the repository root.
@@ -68,7 +67,8 @@ def learning_for_page(factory: Factory) -> dict[str, object]:
     one_of = re.search(r"the middle one of (\d+)", str(note.get("chosen")))
     # The same weeks as in the training, so that these two are lines on its curve. If it learned in
     # another factory, or with other orders, nobody can play the same weeks again.
-    others = [load_genetic(), load_expert()] if learned_in(factory, training.about) else []
+    same_weeks = played_todays_runs(factory, training.about)
+    others = [load_genetic(), load_expert()] if same_weeks else []
     runs = Runs(factory, "tuning").started(JUDGING_WEEKS)
     pairs, weeks_a_pair = int(training.about["pairs"]), int(training.about["weeks_a_pair"])
     played = play_many(runs, [other.rule for other in others]) if others else []

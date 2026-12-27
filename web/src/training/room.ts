@@ -13,6 +13,7 @@ export type Training = Learned & {
   seed: number;
   from_nothing: boolean;
   same_factory: boolean;
+  same_weeks: boolean; // as the others play today; never in another factory
   refused: string | null; // why it can't go on
   becomes_a_copy: boolean; // when it goes on
   lately: { generations: number; seconds: number; gain: number } | null;

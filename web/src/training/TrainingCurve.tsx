@@ -14,7 +14,7 @@ type Props = {
 };
 
 export function TrainingCurve({ state, training, running, ...props }: Props) {
-  const others = (training === undefined || training.same_factory ? state.others : null) ?? [];
+  const others = (training === undefined || training.same_weeks ? state.others : null) ?? [];
   const lines = others.map(({ value }) => value);
   return (
     <Curve
@@ -37,7 +37,7 @@ export function TrainingCurve({ state, training, running, ...props }: Props) {
 
 /** Where a network begins that knows nothing, to leave room for its curve. */
 function usualStart({ trainings }: State, lines: number[]): number {
-  const before = trainings.filter(isNetwork).find((one) => one.same_factory && one.from_nothing);
+  const before = trainings.filter(isNetwork).find((one) => one.same_weeks && one.from_nothing);
   return before?.values[0] ?? Math.min(...lines) - Math.abs(Math.max(...lines)) / 2;
 }
 

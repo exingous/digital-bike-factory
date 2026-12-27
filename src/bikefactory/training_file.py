@@ -71,7 +71,9 @@ def refuse_another(
 ) -> None:
     """An error if the file holds another training than the wanted one: they would get mixed up."""
     odd = [
-        f"{name.replace('_', ' ')} is {was.get(name)}, not {wanted.get(name)}"
+        "it played weeks that were made up in another way than today's"
+        if name == "runs_fingerprint"
+        else f"{name.replace('_', ' ')} is {was.get(name)}, not {wanted.get(name)}"
         for name in {**was, **wanted}
         if was.get(name) != wanted.get(name)
     ]

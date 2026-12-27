@@ -36,7 +36,7 @@ from bikefactory.rules import (
     learned_from_few,
     new_network,
 )
-from bikefactory.runs import Runs, runs_for, training
+from bikefactory.runs import Runs, runs_fingerprint, runs_for, training
 from bikefactory.simulator import (
     HALF_OF_THE_CORES,
     Simulation,
@@ -159,6 +159,7 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
         "weeks_a_pair": WEEKS,
         "size_of_a_change": CHANGE,
         "size_of_a_step": STEP,
+        "runs_fingerprint": runs_fingerprint(factory),
     }
     nothing = (0.0,) * len(numbers)
     return Training(

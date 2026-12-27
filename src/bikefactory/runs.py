@@ -5,9 +5,10 @@ results, and "website" for the weeks that visitors watch. Number 3 of a pool is 
 here and in the browser: rust/src/made_up.rs draws them all. This file gives them their names.
 """
 
+import json
 import math
 import os
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Literal, get_args
@@ -16,6 +17,7 @@ import bikefactory_core
 
 from bikefactory.factory import DataError, Factory, WorkingDays, minute_of_day
 from bikefactory.orders import MINUTES_PER_DAY, WORKING_DAYS, Day, open_minutes, orders_in_a_row
+from bikefactory.rules import _fingerprint, learned_in
 from bikefactory.simulator import (
     Breakdown,
     Simulation,
@@ -145,6 +147,20 @@ class Runs:
             )
             for day, that_day in enumerate(days, start=1)
         )
+
+
+def runs_fingerprint(factory: Factory) -> str:
+    """Of what is drawn for one run. So it changes by itself when a number of a pool becomes another
+    run, and a training remembers it: it can't go on with other runs than it began with."""
+    made = Runs(factory, "tuning")._made_up(1, "normal", WEEKS * WORKING_DAYS)
+    return _fingerprint(json.dumps([made.orders(), made.percents(), made.breakdowns()]))
+
+
+def played_todays_runs(factory: Factory, about: Mapping[str, str | int | float]) -> bool:
+    """Whether this training was judged on the runs that everybody plays now. What it learned stays
+    good when it was not (`learned_in`), but its profits can't be compared with new ones."""
+    then = about.get("runs_fingerprint")
+    return learned_in(factory, about) and then == runs_fingerprint(factory)
 
 
 def luck_for_rust(factory: Factory) -> "bikefactory_core._Luck":

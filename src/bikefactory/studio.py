@@ -49,7 +49,7 @@ from bikefactory.learning import (
 )
 from bikefactory.my_networks import MY_NETWORKS, in_menu, put_in_menu, take_from_menu
 from bikefactory.rules import COURSE_FILE, Method, Network, learned_in
-from bikefactory.runs import Runs
+from bikefactory.runs import Runs, played_todays_runs
 from bikefactory.simulator import HALF_OF_THE_CORES, average, play_many, rule_for_rust
 from bikefactory.training_file import alone, in_training, let_others_go_first, save_training
 from bikefactory.website_files import factory_for_page
@@ -314,11 +314,14 @@ class Room:
                 return {"kind": "unknown", "refused": str(why).splitlines()[1].strip()}
         refused = None
         same_factory = learned_in(self.factory, training.about)
+        same_weeks = played_todays_runs(self.factory, training.about)
         seed = int(training.about["seed"])
         if file == self._published:
             refused = "It is the network of the website, and only some of its generations were kept"
         elif not same_factory:
             refused = "It learned in another factory, or before the program changed"
+        elif not same_weeks:
+            refused = "It played other weeks than today's, so new generations can't be compared"
         else:
             try:
                 check_it_goes_on(file, training, begin(self.factory, seed))
@@ -338,6 +341,7 @@ class Room:
             "seed": seed,
             "from_nothing": training.about.get("started_from") == NOTHING,
             "same_factory": same_factory,
+            "same_weeks": same_weeks,
             "refused": refused,
             "becomes_a_copy": file.parent != self.folder,
             "lately": _lately(training, values),

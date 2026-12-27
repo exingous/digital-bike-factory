@@ -21,8 +21,8 @@ from bikefactory.cli import main
 from bikefactory.factory import load_factory
 from bikefactory.learning import Training
 from bikefactory.orders import MINUTES_PER_DAY, orders_in_a_row
-from bikefactory.rules import Network, RuleName, learned_in, load_expert, load_genetic
-from bikefactory.runs import Runs
+from bikefactory.rules import Network, RuleName, load_expert, load_genetic
+from bikefactory.runs import Runs, played_todays_runs
 from bikefactory.simulator import average, play_many
 from bikefactory.studio import PatientServer, Room, room_server
 from bikefactory.text import amount, duration
@@ -285,7 +285,7 @@ def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_sam
     assert "A single week is partly luck" in words
     # The lines: everybody on the curve has played the same 34 runs. Without them, it says why.
     factory = load_factory(ROOT / "data/factory.json")
-    with_these_orders = learned_in(factory, training.about)
+    with_these_orders = played_todays_runs(factory, training.about)
     assert ("It learned with other orders than" in words) != with_these_orders
     assert ("It learned with other orders than" in trained["about"]) != with_these_orders
     others = [load_genetic(ROOT / "data/genetic-algorithm.json").rule]

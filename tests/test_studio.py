@@ -213,16 +213,21 @@ def test_all_trainings_are_listed_and_what_was_judged_or_is_from_another_factory
     save_training(begun, folder / "final/network-1.json")
     elsewhere = begin(small.model_copy(update={"bikes_per_day": 5}), seed=2).about
     save_training(begun.model_copy(update={"about": elsewhere}), folder / "b.json")
+    # From before the weeks were made up in Rust: no training of that time says how they were.
+    long_ago = {name: is_ for name, is_ in begun.about.items() if name != "runs_fingerprint"}
+    save_training(begun.model_copy(update={"about": long_ago}), folder / "old.json")
     (folder / "broken.json").write_text("{", "utf-8")
     contents = {file: file.read_bytes() for file in folder.rglob("*.json")}
 
     listed = {training["name"]: training for training in page.state()["trainings"]}
-    assert set(listed) == {"a", "b", "broken", "final/network-1"}
+    assert set(listed) == {"a", "b", "broken", "final/network-1", "old"}
     assert (listed["a"]["learned"], listed["a"]["seconds"], listed["a"]["result"]) == (30, 60, 9000)
     assert listed["a"]["lately"] == {"generations": 20, "seconds": 40, "gain": 100}
     assert listed["a"]["same_factory"] and not listed["b"]["same_factory"]
+    assert listed["a"]["same_weeks"] and not listed["old"]["same_weeks"]
+    assert listed["old"]["same_factory"]  # so its network can still run the website
 
-    for name in "b", "broken", "../small/factory":
+    for name in "b", "old", "broken", "../small/factory":
         assert page.send("start", go_on=name, name="new", generations=1, cores=1)
     for name in "a", "../a", "", "final/network-2":  # there is one, or it leads somewhere else
         assert page.send("start", name=name, generations=1, cores=1)
