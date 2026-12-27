@@ -52,7 +52,8 @@ beats big (D-019). What v1.0 must be, in Leo's words: D-042.
 
 ## Commands
 - Setup: `make setup` (installs the Rust tools, then `uv sync`; needs uv, rustup and Node)
-- Test: `make test` (runs `cargo test`, then `uv run pytest -q`)
+- Test: `make test` (the rules of the factory, in Rust and Python). `make test-all` also plays the long
+  tests: training, and the website against Python. CI plays those only for a tag `v*` (D-016).
 - See the Rust code in a browser: `make rust-page`
 - Check (lint, typecheck, test; non-zero exit on any failure): `make check`
 Run `make check` before saying something is done, and show me the result line.

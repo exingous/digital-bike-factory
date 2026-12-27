@@ -4,13 +4,14 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ["v*"] # a release: only here all the tests are played, the long ones too (D-016)
 
 permissions:
   contents: read
 
-# A new push to a PR cancels its older run. Runs on main are grouped by commit: never cancelled.
+# A new push to a PR cancels its older run. Those of main and of a release are never cancelled.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.sha) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -99,7 +100,7 @@ jobs:
   test:
     name: test (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: ${{ github.ref_type == 'tag' && 30 || 15 }}
     env:
       PYTEST_ADDOPTS: --durations=12 # says which tests are slow
     strategy:
@@ -134,7 +135,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm --prefix web ci
-      - run: make test
+      - run: make ${{ github.ref_type == 'tag' && 'test-all' || 'test' }}
 
   backlog:
     runs-on: ubuntu-latest

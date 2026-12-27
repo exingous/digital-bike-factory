@@ -6385,10 +6385,10 @@ window.BACKLOG = {
      "title": "Make the tests quick again",
      "type": "chore",
      "user_story": "As Leo, I want the tests to end in a few minutes, so that nobody waits for them.",
-     "description": "A run is three weeks since E18-S09: the tests take about 5 minutes here and 14 in CI, before it was 2 and 6. Use shorter runs where a test does not need three weeks. The limit in ci.yml went from 15 to 30 minutes; bring it back.",
+     "description": "D-016, Leo's choice of 27 December: a PR doesn't wait for tests of the training. A run is three weeks since E18-S09: the tests took about 5 minutes on the Mac and 14 in CI.",
      "acceptance_criteria": [
-      "`make test` takes at most 2 minutes on the Mac, and CI at most 7",
-      "Every promise that was tested is still tested; breaking five of them on purpose still fails"
+      "`make test` takes at most 2 minutes on the Mac, and CI at most 7, with the tests of the rules of the factory",
+      "The long tests (training, and the website against Python) run with `make test-all`, and in CI only for a tag `v*`"
      ],
      "subtasks": [],
      "decision": null,

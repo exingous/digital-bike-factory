@@ -61,4 +61,5 @@ can be seen or measured; the lead rewrites those that can't.
 ## How Leo checks
 Every PR has "See it work": one or two commands and what to expect. Then the test names,
 which read as the list of promises, and the lead's verdict comment. `make check` runs
-everything.
+all but the long tests: training, and the website against Python. Whoever changes one of those two plays `make test-all` once on the Mac before the PR is
+judged, because CI plays the long tests only for a release (D-016).

@@ -43,6 +43,9 @@ extend-exclude = [".claude", "plan", "research_notes"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
 
+[tool.pytest.ini_options]
+markers = ["long: trains, or compares the website for minutes, see tests/conftest.py"]
+
 [tool.mypy]
 files = ["src", "tests"]
 # Finds bikefactory_core.pyi there, so checking types needs no Rust build.
