@@ -158,7 +158,7 @@ def test_each_change_is_added_and_subtracted_on_the_same_weeks_and_all_others_ar
     met: list[Simulation] = []
     for before, games in zip(stood_at, learning, strict=False):
         assert len(games) == 60 * 2
-        for (run, added), (same_run, subtracted) in batched(games, 2, strict=True):
+        for (run, added), (same_run, subtracted) in batched(games, 2):
             assert run == same_run
             met.append(run)
             assert added.numbers != before
