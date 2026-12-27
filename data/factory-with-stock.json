@@ -1,20 +1,20 @@
 {
   "same_as": "factory.json",
   "stock": {
-    "warehouse_m3": 300,
+    "warehouse_m3": 240,
     "express_costs_percent_more": 30,
     "materials": {
-      "Tubes":             { "step": "Cut",        "normal_days": 6,  "express_days": 2, "m3_for_a_bike": 0.02,  "share_of_the_price": 25, "buy_for_days": 7 },
+      "Tubes":             { "step": "Cut",        "normal_days": 6,  "express_days": 2, "m3_for_a_bike": 0.02,  "share_of_the_price": 25, "buy_for_days": 6 },
       "Paint":             { "step": "Paint",      "normal_days": 2,  "express_days": 1, "m3_for_a_bike": 0.001, "share_of_the_price": 5,  "buy_for_days": 3, "one_for_each_colour": true },
-      "Wheels":            { "step": "Wheels",     "normal_days": 8,  "express_days": 2, "m3_for_a_bike": 0.07,  "share_of_the_price": 25, "buy_for_days": 9 },
+      "Wheels":            { "step": "Wheels",     "normal_days": 8,  "express_days": 2, "m3_for_a_bike": 0.07,  "share_of_the_price": 25, "buy_for_days": 8 },
       "Drivetrain":        { "step": "Drivetrain", "normal_days": 10, "express_days": 3, "m3_for_a_bike": 0.01,  "share_of_the_price": 25, "buy_for_days": 11 },
-      "Saddle and brakes": { "step": "Assemble",   "normal_days": 5,  "express_days": 2, "m3_for_a_bike": 0.03,  "share_of_the_price": 20, "buy_for_days": 6 },
+      "Saddle and brakes": { "step": "Assemble",   "normal_days": 5,  "express_days": 2, "m3_for_a_bike": 0.03,  "share_of_the_price": 20, "buy_for_days": 5 },
       "Motor and battery": { "step": "Assemble",   "normal_days": 10, "express_days": 3, "m3_for_a_bike": 0.02,  "share_of_the_price": 80, "buy_for_days": 11, "only_for": ["E-City", "E-Mountain"] }
     },
     "where_from": {
-      "warehouse_m3": "invented: full after not quite two weeks",
+      "warehouse_m3": "invented: a week and a half of material",
       "express_costs_percent_more": "30% for the hurry, as for an express part. Links in research_notes/choices",
-      "materials": "times: tubes in 8 days (TW Metals), paint from stock the next day (Thermaset), a drivetrain in about two weeks (a guide about Shimano), all read in summaries of search results. The other times, all m3 and all shares are invented; a whole boxed bike takes 0.25 m3. Days to buy for: the normal time and one day, the least that can do"
+      "materials": "times: tubes in 8 days (TW Metals), paint from stock the next day (Thermaset), a drivetrain in about two weeks (a guide about Shimano), all read in summaries of search results. The other times, all m3 and all shares are invented; a whole boxed bike takes 0.25 m3. Days to buy for: plain, not tuned. The normal time and one day where that fits, so for the three that take the least room, and else the normal time"
     }
   }
 }

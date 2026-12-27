@@ -280,13 +280,13 @@ to buy.
 
 | Field of `stock` | Meaning | Example |
 |---|---|---|
-| `warehouse_m3` | so much fits in it | `300` |
+| `warehouse_m3` | so much fits in it | `240` |
 | `express_costs_percent_more` | on top of the normal price | `30` |
 | `materials.<material>.step` | a job at this step uses it up | `"Wheels"` |
 | ... `.normal_days`, `.express_days` | working days until it is there, both > 0, and express is faster | `8`, `2` |
 | ... `.m3_for_a_bike` | the place it takes, for the average bike that needs it | `0.07` |
 | ... `.share_of_the_price` | how the `materials` price of a bike in `money` is shared out. With 25 and 5, the first one costs 5 times as much. Only what the bike needs counts, so its materials cost together what they cost without stock | `25` |
-| ... `.buy_for_days` | the simple rule below buys up to so many usual days | `9` |
+| ... `.buy_for_days` | the simple rule below buys up to so many usual days | `8` |
 | ... `.only_for` | optional: the models that need it. Without it, all that have the step | `["E-City", "E-Mountain"]` |
 | ... `.one_for_each_colour` | optional: each colour of `new_orders` is a material of its own, as paint is | `true` |
 | `where_from.<entry>` | "invented", or where the number was found, as for `money` | |
@@ -302,7 +302,9 @@ to buy.
 - **Who buys**: nobody chooses it yet. Until the methods learn it (E21-S03), the same simple rule buys for all of them. Each
   morning it fills up every material, with what is on its way, to `buy_for_days` usual days (`bikes_per_day`, with each model
   and colour as likely). If what is there, or comes in time, wouldn't last until an express delivery is there, it buys
-  that by express first. A run begins with a warehouse that was filled up the same way.
+  that by express first. A run begins with a warehouse that was filled up the same way. In `data/factory-with-stock.json`
+  these days are plain, and nobody tuned them: the normal delivery time and one day more where that fits in the warehouse,
+  so for paint, drivetrains and motors, and only the delivery time for the others. Better numbers exist.
 - **An amount** of a material in the log is what it costs at the normal price, in cents. A dear bike needs more of it than a
   cheap one, and more place.
 
