@@ -269,6 +269,46 @@ def test_a_job_whose_machine_breaks_goes_on_after_the_repair_with_the_minutes_it
     assert played.finished() == {"O1": 190}
 
 
+def test_two_stopped_jobs_are_one_option_only_if_as_much_is_left_of_the_same_workers_job(
+    factory: Factory,
+) -> None:
+    def offered(speeds: dict[str, float], second_breaks_at: int) -> list[tuple[str, str, int]]:
+        """Two equal bikes with a weld of 20 minutes, both stopped, when a machine works again."""
+        welding = with_a_mechanic(
+            factory,
+            models={"City": {"minutes": {"Weld": 20}}},
+            workers={n: {"shift": "Day", "speed": {"Weld": speed}} for n, speed in speeds.items()},
+            machines=[{"id": id, "step": "Weld"} for id in ("left", "right")]
+            + [{"id": step, "step": step} for step in ("Cut", "Paint", "Assemble")],
+        )
+        day = orders(welding, {}, {})
+        breakdowns = [
+            Breakdown(5, "left", "small", 60),  # repaired at 65
+            Breakdown(second_breaks_at, "right", "small", 60),  # after that
+        ]
+        run = Simulation(welding, day, as_planned(welding, day), breakdowns)
+        for order in ("O1", "O2"):
+            while run.repairs():
+                run.send_mechanic(0)
+            run.choose([trio.order for trio in run.trios()].index(order))
+        while run.repairs():
+            run.send_mechanic(0)
+        assert run.now == 65
+        return [(trio.order, trio.worker, trio.planned_minutes) for trio in run.trios()]
+
+    # Ana welds O1 from 0 to 5, so 15 minutes are left. Then she starts O2 on the right machine.
+    alone = {"Ana": 1.0}
+    assert offered(alone, second_breaks_at=10) == [("O1", "Ana", 15)]  # 15 left of both
+    assert offered(alone, second_breaks_at=12) == [("O1", "Ana", 15), ("O2", "Ana", 13)]
+    # Ben starts O2 at 0 and needs 40 minutes, so 15 are left at 25. They are 7.5 for Ana.
+    assert offered({"Ana": 1.0, "Ben": 0.5}, second_breaks_at=25) == [
+        ("O1", "Ana", 15),
+        ("O1", "Ben", 30),
+        ("O2", "Ana", 8),
+        ("O2", "Ben", 15),
+    ]
+
+
 def test_a_change_of_colour_that_a_breakdown_interrupts_has_to_be_done_again(
     factory: Factory,
 ) -> None:
