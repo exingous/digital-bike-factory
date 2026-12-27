@@ -740,8 +740,8 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
         )
         met["machine broken at the end"] += bool(replay.broken)
         met["bike blocked at the end"] += bool(replay.blocked)
-    # All 66 rare situations were met at least 3 times, or the days are too easy to prove much.
-    assert len(met) == 66 and min(met.values()) >= 3, met.most_common()
+    # All 68 rare situations were met at least 3 times, or the days are too easy to prove much.
+    assert len(met) == 68 and min(met.values()) >= 3, met.most_common()
 
 
 def test_every_method_plays_as_if_each_of_several_equal_bikes_were_offered() -> None:

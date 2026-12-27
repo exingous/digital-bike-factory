@@ -33,16 +33,19 @@ def changed(**changes: Any) -> Factory:
     return Factory.model_validate(json.loads(load_factory(FILE).model_dump_json()) | changes)
 
 
-def started(factory: Factory, *lines: str, breakdowns: tuple[Breakdown, ...] = ()) -> Simulation:
-    """An order for each line, like "City red 16:00". Every job takes as long as planned."""
+def started(
+    factory: Factory, *lines: str, breakdowns: tuple[Breakdown, ...] = (), luck: int = 100
+) -> Simulation:
+    """An order for each line, like "City red 16:00": the time is the deadline. A second time says
+    when it comes, else that is 08:00. Every job takes `luck` percent of the planned time."""
     orders = []
     for number, line in enumerate(lines, start=1):
-        model, colour, deadline = line.split()
+        model, colour, deadline, *comes = line.split()
         order = {"id": f"O{number}", "model": model, "colour": colour, "deadline": deadline}
-        orders.append(order | {"quantity": 1})
+        orders.append(order | {"quantity": 1, "release": (comes or ["08:00"])[0]})
     day = {"id": "day", "source": "test", "orders": orders}
     planned = Day.model_validate(day, context={"factory": factory})
-    exactly = {bike.id: dict.fromkeys(factory.steps, 100) for bike in bikes_in_a_row(planned)}
+    exactly = {bike.id: dict.fromkeys(factory.steps, luck) for bike in bikes_in_a_row(planned)}
     return Simulation(factory, planned, exactly, breakdowns)
 
 
@@ -104,35 +107,64 @@ def test_a_day_with_two_steps_in_one_go_and_several_bikes_agrees_with_the_one_wo
     assert energy == {"O3": -138, "O4": -137}
 
 
-def test_the_job_of_a_large_machine_that_breaks_is_done_again_and_all_who_stay_are_paid() -> None:
+def breaking(
+    breakdowns: tuple[Breakdown, ...], *lines: str, luck: int = 100, **changes: Any
+) -> Simulation:
     money = json.loads(load_factory(FILE).model_dump_json())["money"]
-    nothing = {"average_per_day": 0, "hands_on_minutes": {"shortest": 1, "longest": 60}}
+    minutes = {"shortest": 1, "longest": 60}
     factory = changed(
-        machines=[
-            {"id": "tunnel", "step": "Paint", "bikes": 2, "people": 2, "minutes": 400},
-            {"id": "assemble", "step": "Assemble"},
-        ],
         models={"City": {"minutes": {"Paint": 25}}, "Kids": {"minutes": {"Assemble": 20}}},
         workers=BEN_AND_CHLOE,
         mechanics={"Max": {"shift": "Day"}},
-        breakdowns={"small": nothing},
+        breakdowns={"small": {"average_per_day": 0, "hands_on_minutes": minutes}},
         money=money | {"repair_parts": {"small": 0}},
+        **changes,
     )
+    return started(factory, *lines, breakdowns=breakdowns, luck=luck)
+
+
+def test_after_a_breakdown_each_bike_goes_on_with_its_share_of_the_job() -> None:
+    tunnel = {"id": "tunnel", "step": "Paint", "bikes": 3, "people": 2, "minutes": 400}
+    assemble = {"id": "assemble", "step": "Assemble"}
     broken = Breakdown(60, "tunnel", "small", 30)
-    day = started(
-        factory, "City red 16:00", "City red 16:00", "Kids red 16:00", breakdowns=(broken,)
-    )
-    day.play("oldest-first")
-    assert jobs(day) == [
+    until_it_breaks = [
         (0, 60, "tunnel", "Ben, Chloé: O1, O2"),  # it would take 400 / 0.8 = 500 minutes
         (60, 80, "assemble", "Chloé: O3"),  # she is free as soon as the tunnel breaks
-        # At 90 it is repaired. Nobody can go on in the middle,
-        # so it takes 500 minutes again, until 17:50.
-        (90, 590, "tunnel", "Ben, Chloé: O1, O2"),
     ]
-    # Their shift ends at 16:00, after 480 minutes. 110 more for both, at $15 an hour: $55.
+
+    # Both go on when it is repaired, with the 440 minutes that are left, until 16:50.
+    bikes = "City red 16:00", "City red 16:00", "Kids red 16:00"
+    day = breaking((broken,), *bikes, machines=[tunnel, assemble])
+    day.play("oldest-first")
+    assert jobs(day) == [*until_it_breaks, (90, 530, "tunnel", "Ben, Chloé: O1, O2")]
+    # Their shift ends at 16:00, after 480 minutes. 50 more for both, at $15 an hour: $25.
     extra = [e.cents for e in day.entries() or () if e.reason == "work after the shift"]
-    assert extra == [-2_750, -2_750]
+    assert extra == [-1_250, -1_250]
+
+    # A new bike goes in with them, and needs all of the 500 minutes.
+    day = breaking((broken,), *bikes, "City red 16:00 09:10", machines=[tunnel, assemble])
+    day.play("oldest-first")
+    assert jobs(day) == [*until_it_breaks, (90, 590, "tunnel", "Ben, Chloé: O1, O2, O4")]
+
+    # With a booth beside it nobody has to wait for the repair. 440 of 500 minutes are 88%, and 88%
+    # of the 25 minutes there are 22.
+    booth = {"id": "booth", "step": "Paint"}
+    both = Breakdown(0, "booth", "small", 30), broken  # else they would begin there
+    day = breaking(both, *bikes, machines=[tunnel, assemble, booth])
+    day.play("oldest-first")
+    alone = [(60, 82, "booth", "Ben: O1"), (82, 104, "booth", "Ben: O2")]
+    assert jobs(day) == sorted([*until_it_breaks, *alone])
+
+
+def test_a_machine_that_only_says_its_minutes_breaks_like_any_other() -> None:
+    """25 minutes of work by plan. With bad luck it takes 33, and it breaks after 32 of them."""
+    for minutes in {}, {"minutes": 25}:
+        robot = {"id": "robot", "step": "Paint"} | minutes
+        broken = Breakdown(32, "robot", "small", 10)
+        machines = [robot, {"id": "assemble", "step": "Assemble"}]
+        day = breaking((broken,), "City red 16:00", luck=130, machines=machines)
+        day.play("oldest-first")
+        assert jobs(day) == [(0, 32, "robot", "Ben: O1"), (42, 43, "robot", "Ben: O1")]
 
 
 def test_bikes_leave_a_large_machine_as_there_is_room_and_share_a_cart() -> None:
@@ -231,8 +263,8 @@ def test_whoever_chooses_says_which_bikes_go_in_and_when_it_is_enough() -> None:
 
 
 def test_a_large_machine_that_makes_no_sense_is_refused_with_the_reason(tmp_path: Path) -> None:
-    def refused(machine: str = "", others: dict[str, Any] | None = None, **changes: Any) -> str:
-        data = json.loads(FILE.read_text("utf-8")) | (others or {})
+    def refused(machine: str, **changes: Any) -> str:
+        data = json.loads(FILE.read_text("utf-8"))
         data["same_as"] = str(ROOT / "data/tiny-factory.json")
         data["machines"] = [
             one | (changes if one["id"] == machine else {}) for one in data["machines"]
@@ -243,15 +275,6 @@ def test_a_large_machine_that_makes_no_sense_is_refused_with_the_reason(tmp_path
             load_factory(file)
         return str(error.value)
 
-    converts = {
-        "conversions": {
-            "allowed": True,
-            "families": [["Weld", "Assemble"]],
-            "minutes": 60,
-            "missed_after_hours": 1,
-        },
-        "mechanics": {"Max": {"shift": "Day"}},
-    }
     for message, reason in {
         refused("tube machine", also=["Wash"]): "unknown step 'Wash'",
         refused("tube machine", also=["Weld", "Cut"]): "it does 'Cut' already",
@@ -261,6 +284,5 @@ def test_a_large_machine_that_makes_no_sense_is_refused_with_the_reason(tmp_path
         refused("tube machine", colour_change_minutes=3): "it doesn't do 'Paint'",
         refused("paint tunnel", people=3): "needs 3 who know 'Paint', and never more than 2",
         refused("paint tunnel", bikes=0): "greater than 0",
-        refused(others=converts): "'Weld' is in conversions.families",
     }.items():
         assert reason in message

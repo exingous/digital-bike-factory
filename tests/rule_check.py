@@ -13,6 +13,7 @@ from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
+from typing import NamedTuple
 
 from bikefactory.factory import Factory, Machine
 from bikefactory.orders import Day, Order, parse_time
@@ -166,8 +167,19 @@ class Job:
     steps: int  # so many of its steps_left are done with it
     work_starts: int  # after the change of colour
     end: int
+    minutes: int  # that it would take with this bike alone
     colour_before: str | None
     from_paper: bool  # its first job: until then the order took no place anywhere
+
+
+class Rest(NamedTuple):
+    """What is left of a job that was stopped. All of it can be seen."""
+
+    minutes: int  # for him, at that machine
+    slowest: str
+    machine: str | None  # None: an ordinary one, it doesn't matter which
+    share: Fraction  # of the whole job
+    steps: list[str]  # that the job was about
 
 
 @dataclass
@@ -248,7 +260,7 @@ class Replay:
         self.step_of = {machine.id: machine.step for machine in factory.machines}
         self.large = {it.id for it in factory.machines if it != Machine(id=it.id, step=it.step)}
         self.jobs: dict[str, Job] = {}  # by order
-        self.rests: dict[str, tuple[int, str]] = {}  # paused order -> minutes left, for whom
+        self.rests: dict[str, Rest] = {}  # paused order -> what is left of its job
         self.broken: dict[str, Broken] = {}  # by machine
         self.ours_comes: dict[tuple[int, str], int] = {}  # what was said in a minute for a machine
         self.looked_at: set[str] = set()  # of them, those that were asked about: see `next_help`
@@ -327,7 +339,7 @@ class Replay:
             (mechanic, machine, step)
             for mechanic in mechanics
             for machine, its in self.step_of.items()
-            if machine not in self.busy()
+            if machine not in self.busy() | self.large  # a large one stays what it is (D-063)
             for family in rules.families
             if its in family
             for step in family
@@ -659,19 +671,22 @@ class Replay:
         for order, job in list(self.jobs.items()):
             if job.trio.machine == machine:
                 del self.jobs[order]
-                if machine in self.large:
-                    # All of it is lost (D-063): the bike is where it was, as if it had never begun.
-                    self.seen["large machine breaks during a job"] += 1
-                    if minute <= job.work_starts:
-                        self.colours[machine] = job.colour_before
-                    if not job.from_paper:
-                        self.waiting.add(order)
-                        self.put_aside.add(order)
-                    yield JobEvent(minute, "pause", job.trio, None)
-                    continue
+                self.seen["large machine breaks during a job"] += machine in self.large
                 if minute > job.work_starts:
                     self.seen["job paused again"] += order in self.rests
-                    self.rests[order] = (job.end - minute, job.trio.worker)
+                    # Its own minutes go by as evenly as those of the job.
+                    part = Fraction(job.end - minute, job.end - job.work_starts)
+                    left = math.ceil(job.minutes * part)
+                    slowest = max(
+                        job.people, key=lambda one: self.exact_minutes(machine, one, order)
+                    )
+                    self.rests[order] = Rest(
+                        left,
+                        slowest,
+                        machine if machine in self.large else None,
+                        left / self.exact_minutes(machine, slowest, order),
+                        self.bike_steps(machine, order),
+                    )
                 else:  # nothing painted yet: as if it had never begun
                     self.seen["paused during the change of colour"] += 1
                     self.colours[machine] = job.colour_before
@@ -990,24 +1005,32 @@ class Replay:
         job = self.steps_of_job(machine, self.steps_left[order][0])
         return [step for step in self.steps_left[order] if step in job]
 
+    def exact_minutes(self, machine: str, worker: str, order: str) -> Fraction:
+        """Of the whole job with this bike alone, not rounded yet. The speed's decimal text counts,
+        not its binary float: 21 / 0.7 must be 30, not 30.000...04. In one go his slowest step
+        counts."""
+        first = self.steps_left[order][0]
+        job = self.steps_of_job(machine, first)
+        speeds = self.factory.workers[worker].speed
+        speed = min(Fraction(str(speeds[step])) for step in job[job.index(first) :])
+        base = self.factory.models[self.orders[order].model].minutes
+        in_all = sum(base[step] for step in self.bike_steps(machine, order))
+        return (self.machines[machine].minutes or in_all) / speed
+
+    def goes_on(self, machine: str, order: str) -> bool:
+        """With what is left of a stopped job. A job about other steps begins again."""
+        return order in self.rests and self.rests[order].steps == self.bike_steps(machine, order)
+
     def minutes_of_job(self, machine: str, people: Sequence[str], bikes: Sequence[str]) -> int:
-        """The slowest of these people, with the bike that takes the longest."""
-        first = self.steps_left[bikes[0]][0]
-        steps = self.steps_of_job(machine, first)
-        steps = steps[steps.index(first) :]
-        speed = min(
-            Fraction(str(self.factory.workers[worker].speed[step]))
-            for worker in people
-            for step in steps
-        )
-        minutes = self.machines[machine].minutes or max(
-            sum(
-                self.factory.models[self.orders[bike].model].minutes[step]
-                for step in self.bike_steps(machine, bike)
+        """The slowest of these people, with the bike that takes the longest. Rounded up (D-009)."""
+        return max(
+            math.ceil(
+                self.exact_minutes(machine, worker, bike)
+                * (self.rests[bike].share if self.goes_on(machine, bike) else 1)
             )
+            for worker in people
             for bike in bikes
         )
-        return math.ceil(minutes / speed)
 
     def colour_given(self, machine: str, order: str) -> str | None:
         """None if it isn't painted there, or if any colour will do."""
@@ -1050,21 +1073,7 @@ class Replay:
         ]
 
     def planned_minutes(self, trio: Trio) -> int:
-        if trio.machine in self.large:  # also if an ordinary one began: all of it is done again
-            return self.minutes_of_job(trio.machine, [trio.worker], [trio.order])
-        if trio.order in self.rests:  # the rest, at the speed of the new worker
-            left, before = self.rests[trio.order]
-            old, new = (
-                Fraction(str(self.factory.workers[worker].speed[trio.step]))
-                for worker in (before, trio.worker)
-            )
-            return math.ceil(left * old / new)
-        order = self.orders[trio.order]
-        # Rounded up (D-009). The speed's decimal text,
-        # not its binary float: 21 / 0.7 must be 30, not 30.000...04.
-        speed = Fraction(str(self.factory.workers[trio.worker].speed[trio.step]))
-        minutes = self.factory.models[order.model].minutes[trio.step]
-        return math.ceil(minutes / speed)
+        return self.minutes_of_job(trio.machine, [trio.worker], [trio.order])
 
     def colour_minutes(self, trio: Trio) -> int:
         last = self.colours.get(trio.machine)
@@ -1079,13 +1088,24 @@ class Replay:
         """Their places get free, and somebody may take them at once."""
         machine = first.machine
         if machine in self.large:
-            real = self.minutes_of_job(machine, people, bikes)
-            first = replace(first, planned_minutes=real)
+            planned = self.minutes_of_job(machine, people, bikes)
+            first = replace(first, planned_minutes=planned)
             self.look_at_large_job(minute, first, people, bikes)
-        real = first.planned_minutes
-        if machine in self.large or first.order not in self.rests:
-            percent = self.variation[first.order][first.step]
-            real = max((real * percent + 50) // 100, 1)
+        # The luck is that of the first bike that is new. The rest of a stopped job has none.
+        alone = {bike: self.minutes_of_job(machine, people, [bike]) for bike in bikes}
+        new = [bike for bike in bikes if not self.goes_on(machine, bike)]
+        for bike in bikes:
+            if rest := self.rests.get(bike):
+                here = machine if machine in self.large else None
+                kinds = {here, rest.machine} - {None}
+                self.seen["a stopped job begins again: about other steps"] += bike in new
+                self.seen["a stopped job goes on at another kind of machine"] += (
+                    bike not in new and here != rest.machine and bool(kinds)
+                )
+                self.seen["a stopped job and a new one together"] += 0 < len(new) < len(bikes)
+        for bike in new:
+            percent = self.variation[new[0]][first.step]
+            alone[bike] = max((alone[bike] * percent + 50) // 100, 1)
         work_starts = minute + first.paint_change_minutes
         before = self.colours.get(machine)
         happens: list[Event] = []
@@ -1096,7 +1116,8 @@ class Replay:
                 list(people),
                 len(self.bike_steps(machine, order)),
                 work_starts,
-                work_starts + real,
+                work_starts + max(alone.values()),
+                alone[order],
                 before,
                 from_paper=order not in self.waiting,
             )
@@ -1123,7 +1144,6 @@ class Replay:
             "one of several steps that are not done in one go": (
                 bool(machine.also) and not machine.in_one_go
             ),
-            "large machine does a stopped job again": any(bike in self.rests for bike in bikes),
             "its own time for a change of colour": (
                 trio.paint_change_minutes == machine.colour_change_minutes
             ),
