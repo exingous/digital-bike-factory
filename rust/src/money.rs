@@ -83,9 +83,8 @@ impl MoneyNumbers {
     /// and the other costs of each day grow minute by minute, and the penalty of a late order hour by
     /// hour.
     ///
-    /// `bikes` are all those of the run, in order of arrival. `refused`, `finished` and `minutes_late`
-    /// are in the order of the day file, and as they are `now`. A refused order brings and costs
-    /// nothing at all.
+    /// `bikes` are all those of the run, in order of arrival. `finished` and `minutes_late` are
+    /// in the order of the day file, and as they are `now`.
     // Clippy asks for 7 arguments at most. A struct only for this call would be longer.
     #[allow(clippy::too_many_arguments)]
     pub fn entries(
@@ -93,7 +92,6 @@ impl MoneyNumbers {
         factory: &FactoryNumbers,
         bikes: &[Bike],
         log: &[Event],
-        refused: &[bool],
         finished: &[Option<u64>],
         minutes_late: &[u64],
         closes: u64,
@@ -101,7 +99,7 @@ impl MoneyNumbers {
     ) -> Vec<Entry> {
         let happened = log.partition_point(|event| now.is_none_or(|now| event.minute <= now));
         let mut entries = self.of_the_work(factory, bikes, &log[..happened], now);
-        for bike in bikes.iter().filter(|bike| !refused[bike.number]) {
+        for bike in bikes {
             let (end, late) = (finished[bike.number], minutes_late[bike.number]);
             entries.extend(self.of_the_customer(bike, end, late, closes, now));
         }
@@ -277,8 +275,7 @@ impl MoneyNumbers {
         order.quantity * self.materials[order.model]
     }
 
-    /// What is paid whatever happens, for each day until the last one that brought a new order, also if
-    /// that one was refused: the people were there, and nobody saves a wage by refusing. The
+    /// What is paid whatever happens, for each day until the last one that brought a new order. The
     /// days after it only finish what is left, so that a run can be judged. In a real factory new
     /// orders would come then, and pay for them.
     fn of_each_day(

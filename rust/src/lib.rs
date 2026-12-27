@@ -17,7 +17,6 @@ pub mod map;
 pub mod mechanics;
 pub mod money;
 pub mod network;
-pub mod offer;
 pub mod outlook;
 pub mod play_many;
 pub mod published;

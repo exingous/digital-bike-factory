@@ -15,7 +15,7 @@ pub struct Floor {
     pub orders_end: u64,
     /// The last closing of the run. From then on nobody works any more.
     pub closes: u64,
-    /// In order of arrival, the refused orders too. One that waits for an answer is not here yet.
+    /// In order of arrival.
     pub bikes: Vec<Bike>,
     /// The places in `bikes` of those that are still to finish, also in order of arrival. Late in a
     /// week most bikes are finished, and looking at all of them at every choice takes long.
@@ -137,8 +137,6 @@ pub enum BikeState {
     Finished {
         minute: u64,
     },
-    /// The order was refused when it arrived, so there never is a bike.
-    Refused,
 }
 
 /// How far a bike on its way has come.

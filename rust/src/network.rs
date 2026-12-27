@@ -1,4 +1,4 @@
-//! The neural network: small, and the same one for the jobs, for the mechanic, for new orders, for
+//! The neural network: small, and the same one for the jobs, for the mechanic, for
 //! conversions and for what makes a machine work again sooner (D-031).
 //!
 //! 1. First layer: each option is read alone, by 16 units. A unit multiplies each thing it reads by
@@ -8,8 +8,7 @@
 //!    how an option is compared with the others. Of equal bikes only the first is an option, but each
 //!    of them counts in the average.
 //! 3. Second layer: 16 other units read those 32 values.
-//! 4. One last sum gives the score of the option. The highest wins. An order that has just arrived is
-//!    read alone, and accepted if its score is 0 or more. A machine is only converted if the highest
+//! 4. One last sum gives the score of the option. The highest wins. A machine is only converted if the highest
 //!    score is above 0 (D-048), and so is an express part or a mechanic from home paid for (D-051).
 //!
 //! Learning is changing the numbers, and Python does that. The network only runs here, in training
@@ -17,10 +16,9 @@
 
 use crate::choices::{Jobs, Repair};
 use crate::conversion::{Conversion, Exchange};
-use crate::factory::{Factory, Order};
-use crate::facts::{CONVERSION_FACTS, JOB_FACTS, Moment, ORDER_FACTS, REPAIR_FACTS, SOONER_FACTS};
+use crate::factory::Factory;
+use crate::facts::{CONVERSION_FACTS, JOB_FACTS, Moment, REPAIR_FACTS, SOONER_FACTS};
 use crate::floor::Floor;
-use crate::offer::Offer;
 use crate::published::CONVERSION_FACTS_THEN;
 use crate::sooner::{Help, Sooner};
 use std::ops::Range;
@@ -41,9 +39,7 @@ pub struct Network {
     /// First layer: for each fact about a job, how much it counts for each unit.
     job_facts: Vec<Units>,
     repair_facts: Vec<Units>,
-    /// Both are empty if it learned where there is nothing to refuse or convert: then it accepts every
-    /// order and leaves every machine as it is.
-    order_facts: Vec<Units>,
+    /// Empty if it learned where there is nothing to convert: then it leaves every machine as it is.
     conversion_facts: Vec<Units>,
     /// Empty if it learned where nothing makes a machine work again sooner: then it never pays for
     /// that.
@@ -68,8 +64,7 @@ impl Network {
     ///   repair", and the start of the units;
     /// - second layer: a row per unit of the first layer, then per average, and the start;
     /// - the last sum;
-    /// - maybe the first layer for new orders and for conversions: a row per fact about an order, then
-    ///   per fact about a conversion. These units start at 0, because one of the facts is always 1;
+    /// - maybe the first layer for conversions: a row per fact about one. These units start at 0, because one of the facts is always 1;
     /// - after them maybe the same for a machine that could work again sooner for money.
     pub fn new(numbers: &[f32]) -> Result<Network, String> {
         let needed = first_sizes(false, false).len();
@@ -78,7 +73,7 @@ impl Network {
         let published = with_more - (CONVERSION_FACTS.len() - CONVERSION_FACTS_THEN) * UNITS;
         if ![needed, with_more, with_sooner, published].contains(&numbers.len()) {
             return Err(format!(
-                "{} numbers for a network of {needed}, or {with_more} with orders and conversions, or \
+                "{} numbers for a network of {needed}, or {with_more} with conversions, or \
                  {with_sooner} with express parts and calls too",
                 numbers.len()
             ));
@@ -104,7 +99,7 @@ impl Network {
         let own = take(UNITS);
         let average = take(UNITS);
         let ends = take(2);
-        let order_facts = take(ORDER_FACTS.len()); // none are left without them
+        // None are left without them.
         let conversion_facts = take(if numbers.len() == published {
             CONVERSION_FACTS_THEN
         } else {
@@ -118,7 +113,6 @@ impl Network {
         Ok(Network {
             job_facts,
             repair_facts,
-            order_facts,
             conversion_facts,
             sooner_facts,
             job_start,
@@ -177,15 +171,6 @@ impl Network {
             facts.extend(REPAIR_FACTS.iter().map(|fact| fact.of(&repair) as f32));
         }
         order[first_highest(&self.scores(true, &facts))]
-    }
-
-    pub fn accepts(&self, factory: &Factory, floor: &Floor, order: &Order) -> bool {
-        if self.order_facts.is_empty() {
-            return true;
-        }
-        let offer = Offer::new(factory, floor, order);
-        let facts: Vec<f32> = ORDER_FACTS.iter().map(|f| f.of(&offer) as f32).collect();
-        self.read_options(&[0.0; UNITS], &self.order_facts, &facts)[0] >= 0.0
     }
 
     pub fn choose_conversion(
@@ -318,7 +303,7 @@ fn bend(units: Units) -> Units {
 /// is 0, which is a no: a new network lets it be. With random numbers it would convert machine after
 /// machine. The first small change can already turn a no into a yes, so it is free to learn it.
 ///
-/// `with_more`: for a factory where orders can be refused or machines converted. `with_sooner`: also for one
+/// `with_more`: for a factory where machines can be converted. `with_sooner`: also for one
 /// with express parts or mechanics who are called in, and these rows are never without the ones before them.
 pub fn first_sizes(with_more: bool, with_sooner: bool) -> Vec<f64> {
     let inputs = JOB_FACTS.len() + REPAIR_FACTS.len() + 1;
@@ -331,7 +316,6 @@ pub fn first_sizes(with_more: bool, with_sooner: bool) -> Vec<f64> {
         (2 * UNITS, one_of(2 * UNITS)),
         (1, 0.0),
         (1, one_of(UNITS)),
-        (if_more(ORDER_FACTS.len()), one_of(ORDER_FACTS.len())),
         (if_more(CONVERSION_FACTS.len()), 0.0),
         (if_sooner, 0.0),
     ];

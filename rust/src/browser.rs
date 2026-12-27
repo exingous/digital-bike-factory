@@ -178,7 +178,6 @@ impl Simulation {
             What::Sent { repair, options } => (9, *options, repair_numbers(repair)),
             What::Stopped(repair) => (10, 0, repair_numbers(repair)),
             What::Repaired(repair) => (11, 0, repair_numbers(repair)),
-            What::Refused { bike } => (12, 0, vec![self.order(*bike)]),
             What::Converting {
                 conversion,
                 options,

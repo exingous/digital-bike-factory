@@ -4,7 +4,7 @@
 use crate::choices::{Jobs, Repair, Trio};
 use crate::conversion::Conversion;
 use crate::expert::{self, ExpertSettings};
-use crate::factory::{Factory, Order};
+use crate::factory::Factory;
 use crate::facts::work_left;
 use crate::floor::Floor;
 use crate::network::Network;
@@ -39,17 +39,6 @@ impl Rule {
             "closest-deadline" => Ok(Rule::ClosestDeadline),
             "quickest-first" => Ok(Rule::QuickestFirst),
             _ => Err(format!("unknown rule '{name}'")),
-        }
-    }
-
-    /// Is this order accepted, which has just arrived? Only asked where orders can be refused (D-048).
-    /// The simple rules know nothing of money: they accept them all.
-    pub fn accepts(&self, factory: &Factory, floor: &Floor, order: &Order) -> bool {
-        match self {
-            Rule::Expert(settings) => expert::accepts(settings, factory, floor, order),
-            Rule::WeightedSum(weights) => weighted_sum::accepts(weights, factory, floor, order),
-            Rule::Network(network) => network.accepts(factory, floor, order),
-            Rule::OldestFirst | Rule::ClosestDeadline | Rule::QuickestFirst => true,
         }
     }
 
@@ -261,11 +250,6 @@ mod tests {
             speed_wins: 1.0,
             next_area_full_costs: 1.0,
             blocked_machine_wins: 1.0,
-            new_work_takes_times: 1.0,
-            busiest_step_delays_times: 1.0,
-            other_work_delays_times: 1.0,
-            busy_minute_costs: 1.0,
-            hours_ahead_are_normal: 1.0,
             conversion_must_ease: 1.0,
             help_must_win_hours: 1.0,
         }
@@ -323,7 +307,6 @@ mod tests {
                 late_order_wins: 0.5,
                 hours_late_to_win_nothing: 8,
             },
-            orders_can_be_refused: false,
             usual_work: vec![0.0; 2],
             conversions: None,
             express_parts: None,

@@ -1,5 +1,4 @@
-//! How busy the steps will be in the next hours. What refusing an order and converting a machine have
-//! to know (D-048).
+//! How busy the steps will be in the next hours. What converting a machine has to know (D-048).
 
 use crate::factory::Factory;
 use crate::facts::work_ahead;

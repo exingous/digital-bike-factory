@@ -35,8 +35,6 @@ pub struct FactoryNumbers {
     pub paint_step: usize,
     pub paint_change_minutes: u64,
     pub score: ScoreRules,
-    /// Is somebody asked, for each order that arrives, whether to accept it (D-048)?
-    pub orders_can_be_refused: bool,
     /// What a usual day brings to each step, in base minutes.
     pub usual_work: Vec<f64>,
     /// `None`: no machine can be converted.

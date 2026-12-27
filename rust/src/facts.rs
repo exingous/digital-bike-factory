@@ -6,7 +6,6 @@ use crate::choices::{Repair, Trio};
 use crate::conversion::Exchange;
 use crate::factory::Factory;
 use crate::floor::{Bike, BikeState, Floor, MachineState};
-use crate::offer::Offer;
 use crate::outlook::minutes_out;
 use crate::score::open_minutes_until;
 use crate::sooner::Sooner;
@@ -37,8 +36,7 @@ pub fn work_left(factory: &Factory, bike: &Bike) -> Option<WorkLeft> {
         BikeState::InWork { .. }
         | BikeState::Blocked { .. }
         | BikeState::OnTheWay { .. }
-        | BikeState::Finished { .. }
-        | BikeState::Refused => return None,
+        | BikeState::Finished { .. } => return None,
     };
     Some(WorkLeft {
         here,
@@ -75,7 +73,7 @@ pub fn work_ahead(factory: &Factory, floor: &Floor) -> Vec<f64> {
             BikeState::Blocked { next_step, .. } | BikeState::OnTheWay { next_step, .. } => {
                 next_step
             }
-            BikeState::Finished { .. } | BikeState::Refused => continue,
+            BikeState::Finished { .. } => continue,
         };
         for (step, ahead) in ahead.iter_mut().enumerate().skip(next) {
             *ahead += factory.base_minutes(step, &bike.order).unwrap_or(0.0);
@@ -176,24 +174,8 @@ pub static REPAIR_FACTS: &[Fact<Mending>] = &[
     fact("repair", "blocked machines that wait for a place before its step", |repair| repair.here.blocked_before, 3.0, (0.0, 2.0)),
 ];
 
-/// What is known about an order that has just arrived, and can be refused (D-048). The last one is
-/// the same for every order: the sum of the genetic algorithm needs it to say how much is enough.
-#[rustfmt::skip]
-pub static ORDER_FACTS: &[Fact<Offer>] = &[
-    fact("order", "left of its price after the materials", Offer::left, 100.0, (-1.0, 5.0)),
-    fact("order", "left after the materials, for each minute of its work", |offer| offer.left() / offer.work, 1.0, (-1.0, 5.0)),
-    fact("order", "it is a rush order", |offer| yes(offer.rush), 1.0, YES_OR_NO),
-    fact("order", "its work", |offer| offer.work, HOUR, (0.0, 4.0)),
-    fact("order", "its time to spare after work and ways", Offer::to_spare, HOUR, (-2.0, 6.0)),
-    fact("order", "its time to spare, compared with its work", |offer| offer.to_spare() / offer.work, 1.0, (-1.0, 4.0)),
-    fact("order", "how busy its busiest step is for 3 hours", |offer| offer.busy_for_3_hours, 1.0, (0.0, 4.0)),
-    fact("order", "how busy its busiest step is for 12 hours", |offer| offer.busy_for_12_hours, 1.0, (0.0, 4.0)),
-    fact("order", "all the work in the factory for each worker", |offer| offer.work_per_worker, 2.0 * HOUR, (0.0, 4.0)),
-    fact("order", "always 1", |_| 1.0, 1.0, YES_OR_NO),
-];
-
-/// What is known about a conversion that could start (D-048). The one that is always 1 says how much is
-/// enough, as for an order.
+/// What is known about a conversion that could start (D-048). The one that is always 1 says how much
+/// is enough.
 #[rustfmt::skip]
 pub static CONVERSION_FACTS: &[Fact<Exchange>] = &[
     fact("conversion", "how busy the new step is for 3 hours", |of| of.new_step[0], 1.0, (0.0, 4.0)),
@@ -213,7 +195,7 @@ pub static CONVERSION_FACTS: &[Fact<Exchange>] = &[
 ];
 
 /// What is known when a broken machine could work again sooner for money (D-051). The last one says how
-/// much is enough, as for an order.
+/// much is enough.
 #[rustfmt::skip]
 pub static SOONER_FACTS: &[Fact<Sooner>] = &[
     fact("sooner for money", "how much sooner the machine works again", |of| of.minutes_won, 16.0 * HOUR, (0.0, 1.0)),
@@ -432,7 +414,7 @@ impl Moment<'_> {
         let time_left = self.minutes_until(bike.order.deadline);
         let mut waits = None;
         let (work, ways) = match bike.state {
-            BikeState::Finished { .. } | BikeState::Refused => (0.0, 0.0), // not in `unfinished`
+            BikeState::Finished { .. } => (0.0, 0.0), // not in `unfinished`
             BikeState::InWork {
                 step,
                 worker,
@@ -605,7 +587,6 @@ mod tests {
     use crate::factory::{FactoryNumbers, Order, Shift, Worker};
     use crate::floor::{Area, Broken, Leg, Machine, MechanicAtWork};
     use crate::map::Drawing;
-    use crate::money::{EachDay, LatePenalty, MoneyNumbers};
     use crate::score::ScoreRules;
     use crate::sooner::Help;
     use crate::stays::{StayRules, cut_short, may_stay};
@@ -650,7 +631,6 @@ mod tests {
                 late_order_wins: 0.5,
                 hours_late_to_win_nothing: 8,
             },
-            orders_can_be_refused: false,
             conversions: None,
             express_parts: None,
             mechanic_stays: None,
@@ -1061,81 +1041,6 @@ mod tests {
     }
 
     #[test]
-    fn what_the_ai_sees_of_a_new_order_is_what_can_be_counted_on_the_floor() {
-        let (mut numbers, floor) = (factory().numbers, floor_with_a_repair_going_on());
-        numbers.money = Some(MoneyNumbers {
-            prices: vec![100_00, 50_00],
-            materials: vec![75_00, 60_00], // the second one is sold at a loss
-            rush_order_pays_percent_more: 20,
-            late_order_costs_percent: LatePenalty {
-                each_hour: 5,
-                at_most: 50,
-            },
-            paint_for_a_colour_change: 0,
-            energy_for_a_machine_hour: 0,
-            repair_parts: vec![0],
-            hour_of_work_after_the_shift: 0,
-            conversion_of_a_machine: 0,
-            each_day: EachDay {
-                wages: 0,
-                rent: 0,
-                wear_of_the_machines: 0,
-                insurance_and_office: 0,
-            },
-        });
-        let factory = Factory::new(numbers).unwrap();
-        let order = |model, quantity, rush, deadline| Order {
-            model,
-            quantity,
-            release: NOW,
-            deadline,
-            colour: RED,
-            rush,
-        };
-        // Work ahead: 12 + 20 minutes at cut, 98 at paint and 300 at assemble, as for the repairs, and
-        // 5 + 2 x 5 + 5 at test. Who works 480 of the 960 minutes counts half: 2.5 workers.
-        let at_test = 20.0;
-        let work_per_worker = (32.0 + 98.0 + 300.0 + at_test) / 2.5;
-
-        // Two bikes, 2 x (20 + 30 + 40) minutes. In: 240. Assemble is the busiest: one of its two
-        // machines is back in 30 minutes.
-        check(
-            ORDER_FACTS,
-            &Offer::new(&factory, &floor, &order(0, 2, true, NOW + 300)),
-            &[
-                ("left of its price after the materials", 0.9),
-                (
-                    "left after the materials, for each minute of its work",
-                    90.0 / 180.0,
-                ),
-                ("it is a rush order", 1.0),
-                ("its work", 180.0 / 60.0),
-                ("its time to spare after work and ways", 120.0 / 60.0),
-                ("its time to spare, compared with its work", 120.0 / 180.0),
-                (
-                    "how busy its busiest step is for 3 hours",
-                    300.0 / (180.0 + 150.0),
-                ),
-                (
-                    "how busy its busiest step is for 12 hours",
-                    300.0 / (720.0 + 690.0),
-                ),
-                (
-                    "all the work in the factory for each worker",
-                    work_per_worker / 120.0,
-                ),
-                ("always 1", 1.0),
-            ],
-        );
-        // Due at 01:00, when the factory is closed: like midnight, in 900 minutes.
-        let night = Offer::new(&factory, &floor, &order(1, 1, false, 2 * 1440 - 420));
-        let left = ("left of its price after the materials", -0.1);
-        let to_spare = ("its time to spare after work and ways", 6.0); // 900 - 35: the limit
-        check(ORDER_FACTS, &night, &[left, to_spare]);
-        assert_eq!(night.time_left, 900.0);
-    }
-
-    #[test]
     fn what_the_ai_sees_of_a_conversion_is_what_can_be_counted_on_the_floor() {
         let (mut numbers, mut floor) = (factory().numbers, floor_with_a_repair_going_on());
         numbers.mechanics = vec![numbers.mechanics[0]; 3];
@@ -1174,7 +1079,7 @@ mod tests {
         let from_to: Vec<_> = offered.iter().map(|c| (c.mechanic, c.from, c.to)).collect();
         assert_eq!(from_to, [(2, 2, 0), (2, 2, 3)]);
 
-        // Work ahead: 300 minutes at assemble and 20 at test, as for a new order. Without any machine,
+        // Work ahead: 300 minutes at assemble and 20 at test. Without any machine,
         // test counts as a quarter of one. Machine 4 would leave assemble with the one that has a job,
         // the one that is ready in 10 minutes and the one that is repaired in 30.
         check(
