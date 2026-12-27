@@ -6,14 +6,16 @@ Leo asked: what happens when an order is refused, is saying no realistic, and co
 Nothing but losing the sale: no penalty, and the customer never minds. So the methods use it all the time. The published network refuses 152 of 1,100
 bikes a week, about 1 in 7 (100 tuning weeks, 14001 to 14100). If it has to say yes, the week goes from +$25,342 to -$37,135.
 
-The reason is the deadlines: 1.5 to 4 times the work means that a normal bike is due 2 to 7 opening hours after it was ordered. With 220 bikes a day that can't work.
+The reason is the deadlines: 1.5 to 4 times the work means that an average bike is due 2.5 to 6.6 opening hours after it was ordered. With 220 bikes a day that can't work.
 
 ## What real factories do
+Only the summaries of the search results were read, not the pages themselves.
+
 - In the usual models of factories that build to order, every order is taken and the customer gets a later date when it is busy; refusing starts only
   above a limit ([a study with both](https://research.sabanciuniv.edu/42747/1/Pricing_LT_BV_EJOR.pdf)).
-- Bikes are ordered in numbers: 100 of one model for a rental fleet with its own design ([Sun Bicycles](https://help.jbi.bike/en-US/sun-bicycles-fleet-program-955298)).
+- Bikes are ordered in numbers: at least 100 of one model if a fleet wants its own design ([Sun Bicycles](https://help.jbi.bike/en-US/sun-bicycles-fleet-program-955298)).
   Nothing was found about how many of one colour a shop orders. **So the sizes below are invented.**
-- 400 bikes a day, built to order, is a real size ([Belgian Cycling Factory](https://www.bikeradar.com/features/opinion/cycling-industry-booms-and-busts), number from a search result, the page was not read).
+- A Belgian factory (Bike Central, BCF) is said to build up to 400 custom bikes a day, so 440 is a size that exists.
 
 ## The rules that were tried
 - An order is 1 to 12 bikes of one model and one colour, 4 on average. Each bike moves through the factory by itself, so the simulator does not change.
