@@ -14,7 +14,7 @@ from test_money import a_day, one_worker
 from bikefactory.cli import main
 from bikefactory.factory import Factory, FactoryError, load_factory
 from bikefactory.orders import MINUTES_PER_DAY, Day, bikes_in_a_row
-from bikefactory.rules import Rule, load_expert, load_genetic, load_network
+from bikefactory.rules import Rule, load_expert, new_network
 from bikefactory.runs import Runs
 from bikefactory.simulator import (
     Delivery,
@@ -298,14 +298,11 @@ def test_with_plenty_of_everything_it_plays_and_earns_as_a_factory_without_stock
         assert summary is not None
         return log, summary.profit
 
-    for number, rule in enumerate(
-        (
-            load_expert(ROOT / "data/expert-rule.json").rule,
-            load_genetic(ROOT / "data/genetic-algorithm.json").rule,
-            load_network(ROOT / "data/network.json").rule,
-        ),
-        start=1,
-    ):
+    # Two networks that learned nothing, one of them converts machines too. All three finish every
+    # bike. Of a bike that is only begun, the parts that it didn't get yet would still be there.
+    expert = load_expert(ROOT / "data/expert-rule.json").rule
+    rules = (expert, new_network(1), new_network(1, with_more=True))
+    for number, rule in enumerate(rules, start=1):
         assert play(plenty, number, rule) == play(without, number, rule)
 
 
