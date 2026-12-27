@@ -17,7 +17,6 @@ import statistics
 import time
 from bisect import bisect, bisect_left
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from itertools import batched
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -176,22 +175,14 @@ def learn(
     cores: int = HALF_OF_THE_CORES,
 ) -> Iterator[Training]:
     """Goes on until there are this many generations, and gives the whole training after each one:
-    it can be saved and stopped at any of them.
-
-    Making up the weeks of a generation takes Python seconds, and Rust doesn't need Python to play.
-    So the weeks of the next generation are made while this one plays."""
-    # From here on, no test week can be made. `ahead` is the one who makes weeks meanwhile.
-    with training(factory) as runs, ThreadPoolExecutor(1) as ahead:
+    it can be saved and stopped at any of them."""
+    with training(factory) as runs:  # from here on, no test week can be made
         judging = Runs(factory, "tuning").started(judging_weeks)
-        lesson = ahead.submit(_lesson, so_far, max(len(so_far.generations), 1), runs)
         while len(so_far.generations) <= generations:
             began = time.perf_counter()
             now, number = so_far.now, len(so_far.generations)
             if number:  # the first has learned nothing yet
-                this = lesson.result()
-                if number < generations:
-                    lesson = ahead.submit(_lesson, so_far, number + 1, runs)
-                now = _after_a_step(so_far, this, cores)
+                now = _after_a_step(so_far, _lesson(so_far, number, runs), cores)
             judged = _judged(Network(now.numbers), judging, cores, began)
             so_far = Training(
                 about=so_far.about, now=now, generations=(*so_far.generations, judged)
@@ -208,8 +199,7 @@ class _Lesson(NamedTuple):
 
 def _lesson(training: Training, number: int, runs: Runs) -> _Lesson:
     """All the luck of a generation comes from its number, not from what was drawn before. So a
-    training that was stopped goes on exactly as if it had not been, and a lesson can be made
-    before the network that takes it is known."""
+    training that was stopped goes on exactly as if it had not been."""
     about = training.about
     luck = random.Random(f"network {about['seed']} from {about['started_from']}, {number}")
     lesson = _Lesson([], [])

@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, Any
 
+import bikefactory_core
 from pydantic import AfterValidator, BeforeValidator, Field, ValidationInfo, model_validator
 
 from bikefactory.factory import (
@@ -29,24 +30,12 @@ from bikefactory.factory import (
 )
 
 MINUTES_PER_DAY = 24 * 60
-WORKING_DAYS = 5  # in a week
+WORKING_DAYS = bikefactory_core.WORKING_DAYS  # in a week
 
 
 def open_minutes(factory: Factory) -> int:
     """How long the factory is open each day: from the first shift to midnight."""
     return MINUTES_PER_DAY - minute_of_day(factory.opens)
-
-
-def after_open_minutes(factory: Factory, minute: int, wait: int) -> int:
-    """The minute when the factory has been open for `wait` (1 or more) minutes since `minute`.
-
-    Nights don't count (D-028): 120 minutes from 23:00 is 09:00 the next day. A wait that ends
-    just at closing ends at midnight, not the next morning.
-    """
-    open_each_day = open_minutes(factory)
-    day, today = divmod(minute, MINUTES_PER_DAY)
-    nights, last_minute = divmod(today + wait - 1, open_each_day)
-    return (day + nights) * MINUTES_PER_DAY + last_minute + 1
 
 
 class DayError(DataError):

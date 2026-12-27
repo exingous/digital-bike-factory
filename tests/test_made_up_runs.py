@@ -12,7 +12,7 @@ import pytest
 
 from bikefactory.cli import main
 from bikefactory.factory import Factory, load_factory
-from bikefactory.orders import Order, after_open_minutes, load_day
+from bikefactory.orders import Order, load_day
 from bikefactory.runs import Kind, Pool, PoolError, Run, Runs, training
 
 ROOT = Path(__file__).parents[1]
@@ -163,14 +163,6 @@ def test_an_order_is_due_after_as_many_working_days_as_decided(large: Factory, k
 
     assert without_deadlines(run) == without_deadlines(normal)
     assert (run.variation, run.breakdowns) == (normal.variation, normal.breakdowns)
-
-
-def test_a_deadline_counts_the_hours_the_factory_is_open(large: Factory) -> None:
-    # Open from 08:00 to 24:00. The example of D-028: 60 min of work, twice, asked at 23:00.
-    assert after_open_minutes(large, 15 * 60, 120) == 1440 + 60  # 09:00 the next day
-    assert after_open_minutes(large, 15 * 60, 60) == 16 * 60  # midnight, not 08:00
-    # 23:00 on day 1 + 1 h + two whole days of 16 h + 1 h: 09:00 on day 4.
-    assert after_open_minutes(large, 15 * 60, 34 * 60) == 3 * 1440 + 60
 
 
 def test_after_the_last_new_order_nothing_breaks_but_repairs_and_bikes_go_on(

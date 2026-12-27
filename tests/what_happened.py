@@ -199,7 +199,7 @@ def what_happened(
                 during(bike, left, ride.fetches, f"beside {machine}")
                 during(bike, ride.fetches, there, "")  # the page tells it with the cart
                 during(f"cart {ride.cart - 1}", ride.fetches, there, str(number))
-                place_since = kept.get((order.id, visit.machine), visit.end)
+                place_since = kept.get((order.id, visit.machine, ride.next_step), visit.end)
             else:
                 continue
             during(bike, there, started_again, f"in {step}")
@@ -276,13 +276,16 @@ def what_happened(
     return states
 
 
-def _when_a_blocked_bike_got_its_place(simulation: Simulation) -> dict[tuple[str, str], int]:
-    """Order and machine -> the minute, of the bikes that found no place before their next step."""
-    since: dict[tuple[str, str], int] = {}
+def _when_a_blocked_bike_got_its_place(
+    simulation: Simulation,
+) -> dict[tuple[str, str, str], int]:
+    """Order, machine and next step -> the minute, of the bikes that found no place there. A bike can
+    come back to a machine that was converted meanwhile."""
+    since: dict[tuple[str, str, str], int] = {}
     blocked = set()
     for event in simulation.log():
         if isinstance(event, BlockedEvent):
-            key = event.order, event.machine
+            key = event.order, event.machine, event.next_step
             if event.what == "blocked":
                 blocked.add(key)
             elif key in blocked:
