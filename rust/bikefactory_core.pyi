@@ -244,7 +244,8 @@ class _Network(TypedDict):
     numbers: Sequence[float]  # in the order of src/network.rs
 
 # A name, the settings of the expert rule (src/expert.rs), one weight for each of `facts()`,
-# maybe of `more_facts()` and then maybe of `sooner_facts()`, or a network.
+# maybe of `more_facts()`, then maybe of `sooner_facts()` and then maybe of `stock_facts()`, or a
+# network.
 _Rule = str | Mapping[str, float] | Sequence[float] | _Network
 
 def facts() -> list[tuple[str, str, float, float, float]]:
@@ -258,14 +259,19 @@ def sooner_facts() -> list[tuple[str, str, float, float, float]]:
     """The same for a machine that could work again sooner for money. They only count where there
     are express parts, or where a mechanic can be called in or stay."""
 
+def stock_facts() -> list[tuple[str, str, float, float, float]]:
+    """The same for the material that a job needs, and for what could be bought. They only count
+    where there is stock."""
+
 def play_games(runs: Sequence[Simulation], rules: Sequence[_Rule], cores: int) -> list[_Summary]:
     """The first run played with the first rule, the second with the second, and so on. Plays copies
     of the runs, on several cores at once."""
 
-def network_first_sizes(with_more: bool, with_sooner: bool) -> list[float]:
+def network_first_sizes(with_more: bool, with_sooner: bool, with_stock: bool) -> list[float]:
     """How large each number of a new network should typically be (src/network.rs). `with_more`:
     for a factory where machines can be converted. `with_sooner`: also for one
-    with express parts, or with mechanics who are called in or stay."""
+    with express parts, or with mechanics who are called in or stay. `with_stock`: also for one that
+    has to buy its material."""
 
 def network_scores(
     numbers: Sequence[float],
@@ -335,6 +341,9 @@ class Simulation:
     def copy(self) -> Simulation: ...
     def now(self) -> int: ...
     def repairs(self) -> list[_Repair]: ...
+    def to_buy(self) -> int | None:
+        """The material that can be bought now, by its place in the factory file."""
+    def buy(self, by_express: int, normally: int) -> None: ...
     def help(self) -> _Help | None: ...
     def choices_made(self) -> list[int]: ...
     def conversions_unseen(self) -> int: ...

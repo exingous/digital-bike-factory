@@ -11,8 +11,8 @@ everything; a 200-order day takes about 3 ms (`make bench`).
 `uv run bikefactory run --week 3` plays a made-up normal week (D-028); trainers can only get training weeks.
 The report starts with the score (D-027): the share of the points that could be won.
 Four rules can play it (`--rule expert`); the expert rule, tuned on tuning weeks, is the one to beat.
-`uv run bikefactory compare` plays 300 test weeks with all of them and says who is better, with margins
-of error; results/runs.tsv keeps those on test weeks.
+`uv run bikefactory compare` plays 300 tuning weeks with all of them and says who is better, with margins
+of error; test weeks only with `--pool test`, and results/runs.tsv keeps those.
 Only 2 bikes can wait per machine of a step (D-030): a full area blocks the machine before it, and
 `run` names the worst jams. The expert rule and the genetic algorithm (`train genetic`, `show genetic`) see that.
 Official results in this factory: expert rule 90.3 (86.3% on time), genetic algorithm 91.9 (88.5%), +1.57 ± 0.28.
@@ -62,7 +62,9 @@ runs: network $48,487 a week, genetic algorithm $47,604, expert rule $29,759. Ne
 the last word. Nearly nobody is late: the difficulty is in the colours. A simple rule by hand, one colour at a time, earned only $5,700 in 10 runs
 (research_notes/orders/one_colour.py).
 Material is bought, delivered and used up, in a warehouse of 240 m³ (E21-S01), but only in data/factory-with-stock.json: the network of that night does
-not see the stock and fails with it. Late bikes cost customers (E21-S02), but only in data/factory-with-reputation.json.
+not see the stock and fails with it. Every method can now buy it (E21-S03): each morning it is asked how much, and
+the expert rule wins $13,374 ± 843 a week by it over a simple rule. The network and the genetic algorithm learn it in the big training.
+Late bikes cost customers (E21-S02), but only in data/factory-with-reputation.json.
 A late bike loses 5% of its price for each working day, on the website too (E21-S05, D-071): the published methods earn the same.
 Leo, 2026-12-27: all the rules first, then one training. So stock, reputation, large machines, learned speeds, illness, lessons, waiting and buying machines are
 built one by one, each switched off in data/factory.json, and all go on together for the big training (E15-S10, E11-S05). Every rule ends up in Rust (D-068).

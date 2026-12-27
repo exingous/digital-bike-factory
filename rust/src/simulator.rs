@@ -1,12 +1,14 @@
 //! Plays one or several days, from event to event. No randomness and no files in here (D-020).
 //!
-//! The run stops at every choice. `help()` is what money can do now for a broken machine: a van
+//! The run stops at every choice. `to_buy()` is the material that can be bought this morning, and
+//! `buy()` says how much of it. Or `help()` is what money can do now for a broken machine: a van
 //! with its part, a mechanic from home, or one who stays after his shift, and `pay_for_help()` says
 //! yes or no, if this factory has any of them. Or `conversions()` lists the machines that can be turned into one for another step, and `convert()` picks one, or none.
 //! Or `repairs()` lists the broken machines a mechanic can go to, and `send_mechanic()` picks one.
 //! Or `trios()` lists the jobs that can start, and `choose()` picks one. All of them then run on to
 //! the next choice. When there is none, the run is over.
 
+use crate::buying::{self, Purchase};
 use crate::call_in::{Call, possible_call};
 use crate::carts::{Carts, Ride, next_ride};
 use crate::choices::{Jobs, Repair, Trio, possible_jobs, possible_repairs};
@@ -143,6 +145,7 @@ pub enum Choice {
     ExpressPart,
     Call,
     Stay,
+    Purchase,
 }
 
 /// A run being played. `clone()` copies it, and the copy goes its own way.
@@ -157,6 +160,9 @@ pub struct Simulation {
     /// What this minute brings is not over: the shifts of mechanics end now, and somebody may have
     /// to say who of them stays.
     shifts_end: bool,
+    /// The materials that somebody still has to buy this morning, or not, by their places in the
+    /// factory file. The first one is asked about now.
+    to_buy: Vec<usize>,
     /// The next machine to look at, by its place in the factory file: could money do something for
     /// it? It is 0 again in `ask_again`, and each time that a mechanic is sent to a repair or a
     /// conversion or that help is paid for: the other machines may have to wait longer then. A minute still
@@ -173,7 +179,7 @@ pub struct Simulation {
     jobs: Jobs,
     /// How many choices of each kind have been made, a no included. `Choice::Job as usize` is 0, its place
     /// in here, and so on.
-    made: [usize; 6],
+    made: [usize; 7],
     /// How many of them were about conversions of which the rule that plays got to see none: see
     /// `published.rs`.
     unseen: usize,
@@ -252,13 +258,14 @@ impl Simulation {
             running: Vec::new(),
             breakdowns_past: 0,
             shifts_end: false,
+            to_buy: Vec::new(),
             look_at: 0,
             help: None,
             repairs: Vec::new(),
             not_wanted: Vec::new(),
             conversions: Vec::new(),
             jobs: Jobs::default(),
-            made: [0; 6],
+            made: [0; 7],
             unseen: 0,
             log: Vec::new(),
         };
@@ -273,12 +280,19 @@ impl Simulation {
         &self.floor
     }
 
-    /// What money can do now for a broken machine (D-051). Asked before everything else, one
+    /// The material that can be bought now (D-065), by its place in the factory file. Asked before
+    /// everything else: each morning, when the deliveries are in and the new orders of that minute
+    /// are known, one material after the other. Always `None` in a factory without stock.
+    pub fn to_buy(&self) -> Option<usize> {
+        self.to_buy.first().copied()
+    }
+
+    /// What money can do now for a broken machine (D-051). Asked before the other choices, one
     /// machine at a time: what the others should do depends on when it works again. A mechanic is
     /// asked to stay in the minute when his shift ends. A van or a mechanic from home is asked
-    /// about each time that something changes for the mechanics or that a machine breaks, and again as
-    /// soon as a mechanic is sent somewhere or help is paid for. Always `None` in a factory without
-    /// all that.
+    /// about each time that something changes for the mechanics or that a machine breaks, and again
+    /// as soon as a mechanic is sent somewhere or help is paid for. Always `None` in a factory
+    /// without all that.
     pub fn help(&self) -> Option<&Help> {
         self.help.as_ref()
     }
@@ -290,7 +304,8 @@ impl Simulation {
 
     /// Nothing is left to choose. Then the run is over.
     pub fn is_over(&self) -> bool {
-        self.help.is_none()
+        self.to_buy.is_empty()
+            && self.help.is_none()
             && self.repairs.is_empty()
             && self.conversions.is_empty()
             && self.jobs.trios.is_empty()
@@ -501,12 +516,26 @@ impl Simulation {
     }
 
     /// How many choices of each kind have been made, in the order of `Choice`.
-    pub fn choices_made(&self) -> [usize; 6] {
+    pub fn choices_made(&self) -> [usize; 7] {
         self.made
     }
 
     pub fn conversions_unseen(&self) -> usize {
         self.unseen
+    }
+
+    /// Buys this much of the material that `to_buy()` names, or what of it still fits in the
+    /// warehouse, then runs to the next choice.
+    pub fn buy(&mut self, purchase: Purchase) -> Result<(), String> {
+        let Some(material) = self.to_buy() else {
+            return Err("nothing can be bought now".into());
+        };
+        let bought = buying::order(&self.inputs.factory, &mut self.floor, material, purchase);
+        self.record_all(bought, What::Bought);
+        self.made[Choice::Purchase as usize] += 1;
+        self.to_buy.remove(0);
+        self.run_to_next_choice();
+        Ok(())
     }
 
     /// Pays for what `help()` offers, or not, then runs to the next choice.
@@ -611,7 +640,9 @@ impl Simulation {
     pub fn play(&mut self, rule: &Rule, stop_at: Option<usize>) -> Result<(), String> {
         while stop_at.is_none_or(|stop| self.made.iter().sum::<usize>() < stop) {
             let factory = &self.inputs.factory;
-            if let Some(help) = &self.help {
+            if let Some(material) = self.to_buy() {
+                self.buy(rule.buys(factory, &self.floor, material))?;
+            } else if let Some(help) = &self.help {
                 self.pay_for_help(rule.pays_for(factory, &self.floor, help))?;
             } else if !self.conversions.is_empty() {
                 if published::sees_none(rule, factory, &self.floor, &self.conversions) {
@@ -655,6 +686,9 @@ impl Simulation {
         self.repairs = Vec::new();
         self.conversions = Vec::new();
         self.jobs = Jobs::default();
+        if !self.to_buy.is_empty() {
+            return; // the rest of the morning has to wait for the answer
+        }
         if self.floor.now >= self.inputs.closes {
             return; // a very long job can end the morning after the last day: too late
         }
@@ -737,12 +771,11 @@ impl Simulation {
         }
     }
 
-    /// Each morning: what was bought for today arrives, then more is bought.
+    /// Each morning: what was bought for today arrives, then somebody has to say what to buy.
     fn open_the_warehouse(&mut self) {
         let arrived = stock::receive(&mut self.floor);
         self.record_all(arrived, What::Delivered);
-        let bought = stock::buy_for_everybody(&self.inputs.factory, &mut self.floor);
-        self.record_all(bought, What::Bought);
+        self.to_buy = buying::who_is_first(&self.inputs.factory, &self.floor);
     }
 
     /// Notes which bikes wait for material, and when none does any more.
@@ -1246,6 +1279,7 @@ fn real_minutes(planned: u64, percent: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::buying::Supply;
     use crate::carts::{CartNumbers, Carts};
     use crate::factory::{FactoryNumbers, Shift, Worker};
     use crate::map::Drawing;
@@ -1301,15 +1335,16 @@ mod tests {
                     express_days: 1,
                 }],
             });
-            // Three bikes on day 1. The one of day 2 makes the run stop there, with a choice.
+            // Three bikes on day 1, and one more on the morning of day 2.
             let today = [0, 0, 0, MINUTES_PER_DAY].map(order).to_vec();
             let orders = [today, later].concat();
             let percents = vec![vec![100]; orders.len()];
             let mut run = Simulation::new(factory, orders, percents, vec![], vec![], 5).unwrap();
+            run.buy(Purchase::default()).unwrap(); // the warehouse is full
             for _ in 0..3 {
                 run.choose(0).unwrap();
             }
-            run
+            run // it stops on day 2 and asks how much to buy
         };
         // Everybody knows on which day the last orders come, so that is the same.
         let calm = morning_of_day_2(vec![order(3 * MINUTES_PER_DAY + 60)]);
@@ -1317,10 +1352,15 @@ mod tests {
         let busy = morning_of_day_2(five_a_day.collect());
 
         assert_eq!(calm.floor().now, MINUTES_PER_DAY);
-        assert!(!calm.floor().stock[0].on_the_way.is_empty()); // it did buy something
+        assert_eq!(calm.to_buy(), Some(0));
         assert_eq!(calm.log(), busy.log());
         let seen = |run: &Simulation| format!("{:?}", run.floor());
         assert_eq!(seen(&calm), seen(&busy));
+        // What a learner gets to see: the bike of this morning needs one usual day.
+        let factory = &calm.inputs.factory;
+        let [express, normal] = Supply::both_ways(factory, calm.floor(), 0).unwrap();
+        assert_eq!([express.there, express.needed], [1.0, 1.0]);
+        assert_eq!([express.delivery_days, normal.delivery_days], [1.0, 3.0]);
     }
 
     #[test]

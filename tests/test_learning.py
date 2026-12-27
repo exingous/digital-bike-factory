@@ -34,6 +34,7 @@ from bikefactory.rules import (
     FACTS,
     MORE_FACTS,
     SOONER_FACTS,
+    STOCK_FACTS,
     Network,
     Rule,
     load_network,
@@ -367,6 +368,18 @@ def test_with_more_to_choose_a_training_learns_that_too_and_must_start_from_noth
             begin(with_help, seed=1, start=trained)
         with pytest.raises(DataError, match="learned to pay for .* nothing like that is for sale"):
             begin(converting, seed=1, start=Network(knows_it))
+
+    # And where material has to be bought, it learns to buy it, whatever else there is.
+    buying = load_factory(ROOT / "data/factory-with-stock.json")
+    knows_it = begin(buying, seed=1).now.numbers
+    all_facts = {**FACTS, **MORE_FACTS, **SOONER_FACTS, **STOCK_FACTS}
+    assert len(knows_it) == len(trained.numbers) + 16 * len({**SOONER_FACTS, **STOCK_FACTS})
+    assert len(begin_evolution(buying, 1).candidates[0]) == len(all_facts)
+    assert begin(buying, seed=1, start=Network(knows_it)).now.numbers == knows_it
+    with pytest.raises(DataError, match="never learned to buy material, .* it has to decide that"):
+        begin(buying, seed=1, start=trained)
+    with pytest.raises(DataError, match="learned to buy material, .* all of it is always there"):
+        begin(converting, seed=1, start=Network(knows_it))
 
     # One from before three of the facts met fewer conversions: it can't go on with all of them.
     old = Network(trained.numbers[16 * 3 :])

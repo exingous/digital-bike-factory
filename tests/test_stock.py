@@ -170,8 +170,8 @@ def test_what_came_in_was_used_or_is_left_on_many_random_runs() -> None:
             breakdowns = small_breakdowns(luck, factory, days[:4], variation)
             factory = with_stock(luck, factory)
         if is_small := seed >= 4 and seed % 3 == 0:
-            # No file can say this, but later a method could want too much. Some bikes may then wait
-            # for ever.
+            # No file can say this, but a method can want too much. Some bikes may then wait for
+            # ever.
             assert factory.stock
             half = {"warehouse_m3": factory.stock.warehouse_m3 / 2}
             stock = factory.stock.model_copy(update=half)
@@ -179,10 +179,20 @@ def test_what_came_in_was_used_or_is_left_on_many_random_runs() -> None:
         played = Simulation(factory, days, variation, breakdowns)
         if seed < 4 or seed % 2:
             played.play(expert)
-        while options := played.repairs() or played.trios():  # any choice at all
-            choose = played.send_mechanic if played.repairs() else played.choose
-            choose(luck.randrange(len(options)))
-        if not is_small:  # so all that the rule wants fits, to the last cent
+        # Some buy at random, now and then far more than fits. For the others the simple rule buys.
+        anything = is_small or seed % 4 == 0
+        while (material := played.to_buy()) or played.repairs() or played.trios():
+            if material and anything:
+                a_day = next(k.used_on_a_usual_day for k in kinds(factory) if k.name == material)
+                most = luck.choice([0, 0, 0, 2, 1_000]) * a_day
+                played.buy(luck.randint(0, most), luck.randint(0, most))
+            elif material:
+                played.play("oldest-first", stop_at=sum(played.choices_made()) + 1)
+            else:  # any choice at all
+                options = played.repairs() or played.trios()
+                choose = played.send_mechanic if played.repairs() else played.choose
+                choose(luck.randrange(len(options)))
+        if not anything:  # so all that the simple rule wants fits, to the last cent
             assert None not in played.finished().values(), seed
             wanted = [k.used_on_a_usual_day * k.about.buy_for_days for k in kinds(factory)]
             first = [e.delivery for e in played.log()[: len(wanted)] if e.what == "bought"]

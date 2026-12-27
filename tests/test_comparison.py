@@ -98,7 +98,7 @@ def clone(quiet: Factory, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pa
     git("init")
     git("add", ".")
     git("commit", "-m", "first")
-    assert main(["compare", "--weeks", "20"]) == 0
+    assert main(["compare", "--weeks", "20", "--pool", "test"]) == 0
     git("add", ".")
     git("commit", "-m", "results")
     return tmp_path
@@ -113,7 +113,7 @@ def test_every_comparison_on_test_weeks_is_kept_with_its_commit_settings_and_see
 ) -> None:
     first = Path("results/runs.tsv").read_text("utf-8")
     capsys.readouterr()
-    assert main(["compare", "--weeks", "20"]) == 0
+    assert main(["compare", "--weeks", "20", "--pool", "test"]) == 0
     shown = capsys.readouterr().out
     assert "not a result" not in shown
     assert "results/runs.tsv" in shown
@@ -141,15 +141,17 @@ def test_compare_never_plays_the_weeks_of_the_final_comparison(
 ) -> None:
     before = Path("results/runs.tsv").read_text("utf-8")
     capsys.readouterr()
-    assert main(["compare", "--weeks", "301"]) == 2
+    assert main(["compare", "--weeks", "301", "--pool", "test"]) == 2
     assert "300 is the most" in capsys.readouterr().err
     assert Path("results/runs.tsv").read_text("utf-8") == before
 
 
-def test_a_comparison_on_tuning_weeks_shows_the_profit_and_is_kept_apart(
+def test_whoever_does_not_ask_for_test_weeks_gets_tuning_weeks_and_they_are_kept_apart(
     clone: Path, quiet: Factory, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert main(["compare", "--weeks", "20", "--pool", "tuning"]) == 0
+    results = Path("results/runs.tsv").read_text("utf-8")
+    assert main(["compare", "--weeks", "20"]) == 0
+    assert Path("results/runs.tsv").read_text("utf-8") == results
     shown = capsys.readouterr().out
     assert "not a result" in shown
     assert "results/tuning.tsv" in shown

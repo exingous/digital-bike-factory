@@ -301,12 +301,20 @@ to buy.
   to what does.
 - **It is paid when it is bought.** What is left at the end of a run, there or on its way, counts with the normal price, also if
   it came by express. So a hurry always costs something. It belongs to no bike: the material of a bike costs the normal price.
-- **Who buys**: nobody chooses it yet. Until the methods learn it (E21-S03), the same simple rule buys for all of them. Each
-  morning it fills up every material, with what is on its way, to `buy_for_days` usual days (`bikes_per_day`, with each model
-  and colour as likely). If what is there, or comes in time, wouldn't last until an express delivery is there, it buys
-  that by express first. A run begins with a warehouse that was filled up the same way. In `data/factory-with-stock.json`
-  these days are plain, and nobody tuned them: the normal delivery time and one day more where that fits in the warehouse,
-  so for paint, drivetrains and motors, and only the delivery time for the others. Better numbers exist.
+- **Who buys**: whoever chooses the jobs. Each morning, when the deliveries are in, it is asked about one material after the
+  other: how much by express, and how much at the normal price? The one that covers the smallest share of what is used until a
+  normal delivery is there comes first, so that the last room goes to it: paint for 2 of 3 days comes before wheels for 7 of 9.
+  All of them know only the orders that have arrived, and what is there and on its way.
+  - **The simple rule** buys for whoever has no answer: the simple rules, and an AI that never learned it, like the published
+    ones. It fills up every material, with what is on its way, to `buy_for_days` usual days (`bikes_per_day`, with each model
+    and colour as likely). If what is there, or comes in time, wouldn't last until an express delivery is there, it buys
+    that by express first. A run begins with a warehouse that was filled up the same way. In `data/factory-with-stock.json`
+    these days are plain, and nobody tuned them: the normal delivery time and one day more where that fits in the warehouse,
+    so for paint, drivetrains and motors, and only the delivery time for the others.
+  - **The expert rule** wants enough for the days until a delivery is there, and some to spare: more for a material that few
+    bikes need, because its use goes up and down more. If all that doesn't fit, there is less of everything, by the same
+    share. The same way by express, with fewer days to spare. `bikefactory compare` says how much that wins.
+  - **The genetic algorithm and the network** [answer with a number for each of the two](#buying-material).
 - **An amount** of a material in the log is what it costs at the normal price, in cents. A dear bike needs more of it than a
   cheap one, and more place.
 
@@ -564,6 +572,15 @@ same seed gives the same file.
 | `blocked_machine_wins` | won per machine that is blocked because the area where this bike stands is full, 3 at most |
 | `conversion_must_ease` | not marks: how much less busy the busier of the two steps must get for a [conversion](#converting-a-machine) |
 | `help_must_win_hours` | not marks: opening hours that a van or a mechanic from home must win. Not tuned: 1 |
+| `days_to_spare` | not marks: of [a material](#material-and-the-warehouse) that 100 bikes a day need, it wants enough for so many usual days more than a delivery takes. With a quarter of the bikes, twice as many. Without this setting the simple rule buys |
+| `express_days_to_spare` | the same for what it buys by express |
+
+In `data/factory.json` nobody buys, so the last two were tuned on their own, where somebody does. This keeps all the others as they
+are and takes a few minutes:
+
+```sh
+uv run bikefactory tune --only-buying --factory data/factory-with-stock.json   # tuning runs 1 to 72
+```
 
 ## The genetic algorithm
 
@@ -608,6 +625,27 @@ Weights only mean something with the facts and the factory they were trained wit
 
 Not noticed: a change of the Rust code that gives a fact another meaning under the same name.
 
+### Buying material
+
+In a factory with [stock](#material-and-the-warehouse), the genetic algorithm and the network get 19 more facts, 5 about a job and 14
+about a purchase.
+
+**About a job**, from its first step on: how long the paint of its colour lasts, how long after the bikes that are on
+their way to Paint, how long the scarcest of all the materials that it still needs lasts, whether too little of one is left for this
+bike, and how many days until there is enough. An AI that doesn't see this begins bikes that then stand in the factory without paint.
+
+**About a purchase**, for each material and each of the two ways, in usual days: what is there, what comes before such a
+delivery and what later, what the bikes on the floor need, what the orders need that can't wait for this delivery, and what all
+known orders need. Then how many days still bring new orders, how long the delivery takes, whether it is by express and what that
+costs, how many bikes a day need the material, how much of the warehouse is free, how much a usual day takes, and one that is
+always 1.
+
+**The answer** is a sum or score for each way. It says how many times to have what is used until such a delivery is there, today
+included: 0 is once, 1 is twice, 2 is 4 times, -1 is half. What is missing up to there is bought, by express first.
+This is a choice about the training and not a rule of the game. A new AI begins with random numbers near 0, and so it buys about
+enough, a little more or less of this or that. If the score meant days, 9 of 12 new networks would buy nearly
+nothing: every run would be the same disaster, and no small change would tell the network what is better.
+
 ## The neural network
 
 ```sh
@@ -620,7 +658,8 @@ The same network chooses the repairs. It is small: 1,232 numbers ([D-031](../kb/
 192 more for the facts about [machines to convert](#converting-a-machine).
 The published one has 48 numbers fewer, because it learned from three facts fewer. One that learns where
 [parts can come by van](#an-express-part) or mechanics can [come from home](#a-mechanic-who-is-called-in) or
-[stay](#a-mechanic-who-stays) has 112 more after them:
+[stay](#a-mechanic-who-stays) has 112 more after them, and one that learns to [buy material](#buying-material) has these and 304
+more:
 
 1. A first layer of 16 units reads each job alone: the same facts as the genetic algorithm, and whether
    it is a repair.
@@ -671,7 +710,8 @@ not at all. So it can be read while the training runs, and the training can be s
   too, also without `--start-from`. Both factories have
   [machines to convert](#converting-a-machine), or neither has: a network that never learned it can't begin with it, so
   in such a factory it starts from nothing. The same is true of [express parts](#an-express-part) and mechanics who
-  [are called in](#a-mechanic-who-is-called-in) or [stay](#a-mechanic-who-stays), which are one question to it. The published
+  [are called in](#a-mechanic-who-is-called-in) or [stay](#a-mechanic-who-stays), which are one question to it, and of
+  [buying material](#buying-material). The published
   network can't begin a training at all, because it learned from [fewer conversions](#converting-a-machine).
 - Every training, whatever its seed or start, puts its best network in `data/network.json` when it ends, and how it
   learned in `data/network-training.json`: after several, the last one is there. `--save FILE` keeps the network
@@ -773,8 +813,8 @@ it in a copy of the repository, because `publish` writes in `data/`.
 ## Comparing methods
 
 ```sh
-uv run bikefactory compare                 # 300 test runs of each kind: a result
-uv run bikefactory compare --pool tuning   # while developing, so that test runs stay unseen
+uv run bikefactory compare               # 300 tuning runs of each kind: while developing, so that test runs stay unseen
+uv run bikefactory compare --pool test   # 300 test runs of each kind: a result
 ```
 
 Every method plays exactly the same normal, calm and hard runs. Normal ones are the headline

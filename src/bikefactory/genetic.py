@@ -24,6 +24,7 @@ from bikefactory.rules import (
     FACTS,
     MORE_FACTS,
     SOONER_FACTS,
+    STOCK_FACTS,
     Rule,
     Weights,
     _with_fingerprints,
@@ -191,7 +192,7 @@ def _changed(weights: Sequence[float], typical_change: float, luck: random.Rando
 
 def _weights(candidate: Candidate) -> Weights:
     # Not strict: one that learned where no machine can be converted has no weights for that.
-    names = (*FACTS, *MORE_FACTS, *SOONER_FACTS)
+    names = (*FACTS, *MORE_FACTS, *SOONER_FACTS, *STOCK_FACTS)
     return Weights(dict(zip(names, candidate, strict=False)))
 
 
@@ -236,7 +237,7 @@ def lost_without(
     for all the options. So each fact is ignored in turn (its weight is set to 0), and what counts
     is how much profit that costs on the same weeks.
     """
-    groups = {**FACTS, **MORE_FACTS, **SOONER_FACTS}
+    groups = {**FACTS, **MORE_FACTS, **SOONER_FACTS, **STOCK_FACTS}
     known = {name: group for name, group in groups.items() if name in weights.root}
     ignored = {group: [name for name in known if known[name] == group] for group in known.values()}
     ignored |= {name: [name] for name in known}

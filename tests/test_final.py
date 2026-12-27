@@ -294,7 +294,7 @@ def test_the_middle_one_of_each_is_published_and_never_after_a_look_at_the_test_
     git("commit", "-m", "published")
 
     # Any comparison with one of them on test weeks is a look, also a small one.
-    assert main(["compare", "--weeks", "20"]) == 0
+    assert main(["compare", "--weeks", "20", "--pool", "test"]) == 0
     headers, *lines = RESULTS.read_text("utf-8").splitlines(keepends=True)
     for name in ("neural network", "genetic algorithm"):
         RESULTS.write_text(headers + "".join(x for x in lines if f"\t{name}\t" in x[:60]), "utf-8")

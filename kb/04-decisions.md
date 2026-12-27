@@ -937,6 +937,10 @@ Options: A) 10 kinds of material with a place in m³ and a delivery time  B) eve
 Decision: A.
 - Each step uses up what it needs when a job starts. If it isn't there, the job can't start.
 - Every morning the network says for each material how much to buy, normal or express: nothing, or enough for some days. What does not fit any more can't be bought.
+- Who buys badly pays for it (Leo, 2026-12-27): nobody steps in for a network that learned to buy, or tells it what is wise. If the paint runs out, bikes
+  stand still and money is lost. Learning to look ahead is its job.
+- The game asks first about the material that covers the smallest share of the days until a normal delivery, so that the last room in the warehouse goes to it
+  (Claude, E21-S03). Before, wheels took the room of the paint, which needs almost none.
 - It is paid when it is bought. Express costs 30% more. What is left or on its way at the end of a run counts with the normal price: an express purchase that
   nobody needed is lost money.
 

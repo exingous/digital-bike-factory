@@ -8,6 +8,7 @@ pyo3::create_exception!(bikefactory_core, PoolError, PyRuntimeError);
 // `#[...]` lines ask PyO3 to write the code that connects the function to Python.
 #[pymodule]
 mod bikefactory_core {
+    use crate::buying::Purchase;
     use crate::call_in::Call;
     use crate::carts::Ride;
     use crate::choices::{Repair, Trio};
@@ -16,7 +17,10 @@ mod bikefactory_core {
     use crate::expert::ExpertSettings;
     use crate::express::ExpressPart;
     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
-    use crate::facts::{CONVERSION_FACTS, Fact, JOB_FACTS, REPAIR_FACTS, SOONER_FACTS};
+    use crate::facts::{
+        BUYING_FACTS, CONVERSION_FACTS, Fact, JOB_FACTS, JOB_FACTS_WITH_STOCK, REPAIR_FACTS,
+        SOONER_FACTS,
+    };
     use crate::made_up::{self, BreakdownSize, Kind, LuckNumbers, Pool};
     use crate::map;
     use crate::money::Reason;
@@ -75,6 +79,14 @@ mod bikefactory_core {
         SOONER_FACTS.iter().map(fact_numbers).collect()
     }
 
+    /// Those about the material that a job needs, then those about buying it. They only count where
+    /// material has to be bought.
+    #[pyfunction]
+    fn stock_facts() -> Vec<FactNumbers> {
+        let jobs = JOB_FACTS_WITH_STOCK.iter().map(fact_numbers);
+        jobs.chain(BUYING_FACTS.iter().map(fact_numbers)).collect()
+    }
+
     fn fact_numbers<Of>(fact: &Fact<Of>) -> FactNumbers {
         let (lowest, highest) = fact.limits;
         (fact.name, fact.group, fact.divided_by, lowest, highest)
@@ -82,8 +94,8 @@ mod bikefactory_core {
 
     /// How large each number of a new network should typically be.
     #[pyfunction]
-    fn network_first_sizes(with_more: bool, with_sooner: bool) -> Vec<f64> {
-        network::first_sizes(with_more, with_sooner)
+    fn network_first_sizes(with_more: bool, with_sooner: bool, with_stock: bool) -> Vec<f64> {
+        network::first_sizes(with_more, with_sooner, with_stock)
     }
 
     /// The score the network gives each option of one choice, see `Network::scores`.
@@ -382,12 +394,25 @@ mod bikefactory_core {
             })
         }
 
+        /// By its place in the factory file.
+        fn to_buy(&self) -> Option<usize> {
+            self.0.to_buy()
+        }
+
+        fn buy(&mut self, by_express: u64, normally: u64) -> PyResult<()> {
+            let purchase = Purchase {
+                by_express,
+                normally,
+            };
+            self.0.buy(purchase).map_err(PyValueError::new_err)
+        }
+
         fn pay_for_help(&mut self, yes: bool) -> PyResult<()> {
             self.0.pay_for_help(yes).map_err(PyValueError::new_err)
         }
 
         /// In the order of `Choice` in simulator.rs.
-        fn choices_made(&self) -> [usize; 6] {
+        fn choices_made(&self) -> [usize; 7] {
             self.0.choices_made()
         }
 

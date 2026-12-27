@@ -564,14 +564,15 @@ def colours_of(factory: Factory, orders: Sequence[Order]) -> list[str | None]:
 class Simulation:
     """One day, or several in a row, that stops at every choice.
 
-    `help()` is what money can do now for a broken machine: a part that a van could bring, a
-    mechanic who could be called in, or one who could stay after his shift. `pay_for_help(yes)`
-    does it or not. When there is none, `conversions()` lists what machines can become, if this
-    factory may convert some, and `convert(place)` picks one or none. When there are none,
-    `repairs()` lists the broken machines a mechanic can go to now and `send_mechanic(place)` picks
-    one. When there are none, `trios()` lists the jobs that can start and `choose(place)` picks one.
-    All run on to the next choice; when there is none of them, the run is over. `play()` lets the
-    built-in rules do it.
+    `to_buy()` is the material that can be bought now, each morning one after the other, and
+    `buy(...)` says how much of it. When there is none, `help()` is what money can do now for a
+    broken machine: a part that a van could bring, a mechanic who could be called in, or one who
+    could stay after his shift. `pay_for_help(yes)` does it or not. When there is none,
+    `conversions()` lists what machines can become, if this factory may convert some, and
+    `convert(place)` picks one or none. When there are none, `repairs()` lists the broken machines a
+    mechanic can go to now and `send_mechanic(place)` picks one. When there are none, `trios()`
+    lists the jobs that can start and `choose(place)` picks one. All run on to the next choice; when
+    there is none of them, the run is over. `play()` lets the built-in rules do it.
     """
 
     def __init__(
@@ -624,10 +625,21 @@ class Simulation:
         """Minutes since the first morning."""
         return self._core.now()
 
+    def to_buy(self) -> str | None:
+        """The material that can be bought now (D-065). Asked before everything else: each morning,
+        when the deliveries are in, every material once. None in a factory without stock."""
+        material = self._core.to_buy()
+        return None if material is None else self._materials[material]
+
+    def buy(self, by_express: int = 0, normally: int = 0) -> None:
+        """Buy these amounts of the material that `to_buy()` names, in cents at the normal price:
+        see stock.py. Of what doesn't fit in the warehouse any more, nothing comes."""
+        self._core.buy(by_express, normally)
+
     def help(self) -> ExpressPart | Call | Repair | None:
         """What money can do now for a broken machine (rust/src/sooner.rs): a van brings its part,
         a mechanic comes from home, or the one who repairs it stays after his shift, which ends
-        now. Asked before everything else, each time that something changes for the mechanics or
+        now. Asked before all but the buying, each time that something changes for the mechanics or
         that a machine breaks, and again as soon as a mechanic is sent somewhere or help is paid
         for. Always None in a factory without all that."""
         help = self._core.help()

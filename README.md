@@ -29,7 +29,7 @@ uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.jso
 uv run bikefactory run --week 3 --rule expert                 # 3 made-up weeks of orders, and their jams
 uv run bikefactory run --week 3 --rule network                # a neural network that learned from nothing
 uv run bikefactory money --week 3 --rule network              # what those weeks earned, and what they cost
-uv run bikefactory compare --pool tuning --weeks 50           # six ways to choose, side by side
+uv run bikefactory compare --weeks 50                         # six ways to choose, side by side
 uv run bikefactory show genetic                               # what the genetic algorithm learned
 make bench        # how long a run takes to make up and to play
 ```
@@ -161,8 +161,8 @@ uv run bikefactory train network    # one network learns, from nothing, in about
 uv run bikefactory train genetic    # evolves one genetic algorithm, in about 15 minutes
 ```
 
-The same code and factory file give the same numbers. `bikefactory compare --pool tuning` compares six ways to choose
-on development weeks; without `--pool tuning` it plays the test weeks and adds lines to `results/runs.tsv`.
+The same code and factory file give the same numbers. `bikefactory compare` compares six ways to choose
+on development weeks. Only `--pool test` plays the test weeks, and it adds lines to `results/runs.tsv`.
 `git restore results/runs.tsv` removes them.
 
 ## What the prototype showed

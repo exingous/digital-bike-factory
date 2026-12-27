@@ -467,7 +467,8 @@ class Factory(_Record):
     @property
     def has_more_choices(self) -> bool:
         """Than which job and which repair comes next."""
-        return self.machines_can_be_converted or self.has_sooner_for_money
+        buys = self.stock is not None
+        return self.machines_can_be_converted or self.has_sooner_for_money or buys
 
     def waiting_places(self, step: str) -> int | None:
         """How many bikes can wait before this step; None: no limit."""
