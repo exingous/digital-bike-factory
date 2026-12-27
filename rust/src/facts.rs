@@ -129,13 +129,15 @@ const HOUR: f64 = 60.0;
 /// Five days of 16 opening hours. Orders are due after two or three weeks (D-061).
 const WEEK: f64 = 80.0 * HOUR;
 const YES_OR_NO: (f64, f64) = (0.0, 1.0);
+/// Two opening days. A bike with less time to spare than this is pressing, see `pressing`.
+const SOON: f64 = 32.0 * HOUR;
 
 /// What is known about a job that could start. `|job| job.to_spare` is a small function: it
 /// gets a job and gives its minutes to spare.
 #[rustfmt::skip] // one fact per line
 pub static JOB_FACTS: &[Fact<Job>] = &[
     fact("bike", "time to spare after work and ways", |job| job.to_spare, WEEK, (-1.0, 3.0)),
-    fact("bike", "time to spare, compared with the work left", |job| job.to_spare / (job.work_left + 5.0), 1.0, (-3.0, 3.0)),
+    fact("bike", "time to spare, compared with the work left", |job| job.to_spare / (job.work_left + 5.0), 100.0, (-3.0, 3.0)),
     fact("bike", "too late already", |job| yes(job.to_spare < 0.0), 1.0, YES_OR_NO),
     fact("bike", "time past the deadline", |job| job.past_deadline, 4.0 * HOUR, (0.0, 2.0)),
     fact("bike", "rush order", |job| yes(job.rush), 1.0, YES_OR_NO),
@@ -166,6 +168,8 @@ pub static JOB_FACTS: &[Fact<Job>] = &[
     fact("floor", "share of places taken before this step", |job| job.here.places_taken, 1.0, (0.0, 1.5)),
     fact("floor", "all the work in the factory", |job| job.all_the_work, 1000.0 * HOUR, (0.0, 4.0)),
     fact("floor", "late bikes in the factory", |job| job.late_bikes, 30.0, (0.0, 3.0)),
+    // The published files don't know this one, so it has to be the last one: see `published.rs`.
+    fact("colour", "share of its colour among the other bikes on their way to Paint", |job| job.share_of_its_colour, 1.0, YES_OR_NO),
 ];
 
 /// What is known about a repair that could start.
@@ -242,6 +246,10 @@ pub struct Job {
     wait_for_new_colour: f64,
     wait_for_lost_colour: f64,
     already_in_new_colour: f64,
+    /// Among the other bikes that are on their way to Paint or wait there: 0.5 if half of them have
+    /// the colour of this one. Known from its first step on, so that bikes of one colour can come to
+    /// Paint together. 0 for a bike without colour, and for one that is painted.
+    share_of_its_colour: f64,
     here: Step,
     /// The next step of this bike. After the last one: nothing waits, no machine is needed and
     /// there is room.
@@ -276,7 +284,7 @@ struct Step {
     /// Per free worker, and 0 without a free machine: then no worker is needed.
     waiting_per_worker: f64,
     /// The points of the bikes that wait. All of them if a bike has no time to spare, about a
-    /// third with half an hour, almost none with two hours.
+    /// third with two days, less than a tenth with a week.
     pressing: f64,
     /// Share of the places before the step. 0 without a limit, and more than 1 when bikes were put
     /// aside there.
@@ -301,6 +309,8 @@ struct Brings {
     work: f64,
     is_late: bool,
     waits: Option<Waits>,
+    /// Its colour, if it is on its way to Paint or waits there.
+    goes_to_paint: Option<usize>,
 }
 
 /// If the bike waits for a step: its work there, its points, less if it has time to spare, and its
@@ -324,6 +334,8 @@ pub struct Moment<'a> {
     steps: Vec<Step>,
     /// Bikes that wait to be painted, by colour.
     wait_for_colour: Vec<f64>,
+    /// The same with those that are on their way to Paint. An order on paper is not on its way yet.
+    go_to_paint: Vec<f64>,
     all_the_work: f64,
     late_bikes: f64,
 }
@@ -336,6 +348,7 @@ impl Moment<'_> {
             open_until_now: open_minutes_until(floor.now, factory.numbers.open_minutes) as f64,
             steps: vec![Step::default(); factory.numbers.base_minutes[0].len()],
             wait_for_colour: Vec::new(),
+            go_to_paint: Vec::new(),
             all_the_work: 0.0,
             late_bikes: 0.0,
         };
@@ -443,7 +456,7 @@ impl Moment<'_> {
                 waits = Some(Waits {
                     step,
                     work: here,
-                    pressing: points * pressing(time_left - work - ways, 30.0),
+                    pressing: points * pressing(time_left - work - ways),
                     colour: bike
                         .order
                         .colour
@@ -456,6 +469,7 @@ impl Moment<'_> {
             work,
             is_late: time_left < work + ways,
             waits,
+            goes_to_paint: goes_to_paint(factory, bike),
         }
     }
 
@@ -464,16 +478,16 @@ impl Moment<'_> {
         if bike.is_late {
             self.late_bikes += 1.0;
         }
+        if let Some(colour) = bike.goes_to_paint {
+            count_one(&mut self.go_to_paint, colour);
+        }
         let Some(waits) = &bike.waits else {
             return;
         };
         self.steps[waits.step].work_waiting += waits.work;
         self.steps[waits.step].pressing += waits.pressing;
         if let Some(colour) = waits.colour {
-            if self.wait_for_colour.len() <= colour {
-                self.wait_for_colour.resize(colour + 1, 0.0);
-            }
-            self.wait_for_colour[colour] += 1.0;
+            count_one(&mut self.wait_for_colour, colour);
         }
     }
 
@@ -515,7 +529,7 @@ impl Moment<'_> {
                 .count() as f64,
             minutes: trio.planned_minutes as f64,
             paused: matches!(bike.state, BikeState::Paused { .. }),
-            points_per_minute: points / minutes * pressing(to_spare, 20.0),
+            points_per_minute: points / minutes * pressing(to_spare),
             speed,
             slower_than_best: here.best_free_speed - speed,
             skills: worker.speeds.iter().flatten().count() as f64,
@@ -526,6 +540,11 @@ impl Moment<'_> {
             wait_for_lost_colour: self.waiting_for(lost_colour),
             already_in_new_colour: if colour_change {
                 self.working_machines_in(new_colour)
+            } else {
+                0.0
+            },
+            share_of_its_colour: if step <= numbers.paint_step {
+                self.share_of_its_colour(bike)
             } else {
                 0.0
             },
@@ -569,6 +588,20 @@ impl Moment<'_> {
         bikes.copied().unwrap_or(0.0)
     }
 
+    /// Among the other bikes on their way to Paint. `bike` is not painted yet.
+    fn share_of_its_colour(&self, bike: &Bike) -> f64 {
+        let Some(colour) = bike.order.colour else {
+            return 0.0;
+        };
+        let itself = goes_to_paint(self.factory, bike).map_or(0.0, |_| 1.0);
+        let same = self
+            .go_to_paint
+            .get(colour)
+            .map_or(0.0, |bikes| bikes - itself);
+        let others = self.go_to_paint.iter().sum::<f64>() - itself;
+        same / others.max(1.0)
+    }
+
     fn working_machines_in(&self, colour: Option<usize>) -> f64 {
         let is_one = |state, last| !matches!(state, MachineState::Broken(_)) && last == colour;
         let machines = self.floor.machines.iter();
@@ -576,10 +609,35 @@ impl Moment<'_> {
     }
 }
 
-/// 1 without time to spare, and less and less with more of it: `exp(-1)`, about a third, when
-/// there are `minutes` to spare.
-fn pressing(to_spare: f64, minutes: f64) -> f64 {
-    libm::exp(-to_spare.max(0.0) / minutes)
+/// The colour of a bike that is on its way to Paint or waits there.
+fn goes_to_paint(factory: &Factory, bike: &Bike) -> Option<usize> {
+    let paint = factory.numbers.paint_step;
+    let it_does = match bike.state {
+        BikeState::WaitingFor { step } => {
+            step == paint || step < paint && bike.stands_in_area(factory)
+        }
+        BikeState::Paused { step, .. } => step <= paint,
+        BikeState::InWork { step, .. } => step < paint,
+        BikeState::Blocked { next_step, .. } | BikeState::OnTheWay { next_step, .. } => {
+            next_step <= paint
+        }
+        BikeState::Finished { .. } => false,
+    };
+    bike.order.colour.filter(|_| it_does)
+}
+
+/// One more bike in this colour.
+fn count_one(bikes: &mut Vec<f64>, colour: usize) {
+    if bikes.len() <= colour {
+        bikes.resize(colour + 1, 0.0);
+    }
+    bikes[colour] += 1.0;
+}
+
+/// 1 without time to spare, and less and less with more of it: `exp(-1)`, about a third, with two
+/// days.
+fn pressing(to_spare: f64) -> f64 {
+    libm::exp(-to_spare.max(0.0) / SOON)
 }
 
 // Only compiled by `cargo test`: what the AI sees can only be looked at from here.
@@ -766,10 +824,10 @@ mod tests {
         let floor_facts = [
             // (30 + 8 + 30) minutes on 4 machines
             ("work waiting at this step", 68.0 / 4.0 / 60.0),
-            // 3 points x exp(-30 / 30), 1 point too late, 1 point with 830 minutes: almost 0
+            // 3 points x exp(-30 / 1920), 1 point too late, and 1 point x exp(-830 / 1920)
             (
                 "pressing work at this step",
-                (3.0 * 0.367879 + 1.0) / 4.0 / 3.0,
+                (3.0 * 0.984496 + 1.0 + 0.649020) / 4.0 / 3.0,
             ),
             ("free workers at this step", 2.0 / 4.0),
             ("free machines at this step", 2.0 / 3.0),
@@ -799,7 +857,10 @@ mod tests {
             &rush,
             &[
                 ("time to spare after work and ways", 30.0 / 4800.0),
-                ("time to spare, compared with the work left", 30.0 / 75.0),
+                (
+                    "time to spare, compared with the work left",
+                    30.0 / 75.0 / 100.0,
+                ),
                 ("too late already", 0.0),
                 ("time past the deadline", 0.0),
                 ("rush order", 1.0),
@@ -807,10 +868,10 @@ mod tests {
                 ("steps left", 2.0 / 5.0),
                 ("length of this job", 38.0 / 10.0), // 30 / 0.8 = 37.5
                 ("half done, its machine broke", 0.0),
-                // 3 points in 38 + 8 minutes, x exp(-30 / 20)
+                // 3 points in 38 + 8 minutes, x exp(-30 / 1920)
                 (
                     "points won per minute, more if pressing",
-                    3.0 / 46.0 * 0.22313 / 0.2,
+                    3.0 / 46.0 * 0.984496 / 0.2,
                 ),
                 ("speed at this step", 0.8),
                 ("number of steps the worker knows", 2.0 / 3.0),
@@ -821,6 +882,11 @@ mod tests {
                 ("bikes waiting for the colour that is lost", 1.0 / 5.0),
                 // One is free and one is blocked. The third is broken.
                 ("machines already in the new colour", 2.0),
+                // Bikes 1 and 3 are red, and 4 is blue. Bikes 7 and 9 are painted, 2 has no colour.
+                (
+                    "share of its colour among the other bikes on their way to Paint",
+                    1.0 / 3.0,
+                ),
             ],
         );
 
@@ -832,7 +898,10 @@ mod tests {
             &stopped,
             &[
                 ("time to spare after work and ways", -168.0 / 4800.0),
-                ("time to spare, compared with the work left", -3.0), // -168 / 53: beyond the limit
+                (
+                    "time to spare, compared with the work left",
+                    -168.0 / 53.0 / 100.0,
+                ),
                 ("too late already", 1.0),
                 ("time past the deadline", 120.0 / 240.0), // the night doesn't count
                 ("rush order", 0.0),
@@ -895,6 +964,41 @@ mod tests {
         );
     }
 
+    /// What is chosen at the first step decides which colours will come to Paint together.
+    #[test]
+    fn before_paint_the_ai_sees_how_many_others_on_their_way_have_the_same_colour() {
+        let (factory, mut floor) = (factory(), floor());
+        floor.machines[0].state = MachineState::Free; // the saw
+        // On their way to Paint: a red one that waits, with a stop. Two blue ones, of which one has
+        // just left the saw. None of the finished, the painted and those on paper counts.
+        floor.bikes[3].state = BikeState::Blocked {
+            machine: 0,
+            next_step: 1,
+            since: NOW,
+        };
+        floor.bikes[3].order.colour = BLUE;
+        floor.bikes[4].state = BikeState::WaitingFor { step: 0 }; // blue, on paper
+        for colour in [RED, BLUE, None] {
+            let mut bike = floor.bikes[6].clone(); // on paper
+            (bike.number, bike.order.colour) = (floor.bikes.len(), colour);
+            floor.unfinished.push(bike.number);
+            floor.bikes.push(bike);
+        }
+        let share_of = |floor: &Floor, bike| {
+            let moment = Moment::new(&factory, floor);
+            let trios = possible_jobs(&factory, floor).trios;
+            moment.job(trios.iter().find(|trio| trio.bike == bike).unwrap())
+        };
+        let name = "share of its colour among the other bikes on their way to Paint";
+        for (bike, share) in [(11, 1.0 / 3.0), (12, 2.0 / 3.0), (13, 0.0)] {
+            check(JOB_FACTS, &share_of(&floor, bike), &[(name, share)]);
+        }
+        // Once a bike is painted, its colour changes nothing any more.
+        check(JOB_FACTS, &share_of(&floor, 8), &[(name, 0.0)]);
+        floor.bikes[8].order.colour = BLUE;
+        check(JOB_FACTS, &share_of(&floor, 8), &[(name, 0.0)]);
+    }
+
     #[test]
     fn what_the_ai_sees_of_a_repair_is_what_can_be_counted_on_the_floor() {
         let (factory, floor) = (factory(), floor());
@@ -910,7 +1014,7 @@ mod tests {
                 ("work waiting at its step", 68.0 / 4.0 / 60.0),
                 (
                     "pressing work at its step",
-                    (3.0 * 0.367879 + 1.0) / 4.0 / 3.0,
+                    (3.0 * 0.984496 + 1.0 + 0.649020) / 4.0 / 3.0,
                 ),
                 // The 68 that wait, and 30 for the bike that is being cut.
                 (
@@ -1399,10 +1503,10 @@ mod tests {
                 ("time to spare after work and ways", 28.25 / 4800.0),
                 ("too late already", 0.0),
                 ("work left", 70.0 / 60.0), // the ride is not work
-                // 3 points x exp(-28.25 / 30), and 1 for each of bikes 1 and 4, which are too late
+                // 3 points x exp(-28.25 / 1920), and 1 for each of bikes 1 and 4, which are too late
                 (
                     "pressing work at this step",
-                    (3.0 * 0.389977 + 2.0) / 4.0 / 3.0,
+                    (3.0 * 0.985394 + 2.0) / 4.0 / 3.0,
                 ),
                 ("late bikes in the factory", 5.0 / 30.0), // 1, 7 and those three
             ],

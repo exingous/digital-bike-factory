@@ -55,10 +55,11 @@ SOONER_FACTS: Mapping[str, str] = {
     name: group for name, group, *_ in bikefactory_core.sooner_facts()
 }
 
-# The genetic algorithm and the network in data/ learned before these two facts were there. That is
+# The genetic algorithm and the network in data/ learned before these facts were there. That is
 # how they are recognised, and rust/src/published.rs shows them fewer conversions. E11-S05 trains
 # them again. Then this goes, with `learned_from_few`, and what doesn't work without them.
 _SINCE_PUBLISHED = {
+    "share of its colour among the other bikes on their way to Paint",
     "broken machines that the mechanic could repair instead",
     "another machine that works stays at the old step",
 }
@@ -91,7 +92,8 @@ class Weights(RootModel[Mapping[str, _Weight]]):
     @model_validator(mode="after")
     def _one_for_each_fact(self) -> "Weights":
         odd = self.root.keys() ^ FACTS.keys()
-        more, published = MORE_FACTS.keys(), MORE_FACTS.keys() - _SINCE_PUBLISHED
+        # `^`: what is only in one of the two. The published ones miss a fact about jobs too.
+        more, published = MORE_FACTS.keys(), MORE_FACTS.keys() ^ _SINCE_PUBLISHED
         if odd and odd not in (more, more | SOONER_FACTS.keys(), published):
             raise ValueError(f"missing or unknown: {', '.join(sorted(odd))}. {_OTHER_FACTS}")
         return self
@@ -132,7 +134,7 @@ def learned_from_few(rule: "Rule") -> bool:
     """Whether it learned before the orders were as they are now (D-061), and when only a few
     conversions were offered. It still gets only those."""
     if isinstance(rule, Weights):
-        return MORE_FACTS.keys() - rule.root.keys() == _SINCE_PUBLISHED
+        return {**FACTS, **MORE_FACTS}.keys() - rule.root.keys() == _SINCE_PUBLISHED
     now = len(bikefactory_core.network_first_sizes(True, False))
     then = now - 16 * len(_SINCE_PUBLISHED)  # 16 numbers for each fact
     return isinstance(rule, Network) and len(rule.numbers) == then

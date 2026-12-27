@@ -11,7 +11,8 @@ use crate::facts::{
 };
 use crate::floor::Floor;
 use crate::published::{
-    CONVERSION_FACTS_THEN, FACTS_ABOUT_CONVERSIONS_THEN, JOB_FACTS_THEN, REPAIR_FACTS_THEN,
+    CONVERSION_FACTS_THEN, FACTS_ABOUT_CONVERSIONS_THEN, JOB_FACTS_KNOWN_THEN, JOB_FACTS_THEN,
+    NEW_FACTS, REPAIR_FACTS_THEN,
 };
 use crate::sooner::{Help, Sooner};
 
@@ -34,7 +35,7 @@ impl Weights {
         let facts = JOB_FACTS.len() + REPAIR_FACTS.len();
         let with_more = facts + CONVERSION_FACTS.len();
         let with_sooner = with_more + SOONER_FACTS.len();
-        let published = with_more - (CONVERSION_FACTS.len() - CONVERSION_FACTS_THEN);
+        let published = with_more - NEW_FACTS;
         if ![facts, with_more, with_sooner, published].contains(&all.len()) {
             let given = all.len();
             return Err(format!(
@@ -45,9 +46,14 @@ impl Weights {
         if let Some(place) = all.iter().position(|weight| !weight.is_finite()) {
             return Err(format!("weight {place} is {}, not a number", all[place]));
         }
-        let mut conversion = all.split_off(facts);
+        let job_facts = if all.len() == published {
+            JOB_FACTS_KNOWN_THEN
+        } else {
+            JOB_FACTS.len()
+        };
+        let mut conversion = all.split_off(job_facts + REPAIR_FACTS.len());
         let sooner = conversion.split_off(conversion.len().min(CONVERSION_FACTS.len()));
-        let repair = all.split_off(JOB_FACTS.len());
+        let repair = all.split_off(job_facts);
         Ok(Weights {
             job: all,
             repair,

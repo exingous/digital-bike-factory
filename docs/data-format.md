@@ -177,7 +177,8 @@ a test bench waits two days for its part ([D-048](../kb/04-decisions.md)).
 - **The published network and genetic algorithm** learned when a conversion was only offered to a step that misses a
   machine: one, of the step that is the least busy without it, and none while a repair waits. Among all the others they would choose
   badly: they have never met them. So [`rust/src/published.rs`](../rust/src/published.rs) still shows them only those. It
-  recognises them by what they learned from: 10 facts about a conversion, not today's 12. Nothing trained from now on has 10.
+  recognises them by what they learned from: 10 facts about a conversion, not today's 12. Nothing trained from now on has 10. They also play without the fact about the
+  colours on their way to Paint, which is newer than they are.
   The file goes when they learn again (E11-S05).
 - **From the first minute** the machine counts for its new step, though it can work only at the end. It stays at its
   square, and the waiting places stay as they are: each step keeps its own. It stays converted, also after the broken
@@ -477,8 +478,8 @@ uv run bikefactory train genetic            # writes data/genetic-algorithm.json
 uv run bikefactory show genetic             # what matters most, in words
 ```
 
-It chooses by a sum. For every job that could start, 32 facts are worked out, like the time to
-spare or the speed of the worker, and 8 for every repair ([D-029](../kb/04-decisions.md)). Each is multiplied by its
+It chooses by a sum. For every job that could start, 33 facts are worked out, like the time to
+spare, the speed of the worker or how many of the bikes on their way to Paint have the same colour, and 8 for every repair ([D-029](../kb/04-decisions.md)). Each is multiplied by its
 weight, and the highest sum wins. Of equal ones, the bike that arrived first. The one list of facts, with their
 names, groups and scales, is in [`rust/src/facts.rs`](../rust/src/facts.rs).
 
@@ -521,9 +522,9 @@ uv run bikefactory train network                 # learns again, from nothing
 ```
 
 It gives every possible job a score, and the highest wins; of equal ones, the bike that arrived first.
-The same network chooses the repairs. It is small: 1,216 numbers ([D-031](../kb/04-decisions.md)), and
+The same network chooses the repairs. It is small: 1,232 numbers ([D-031](../kb/04-decisions.md)), and
 192 more for the facts about [machines to convert](#converting-a-machine).
-The published one has 160, because it learned from two facts fewer. One that learns where
+The published one has 48 numbers fewer, because it learned from three facts fewer. One that learns where
 [parts can come by van](#an-express-part) or mechanics can [come from home](#a-mechanic-who-is-called-in) or
 [stay](#a-mechanic-who-stays) has 112 more after them:
 

@@ -22,7 +22,8 @@ use crate::facts::{
 };
 use crate::floor::Floor;
 use crate::published::{
-    CONVERSION_FACTS_THEN, FACTS_ABOUT_CONVERSIONS_THEN, JOB_FACTS_THEN, REPAIR_FACTS_THEN,
+    CONVERSION_FACTS_THEN, FACTS_ABOUT_CONVERSIONS_THEN, JOB_FACTS_KNOWN_THEN, JOB_FACTS_THEN,
+    NEW_FACTS, REPAIR_FACTS_THEN,
 };
 use crate::sooner::{Help, Sooner};
 use std::ops::Range;
@@ -74,7 +75,7 @@ impl Network {
         let needed = first_sizes(false, false).len();
         let with_more = first_sizes(true, false).len();
         let with_sooner = first_sizes(true, true).len();
-        let published = with_more - (CONVERSION_FACTS.len() - CONVERSION_FACTS_THEN) * UNITS;
+        let published = with_more - NEW_FACTS * UNITS;
         if ![needed, with_more, with_sooner, published].contains(&numbers.len()) {
             return Err(format!(
                 "{} numbers for a network of {needed}, or {with_more} with conversions, or \
@@ -97,14 +98,19 @@ impl Network {
         let mut rows = rows.iter().copied();
         // Each call takes the rows that follow those of the call before.
         let mut take = |count| -> Vec<Units> { rows.by_ref().take(count).collect() };
-        let job_facts = take(JOB_FACTS.len());
+        let is_published = numbers.len() == published;
+        let job_facts = take(if is_published {
+            JOB_FACTS_KNOWN_THEN
+        } else {
+            JOB_FACTS.len()
+        });
         let repair_facts = take(REPAIR_FACTS.len());
         let for_all = take(2);
         let own = take(UNITS);
         let average = take(UNITS);
         let ends = take(2);
         // None are left without them.
-        let conversion_facts = take(if numbers.len() == published {
+        let conversion_facts = take(if is_published {
             CONVERSION_FACTS_THEN
         } else {
             CONVERSION_FACTS.len()
