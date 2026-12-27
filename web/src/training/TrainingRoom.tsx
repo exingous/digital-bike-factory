@@ -6,11 +6,12 @@ import { clock, rememberFloors } from "../day.ts";
 import type { View } from "../hall/view.ts";
 import { amount } from "../learning.ts";
 import { MINUTES_PER_DAY } from "../moves.ts";
-import { CameraButtons, inWords, START, TimeBar, useHall } from "../Page.tsx";
+import { CameraButtons, inWords, START, TimeBar } from "../Page.tsx";
 import { Results } from "../Results.tsx";
 import { Stage } from "../Stage.tsx";
 import type { Factory } from "../simulator.ts";
 import { type Time, useTime } from "../time.ts";
+import { type Coming, useHall } from "../useHall.tsx";
 import { Bar } from "./Bar.tsx";
 import { type Game, Games } from "./games.ts";
 import { InMenu } from "./InMenu.tsx";
@@ -23,7 +24,7 @@ import { against, lately } from "./words.ts";
 type Props = {
   state: State;
   factory: Factory | null;
-  hall?: Promise<typeof View>;
+  hall?: Coming;
   isLost: boolean;
   onNews: (state: State) => void;
 };
@@ -52,7 +53,7 @@ export function TrainingRoom({ state, factory, isLost, onNews, ...props }: Props
   const { game, wish } = show;
   if (game && game.week.days !== days) setDays(game.week.days);
   const network = game?.who.network;
-  const { hall, lose } = useHall(props.hall, TOO_SMALL);
+  const { hall, lose, note } = useHall(props.hall, TOO_SMALL);
   const view = useRef<View>(null);
 
   return (
@@ -98,6 +99,7 @@ export function TrainingRoom({ state, factory, isLost, onNews, ...props }: Props
         </div>
         {factory && game?.who.network && <Until {...{ factory, game, now: time.now }} />}
       </header>
+      {factory && note}
       {factory && game && hall !== null ? (
         <Factory3DOrFlat {...{ factory, game, time, hall, view }} onLost={lose} />
       ) : (

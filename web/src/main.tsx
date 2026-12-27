@@ -7,15 +7,15 @@ import factoryFile from "./files/factory.json?url";
 import methodsFile from "./files/methods.json?url";
 import { addMine } from "./mine.ts";
 import { Page } from "./Page.tsx";
-import { loadHall } from "./Stage.tsx";
 import type { Factory, Method } from "./simulator.ts";
+import { loadHall } from "./useHall.tsx";
 import { read, Weeks } from "./weeks.ts";
 import "./shared.css";
 import "./page.css";
 import "./panel.css";
 import "./thing.css";
 
-// The address can ask for something: ?week=3 or ?run=expert. Stage.tsx knows ?view=flat and ?view=3d.
+// The address can ask for something: ?week=3 or ?run=expert. useHall.tsx knows ?view=flat and ?view=3d.
 const asked = new URLSearchParams(window.location.search);
 
 const root = document.getElementById("root");

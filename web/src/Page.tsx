@@ -1,13 +1,4 @@
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { aboutNow, BRAINS } from "./brains.ts";
 import { clock, dayName, type Floor, rememberFloors, type State } from "./day.ts";
 import { Legend } from "./FlatPicture.tsx";
@@ -19,10 +10,11 @@ import { MoneyPanel } from "./MoneyPanel.tsx";
 import { MINUTES_PER_DAY } from "./moves.ts";
 import { Results } from "./Results.tsx";
 import { NotLoaded, PANEL_WIDTH, SidePanel } from "./SidePanel.tsx";
-import { isCalm, SMALL_SCREEN, Stage } from "./Stage.tsx";
+import { isCalm, Stage } from "./Stage.tsx";
 import { type Factory, type Method, OtherVersion } from "./simulator.ts";
 import { ThingPanel, titleOf } from "./ThingPanel.tsx";
 import { type Time, useTime } from "./time.ts";
+import { type Coming, useHall } from "./useHall.tsx";
 import { WeekPanel } from "./WeekPanel.tsx";
 import type { Choice, Game, Weeks } from "./weeks.ts";
 import { bikeIn, orderIn } from "./why.ts";
@@ -50,11 +42,11 @@ export function Page(props: {
   methods: Method[];
   weeks: Weeks;
   first: Game;
-  hall?: Promise<typeof View>; // the 3D, if this screen can show it
+  hall?: Coming; // the 3D, if this screen can show it
 }) {
   const { factory, methods, weeks, first } = props;
   const { game, wanted, choose, problem } = useGame(weeks, first);
-  const { hall, lose } = useHall(props.hall);
+  const { hall, lose, note } = useHall(props.hall);
   const view = useRef<View>(null);
   const time = useTime(START, SPEEDS[0].speed, first.week.days, factory.numbers.open_minutes);
   const { now } = time;
@@ -171,6 +163,7 @@ export function Page(props: {
           </Suspense>
         </SidePanel>
       )}
+      {note}
       {hall === null ? (
         <div className="stage" />
       ) : (
@@ -236,26 +229,6 @@ function useGame(weeks: Weeks, first: Game) {
     }
   }
   return { game, wanted, choose, problem };
-}
-
-/** The 3D comes after the rest of the page. Until then: null. If it can't come, or while the window is
- * too small for it: undefined. */
-export function useHall(coming?: Promise<typeof View>, tooSmall = SMALL_SCREEN) {
-  const [hall, setHall] = useState<typeof View | null | undefined>(coming && null);
-  const lose = useCallback(() => setHall(undefined), []);
-  useEffect(() => {
-    // React calls a function that it is given, and a class is one: so a function that gives the class.
-    coming?.then((View) => setHall(() => View), lose);
-  }, [coming, lose]);
-  const whenItChanges = useCallback(
-    (tell: () => void) => {
-      tooSmall.addEventListener("change", tell);
-      return () => tooSmall.removeEventListener("change", tell);
-    },
-    [tooSmall],
-  );
-  const isSmall = useSyncExternalStore(whenItChanges, () => tooSmall.matches);
-  return { hall: isSmall ? undefined : hall, lose };
 }
 
 export function TimeBar(props: { factory: Factory; time: Time; days: number; day: number }) {

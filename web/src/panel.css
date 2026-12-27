@@ -123,7 +123,7 @@
     margin: 0;
     overflow-y: auto;
   }
-  .flat.has-panel .stage {
+  .flat.has-panel :is(.stage, .why-flat) {
     width: calc(100% - 372px - 2 * var(--edge));
     margin: 0;
   }

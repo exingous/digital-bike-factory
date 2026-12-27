@@ -369,20 +369,5 @@ function Hall(
   );
 }
 
-/** A phone: there the flat factory is easier to read, and loads faster. */
-export const SMALL_SCREEN = window.matchMedia("(max-width: 760px), (max-height: 480px)");
-
-/** The 3D is the largest part of the page, so it comes by itself. Not on a phone, and not on a computer
- * without a graphics chip: that is too slow, but ?view=3d in the address asks for it. */
-export function loadHall(): Promise<typeof View> | undefined {
-  const view = new URLSearchParams(window.location.search).get("view");
-  if (view === "flat" || SMALL_SCREEN.matches) return undefined;
-  const options = { failIfMajorPerformanceCaveat: view !== "3d" };
-  const canvas = document.createElement("canvas");
-  const test = canvas.getContext("webgl2", options) as WebGL2RenderingContext | null;
-  test?.getExtension("WEBGL_lose_context")?.loseContext(); // a browser has only a few
-  return test ? import("./hall/view.ts").then((file) => file.View) : undefined;
-}
-
 /** Visitors can ask their system for less movement. */
 export const isCalm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
