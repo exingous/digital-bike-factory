@@ -16,11 +16,11 @@ export function WeekPanel({ factory, waits }: { factory: Factory; waits: Waits }
   const areas = list([...steps, { name: "for a cart" }], [...waits.before, waits.cart]);
   const machines = list(factory.machines, waits.machines);
   const all = waits.machines.reduce((sum, minutes) => sum + minutes, 0);
-  if (all === 0) return <p className="lead">In this week no bike ever blocked a machine.</p>;
+  if (all === 0) return <p className="lead">In these weeks no bike ever blocked a machine.</p>;
   return (
     <>
       <p className="lead">
-        In the whole week, machines stood still for {duration(all)} because the bike on them was
+        In all these weeks, machines stood still for {duration(all)} because the bike on them was
         done but could not leave.
       </p>
       <Bars title="Where there was no place" rows={areas} most={areas[0].minutes} />
@@ -30,9 +30,9 @@ export function WeekPanel({ factory, waits }: { factory: Factory; waits: Waits }
         most={areas[0].minutes}
       />
       <p>
-        The hours of all blocked machines added up, from Monday to the end of the week, also what is
-        still to come. The same hours are on the map: at the area that was full, and at the machine
-        that had to wait for it.
+        The hours of all blocked machines added up, from the first Monday to the last day, also what
+        is still to come. The same hours are on the map: at the area that was full, and at the
+        machine that had to wait for it.
       </p>
     </>
   );

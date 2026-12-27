@@ -50,7 +50,7 @@ export type Machine = {
 export const looksLike = ({ step, conversion }: Machine) => conversion?.oldStep ?? step;
 
 export type Area = {
-  onPaper: number; // orders that nobody has started
+  onPaper: number; // bikes that nobody has started
   slots: (Bike | "kept" | undefined)[]; // kept: for a bike that is not here yet
   full: boolean;
 };
@@ -117,7 +117,7 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
   });
 
   for (const order of moves.orders) {
-    if (order.refused || order.arrives > minute || order.gone <= minute) continue;
+    if (order.arrives > minute || order.gone <= minute) continue;
     const bike = bikeOf(order, minute);
     const move = latest(order.moves, minute, (move) => move.minute);
     switch (move?.what) {
@@ -166,21 +166,25 @@ export function bikeOf(order: Order, minute: number): Bike {
     number: order.number,
     colour: order.painted <= minute ? order.colour : null,
     rush: order.rush,
-    late: !order.refused && order.deadline < minute,
+    late: order.deadline < minute,
   };
 }
 
-export type Numbers = { late: number; finished: number; refused: number };
+export type Numbers = { late: number; finished: number };
 
 /** The results from the opening until this minute. */
 export function numbersAt(results: Results, minute: number): Numbers {
   const until = (minutes: number[]) => minutes.filter((when) => when <= minute).length;
-  return {
-    late: until(results.late),
-    finished: until(results.finished),
-    refused: until(results.refused),
-  };
+  return { late: until(results.late), finished: until(results.finished) };
 }
+
+/** "Thursday", or "Thursday of week 3" with the week. There is no Saturday: day 5 is a Monday. */
+export function dayName({ workingDays }: Factory, day: number, withWeek = true): string {
+  const name = workingDays[day % workingDays.length];
+  return withWeek ? `${name} of week ${weekOf({ workingDays }, day)}` : name;
+}
+export const weekOf = ({ workingDays }: Pick<Factory, "workingDays">, day: number) =>
+  Math.floor(day / workingDays.length) + 1;
 
 /** Minute 560 of a day that opens at 08:00 is "17:20". */
 export function clock(factory: Factory, minuteOfDay: number): string {

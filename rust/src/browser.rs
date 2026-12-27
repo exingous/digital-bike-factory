@@ -181,13 +181,13 @@ impl Simulation {
             What::Converting {
                 conversion,
                 options,
-            } => (13, *options, conversion_numbers(conversion)),
-            What::Converted(conversion) => (14, 0, conversion_numbers(conversion)),
-            What::NotConverted(conversion) => (15, 0, conversion_numbers(conversion)),
-            What::ExpressPart(part) => (16, 0, express_numbers(part)),
-            What::Stays(repair) => (17, 0, repair_numbers(repair)),
-            What::CalledIn(call) => (18, 0, call_numbers(call)),
-            What::CameIn(repair) => (19, 0, repair_numbers(repair)),
+            } => (12, *options, conversion_numbers(conversion)),
+            What::Converted(conversion) => (13, 0, conversion_numbers(conversion)),
+            What::NotConverted(conversion) => (14, 0, conversion_numbers(conversion)),
+            What::ExpressPart(part) => (15, 0, express_numbers(part)),
+            What::Stays(repair) => (16, 0, repair_numbers(repair)),
+            What::CalledIn(call) => (17, 0, call_numbers(call)),
+            What::CameIn(repair) => (18, 0, repair_numbers(repair)),
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;

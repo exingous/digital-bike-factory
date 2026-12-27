@@ -1,19 +1,23 @@
 // What the page says about a machine, a waiting area or a bike, at one minute of the week. Why it is
 // so comes from why.ts. No drawing and no React here.
 
-import { type Bike, bikeOf, clock, type Floor } from "./day.ts";
+import { type Bike, bikeOf, clock, dayName, type Floor, weekOf } from "./day.ts";
 import { inMoney } from "./money.ts";
-import { type Call, latest, MINUTES_PER_DAY } from "./moves.ts";
+import { type Call, latest, MINUTES_PER_DAY, type Order } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 import {
   bikeIn,
+  bikesOf,
   chainFrom,
   type Here,
   isEnd,
   type Link,
+  orderIn,
+  ordersOnPaper,
   type Reason,
   reasonOf,
   ridesAt,
+  signAt,
   waitingAt,
 } from "./why.ts";
 
@@ -71,27 +75,87 @@ export const duration = (minutes: number) =>
 export const count = (number: number, what: string) =>
   `${number} ${what}${number === 1 ? "" : "s"}`;
 export const bikeName = (number: number) => `bike ${number + 1}`;
+export const orderName = (number: number) => `order ${number + 1}`;
 export const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
-/** "16:10", or "tomorrow at 10:20". Midnight is 24:00, still today. `at`: a word before a time of today. */
+const dayOf = ({ opens }: Factory, minute: number) =>
+  Math.floor((opens + minute - 1) / MINUTES_PER_DAY);
+
+/** "16:10", "tomorrow at 10:20" or "Thursday of week 3 at 10:20". Midnight is 24:00, still today. `at`: a
+ * word before a time of today. */
 export function when({ factory, floor }: Here, minute: number, at = ""): string {
-  const dayOf = (minute: number) => Math.floor((factory.opens + minute - 1) / MINUTES_PER_DAY);
-  const days = dayOf(minute) - dayOf(floor.minute);
-  const time = clock(factory, minute - days * MINUTES_PER_DAY - morningOf(floor.minute));
-  if (days === 0) return at + time;
-  if (days < 0) return `${days === -1 ? "yesterday" : `${-days} days ago`} at ${time}`;
-  return `${days === 1 ? "tomorrow" : `in ${days} days`} at ${time}`;
+  const [day, today] = [dayOf(factory, minute), dayOf(factory, floor.minute)];
+  const time = clock(factory, minute - day * MINUTES_PER_DAY);
+  if (day === today) return at + time;
+  const isThisWeek = weekOf(factory, day) === weekOf(factory, today); // no weekend between them
+  if (isThisWeek && day === today - 1) return `yesterday at ${time}`;
+  if (isThisWeek && day === today + 1) return `tomorrow at ${time}`;
+  return `${dayName(factory, day, !isThisWeek)} at ${time}`;
 }
-const morningOf = (minute: number) => minute - (minute % MINUTES_PER_DAY);
+
+/** The day when an order is due, short enough for a list: "Wed, week 2", "today" or "late". */
+export function dueDay({ factory, floor }: Here, deadline: number): string {
+  if (deadline < floor.minute) return "late";
+  const day = dayOf(factory, deadline);
+  if (day === dayOf(factory, floor.minute)) return "today";
+  return `${dayName(factory, day, false).slice(0, 3)}, week ${weekOf(factory, day)}`;
+}
+
+/** "6 red City", or "1 red City" for a single bike. */
+export const whatIsOrdered = (factory: Factory, bikes: Order[]) =>
+  `${bikes.length} ${bikes[0].colour} ${factory.models[bikes[0].model]}`;
+
+/** Of the bikes of one order: "1 on paper, 3 in work, 2 finished". */
+export function howFar(bikes: Order[], minute: number): string {
+  const finished = bikes.filter(({ gone }) => gone <= minute).length;
+  const started = bikes.filter(({ moves }) => moves.length > 0 && moves[0].minute <= minute).length;
+  const parts: [number, string][] = [
+    [bikes.length - started, "on paper"],
+    [started - finished, "in work"],
+    [finished, "finished"],
+  ];
+  return parts.flatMap(([number, what]) => (number > 0 ? [`${number} ${what}`] : [])).join(", ");
+}
+
+/** Where a bike is, in a few words: for a list. */
+export function whereNow(here: Here, bike: number): string {
+  const { factory, moves, floor } = here;
+  const { arrives, gone, deadline, moves: all } = moves.orders[bike];
+  if (arrives > floor.minute) return "not ordered yet";
+  if (gone <= floor.minute) {
+    return `finished ${when(here, gone, "at ")}${gone > deadline ? ", too late" : ""}`;
+  }
+  const what = latest(all, floor.minute, ({ minute }) => minute)?.what;
+  if (what === undefined) return "on paper";
+  const sign = signAt(here, bike);
+  if (sign === undefined) return "on a cart";
+  const area = factory.areas.find((one) => one.sign === sign);
+  if (area) return `waits before ${area.step}`;
+  const machine = factory.machines.find((one) => one.sign === sign);
+  return `${what === "beside" ? "beside" : "at"} ${machine?.name}`;
+}
 
 /** What this machine, area or bike does now, and why it stands still. */
 export function sentence(here: Here, sign: string): string {
   const bike = bikeIn(sign);
   if (bike !== undefined) return aboutBike(here, bike);
+  const order = orderIn(sign);
+  if (order !== undefined) return aboutOrder(here, order);
   const machine = here.factory.machines.findIndex((one) => one.sign === sign);
   if (machine >= 0) return aboutMachine(here, machine) + wasConverted(here, machine);
   const step = here.factory.areas.findIndex((one) => one.sign === sign);
   return aboutArea(here, step);
+}
+
+function aboutOrder(here: Here, number: number): string {
+  const { factory, moves, floor } = here;
+  const bikes = bikesOf(moves, number);
+  const [{ rush, arrives, deadline }] = bikes;
+  const what = `${whatIsOrdered(factory, bikes)} bike${bikes.length === 1 ? "" : "s"}`;
+  const kind = rush ? "A rush order: " : "";
+  const due = `due ${when(here, deadline, "at ")}`;
+  if (arrives > floor.minute) return `${kind}${what}, ${due}. It has not come yet.`;
+  return `${kind}${what}, ${due}. Now ${howFar(bikes, floor.minute)}.`;
 }
 
 function aboutBike(here: Here, number: number): string {
@@ -106,9 +170,6 @@ function aboutBike(here: Here, number: number): string {
   switch (move?.what) {
     case undefined:
       if (order.arrives > minute) return `${name} is not ordered yet.`;
-      if (order.refused) {
-        return `${name} is not built: the order was refused ${when(here, order.arrives, "at ")}.`;
-      }
       return `${name} is only on paper since ${when(here, order.arrives)}: nobody has started it.`;
     case "works":
       return `${name} is at ${factory.machines[move.machine].name}.`;
@@ -128,11 +189,12 @@ function aboutBike(here: Here, number: number): string {
   }
 }
 
-function aboutArea({ factory, floor }: Here, step: number): string {
+function aboutArea({ factory, moves, floor }: Here, step: number): string {
   const { onPaper, slots, full } = floor.areas[step];
   const places = factory.numbers.places[step];
   if (places === null) {
-    return `${count(onPaper, "new order")} ${onPaper === 1 ? "waits" : "wait"} on paper: nobody has started ${onPaper === 1 ? "it" : "them"}.`;
+    const orders = count(ordersOnPaper(moves, floor.minute).length, "order");
+    return `${count(onPaper, "bike")} of ${orders} ${onPaper === 1 ? "waits" : "wait"} on paper: nobody has started ${onPaper === 1 ? "it" : "them"}.`;
   }
   const here = waitingAt(floor, step).length;
   const coming = slots.filter((slot) => slot === "kept").length;

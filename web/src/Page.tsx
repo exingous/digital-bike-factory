@@ -8,8 +8,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { aboutThen, BRAINS } from "./brains.ts";
-import { clock, type Floor, rememberFloors, type State } from "./day.ts";
+import { aboutNow, BRAINS } from "./brains.ts";
+import { clock, dayName, type Floor, rememberFloors, type State } from "./day.ts";
 import { Legend } from "./FlatPicture.tsx";
 import { focusOn, heatOf } from "./focus.ts";
 import { Help } from "./Help.tsx";
@@ -25,7 +25,7 @@ import { ThingPanel, titleOf } from "./ThingPanel.tsx";
 import { type Time, useTime } from "./time.ts";
 import { WeekPanel } from "./WeekPanel.tsx";
 import type { Choice, Game, Weeks } from "./weeks.ts";
-import { bikeIn } from "./why.ts";
+import { bikeIn, orderIn } from "./why.ts";
 
 // Wednesday, far enough from the empty factory of Monday morning. Soon the evening shift comes.
 export const START = 2 * MINUTES_PER_DAY + 7 * 60 + 45;
@@ -58,7 +58,7 @@ export function Page(props: {
   const view = useRef<View>(null);
   const time = useTime(START, SPEEDS[0].speed, first.week.days, factory.numbers.open_minutes);
   const { now } = time;
-  const day = Math.floor(now / MINUTES_PER_DAY); // 0 is Monday
+  const day = Math.floor(now / MINUTES_PER_DAY); // 0 is the first Monday
   const morning = day * MINUTES_PER_DAY;
   const [open, setOpened] = useState<Open>();
   const setOpen = (next?: Open) => {
@@ -84,6 +84,7 @@ export function Page(props: {
     if (open?.what !== "thing") return undefined;
     return focusOn({ factory, moves, floor: floorOf(now) }, open.thing);
   }, [open, factory, moves, waits, floorOf, now]);
+  const playerCalled = (who: string) => methods.find(({ name }) => name === who) ?? game.who.method;
   const label = inWords(floorOf(now), clock(factory, now - morning));
 
   return (
@@ -122,16 +123,15 @@ export function Page(props: {
                     setOpen(open?.what === "learning" ? undefined : { what: "learning" })
                   }
                 >
-                  {game.choice.moment ? aboutThen(game.choice.moment, moves) : BRAINS.network.about}
+                  {aboutNow(playerCalled("network"), game.choice.moment)}
                 </button>
               ) : (
-                BRAINS[wanted.who].about
+                aboutNow(playerCalled(wanted.who))
               ))}
           </p>
         </div>
         <Results
           {...{ factory, now }}
-          weekday={game.week.weekdays[day]}
           rows={[
             { ...game.who, title: game.who.method.title, books },
             { ...game.rival, title: game.rival.method.title, books: rivalBooks },
@@ -143,10 +143,9 @@ export function Page(props: {
         />
       </header>
       {isMoneyOpen && (
-        <SidePanel title="The money of this week, so far" onClose={close}>
+        <SidePanel title="The money so far" onClose={close}>
           <MoneyPanel
             {...{ factory }}
-            week={game.week}
             who={{ title: game.who.method.title, moves: game.who.moves, books }}
             rival={{ title: game.rival.method.title, moves: game.rival.moves, books: rivalBooks }}
           />
@@ -154,9 +153,9 @@ export function Page(props: {
       )}
       {open?.what === "thing" && (
         <SidePanel title={titleOf(factory, open.thing)} onClose={close}>
-          <ThingPanel {...{ here }} week={game.week} thing={open.thing} onAsk={ask} />
+          <ThingPanel {...{ here }} thing={open.thing} onAsk={ask} />
           <button type="button" className="ask" onClick={() => setOpen({ what: "waits" })}>
-            Where do bikes wait the most in a whole week?
+            Where do bikes wait the most?
           </button>
         </SidePanel>
       )}
@@ -184,18 +183,19 @@ export function Page(props: {
         />
       )}
       <footer className="panel">
-        <TimeBar {...{ factory, time, day }} weekdays={game.week.weekdays} />
+        <TimeBar {...{ factory, time, day }} days={game.week.days} />
         <button
           type="button"
           className="more"
-          title="Another made-up week, with other orders and breakdowns"
+          title="Other made-up weeks, with other orders and breakdowns"
           onClick={() => {
-            // Another week has other bikes.
-            if (open?.what === "thing" && bikeIn(open.thing) !== undefined) close();
+            // Other weeks have other orders.
+            const thing = open?.what === "thing" ? open.thing : undefined;
+            if (bikeIn(thing) !== undefined || orderIn(thing) !== undefined) close();
             choose({ ...wanted, week: weeks.after(wanted.week) });
           }}
         >
-          New week
+          New weeks
         </button>
         {hall && <CameraButtons view={view} />}
         <Help
@@ -258,8 +258,8 @@ export function useHall(coming?: Promise<typeof View>, tooSmall = SMALL_SCREEN) 
   return { hall: isSmall ? undefined : hall, lose };
 }
 
-export function TimeBar(props: { factory: Factory; time: Time; weekdays: string[]; day: number }) {
-  const { factory, time, weekdays, day } = props;
+export function TimeBar(props: { factory: Factory; time: Time; days: number; day: number }) {
+  const { factory, time, days, day } = props;
   const { open_minutes } = factory.numbers;
   const minute = time.now % MINUTES_PER_DAY;
   const now = clock(factory, minute);
@@ -283,11 +283,13 @@ export function TimeBar(props: { factory: Factory; time: Time; weekdays: string[
           value={day}
           onChange={({ target }) => time.goTo(target.selectedIndex * MINUTES_PER_DAY + minute)}
         >
-          {weekdays.map((name, number) => (
-            <option key={name} value={number}>
-              {name}
-            </option>
-          ))}
+          {Array.from({ length: days }, (_, number) => dayName(factory, number)).map(
+            (name, number) => (
+              <option key={name} value={number}>
+                {name}
+              </option>
+            ),
+          )}
         </select>
       </div>
       <div className="day">

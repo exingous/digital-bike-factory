@@ -189,7 +189,8 @@ function drawArea(
     pen.font = font(size * (onPaper < 100 ? 0.36 : 0.26), 700);
     pen.textAlign = "center";
     pen.fillStyle = TEXT;
-    pen.fillText(String(onPaper), x + size * 0.7, y + size * (named ? 0.75 : 0.63));
+    const [middle, line] = [x + size * 0.72, y + size * (named ? 0.75 : 0.61)];
+    pen.fillText(String(onPaper), middle, line, size * 0.42);
   }
   // A rack: the bikes stand close together, each in its slot. More than fit only after a breakdown.
   const count = Math.max(places ?? 0, slots.length);

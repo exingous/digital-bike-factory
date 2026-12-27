@@ -7,7 +7,7 @@ export const MINUTES_PER_DAY = 24 * 60;
 
 /** How one method played the week. Every list is in order of time. */
 export type Moves = {
-  orders: Order[];
+  orders: Order[]; // each bike, those of one order of a customer one after the other
   jobs: Job[][]; // of each machine
   repairs: Broken[][]; // of each machine
   conversions: Conversion[][]; // of each machine
@@ -17,12 +17,12 @@ export type Moves = {
 };
 
 export type Order = {
-  number: number; // in the week, from 0
+  number: number; // of the bike, from 0
+  of: number; // the order of the customer: its place in the file of the week
   model: number;
   colour: string;
   rush: boolean;
   arrives: number; // on paper. The bike exists when its first job starts.
-  refused: boolean; // at that minute: then there is never a paper or a bike
   deadline: number;
   painted: number; // Infinity: never
   gone: number; // finished; Infinity: never
@@ -122,13 +122,16 @@ export function movesOf(factory: Factory, week: Week, events: Event[], findWay: 
   const { base_minutes, carts, paint_step } = factory.numbers;
   const stepsOf = (model: number) =>
     base_minutes[model].flatMap((minutes, step) => (minutes === null ? [] : [step]));
-  const orders: Order[] = week.orders.map((order, number) => ({
+  const bikes = week.orders.flatMap((order, of) =>
+    Array.from({ length: order.quantity }, () => ({ ...order, of })),
+  );
+  const orders: Order[] = bikes.map((order, number) => ({
     number,
+    of: order.of,
     model: order.model,
     colour: week.colours[order.colour],
     rush: order.rush,
     arrives: order.release,
-    refused: false,
     deadline: order.deadline,
     painted: NEVER,
     gone: NEVER,
@@ -145,10 +148,6 @@ export function movesOf(factory: Factory, week: Week, events: Event[], findWay: 
     order.places.push({ area, from, until: NEVER, slot: 0 });
 
   for (const event of events) {
-    if (event.what === "refused") {
-      orders[event.order].refused = true;
-      continue;
-    }
     const { minute, what, machine } = event;
     switch (what) {
       case "start": {
@@ -350,9 +349,8 @@ export function latest<Item>(
 }
 
 export type Results = {
-  late: number[]; // the minute each order became late
-  finished: number[]; // the minute each bike was finished
-  refused: number[]; // the minute each order was refused
+  late: number[]; // the minute each bike became late
+  finished: number[]; // the minute each one was finished
 };
 
 /** What the page counts on the day that opens at the minute `morning`, to know the numbers of any
@@ -361,16 +359,10 @@ export function resultsOf(factory: Factory, moves: Moves, morning: number): Resu
   const closes = morning + factory.numbers.open_minutes;
   const late: number[] = [];
   const finished: number[] = [];
-  const refused: number[] = [];
-  for (const order of moves.orders) {
-    const { arrives, deadline, gone } = order;
-    if (order.refused) {
-      if (arrives >= morning) refused.push(arrives);
-      continue; // it can't be late
-    }
+  for (const { deadline, gone } of moves.orders) {
     if (gone < morning) continue; // not here today
     if (gone <= closes) finished.push(gone);
     if (gone > deadline) late.push(Math.max(deadline + 1, morning));
   }
-  return { late, finished, refused };
+  return { late, finished };
 }

@@ -3,18 +3,56 @@
 // No drawing and no React here.
 
 import type { Bike, Floor } from "./day.ts";
-import { latest, MINUTES_PER_DAY, type Moves, type Stuck } from "./moves.ts";
+import { latest, MINUTES_PER_DAY, type Moves, type Order, type Stuck } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 
 /** What the page knows at one minute. */
 export type Here = { factory: Factory; moves: Moves; floor: Floor };
 
-/** What one can click on: a machine or an area, by its sign on the map, or a bike: "bike 411". */
+/** What one can click on: a machine or an area, by its sign on the map, a bike: "bike 411", or an order
+ * of a customer: "order 87". */
 const BIKE = "bike ";
+const ORDER = "order ";
 export const thingOf = (bike: number) => `${BIKE}${bike}`;
-/** The number of the order, if this thing is a bike. */
-export const bikeIn = (thing: string | undefined) =>
-  thing?.startsWith(BIKE) ? Number(thing.slice(BIKE.length)) : undefined;
+export const thingOfOrder = (order: number) => `${ORDER}${order}`;
+const numberIn = (thing: string | undefined, what: string) =>
+  thing?.startsWith(what) ? Number(thing.slice(what.length)) : undefined;
+/** Its number, if this thing is a bike. */
+export const bikeIn = (thing: string | undefined) => numberIn(thing, BIKE);
+/** Its number, if this thing is an order. */
+export const orderIn = (thing: string | undefined) => numberIn(thing, ORDER);
+
+/** Where this bike is, by the sign on the map. Nowhere: not ordered yet, on a cart, or finished. */
+export function signAt({ factory, moves, floor }: Here, bike: number): string | undefined {
+  const { steps, arrives, moves: all, places } = moves.orders[bike];
+  const move = latest(all, floor.minute, ({ minute }) => minute);
+  switch (move?.what) {
+    case undefined:
+      return arrives <= floor.minute ? factory.areas[steps[0]].sign : undefined;
+    case "works":
+    case "stuck":
+    case "beside":
+      return factory.machines[move.machine].sign;
+    case "waits": {
+      const place = latest(places, floor.minute, ({ from }) => from);
+      return factory.areas[place?.area ?? steps[0]].sign;
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** The orders of customers with bikes that nobody has started, the one that is due first first. */
+export function ordersOnPaper({ orders }: Moves, minute: number): number[] {
+  const isOnPaper = ({ arrives, moves: [first] }: Order) =>
+    arrives <= minute && (first === undefined || first.minute > minute);
+  const due = new Map(orders.filter(isOnPaper).map(({ of, deadline }) => [of, deadline]));
+  return [...due].sort((one, other) => one[1] - other[1]).map(([of]) => of);
+}
+
+/** The bikes of an order of a customer. */
+export const bikesOf = ({ orders }: Moves, order: number) =>
+  orders.filter(({ of }) => of === order);
 
 export type Reason =
   | { why: "works" | "changes colour"; until: number } // as planned: it can take longer
