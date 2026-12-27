@@ -31,6 +31,7 @@ from bikefactory.rules import (
     Network,
     _fingerprint,
     _with_fingerprints,
+    can_buy,
     can_pay_for_sooner,
     has_more_choices,
     learned_from_few,
@@ -135,7 +136,14 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
             if has_more_choices(start)
             else ("never learned to convert machines", "it has to decide that")
         )
-    elif start and can_pay_for_sooner(start) != factory.has_sooner_for_money:
+    elif start and can_buy(start) != bool(factory.stock):
+        knows, here = (
+            ("learned to buy material", "all of it is always there")
+            if can_buy(start)
+            else ("never learned to buy material", "it has to decide that")
+        )
+    # Whoever can buy has numbers for this too, even where nothing like that is for sale.
+    elif start and not can_buy(start) and can_pay_for_sooner(start) != factory.has_sooner_for_money:
         knows, here = (
             ("learned to pay for a machine to work again sooner", "nothing like that is for sale")
             if can_pay_for_sooner(start)
@@ -150,7 +158,9 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
             "knows don't fit, so it can't go on learning here. Train a new one from nothing: "
             "without --start-from"
         )
-    new = new_network(seed, factory.has_more_choices, factory.has_sooner_for_money)
+    new = new_network(
+        seed, factory.has_more_choices, factory.has_sooner_for_money, bool(factory.stock)
+    )
     numbers = tuple((start or new).numbers)
     about: dict[str, str | int | float] = {
         "seed": seed,

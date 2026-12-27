@@ -92,6 +92,8 @@ from bikefactory.rules import (
     MORE_FACTS,
     NETWORK_FILE,
     SOONER_FACTS,
+    STOCK_FACTS,
+    ExpertSettings,
     Method,
     Network,
     RuleName,
@@ -101,6 +103,7 @@ from bikefactory.rules import (
     load_network,
     method_called,
     save_expert,
+    save_expert_buying,
     save_genetic,
     save_network,
 )
@@ -113,12 +116,13 @@ from bikefactory.simulator import (
     average,
     draw_breakdowns,
     draw_variation,
+    play_many,
 )
 from bikefactory.stock import kinds
 from bikefactory.studio import training_room
 from bikefactory.text import clock, count, table
 from bikefactory.training_file import alone, let_others_go_first, save_training
-from bikefactory.tuning import ROUNDS, RUNS_A_ROUND, tune
+from bikefactory.tuning import ROUNDS, ROUNDS_FOR_BUYING, RUNS_A_ROUND, tune
 from bikefactory.workload import eligible_workers, raw_load
 
 DEFAULT_FACTORY = Path("data/factory.json")
@@ -196,8 +200,8 @@ def _material(factory: Factory) -> str:
         + table(
             ["Material", "Step", "Normal", "Express", "m³ a bike", "m³ a day", "Bought for"], rows
         )
-        + "\nBought for: the same simple rule buys for every method, each morning, up to so many\n"
-        "usual days of work. By express only if it would run out before."
+        + "\nBought for: the simple rule buys each morning, up to so many usual days of work, for\n"
+        "every method that never learned to. By express only if it would run out before."
     )
 
 
@@ -452,9 +456,31 @@ def _compare(args: argparse.Namespace) -> str:
         _warning(factory, methods)
         + _beginner(methods[-1])
         + _render_comparison(comparison, args.all_pairs, factory)
+        + (_what_buying_wins(comparison, factory, args.cores) if factory.stock else "")
         + f"\n\nAdded {added} lines to {runs_file}, for commit {commit[:7]}"
         + (changes if uncommitted == "yes" else "")
         + "."
+    )
+
+
+def _what_buying_wins(comparison: Comparison, factory: Factory, cores: int) -> str:
+    """The expert rule plays the normal runs once more, and the simple rule buys for it."""
+    [(expert, settings)] = [
+        (method, method.rule)
+        for method in comparison.methods
+        if isinstance(method.rule, ExpertSettings)
+    ]
+    no_way_to_buy = {"days_to_spare": None, "express_days_to_spare": None}
+    first = comparison.first_week
+    runs = Runs(factory, comparison.pool).started(range(first, first + comparison.weeks))
+    [without] = play_many(runs, [settings.model_copy(update=no_way_to_buy)], cores)
+    with_it = [aim(run) for run in comparison.played("normal", expert)]
+    gap = difference(with_it, [aim(run) for run in without], decimals=0)
+    return (
+        "\n\nWhat buying well can win: on the normal runs, the expert rule earns "
+        f"{in_words(aim(average(without)), factory)} a week\nwhen the simple rule buys for it. "
+        f"Buying itself wins it {gap.average:+,.0f} ± {gap.margin:,.0f}: "
+        f"{_VERDICTS[gap.verdict]}."
     )
 
 
@@ -535,11 +561,22 @@ def _tune(args: argparse.Namespace) -> str:
     _check_folder_of(args.save)
     began = time.perf_counter()
     let_others_go_first()
-    settings = tune(factory, args.seed, cores=args.cores, say=_say)
+    rounds = ROUNDS_FOR_BUYING if args.only_buying else ROUNDS
+    runs = f"tuning runs 1 to {rounds * RUNS_A_ROUND}"
+    how = {"factory": str(args.factory), "on": runs, "seed": args.seed}
+    if args.only_buying:
+        if not factory.stock:
+            raise UsageError(f"--only-buying: in {args.factory} nobody buys material.")
+        before = load_expert(args.save)
+        assert isinstance(before.rule, ExpertSettings)
+        settings = tune(
+            factory, args.seed, rounds, cores=args.cores, say=_say, only_buying=before.rule
+        )
+        save_expert_buying(settings, args.save, how)
+    else:
+        settings = tune(factory, args.seed, rounds, cores=args.cores, say=_say)
+        save_expert(settings, args.save, factory, how)
     took = time.perf_counter() - began
-    runs = f"tuning runs 1 to {ROUNDS * RUNS_A_ROUND}"
-    tuned = {"factory": str(args.factory), "on": runs, "seed": args.seed}
-    save_expert(settings, args.save, factory, tuned)
     return f"Tuned on {runs} in {took:.0f} s. Wrote {args.save}."
 
 
@@ -834,7 +871,7 @@ def _show_genetic(args: argparse.Namespace) -> str:
     assert isinstance(weights, Weights)
     weeks = UNSEEN_WEEKS[:60]  # enough to see what matters most
     lost = lost_without(factory, weights, weeks)
-    group_of = {**FACTS, **MORE_FACTS, **SOONER_FACTS}
+    group_of = {**FACTS, **MORE_FACTS, **SOONER_FACTS, **STOCK_FACTS}
     known = weights.root.keys()
     more = "\nIt converts a machine if the sum of the facts about that is above 0." + (
         " It pays for an express part,\nand for a mechanic who stays or is called in, by the "
@@ -842,6 +879,11 @@ def _show_genetic(args: argparse.Namespace) -> str:
         if SOONER_FACTS.keys() <= known
         else ""
     )
+    if STOCK_FACTS.keys() <= known:
+        more += (
+            "\nEach morning it buys material until there is enough for the days until a delivery, "
+            "times\n2 to the power of the sum of the facts about buying."
+        )
 
     def in_dollars(what: str) -> str:
         return f"{lost[what].average:,.0f} ± {lost[what].margin:,.0f}"
@@ -1222,6 +1264,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=EXPERT_FILE,
         metavar="FILE",
         help=f"where the settings go (default: {EXPERT_FILE})",
+    )
+    tune_.add_argument(
+        "--only-buying",
+        action="store_true",
+        help="keep the settings of that file, but for how much material to buy",
     )
     _add_cores_option(tune_)
     _add_factory_option(tune_)

@@ -24,6 +24,7 @@ from bikefactory.results import BikeResult, Downtime, RunNumbers, Visit, run_num
 from bikefactory.rules import Rule, can_choose, learned_from_few, what_it_cant_choose
 from bikefactory.simulator import (
     BlockedEvent,
+    DeliveryEvent,
     Event,
     JobEvent,
     RepairEvent,
@@ -68,6 +69,7 @@ _CHOICES = (
     ("Pay for a van that brings the part?", "express part", "sooner for money"),
     ("Call in the mechanic who is at home?", "called in", "sooner for money"),
     ("Pay the mechanic to stay and finish?", "stays", "sooner for money"),
+    ("How much to buy of this material?", "bought", "buying"),
 )
 
 
@@ -81,15 +83,26 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
         factory.parts_can_come_by_van,
         factory.mechanics_can_be_called_in,
         factory.mechanics_can_stay,
+        factory.stock,
     )
     log = run.log()
-    happened = Counter[str](event.what for event in log)
+    happened = Counter[str](event.what for event in log if not isinstance(event, DeliveryEvent))
+    # By express and normally on one morning is one answer. What the run begins with is none.
+    happened["bought"] = len(
+        {
+            (event.minute, event.delivery.material)
+            for event in log
+            if isinstance(event, DeliveryEvent)
+            and event.what == "bought"
+            and event.delivery.arrives > event.minute
+        }
+    )
     only_one = Counter[str](
         event.what
         for event in log
         if isinstance(event, JobEvent | RepairEvent) and event.options == 1
     )
-    nothing = [only_one["choice"], only_one["sent"], run.conversions_unseen(), 0, 0, 0]
+    nothing = [only_one["choice"], only_one["sent"], run.conversions_unseen(), 0, 0, 0, 0]
     rows = []
     kinds = zip(_CHOICES, exists, run.choices_made(), nothing, strict=True)
     for (question, yes, facts), there_is, asked, no_choice in kinds:
@@ -98,6 +111,8 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
         said_yes = happened[yes] if yes else ""
         if facts is None or can_choose(rule, facts):
             rows.append([question, asked, no_choice, asked - no_choice, said_yes, who])
+        elif facts == "buying":
+            rows.append([question, asked, "", 0, said_yes, "the simple rule"])
         else:
             rows.append([question, asked, "", 0, said_yes, "nobody, always no"])
     headers = ["Choice", "Asked", "Nothing to choose", "Answered", "Yes", "By"]
@@ -504,7 +519,7 @@ def _material(factory: Factory, numbers: RunNumbers, at: partial[str]) -> list[s
         f"On average {m3(warehouse.average_there)} of that were there, and the rest was kept "
         "free for what was on its way. "
         f"{count(warehouse.purchases, 'purchase')} for {amount(warehouse.paid, currency, 0)}, "
-        f"{express}. Nobody chooses what to buy yet: the same simple rule buys for every method."
+        f"{express}."
     )
     return [f"{text}\n{fill(note, 88)}"]
 

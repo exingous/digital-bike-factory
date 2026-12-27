@@ -40,6 +40,9 @@ class ExpertSettings(_Record):
     blocked_machine_wins: _Marks
     conversion_must_ease: _Marks  # whether a machine is converted (D-048)
     help_must_win_hours: _Marks  # whether a van or a mechanic from home is paid for (D-051)
+    # How much material it buys (D-065). None: the simple rule buys for it.
+    days_to_spare: _Marks | None = None
+    express_days_to_spare: _Marks | None = None
 
 
 _Weight = Annotated[float, Field(strict=True, allow_inf_nan=False)]
@@ -54,6 +57,8 @@ MORE_FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_
 SOONER_FACTS: Mapping[str, str] = {
     name: group for name, group, *_ in bikefactory_core.sooner_facts()
 }
+# And of the material that a job needs, and of what could be bought (D-065).
+STOCK_FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.stock_facts()}
 
 # The genetic algorithm and the network in data/ learned before these facts were there. That is
 # how they are recognised, and rust/src/published.rs shows them fewer conversions. E11-S05 trains
@@ -74,7 +79,8 @@ def facts_in(factory: Factory) -> Mapping[str, str]:
     return {
         **FACTS,
         **(MORE_FACTS if factory.has_more_choices else {}),
-        **(SOONER_FACTS if factory.has_sooner_for_money else {}),
+        **(SOONER_FACTS if factory.has_sooner_for_money or factory.stock else {}),
+        **(STOCK_FACTS if factory.stock else {}),
     }
 
 
@@ -85,7 +91,8 @@ _OTHER_FACTS = f"{_FACTS_HAVE_CHANGED}: `bikefactory train genetic`"
 class Weights(RootModel[Mapping[str, _Weight]]):
     """How much each fact counts for whoever chooses by their sum: above 0, more of it is better.
     rust/src/weighted_sum.rs does the sum. Without `MORE_FACTS` no machine is
-    converted. Without `SOONER_FACTS` nobody pays for a machine to work again sooner."""
+    converted. Without `SOONER_FACTS` nobody pays for a machine to work again sooner. Without
+    `STOCK_FACTS` the simple rule buys."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -94,13 +101,14 @@ class Weights(RootModel[Mapping[str, _Weight]]):
         odd = self.root.keys() ^ FACTS.keys()
         # `^`: what is only in one of the two. The published ones miss a fact about jobs too.
         more, published = MORE_FACTS.keys(), MORE_FACTS.keys() ^ _SINCE_PUBLISHED
-        if odd and odd not in (more, more | SOONER_FACTS.keys(), published):
+        with_sooner = more | SOONER_FACTS.keys()
+        if odd and odd not in (more, with_sooner, with_sooner | STOCK_FACTS.keys(), published):
             raise ValueError(f"missing or unknown: {', '.join(sorted(odd))}. {_OTHER_FACTS}")
         return self
 
     def in_order(self) -> list[float]:
         """As Rust wants them: only the numbers, in the order of its list."""
-        names = (*FACTS, *MORE_FACTS, *SOONER_FACTS)
+        names = (*FACTS, *MORE_FACTS, *SOONER_FACTS, *STOCK_FACTS)
         return [self.root[name] for name in names if name in self.root]
 
 
@@ -112,22 +120,30 @@ class Network:
     numbers: Sequence[float]
 
 
-def new_network(seed: int, with_more: bool = False, with_sooner: bool = False) -> Network:
+def new_network(
+    seed: int, with_more: bool = False, with_sooner: bool = False, with_stock: bool = False
+) -> Network:
     """Random numbers: it has learned nothing. `with_more`: for a factory that has more choices.
-    `with_sooner`: for one with express parts, or with mechanics who are called in or stay."""
+    `with_sooner`: for one with express parts, or with mechanics who are called in or stay.
+    `with_stock`: for one that has to buy its material."""
     luck = random.Random(f"new network {seed}")
-    sizes = bikefactory_core.network_first_sizes(with_more, with_sooner)
+    sizes = bikefactory_core.network_first_sizes(with_more, with_sooner, with_stock)
     return Network(tuple(round(luck.gauss(0, size), 4) for size in sizes))
 
 
 def has_more_choices(network: Network) -> bool:
     """Whether it has numbers for `MORE_FACTS`: it can convert machines."""
-    return len(network.numbers) > len(bikefactory_core.network_first_sizes(False, False))
+    return len(network.numbers) > len(bikefactory_core.network_first_sizes(False, False, False))
 
 
 def can_pay_for_sooner(network: Network) -> bool:
     """Whether it has numbers for `SOONER_FACTS`. If not, it never pays."""
-    return len(network.numbers) > len(bikefactory_core.network_first_sizes(True, False))
+    return len(network.numbers) > len(bikefactory_core.network_first_sizes(True, False, False))
+
+
+def can_buy(network: Network) -> bool:
+    """Whether it has numbers for `STOCK_FACTS`. If not, the simple rule buys for it."""
+    return len(network.numbers) > len(bikefactory_core.network_first_sizes(True, True, False))
 
 
 def learned_from_few(rule: "Rule") -> bool:
@@ -135,7 +151,7 @@ def learned_from_few(rule: "Rule") -> bool:
     conversions were offered. It still gets only those."""
     if isinstance(rule, Weights):
         return {**FACTS, **MORE_FACTS}.keys() - rule.root.keys() == _SINCE_PUBLISHED
-    now = len(bikefactory_core.network_first_sizes(True, False))
+    now = len(bikefactory_core.network_first_sizes(True, False, False))
     then = now - 16 * len(_SINCE_PUBLISHED)  # 16 numbers for each fact
     return isinstance(rule, Network) and len(rule.numbers) == then
 
@@ -150,18 +166,20 @@ Rule = (
 
 
 def can_choose(rule: Rule, facts: str) -> bool:
-    """Whether it has an answer of its own to the questions about these facts: "conversion"
-    or "sooner for money". Whoever has none converts no machine and pays for no help: no other rule
-    answers instead."""
+    """Whether it has an answer of its own to the questions about these facts: "conversion",
+    "sooner for money" or "buying". Whoever has none converts no machine and pays for no help: no
+    other rule answers instead. Only what to buy is then left to the simple rule."""
     match rule:
         case Weights():
-            groups = {**FACTS, **MORE_FACTS, **SOONER_FACTS}
+            groups = {**FACTS, **MORE_FACTS, **SOONER_FACTS, **STOCK_FACTS}
             return facts in {groups[name] for name in rule.root}
         case Network():
-            is_sooner = facts == "sooner for money"
-            return can_pay_for_sooner(rule) if is_sooner else has_more_choices(rule)
+            answers = {"sooner for money": can_pay_for_sooner, "buying": can_buy}
+            return answers.get(facts, has_more_choices)(rule)
+        case ExpertSettings():
+            return facts != "buying" or rule.days_to_spare is not None
         case _:
-            return isinstance(rule, ExpertSettings)
+            return False
 
 
 def what_it_cant_choose(rule: Rule, factory: Factory) -> str:
@@ -186,6 +204,13 @@ def what_it_cant_choose(rule: Rule, factory: Factory) -> str:
     if cant:
         why = "It never learned to" if isinstance(rule, Weights | Network) else "It has no rule to"
         text.append(f"{why} {' or to '.join(cant)}, so it never does.")
+    if factory.stock and not can_choose(rule, "buying"):
+        text.append(
+            "It never learned to buy material or to see how much is left, so the simple rule buys "
+            "for it."
+            if isinstance(rule, Weights | Network)
+            else "It has no rule of its own to buy material, so the simple rule buys for it."
+        )
     return " ".join(text)
 
 
@@ -273,11 +298,12 @@ def _factory_fingerprint(factory: Factory) -> str:
     return _fingerprint(factory.model_dump_json(exclude={"money": says_nothing}))
 
 
-def _facts_fingerprint(with_more: bool, with_sooner: bool) -> str:
+def _facts_fingerprint(with_more: bool, with_sooner: bool, with_stock: bool) -> str:
     """Of the names, groups, scales and limits. A fact that gets another meaning needs another
     name: that can't be seen from here."""
     more = bikefactory_core.more_facts() if with_more else []
-    more += bikefactory_core.sooner_facts() if with_sooner else []
+    more += bikefactory_core.sooner_facts() if with_sooner or with_stock else []
+    more += bikefactory_core.stock_facts() if with_stock else []
     return _fingerprint(json.dumps(bikefactory_core.facts() + more))
 
 
@@ -291,13 +317,14 @@ def learned_in(factory: Factory, trained: Mapping[str, str | int | float]) -> bo
 
 
 def _knows_todays_facts(trained: Mapping[str, str | int | float]) -> bool:
-    kinds = (False, False), (True, False), (True, True)
+    kinds = (False,) * 3, (True, False, False), (True, True, False), (True,) * 3
     known = [_facts_fingerprint(*kind) for kind in kinds]
     return trained.get("facts_fingerprint") in [*known, _PUBLISHED_WITH]
 
 
 class _ExpertFile(_Record):
     tuned: Mapping[str, str | int]  # how, for the reader
+    buying_tuned: Mapping[str, str | int] = {}  # the same, if that was done on its own
     settings: ExpertSettings
 
 
@@ -336,6 +363,15 @@ def save_expert(
 ) -> None:
     how = {**tuned, "factory_fingerprint": _factory_fingerprint(factory)}
     _save(path, {"tuned": how, "settings": settings.model_dump()})
+
+
+def save_expert_buying(
+    settings: ExpertSettings, path: Path, tuned: Mapping[str, str | int]
+) -> None:
+    """In a file that is there already: how its other settings were tuned stays."""
+    file = _load(path, _ExpertFile, DataError)
+    new = file.model_copy(update={"buying_tuned": tuned, "settings": settings})
+    _save(path, new.model_dump())
 
 
 def load_genetic(path: Path = GENETIC_FILE) -> Method:
@@ -389,7 +425,7 @@ def _with_fingerprints(
         **trained,
         "factory_fingerprint": _factory_fingerprint(factory),
         "facts_fingerprint": _facts_fingerprint(
-            factory.has_more_choices, factory.has_sooner_for_money
+            factory.has_more_choices, factory.has_sooner_for_money, bool(factory.stock)
         ),
     }
 

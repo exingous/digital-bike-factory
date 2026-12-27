@@ -12,6 +12,7 @@ from bikefactory.runs import Runs
 from bikefactory.simulator import HALF_OF_THE_CORES, average, play_many
 
 ROUNDS = 20
+ROUNDS_FOR_BUYING = 6  # for only two settings
 RUNS_A_ROUND = 12  # of three weeks each, and new ones each round
 CANDIDATES = 32
 KEPT = 8
@@ -31,6 +32,8 @@ _START = {
 # The same for whether to convert a machine. In a factory without that choice it changes nothing, so
 # it stays as it is.
 _START_FOR_CONVERSIONS = {"conversion_must_ease": (1.0, 1.0)}
+# And for how much material to buy, in a factory with stock.
+_START_FOR_BUYING = {"days_to_spare": (3.0, 0.5), "express_days_to_spare": (1.0, 0.5)}
 _NOT_TUNED = {"help_must_win_hours": 1.0}
 
 
@@ -41,15 +44,24 @@ def tune(
     runs: int = RUNS_A_ROUND,
     cores: int = HALF_OF_THE_CORES,
     say: Callable[[str], None] = print,
+    only_buying: ExpertSettings | None = None,
 ) -> ExpertSettings:
     """Each round draws settings around the best ones so far, lets them all play the same runs,
     and moves to the average of those that did best. The draws get closer and closer.
 
-    The best is the highest profit (D-046).
+    The best is the highest profit (D-046). `only_buying`: the settings to keep, all but the two
+    about buying material.
     """
     luck = random.Random(f"expert rule {seed}")
     # On a logarithmic scale: twice as much is as far as half as much, and nothing gets below 0.
-    start = _START | (_START_FOR_CONVERSIONS if factory.machines_can_be_converted else {})
+    start = {
+        **_START,
+        **(_START_FOR_CONVERSIONS if factory.machines_can_be_converted else {}),
+        **(_START_FOR_BUYING if factory.stock else {}),
+    }
+    others = _where_it_starts()
+    if only_buying:
+        start, others = _START_FOR_BUYING, dict(only_buying)
     middle = {name: math.log(value) for name, (value, _) in start.items()}
     spread = {name: width for name, (_, width) in start.items()}
     for number in range(rounds):
@@ -57,7 +69,7 @@ def tune(
             {name: luck.gauss(middle[name], spread[name]) for name in middle}
             for _ in range(CANDIDATES)
         ]
-        rules = [_settings(candidate) for candidate in candidates]
+        rules = [_settings(candidate, others) for candidate in candidates]
         first = number * runs + 1
         met = Runs(factory, "tuning").started(range(first, first + runs))
         profits = [aim(average(played)) for played in play_many(met, rules, cores)]
@@ -70,11 +82,16 @@ def tune(
             spread[name] = (spread[name] + statistics.stdev(values)) / 2
         earned = in_words(statistics.fmean(profits[place] for place in ranking[:KEPT]), factory)
         say(f"round {number + 1} of {rounds}: the best {KEPT} of {CANDIDATES} earn {earned} a week")
-    return _settings(middle)
+    return _settings(middle, others)
 
 
-def _settings(logarithms: dict[str, float]) -> ExpertSettings:
+def _where_it_starts() -> dict[str, float | None]:
+    """For the settings that change nothing in this factory: they stay there."""
+    start = _START_FOR_CONVERSIONS | _START_FOR_BUYING
+    return {**_NOT_TUNED, **{name: value for name, (value, _) in start.items()}}
+
+
+def _settings(logarithms: dict[str, float], others: dict[str, float | None]) -> ExpertSettings:
     """Three digits are enough, and can be read."""
     values = {name: float(f"{math.exp(value):.3g}") for name, value in logarithms.items()}
-    unchanged = _NOT_TUNED | {name: value for name, (value, _) in _START_FOR_CONVERSIONS.items()}
-    return ExpertSettings.model_validate(unchanged | values)
+    return ExpertSettings.model_validate(others | values)

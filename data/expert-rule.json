@@ -5,6 +5,11 @@
     "seed": 1,
     "factory_fingerprint": "904c6f227c60"
   },
+  "buying_tuned": {
+    "factory": "data/factory-with-stock.json",
+    "on": "tuning runs 1 to 72",
+    "seed": 1
+  },
   "settings": {
     "work_takes_times": 1.04,
     "long_job_costs": 1.33,
@@ -16,6 +21,8 @@
     "next_area_full_costs": 0.528,
     "blocked_machine_wins": 2.29,
     "conversion_must_ease": 1.19,
-    "help_must_win_hours": 1.0
+    "help_must_win_hours": 1.0,
+    "days_to_spare": 5.47,
+    "express_days_to_spare": 1.61
   }
 }
