@@ -554,7 +554,8 @@ class Simulation:
         self._core.convert(place)
 
     def trios(self) -> list[Trio]:
-        """The jobs that can start now; empty while there is something else to choose."""
+        """The jobs that can start now; empty while there is something else to choose. Of several
+        bikes that look the same (same order, same step), only the first is in here."""
         return [self._named_trio(trio) for trio in self._core.trios()]
 
     def choose(self, place: int) -> None:

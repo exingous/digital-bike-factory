@@ -4,11 +4,13 @@ import json
 import random
 import statistics
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from random_days import (
     cramped,
+    in_batches,
     small_breakdowns,
     small_day,
     small_factory,
@@ -22,7 +24,7 @@ from rule_check import Answer, Help, Offer, check_run, enough_rest, follow_the_m
 
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
-from bikefactory.rules import ExpertSettings, Rule, load_expert
+from bikefactory.rules import ExpertSettings, Rule, load_expert, load_genetic, load_network
 from bikefactory.runs import Runs
 from bikefactory.simulator import (
     BlockedEvent,
@@ -31,6 +33,7 @@ from bikefactory.simulator import (
     Call,
     CallEvent,
     ConversionEvent,
+    Event,
     ExpressEvent,
     ExpressPart,
     JobEvent,
@@ -264,6 +267,46 @@ def test_a_job_whose_machine_breaks_goes_on_after_the_repair_with_the_minutes_it
         (190, "end"),
     ]
     assert played.finished() == {"O1": 190}
+
+
+def test_two_stopped_jobs_are_one_option_only_if_as_much_is_left_of_the_same_workers_job(
+    factory: Factory,
+) -> None:
+    def offered(speeds: dict[str, float], second_breaks_at: int) -> list[tuple[str, str, int]]:
+        """Two equal bikes with a weld of 20 minutes, both stopped, when a machine works again."""
+        welding = with_a_mechanic(
+            factory,
+            models={"City": {"minutes": {"Weld": 20}}},
+            workers={n: {"shift": "Day", "speed": {"Weld": speed}} for n, speed in speeds.items()},
+            machines=[{"id": id, "step": "Weld"} for id in ("left", "right")]
+            + [{"id": step, "step": step} for step in ("Cut", "Paint", "Assemble")],
+        )
+        day = orders(welding, {}, {})
+        breakdowns = [
+            Breakdown(5, "left", "small", 60),  # repaired at 65
+            Breakdown(second_breaks_at, "right", "small", 60),  # after that
+        ]
+        run = Simulation(welding, day, as_planned(welding, day), breakdowns)
+        for order in ("O1", "O2"):
+            while run.repairs():
+                run.send_mechanic(0)
+            run.choose([trio.order for trio in run.trios()].index(order))
+        while run.repairs():
+            run.send_mechanic(0)
+        assert run.now == 65
+        return [(trio.order, trio.worker, trio.planned_minutes) for trio in run.trios()]
+
+    # Ana welds O1 from 0 to 5, so 15 minutes are left. Then she starts O2 on the right machine.
+    alone = {"Ana": 1.0}
+    assert offered(alone, second_breaks_at=10) == [("O1", "Ana", 15)]  # 15 left of both
+    assert offered(alone, second_breaks_at=12) == [("O1", "Ana", 15), ("O2", "Ana", 13)]
+    # Ben starts O2 at 0 and needs 40 minutes, so 15 are left at 25. They are 7.5 for Ana.
+    assert offered({"Ana": 1.0, "Ben": 0.5}, second_breaks_at=25) == [
+        ("O1", "Ana", 15),
+        ("O1", "Ben", 30),
+        ("O2", "Ana", 8),
+        ("O2", "Ben", 15),
+    ]
 
 
 def test_a_change_of_colour_that_a_breakdown_interrupts_has_to_be_done_again(
@@ -580,6 +623,8 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
             days = list(Runs(large, "tuning").run(seed, days=luck.randint(1, 2)).days)
         elif seed % 4 >= 2:
             factory = with_carts(random.Random(f"carts {seed}"), factory)
+        if seed >= 4 and seed % 9 < 4:  # equal bikes, which are offered once
+            days = [in_batches(random.Random(f"batches {seed}"), factory, day) for day in days]
         if seed % 7 == 1:  # no orders come on the last day, as on Saturday
             days.append(Day(id="rest", seed=0, orders=()))
         variation = draw_variation(factory, days, seed)
@@ -695,8 +740,53 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
         )
         met["machine broken at the end"] += bool(replay.broken)
         met["bike blocked at the end"] += bool(replay.blocked)
-    # All 53 rare situations were met at least 3 times, or the days are too easy to prove much.
-    assert len(met) == 53 and min(met.values()) >= 3, met.most_common()
+    # All 54 rare situations were met at least 3 times, or the days are too easy to prove much.
+    assert len(met) == 54 and min(met.values()) >= 3, met.most_common()
+
+
+def test_every_method_plays_as_if_each_of_several_equal_bikes_were_offered() -> None:
+    """4 bikes in a row are equal here. In the second run they are of 4 models with the same
+    numbers: that helps nobody to choose, but now each of them is offered. How long their jobs
+    really take differs, and nobody is told."""
+    data = json.loads((ROOT / "data/factory.json").read_text("utf-8"))
+    names = {model: [f"{model} {n}" for n in range(4)] for model in data["models"]}
+    for by_model in data["models"], data["money"]["bikes"]:
+        for model in list(by_model):
+            by_model |= dict.fromkeys(names[model], by_model[model])
+            del by_model[model]
+    data["orders_can_be_refused"] = False  # so that many bikes wait
+    factory = Factory.model_validate(data)
+    days = Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, days=2).days
+
+    def play(rule: Rule, how_many_models: int) -> tuple[list[Event], int]:
+        batches = []
+        for day in days:
+            orders = []
+            for place, order in enumerate(day.orders):
+                first, number = day.orders[place - place % 4], place % 4 % how_many_models
+                changes = {"id": order.id, "model": names[first.model][number]}
+                orders.append(first.model_copy(update=changes))
+            batches.append(day.model_copy(update={"orders": tuple(orders)}))
+        variation = draw_variation(factory, batches, "batches")
+        breakdowns = draw_breakdowns(factory, "batches", days=2)
+        run = Simulation(factory, batches, variation, breakdowns)
+        run.play(rule)
+        jobs = [event for event in run.log() if isinstance(event, JobEvent)]
+        log = [replace(e, options=None) if isinstance(e, JobEvent) else e for e in run.log()]
+        return log, sum(event.options or 0 for event in jobs)
+
+    for rule in (
+        "oldest-first",
+        "closest-deadline",
+        "quickest-first",
+        load_expert(ROOT / "data/expert-rule.json").rule,
+        load_genetic(ROOT / "data/genetic-algorithm.json").rule,
+        load_network(ROOT / "data/network.json").rule,
+    ):
+        offered_once, once = play(rule, how_many_models=1)
+        all_offered, all_of_them = play(rule, how_many_models=4)
+        assert offered_once == all_offered
+        assert once < all_of_them
 
 
 def test_no_mechanic_of_the_large_factory_is_in_two_places_or_without_11_hours_of_rest() -> None:

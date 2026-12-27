@@ -1,7 +1,7 @@
 //! The ways to choose. Whoever chooses gets what can be seen and the possible trios (or
 //! repairs), and answers with the place of its favourite in that list.
 
-use crate::choices::{Repair, Trio};
+use crate::choices::{Jobs, Repair, Trio};
 use crate::conversion::Conversion;
 use crate::expert::{self, ExpertSettings};
 use crate::factory::{Factory, Order};
@@ -65,9 +65,10 @@ impl Rule {
         }
     }
 
-    /// The place of the job to start. `trios` is never empty.
-    pub fn choose_job(&self, factory: &Factory, floor: &Floor, trios: &[Trio]) -> usize {
+    /// The place in `Jobs::trios` of the job to start. There is always one.
+    pub fn choose_job(&self, factory: &Factory, floor: &Floor, jobs: &Jobs) -> usize {
         let bikes = &floor.bikes;
+        let trios = &jobs.trios;
         match self {
             // `|trio| ...` is a small function: it gives the number that has to be the lowest.
             Rule::OldestFirst => lowest_bike(trios, |trio| bikes[trio.bike].order.release as f64),
@@ -79,7 +80,7 @@ impl Rule {
             }),
             Rule::Expert(settings) => expert::choose_job(settings, factory, floor, trios),
             Rule::WeightedSum(weights) => weighted_sum::choose_job(weights, factory, floor, trios),
-            Rule::Network(network) => network.choose_job(factory, floor, trios),
+            Rule::Network(network) => network.choose_job(factory, floor, jobs),
         }
     }
 
@@ -192,7 +193,7 @@ fn first_by<T>(list: &[T], compare: impl Fn(&T, &T) -> Ordering) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::choices::{possible_repairs, possible_trios};
+    use crate::choices::{possible_jobs, possible_repairs};
     use crate::factory::{FactoryNumbers, Order, Shift, Worker};
     use crate::facts::{Fact, JOB_FACTS, REPAIR_FACTS};
     use crate::floor::{Area, Bike, BikeState, Broken, Machine, MachineState};
@@ -216,15 +217,15 @@ mod tests {
             Rule::Network(Box::new(network(&[]))),
             Rule::Network(Box::new(farthest_from_average())),
         ];
-        let mut trios = possible_trios(&factory, &floor);
+        let mut jobs = possible_jobs(&factory, &floor);
         let mut repairs = possible_repairs(&factory, &floor);
         for rule in &rules {
-            let job = trios[rule.choose_job(&factory, &floor, &trios)];
-            for _ in 0..trios.len() {
-                trios.rotate_left(1);
-                assert_eq!(trios[rule.choose_job(&factory, &floor, &trios)], job);
-                trios.reverse();
-                assert_eq!(trios[rule.choose_job(&factory, &floor, &trios)], job);
+            let job = jobs.trios[rule.choose_job(&factory, &floor, &jobs)];
+            for _ in 0..jobs.trios.len() {
+                jobs.trios.rotate_left(1);
+                assert_eq!(jobs.trios[rule.choose_job(&factory, &floor, &jobs)], job);
+                jobs.trios.reverse();
+                assert_eq!(jobs.trios[rule.choose_job(&factory, &floor, &jobs)], job);
             }
             let repair = repairs[rule.choose_repair(&factory, &floor, &repairs)];
             repairs.reverse();
@@ -352,6 +353,7 @@ mod tests {
                 colour: [None, Some(0), Some(1)][number % 3],
                 rush: false,
             },
+            same_order_before: None,
             state,
         });
         let machine = |step, state, colour| Machine {

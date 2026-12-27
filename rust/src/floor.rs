@@ -41,6 +41,21 @@ impl Floor {
         };
         self.unfinished.iter().copied().find(is_stuck)
     }
+
+    /// The last bike before this one that is equal to it: which of the two is started makes no
+    /// difference. All that can be seen of them is the same: the whole order, the step they wait for and,
+    /// of a stopped job, what is left and who had started it. How long their jobs will really take
+    /// can differ. Nobody knows that, and it is not looked at here.
+    pub fn equal_before(&self, place: usize) -> Option<usize> {
+        let bike = &self.bikes[place];
+        let mut earlier = bike.same_order_before;
+        while let Some(other) = earlier
+            && self.bikes[other].state != bike.state
+        {
+            earlier = self.bikes[other].same_order_before;
+        }
+        earlier
+    }
 }
 
 /// Where bikes wait for one step (D-030).
@@ -69,6 +84,8 @@ pub struct Bike {
     /// The place of its order in the day file.
     pub number: usize,
     pub order: Order,
+    /// The last bike before it whose order says exactly the same, as its place in `Floor::bikes`.
+    pub same_order_before: Option<usize>,
     pub state: BikeState,
 }
 

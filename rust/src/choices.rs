@@ -3,6 +3,7 @@
 
 use crate::factory::Factory;
 use crate::floor::{Bike, BikeState, Broken, Floor, Machine, MachineState};
+use std::ops::Range;
 
 /// A job that could start now: this worker, on this bike, at this machine (D-021).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -17,6 +18,17 @@ pub struct Trio {
     pub paint_change_minutes: u64,
 }
 
+/// The jobs that could start now.
+#[derive(Clone, Debug, Default)]
+pub struct Jobs {
+    /// Of several equal bikes only the first one is offered: see `Floor::equal_before`.
+    pub trios: Vec<Trio>,
+    /// Every bike that could be started, in order of arrival, and the place in this list of the bike that
+    /// is offered for it: itself, or the first one that is equal. Whoever compares a job with all the
+    /// others needs this: ten equal bikes that wait are more than one.
+    pub bikes: Vec<(usize, usize)>,
+}
+
 /// A broken machine that a mechanic could go to now.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Repair {
@@ -29,55 +41,65 @@ pub struct Repair {
     pub minutes_left: u64,
 }
 
-/// Every trio that could start now (D-021).
-pub fn possible_trios(factory: &Factory, floor: &Floor) -> Vec<Trio> {
-    let mut trios = Vec::new();
+/// Every job that could start now (D-021).
+pub fn possible_jobs(factory: &Factory, floor: &Floor) -> Jobs {
+    let mut jobs = Jobs::default();
     let workers = free_workers(factory, floor);
     if workers.is_empty() {
-        return trios;
+        return jobs;
     }
     let machines = different_free_machines(floor);
-    // Most bikes wait at a step where nothing can start now. Knowing that once per step saves
-    // looking at every machine and worker for each of them.
-    let steps = factory.numbers.base_minutes[0].len();
-    let can_start: Vec<bool> = (0..steps)
+    // Who could work at which free machine, one step after the other. Looked up once, and not again for
+    // each bike that waits for the step. At most steps nothing can start now.
+    let mut pairs = Vec::with_capacity(machines.len() * workers.len());
+    let steps = 0..factory.numbers.base_minutes[0].len();
+    let pairs_of_step: Vec<Range<usize>> = steps
         .map(|step| {
-            machines
-                .iter()
-                .any(|&machine| floor.machines[machine].step == step)
-                && workers
-                    .iter()
-                    .any(|&worker| factory.numbers.workers[worker].speeds[step].is_some())
+            let start = pairs.len();
+            let is_able = |&&it: &&usize| factory.numbers.workers[it].speeds[step].is_some();
+            for &machine in &machines {
+                if floor.machines[machine].step == step {
+                    pairs.extend(workers.iter().filter(is_able).map(|&it| (machine, it)));
+                }
+            }
+            start..pairs.len()
         })
         .collect();
+    // Room for a usual choice, so that the lists rarely have to move while they grow.
+    jobs.trios.reserve(64);
+    jobs.bikes.reserve(32);
     for &place in &floor.unfinished {
         let bike = &floor.bikes[place];
         let (BikeState::WaitingFor { step } | BikeState::Paused { step, .. }) = bike.state else {
             continue;
         };
-        if !can_start[step] {
+        let pairs = &pairs[pairs_of_step[step].clone()];
+        if pairs.is_empty() {
             continue;
         }
-        for &machine in &machines {
-            if floor.machines[machine].step != step {
-                continue;
-            }
-            let paint_change_minutes = paint_change(factory, &floor.machines[machine], bike);
-            for &worker in &workers {
-                if let Some(planned_minutes) = planned_minutes(factory, bike, step, worker) {
-                    trios.push(Trio {
-                        worker,
-                        bike: place,
-                        machine,
-                        step,
-                        planned_minutes,
-                        paint_change_minutes,
-                    });
-                }
+        let equal = floor.equal_before(place).and_then(|equal| {
+            // Mostly the last one, so this is quick.
+            jobs.bikes.iter().rev().find(|(bike, _)| *bike == equal)
+        });
+        if let Some(&(_, offered)) = equal {
+            jobs.bikes.push((place, offered));
+            continue;
+        }
+        jobs.bikes.push((place, jobs.bikes.len()));
+        for &(machine, worker) in pairs {
+            if let Some(planned_minutes) = planned_minutes(factory, bike, step, worker) {
+                jobs.trios.push(Trio {
+                    worker,
+                    bike: place,
+                    machine,
+                    step,
+                    planned_minutes,
+                    paint_change_minutes: paint_change(factory, &floor.machines[machine], bike),
+                });
             }
         }
     }
-    trios
+    jobs
 }
 
 /// A paused job only needs its rest.

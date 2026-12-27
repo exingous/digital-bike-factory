@@ -238,6 +238,27 @@ def small_day(luck: random.Random, factory: Factory) -> Day:
     return Day.model_validate(data, context={"factory": factory})
 
 
+def in_batches(luck: random.Random, factory: Factory, day: Day) -> Day:
+    """The same day, with many orders placed several times. One of them may differ from the others
+    in a single thing, and other orders may come between them."""
+    orders = []
+    for order in day.orders:
+        for _ in range(luck.choice([1, 2, 5])):
+            changes: list[dict[str, object]] = [
+                {"model": luck.choice(list(factory.models))},
+                {"quantity": luck.randint(1, 2)},
+                {"deadline": order.deadline + 1},
+                {"colour": luck.choice([None, "red", "blue"])},
+                {"rush": True},
+            ]
+            change = luck.choice(changes) if luck.random() < 0.3 else {}
+            orders.append(order.model_copy(update=change))
+    if luck.random() < 0.5:
+        luck.shuffle(orders)
+    renamed = [order.model_copy(update={"id": f"O{n}"}) for n, order in enumerate(orders)]
+    return day.model_copy(update={"orders": tuple(renamed)})
+
+
 def small_breakdowns(
     luck: random.Random, factory: Factory, days: list[Day], variation: Variation
 ) -> list[Breakdown]:

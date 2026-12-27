@@ -857,7 +857,8 @@ class Replay:
         return in_a_job | set(self.broken) | in_the_way | set(self.conversions)
 
     def possible_trios(self, minute: int) -> set[tuple[str, str, str | None]]:
-        """Each order that can go on, with each worker and each last colour of a machine."""
+        """Each order that can go on, with each worker and each last colour of a machine. Of
+        several that look the same, only the one that arrived first."""
         busy = self.busy()
         workers = [
             (name, worker.speed)
@@ -869,14 +870,26 @@ class Replay:
             for machine, step in self.step_of.items()
             if machine not in busy
         }
-        return {
-            (order, worker, colour)
-            for order, steps in self.steps_left.items()
-            if steps and order not in self.jobs and order not in self.blocked
+        can_go_on = [
+            order
+            for order in self.arrival  # these are in order of arrival
+            if self.steps_left[order] and order not in self.jobs and order not in self.blocked
             if order not in self.on_the_way
             if self.orders[order].release <= minute
+        ]
+        # What can be seen of an order that waits -> the first one that looks like this. How long
+        # its jobs will really take can't be seen.
+        different: dict[str, str] = {}
+        for order in can_go_on:
+            on_paper = self.orders[order].model_dump(exclude={"id"})
+            looks = repr((on_paper, self.steps_left[order], self.rests.get(order)))
+            self.seen["equal bike waits"] += looks in different
+            different.setdefault(looks, order)
+        return {
+            (order, worker, colour)
+            for order in different.values()
             for step, colour in machines
-            if step == steps[0]
+            if step == self.steps_left[order][0]
             for worker, speed in workers
             if step in speed
         }

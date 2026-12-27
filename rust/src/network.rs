@@ -5,7 +5,8 @@
 //!    a number of its own, and adds up. Below 0 it gives 0: without this bend, two layers could do
 //!    no more than one sum.
 //! 2. The average of what the units gave for all the options is put beside each option. This is
-//!    how an option is compared with the others.
+//!    how an option is compared with the others. Of equal bikes only the first is an option, but each
+//!    of them counts in the average.
 //! 3. Second layer: 16 other units read those 32 values.
 //! 4. One last sum gives the score of the option. The highest wins. An order that has just arrived is
 //!    read alone, and accepted if its score is 0 or more. A machine is only converted if the highest
@@ -14,7 +15,7 @@
 //! Learning is changing the numbers, and Python does that. The network only runs here, in training
 //! as on the web page. It only adds and multiplies, which gives the same digits on every computer.
 
-use crate::choices::{Repair, Trio};
+use crate::choices::{Jobs, Repair};
 use crate::conversion::{Conversion, Exchange};
 use crate::factory::{Factory, Order};
 use crate::facts::{CONVERSION_FACTS, JOB_FACTS, Moment, ORDER_FACTS, REPAIR_FACTS, SOONER_FACTS};
@@ -22,6 +23,7 @@ use crate::floor::Floor;
 use crate::offer::Offer;
 use crate::published::CONVERSION_FACTS_THEN;
 use crate::sooner::{Help, Sooner};
+use std::ops::Range;
 
 /// In each of the two layers.
 const UNITS: usize = 16;
@@ -133,7 +135,8 @@ impl Network {
         self.conversion_facts.len() == CONVERSION_FACTS_THEN
     }
 
-    pub fn choose_job(&self, factory: &Factory, floor: &Floor, trios: &[Trio]) -> usize {
+    pub fn choose_job(&self, factory: &Factory, floor: &Floor, jobs: &Jobs) -> usize {
+        let trios = &jobs.trios;
         if trios.len() == 1 {
             return 0; // nothing to compare: saves time
         }
@@ -144,7 +147,22 @@ impl Network {
             let job = moment.job(&trios[place]);
             facts.extend(JOB_FACTS.iter().map(|fact| fact.of(&job) as f32));
         }
-        order[first_highest(&self.scores(false, &facts))]
+        // Equal bikes are offered once, but each of them counts in the average.
+        let mut all: Vec<Range<usize>> = Vec::with_capacity(jobs.bikes.len());
+        let mut end = 0;
+        for (place, &(bike, offered)) in jobs.bikes.iter().enumerate() {
+            if offered < place {
+                all.push(all[offered].clone());
+                continue;
+            }
+            let start = end;
+            while end < order.len() && trios[order[end]].bike == bike {
+                end += 1;
+            }
+            all.push(start..end);
+        }
+        let scores = self.read_equal_options(&self.job_start, &self.job_facts, &facts, &all);
+        order[first_highest(&scores)]
     }
 
     pub fn choose_repair(&self, factory: &Factory, floor: &Floor, repairs: &[Repair]) -> usize {
@@ -214,14 +232,30 @@ impl Network {
 
     /// `start` and `counts` are the first layer for this kind of option.
     fn read_options(&self, start: &Units, counts: &[Units], facts: &[f32]) -> Vec<f32> {
+        let each_once = 0..facts.len() / counts.len();
+        self.read_equal_options(start, counts, facts, &[each_once])
+    }
+
+    /// `all` says which options the average is made of, in the order in which they are added up. The
+    /// options of a bike that stands for three equal ones are in there three times.
+    fn read_equal_options(
+        &self,
+        start: &Units,
+        counts: &[Units],
+        facts: &[f32],
+        all: &[Range<usize>],
+    ) -> Vec<f32> {
         let first: Vec<Units> = facts
             .chunks_exact(counts.len())
             .map(|option| bend(read(start, option, counts)))
             .collect();
 
         let mut average = [0.0; UNITS];
-        for units in &first {
-            add(&mut average, 1.0 / first.len() as f32, units);
+        let share = 1.0 / all.iter().map(Range::len).sum::<usize>() as f32;
+        for options in all {
+            for units in &first[options.clone()] {
+                add(&mut average, share, units);
+            }
         }
         // The average is the same for all the options, so the second layer reads it only once.
         let start = read(&self.second_start, &average, &self.average);
