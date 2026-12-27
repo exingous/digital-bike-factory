@@ -680,17 +680,16 @@ def _wrong_stock(factory: Factory) -> list[str]:
 
 def _too_small_a_warehouse(factory: Factory) -> list[str]:
     """Then the last material would never be bought, and no bike that needs it be built."""
-    from bikefactory.stock import kinds  # here, because that module needs this one
+    from bikefactory.stock import m3_when_full  # here, because that module needs this one
 
     if factory.stock is None:
         return []
-    warehouse = factory.stock.warehouse_m3
-    full = sum(kind.about.buy_for_days * kind.m3_on_a_usual_day for kind in kinds(factory))
-    if full <= warehouse:
+    warehouse, full = factory.stock.warehouse_m3, m3_when_full(factory)
+    if warehouse >= full:
         return []
     return [
-        f"stock.warehouse_m3: {warehouse:g} is too small for all that is bought up to "
-        f"buy_for_days: that takes {full:.1f}"
+        f"stock.warehouse_m3: {warehouse} is too small for all that is bought up to "
+        f"buy_for_days: that takes {full}"
     ]
 
 

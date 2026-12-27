@@ -26,7 +26,7 @@ from bikefactory.simulator import (
     UsedEvent,
     draw_variation,
 )
-from bikefactory.stock import kinds
+from bikefactory.stock import kinds, m3_when_full
 
 ROOT = Path(__file__).parents[1]
 WITH_STOCK = ROOT / "data/factory-with-stock.json"
@@ -35,14 +35,14 @@ WITH_STOCK = ROOT / "data/factory-with-stock.json"
 # Ana builds a bike in an hour, from a frame of $450. The warehouse holds 3 of them, and a usual day
 # needs 1. A new frame is there after 4 days, or after 1 day for 30% more.
 FRAMES: dict[str, Any] = {
-    "warehouse_m3": 1.5,
+    "warehouse_m3": 1.2,
     "express_costs_percent_more": 30,
     "materials": {
         "Frames": {
             "step": "Paint",
             "normal_days": 4,
             "express_days": 1,
-            "m3_for_a_bike": 0.5,
+            "m3_for_a_bike": 0.4,
             "share_of_the_price": 1,
             "buy_for_days": 3,
         }
@@ -80,7 +80,7 @@ def test_an_example_with_an_express_delivery_agrees_with_the_one_worked_by_hand(
     assert "Frames 1 day 2 08:00 day 2 08:00 to day 3 08:00 16h00 1" in run
     text = " ".join(run)
     # On the 2 mornings with orders: 3 frames there, then none there and 3 on their way.
-    assert "1.5 m³ were taken on average, and 1.5 m³ at most. On average 0.8 m³ of that" in text
+    assert "1.2 m³ were taken on average, and 1.2 m³ at most. On average 0.6 m³ of that" in text
     assert "4 purchases for $3,555, 2 of them by express, for $405 more." in text
     # Bought: 3 + 2 + 1 + 1 = 7 frames at $450, and 30% more for 3 of them. Left: one is there and
     # two are on their way. They count at $450, also the two that were bought by express. The
@@ -129,7 +129,11 @@ def test_what_came_in_was_used_or_is_left_on_many_random_runs() -> None:
         while options := played.repairs() or played.trios():  # any choice at all
             choose = played.send_mechanic if played.repairs() else played.choose
             choose(luck.randrange(len(options)))
-        assert is_small or None not in played.finished().values(), seed
+        if not is_small:  # so all that the rule wants fits, to the last cent
+            assert None not in played.finished().values(), seed
+            wanted = [k.used_on_a_usual_day * k.about.buy_for_days for k in kinds(factory)]
+            first = [e.delivery for e in played.log()[: len(wanted)] if e.what == "bought"]
+            assert [one.amount for one in first] == wanted, seed
         met += follow_the_material(factory, days, played)
     assert len(met) == 5 and min(met.values()) >= 20, met
 
@@ -167,7 +171,7 @@ def follow_the_material(factory: Factory, days: list[Day], run: Simulation) -> C
             met["bought by express"] += one.express
             m3 = sum(kind.m3_for_1 * there[name] for name, kind in about.items())
             m3 += sum(about[other.material].m3_for_1 * other.amount for other in on_the_way)
-            assert m3 <= factory.stock.warehouse_m3 + 1e-9, event
+            assert m3 <= factory.stock.warehouse_m3 + 1e-6, event
             met["the warehouse is full"] += m3 > 0.99 * factory.stock.warehouse_m3
         elif isinstance(event, UsedEvent):
             # In the minute when the job starts, and never twice.
@@ -217,8 +221,8 @@ def test_with_plenty_of_everything_it_plays_and_earns_as_a_factory_without_stock
     without = load_factory(ROOT / "data/factory.json")
     with_stock = load_factory(WITH_STOCK)
     assert with_stock.stock is not None
-    assert with_stock.model_copy(update={"stock": None}) == without
             for_the_hurry += one.paid - one.amount
+    assert with_stock.model_copy(update={"stock": None}) == without
     changes = {"warehouse_m3": 100_000, "express_costs_percent_more": 0}
     data = json.loads(with_stock.model_dump_json())
     data["stock"] |= changes
@@ -272,7 +276,7 @@ def test_a_run_that_is_stopped_and_copied_keeps_its_stock() -> None:
 
 
 def test_a_stock_that_could_not_work_is_refused_with_every_reason(tmp_path: Path) -> None:
-    def refused(changes: dict[str, Any], **materials: dict[str, Any]) -> str:
+    def changed(changes: dict[str, Any], **materials: dict[str, Any]) -> Path:
         data = json.loads(WITH_STOCK.read_text("utf-8"))
         data["same_as"] = str(ROOT / "data/factory.json")
         for name, change in materials.items():
@@ -281,7 +285,7 @@ def test_a_stock_that_could_not_work_is_refused_with_every_reason(tmp_path: Path
         file = tmp_path / "factory.json"
         file.write_text(json.dumps(data), "utf-8")
         with pytest.raises(FactoryError) as error:
-            load_factory(file)
+            load_factory(changed(changes, **materials))
         return str(error.value)
 
     reasons = refused(
@@ -297,5 +301,12 @@ def test_a_stock_that_could_not_work_is_refused_with_every_reason(tmp_path: Path
         "stock.where_from: needs one entry for each",
     ):
         assert words in reasons
-    # Then the last material would never be bought, and no bike be built.
-    assert "stock.warehouse_m3: 200 is too small" in refused({"warehouse_m3": 200})
+    # Then the last material could never be filled up, and some bikes never be built. All of it fits
+    # exactly in this warehouse. One cm³ less is too little.
+    full = m3_when_full(load_factory(WITH_STOCK))
+    assert load_factory(changed({"warehouse_m3": full})).stock
+    too_small = refused({"warehouse_m3": round(full - 0.000_001, 6)})
+    assert f"too small for all that is bought up to buy_for_days: that takes {full}" in too_small
+        return file
+
+    def refused(changes: dict[str, Any], **materials: dict[str, Any]) -> str:

@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from bikefactory.factory import Factory, Money
 from bikefactory.orders import Day
 from bikefactory.simulator import Breakdown, Event, JobEvent, Simulation, Variation, draw_breakdowns
-from bikefactory.stock import kinds
+from bikefactory.stock import m3_when_full
 
 
 def small_factory(luck: random.Random) -> Factory:
@@ -203,7 +203,8 @@ def with_mechanics_called_in(luck: random.Random, factory: Factory) -> Factory:
 
 def with_stock(luck: random.Random, factory: Factory) -> Factory:
     """The same factory, where material has to be bought (D-065). Each step uses one, and two
-    materials are only for City bikes. The warehouse is just large enough, or has some room left."""
+    materials are only for City bikes. The warehouse is just large enough, to the cm³, or has some
+    room left."""
     data = json.loads(factory.model_dump_json())
     data["bikes_per_day"] = luck.choice([3, 10, 25])
     steps = [*factory.steps, luck.choice(factory.steps), "Test"]
@@ -228,11 +229,8 @@ def with_stock(luck: random.Random, factory: Factory) -> Factory:
             ["warehouse_m3", "express_costs_percent_more", "materials"], "invented"
         ),
     }
-    full = sum(
-        kind.about.buy_for_days * kind.m3_on_a_usual_day
-        for kind in kinds(Factory.model_validate(data))
-    )
-    data["stock"]["warehouse_m3"] = round(full * luck.choice([1.001, 1.5]), 6)
+    full = m3_when_full(Factory.model_validate(data))
+    data["stock"]["warehouse_m3"] = round(full * luck.choice([1, 1.5]), 6)
     return Factory.model_validate(data)
 
 

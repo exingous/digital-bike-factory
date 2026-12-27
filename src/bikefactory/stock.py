@@ -4,8 +4,10 @@ There, an amount of a material is what it costs at the normal price, in cents: a
 more of it than a cheap one, and its materials together cost what the money of the factory says.
 """
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
+from fractions import Fraction
 from functools import cached_property
 
 import bikefactory_core
@@ -25,9 +27,15 @@ class Kind:
     used_on_a_usual_day: int
 
     @cached_property
+    def place(self) -> tuple[int, int]:
+        """So many cm³ hold such an amount."""
+        return _cm3(self.about.m3_for_a_bike) * len(self.needs), sum(self.needs.values())
+
+    @cached_property
     def m3_for_1(self) -> float:
         """The place that an amount of 1 takes."""
-        return self.about.m3_for_a_bike * len(self.needs) / sum(self.needs.values())
+        cm3, amount = self.place
+        return cm3 / amount / 1_000_000
 
     @property
     def m3_on_a_usual_day(self) -> float:
@@ -85,10 +93,7 @@ def stock_for_rust(factory: Factory) -> "bikefactory_core._Stock | None":
                 "step": factory.steps.index(kind.about.step),
                 "colour": None if kind.colour is None else colours.index(kind.colour),
                 "needs": [kind.needs.get(model, 0) for model in factory.models],
-                "place": (
-                    _cm3(kind.about.m3_for_a_bike) * len(kind.needs),
-                    sum(kind.needs.values()),
-                ),
+                "place": kind.place,
                 "used_on_a_usual_day": kind.used_on_a_usual_day,
                 "buy_for_days": kind.about.buy_for_days,
                 "normal_days": kind.about.normal_days,
@@ -97,6 +102,18 @@ def stock_for_rust(factory: Factory) -> "bikefactory_core._Stock | None":
             for kind in kinds(factory)
         ],
     }
+
+
+def m3_when_full(factory: Factory) -> float:
+    """The room for all that the simple rule buys. Each material is rounded up to whole cm³, as in
+    Rust: with a little less, the last one could never be filled up."""
+    cm3 = 0
+    for kind in kinds(factory):
+        its_cm3, amount = kind.place
+        cm3 += math.ceil(
+            Fraction(kind.used_on_a_usual_day * kind.about.buy_for_days * its_cm3, amount)
+        )
+    return cm3 / 1_000_000
 
 
 def _cm3(m3: float) -> int:
