@@ -1,0 +1,304 @@
+"""Material that is used up, bought and delivered (D-065)."""
+
+import json
+import random
+from collections import Counter
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+from random_days import small_breakdowns, small_day, small_factory, with_stock
+from test_money import a_day, one_worker
+
+from bikefactory.cli import main
+from bikefactory.factory import Factory, FactoryError, load_factory
+from bikefactory.orders import MINUTES_PER_DAY, Day, bikes_in_a_row
+from bikefactory.rules import Rule, load_expert, load_genetic, load_network
+from bikefactory.runs import Runs
+from bikefactory.simulator import (
+    Delivery,
+    DeliveryEvent,
+    Event,
+    JobEvent,
+    MissingEvent,
+    Simulation,
+    UsedEvent,
+    draw_variation,
+)
+from bikefactory.stock import kinds
+
+ROOT = Path(__file__).parents[1]
+WITH_STOCK = ROOT / "data/factory-with-stock.json"
+
+
+# Ana builds a bike in an hour, from a frame of $450. The warehouse holds 3 of them, and a usual day
+# needs 1. A new frame is there after 4 days, or after 1 day for 30% more.
+FRAMES: dict[str, Any] = {
+    "warehouse_m3": 1.5,
+    "express_costs_percent_more": 30,
+    "materials": {
+        "Frames": {
+            "step": "Paint",
+            "normal_days": 4,
+            "express_days": 1,
+            "m3_for_a_bike": 0.5,
+            "share_of_the_price": 1,
+            "buy_for_days": 3,
+        }
+    },
+    "where_from": {
+        "warehouse_m3": "invented",
+        "express_costs_percent_more": "invented",
+        "materials": "invented",
+    },
+}
+
+
+def test_an_example_with_an_express_delivery_agrees_with_the_one_worked_by_hand(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    factory = json.loads(one_worker(60).model_dump_json())
+    factory |= {"bikes_per_day": 1, "breakdowns": {}, "stock": FRAMES}
+    factory["money"]["repair_parts"] = {}
+    (tmp_path / "factory.json").write_text(json.dumps(factory), "utf-8")
+    bike = {"model": "City", "deadline": "24:00"}
+    files = []
+    for number, orders in enumerate(([bike] * 3, [bike], [], []), start=1):
+        files.append(str(tmp_path / f"day-{number}.json"))
+        Path(files[-1]).write_text(json.dumps(a_day(*orders)), "utf-8")
+
+    def shown(command: str, *more: str) -> list[str]:
+        assert main([command, *files, "--factory", str(tmp_path / "factory.json"), *more]) == 0
+        return [" ".join(line.split()) for line in capsys.readouterr().out.splitlines()]
+
+    # Day 1: the 3 frames are used. Day 2: none is there for the bike that is ordered. 2 are bought
+    # by express, one for today and one for tomorrow, and 1 that takes the usual 4 days: then the
+    # warehouse is full. Day 3: 2 frames come and the bike is built. Day 4: 1 is there and could be
+    # needed today, so 1 is bought by express for tomorrow.
+    run = shown("run")
+    assert "Frames 1 day 2 08:00 day 2 08:00 to day 3 08:00 16h00 1" in run
+    text = " ".join(run)
+    # On the 2 mornings with orders: 3 frames there, then none there and 3 on their way.
+    assert "1.5 m³ were taken on average, and 1.5 m³ at most. On average 0.8 m³ of that" in text
+    assert "4 purchases for $3,555, 2 of them by express, for $405 more." in text
+    # Bought: 3 + 2 + 1 + 1 = 7 frames at $450, and 30% more for 3 of them. Left: one of $585 is
+    # there, and one of $450 and one of $585 are on their way. The bike of day 2 is an hour late: 5%
+    # of $600.
+    money = shown("money")
+    for line in (
+        "Profit: $435.00",
+        "Sales $2,400.00 $800.00 $600.00 4 bikes",
+        "Materials -$3,150.00 -$1,050.00 -$787.50 4 purchases",
+        "Express material -$405.00 -$135.00 -$101.25 on top, for 2 purchases",
+        "Material left $1,620.00 $540.00 $405.00 in the warehouse, or on its way",
+        "Late orders -$30.00 -$10.00 -$7.50 1 late, 0 never finished",
+    ):
+        assert line in money, "\n".join(money)
+
+
+def test_what_came_in_was_used_or_is_left_on_many_random_runs() -> None:
+    """Each material is followed through the whole log. If the warehouse is large enough, every bike
+    is finished: none waits for ever for something that is never bought."""
+    met: Counter[str] = Counter()
+    large = load_factory(WITH_STOCK)
+    expert = load_expert(ROOT / "data/expert-rule.json").rule
+    for seed in range(200):
+        luck = random.Random(f"stock {seed}")
+        if seed < 4:
+            run = Runs(large, "tuning").run(seed + 1, "hard" if seed % 2 else "normal")
+            factory, days, variation = large, list(run.days), run.variation
+            breakdowns = list(run.breakdowns)
+        else:
+            factory = small_factory(luck)
+            days = [small_day(luck, factory) for _ in range(luck.randint(1, 4))]
+            days += [Day(id="rest", seed=0, orders=())] * 250
+            variation = draw_variation(factory, days, seed)
+            breakdowns = small_breakdowns(luck, factory, days[:4], variation)
+            factory = with_stock(luck, factory)
+        if is_small := seed >= 4 and seed % 3 == 0:
+            # No file can say this, but later a method could want too much. Some bikes may then wait
+            # for ever.
+            assert factory.stock
+            half = {"warehouse_m3": factory.stock.warehouse_m3 / 2}
+            stock = factory.stock.model_copy(update=half)
+            factory = factory.model_copy(update={"stock": stock})
+        played = Simulation(factory, days, variation, breakdowns)
+        if seed < 4 or seed % 2:
+            played.play(expert)
+        while options := played.repairs() or played.trios():  # any choice at all
+            choose = played.send_mechanic if played.repairs() else played.choose
+            choose(luck.randrange(len(options)))
+        assert is_small or None not in played.finished().values(), seed
+        met += follow_the_material(factory, days, played)
+    assert len(met) == 5 and min(met.values()) >= 20, met
+
+
+def follow_the_material(factory: Factory, days: list[Day], run: Simulation) -> Counter[str]:
+    """Fails at the first line of the log that can't be true."""
+    assert factory.stock and factory.money
+    met: Counter[str] = Counter()
+    about = {kind.name: kind for kind in kinds(factory)}
+    there, paid = dict.fromkeys(about, 0), dict.fromkeys(about, 0)
+    on_the_way: list[Delivery] = []
+    bikes = {bike.id: bike for bike in bikes_in_a_row(days)}
+    used: dict[str, Counter[str]] = {bike: Counter() for bike in bikes}
+    missing: set[tuple[str | None, str]] = set()  # until the next delivery
+    paused = set()
+    all_paid = 0
+    started: JobEvent | None = None
+    for event in run.log():
+        if isinstance(event, DeliveryEvent):
+            one = event.delivery
+            assert event.minute % MINUTES_PER_DAY == 0, event
+            if event.what == "delivered":
+                on_the_way.remove(one)
+                assert one.arrives == event.minute
+                there[one.material] += one.amount
+                paid[one.material] += one.paid
+                missing = {pair for pair in missing if pair[1] != one.material}
+                continue
+            material = about[one.material].about
+            if one.arrives > 0:  # else the run begins with it
+                takes = material.express_days if one.express else material.normal_days
+                assert one.arrives == event.minute + takes * MINUTES_PER_DAY
+            more = factory.stock.express_costs_percent_more if one.express else 0
+            assert abs(one.paid - one.amount * (100 + more) / 100) <= 0.5 and one.amount > 0
+            on_the_way.append(one)
+            met["bought by express"] += one.express
+            m3 = sum(kind.m3_for_1 * there[name] for name, kind in about.items())
+            m3 += sum(about[other.material].m3_for_1 * other.amount for other in on_the_way)
+            assert m3 <= factory.stock.warehouse_m3 + 1e-9, event
+            met["the warehouse is full"] += m3 > 0.99 * factory.stock.warehouse_m3
+        elif isinstance(event, UsedEvent):
+            # In the minute when the job starts, and never twice.
+            assert started and started.minute == event.minute
+            assert started.trio.order == event.order
+            assert started.trio.step == about[event.material].about.step
+            assert event.material not in used[event.order], f"twice: {event}"
+            assert about[event.material].colour in (None, bikes[event.order].colour)
+            used[event.order][event.material] = event.amount
+            there[event.material] -= event.amount
+            paid[event.material] -= event.paid
+            all_paid += event.paid
+            assert there[event.material] >= 0 and paid[event.material] >= 0, event
+            assert (event.order, event.material) not in missing, f"it was there: {event}"
+        elif isinstance(event, MissingEvent) and event.what == "missing":
+            assert event.order and (event.order, event.material) not in missing
+            assert there[event.material] < about[event.material].needs[bikes[event.order].model]
+            missing.add((event.order, event.material))
+            met["a bike waits for material"] += 1
+        elif isinstance(event, JobEvent):
+            if event.what == "pause":
+                paused.add(event.trio.order)
+            elif event.what == "start":
+                started = event
+                met["a stopped job goes on"] += event.trio.order in paused
+                paused.discard(event.trio.order)
+    finished = run.finished()
+    for name, bike in bikes.items():  # its materials cost what the factory file says
+        assert finished[name] is None or used[name].total() == round(
+            100 * factory.money.bikes[bike.model].materials
+        )
+    left = run.stock()
+    assert {name: (one.there, one.paid) for name, one in left.items()} == {
+        name: (there[name], paid[name]) for name in about
+    }
+    assert sorted(map(repr, on_the_way)) == sorted(
+        repr(one) for stock in left.values() for one in stock.on_the_way
+    )
+    # So a run pays for what was used, and for nothing else.
+    amounts = Counter[str]()
+    for entry in run.entries() or []:
+        amounts[entry.reason] += entry.cents
+    about_material = ("materials", "express material", "material left")
+    assert sum(amounts[reason] for reason in about_material) == -all_paid
+    met["something is left"] += amounts["material left"] > 0
+    return met
+
+
+def test_with_plenty_of_everything_it_plays_and_earns_as_a_factory_without_stock() -> None:
+    without = load_factory(ROOT / "data/factory.json")
+    with_stock = load_factory(WITH_STOCK)
+    assert with_stock.stock is not None
+    assert with_stock.model_copy(update={"stock": None}) == without
+    changes = {"warehouse_m3": 100_000, "express_costs_percent_more": 0}
+    data = json.loads(with_stock.model_dump_json())
+    data["stock"] |= changes
+    for material in data["stock"]["materials"].values():
+        material["buy_for_days"] = 60
+    plenty = Factory.model_validate(data)
+
+    def play(factory: Factory, number: int, rule: Rule) -> tuple[list[Event], float | None]:
+        [run] = Runs(factory, "tuning").started([number])
+        run.play(rule)
+        log: list[Event] = [
+            # Of two equal bikes, one may already have its material, so both are offered.
+            replace(event, options=None) if isinstance(event, JobEvent) else event
+            for event in run.log()
+            if not isinstance(event, DeliveryEvent | UsedEvent)
+        ]
+        summary = run.summary()
+        assert summary is not None
+        return log, summary.profit
+
+    for number, rule in enumerate(
+        (
+            load_expert(ROOT / "data/expert-rule.json").rule,
+            load_genetic(ROOT / "data/genetic-algorithm.json").rule,
+            load_network(ROOT / "data/network.json").rule,
+        ),
+        start=1,
+    ):
+        assert play(plenty, number, rule) == play(without, number, rule)
+
+
+def test_a_run_that_is_stopped_and_copied_keeps_its_stock() -> None:
+    def started() -> Simulation:
+        [run] = Runs(load_factory(WITH_STOCK), "tuning").started([1])
+        return run
+
+    rule = load_expert(ROOT / "data/expert-rule.json").rule
+    whole, original = started(), started()
+    whole.play(rule)
+    original.play(rule, stop_at=9_000)
+    copy, before = original.copy(), original.stock()
+    assert any(one.on_the_way for one in before.values())
+    assert copy.stock() == before
+
+    copy.play(rule)
+    assert copy.stock() != before
+    assert original.stock() == before  # untouched by its copy
+    original.play(rule)
+    assert original.log() == copy.log() == whole.log()
+    assert original.stock() == copy.stock() == whole.stock()
+
+
+def test_a_stock_that_could_not_work_is_refused_with_every_reason(tmp_path: Path) -> None:
+    def refused(changes: dict[str, Any], **materials: dict[str, Any]) -> str:
+        data = json.loads(WITH_STOCK.read_text("utf-8"))
+        data["same_as"] = str(ROOT / "data/factory.json")
+        for name, change in materials.items():
+            data["stock"]["materials"][name] |= change
+        data["stock"] |= changes
+        file = tmp_path / "factory.json"
+        file.write_text(json.dumps(data), "utf-8")
+        with pytest.raises(FactoryError) as error:
+            load_factory(file)
+        return str(error.value)
+
+    reasons = refused(
+        {"where_from": {"materials": "invented"}},
+        Tubes={"step": "Cutt"},
+        Paint={"express_days": 2},
+        Wheels={"only_for": ["City", "Citty"]},
+    )
+    for words in (
+        "stock.materials.Tubes.step: unknown step 'Cutt'",
+        "stock.materials.Paint.express_days: must be less",
+        "stock.materials.Wheels.only_for: unknown model 'Citty'",
+        "stock.where_from: needs one entry for each",
+    ):
+        assert words in reasons
+    # Then the last material would never be bought, and no bike be built.
+    assert "stock.warehouse_m3: 200 is too small" in refused({"warehouse_m3": 200})
