@@ -114,6 +114,7 @@ from bikefactory.simulator import (
     draw_breakdowns,
     draw_variation,
 )
+from bikefactory.stock import kinds
 from bikefactory.studio import training_room
 from bikefactory.text import clock, count, table
 from bikefactory.training_file import alone, let_others_go_first, save_training
@@ -166,6 +167,37 @@ def _carts(factory: Factory) -> str:
         f"Carts that bring each bike to its next step: {factory.carts.number}, at "
         f"{factory.map.metres_per_minute} m a minute. `bikefactory show floor` draws the way.",
         80,
+    )
+
+
+def _material(factory: Factory) -> str:
+    if factory.stock is None:
+        return "All material is always there."
+    each_colour = len(factory.new_orders.colours) if factory.new_orders else 1
+    rows = []
+    for name, material in factory.stock.materials.items():
+        a_day = sum(kind.m3_on_a_usual_day for kind in kinds(factory) if kind.about is material)
+        rows.append(
+            [
+                f"{name}, {each_colour} colours" if material.one_for_each_colour else name,
+                material.step,
+                count(material.normal_days, "day"),
+                count(material.express_days, "day"),
+                f"{material.m3_for_a_bike:g}",
+                f"{a_day:.1f}",
+                count(material.buy_for_days, "day"),
+            ]
+        )
+    return (
+        "Material, that a job uses up when it starts. It is bought when the factory opens and is\n"
+        "there so many working days later, also when it opens. Until then its place in the\n"
+        f"warehouse of {factory.stock.warehouse_m3:g} m³ is kept free. Express costs "
+        f"{factory.stock.express_costs_percent_more}% more:\n"
+        + table(
+            ["Material", "Step", "Normal", "Express", "m³ a bike", "m³ a day", "Bought for"], rows
+        )
+        + "\nBought for: the same simple rule buys for every method, each morning, up to so many\n"
+        "usual days of work. By express only if it would run out before."
     )
 
 
@@ -264,6 +296,7 @@ def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
         "Steps, in order, and how many workers of each shift can do them:\n" + _steps(factory),
         _room(factory),
         _carts(factory),
+        _material(factory),
         "Base minutes per bike (- = the bike skips this step):\n"
         + _by_step(factory, "Model", models),
         f"Typical variation around these times: {factory.step_time_variation_percent:g}%\n"

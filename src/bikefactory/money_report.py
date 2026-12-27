@@ -20,7 +20,7 @@ from bikefactory.money import (
 )
 from bikefactory.orders import Day, bikes_in_a_row, called, weeks_of_orders
 from bikefactory.report import heading, wages_go_on_until
-from bikefactory.simulator import Simulation
+from bikefactory.simulator import Simulation, UsedEvent
 from bikefactory.text import amount, clock, count, duration, table
 
 # The names of the factory file, as a reader says them.
@@ -59,7 +59,17 @@ def price_list(factory: Factory, factory_file: str | Path) -> str:
     late = money.late_order_costs_percent
     parts = [f"{size} {shown(cost)}" for size, cost in money.repair_parts.items()]
     by_choice = {
-        "Materials": "as above, once work on the bike has begun",
+        "Materials": "when they are bought. All the materials of a bike cost as much as above"
+        if factory.stock
+        else "as above, once work on the bike has begun",
+        **(
+            {
+                "Express material": f"{factory.stock.express_costs_percent_more}% more, when it is "
+                "bought. What is left at the end of a run counts with the price that was paid"
+            }
+            if factory.stock
+            else {}
+        ),
         "Late order": f"{late.each_hour}% of its price for each opening hour begun, "
         f"{late.at_most}% at most",
         "Never finished": f"{late.at_most}% of its price, and it brings nothing",
@@ -123,6 +133,8 @@ def _lines(said: dict[str, str]) -> str:
 _REASONS: dict[Reason, str] = {
     "sale": "Sales",
     "materials": "Materials",
+    "express material": "Express material",
+    "material left": "Material left",
     "late": "Late orders",
     "paint": "Paint thrown away",
     "energy": "Energy",
@@ -157,7 +169,9 @@ class _Shown:
 def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     """What `bikefactory money` prints about a run that is over."""
     finished, bikes, weeks = run.finished(), bikes_in_a_row(days), weeks_of_orders(days)
-    sums = add_up(factory, bikes, len(days), run.entries() or [], finished)
+    log = run.log()
+    used = [(event.order, event.paid) for event in log if isinstance(event, UsedEvent)]
+    sums = add_up(factory, bikes, len(days), run.entries() or [], finished, used)
     shown = _Shown(money_of(factory).currency, sums.totals["sale"])
     never = sum(finished[bike.id] is None for bike in bikes)
     late = len(bikes) - never - sum(run.on_time().values())
@@ -165,7 +179,11 @@ def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     stopped = played.colour_changes * weeks - sums.times["paint"] if played else 0
     details: dict[Reason, str] = {
         "sale": count(sums.bikes, "bike"),
-        "materials": f"{count(sums.times['materials'], 'bike')} begun",
+        "materials": count(sums.times["materials"], "purchase")
+        if factory.stock
+        else f"{count(sums.times['materials'], 'bike')} begun",
+        "express material": f"on top, for {count(sums.times['express material'], 'purchase')}",
+        "material left": "in the warehouse, or on its way",
         "late": f"{late:,} late, {never:,} never finished",
         "paint": count(sums.times["paint"], "colour change")
         # By a breakdown: the machine still has the old colour, so nothing was thrown away yet.
@@ -189,7 +207,7 @@ def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
         _to_stop_losing_money(sums, shown, not_on_time),
     ]
     if len(days) > 1:
-        parts.append(_day_by_day(sums, shown))
+        parts.append(_day_by_day(sums, shown, factory.stock is not None))
     if bikes:
         parts.append(_model_by_model(sums, shown))
     return "\n\n".join(parts)
@@ -203,7 +221,14 @@ def _reason_by_reason(sums: Accounts, shown: _Shown, details: Mapping[Reason, st
     def rows(reasons: Sequence[Reason]) -> list[list[str]]:
         return [row(_REASONS[why], sums.totals[why], details.get(why, "")) for why in reasons]
 
-    only_if_any = ("conversion", "express part", "mechanic who stays", "mechanic called in")
+    only_if_any = (
+        "express material",
+        "material left",
+        "conversion",
+        "express part",
+        "mechanic who stays",
+        "mechanic called in",
+    )
     by_choice = [why for why in BY_CHOICE if why not in only_if_any or sums.times[why]]
     lines = [
         *rows(["sale", *by_choice]),
@@ -257,16 +282,18 @@ def _to_stop_losing_money(sums: Accounts, shown: _Shown, not_on_time: str) -> st
     return textwrap.fill(text, 80)
 
 
-def _day_by_day(sums: Accounts, shown: _Shown) -> str:
+def _day_by_day(sums: Accounts, shown: _Shown, has_stock: bool) -> str:
     rows = [
         [number, day.bikes, *map(shown, (day.comes_in, day.goes_out, day.comes_in + day.goes_out))]
         for number, day in enumerate(sums.days, start=1)
     ]
     headers = ["Day", "Bikes", "Came in", "Went out", "Profit"]
-    return (
-        "Day by day. A bike's materials are paid when it is begun, its price at the end:\n"
-        + table(headers, rows, right=range(1, 5))
+    paid = (
+        "Material is paid when it is bought. What is left counts on the last day"
+        if has_stock
+        else "A bike's materials are paid when it is begun, its price at the end"
     )
+    return f"Day by day. {paid}:\n" + table(headers, rows, right=range(1, 5))
 
 
 def _model_by_model(sums: Accounts, shown: _Shown) -> str:
@@ -292,17 +319,22 @@ def paid_for(factory: Factory, days: Sequence[Day], run: Simulation, name: str) 
     """What `bikefactory money --order` prints: every amount of an order or of one bike."""
     order, currency = called(name, days), money_of(factory).currency
     at = partial(clock, day_start=factory.opens, several_days=len(days) > 1)
-    entries = [entry for entry in run.entries() or [] if entry.order in order.bikes]
-    together = sum(entry.cents for entry in entries)
+    amounts = [
+        (entry.minute, _REASONS[entry.reason], entry.machine or "", entry.cents)
+        for entry in run.entries() or []
+        if entry.order in order.bikes
+    ]
+    amounts += [
+        (event.minute, event.material, "warehouse", -event.paid)
+        for event in run.log()
+        if isinstance(event, UsedEvent) and event.order in order.bikes
+    ]
+    amounts.sort(key=lambda one: one[0])
+    together = sum(cents for *_, cents in amounts)
     rows = [
         *(
-            [
-                at(entry.minute),
-                _REASONS[entry.reason],
-                entry.machine or "",
-                amount(entry.cents, currency, 2),
-            ]
-            for entry in entries
+            [at(minute), what, where, amount(cents, currency, 2)]
+            for minute, what, where, cents in amounts
         ),
         ["", "Together", "", amount(together, currency, 2)],
     ]
