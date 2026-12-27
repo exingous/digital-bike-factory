@@ -120,8 +120,8 @@ def test_the_one_at_home_comes_for_this_repair_and_goes_home_and_the_report_says
 def test_the_expert_rule_calls_only_if_that_wins_an_hour_and_the_step_is_missed(
     factory: Factory,
 ) -> None:
-    def called(*breakdowns: Breakdown, orders_per_day: int = 8) -> list[tuple[int, str, str, int]]:
-        here = two_shifts(factory, orders_per_day=orders_per_day)
+    def called(*breakdowns: Breakdown, bikes_per_day: int = 8) -> list[tuple[int, str, str, int]]:
+        here = two_shifts(factory, bikes_per_day=bikes_per_day)
         return calls(played(here, *breakdowns)[0])
 
     # The table breaks at 10:00, and Mia can be there at 11:00. Max is busy with a saw until 12:00.
@@ -138,8 +138,8 @@ def test_the_expert_rule_calls_only_if_that_wins_an_hour_and_the_step_is_missed(
     # A saw works 960 minutes a day. A bike needs (10 + 0 + 100) / 3 = 36.7 on average, so one saw
     # is enough for 26 bikes a day, 953 minutes, and not for 27, 990 minutes.
     max_is_busy, one_saw = small(0, "assemble", 300), small(120, "cut-1", 40)
-    assert called(max_is_busy, one_saw, orders_per_day=26) == []
-    assert called(max_is_busy, one_saw, orders_per_day=27) == [(120, "cut-1", "Mia", 180)]
+    assert called(max_is_busy, one_saw, bikes_per_day=26) == []
+    assert called(max_is_busy, one_saw, bikes_per_day=27) == [(120, "cut-1", "Mia", 180)]
 
     # A conversion is work of a mechanic too. The table breaks at 08:00, and its part takes days.
     # Max turns a saw into a table, until 12:00 if it takes 4 hours. At 10:00 the other saw breaks.
@@ -196,7 +196,7 @@ def test_the_expert_rule_knows_which_other_machines_wait_in_the_queue(factory: F
     # As above, one saw is enough for 26 bikes a day. Max is busy until 13:00. At 10:00 a saw breaks
     # for 40 minutes, and nobody needs Mia. When the other one breaks at 10:10, both are out until
     # Max comes: the first one is not back after 40 minutes.
-    here = two_shifts(factory, orders_per_day=26)
+    here = two_shifts(factory, bikes_per_day=26)
     max_is_busy, first_saw = small(0, "assemble", 300), small(120, "cut-1", 40)
     second_saw = small(130, "cut-2", 50)
     assert calls(played(here, max_is_busy, first_saw, second_saw)[0]) == [

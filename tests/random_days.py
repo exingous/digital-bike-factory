@@ -35,7 +35,7 @@ def small_factory(luck: random.Random) -> Factory:
     factory = Factory.model_validate(
         {
             "shifts": shifts,
-            "orders_per_day": 10,
+            "bikes_per_day": 10,
             "step_time_variation_percent": luck.choice([0, 20, 60]),
             "paint_change": {"step": "Paint", "minutes": luck.choice([0, 8])},
             "steps": steps,
@@ -228,7 +228,7 @@ def small_day(luck: random.Random, factory: Factory) -> Day:
             {
                 "id": f"O{number}",
                 "model": luck.choice(list(factory.models)),
-                "quantity": luck.randint(1, 2),
+                "quantity": luck.choice([1, 1, 2, 3]),
                 "release": release,
                 "deadline": release + luck.randint(0, 400),
                 "colour": luck.choice([None, "red", "blue"]),
@@ -246,7 +246,7 @@ def in_batches(luck: random.Random, factory: Factory, day: Day) -> Day:
         for _ in range(luck.choice([1, 2, 5])):
             changes: list[dict[str, object]] = [
                 {"model": luck.choice(list(factory.models))},
-                {"quantity": luck.randint(1, 2)},
+                {"quantity": luck.randint(1, 3)},
                 {"deadline": order.deadline + 1},
                 {"colour": luck.choice([None, "red", "blue"])},
                 {"rush": True},

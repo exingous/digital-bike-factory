@@ -50,16 +50,6 @@ def test_without_a_trained_network_a_new_one_plays_and_says_so(capsys: Output) -
     assert f"Score: {score:.1f} of 100" in shown
 
 
-def test_of_a_network_that_refuses_every_order_no_bike_is_counted_as_on_time(
-    capsys: Output,
-) -> None:
-    save_network(new_network(1, with_more=True), NETWORK_FILE, LARGE, {"seed": 1})
-    assert main(RUN) == 0
-    shown = capsys.readouterr().out
-    assert "Refused: 1100 of 1100 orders" in shown
-    assert "On time: nothing to count, every order was refused" in shown
-
-
 def test_a_new_ai_lets_everything_be_but_a_small_change_is_enough_for_a_yes() -> None:
     kinds = "express_parts", "mechanic_called_in", "mechanic_stays"
     allowed = {kind: getattr(LARGE, kind).model_copy(update={"allowed": True}) for kind in kinds}

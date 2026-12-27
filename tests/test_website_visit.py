@@ -20,8 +20,8 @@ from what_happened import money_at, numbers_at, play
 from bikefactory.cli import main
 from bikefactory.factory import load_factory
 from bikefactory.learning import Training
-from bikefactory.orders import MINUTES_PER_DAY
-from bikefactory.rules import Network, RuleName, load_expert, load_genetic
+from bikefactory.orders import MINUTES_PER_DAY, orders_in_a_row
+from bikefactory.rules import Network, RuleName, learned_in, load_expert, load_genetic
 from bikefactory.runs import Runs
 from bikefactory.simulator import average, play_many
 from bikefactory.studio import PatientServer, Room, room_server
@@ -183,7 +183,7 @@ def rows(week: int, names: dict[RuleName | int, str], day: int) -> list[list[str
             this = play(run, name)
         [counted] = numbers_at(this, [(morning, now)])
         earned = amount(money_at(this, now).total(), "$", 0)
-        today = [str(counted[what]) for what in ("finished", "late", "refused")]
+        today = [str(counted[what]) for what in ("finished", "late")]
         table.append([title, earned, *today])
     return table
 
@@ -207,7 +207,7 @@ def test_a_visitor_changes_who_runs_the_factory_and_the_week_but_not_the_view(
       choose("h1 select", "closest-deadline");
       await until(isPlayed);
       look();
-      button("Another made-up week").click();
+      button("Other made-up weeks").click();
       await until(isPlayed);
       look();
       button("Back to the first view").click();
@@ -218,7 +218,7 @@ def test_a_visitor_changes_who_runs_the_factory_and_the_week_but_not_the_view(
     first, turned, weak, new_week, back = visit(website, "?week=1&view=3d", steps)
 
     assert {step["picture"] for step in (first, turned, weak, new_week, back)} == {"in-3d"}
-    assert first["now"] == "Wednesday 15:45"
+    assert first["now"] == "Wednesday of week 1 15:45"
     assert first["rows"] == rows(1, {"network": NETWORK, "expert": EXPERT}, day=2)
     # Whoever looks at a weak rule sees next to it what a strong one does (D-043).
     names: dict[RuleName | int, str] = {
@@ -227,7 +227,7 @@ def test_a_visitor_changes_who_runs_the_factory_and_the_week_but_not_the_view(
     }
     assert weak["rows"] == rows(1, names, day=3)
     assert new_week["rows"] == rows(2, names, day=3)
-    assert turned["now"] == weak["now"] == new_week["now"] == "Thursday 15:45"
+    assert turned["now"] == weak["now"] == new_week["now"] == "Thursday of week 1 15:45"
     assert first["machine"] != turned["machine"] == weak["machine"] == new_week["machine"]
     assert back["machine"] == first["machine"]
 
@@ -271,13 +271,9 @@ def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_sam
     assert trained["rows"] == rows(1, {"network": "Trained", 0: "Untrained"}, day=2)
     names: dict[RuleName | int, str] = {middle: f"Generation {middle}", "network": "Trained"}
     assert earlier["rows"] == rows(1, names, day=2)
-    assert trained["now"] == earlier["now"] == "Wednesday 15:45"
+    assert trained["now"] == earlier["now"] == "Wednesday of week 1 15:45"
     assert [row[0] for row in at_the_end["rows"]] == ["Trained", "Untrained"]
-    # Its factory may stand empty all week. Then the page has to say why.
-    week = Runs(load_factory(ROOT / "data/factory.json"), "website").run(1).start()
-    week.play(Network(training.generations[0].numbers))
-    refuses_all = all(week.refused().values())
-    assert ("By luck it refuses every order" in untrained["about"]) == refuses_all
+    assert untrained["about"].startswith("It knows nothing yet: whatever it chooses is pure luck.")
 
     words = " ".join(earlier["words"].split())
 
@@ -287,12 +283,18 @@ def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_sam
     profit = in_dollars(training.generations[middle].profit)
     assert f"Generation {middle}: {profit} a week" in words
     assert "A single week is partly luck" in words
-    # The lines: everybody on the curve has played the same 100 weeks.
+    # The lines: everybody on the curve has played the same 34 runs. Without them, it says why.
+    factory = load_factory(ROOT / "data/factory.json")
+    with_these_orders = learned_in(factory, training.about)
+    assert ("It learned with other orders than" in words) != with_these_orders
+    assert ("It learned with other orders than" in trained["about"]) != with_these_orders
     others = [load_genetic(ROOT / "data/genetic-algorithm.json").rule]
     others += [load_expert(ROOT / "data/expert-rule.json").rule]
-    judging = Runs(load_factory(ROOT / "data/factory.json"), "tuning").started(range(641, 741))
+    judging = Runs(factory, "tuning").started(range(641, 675))
     genetic, expert = [in_dollars(average(played).profit) for played in play_many(judging, others)]
-    assert f"genetic algorithm {genetic} expert rule {expert}" in words
+    lines = f"genetic algorithm {genetic} expert rule {expert}"
+    assert (lines in words) == with_these_orders
+    assert ("genetic algorithm" in words) == with_these_orders
     # Of a single short training nobody may read that it was the middle one of several.
     trained_how = json.loads((ROOT / "data/network.json").read_text("utf-8"))["trained"]
     assert ("networks learned like this" in words) == ("chosen" in trained_how)
@@ -328,7 +330,7 @@ def test_a_click_on_the_money_shows_what_it_is_made_of(
 ) -> None:
     steps = """
       await until(isPlayed);
-      choose(".clock select", "5");
+      choose(".clock select", "25");
       setTime(960);
       button("What came in").click();
       await until(() => one(".side"));
@@ -344,9 +346,9 @@ def test_a_click_on_the_money_shows_what_it_is_made_of(
 
     opened, closed = visit(website, "?week=4&run=closest-deadline", steps, "--disable-3d-apis")
 
-    assert opened["now"] == "Saturday 24:00"
+    assert opened["now"] == "Monday of week 6 24:00"
     assert closed["panel"] == []
-    # The week is over, so everything is what `bikefactory money` prints.
+    # All is over, so everything is what `bikefactory money` prints.
     printed = [
         _printed_money(capsys, "--week=4", "--pool=website", f"--rule={rule}")
         for rule in ("closest-deadline", "expert")
@@ -364,12 +366,9 @@ def test_a_click_on_the_money_shows_what_it_is_made_of(
         "Energy": "Energy",
     }.items():
         assert panel[on_page] == [money[in_terminal] for money in printed]
-    # What the wages are made of: 5 days with new orders, and the ends of jobs after a shift.
+    # What the wages are made of: 3 weeks with new orders, and the ends of jobs after a shift.
     parts = [row[0] for row in opened["panel"] if row[2:] == [""] and row[0]]
-    assert parts == [
-        *("Monday", "Tuesday", "Wednesday", "Thursday", "Friday"),
-        "Work after a shift",
-    ]
+    assert parts == ["Week 1", "Week 2", "Week 3", "Work after a shift"]
     assert panel["Work after a shift"][0] == printed[0]["Work after the shift"]
 
 
@@ -379,6 +378,66 @@ def _printed_money(capsys: pytest.CaptureFixture[str], *asked: str) -> dict[str,
     table = capsys.readouterr().out.partition("what went out:\n")[2].partition("\n\n")[0]
     rows = [re.split(r"\s{2,}", line) for line in table.splitlines()]
     return {row[0]: row[1] for row in rows if len(row) > 1}
+
+
+def test_an_order_is_one_line_that_opens_to_its_bikes(website: Path) -> None:
+    steps = """
+      await until(isPlayed);
+      choose(".clock select", "0");
+      setTime(60);
+      one(".about").focus();
+      for (const key of ["ArrowDown", "ArrowRight"]) {  // from the first saw to the new orders
+        one(".about").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+        await pause(0.2);
+      }
+      one(".about").click();
+      await until(() => one(".orders"));
+      look();
+      [...document.querySelectorAll(".orders li")]
+        .find((line) => !line.children[1].textContent.startsWith("1 "))
+        .querySelector("button").click();
+      await until(() => one(".orders") === null);
+      look();
+      one(".side li button").click();  // its first bike
+      await until(() => one(".route"));
+      look();
+    """
+    new_orders, one_order, one_bike = visit(
+        website, "?week=1&run=expert", steps, "--disable-3d-apis"
+    )
+
+    run = Runs(load_factory(ROOT / "data/factory.json"), "website").run(1)
+    this = play(run, "expert")
+    now = 60  # Monday at 09:00
+    begun = {
+        bike.id: next((visit.start for visit in journey), now + 1) <= now
+        for bike, journey in zip(this.orders, this.journeys, strict=True)
+    }
+    orders = [
+        (order.deadline, number, order)
+        for number, order in enumerate(orders_in_a_row(run.days), start=1)
+        if order.release <= now and not all(begun[bike] for bike in order.bikes)
+    ]
+    first = [(number, order) for _, number, order in sorted(orders, key=lambda one: one[0])[:12]]
+    names = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+    expected = []
+    for number, order in first:
+        day = order.deadline // MINUTES_PER_DAY
+        what = f"{order.quantity} {order.colour} {order.model}{', rush' if order.rush else ''}"
+        expected += [f"Order {number}", what, f"{names[day % 5]}, week {day // 5 + 1}"]
+    shown = [line for line in new_orders["words"].splitlines() if line]
+    begins = shown.index("Due first") + 1
+    assert shown[begins : begins + len(expected)] == expected
+    assert f"And {len(orders) - 12} orders that are due later." in shown
+
+    number, order = next(it for it in first if it[1].quantity > 1)
+    words = " ".join(one_order["words"].split())
+    assert words.startswith(f"Order {number} ")
+    assert f"{order.quantity} {order.colour} {order.model} bikes, due " in words
+    bikes = [place for place, bike in enumerate(this.orders, start=1) if bike.id in order.bikes]
+    assert re.findall(r"Bike (\d+)", words) == [str(place) for place in bikes]
+    words = " ".join(one_bike["words"].split())
+    assert f"It is one of the {order.quantity} bikes of order {number}." in words
 
 
 def test_a_click_on_a_red_machine_says_the_jam_that_bikefactory_run_names(
@@ -469,5 +528,4 @@ def test_while_it_trains_the_newest_network_takes_over_and_an_earlier_one_plays_
     assert earlier["now"] == newer["now"]
     assert earlier["rows"][0] == newer["rows"][1]
     assert earlier["title"].startswith("Generation 0 ")
-    # In this factory no order can be refused, so nobody may read that it refuses them.
     assert earlier["about"].startswith("It knows nothing yet: whatever it chooses is pure luck.")

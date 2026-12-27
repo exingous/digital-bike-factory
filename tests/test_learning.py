@@ -15,7 +15,6 @@ import pytest
 
 from bikefactory.cli import main
 from bikefactory.factory import (
-    Conversions,
     DataError,
     ExpressParts,
     Factory,
@@ -23,14 +22,13 @@ from bikefactory.factory import (
     MechanicStays,
     load_factory,
 )
-from bikefactory.genetic import begin_evolution, evolve
+from bikefactory.genetic import JUDGING_WEEKS, begin_evolution, evolve
 from bikefactory.learning import (
     Training,
     begin,
     learn,
     load_training,
 )
-from bikefactory.orders import orders_in_a_row
 from bikefactory.rules import (
     FACTS,
     MORE_FACTS,
@@ -60,11 +58,12 @@ sys.exit(code)
 
 @pytest.fixture(scope="module")
 def small_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The tiny factory with weeks of 60 orders: more than it can finish in time."""
+    """The tiny factory with 9 bikes a day, due so soon that not all can be on time."""
     tiny = json.loads((ROOT / "data/tiny-factory.json").read_text("utf-8"))
     large = json.loads((ROOT / "data/factory.json").read_text("utf-8"))
-    few = {"waiting_at_opening": 3, "last_arrival": "15:00"}
-    changes = {"orders_per_day": 12, "new_orders": large["new_orders"] | few}
+    due = dict.fromkeys(("calm", "normal", "hard", "rush"), {"shortest": 1, "longest": 4})
+    soon = {"last_arrival": "15:00", "due_after_working_days": due}
+    changes = {"bikes_per_day": 9, "new_orders": large["new_orders"] | soon}
     changes |= {"paint_change": {"step": "Paint", "minutes": 10}}
     changes |= {"waiting_places_per_machine": {"Weld": 2, "Paint": 2, "Assemble": 2}}
     file = tmp_path_factory.mktemp("small") / "factory.json"
@@ -82,37 +81,11 @@ def test_the_network_learns_from_nothing_to_play_well(small: Factory) -> None:
     profits = [generation.profit for generation in training.generations]
     assert len(profits) == 9  # and the first one is the network that has learned nothing
     assert profits[training.best] == max(profits)
-    # From -$613 to $602 a week. If it follows pure luck instead of what helped, this seed ends at
-    # -$52, and the best of the seeds 1 to 8 at $409. If it does the opposite, they all end below
-    # -$2,300.
-    assert profits[0] < -500
-    assert profits[-1] > 550
-
-
-@pytest.mark.parametrize("who", ["neural network", "genetic algorithm"])
-def test_both_learn_to_refuse_what_is_sold_at_a_loss_though_that_wins_points(
-    who: str, small_file: Path, tmp_path: Path
-) -> None:
-    content = json.loads(small_file.read_text("utf-8")) | {"orders_can_be_refused": True}
-    content["money"]["bikes"]["Kids"] = {"price": 100, "materials": 300}  # a City leaves $60
-    file = tmp_path / "factory.json"
-    file.write_text(json.dumps(content), "utf-8")
-    factory = load_factory(file)
-    best: Rule
-    if who == "neural network":
-        start = begin(factory, seed=5)
-        *_, training = learn(factory, start, generations=8, judging_weeks=range(641, 661))
-        best = training.best_network
-    else:
-        *_, evolved = evolve(factory, begin_evolution(factory, 5, 8, 2), range(641, 661))
-        best = evolved.best_weights
-
-    week = Runs(factory, "tuning").run(701)
-    played = week.start()
-    played.play(best)
-    refused = played.refused()
-    orders = orders_in_a_row(week.days)
-    assert [order.model for order in orders if refused[order.id]] == ["Kids"] * 29  # all of them
+    # From -$84 to $310 a week. If it follows pure luck instead of what helped, this seed ends at
+    # $55, and the best of the seeds 1 to 8 at $244. If it does the opposite, they all end below
+    # -$400.
+    assert profits[0] < 0
+    assert profits[-1] > 280
 
 
 @pytest.mark.parametrize("who", ["neural network", "genetic algorithm"])
@@ -179,18 +152,16 @@ def test_each_change_is_added_and_subtracted_on_the_same_weeks_and_all_others_ar
     assert [len(learning), len(judging)] == [2, 3]
     met: list[Simulation] = []
     for before, games in zip(stood_at, learning, strict=False):
-        assert len(games) == 60 * 6
-        for pair in batched(games, 6):
-            weeks, networks = zip(*pair, strict=True)
-            assert weeks[:3] == weeks[3:]
-            met += weeks[:3]
-            added, subtracted = networks[0], networks[3]
+        assert len(games) == 60 * 2
+        for (run, added), (same_run, subtracted) in batched(games, 2, strict=True):
+            assert run == same_run
+            met.append(run)
             assert added.numbers != before
             middle = [(a + b) / 2 for a, b in zip(added.numbers, subtracted.numbers, strict=True)]
             assert middle == pytest.approx(before)
-    # A week is known by how a simple rule plays it.
+    # A run is known by how a simple rule plays it.
     results = play_games([(week, "quickest-first") for week in met])
-    assert len(set(results)) == len(results) == 2 * 60 * 3
+    assert len(set(results)) == len(results) == 2 * 60
 
 
 @dataclass
@@ -262,9 +233,10 @@ def test_the_best_network_is_kept_and_what_is_shown_is_how_it_plays(
         return average(play_games([(week, Network(numbers)) for week in started]))
 
     saved = load_training(stopped.file, begin(small, seed=3))
-    *_, good, last = saved.generations
+    *earlier, last = saved.generations
+    good = max(earlier, key=lambda generation: generation.profit)
     in_order = last.score, last.on_time, last.hours_in_factory, last.colour_changes, last.profit
-    assert Summary(*in_order) == plays(last.numbers, range(641, 741))
+    assert Summary(*in_order) == plays(last.numbers, JUDGING_WEEKS)
 
     # Here the last generation was the best one. So make it a bad one, and end again.
     generations = (*saved.generations[:-1], last.model_copy(update={"profit": -1e6}))
@@ -349,31 +321,27 @@ def test_learning_can_go_on_from_a_trained_network_in_another_factory(
 def test_with_more_to_choose_a_training_learns_that_too_and_must_start_from_nothing(
     small_file: Path, stopped: Stopped, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # Half of the orders are bikes that are sold at a loss, and the expert rule refuses those.
-    content = json.loads(small_file.read_text("utf-8")) | {"orders_can_be_refused": True}
-    content["money"]["bikes"]["Kids"] = {"price": 100, "materials": 200}
-    refusing_file, network_file = tmp_path / "factory.json", tmp_path / "network.json"
-    refusing_file.write_text(json.dumps(content), "utf-8")
-    files = ["--factory", str(refusing_file), "--save", str(network_file)]
+    content = json.loads(small_file.read_text("utf-8"))
+    family = {"families": [["Cut", "Assemble"]], "minutes": 60, "missed_after_hours": 12}
+    content |= {"mechanics": {"Max": {"shift": "Day"}}, "conversions": {"allowed": True} | family}
+    content["money"]["conversion_of_a_machine"] = 50
+    converting_file, network_file = tmp_path / "factory.json", tmp_path / "network.json"
+    converting_file.write_text(json.dumps(content), "utf-8")
+    files = ["--factory", str(converting_file), "--save", str(network_file)]
     training = ["--training", str(tmp_path / "training.json"), "--generations", "1"]
     assert main(["train", "network", *files, *training]) == 0
-    shown = capsys.readouterr().out
-    expert = next(line for line in shown.splitlines() if line.startswith("expert rule"))
-    assert " refused" in expert
+    capsys.readouterr()
     trained = load_network(network_file).rule
     assert isinstance(trained, Network)
     assert len(trained.numbers) == len(new_network(1).numbers) + 16 * len(MORE_FACTS)
-    refusing = load_factory(refusing_file)
-    first = begin_evolution(refusing, 1).candidates[0]
+    converting = load_factory(converting_file)
+    first = begin_evolution(converting, 1).candidates[0]
     assert len(first) == len(FACTS) + len(MORE_FACTS)
-    # Where machines can be converted it is the same, unless that is switched off.
-    for allowed, network in (True, trained), (False, new_network(1)):
-        rules = Conversions(
-            allowed=allowed, families=(("Cut", "Assemble"),), minutes=60, missed_after_hours=12
-        )
-        changes = {"orders_can_be_refused": False, "conversions": rules}
-        begun = begin(refusing.model_copy(update=changes), seed=1)
-        assert len(begun.now.numbers) == len(network.numbers)
+    # Where that is switched off, there is nothing more to learn.
+    assert converting.conversions
+    off = converting.conversions.model_copy(update={"allowed": False})
+    begun = begin(converting.model_copy(update={"conversions": off}), seed=1)
+    assert len(begun.now.numbers) == len(new_network(1).numbers)
 
     # Where parts come by van, or mechanics can be called in or stay, it also learns to pay for
     # that. One that never learned it can't go on there, nor one that did where nothing is for sale.
@@ -384,7 +352,7 @@ def test_with_more_to_choose_a_training_learns_that_too_and_must_start_from_noth
     stays = MechanicStays(allowed=True, at_most_hours=4)
     all_help = {"express_parts": vans, "mechanic_called_in": calls, "mechanic_stays": stays}
     for name, help_for_money in all_help.items():
-        with_help = refusing.model_copy(update={name: help_for_money})
+        with_help = converting.model_copy(update={name: help_for_money})
         knows_it = begin(with_help, seed=1).now.numbers
         assert len(knows_it) == len(trained.numbers) + 16 * len(SOONER_FACTS)
         candidate = begin_evolution(with_help, 1).candidates[0]
@@ -392,18 +360,18 @@ def test_with_more_to_choose_a_training_learns_that_too_and_must_start_from_noth
         with pytest.raises(DataError, match="never learned to pay for .* it has to decide that"):
             begin(with_help, seed=1, start=trained)
         with pytest.raises(DataError, match="learned to pay for .* nothing like that is for sale"):
-            begin(refusing, seed=1, start=Network(knows_it))
+            begin(converting, seed=1, start=Network(knows_it))
 
     # The published network learned from fewer conversions, so it can't go on with all of them.
     published = load_network(ROOT / NETWORK_FILE).rule
     assert isinstance(published, Network)
     with pytest.raises(DataError, match="learned when only a few conversions were offered"):
-        begin(refusing, seed=1, start=published)
+        begin(converting, seed=1, start=published)
 
     # The facts of one don't fit the other, so neither can go on in the other factory.
     for factory, start, says in (
-        (refusing_file, stopped.network_file, "never learned to refuse orders or convert"),
-        (small_file, network_file, "in this factory it can do neither"),
+        (converting_file, stopped.network_file, "never learned to convert"),
+        (small_file, network_file, "but in this factory none can be converted"),
     ):
         both = ["--factory", str(factory), "--start-from", str(start)]
         assert main(["train", "network", *both, *training, "--save", str(network_file)]) == 2

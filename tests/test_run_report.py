@@ -94,7 +94,7 @@ def test_it_says_who_was_on_time_how_late_the_others_were_and_which_steps_were_b
     assert main(["run", day, "--factory", str(TINY)]) == 0
     shown = words(capsys.readouterr().out)
 
-    assert "On time: 1 of 3 orders, 33.3%" in shown
+    assert "On time: 1 of 3 bikes, 33.3%" in shown
     assert "Finished late: 1" in shown
     assert "O1 09:00 09:37 37 min" in shown
     assert "Not finished: 1, 1 of them past their deadline" in shown
@@ -325,8 +325,7 @@ def test_it_says_who_took_each_choice_and_what_an_ai_never_learned(capsys: Outpu
     network = load_network(ROOT / "data/network.json").rule
     run.play(network)
     shown = words(who_chose(factory, run, "neural network", network))
-    refused = sum(run.refused().values())
-    jobs, repairs, orders, conversions, vans, calls, stays = run.choices_made()
+    jobs, repairs, conversions, vans, calls, stays = run.choices_made()
     # Where only one job or repair could start, nobody has chosen.
     only_one = Counter(
         event.what
@@ -334,29 +333,32 @@ def test_it_says_who_took_each_choice_and_what_an_ai_never_learned(capsys: Outpu
         if isinstance(event, JobEvent | RepairEvent) and event.options == 1
     )
     one_job, one_repair = only_one["choice"], only_one["sent"]
-    assert min(one_job, one_repair, refused, conversions, vans, calls, stays) > 0
-    assert shown[2:9] == [
+    assert min(one_job, one_repair, conversions, vans, calls, stays) > 0
+    # It learned to choose only where the expert rule finds one sensible: not each time it is asked.
+    not_sensible = int(shown[4].split()[-5])
+    assert 0 < not_sensible < conversions
+    converted = sum(event.what == "converting" for event in run.log())
+    assert shown[2:8] == [
         f"Which bike, worker and machine next? {jobs} {one_job} {jobs - one_job} neural network",
         f"Which broken machine to repair next? {repairs} {one_repair} {repairs - one_repair} "
         "neural network",
-        f"Accept this order? {orders} 0 {orders} {orders - refused} neural network",
-        # In this week none was one of the few that it learned to choose from.
-        f"Convert a machine, and which one? {conversions} {conversions} 0 0 neural network",
+        f"Convert a machine, and which one? {conversions} {not_sensible} "
+        f"{conversions - not_sensible} {converted} neural network",
         f"Pay for a van that brings the part? {vans} 0 0 nobody, always no",
         f"Call in the mechanic who is at home? {calls} 0 0 nobody, always no",
         f"Pay the mechanic to stay and finish? {stays} 0 0 nobody, always no",
     ]
-    why = " ".join(shown[9:])
+    why = " ".join(shown[8:])
     assert "a machine could only be converted where the expert rule finds that sensible" in why
     assert "It never learned to pay to have a machine back sooner, so it never does." in why
 
     # One that learned all of it takes all of it, and so does the expert rule.
     for rule in new_network(1, with_more=True, with_sooner=True), load_expert(EXPERT).rule:
         shown = words(who_chose(factory, run, "it", rule))
-        assert all(line.endswith(" it") for line in shown[2:9])
-        assert shown[9:] == ["Nothing to choose: only one job or repair was possible."]
+        assert all(line.endswith(" it") for line in shown[2:8])
+        assert shown[8:] == ["Nothing to choose: only one job or repair was possible."]
     # A simple rule has no answer to most of them.
-    assert "nobody, always yes" in who_chose(factory, run, "it", "oldest-first")
+    assert who_chose(factory, run, "it", "oldest-first").count("nobody, always no") == 4
 
     # And this is how one asks for it.
     asked = ["run", "--week", "1001", "--pool", "tuning", "--rule", "network"]
@@ -376,7 +378,7 @@ def test_an_ai_gets_no_credit_for_conversions_that_it_never_saw() -> None:
     factory = load_factory(ROOT / "data/factory.json")
     run = Runs(factory, "tuning").run(1001).start()
     run.play(always_yes)
-    asked, said_yes = run.choices_made()[3], sum(e.what == "converting" for e in run.log())
+    asked, said_yes = run.choices_made()[2], sum(e.what == "converting" for e in run.log())
     assert 0 < said_yes < asked
     row = f"Convert a machine, and which one? {asked} {asked - said_yes} {said_yes} {said_yes} it"
     assert row in words(who_chose(factory, run, "it", always_yes))

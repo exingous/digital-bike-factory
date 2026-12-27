@@ -72,9 +72,9 @@ def test_a_small_day_with_a_rush_order_gets_the_score_worked_out_by_hand(
     for orders in (SMALL_DAY, SMALL_DAY[::-1]):
         shown = report(tmp_path, capsys, a_day(*orders))
         assert "Score: 46.1 of 100" in shown
-        assert "On time: 2 of 6 orders, 33.3%" in shown
+        assert "On time: 2 of 6 bikes, 33.3%" in shown
         assert any(line.startswith("Average lateness: 40 min") for line in shown)
-        assert any(line.startswith("Time in the factory: 8h35 per order") for line in shown)
+        assert any(line.startswith("Time in the factory: 8h35 per bike") for line in shown)
         assert "Not finished: 2, 1 of them past their deadline" in shown
 
 

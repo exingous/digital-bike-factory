@@ -21,12 +21,14 @@ import pytest
 
 from bikefactory.cli import main
 from bikefactory.factory import DataError, Factory, load_factory
+from bikefactory.genetic import JUDGING_WEEKS
 from bikefactory.learning import Generation, Training, begin, course, learn
 from bikefactory.my_networks import MY_NETWORKS
 from bikefactory.rules import (
     COURSE_FILE,
     NETWORK_FILE,
     Network,
+    learned_in,
     load_expert,
     load_genetic,
     load_network,
@@ -209,7 +211,7 @@ def test_all_trainings_are_listed_and_what_was_judged_or_is_from_another_factory
         begun.model_copy(update={"generations": generations(*profits)}), folder / "a.json"
     )
     save_training(begun, folder / "final/network-1.json")
-    elsewhere = begin(small.model_copy(update={"orders_per_day": 11}), seed=2).about
+    elsewhere = begin(small.model_copy(update={"bikes_per_day": 5}), seed=2).about
     save_training(begun.model_copy(update={"about": elsewhere}), folder / "b.json")
     (folder / "broken.json").write_text("{", "utf-8")
     contents = {file: file.read_bytes() for file in folder.rglob("*.json")}
@@ -235,7 +237,7 @@ def test_the_page_gets_each_network_as_it_was_judged_and_weeks_that_no_training_
 ) -> None:
     page.send("start", name="mine", generations=1, cores=1)
     state = page.wait(lambda state: is_over(state) and state["others"])
-    judging = Runs(small, "tuning").started(range(641, 741))  # so are the lines of the others
+    judging = Runs(small, "tuning").started(JUDGING_WEEKS)  # so are the lines of the others
     others = [load_genetic(ROOT / "data/genetic-algorithm.json").rule]
     others += [load_expert(ROOT / "data/expert-rule.json").rule]
     for told, played in zip(state["others"], play_many(judging, others), strict=True):
@@ -246,7 +248,7 @@ def test_the_page_gets_each_network_as_it_was_judged_and_weeks_that_no_training_
         judged = average(played)
         assert told["value"] == judged.profit
         assert round(told["value"]) == state["trainings"][0]["values"][generation]
-        assert (told["on_time"], told["refused"]) == (judged.on_time, judged.refused)
+        assert told["on_time"] == judged.on_time
         assert told["hours"] == judged.hours_in_factory
         assert told["colour_changes"] == judged.colour_changes
     assert "0 to 1" in page.ask("network", training="mine", number=2)
@@ -255,7 +257,9 @@ def test_the_page_gets_each_network_as_it_was_judged_and_weeks_that_no_training_
     week = Runs(small, "website").run(4321)
     for_rust = run_for_rust(small, week.days, week.variation, week.breakdowns)
     told = page.ask("week", number=4321)
-    assert told["orders"] == for_rust["orders"] and told["breakdowns"] == for_rust["breakdowns"]
+    bikes = [order | {"quantity": 1} for order in told["orders"] for _ in range(order["quantity"])]
+    assert bikes == [bike | {"quantity": 1} for bike in for_rust["orders"]]
+    assert told["breakdowns"] == for_rust["breakdowns"]
 
 
 def test_after_a_clone_one_can_watch_how_the_published_network_learned(
@@ -268,7 +272,8 @@ def test_after_a_clone_one_can_watch_how_the_published_network_learned(
     large = load_factory(Path("data/factory.json"))
     room = Room(large, folder, [], published=COURSE_FILE, menu=tmp_path / "menu")
     [training] = room.state()["trainings"]
-    assert training["same_factory"] and training["from_nothing"] and training["refused"]
+    assert training["same_factory"] == learned_in(large, saved(COURSE_FILE).about)
+    assert training["from_nothing"] and training["refused"]
     assert len(training["values"]) == 151  # with the one from before it learned
     assert {0, 10, 20, 50, 100, training["best"]} <= {*training["kept"]}
     assert COURSE_FILE.stat().st_size < 200_000  # git keeps every version of it for ever
@@ -300,7 +305,14 @@ def test_a_network_goes_in_the_menu_of_the_website_here_and_out_again_and_git_se
 ) -> None:
     monkeypatch.chdir(ROOT)
     published = NETWORK_FILE.read_bytes()
-    save_training(saved(COURSE_FILE), folder / "night/mine.json")
+    # One that learned with today's orders. The first number of each generation is its own.
+    begun = begin(load_factory(Path("data/factory.json")), seed=1)
+    _, *others = begun.now.numbers
+    [like_this, *_] = saved(COURSE_FILE).generations
+    learned = [like_this.model_copy(update={"numbers": (float(n), *others)}) for n in range(11)]
+    save_training(
+        begun.model_copy(update={"generations": tuple(learned)}), folder / "night/mine.json"
+    )
     for generation in 5, 10:  # the second one takes the place of the first
         assert page.send("menu", training="night/mine", generation=generation) == ""
     [there] = page.state()["in_menu"]
@@ -308,8 +320,7 @@ def test_a_network_goes_in_the_menu_of_the_website_here_and_out_again_and_git_se
     [file] = (tmp_path / "menu").rglob("*.json")
     method = json.loads(file.read_text("utf-8"))
     assert method["title"] == "night/mine"
-    assert method["rule"]["numbers"] == list(saved(COURSE_FILE).generations[10].numbers)
-    assert "where the expert rule finds that sensible" in method["cant"]  # the page says it
+    assert method["rule"]["numbers"] == [10, *others]
 
     page.send("start", name="small", generations=1, cores=1)
     page.wait(is_over)

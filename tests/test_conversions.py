@@ -8,7 +8,7 @@ from test_rules import EXPERT, network
 
 from bikefactory.factory import Factory
 from bikefactory.money_report import earned
-from bikefactory.orders import Day
+from bikefactory.orders import Day, bikes_in_a_row
 from bikefactory.report import summary
 from bikefactory.rules import FACTS, MORE_FACTS, Rule, Weights
 from bikefactory.simulator import Breakdown, Conversion, ConversionEvent, Simulation
@@ -57,7 +57,7 @@ def played(
     ]
     data = {"id": "d", "source": "test", "orders": [city, *others]}
     day = Day.model_validate(data, context={"factory": factory})
-    exactly = {order.id: dict.fromkeys(factory.steps, 100) for order in day.orders}
+    exactly = {bike.id: dict.fromkeys(factory.steps, 100) for bike in bikes_in_a_row([day])}
     broken = Breakdown(60, "assemble", "large", 30, wait_for_part_minutes=20 * 60 + 480)
     run = Simulation(factory, day, exactly, [broken, *also])
     run.play(rule)
@@ -115,22 +115,23 @@ def test_who_chooses_can_also_leave_all_machines_as_they_are(factory: Factory) -
     def converts(rule: Rule, *waiting: Mapping[str, object], factory: Factory = converting) -> bool:
         return bool(conversions(played(factory, rule, *waiting)[0]))
 
-    # 130 minutes wait to be assembled. Without a table they count against a quarter of one: 45 of
-    # the next 180 minutes, so the step is 130 / 45 = 2.89 busy. With a saw that is ready in an hour
-    # it is 130 / 120 = 1.08. That is 1.81 less.
+    # 130 minutes wait to be assembled. Without a table they count against a quarter of one: 240 of
+    # the 960 minutes of a day, so the step is 130 / 240 = 0.54 busy. With a saw that is ready in an
+    # hour it is 130 / 900 = 0.14. That is 0.397 less.
     def expert(enough: float) -> Rule:
         return EXPERT.model_copy(update={"conversion_must_ease": enough})
 
-    assert converts(expert(1.80), KIDS, KIDS)
-    assert not converts(expert(1.81), KIDS, KIDS)
-    # With 300 minutes to cut, the other saw is 300 / 180 = 1.67 busy: that is only 1.22 less.
-    assert converts(expert(1.22), KIDS, KIDS, CARGO, CARGO, CARGO)
-    assert not converts(expert(1.23), KIDS, KIDS, CARGO, CARGO, CARGO)
+    assert converts(expert(0.39), KIDS, KIDS)
+    assert not converts(expert(0.40), KIDS, KIDS)
+    # With 300 minutes to cut, the other saw is 300 / 960 = 0.31 busy: that is only 0.229 less.
+    assert converts(expert(0.22), KIDS, KIDS, CARGO, CARGO, CARGO)
+    assert not converts(expert(0.23), KIDS, KIDS, CARGO, CARGO, CARGO)
 
-    # The genetic algorithm and the network convert if their sum is above 0.
-    busy, always = "how busy the new step is for 3 hours", "a conversion: always 1"
+    # The genetic algorithm and the network convert if their sum is above 0. They see a quarter of
+    # how busy a step is: 0.54 / 4 = 0.1354.
+    busy, always = "how busy the new step is for a day", "a conversion: always 1"
     nothing = dict.fromkeys((*FACTS, *MORE_FACTS), 0.0)
-    for start, enough in (-2.88, True), (-2.89, False):
+    for start, enough in (-0.135, True), (-0.136, False):
         weights = Weights(nothing | {busy: 1.0, always: start})
         trained = network(
             {(busy, 0): 1, (always, 0): start, ("own 0", 0): 1, ("last", 0): 1}, more=True
@@ -163,11 +164,10 @@ def test_every_possible_one_is_offered_and_the_expert_rule_picks_the_sensible_on
         kids = [{"id": id, **KIDS, "quantity": 2, "deadline": 900} for id in ("O1", "O2", "O3")]
         data = {"id": "d", "source": "test", "orders": kids}
         day = Day.model_validate(data, context={"factory": here})
-        exactly = {f"day 1 {order['id']}": dict.fromkeys(here.steps, 100) for order in kids}
+        days = [day, *[Day(id="d", seed=0, orders=())] * 2]
+        exactly = {bike.id: dict.fromkeys(here.steps, 100) for bike in bikes_in_a_row(days)}
         table = Breakdown(60, "assemble", "large", 30, wait_for_part_minutes=60 * wait)
-        run = Simulation(
-            here, [day, *[Day(id="d", seed=0, orders=())] * 2], exactly, [table, *also]
-        )
+        run = Simulation(here, days, exactly, [table, *also])
         run.play(rule)
         return [
             (minute, machine) for minute, what, machine in conversions(run) if what == "converting"

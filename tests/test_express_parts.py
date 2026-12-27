@@ -77,8 +77,8 @@ def test_a_van_brings_the_part_the_same_day_for_its_price_and_the_report_names_i
 def test_the_expert_rule_pays_only_where_the_van_wins_an_hour_and_the_step_is_missed(
     factory: Factory,
 ) -> None:
-    def ordered(*breakdowns: Breakdown, orders_per_day: int = 20) -> list[str]:
-        here = with_vans(factory, orders_per_day=orders_per_day)
+    def ordered(*breakdowns: Breakdown, bikes_per_day: int = 20) -> list[str]:
+        here = with_vans(factory, bikes_per_day=bikes_per_day)
         run, _ = played(here, EXPERT, *breakdowns, days_with_orders=2)
         return [machine for _, machine in vans(run)]
 
@@ -99,8 +99,8 @@ def test_the_expert_rule_pays_only_where_the_van_wins_an_hour_and_the_step_is_mi
     # A saw works 960 minutes a day. A bike needs (10 + 0 + 100) / 3 = 36.7 on average, so one saw
     # is enough for 26 bikes a day, 953 minutes, and not for 27, 990 minutes.
     one, other = (Breakdown(60, saw, "large", 30, PART_COMES_AFTER) for saw in ("cut-1", "cut-2"))
-    assert ordered(one, orders_per_day=26) == []
-    assert ordered(one, orders_per_day=27) == ["cut-1"]
+    assert ordered(one, bikes_per_day=26) == []
+    assert ordered(one, bikes_per_day=27) == ["cut-1"]
     # With both of them out, a van helps. When it is ordered for one, the other is still missed.
     assert ordered(one, other) == ["cut-1", "cut-2"]
     # One that is repaired before the van could be there does count: in 30 minutes.

@@ -36,9 +36,15 @@ from what_happened import (
 )
 
 from bikefactory.factory import Factory, load_factory
-from bikefactory.orders import MINUTES_PER_DAY, orders_in_a_row
+from bikefactory.orders import (
+    MINUTES_PER_DAY,
+    Order,
+    after_open_minutes,
+    bikes_in_a_row,
+    orders_in_a_row,
+)
 from bikefactory.results import run_numbers
-from bikefactory.rules import Network, Rule, RuleName, method_called, new_network
+from bikefactory.rules import ExpertSettings, Network, Rule, RuleName, method_called, new_network
 from bikefactory.runs import Run, Runs
 from bikefactory.simulator import (
     Breakdown,
@@ -55,11 +61,11 @@ from bikefactory.simulator import (
     rule_for_rust,
     run_for_rust,
 )
-from bikefactory.website_files import FOLDER, WEEKDAYS, WEEKS, website_files
+from bikefactory.website_files import FOLDER, RUNS, website_files
 
 ROOT = Path(__file__).parents[1]
 type Square = tuple[int, int]  # row and column
-WEEK = WEEKS[0]
+WEEK = RUNS[0]
 WEEK_OF_A_VAN = 13  # on its Monday at 09:15 a paint booth breaks, for two days
 WEEK_OF_STAYS = 4  # on its Monday at 16:00 the mechanic stays for a repair, on Wednesday at 24:00
 WEEK_OF_CALLS = 10  # on its Wednesday the mechanic of the evening is called in, then the other one
@@ -85,8 +91,8 @@ const asked = JSON.parse(readFileSync(0, "utf8"));
 
 # One line for each week and method.
 PLAY_WEEKS = """
-for (const { numbers, rules } of asked) {
-  const start = openWeek({ numbers: numbers.factory }, numbers);
+for (const { numbers, lines, rules } of asked) {
+  const start = openWeek({ numbers: numbers.factory }, { ...numbers, orders: lines });
   for (const rule of rules) {
     console.log(JSON.stringify(await playWeek(start, { rule })));
   }
@@ -106,9 +112,7 @@ import { routeOf } from "./src/route.ts";
 import { walkerAt, walksOf } from "./src/walks.ts";
 import { chainFrom, reasonOf } from "./src/why.ts";
 
-const [factory, methods] = ["factory", "methods"].map((name) =>
-  JSON.parse(readFileSync(`src/files/${name}.json`, "utf8")),
-);
+const factory = JSON.parse(readFileSync("src/files/factory.json", "utf8"));
 
 const look = (where, { colour, rush, late }) =>
   [where, colour ?? "bare", ...(rush ? ["rush"] : []), ...(late ? ["late"] : [])].join(" ");
@@ -165,7 +169,7 @@ async function play(factory, week, method, moments) {
   );
   const money = [...moments.map(([, now]) => now), WEEK_IS_OVER].map((now) => {
     const books = booksOf(moneyUntil(now), now, now >= WEEK_IS_OVER);
-    return { ...books, lines: Object.values(linesOf(factory, week, moves, books)).flat() };
+    return { ...books, lines: Object.values(linesOf(factory, moves, books)).flat() };
   });
   const screen = {};
   let before = {};
@@ -212,18 +216,15 @@ async function play(factory, week, method, moments) {
     moves.orders.map(({ number }) => routeOf(factory, moves, number, now)),
   );
   const late = moments.map(([, now]) =>
-    factory.areas.map((_, step) => lateIn(factory, week, floorAt(factory, moves, now), [step])),
+    factory.areas.map((_, step) => lateIn(factory, moves, floorAt(factory, moves, now), [step])),
   );
   const { rides } = moves;
   const waits = waitsOf(factory, moves);
   console.log(JSON.stringify({ numbers, money, screen, rides, under, steps, routes, late, waits }));
 }
 
-for (const { week, numbers, names, moments } of asked) {
-  for (const name of names) {
-    const method = methods.find((method) => method.name === name);
-    await play({ ...factory, numbers }, week, method, moments);
-  }
+for (const { week, numbers, rules, moments } of asked) {
+  for (const rule of rules) await play({ ...factory, numbers }, week, { rule }, moments);
 }
 """
 
@@ -232,8 +233,15 @@ for (const { week, numbers, names, moments } of asked) {
 # which every machine breaks a minute later.
 BREAK_EVERYTHING_LATER = """
 const read = (name) => JSON.parse(readFileSync(`src/files/${name}.json`, "utf8"));
-const [factory, methods, week] = [read("factory"), read("methods"), read(`week-${asked.week}`)];
-const rule = methods.find(({ name }) => name === "closest-deadline"); // many late orders
+const [factory, methods, all] = [read("factory"), read("methods"), read(`week-${asked.week}`)];
+const rule = methods.find(({ name }) => name === "closest-deadline");
+// Like `shorter` below: the first week and a day, and so little time that many bikes are late.
+const orders = all.orders.filter(({ release }) => release < 5 * 24 * 60).map((order) => (
+  { ...order, deadline: order.release + Math.floor((order.deadline - order.release) / 10) }
+));
+const bikes = orders.reduce((sum, { quantity }) => sum + quantity, 0);
+const breakdowns = all.breakdowns.filter(({ minute }) => minute < 5 * 24 * 60);
+const week = { ...all, orders, percents: all.percents.slice(0, bikes), breakdowns, days: 6 };
 const real = await playWeek(openWeek(factory, week), rule);
 for (let day = 0; day < week.days; day++) {
   for (let hour = 0; hour < 16; hour++) {
@@ -276,12 +284,17 @@ class PlayedTwice(Played):
 
 
 def week_of_a_conversion() -> Run:
-    """On Thursday at 11:37 the expert rule begins to turn Decals 2 into a machine for wheels. Here
-    it breaks half an hour later. The next conversion, of Decals 1, begins at 12:12, just when a job
-    ends there, and succeeds."""
-    run = Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(5081)
-    breaks = Breakdown(THURSDAY + 247, "decals-2", "small", hands_on_minutes=5)
+    """On Monday at 14:18 `CONVERTS` begins to turn Wheels 2 into a machine to test bikes. Here it
+    breaks half an hour later. Another conversion succeeds."""
+    run = shorter(Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(5011))
+    breaks = Breakdown(MONDAY + 408, "wheels-2", "small", hands_on_minutes=5)
     return replace(run, breakdowns=(*run.breakdowns, breaks))
+
+
+# As tuned, the expert rule hardly ever converts a machine. This one likes it more.
+EXPERT = method_called("expert").rule
+assert isinstance(EXPERT, ExpertSettings)
+CONVERTS = EXPERT.model_copy(update={"conversion_must_ease": 1.0})
 
 
 VANS, STAYS, CALLS = "express_parts", "mechanic_stays", "mechanic_called_in"
@@ -294,7 +307,36 @@ def website_week(week: int, *allowed: str) -> Run:
     for name in allowed:
         switched_on = getattr(factory, name).model_copy(update={"allowed": True})
         factory = factory.model_copy(update={name: switched_on})
-    return Runs(factory, "website").run(week)
+    return shorter(Runs(factory, "website").run(week))
+
+
+def shorter(run: Run) -> Run:
+    """Its first week and a day without new orders: minute by minute, three weeks take too long. All
+    is due in a day or two instead of weeks, so that many bikes are late."""
+
+    def soon(order: Order) -> Order:
+        wait = (order.deadline - order.release) // 10
+        deadline = after_open_minutes(run.factory, order.release, wait)
+        return order.model_copy(update={"deadline": deadline})
+
+    days = [
+        day.model_copy(update={"orders": tuple(soon(order) for order in day.orders)})
+        for day in (*run.days[:5], run.days[-1])
+    ]
+    breakdowns = [
+        breakdown for breakdown in run.breakdowns if breakdown.minute < WEEK_IS_OVER - 960
+    ]
+    return replace(run, days=tuple(days), breakdowns=tuple(breakdowns))
+
+
+def _lines(run: Run) -> list[dict[str, Any]]:
+    """The orders as the files of the website have them: `week_for_page`."""
+    bikes = iter(run_for_rust(run.factory, run.days, run.variation, run.breakdowns)["orders"])
+    lines = []
+    for order in orders_in_a_row(run.days):
+        first, *_ = [next(bikes) for _ in order.bikes]
+        lines.append({"quantity": order.quantity, **first})
+    return lines
 
 
 @pytest.fixture(scope="module")
@@ -303,28 +345,34 @@ def played(browser_version: None) -> list[PlayedTwice]:
     converted, and the first one breaks meanwhile. In a fourth one a van brings a part, and in a
     fifth one mechanics stay after the shift six times. In the sixth one all three are possible, and
     a mechanic is called in twice."""
-    games = [
-        (website_week(WEEK), get_args(RuleName)),
-        (website_week(WEEKS[-1]), ["network"]),
-        (week_of_a_conversion(), ["expert"]),
-        (website_week(WEEK_OF_A_VAN, VANS), ["expert"]),
-        (website_week(WEEK_OF_STAYS, STAYS), ["expert"]),
-        (website_week(WEEK_OF_CALLS, VANS, STAYS, CALLS), ["expert"]),
+    by: dict[RuleName, Rule] = {name: method_called(name).rule for name in get_args(RuleName)}
+    games: list[tuple[Run, dict[RuleName, Rule]]] = [
+        (website_week(WEEK), by),
+        (website_week(RUNS[-1]), {"network": by["network"]}),
+        (week_of_a_conversion(), {"expert": CONVERTS}),
+        (website_week(WEEK_OF_A_VAN, VANS), {"expert": by["expert"]}),
+        (website_week(WEEK_OF_STAYS, STAYS), {"expert": by["expert"]}),
+        (website_week(WEEK_OF_CALLS, VANS, STAYS, CALLS), {"expert": by["expert"]}),
     ]
     asked = []
-    for run, names in games:
+    for run, rules in games:
         numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
         colours = colours_of(orders_in_a_row(run.days))
-        week = {**numbers, "factory": None, "colours": colours, "weekdays": WEEKDAYS}
+        week = {**numbers, "factory": None, "colours": colours, "orders": _lines(run)}
         asked.append(
-            {"week": week, "numbers": numbers["factory"], "names": names, "moments": MOMENTS}
+            {
+                "week": week,
+                "numbers": numbers["factory"],
+                "rules": [rule_for_rust(rule) for rule in rules.values()],
+                "moments": MOMENTS,
+            }
         )
     answers = iter(ask_node(ASK_THE_PAGE, asked))
     both = []
-    for run, names in games:
+    for run, rules in games:
         minutes = len(run.days) * MINUTES_PER_DAY
-        for name in names:
-            this = play(run, name)
+        for name, rule in rules.items():
+            this = play(run, name, rule)
             happened = what_happened(
                 run.factory, this.orders, this.simulation, this.journeys, minutes
             )
@@ -355,11 +403,12 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
         *(new_network(seed, with_more=True, with_sooner=True) for seed in (1, 2)),
     ):
         rules.append(Network([number or luck.gauss(0, 0.3) for number in new.numbers]))
-    hard = Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, "hard")
+    hard = shorter(Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, "hard"))
     runs = [website_week(WEEK), hard, *_awkward_runs()]
     asked = [
         {
             "numbers": run_for_rust(run.factory, run.days, run.variation, run.breakdowns),
+            "lines": _lines(run),
             "rules": [rule_for_rust(rule) for rule in rules],
         }
         for run in runs
@@ -385,7 +434,7 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
                 summary.colour_changes,
                 summary.profit,
             )
-    assert len(seen) == 20  # every kind of event was compared
+    assert len(seen) == 19  # every kind of event was compared
 
 
 def _awkward_runs() -> list[Run]:
@@ -419,7 +468,7 @@ def _in_numbers(run: Run, log: list[Event]) -> Iterator[dict[str, Any]]:
     to write the keys."""
     factory = run.factory
     lists: dict[str, list[str]] = {
-        "order": [order.id for order in orders_in_a_row(run.days)],
+        "order": [bike.id for bike in bikes_in_a_row(run.days)],
         "machine": [machine.id for machine in factory.machines],
         **dict.fromkeys(("step", "next_step", "old_step", "new_step"), list(factory.steps)),
         "worker": list(factory.workers),
@@ -455,7 +504,7 @@ def test_the_numbers_on_the_page_are_those_of_the_simulator(played: list[PlayedT
     for this in played:
         for expected, on_page in zip(numbers_at(this, MOMENTS), this.page["numbers"], strict=True):
             assert on_page == expected
-    assert this.page["numbers"][-1]["refused"] > 0
+    assert any(this.page["numbers"][-1]["late"] > 0 for this in played)
 
 
 def test_the_money_on_the_page_is_what_python_counts_and_its_parts_add_up_to_it(
@@ -573,7 +622,7 @@ for (const now of minutes) {
   console.log(JSON.stringify({
     sentence: sentence({ factory, moves, floor }, "P3"),
     sign: signsOf(factory, floor).find(({ of }) => of === "P3")?.text,
-    line: linesOf(factory, week, moves, books).out.find(({ name }) => name === "Express parts"),
+    line: linesOf(factory, moves, books).out.find(({ name }) => name === "Express parts"),
     news: newsOf(factory, moves, books, 1).filter(({ of }) => of === "P3").map((it) => it.cents),
     van: minutesAway(moves, now), // in the hall
   }));
@@ -586,7 +635,7 @@ def test_a_broken_machine_says_that_a_van_was_ordered_what_it_cost_and_when_it_c
     run = website_week(WEEK_OF_A_VAN, VANS)
     numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
     colours = colours_of(orders_in_a_row(run.days))
-    week = {**numbers, "factory": None, "colours": colours, "weekdays": WEEKDAYS}
+    week = {**numbers, "factory": None, "colours": colours, "orders": _lines(run)}
     # Monday 09:15, when it breaks, then 13:15 and 15:15, when the van is there. Then it leaves.
     asked = {"week": week, "numbers": numbers["factory"], "minutes": [75, 315, 435, 452]}
 
@@ -597,11 +646,11 @@ def test_a_broken_machine_says_that_a_van_was_ordered_what_it_cost_and_when_it_c
     ordered, waits, there, later = said(method_called("expert").rule)
     start = "Paint 3 is broken. An express part was ordered for $1,500 more. A van "
     comes = "brings it at 15:15, and only then the mechanic can start."
-    assert ordered["sentence"] == f"{start}{comes} The usual part comes in 2 days at 16:10."
+    assert ordered["sentence"] == f"{start}{comes} The usual part comes Wednesday at 16:10."
     assert waits["sentence"] == ordered["sentence"]
     assert (waits["sign"], waits["news"]) == ("Broken, express part in 2.0 h", [])
     assert there["sentence"].startswith(
-        f"{start}brought it at 15:15. The usual part would have come in 2 days at 16:10. "
+        f"{start}brought it at 15:15. The usual part would have come Wednesday at 16:10. "
     )
     assert [at["van"] for at in (ordered, waits, there, later)] == [360, 120, 0, 2]
     # $2,500 for the usual parts too: one amount rises, not two on top of each other.
@@ -614,7 +663,7 @@ def test_a_broken_machine_says_that_a_van_was_ordered_what_it_cost_and_when_it_c
     rules: tuple[Rule, ...] = ("closest-deadline", method_called("network").rule)
     for rule in rules:
         nobody = said(rule)[1]
-        usual = "Paint 3 is broken. The new part comes in 2 days at 16:10"
+        usual = "Paint 3 is broken. The new part comes Wednesday at 16:10"
         assert nobody["sentence"].startswith(usual)
         assert (nobody["line"]["parts"], nobody["van"]) == ([], None)
 
@@ -633,7 +682,7 @@ const moves = movesOf(factory, week, events, waysOf(start));
 for (const [now, sign] of minutes) {
   const floor = floorAt(factory, moves, now);
   const books = booksOf(moneyUntil(now), now, false);
-  const { out } = linesOf(factory, week, moves, books);
+  const { out } = linesOf(factory, moves, books);
   const machine = factory.machines.findIndex((one) => one.sign === sign);
   console.log(JSON.stringify({
     sentence: sentence({ factory, moves, floor }, sign),
@@ -651,11 +700,11 @@ def test_a_machine_says_until_when_the_mechanic_stays_and_what_that_costs() -> N
     run = website_week(WEEK_OF_STAYS, STAYS)
     numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
     colours = colours_of(orders_in_a_row(run.days))
-    week = {**numbers, "factory": None, "colours": colours, "weekdays": WEEKDAYS}
-    # On Monday the repair of Bend 2 begins at 12:20 and takes 5h34. On Wednesday 2h11 of that of
-    # Test 2 are missing at midnight.
+    week = {**numbers, "factory": None, "colours": colours, "orders": _lines(run)}
+    # On Monday the repair of Bend 2 begins at 12:20 and takes 5h34. On Wednesday 22 minutes of that
+    # of Weld 5 are missing at midnight.
     midnight = WEDNESDAY + 960
-    minutes = [(479, "B2"), (480, "B2"), (midnight - 1, "T2"), (midnight, "T2")]
+    minutes = [(479, "B2"), (480, "B2"), (midnight - 1, "W5"), (midnight, "W5")]
     asked: dict[str, Any] = {"week": week, "numbers": numbers["factory"], "minutes": minutes}
     asked |= {"rule": rule_for_rust(method_called("expert").rule), "line": "Mechanics who stay"}
     before, stays, evening, night = [json.loads(it) for it in ask_node(ASK_ABOUT_MECHANICS, asked)]
@@ -668,11 +717,11 @@ def test_a_machine_says_until_when_the_mechanic_stays_and_what_that_costs() -> N
     assert stays["sentence"] == f"{start} {until}"
     assert (before["news"], stays["news"]) == ([], [-102_60])
     assert stays["line"]["parts"] == [{"name": "Bend 2, 1 repair", "cents": -102_60}]
-    start = "Test 2 is broken. The mechanic"
+    start = "Weld 5 is broken. The mechanic"
     assert evening["sentence"] == f"{start} is at work, but goes home at 24:00, {home}"
-    until = "until tomorrow at 02:11, and stays after the shift for that: 2h11 for $117.90."
+    until = "until tomorrow at 00:22, and stays after the shift for that: 22 min for $19.80."
     assert night["sentence"] == f"{start} repairs it {until}"
-    assert (evening["news"], night["news"]) == ([], [-117_90])
+    assert (evening["news"], night["news"]) == ([], [-19_80])
     assert [at["there"] for at in (before, stays, evening, night)] == [VICTOR] * 2 + [WANDA] * 2
 
 
@@ -683,7 +732,7 @@ def test_a_broken_machine_says_who_was_called_in_what_it_cost_and_when_that_mech
     run = website_week(WEEK_OF_CALLS, CALLS)
     numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
     colours = colours_of(orders_in_a_row(run.days))
-    week = {**numbers, "factory": None, "colours": colours, "weekdays": WEEKDAYS}
+    week = {**numbers, "factory": None, "colours": colours, "orders": _lines(run)}
     # On Thursday at 18:41 Assemble 1 breaks for 40 minutes, while Wanda is busy. On Wednesday
     # Victor is, when Wheels 1 breaks at 09:33 for 177.
     minutes = [(THURSDAY + minute, "A1") for minute in (641, 700, 701, 741)]
@@ -765,7 +814,7 @@ def test_a_late_order_in_a_jam_costs_each_hour_what_the_customer_takes_off(
         log = this.simulation.log()
         for (_, now), on_page in zip(MOMENTS, this.page["late"], strict=True):
             for step, (orders, an_hour) in enumerate(late_orders_at(this, log, this.happened, now)):
-                assert on_page[step]["orders"] == orders
+                assert on_page[step]["bikes"] == orders
                 assert on_page[step]["anHour"] == pytest.approx(an_hour)
                 seen += an_hour > 0
     assert seen > 10
@@ -775,10 +824,9 @@ def test_the_route_of_a_bike_is_its_journey_until_now_with_the_steps_it_skips(
     played: list[PlayedTwice],
 ) -> None:
     for this in played:
-        refused = this.simulation.refused()
         for (_, now), routes in zip(MOMENTS, this.page["routes"], strict=True):
             for order, journey, route in zip(this.orders, this.journeys, routes, strict=True):
-                expected = route_at(this.run.factory, order, journey, now, refused[order.id])
+                expected = route_at(this.run.factory, order, journey, now)
                 assert route == expected, f"{this.name}, {order.id}, minute {now}"
 
 

@@ -1,4 +1,4 @@
-"""The weeks the AI learns from and is judged on (D-028)."""
+"""The weeks the AI learns from and is judged on (D-028, D-061)."""
 
 import statistics
 from collections import Counter
@@ -46,7 +46,7 @@ def test_the_same_number_is_always_the_same_run_and_a_shorter_run_is_its_beginni
     assert in_a_new_process(make_run, large, "test", 3) == week  # another launch
 
     one_day = Runs(large, "test").run(3, days=1)
-    monday = [order.id for order in week.days[0].orders]
+    monday = [bike for order in week.days[0].orders for bike in order.bikes]
     assert one_day.days[0] == week.days[0]
     assert one_day.variation == {f"day 1 {id}": week.variation[f"day 1 {id}"] for id in monday}
     assert one_day.breakdowns == tuple(b for b in week.breakdowns if b.minute < 1440)
@@ -60,10 +60,12 @@ def test_no_luck_comes_back_in_another_pool_number_day_or_size_of_breakdown(larg
     others: tuple[Pool, ...] = ("tuning", "test", "website")
     runs += [Runs(large, pool).run(number) for pool in others for number in range(1, 21)]
     for run in runs:
-        for number, day in enumerate(run.days[:5], start=1):
+        for number, day in enumerate(run.days[:15], start=1):
             orders.append(tuple((o.model, o.colour, o.release, o.rush) for o in day.orders))
             times.append(
-                tuple(tuple(run.variation[f"day {number} {o.id}"].values()) for o in day.orders)
+                tuple(
+                    tuple(run.variation[f"day {number} {o.bikes[0]}"].values()) for o in day.orders
+                )
             )
             today = [b for b in run.breakdowns if b.minute // 1440 == number - 1]
             if today:
@@ -71,8 +73,8 @@ def test_no_luck_comes_back_in_another_pool_number_day_or_size_of_breakdown(larg
         first = {b.size: b.machine for b in reversed(run.breakdowns)}
         same_machine_first += first["small"] == first.get("medium")
 
-    assert len(set(orders)) == len(set(times)) == 4 * 20 * 5
-    assert len(set(breakdowns)) == len(breakdowns) > 370  # some days have none
+    assert len(set(orders)) == len(set(times)) == 4 * 20 * 15
+    assert len(set(breakdowns)) == len(breakdowns) > 1150  # some days have none
     # The first small and the first medium one of a run meet on 1 of 30 machines by chance.
     assert same_machine_first < 10  # of 60 runs
 
@@ -101,60 +103,66 @@ def test_training_gets_training_runs_and_nothing_can_make_a_test_run_meanwhile(
         runs.run(1)
 
 
-def test_a_week_has_the_orders_decided(large: Factory) -> None:
-    weeks = [Runs(large, "tuning").run(number) for number in range(1, 21)]
-    assert all([len(day.orders) for day in week.days] == [220] * 5 + [0] for week in weeks)
-    orders = [order for week in weeks for day in week.days for order in day.orders]
+def test_over_many_weeks_the_orders_are_those_that_were_decided(large: Factory) -> None:
+    runs = [Runs(large, "tuning").run(number) for number in range(1, 41)]
+    assert all(len(run.days) == 15 + 11 for run in runs)
+    assert not [order for run in runs for day in run.days[15:] for order in day.orders]
+    weeks = [
+        [(place, order) for place in range(5) for order in run.days[first + place].orders]
+        for run in runs
+        for first in (0, 5, 10)
+    ]
+    assert all(sum(order.quantity for _, order in week) == 5 * 250 for week in weeks)
 
-    # 22,000 orders in 100 days. The margins are about 4 times what chance does.
-    assert sum(order.release == 0 for order in orders) == 100 * 15
-    later = [order.release for order in orders if order.release > 0]
-    assert max(later) == 14 * 60  # 22:00
-    by_hour = Counter((minute - 1) // 60 for minute in later)
-    assert set(by_hour) == set(range(14))
-    assert all(count == pytest.approx(20_500 / 14, abs=150) for count in by_hour.values())
-    assert sum(order.rush for order in orders) / 22_000 == pytest.approx(0.10, abs=0.01)
-    colours = Counter(order.colour for order in orders)
-    assert set(colours) == {"red", "blue", "green", "black", "white"}
-    assert all(count == pytest.approx(4400, abs=240) for count in colours.values())
-    models = Counter(order.model for order in orders)
-    assert set(models) == set(large.models)
-    assert all(count == pytest.approx(1833, abs=165) for count in models.values())
+    # About 41,000 orders in 120 weeks. The margins are about 4 times what chance does.
+    orders = [order for week in weeks for _, order in week]
+    many = len(orders)
+    how_often = {1: 30, 2: 18, 3: 12, 4: 12, 6: 12, 8: 8, 10: 5, 12: 3}  # percent
+    sizes = Counter(order.quantity for order in orders)
+    assert set(sizes) <= set(range(1, 13))  # the last one of a week is what is left of the 1,250
+    for size, percent in how_often.items():
+        assert sizes[size] / many == pytest.approx(percent / 100, abs=0.01), size
+    assert sum(order.rush for order in orders) / many == pytest.approx(0.10, abs=0.006)
+    for name, known in (("colour", 5), ("model", 12)):
+        counted = Counter(getattr(order, name) for order in orders)
+        assert len(counted) == known
+        assert all(n / many == pytest.approx(1 / known, abs=0.01) for n in counted.values())
+
+    # On Monday morning 70% of the bikes are there. The others come at any moment until 22:00.
+    first = sum(
+        order.quantity for week in weeks for day, order in week if day == order.release == 0
+    )
+    assert first / (120 * 1250) == pytest.approx(0.70, abs=0.015)
+    later = [(day, order.release) for week in weeks for day, order in week if day or order.release]
+    assert min(minute for _, minute in later) >= 1 and max(minute for _, minute in later) == 14 * 60
+    by_day = Counter(day for day, _ in later)
+    assert all(by_day[day] / len(later) == pytest.approx(0.2, abs=0.015) for day in range(5))
 
 
-@pytest.mark.parametrize("a_ride", [1, 0], ids=["with carts", "without carts"])
-def test_calm_and_hard_weeks_only_move_the_deadlines_of_the_orders_that_are_not_rush(
-    large: Factory, a_ride: int
-) -> None:
-    if not a_ride:
-        large = large.model_copy(update={"carts": None})
-    weeks: dict[Kind, Run] = {kind: Runs(large, "tuning").run(4, kind) for kind in KINDS}
+@pytest.mark.parametrize("kind", KINDS)
+def test_an_order_is_due_after_as_many_working_days_as_decided(large: Factory, kind: Kind) -> None:
+    normal = Runs(large, "tuning").run(4)
+    run = Runs(large, "tuning").run(4, kind)
+    waits: dict[bool, list[float]] = {True: [], False: []}
+    for order in [order for day in run.days for order in day.orders]:
+        waits[order.rush].append(open_minutes_to_deadline(order) / 960)
+    decided = {"calm": (15, 20), "normal": (10, 15), "hard": (5, 10)}
+    for rush, days in waits.items():
+        shortest, longest = (5, 10) if rush else decided[kind]
+        assert shortest - 0.01 < min(days) < shortest + 0.3
+        assert longest - 0.3 < max(days) < longest + 0.01
+        assert statistics.mean(days) == pytest.approx((shortest + longest) / 2, abs=0.5)
 
-    waits: dict[tuple[str, bool], list[float]] = {}
-    for kind, week in weeks.items():
-        for order in [order for day in week.days for order in day.orders]:
-            minutes = large.models[order.model].minutes.values()
-            work = sum(minutes) + (len(minutes) - 1) * a_ride  # to each next step (D-035)
-            waits.setdefault((kind, order.rush), []).append(open_minutes_to_deadline(order) / work)
-    # Times the work, in opening minutes. Rounding to a whole minute moves it by less than 0.01.
-    decided = {"calm": (2, 6), "normal": (1.5, 4), "hard": (1.5, 3)}
-    for (name, rush), times in waits.items():
-        shortest, longest = (1.2, 1.8) if rush else decided[name]
-        assert shortest - 0.01 < min(times) < shortest + 0.1, (name, rush)
-        assert longest - 0.1 < max(times) < longest + 0.01, (name, rush)
-        assert statistics.mean(times) == pytest.approx((shortest + longest) / 2, abs=0.15)
-
-    def without_deadlines(week: Run) -> list[Order]:
+    # Nothing else is different, and the rush orders are due at the same time.
+    def without_deadlines(run: Run) -> list[Order]:
         return [
             order if order.rush else order.model_copy(update={"deadline": 0})
-            for day in week.days
+            for day in run.days
             for order in day.orders
         ]
 
-    normal = weeks["normal"]
-    for week in weeks.values():
-        assert without_deadlines(week) == without_deadlines(normal)
-        assert (week.variation, week.breakdowns) == (normal.variation, normal.breakdowns)
+    assert without_deadlines(run) == without_deadlines(normal)
+    assert (run.variation, run.breakdowns) == (normal.variation, normal.breakdowns)
 
 
 def test_a_deadline_counts_the_hours_the_factory_is_open(large: Factory) -> None:
@@ -165,10 +173,10 @@ def test_a_deadline_counts_the_hours_the_factory_is_open(large: Factory) -> None
     assert after_open_minutes(large, 15 * 60, 34 * 60) == 3 * 1440 + 60
 
 
-def test_on_the_last_day_nothing_new_happens_but_repairs_and_late_bikes_go_on(
+def test_after_the_last_new_order_nothing_breaks_but_repairs_and_bikes_go_on(
     large: Factory,
 ) -> None:
-    last_morning = 5 * 1440
+    last_morning = 15 * 1440
     repaired = finished = 0
     for number in range(1, 11):
         played = Runs(large, "tuning").run(number).start()
@@ -190,11 +198,11 @@ def test_a_made_up_week_can_be_watched_and_kept_as_day_files(
     week = ["run", "--week", "3", "--pool", "tuning", "--kind", "hard", "--days", "2"]
 
     assert main(week) == 0
-    assert "Tuning week 3, hard" in capsys.readouterr().out
+    assert "Tuning run 3, hard" in capsys.readouterr().out
 
     assert main([*week, "--order", "day 1 O1", "--save", str(tmp_path)]) == 0
     assert str(tmp_path) in capsys.readouterr().out  # says what it wrote, also here
-    files = [tmp_path / f"tuning-3-hard-day-{day}.json" for day in (1, 2, 3)]
+    files = [tmp_path / f"tuning-3-hard-day-{day}.json" for day in range(1, 14)]
     saved = tuple(load_day(file, large) for file in files)
     assert saved == Runs(large, "tuning").run(3, "hard", days=2).days
 

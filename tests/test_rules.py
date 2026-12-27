@@ -35,14 +35,7 @@ EXPERT = ExpertSettings(
     speed_wins=1,
     next_area_full_costs=1,
     blocked_machine_wins=1,
-    # An order takes its own work and what its busiest step still has to do. A busy factory changes
-    # nothing.
-    new_work_takes_times=1,
-    busiest_step_delays_times=1,
-    other_work_delays_times=0,
-    busy_minute_costs=0,
-    hours_ahead_are_normal=0,
-    conversion_must_ease=0.5,
+    conversion_must_ease=0.3,
     help_must_win_hours=1,
 )
 SIMPLE: list[Rule] = ["oldest-first", "closest-deadline", "quickest-first"]
@@ -377,13 +370,13 @@ def test_with_weights_the_highest_sum_of_facts_goes_first(factory: Factory) -> N
     rush: dict[str, object] = {"id": "rush", "rush": True, "deadline": 780}  # 4 h
     assert first({"rush order": 1}, normal, rush) == "rush"
     assert first({"rush order": -1}, rush, normal) == "normal"
-    # An hour to spare costs 0.8: -2.4 for the normal one, and 1 - 3.2 = -2.2 or 0.7 - 3.2 = -2.5.
+    # An hour to spare, 1 of the 80 in a week, costs 0.8: -2.4 for the normal one, and
+    # 1 - 3.2 = -2.2 or 0.7 - 3.2 = -2.5 for the other.
     assert (
-        first({"time to spare after work and ways": -0.8, "rush order": 1.0}, normal, rush)
-        == "rush"
+        first({"time to spare after work and ways": -64, "rush order": 1.0}, normal, rush) == "rush"
     )
     assert (
-        first({"time to spare after work and ways": -0.8, "rush order": 0.7}, normal, rush)
+        first({"time to spare after work and ways": -64, "rush order": 0.7}, normal, rush)
         == "normal"
     )
     # Equal sums: the bike that arrived first.
@@ -403,96 +396,12 @@ def test_with_weights_the_highest_sum_of_facts_goes_first(factory: Factory) -> N
     assert sent == ["paint", "cut"]
 
 
-def refused(factory: Factory, rule: Rule, *orders: dict[str, object], **changes: object) -> str:
-    """Which of these orders a rule refuses, by their number. All arrive at 08:00. A bike is an hour
-    at the saw, sells for $600 and leaves $150 after its materials. Each hour late costs 5%, so $30.
-    Ana comes at 16:00: she is there half of the day."""
-    tiny_money = json.loads(factory.model_dump_json())["money"]
-    bikes = {"City": {"price": 600, "materials": 450}}
-    money = tiny_money | {"bikes": bikes, "repair_parts": {"small": 0}}
-    settings = {"money": money, "orders_can_be_refused": True} | changes
-    cutting = workshop(factory, {"City": {"Cut": 60}}, **settings)
-    data = {
-        "id": "d",
-        "source": "test",
-        "orders": [
-            {"id": str(number), "model": "City", "quantity": 1, "deadline": 900} | order
-            for number, order in enumerate(orders, start=1)
-        ],
-    }
-    day = Day.model_validate(data, context={"factory": cutting})
-    as_planned = {order.id: dict.fromkeys(cutting.steps, 100) for order in day.orders}
-    played = Simulation(cutting, day, as_planned)
-    played.play(rule)
-    return " ".join(order for order, was_refused in played.refused().items() if was_refused)
-
-
-def test_the_expert_rule_refuses_an_order_that_would_be_too_late_to_leave_anything(
-    factory: Factory,
-) -> None:
-    # The first is done in an hour, the second an hour later and so on. Six are taken: the sixth is
-    # 5 h late, which costs just what it leaves. The next would be 6 h late.
-    due: dict[str, object] = {"deadline": "09:00"}
-    assert refused(factory, EXPERT, *[due] * 6) == ""
-    assert refused(factory, EXPERT, *[due] * 8) == "7 8"
-    # A rush order pays 20% more: 720 - 450 - 6 x 36 leaves 54. Now there are 7 hours ahead, so the
-    # next is done after 8: worth it if it is due at 11:00, but not a minute before.
-    rush = due | {"rush": True}
-    too_early, later = due | {"deadline": "10:59"}, due | {"deadline": "11:00"}
-    assert refused(factory, EXPERT, *[due] * 6, due, rush, too_early, later) == "7 9"
-
-    # Nobody else thinks of money, and without prices the expert can't either.
-    for rule in SIMPLE:
-        assert refused(factory, rule, *[due] * 8) == ""
-    assert refused(factory, EXPERT, *[due] * 8, money=None) == ""
-    assert refused(factory, EXPERT, *[due] * 8, orders_can_be_refused=False) == ""
-
-
-def test_a_full_factory_keeps_its_hours_for_the_orders_that_leave_the_most(
-    factory: Factory,
-) -> None:
-    # A minute costs $1 for each hour that every worker has ahead after the first three. As Ana is
-    # there half of the time, an order gives her 2 hours. Each is on time and leaves $2.50 a minute.
-    busy = EXPERT.model_copy(update={"busy_minute_costs": 1.0, "hours_ahead_are_normal": 3.0})
-    normal: dict[str, object] = {}
-    rush: dict[str, object] = {"rush": True}  # leaves 270, so $4.50 a minute
-    due: dict[str, object] = {"deadline": "09:00"}
-    # Ahead: 0, 2 and 4 hours, so a minute costs $0, $0 and $1. With 6 hours it is $3: too much for
-    # a normal order but not for a rush order. With 8 hours it is $5.
-    assert refused(factory, busy, normal, normal, normal, normal, rush, rush) == "4 6"
-
-    # With time for everything a minute costs nothing, but nobody pays to have work either.
-    quiet = busy.model_copy(update={"hours_ahead_are_normal": 100.0})
-    assert refused(factory, quiet, *[normal] * 8) == ""
-    assert refused(factory, quiet, *[due] * 8) == "7 8"
-
-
-def test_the_genetic_algorithm_and_the_network_can_refuse_by_the_facts_of_an_order(
-    factory: Factory,
-) -> None:
-    # Accept from an hour to spare on: 1 x the hours - 1 is then 0 or more.
-    to_spare = "its time to spare after work and ways"
-    weights = Weights(dict.fromkeys((*FACTS, *MORE_FACTS), 0.0) | {to_spare: 1.0, "always 1": -1.0})
-    # A unit gives nothing below 0, so this one counts the part of the hour that is missing, and
-    # that counts against the order.
-    trained = network(
-        {(to_spare, 0): -1, ("always 1", 0): 1, ("own 0", 0): 1, ("last", 0): -1}, more=True
-    )
-    enough: dict[str, object] = {"deadline": "10:00"}
-    too_little: dict[str, object] = {"deadline": "09:59"}
-    for rule in (weights, trained):
-        assert refused(factory, rule, enough, too_little) == "2"
-    # Those that learned without orders to refuse accept them all.
-    for rule in (only({}), network({})):
-        assert refused(factory, rule, enough, too_little) == ""
-
-
 def network(
     numbers: dict[tuple[str, int], float], more: bool = False, sooner: bool = False
 ) -> Network:
     """The one that has these numbers and 0 everywhere else, to work its scores out by hand. Each
     number says how much something counts for one of the 16 units that read it. `more`: it also
-    reads the facts about new orders and conversions, and `sooner`: those about express parts."""
+    reads the facts about conversions, and `sooner`: those about express parts."""
     read_first = [*FACTS, "a repair", "start"]
     read_second = [f"{of} {unit}" for of in ("own", "average") for unit in range(16)]
     rows = [*read_first, *read_second, "second start", "last"]  # as in rust/src/network.rs
@@ -546,17 +455,16 @@ def test_the_same_network_starts_the_jobs_and_sends_the_mechanic(factory: Factor
     assert sent == ["paint", "cut"]
 
 
-def test_the_expert_rule_and_the_trained_network_are_far_ahead_of_the_others() -> None:
+def test_the_expert_rule_and_the_trained_network_earn_more_than_the_others_in_every_run() -> None:
     large = load_factory(ROOT / "data/factory.json")
     good = [load_expert(ROOT / "data/expert-rule.json"), load_network(ROOT / "data/network.json")]
-    untrained = new_network(1, with_more=True)  # it refuses every order
+    untrained = new_network(1, with_more=True)  # it chooses by luck
     weeks = Runs(large, "tuning").started(range(1001, 1005))  # nobody learned from these
     played = play_many(weeks, [*(method.rule for method in good), *SIMPLE, untrained])
-    for week in zip(*played, strict=True):
-        expert, network, *others = (aim(one) for one in week)
-        assert max(others) < -100_000
-        # At least $12,037. After 10 of its generations the network never had more than $1,829.
-        assert min(expert, network) > 10_000
+    for run in zip(*played, strict=True):
+        expert, network, *others = (aim(one) for one in run)
+        # Between $6,807 and $8,929 more than "closest deadline first", the next best.
+        assert min(expert, network) > max(others) + 5_000
 
 
 def test_tuning_leaves_the_settings_alone_that_change_nothing_in_this_factory() -> None:
@@ -564,27 +472,16 @@ def test_tuning_leaves_the_settings_alone_that_change_nothing_in_this_factory() 
     assert large.conversions
     not_converting = large.conversions.model_copy(update={"allowed": False})
 
-    def tuned(refuses: bool, converts: bool, rounds: int = 1) -> dict[str, float]:
+    def tuned(converts: bool, rounds: int = 1) -> dict[str, float]:
         conversions = large.conversions if converts else not_converting
-        factory = large.model_copy(
-            update={"orders_can_be_refused": refuses, "conversions": conversions}
-        )
-        # Not seed 1: there one setting ends at 1.169 by chance, and it began at 1.17.
-        return dict(tune(factory, 2, rounds, weeks=1, say=lambda line: None))
+        factory = large.model_copy(update={"conversions": conversions})
+        # Not seed 2: there one setting happens to be best where it began.
+        return dict(tune(factory, 3, rounds, runs=1, say=lambda line: None))
 
-    start = tuned(True, True, rounds=0)
-    for_orders = {
-        *("new_work_takes_times", "busiest_step_delays_times", "other_work_delays_times"),
-        *("busy_minute_costs", "hours_ahead_are_normal"),
-    }
-    for refuses, converts, unchanged in (
-        (False, False, for_orders | {"conversion_must_ease"}),
-        (True, False, {"conversion_must_ease"}),
-        (False, True, for_orders),
-        (True, True, set()),
-    ):
-        now = tuned(refuses, converts)
-        never_tuned = {"help_must_win_hours"}
+    start = tuned(True, rounds=0)
+    never_tuned = {"help_must_win_hours"}
+    for converts, unchanged in (False, {"conversion_must_ease"}), (True, set()):
+        now = tuned(converts)
         assert {name for name in start if now[name] == start[name]} == unchanged | never_tuned
 
 
@@ -592,7 +489,7 @@ def test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_w
     large = load_factory(ROOT / "data/factory.json")
 
     def quick(seed: int, rounds: int = 4) -> ExpertSettings:
-        return tune(large, seed, rounds, weeks=1, say=lambda line: None)
+        return tune(large, seed, rounds, runs=1, say=lambda line: None)
 
     settings = quick(1)
     with training(large):  # a test week would be refused in here
@@ -601,8 +498,8 @@ def test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_w
 
     # Without any round, tuning gives the settings it starts from.
     rules = [quick(1, rounds=0), settings]
-    weeks = Runs(large, "tuning").started(range(1001, 1005))
-    before, after = (aim(average(played)) for played in play_many(weeks, rules))
+    runs = Runs(large, "tuning").started(range(1001, 1005))
+    before, after = (aim(average(played)) for played in play_many(runs, rules))
     assert after > before
-    # From $10,610 to $17,070 a week; the seeds 2 to 4 end at $15,028 at least.
-    assert after > 15_000
+    # From $49,047 to $52,309 a week; the seeds 2 to 4 end above $52,400.
+    assert after > 51_500

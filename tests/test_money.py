@@ -22,7 +22,7 @@ from bikefactory.cli import main
 from bikefactory.factory import Factory
 from bikefactory.money import Entry, Reason
 from bikefactory.money_report import earned
-from bikefactory.orders import MINUTES_PER_DAY, Day, open_minutes, orders_in_a_row, parse_time
+from bikefactory.orders import MINUTES_PER_DAY, Day, bikes_in_a_row, open_minutes, parse_time
 from bikefactory.results import visits
 from bikefactory.simulator import (
     Breakdown,
@@ -52,7 +52,7 @@ ALONE: list[dict[str, object]] = [
     # 17 + 25 + 25 + 30 = 97 minutes, done at 09:37, so 37 minutes late. In: 200 and 20% for a rush
     # order = 240. Out: 140, energy 4.85, and 240 x 5% = 12 for the hour that has begun.
     {"deadline": "09:00", "rush": True},
-    # Two bikes, 2 x (9 + 13 + 20 + 17) = 118 minutes, on time. In: 200. Out: 140 and 5.90.
+    # Two bikes, each 9 + 13 + 20 + 17 = 59 minutes, on time. In: 200. Out: 140 and 5.90.
     {"model": "Kids", "quantity": 2, "release": "10:00", "deadline": "16:00"},
 ]
 TOO_LATE: list[dict[str, object]] = [
@@ -98,7 +98,7 @@ def test_a_small_day_has_the_profit_worked_out_by_hand(tmp_path: Path, capsys: O
     for line in (
         "Profit: -$497.85",
         "Sales $440.00 $440.00 $146.67 3 bikes",
-        "Materials -$420.00 -$420.00 -$140.00 3 orders begun",
+        "Materials -$420.00 -$420.00 -$140.00 4 bikes begun",
         "Late orders -$162.00 -$162.00 -$54.00 1 late, 2 never finished",
         "Energy -$12.85 -$12.85 -$4.28",
         "Work after the shift -$3.00 -$3.00 -$1.00 1 job",
@@ -113,7 +113,7 @@ def test_a_small_day_has_the_profit_worked_out_by_hand(tmp_path: Path, capsys: O
     # What went into the bike that was never finished is lost because it was late, so it doesn't
     # count here: 440 - 280 - 10.75 = 149.25 for 3 bikes, and 340 a day to pay.
     assert advice(shown).startswith("To stop losing money: 7 bikes a day, all on time.")
-    assert advice(shown).endswith("here 3 of 4 orders came late or never finished.")
+    assert advice(shown).endswith("here 3 of 5 bikes came late or never finished.")
 
 
 def test_it_says_how_many_bikes_a_day_stop_the_loss_and_what_each_model_earns(
@@ -163,55 +163,6 @@ def test_several_days_are_added_up_each_on_its_own_day(tmp_path: Path, capsys: O
         "day 2 08:55 Sales $200.00",
         "Together $52.15",
     ]
-
-
-def test_a_refused_order_brings_and_costs_nothing_and_it_says_what_refusing_earned(
-    tmp_path: Path, capsys: Output
-) -> None:
-    # Bikes for children now cost $5 more in materials than they are sold for.
-    tiny = json.loads(Path(TINY).read_text(encoding="utf-8")) | {"orders_can_be_refused": True}
-    tiny["money"]["bikes"]["Kids"]["materials"] = 105
-    file = tmp_path / "refusing-factory.json"
-    file.write_text(json.dumps(tiny), encoding="utf-8")
-    # Two bikes for children beside two City bikes, of which the first is 37 minutes late.
-    day: list[dict[str, object]] = [*ALONE, {"release": "13:00", "deadline": "16:00"}]
-    expert = ["--rule", "expert"]
-    shown = money_of(tmp_path, capsys, day, factory=str(file), more=expert)
-
-    # Taken: 240 - 140 - 4.85, less 12 for an hour late, and 200 - 140 - 4.85. The day costs 340.
-    # The two that are refused would lose 2 x 5 and 5.90 for energy.
-    assert "Profit: -$201.70" in shown
-    assert "Refused: 1 of 3 orders. The same run with every order accepted earns -$217.60:" in shown
-    assert "refusing brought $15.90 more" in shown
-    assert "Sales $440.00 $440.00 $220.00 2 bikes" in shown
-    assert "Materials -$280.00 -$280.00 -$140.00 2 orders begun" in shown
-    assert "Late orders -$12.00 -$12.00 -$6.00 1 late, 0 never finished" in shown
-    assert "Wages -$240.00 -$240.00 -$120.00" in shown  # they are paid all the same
-    # The City bikes pay for the whole day.
-    assert "City 2 $440.00 -$301.70 -$340.00 -$201.70 -$100.85" in shown
-    refused = "Refused when it arrived: it brought nothing and cost nothing."
-    about_it = money_of(tmp_path, capsys, day, factory=str(file), order="O2", more=expert)
-    assert about_it[-1] == refused
-
-    # `bikefactory run` says the same. Everything but the score is about the accepted orders only.
-    file_of_the_day = str(tmp_path / "day-1.json")
-    assert main(["run", file_of_the_day, "--factory", str(file), *expert]) == 0
-    shown = [" ".join(line.split()) for line in capsys.readouterr().out.splitlines()]
-    assert "On time: 1 of 2 accepted orders, 50.0%" in shown
-    # The rush order wins 3 x half a point, less 37 minutes of 8 hours: 1.38. With the other one it
-    # is 2.38 of 5 points, because the refused order could have won one too.
-    assert "Score: 47.7 of 100" in shown
-    # Both bikes took 97 minutes, and one of them was 37 minutes late.
-    assert any(line.startswith("Time in the factory: 1h37 ") for line in shown)
-    assert any(line.startswith("Average lateness: 18 min ") for line in shown)
-    assert "refusing brought $15.90 more" in shown
-    assert "Finished late: 1" in shown
-    assert not any(line.startswith("Not finished:") for line in shown)
-
-    # A rule that knows nothing of money takes them all.
-    shown = money_of(tmp_path, capsys, day, factory=str(file))
-    assert "Profit: -$217.60" in shown
-    assert "Refused: 0 of 3 orders" in shown
 
 
 def test_a_job_that_ends_the_morning_after_the_run_counts_on_the_last_day(
@@ -272,7 +223,7 @@ def played(
     days = [
         Day.model_validate(day, context={"factory": factory}) for day in (a_day(*orders), a_day())
     ]
-    exactly = {order.id: {"Paint": 100} for order in orders_in_a_row(days)}
+    exactly = {order.id: {"Paint": 100} for order in bikes_in_a_row(days)}
     run = Simulation(factory, days, exactly, breakdowns)
     run.play()
     entries = run.entries()
@@ -308,7 +259,7 @@ def test_it_never_advises_more_bikes_when_late_ones_are_the_reason_of_the_loss()
     late = advice("09:00", "09:00", "09:00", rent=400)
     assert "Profit: -$40.00" in late
     assert "To stop losing money: 3 bikes a day, all on time." in late
-    assert "2 of 3 orders came late, which cost $90.00. So it takes fewer late orders" in late
+    assert "2 of 3 bikes came late, which cost $90.00. So it takes fewer late bikes" in late
     assert "More bikes" not in late
 
     too_few = advice("09:00", "10:00", rent=400)
@@ -353,7 +304,6 @@ def test_a_breakdown_makes_nobody_pay_twice_for_the_same_paint_materials_or_minu
 def test_every_amount_comes_from_the_log_and_none_is_counted_twice() -> None:
     """Worked out again from the journey of each order, slowly, minute by minute."""
     met = set()
-    refusals = 0
     for seed in range(200):
         luck = random.Random(f"money {seed}")
         factory = small_factory(luck)
@@ -361,7 +311,6 @@ def test_every_amount_comes_from_the_log_and_none_is_counted_twice() -> None:
         days += [Day(id="rest", seed=0, orders=())] * luck.randint(0, 1)
         variation = draw_variation(factory, days, seed)
         breakdowns = small_breakdowns(luck, factory, days, variation)
-        factory = factory.model_copy(update={"orders_can_be_refused": seed % 2 == 0})
         if seed % 3 == 0:
             factory = with_conversions(luck, factory)
         if seed % 5 < 3:
@@ -371,11 +320,9 @@ def test_every_amount_comes_from_the_log_and_none_is_counted_twice() -> None:
         if seed % 11 < 6:
             factory = with_mechanics_called_in(luck, factory)
         run = Simulation(factory, days, variation, breakdowns)
-        while run.help() or run.offer() or run.repairs() or run.conversions() or run.trios():
+        while run.help() or run.repairs() or run.conversions() or run.trios():
             if run.help():
                 run.pay_for_help(luck.random() < 0.6)
-            elif run.offer():
-                run.answer(accept=luck.random() < 0.7)
             elif run.conversions():
                 run.convert(0)
             else:
@@ -383,14 +330,13 @@ def test_every_amount_comes_from_the_log_and_none_is_counted_twice() -> None:
         entries = run.entries()
         assert entries is not None
         met |= {entry.reason for entry in entries}
-        refusals += sum(run.refused().values())
 
         by_hand = _from_the_journeys(factory, days, run)
         assert sorted(entries, key=repr) == sorted(by_hand, key=repr), seed
         summary = run.summary()
         assert summary is not None
         assert summary.profit == sum(entry.cents for entry in by_hand) / 100
-    assert len(met) == 15 and refusals > 100  # every reason was compared
+    assert len(met) == 15  # every reason was compared
 
 
 def _some_rush(luck: random.Random, day: Day) -> Day:
@@ -402,7 +348,7 @@ def _from_the_journeys(factory: Factory, days: list[Day], run: Simulation) -> li
     money, log, late = factory.money, run.log(), run.minutes_late()
     assert money is not None
     entries = []
-    orders = orders_in_a_row(days)
+    orders = bikes_in_a_row(days)
     closes = (len(days) - 1) * MINUTES_PER_DAY + open_minutes(factory)
 
     def pay(
@@ -416,8 +362,6 @@ def _from_the_journeys(factory: Factory, days: list[Day], run: Simulation) -> li
         entries.append(Entry(minute, reason, -cents, order, machine))
 
     for order in orders:
-        if run.refused()[order.id]:
-            continue
         one, begun = money.bikes[order.model], False
         for visit in visits(order, log):
             this = order.id, visit.machine
@@ -438,11 +382,11 @@ def _from_the_journeys(factory: Factory, days: list[Day], run: Simulation) -> li
                     paint = Fraction(str(money.paint_for_a_colour_change))
                     pay(begins, "paint", paint, *this)
                 if not begun:
-                    materials = Fraction(str(one.materials)) * order.quantity
+                    materials = Fraction(str(one.materials))
                     pay(begins, "materials", materials, *this)
                 begun = True
         more = money.rush_order_pays_percent_more if order.rush else 0
-        price = Fraction(str(one.price)) * order.quantity * (100 + more) / 100
+        price = Fraction(str(one.price)) * (100 + more) / 100
         price = Fraction(int(price * 100 + Fraction(1, 2)), 100)
         percent = money.late_order_costs_percent
         end = run.finished()[order.id]

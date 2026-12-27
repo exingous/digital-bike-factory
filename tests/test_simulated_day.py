@@ -20,10 +20,10 @@ from random_days import (
     with_mechanics_called_in,
     with_mechanics_who_stay,
 )
-from rule_check import Answer, Help, Offer, check_run, enough_rest, follow_the_mechanics
+from rule_check import Help, Offer, check_run, enough_rest, follow_the_mechanics
 
 from bikefactory.factory import Factory, load_factory
-from bikefactory.orders import Day
+from bikefactory.orders import Day, bikes_in_a_row
 from bikefactory.rules import ExpertSettings, Rule, load_expert, load_genetic, load_network
 from bikefactory.runs import Runs
 from bikefactory.simulator import (
@@ -37,7 +37,6 @@ from bikefactory.simulator import (
     ExpressEvent,
     ExpressPart,
     JobEvent,
-    OrderEvent,
     Repair,
     RepairEvent,
     RideEvent,
@@ -63,7 +62,7 @@ def orders(factory: Factory, *lines: dict[str, object]) -> Day:
 
 
 def as_planned(factory: Factory, day: Day) -> Variation:
-    return {order.id: dict.fromkeys(factory.steps, 100) for order in day.orders}
+    return {bike.id: dict.fromkeys(factory.steps, 100) for bike in bikes_in_a_row(day)}
 
 
 def edited(factory: Factory, **changes: object) -> Factory:
@@ -111,7 +110,7 @@ def story_of(machine: str, played: Simulation) -> list[tuple[int, str]]:
             where = event.trio.machine
         elif isinstance(event, BlockedEvent):
             where = event.machine
-        elif isinstance(event, OrderEvent | RideEvent):
+        elif isinstance(event, RideEvent):
             continue
         elif isinstance(event, ConversionEvent):
             where = event.conversion.machine
@@ -132,8 +131,10 @@ def test_an_order_alone_finishes_at_the_minute_worked_out_by_hand(factory: Facto
     assert [end for *_, end in jobs(city)] == [17, 42, 67, 97]  # 17 + 25 + 25 + 30: 09:37
     kids = play(factory, orders(factory, {"model": "Kids"}))
     assert kids.finished() == {"O1": 59}  # 9 + 13 + 20 + 17
-    # D-010: two bikes are one batch.
-    assert play(factory, orders(factory, {"quantity": 2})).finished() == {"O1": 194}
+    # D-061: two bikes of one order go their own way. The second one is cut until 34. Ben has time
+    # for it when he has painted the first one, at 67: 67 + 25 + 25 + 30.
+    two = play(factory, orders(factory, {"quantity": 2}))
+    assert two.finished() == {"O1-1": 97, "O1-2": 147}
     # D-025: 17 planned, +10% is 18.7, so 19.
     slow_cut = {"O1": {"Cut": 110, "Weld": 100, "Paint": 100, "Assemble": 100}}
     assert play(factory, orders(factory, {}), slow_cut).finished() == {"O1": 99}
@@ -629,8 +630,6 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
             days.append(Day(id="rest", seed=0, orders=()))
         variation = draw_variation(factory, days, seed)
         breakdowns = small_breakdowns(luck, factory, days, variation)
-        can_refuse = seed % 3 == 0
-        factory = factory.model_copy(update={"orders_can_be_refused": can_refuse})
         if can_convert := seed % 5 < 4:
             factory = with_conversions(random.Random(f"conversions {seed}"), factory)
         if can_hurry := seed % 7 < 5:
@@ -649,20 +648,13 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
             breakdowns += [Breakdown(5, machine.id, "small", 90) for machine in many]
         played = Simulation(factory, days, variation, breakdowns)
         offers: list[Offer] = []
-        answers: list[Answer] = []
         help_offered: list[Help] = []
         picks = []
-        while (
-            (help := played.help())
-            or (order := played.offer())
-            or played.repairs()
-            or played.conversions()
-            or played.trios()
-        ):
+        while (help := played.help()) or played.repairs() or played.conversions() or played.trios():
             options = played.repairs() or played.conversions() or played.trios()
-            made = len(offers) + len(answers) + len(help_offered)
+            made = len(offers) + len(help_offered)
             if help:
-                assert not options and not played.offer()
+                assert not options
                 assert {ExpressPart: can_hurry, Call: can_call, Repair: can_stay}[type(help)]
                 now, before = played.now, len(played.log())
                 if seed % 2:
@@ -674,15 +666,6 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
                     for event in played.log()[before : before + 1]
                 )
                 help_offered.append((now, help, paid))
-                continue
-            if order:
-                assert can_refuse and not options  # what is possible depends on the answer
-                now = played.now
-                if seed % 2:
-                    played.answer(accept=luck.random() < 0.7)
-                else:
-                    played.play(rules[seed // 2 % 4], stop_at=made + 1)
-                answers.append((now, order, not played.refused()[order]))
                 continue
             offers.append((played.now, options))
             # One question at a time: the jobs come last.
@@ -703,7 +686,6 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
         assert played.choices_made() == [
             chose["Trio"],
             chose["Repair"],
-            len(answers),
             chose["Conversion"],
             paid_for["ExpressPart"],
             paid_for["Call"],
@@ -711,7 +693,7 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
         ]
 
         finished = played.finished()
-        asked_about = offers, answers, help_offered
+        asked_about = offers, help_offered
         replay = check_run(factory, days, variation, breakdowns, *asked_about, log, finished)
         for mechanic, work in follow_the_mechanics(factory, log).items():
             if can_call:  # else nothing says how much rest he needs
@@ -732,16 +714,14 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
             assert chosen == picks
 
         met += replay.seen
-        refused = played.refused()
-        met["bike unfinished"] += any(finished[o] is None and not refused[o] for o in finished)
-        met["order refused by the expert rule"] += seed % 8 == 6 and any(refused.values())
+        met["bike unfinished"] += None in finished.values()
         met["machine converted by the expert rule"] += (
             seed % 8 == 6 and replay.seen["machine converted"] > 0
         )
         met["machine broken at the end"] += bool(replay.broken)
         met["bike blocked at the end"] += bool(replay.blocked)
-    # All 54 rare situations were met at least 3 times, or the days are too easy to prove much.
-    assert len(met) == 54 and min(met.values()) >= 3, met.most_common()
+    # All 51 rare situations were met at least 3 times, or the days are too easy to prove much.
+    assert len(met) == 51 and min(met.values()) >= 3, met.most_common()
 
 
 def test_every_method_plays_as_if_each_of_several_equal_bikes_were_offered() -> None:
@@ -754,7 +734,6 @@ def test_every_method_plays_as_if_each_of_several_equal_bikes_were_offered() -> 
         for model in list(by_model):
             by_model |= dict.fromkeys(names[model], by_model[model])
             del by_model[model]
-    data["orders_can_be_refused"] = False  # so that many bikes wait
     factory = Factory.model_validate(data)
     days = Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, days=2).days
 
@@ -790,14 +769,17 @@ def test_every_method_plays_as_if_each_of_several_equal_bikes_were_offered() -> 
 
 
 def test_no_mechanic_of_the_large_factory_is_in_two_places_or_without_11_hours_of_rest() -> None:
-    """Over 100 weeks with vans, mechanics who stay or are called in, and converted machines, all
+    """Over 102 weeks with vans, mechanics who stay or are called in, and converted machines, all
     together. Each mechanic is followed by the log alone."""
     factory = load_factory(ROOT / "data/factory.json")
     factory = with_allowed(factory, True, "express_parts", "mechanic_stays", "mechanic_called_in")
+    expert = load_expert(ROOT / "data/expert-rule.json").rule
+    assert isinstance(expert, ExpertSettings)
+    converts = expert.model_copy(update={"conversion_must_ease": 1.0})
     met: Counter[str] = Counter()
-    for week in Runs(factory, "tuning").started(range(1, 101)):
-        week.play(load_expert(ROOT / "data/expert-rule.json").rule)
-        log = week.log()
+    for run in Runs(factory, "tuning").started(range(1, 35)):
+        run.play(converts)
+        log = run.log()
         met.update(event.what for event in log)
         for mechanic, work in follow_the_mechanics(factory, log).items():
             shift = range(0, 480) if mechanic == "Victor" else range(480, 960)
@@ -814,13 +796,7 @@ def test_our_own_mechanic_comes_when_it_was_said_unless_something_else_breaks_fi
     for week in Runs(factory, "tuning").started(range(1, 6)):
         said: list[tuple[int, Call]] = []
         made = 0
-        while (
-            (help := week.help())
-            or week.offer()
-            or week.conversions()
-            or week.repairs()
-            or week.trios()
-        ):
+        while (help := week.help()) or week.conversions() or week.repairs() or week.trios():
             if isinstance(help, Call):
                 said.append((week.now, help))
             made += 1
@@ -863,9 +839,8 @@ def two_large_days(
     times_seed: int = 7, breakdowns_seed: int = 7, more_choices: bool = False
 ) -> Simulation:
     """Always the same orders; the seeds draw the step times and the breakdowns. `more_choices`:
-    orders can be refused, machines converted, and money can help a broken one."""
+    machines can be converted, and money can help a broken one."""
     factory = load_factory(ROOT / "data/factory.json")
-    factory = factory.model_copy(update={"orders_can_be_refused": more_choices})
     factory = with_allowed(
         factory,
         more_choices,
@@ -912,22 +887,18 @@ def test_a_run_stopped_at_a_choice_and_copied_can_go_on_differently() -> None:
     assert original.log()[: len(before)] == different.log()[: len(before)] == before
 
 
-def test_who_never_refuses_converts_or_pays_plays_as_where_that_is_impossible() -> None:
+def test_who_never_converts_or_pays_plays_as_where_that_is_impossible() -> None:
     # With these breakdowns a machine waits long for its part, so there is something to convert.
     usual = two_large_days(breakdowns_seed=2)
     usual.play()
 
     asked = two_large_days(breakdowns_seed=2, more_choices=True)
-    orders = []
     made = machines = help = 0
-    while asked.help() or asked.offer() or asked.repairs() or asked.conversions() or asked.trios():
+    while asked.help() or asked.repairs() or asked.conversions() or asked.trios():
         made += 1
         if asked.help():
             help += 1
             asked.pay_for_help(False)
-        elif order := asked.offer():
-            orders.append(order)
-            asked.answer(accept=True)
         elif asked.conversions():
             machines += 1
             asked.convert(None)
@@ -936,13 +907,10 @@ def test_who_never_refuses_converts_or_pays_plays_as_where_that_is_impossible() 
 
     assert asked.log() == usual.log()
     assert asked.summary() == usual.summary()
-    assert sorted(orders) == sorted(asked.finished())  # it was asked once about each order
     assert machines > 0
     assert help > 0
     with pytest.raises(ValueError, match="money can't help"):
         asked.pay_for_help(True)
-    with pytest.raises(ValueError, match="no order waits for an answer"):
-        asked.answer(accept=False)
     with pytest.raises(ValueError, match="there is nothing to convert"):
         asked.convert(None)
 
