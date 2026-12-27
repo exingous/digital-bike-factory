@@ -26,7 +26,10 @@ Run both from the repository root: without a `schemas/` folder they exit 2.
 
 `data/factory.json` is the large factory, used unless `--factory` says otherwise.
 `data/tiny-factory.json` is small enough to check by hand; `sample-day.json` is a day of
-that one:
+that one. `data/factory-with-stock.json` is the large factory with [material that is used up](#material-and-the-warehouse).
+
+`"same_as": "factory.json"` makes a file that only says what differs: everything else is taken from that other file, in the
+same folder. Each field that is written replaces the whole field of the other file. The schema doesn't know `same_as`.
 
 ```sh
 uv run bikefactory show factory
@@ -74,6 +77,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `score.late_order_wins` | the most a late order can win, as a share of its points, 0 to 1 | `0.5` |
 | `score.hours_late_to_win_nothing` | integer, > 0; that share melts away evenly until then | `8` |
 | `money` | optional: what everything [brings and costs](#the-money); without it the factory plays the same | see below |
+| `stock` | optional, and only with `money`: [material that has to be bought](#material-and-the-warehouse); without it all material is always there | see there |
 
 A large breakdown lasts 1 to 3 days in total: 22 to 70 hours of waiting plus 2 hours of work.
 The wait runs on the clock, also while the factory is closed: 70 hours from Monday 10:00 end on
@@ -262,6 +266,46 @@ other one comes from home, does this one repair and goes home again ([D-051](../
 Who pays: see [the rules](#the-rules). `bikefactory run` lists every call, with who came, when, when our own one was expected, and
 the price.
 
+## Material and the warehouse
+
+```sh
+uv run bikefactory run --week 3 --factory data/factory-with-stock.json     # what ran out, and when
+uv run bikefactory money --week 3 --factory data/factory-with-stock.json   # what it cost
+uv run bikefactory show factory --factory data/factory-with-stock.json     # every material
+```
+
+With `stock`, tubes, paint, wheels and so on are bought, delivered and used up ([D-065](../kb/04-decisions.md)). Without it a
+factory plays exactly as if this didn't exist. `data/factory.json` has none yet, because the published network never learned
+to buy.
+
+| Field of `stock` | Meaning | Example |
+|---|---|---|
+| `warehouse_m3` | so much fits in it | `300` |
+| `express_costs_percent_more` | on top of the normal price | `30` |
+| `materials.<material>.step` | a job at this step uses it up | `"Wheels"` |
+| ... `.normal_days`, `.express_days` | working days until it is there, both > 0, and express is faster | `8`, `2` |
+| ... `.m3_for_a_bike` | the place it takes, for the average bike that needs it | `0.07` |
+| ... `.share_of_the_price` | how the `materials` price of a bike in `money` is shared out. With 25 and 5, the first one costs 5 times as much. Only what the bike needs counts, so its materials cost together what they cost without stock | `25` |
+| ... `.buy_for_days` | the simple rule below buys up to so many usual days | `9` |
+| ... `.only_for` | optional: the models that need it. Without it, all that have the step | `["E-City", "E-Mountain"]` |
+| ... `.one_for_each_colour` | optional: each colour of `new_orders` is a material of its own, as paint is | `true` |
+| `where_from.<entry>` | "invented", or where the number was found, as for `money` | |
+
+- **A job starts only if its material is there**, and uses it up then. The rest of a job that a breakdown stopped needs nothing
+  more. A bike without its material is not among the options, and the log says from when on it waits for what.
+- **Buying** happens each morning when the factory opens. Bought on the morning of day 1 with 8 days, it is there on the
+  morning of day 9, before anybody works. Every day of a run is a working day.
+- **The warehouse** keeps the place free for what is on its way, so a delivery always fits. An amount that doesn't fit is cut
+  to what does.
+- **It is paid when it is bought.** What is left at the end of a run, there or on its way, counts with the price that was paid. A
+  job takes its share of what was paid for all that was there of the material.
+- **Who buys**: nobody chooses it yet. Until the methods learn it (E21-S03), the same simple rule buys for all of them. Each
+  morning it fills up every material, with what is on its way, to `buy_for_days` usual days (`bikes_per_day`, with each model
+  and colour as likely). If what is there, or comes in time, wouldn't last until an express delivery is there, it buys
+  that by express first. A run begins with a warehouse that was filled up the same way.
+- **An amount** of a material in the log is what it costs at the normal price, in cents. A dear bike needs more of it than a
+  cheap one, and more place.
+
 ## Day file
 
 ```json
@@ -357,7 +401,9 @@ Each amount belongs to one event of the run and is rounded to whole cents (a hal
 |---|---|
 | Sales | when the order is finished: its price, and more for a rush order |
 | Late orders | then too: a percent of what the customer pays, for each hour late, up to the highest. An hour that has begun counts whole: 1 minute late costs as much as 60. **Late** is as in the score, so nights don't count. An order that is not finished at the last closing brings nothing and costs the highest penalty, even if it is not due yet |
-| Materials | once for each order, when its first job starts |
+| Materials | once for each bike, when its first job starts. In a factory with [stock](#material-and-the-warehouse): when they are bought |
+| Express material | only with stock: when it is bought, what the hurry costs on top |
+| Material left | only with stock: at the end of the run, what was paid for all that nobody used. It counts as money that comes in |
 | Paint thrown away | when a job starts with a colour change |
 | Energy | for each minute a machine works, colour changes included. Waiting and being blocked cost nothing |
 | Repair parts | when the machine breaks |
@@ -893,6 +939,8 @@ Factory file:
 - `shortest` is not above `longest`
 - `orders_by_size` adds up to 100, and `last_arrival` is after the opening
 - `new_orders.colours` has no duplicates
+- what `stock` names exists, each bike that costs material needs some of it, and the warehouse holds all that is bought up
+  to `buy_for_days`
 
 Day file:
 
@@ -902,6 +950,7 @@ Day file:
 - `seed` or `source` is present and not `null`
 - a clock text is not earlier than the day start
 - the deadline is not before the release
+- each order has one of the factory's colours, if paint is bought for each colour
 
 Both files:
 
