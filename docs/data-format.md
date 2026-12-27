@@ -416,7 +416,8 @@ shows the score beside it ([D-027](../kb/04-decisions.md)): points won / points 
   wins 0, even if it is not due yet. A rush order counts 3 times. Each bike counts as an order of its own.
 - **Late** counts the minutes the factory is open, from the first shift to midnight. Due at 23:50
   and finished at 08:10 the next day is 20 minutes late. Due at 24:00 and finished at 00:07, by a
-  worker who stayed to end the job, is on time.
+  worker who stayed to end the job, is on time. The report says it in working days: "1 day 55 min" is 16 opening
+  hours and 55 minutes.
 - **Average lateness** is over all bikes: 0 for one on time, and for one that is not finished
   the time until the last closing.
 - **Time in the factory** goes from the arrival of an order until it is finished, counting only the

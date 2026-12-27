@@ -18,6 +18,7 @@ from bikefactory.orders import (
     Order,
     bikes_of,
     called,
+    open_minutes,
     weeks_of_orders,
 )
 from bikefactory.results import BikeResult, Downtime, RunNumbers, Visit, run_numbers, visits
@@ -125,7 +126,7 @@ def journey(factory: Factory, days: Sequence[Day], run: Simulation, name: str) -
             return f"Not finished when the run ended: {_stands_at(factory, bike, log)}."
         if on_time[bike.id]:
             return f"Finished {at(minute)}: on time."
-        by = duration(late[bike.id])
+        by = _lateness(factory, late[bike.id])
         return f"Finished {at(minute)}: {by} late, counting opening hours only."
 
     head = heading(order, at)
@@ -241,7 +242,7 @@ def _headline(factory: Factory, numbers: RunNumbers, days: Sequence[Day]) -> str
     if numbers.summary is None:
         return "No score: this run has no orders."
     on_time = sum(result.on_time for result in numbers.bikes)
-    average = duration(round(numbers.average_minutes_late))
+    average = _lateness(factory, round(numbers.average_minutes_late))
     stay = duration(round(numbers.summary.hours_in_factory * 60))
     how = (
         f"On time: {on_time:,} of {count(len(numbers.bikes), 'bike')}, "
@@ -275,8 +276,16 @@ def _headline(factory: Factory, numbers: RunNumbers, days: Sequence[Day]) -> str
         f"On time wins 1 point, a rush bike {rules.rush_order_counts}. Late wins at most "
         f"{rules.late_order_wins:.0%} of that, down to 0 from\n"
         f"{rules.hours_late_to_win_nothing} h late. Not finished wins 0. "
-        "Late counts opening hours only: the night doesn't count."
+        f"Late counts opening hours only, {duration(open_minutes(factory))} a day."
     )
+
+
+def _lateness(factory: Factory, minutes: int) -> str:
+    """In working days, as it is paid (D-071): "2 days 3h05". Each day is one of opening hours."""
+    days, rest = divmod(minutes, open_minutes(factory))
+    if days == 0:
+        return duration(rest)
+    return f"{count(days, 'day')} {duration(rest)}" if rest else count(days, "day")
 
 
 def wages_go_on_until(
@@ -307,7 +316,7 @@ def _bikes(
     if late:
         late.sort(key=lambda line: -line[0])  # the latest first; ties keep the order of the file
         rows = [
-            [bike.id, at(bike.deadline), at(finished), duration(by)]
+            [bike.id, at(bike.deadline), at(finished), _lateness(factory, by)]
             for by, bike, finished in late[:MOST_ROWS_LISTED]
         ]
         text = table(["Bike", "Deadline", "Finished", "Late by"], rows)
