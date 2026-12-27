@@ -1,4 +1,4 @@
-"""Make up runs: a week of orders, how long each step really takes, and what breaks (D-028).
+"""Make up runs: three weeks of orders (D-061), how long each step really takes, and what breaks.
 
 A run comes from one of four pools: "training", "tuning" to compare settings, "test" for the
 results, and "website" for the weeks that visitors watch. Number 3 of a pool is always the same run.
@@ -12,8 +12,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Literal, get_args
 
-from bikefactory.factory import DataError, Factory, TimesTheWork, minute_of_day
-from bikefactory.orders import Day, after_open_minutes
+from bikefactory.factory import DataError, Factory, WorkingDays, minute_of_day
+from bikefactory.orders import WORKING_DAYS, Day, after_open_minutes, open_minutes
 from bikefactory.simulator import (
     Breakdown,
     Simulation,
@@ -24,7 +24,8 @@ from bikefactory.simulator import (
 
 Pool = Literal["training", "tuning", "test", "website"]
 Kind = Literal["calm", "normal", "hard"]
-WEEK = 5  # days with new orders
+WEEKS = 3  # with new orders, one after the other
+DAYS_TO_FINISH = 11  # after them, without new orders. Then nearly every bike is done
 
 # How many `training` blocks are open. An environment variable, because the processes started
 # inside a block get a copy of it: their test runs are closed too.
@@ -62,11 +63,11 @@ class Runs:
         self.factory = factory
         self.pool = pool
 
-    def run(self, number: int, kind: Kind = "normal", days: int = WEEK) -> Run:
-        """`days` days of orders, then one without, to finish what is left.
+    def run(self, number: int, kind: Kind = "normal", days: int = WEEKS * WORKING_DAYS) -> Run:
+        """`days` days of orders, then some without, to finish what is left.
 
-        A shorter run is the beginning of the longer one. The same number is the same run on
-        calm, normal and hard: only the deadlines move, and not those of the rush orders.
+        A shorter run begins like the longer one. The same number is the same run on calm, normal
+        and hard: only the deadlines move, and not those of the rush orders.
         """
         if days < 1:
             raise ValueError(f"a run needs at least 1 day of orders, not {days}")
@@ -82,68 +83,76 @@ class Runs:
             )
         seed = f"{self.pool} {number}"
         name = f"{self.pool}-{number}-{kind}-day"
-        # Each day of orders has a seed of its own. The step times have one for the whole run, and
+        # Each week of orders has a seed of its own. The step times have one for the whole run, and
         # so has each size of breakdown.
         with_orders = [
-            _day(self.factory, f"{name}-{day}", number, kind, random.Random(f"orders {seed} {day}"))
-            for day in range(1, days + 1)
+            day
+            for week, first_day in enumerate(range(1, days + 1, WORKING_DAYS), start=1)
+            for day in _week_of_orders(
+                self.factory, name, first_day, number, kind, random.Random(f"orders {seed} {week}")
+            )
+        ][:days]
+        to_finish = [
+            Day(id=f"{name}-{day}", seed=number, orders=())
+            for day in range(days + 1, days + 1 + DAYS_TO_FINISH)
         ]
-        to_finish = Day(id=f"{name}-{days + 1}", seed=number, orders=())
-        all_days = (*with_orders, to_finish)
+        all_days = (*with_orders, *to_finish)
         return Run(
             self.factory,
             all_days,
             draw_variation(self.factory, all_days, seed),
-            draw_breakdowns(self.factory, seed, days),  # nothing new breaks on the last day
+            draw_breakdowns(self.factory, seed, days),  # nothing new breaks after them
         )
 
     def started(self, numbers: Iterable[int], kind: Kind = "normal") -> list[Simulation]:
-        """The weeks with these numbers, each at its first choice."""
+        """The runs with these numbers, each at its first choice."""
         return [self.run(number, kind).start() for number in numbers]
 
 
-def _day(factory: Factory, day_id: str, number: int, kind: Kind, luck: random.Random) -> Day:
+def _week_of_orders(
+    factory: Factory, name: str, first_day: int, number: int, kind: Kind, luck: random.Random
+) -> Iterator[Day]:
+    """Five days. Most orders are there on Monday morning, the others come at any moment."""
     new = factory.new_orders
     if new is None:
         raise DataError("this factory file has no `new_orders`, so no days can be made up for it")
-    ranges: dict[Kind, TimesTheWork] = {
-        "calm": new.deadline_times_the_work.calm,
-        "normal": new.deadline_times_the_work.normal,
-        "hard": new.deadline_times_the_work.hard,
+    due: dict[Kind, WorkingDays] = {
+        "calm": new.due_after_working_days.calm,
+        "normal": new.due_after_working_days.normal,
+        "hard": new.due_after_working_days.hard,
     }
     until = minute_of_day(new.last_arrival) - minute_of_day(factory.opens)
-    waiting = new.waiting_at_opening
-    later = [luck.randint(1, until) for _ in range(factory.orders_per_day - waiting)]
+    a_day = open_minutes(factory)
     models = list(factory.models)
-    orders = []
-    for place, release in enumerate([0] * waiting + sorted(later), start=1):
-        model = luck.choice(models)
+    sizes, how_often = zip(*new.orders_by_size.items(), strict=True)
+    days: list[list[tuple[int, dict[str, object]]]] = [[] for _ in range(WORKING_DAYS)]
+    bikes_to_come = WORKING_DAYS * factory.bikes_per_day
+    while bikes_to_come > 0:
+        [size] = luck.choices(sizes, how_often)
+        size = min(size, bikes_to_come)
+        bikes_to_come -= size
+        is_there_on_monday = luck.random() * 100 < new.percent_on_monday_morning
+        day, release = luck.randrange(WORKING_DAYS), luck.randint(1, until)
+        if is_there_on_monday:
+            day = release = 0
         rush = luck.random() * 100 < new.rush_percent
-        times = new.deadline_times_the_work.rush if rush else ranges[kind]
+        after = new.due_after_working_days.rush if rush else due[kind]
         # The same luck on calm, normal and hard: the shortest wait of one is that of the others.
-        times_the_work = times.shortest + luck.random() * (times.longest - times.shortest)
-        wait = round(times_the_work * _promised_work(factory, model))
-        orders.append(
-            {
-                "id": f"O{place}",
-                "model": model,
-                "quantity": 1,
-                "release": release,
-                "deadline": after_open_minutes(factory, release, max(wait, 1)),
-                "colour": luck.choice(new.colours),
-                "rush": rush,
-            }
-        )
-    data = {"id": day_id, "seed": number, "orders": orders}
-    return Day.model_validate(data, context={"factory": factory})
-
-
-def _promised_work(factory: Factory, model: str) -> int:
-    """The minutes that a deadline is a multiple of. With carts the way counts too (D-035): one ride
-    to each step but the first."""
-    minutes = factory.models[model].minutes
-    a_ride = factory.carts.promised_minutes_per_ride if factory.carts else 0
-    return sum(minutes.values()) + (len(minutes) - 1) * a_ride
+        wait = after.shortest + luck.random() * (after.longest - after.shortest)
+        order = {
+            "model": luck.choice(models),
+            "quantity": size,
+            "release": release,
+            "deadline": after_open_minutes(factory, release, round(wait * a_day)),
+            "colour": luck.choice(new.colours),
+            "rush": rush,
+        }
+        days[day].append((release, order))
+    for place, orders in enumerate(days):
+        orders.sort(key=lambda one: one[0])  # those of Monday morning stay as they were drawn
+        named = [{"id": f"O{place}", **order} for place, (_, order) in enumerate(orders, start=1)]
+        data = {"id": f"{name}-{first_day + place}", "seed": number, "orders": named}
+        yield Day.model_validate(data, context={"factory": factory})
 
 
 @contextmanager

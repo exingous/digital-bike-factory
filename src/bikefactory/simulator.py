@@ -19,14 +19,14 @@ from bikefactory.orders import (
     MINUTES_PER_DAY,
     Day,
     Order,
-    ids_in_a_row,
     open_minutes,
     orders_in_a_row,
     parse_time,
+    weeks_of_orders,
 )
 from bikefactory.rules import Network, Rule, Weights
 
-# Real time in percent of the planned time: order id -> step -> percent.
+# Real time in percent of the planned time: bike -> step -> percent.
 Variation = Mapping[str, Mapping[str, int]]
 
 
@@ -109,15 +109,6 @@ class Ride:
 
 
 @dataclass(frozen=True)
-class OrderEvent:
-    """This order was refused when it arrived (D-048). One that is accepted is not in the log."""
-
-    minute: int  # since the first morning
-    what: Literal["refused"]
-    order: str
-
-
-@dataclass(frozen=True)
 class JobEvent:
     minute: int  # since the first morning
     what: Literal["choice", "start", "pause", "end"]  # pause: the machine broke
@@ -192,8 +183,7 @@ class CallEvent:
 
 
 Event = (
-    OrderEvent
-    | JobEvent
+    JobEvent
     | BlockedEvent
     | RideEvent
     | RepairEvent
@@ -205,7 +195,7 @@ Event = (
 
 
 def draw_variation(factory: Factory, days: Day | Sequence[Day], seed: int | str) -> Variation:
-    """How much longer or shorter than planned each step of each order really takes (D-025).
+    """How much longer or shorter than planned each step of each bike really takes (D-025).
 
     Drawn before the day starts, so the luck is the same whoever chooses. 100 on average; the
     factory file gives the typical gap. Never below 1 nor above 199: cutting both ends at the
@@ -215,10 +205,11 @@ def draw_variation(factory: Factory, days: Day | Sequence[Day], seed: int | str)
     luck = random.Random(f"step times {seed}")
     typical_gap = factory.step_time_variation_percent
     return {
-        order: {
+        bike: {
             step: min(max(round(luck.gauss(100, typical_gap)), 1), 199) for step in factory.steps
         }
-        for order in ids_in_a_row(days)
+        for order in orders_in_a_row(days)
+        for bike in order.bikes
     }
 
 
@@ -260,16 +251,22 @@ class Summary:
     """A run in a few numbers, or the average of several."""
 
     score: float
-    on_time: float  # share of the accepted orders: say it together with `refused`
-    # How long an accepted order was there, on average, counting opening hours only. An unfinished
-    # one is there until the last closing time of the run, which is longer than finishing it.
+    on_time: float  # share of the bikes
+    # How long a bike was there, on average, counting opening hours only. An unfinished one is there
+    # until the last closing time of the run, which is longer than finishing it.
     hours_in_factory: float
-    colour_changes: float
-    # What came in less what went out, in the currency of the factory file; None if it has no money.
-    # Only of a run that is over: before that it already holds the rent of all days, and the highest
+    colour_changes: float  # in a week: all of them, divided by the weeks that brought new orders
+    # In a week too: what came in less what went out, in the currency of the factory file. None if it
+    # has no money. Only of a run that is over: before that it already holds the rent of all days, and the highest
     # penalty of each order that is not finished, even of those that have not arrived.
     profit: float | None = None
-    refused: float = 0  # orders
+
+    @classmethod
+    def of_a_run(cls, numbers: "bikefactory_core._Summary", weeks: int) -> "Summary":
+        """`numbers` are those of the whole run, with so many weeks of new orders."""
+        score, on_time, hours, changes, profit = numbers
+        a_week = None if profit is None else profit / weeks
+        return cls(score, on_time, hours, changes / weeks, a_week)
 
 
 def average(played: Sequence[Summary]) -> Summary:
@@ -280,7 +277,6 @@ def average(played: Sequence[Summary]) -> Summary:
         statistics.fmean(run.hours_in_factory for run in played),
         statistics.fmean(run.colour_changes for run in played),
         statistics.fmean(profits) if profits else None,
-        statistics.fmean(run.refused for run in played),
     )
 
 
@@ -299,7 +295,8 @@ def play_games(
     played = bikefactory_core.play_games(
         [run._core for run, _ in games], [rule_for_rust(rule) for _, rule in games], cores
     )
-    return [Summary(*numbers) for numbers in played]
+    weeks = [run._weeks for run, _ in games]
+    return [Summary.of_a_run(numbers, w) for numbers, w in zip(played, weeks, strict=True)]
 
 
 def play_many(
@@ -358,7 +355,7 @@ def _usual_work(factory: Factory) -> list[float]:
     others: see runs.py."""
     models = factory.models.values()
     return [
-        statistics.fmean(model.minutes.get(step, 0) for model in models) * factory.orders_per_day
+        statistics.fmean(model.minutes.get(step, 0) for model in models) * factory.bikes_per_day
         for step in factory.steps
     ]
 
@@ -427,7 +424,6 @@ def run_for_rust(
                 "late_order_wins": factory.score.late_order_wins,
                 "hours_late_to_win_nothing": factory.score.hours_late_to_win_nothing,
             },
-            "orders_can_be_refused": factory.orders_can_be_refused,
             "usual_work": _usual_work(factory),
             "conversions": _conversions_for_rust(factory),
             "money": money_for_rust(factory),
@@ -435,15 +431,19 @@ def run_for_rust(
         "orders": [
             {
                 "model": models.index(order.model),
-                "quantity": order.quantity,
                 "release": order.release,
                 "deadline": order.deadline,
                 "colour": None if order.colour is None else colours.index(order.colour),
                 "rush": order.rush,
             }
             for order in orders
+            for _ in order.bikes
         ],
-        "percents": [[variation[order.id][step] for step in factory.steps] for order in orders],
+        "percents": [
+            [variation[bike][step] for step in factory.steps]
+            for order in orders
+            for bike in order.bikes
+        ],
         "breakdowns": [
             {
                 "minute": breakdown.minute,
@@ -475,10 +475,8 @@ class Simulation:
 
     `help()` is what money can do now for a broken machine: a part that a van could bring, a
     mechanic who could be called in, or one who could stay after his shift. `pay_for_help(yes)`
-    does it or not. When there is none, `offer()` is an order that has just arrived and
-    `answer(accept)` accepts or refuses it, if this factory may refuse orders. When there is none,
-    `conversions()` lists what machines can become, if this factory may convert some, and
-    `convert(place)` picks one or none. When there are none, `repairs()` lists the broken machines a
+    does it or not. When there is none, `conversions()` lists what machines can become, if this
+    factory may convert some, and `convert(place)` picks one or none. When there are none, `repairs()` lists the broken machines a
     mechanic can go to now and `send_mechanic(place)` picks one. When there are none, `trios()`
     lists the jobs that can start and `choose(place)` picks one. All run on to the next choice; when
     there is none of them, the run is over. `play()` lets the built-in rules do it.
@@ -492,7 +490,9 @@ class Simulation:
         breakdowns: Sequence[Breakdown] = (),
     ) -> None:
         self._factory = factory
-        self._orders = ids_in_a_row(days)
+        # The ids of the bikes. What follows calls each of them an order, as Rust does: D-061.
+        self._orders = [bike for order in orders_in_a_row(days) for bike in order.bikes]
+        self._weeks = weeks_of_orders(days)
         self._workers = list(factory.workers)
         self._mechanics = list(factory.mechanics)
         self._sizes = list(factory.breakdowns)
@@ -524,16 +524,6 @@ class Simulation:
         """Pay for what `help()` offers, or not. Then the van, the mechanic or the rest of the
         repair comes when it would have."""
         self._core.pay_for_help(yes)
-
-    def offer(self) -> str | None:
-        """The order that has just arrived and waits for an answer. These choices come next, one
-        order at a time. Always None in a factory that has to accept them all."""
-        order = self._core.offer()
-        return None if order is None else self._orders[order]
-
-    def answer(self, accept: bool) -> None:
-        """Accept the order of `offer()`, or refuse it."""
-        self._core.answer(accept)
 
     def repairs(self) -> list[Repair]:
         """Where a mechanic can go now. These choices come before the jobs of the same minute."""
@@ -582,9 +572,7 @@ class Simulation:
         """Everything that happened so far, in order."""
         events: list[Event] = []
         for event in self._core.log():
-            if event[1] == "refused":
-                events.append(OrderEvent(event[0], event[1], self._orders[event[2]]))
-            elif event[1] == "breakdown":
+            if event[1] == "breakdown":
                 minute, what, breakdown, _ = event
                 events.append(BreakdownEvent(minute, what, self._named_breakdown(breakdown)))
             elif event[1] == "cart sent":
@@ -630,13 +618,9 @@ class Simulation:
         rust/src/published.rs."""
         return self._core.conversions_unseen()
 
-    def refused(self) -> dict[str, bool]:
-        """Which orders were refused when they arrived."""
-        return dict(zip(self._orders, self._core.refused(), strict=True))
-
     def minutes_late(self) -> dict[str, int]:
-        """How late each order is, counting opening hours only (D-027); 0 if it is on time or
-        refused. An order that is not finished is late until the last closing time of the run."""
+        """How late each order is, counting opening hours only (D-027); 0 if it is on
+        time. An order that is not finished is late until the last closing time of the run."""
         return dict(zip(self._orders, self._core.minutes_late(), strict=True))
 
     def on_time(self) -> dict[str, bool]:
@@ -644,14 +628,14 @@ class Simulation:
         return dict(zip(self._orders, self._core.on_time(), strict=True))
 
     def score(self) -> float | None:
-        """Points won out of 100 (D-027), or None for a run without orders. An order that is refused
-        or not finished wins nothing, so before the end this is the score if nobody worked on."""
+        """Points won out of 100 (D-027), or None for a run without orders. An order that is
+        not finished wins nothing, so before the end this is the score if nobody worked on."""
         return self._core.score()
 
     def summary(self) -> Summary | None:
         """The run in a few numbers, or None for a run without orders."""
         numbers = self._core.summary()
-        return None if numbers is None else Summary(*numbers)
+        return None if numbers is None else Summary.of_a_run(numbers, self._weeks)
 
     def entries(self) -> list[Entry] | None:
         """Every amount that came in or went out in a run that is over, by time; None if the

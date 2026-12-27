@@ -14,7 +14,6 @@ import textwrap
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import nullcontext
-from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import get_args
@@ -74,7 +73,7 @@ from bikefactory.learning import (
 from bikefactory.learning import UNSEEN_WEEKS as UNSEEN_BY_THE_NETWORK
 from bikefactory.money import money_of
 from bikefactory.money_report import earned, paid_for, price_list
-from bikefactory.orders import Day, day_text, load_day
+from bikefactory.orders import WORKING_DAYS, Day, day_text, load_day
 from bikefactory.records import (
     REPORT_FILE,
     RUNS_FILES,
@@ -95,7 +94,6 @@ from bikefactory.rules import (
     SOONER_FACTS,
     Method,
     Network,
-    Rule,
     RuleName,
     Weights,
     load_expert,
@@ -106,7 +104,7 @@ from bikefactory.rules import (
     save_genetic,
     save_network,
 )
-from bikefactory.runs import WEEK, Kind, Pool, PoolError, Run, Runs, training
+from bikefactory.runs import DAYS_TO_FINISH, WEEKS, Kind, Pool, PoolError, Run, Runs, training
 from bikefactory.schema import SCHEMA_DIR, stale_schemas, write_schemas
 from bikefactory.simulator import (
     HALF_OF_THE_CORES,
@@ -117,7 +115,7 @@ from bikefactory.simulator import (
     draw_variation,
 )
 from bikefactory.studio import training_room
-from bikefactory.text import clock, count, on_time, table
+from bikefactory.text import clock, count, table
 from bikefactory.training_file import alone, let_others_go_first, save_training
 from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND, tune
 from bikefactory.workload import eligible_workers, raw_load
@@ -258,7 +256,7 @@ def _mechanic_called_in(factory: Factory) -> str:
 def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
     models = {name: model.minutes for name, model in factory.models.items()}
     parts = [
-        f"{factory.orders_per_day} orders per day\n"
+        f"{factory.bikes_per_day} new bikes a day\n"
         f"{len(factory.steps)} steps, {len(factory.machines)} machines, "
         f"{len(factory.models)} models, {len(factory.workers)} workers, "
         f"{len(factory.mechanics)} mechanics",
@@ -425,7 +423,7 @@ def _render_comparison(comparison: Comparison, all_pairs: bool, factory: Factory
     for place in best_first:
         name, results = methods[place].name, [comparison.average(k, methods[place]) for k in KINDS]
         profits.append([name, *(in_words(aim(result), factory) for result in results)])
-        cells = [(f"{r.score:.1f}", on_time(r.on_time, r.refused)) for r in results]
+        cells = [(f"{r.score:.1f}", f"{r.on_time:.1%}") for r in results]
         beside.append([name, *(cell for pair in cells for cell in pair)])
     # A pair is read from the one that comes later in the list: the one on trial comes last.
     last = len(methods) - 1
@@ -467,7 +465,7 @@ def _render_comparison(comparison: Comparison, all_pairs: bool, factory: Factory
             "weeks it would be within that margin, 95 times out of 100.\n"
             "A tie: the margin includes zero, so these weeks don't say who is better.\n"
             "Won: share of the weeks with the higher profit. Equal profits: nobody wins.",
-            "Beside it, the average score out of 100, and how many of the accepted orders were on\n"
+            "Beside it, the average score out of 100, and how many of the bikes were on\n"
             "time:\n" + table(["Method", *(h for k in KINDS for h in (k, "on time"))], beside),
         ]
     )
@@ -740,7 +738,6 @@ def _generation(factory: Factory, training: Training) -> str:
         f"{training.learned:>10}{in_words(last.profit, factory):>10}"
         f"{in_words(best.profit, factory):>11}{last.score:>8.1f}{last.on_time:>9.1%}"
         f"{last.hours_in_factory:>8.2f}{last.colour_changes:>24.0f}"
-        + (f", {last.refused:,.1f} orders refused" if last.refused else "")
     )
 
 
@@ -752,7 +749,7 @@ def _exam(factory: Factory, played: Mapping[str, Sequence[Summary]]) -> str:
         mean = average(weeks)
         hours, changes = f"{mean.hours_in_factory:.2f}", f"{mean.colour_changes:.0f}"
         profit, score = in_words(aim(mean), factory), f"{mean.score:.1f}"
-        averages.append([name, profit, score, on_time(mean.on_time, mean.refused), hours, changes])
+        averages.append([name, profit, score, f"{mean.on_time:.1%}", hours, changes])
     network, *others = played.values()
     rows = []
     for name, other in zip([*played][1:], others, strict=True):
@@ -794,15 +791,11 @@ def _show_genetic(args: argparse.Namespace) -> str:
     lost = lost_without(factory, weights, weeks)
     group_of = {**FACTS, **MORE_FACTS, **SOONER_FACTS}
     known = weights.root.keys()
-    more = (
-        "\nIt accepts a new order if the sum of its own facts is 0 or more, and converts a\n"
-        "machine if that sum is above 0."
-        + (
-            " It pays for an express part,\nand for a mechanic who stays or is called in, by the "
-            "same rule."
-            if SOONER_FACTS.keys() <= known
-            else ""
-        )
+    more = "\nIt converts a machine if the sum of the facts about that is above 0." + (
+        " It pays for an express part,\nand for a mechanic who stays or is called in, by the "
+        "same rule."
+        if SOONER_FACTS.keys() <= known
+        else ""
     )
 
     def in_dollars(what: str) -> str:
@@ -873,7 +866,7 @@ def _money(args: argparse.Namespace) -> str:
 def _played(
     args: argparse.Namespace,
     factory: Factory,
-    about_the_run: Callable[[Factory, Sequence[Day], Simulation, Simulation | None], str],
+    about_the_run: Callable[[Factory, Sequence[Day], Simulation], str],
     about_one_order: Callable[[Factory, Sequence[Day], Simulation, str], str],
 ) -> tuple[str, Run, Simulation, Method]:
     """Plays what `run` and `money` were asked for, and writes one of the two texts about it."""
@@ -888,19 +881,8 @@ def _played(
             f"{title}\n"
             f"Jobs, {ABOUT[args.rule].title}: {ABOUT[args.rule].jobs}.\n"
             f"Mechanic: {ABOUT[args.rule].repairs}.\n\n"
-        ) + about_the_run(factory, run.days, played, _all_accepted(run, played, method.rule))
+        ) + about_the_run(factory, run.days, played)
     return _warning(factory, [method]) + _beginner(method) + text, run, played, method
-
-
-def _all_accepted(run: Run, played: Simulation, rule: Rule) -> Simulation | None:
-    """The same run and the same rule, which now has to accept every order. None if it refused
-    none: that would be the same again."""
-    if not any(played.refused().values()):
-        return None
-    has_to_accept = run.factory.model_copy(update={"orders_can_be_refused": False})
-    other = replace(run, factory=has_to_accept).start()
-    other.play(rule)
-    return other
 
 
 def _beginner(method: Method) -> str:
@@ -945,15 +927,16 @@ def _made_up_run(factory: Factory, args: argparse.Namespace) -> tuple[Run, str]:
     _refuse(args, ["seed"], "goes with day files: --week 3 already says which luck")
     pool: Pool = args.pool or "training"
     kind: Kind = args.kind or "normal"
-    days = WEEK if args.days is None else args.days
+    days = WEEKS * WORKING_DAYS if args.days is None else args.days
     # Looking at a training run is not training, but they are only made in there.
     with training(factory) if pool == "training" else nullcontext(Runs(factory, pool)) as runs:
         run = runs.run(args.week, kind, days)
     orders = [order for day in run.days for order in day.orders]
     title = (
-        f"{pool.capitalize()} week {args.week}, {kind}, in the factory of {args.factory}:\n"
-        f"{len(orders)} orders in {count(days, 'day')}, "
-        f"{sum(order.rush for order in orders)} of them rush orders, then a day without new ones."
+        f"{pool.capitalize()} run {args.week}, {kind}, in the factory of {args.factory}:\n"
+        f"{len(orders):,} orders of {sum(order.quantity for order in orders):,} bikes in "
+        f"{count(days, 'day')}, {sum(order.rush for order in orders)} of them rush orders, then "
+        f"{DAYS_TO_FINISH} days without new ones."
     )
     return run, title
 
@@ -1055,7 +1038,7 @@ def _add_playing_options(command: argparse.ArgumentParser) -> None:
         "--days",
         type=_one_or_more,
         metavar="D",
-        help=f"only the first D days of it (default: {WEEK})",
+        help=f"only the first D days of it (default: {WEEKS * WORKING_DAYS})",
     )
     command.add_argument(
         "--rule",

@@ -10,7 +10,7 @@ from bikefactory.comparison import KINDS, Claim
 from bikefactory.factory import Factory
 from bikefactory.final import CHOOSING_WEEKS, Choice, Final, Progress
 from bikefactory.rules import Method
-from bikefactory.text import markdown_table, on_time, table
+from bikefactory.text import markdown_table, table
 
 _LEARNS = {
     "network": "neural network {} learns",
@@ -137,11 +137,7 @@ def _scores(rows: Sequence[Sequence[str]]) -> str:
 
 def _cells(final: Final, *methods: Method) -> list[str]:
     means = [final.comparison.average(kind, *methods) for kind in KINDS]
-    return [
-        cell
-        for mean in means
-        for cell in (f"{mean.score:.2f}", on_time(mean.on_time, mean.refused))
-    ]
+    return [cell for mean in means for cell in (f"{mean.score:.2f}", f"{mean.on_time:.1%}")]
 
 
 def _of_five(

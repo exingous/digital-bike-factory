@@ -667,24 +667,24 @@ mod tests {
             blocked,
         };
         let bikes = [
-            // model, quantity, state, colour, rush, deadline          time left - work left
-            (0, 1, waiting(1), BLUE, true, NOW + 100), //              100 - (30 + 40) = 30
-            (0, 1, paused, RED, false, 900), //    yesterday 23:00:   -120 - (8 + 40) = -168
-            (1, 1, waiting(2), None, false, 2 * 1440 + 30), // day 3:  930 - 25 = 905
-            (0, 1, in_work, RED, false, NOW + 75), //                 75 - (12 + 30 + 40): late
-            (0, 1, waiting(1), BLUE, false, 1440 + 960), //            900 - (30 + 40) = 830
-            (0, 1, BikeState::Finished { minute: 800 }, RED, true, 700),
-            (1, 2, waiting(0), None, false, NOW + 120), //             120 - 2 x (10 + 20 + 5) = 50
-            (0, 1, blocked(6, NOW - 5), BLUE, false, NOW + 30), // done at paint: 30 - 40, late too
-            (1, 1, waiting(3), None, false, NOW + 100), //             100 - 5 = 95
-            (0, 1, blocked(3, 890), BLUE, false, NOW + 200), // done at paint: 200 - 40 = 160
+            // model, state, colour, rush, deadline          time left - work left
+            (0, waiting(1), BLUE, true, NOW + 100), //              100 - (30 + 40) = 30
+            (0, paused, RED, false, 900),           //    yesterday 23:00:   -120 - (8 + 40) = -168
+            (1, waiting(2), None, false, 2 * 1440 + 30), // day 3:  930 - 25 = 905
+            (0, in_work, RED, false, NOW + 75),     //                 75 - (12 + 30 + 40): late
+            (0, waiting(1), BLUE, false, 1440 + 960), //            900 - (30 + 40) = 830
+            (0, BikeState::Finished { minute: 800 }, RED, true, 700),
+            (1, waiting(0), None, false, NOW + 120), //                120 - (10 + 20 + 5) = 85
+            (0, blocked(6, NOW - 5), BLUE, false, NOW + 30), // done at paint: 30 - 40, late too
+            (1, waiting(3), None, false, NOW + 100), //             100 - 5 = 95
+            (0, blocked(3, 890), BLUE, false, NOW + 200), // done at paint: 200 - 40 = 160
+            (1, waiting(0), None, false, NOW + 120), // like bike 6, of the same order
         ];
         let bikes = bikes.into_iter().enumerate().map(
-            |(number, (model, quantity, state, colour, rush, deadline))| Bike {
+            |(number, (model, state, colour, rush, deadline))| Bike {
                 number,
                 order: Order {
                     model,
-                    quantity,
                     release: 0,
                     deadline,
                     colour,
@@ -714,7 +714,7 @@ mod tests {
             orders_end: 2 * 1440 + 960,
             closes: 3 * 1440 + 960,
             bikes: bikes.collect(),
-            unfinished: vec![0, 1, 2, 3, 4, 6, 7, 8, 9],
+            unfinished: vec![0, 1, 2, 3, 4, 6, 7, 8, 9, 10],
             machines: vec![
                 machine(0, MachineState::InWork, None),
                 machine(1, MachineState::Free, RED),
@@ -924,7 +924,7 @@ mod tests {
             &[
                 ("length of the repair", 90.0 / 120.0),
                 ("time since it broke", 30.0 / 960.0),
-                // 20 that wait, 6 x 40, and 2 x 20 for the order of two
+                // 20 that wait, 6 x 40, and 2 x 20 for the bikes that are not cut yet
                 (
                     "all the work still to come at its step",
                     300.0 / 2.0 / 480.0,
@@ -1385,10 +1385,10 @@ mod tests {
             ],
         );
         check(JOB_FACTS, &job(4), &[("too late already", 1.0)]);
-        // Two bikes of one order at the saw, with two rides to go: they share the cart, so 2 + 1
-        // minutes of the 50 to spare. Bike 8 has no ride any more.
+        // A bike at the saw, with two rides to go: 2 + 1 minutes of the 85 to spare. Bike 8 has no ride
+        // any more.
         let to_spare = |minutes: f64| [("time to spare after work and ways", minutes / 60.0)];
-        check(JOB_FACTS, &job(6), &to_spare(47.0));
+        check(JOB_FACTS, &job(6), &to_spare(82.0));
         check(JOB_FACTS, &job(8), &to_spare(95.0));
 
         // The saw has been converted since bike 3 left it. The bike still has all of its way to go.

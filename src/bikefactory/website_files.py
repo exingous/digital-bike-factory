@@ -103,7 +103,7 @@ def factory_for_page(factory: Factory) -> dict[str, object]:
     signs = {step: letter for letter, step in factory.map.signs.items()}
     return {
         "opens": minute_of_day(factory.opens),
-        "ordersPerDay": factory.orders_per_day,
+        "ordersPerDay": factory.bikes_per_day,
         "squares": [row.split() for row in factory.map.squares],
         "machines": _machines(factory, signs),
         "models": list(factory.models),

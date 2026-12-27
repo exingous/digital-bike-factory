@@ -94,7 +94,6 @@ class _Factory(TypedDict):
 
 class _Order(TypedDict):
     model: int
-    quantity: int
     release: int
     deadline: int
     colour: int | None

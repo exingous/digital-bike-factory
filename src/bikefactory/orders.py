@@ -1,11 +1,15 @@
 """Load a day of orders (data/days/*.json) against a loaded factory.
 
+An order is some bikes of one model and one colour (D-061). Each bike goes through the factory by
+itself, so everything after this file is about bikes: `bikes_in_a_row`.
+
 Every time is stored as whole minutes from the day start. A file may also write it as
 "HH:MM", and model names are checked, so validating needs the factory: pass it as
 ``context={"factory": factory}``, or use load_day.
 """
 
 import json
+import math
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, Any
@@ -13,6 +17,7 @@ from typing import Annotated, Any
 from pydantic import AfterValidator, BeforeValidator, Field, ValidationInfo, model_validator
 
 from bikefactory.factory import (
+    MOST_BIKES_IN_AN_ORDER,
     ClockTime,
     DataError,
     Factory,
@@ -24,6 +29,7 @@ from bikefactory.factory import (
 )
 
 MINUTES_PER_DAY = 24 * 60
+WORKING_DAYS = 5  # in a week
 
 
 def open_minutes(factory: Factory) -> int:
@@ -92,15 +98,22 @@ Time = Annotated[
 
 
 class Order(_Record):
-    """One job: a quantity of 2 is one batch that moves through the steps together (D-010)."""
+    """Some bikes of one model and one colour, all due at the same time."""
 
     id: Name
     model: Annotated[Name, AfterValidator(_known_model)]
-    quantity: Annotated[int, Field(strict=True, ge=1, le=2)]
+    quantity: Annotated[int, Field(strict=True, ge=1, le=MOST_BIKES_IN_AN_ORDER)]
     deadline: Time  # may be after the end of the day: the order can simply be late
     release: Time = 0  # when it arrives: nobody can start it before
     colour: Name | None = None  # without one, painting it never costs a colour change (D-025)
     rush: bool = Field(default=False, strict=True)  # counts 3 times in the score (D-027)
+
+    @property
+    def bikes(self) -> list[str]:
+        """What its bikes are called: "O3-1", "O3-2" and so on, or like the order if there is only one."""
+        if self.quantity == 1:
+            return [self.id]
+        return [f"{self.id}-{number}" for number in range(1, self.quantity + 1)]
 
     @model_validator(mode="after")
     def _check_deadline(self) -> "Order":
@@ -122,7 +135,7 @@ class Day(_Record):
 
     @model_validator(mode="after")
     def _check_day(self) -> "Day":
-        errors = _duplicates("orders", [order.id for order in self.orders])
+        errors = _duplicates("orders", [bike for order in self.orders for bike in order.bikes])
         if self.seed is None and self.source is None:
             errors.append("day: needs a seed or a source")
         if errors:
@@ -144,28 +157,6 @@ def day_text(day: Day) -> str:
     return f'{head},\n  "orders": {listed}\n}}\n'
 
 
-def order_called(order_id: str, days: Sequence[Day]) -> Order:
-    """The order with this name in a run of these days."""
-    orders = orders_in_a_row(days)
-    for order in orders:
-        if order.id == order_id:
-            return order
-    example = f'; with several days, write it like "{orders[0].id}"' if len(days) > 1 else ""
-    raise DataError(f"no order '{order_id}' in this run{example}")
-
-
-def ids_in_a_row(days: Day | Sequence[Day]) -> list[str]:
-    """The ids that `orders_in_a_row` gives, without copying the orders."""
-    days = [days] if isinstance(days, Day) else days
-    if len(days) == 1:
-        return [order.id for order in days[0].orders]
-    return [
-        f"day {number} {order.id}"
-        for number, day in enumerate(days, start=1)
-        for order in day.orders
-    ]
-
-
 def orders_in_a_row(days: Day | Sequence[Day]) -> list[Order]:
     """The orders of one or several days in a row, with times counted from the first morning.
 
@@ -185,3 +176,35 @@ def orders_in_a_row(days: Day | Sequence[Day]) -> list[Order]:
         for number, day in enumerate(days, start=1)
         for order in day.orders
     ]
+
+
+def bikes_of(order: Order) -> list[Order]:
+    """Each bike as an order of its own."""
+    if order.quantity == 1:
+        return [order]
+    return [order.model_copy(update={"id": bike, "quantity": 1}) for bike in order.bikes]
+
+
+def bikes_in_a_row(days: Day | Sequence[Day]) -> list[Order]:
+    """All the bikes of these days, those of one order one after the other."""
+    return [bike for order in orders_in_a_row(days) for bike in bikes_of(order)]
+
+
+def called(name: str, days: Sequence[Day]) -> Order:
+    """The order with this name in a run of these days, or one of the bikes of an order."""
+    orders = orders_in_a_row(days)
+    for order in orders:
+        if name == order.id:
+            return order
+        if name in order.bikes:
+            return bikes_of(order)[order.bikes.index(name)]
+    example = f'; with several days, write it like "{orders[0].id}"' if len(days) > 1 else ""
+    raise DataError(f"no order '{name}' in this run{example}")
+
+
+def weeks_of_orders(days: Day | Sequence[Day]) -> int:
+    """How many working weeks bring new orders, at least 1. A run goes on after them until its
+    orders are finished, so what it earns is shown for each of these weeks."""
+    days = [days] if isinstance(days, Day) else days
+    last = max((number for number, day in enumerate(days, start=1) if day.orders), default=1)
+    return math.ceil(last / WORKING_DAYS)

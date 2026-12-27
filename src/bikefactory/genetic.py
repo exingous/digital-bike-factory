@@ -189,7 +189,7 @@ def _changed(weights: Sequence[float], typical_change: float, luck: random.Rando
 
 
 def _weights(candidate: Candidate) -> Weights:
-    # Not strict: one that never met an order to refuse has no weights for them.
+    # Not strict: one that learned where no machine can be converted has no weights for that.
     names = (*FACTS, *MORE_FACTS, *SOONER_FACTS)
     return Weights(dict(zip(names, candidate, strict=False)))
 

@@ -1256,7 +1256,6 @@ mod tests {
     fn order(release: u64) -> Order {
         Order {
             model: 0,
-            quantity: 1,
             release,
             deadline: 100,
             colour: None,

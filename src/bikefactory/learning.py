@@ -65,10 +65,9 @@ class Generation(_Record):
 
     profit: float
     score: float  # points
-    on_time: float  # share of the accepted orders
+    on_time: float  # share of the bikes
     hours_in_factory: float
     colour_changes: float
-    refused: float = 0  # orders
     seconds: float  # that the generation took
     numbers: tuple[float, ...]  # empty where `course` left them out
 
@@ -132,9 +131,9 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
         knows, here = "learned when only a few conversions were offered", "all of them are"
     elif start and has_more_choices(start) != factory.has_more_choices:
         knows, here = (
-            ("learned to refuse orders and convert machines", "it can do neither")
+            ("learned to convert machines", "none can be converted")
             if has_more_choices(start)
-            else ("never learned to refuse orders or convert machines", "it has to decide that")
+            else ("never learned to convert machines", "it has to decide that")
         )
     elif start and can_pay_for_sooner(start) != factory.has_sooner_for_money:
         knows, here = (
@@ -259,7 +258,6 @@ def _judged(network: Network, weeks: Sequence[Simulation], cores: int, began: fl
         on_time=played.on_time,
         hours_in_factory=played.hours_in_factory,
         colour_changes=played.colour_changes,
-        refused=played.refused,
         seconds=round(time.perf_counter() - began, 1),
         numbers=tuple(network.numbers),
     )

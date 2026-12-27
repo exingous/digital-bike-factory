@@ -2,7 +2,7 @@
   "shifts": {
     "Day": { "start": "08:00", "end": "16:00" }
   },
-  "orders_per_day": 8,
+  "bikes_per_day": 8,
   "step_time_variation_percent": 0,
   "paint_change": { "step": "Paint", "minutes": 0 },
   "steps": ["Cut", "Weld", "Paint", "Assemble"],

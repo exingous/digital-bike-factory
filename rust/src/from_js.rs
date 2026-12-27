@@ -135,7 +135,6 @@ by_name!(EachDay {
 });
 by_name!(Order {
     model,
-    quantity,
     release,
     deadline,
     colour,

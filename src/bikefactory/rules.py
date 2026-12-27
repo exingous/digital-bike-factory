@@ -38,12 +38,6 @@ class ExpertSettings(_Record):
     speed_wins: _Marks
     next_area_full_costs: _Marks
     blocked_machine_wins: _Marks
-    # Whether an order is worth its work (D-048). Not in marks: times, dollars and hours.
-    new_work_takes_times: _Marks
-    busiest_step_delays_times: _Marks
-    other_work_delays_times: _Marks
-    busy_minute_costs: _Marks
-    hours_ahead_are_normal: _Marks
     conversion_must_ease: _Marks  # whether a machine is converted (D-048)
     help_must_win_hours: _Marks  # whether a van or a mechanic from home is paid for (D-051)
 
@@ -70,6 +64,10 @@ _SINCE_PUBLISHED = {
 }
 
 
+# Of the facts that they learned from: their names, scales and limits, see `_facts_fingerprint`.
+_PUBLISHED_WITH = "ab59f4e35a3b"
+
+
 def facts_in(factory: Factory) -> Mapping[str, str]:
     """What the AI sees in this factory."""
     return {
@@ -85,8 +83,8 @@ _OTHER_FACTS = f"{_FACTS_HAVE_CHANGED}: `bikefactory train genetic`"
 
 class Weights(RootModel[Mapping[str, _Weight]]):
     """How much each fact counts for whoever chooses by their sum: above 0, more of it is better.
-    rust/src/weighted_sum.rs does the sum. Without `MORE_FACTS` all orders are accepted, and no
-    machine is converted. Without `SOONER_FACTS` nobody pays for a machine to work again sooner."""
+    rust/src/weighted_sum.rs does the sum. Without `MORE_FACTS` no machine is
+    converted. Without `SOONER_FACTS` nobody pays for a machine to work again sooner."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -121,7 +119,7 @@ def new_network(seed: int, with_more: bool = False, with_sooner: bool = False) -
 
 
 def has_more_choices(network: Network) -> bool:
-    """Whether it has numbers for `MORE_FACTS`: it can refuse orders and convert machines."""
+    """Whether it has numbers for `MORE_FACTS`: it can convert machines."""
     return len(network.numbers) > len(bikefactory_core.network_first_sizes(False, False))
 
 
@@ -149,9 +147,9 @@ Rule = (
 
 
 def can_choose(rule: Rule, facts: str) -> bool:
-    """Whether it has an answer of its own to the questions about these facts: "order",
-    "conversion" or "sooner for money". Whoever has none accepts every order, converts no machine
-    and pays for no help: no other rule answers instead."""
+    """Whether it has an answer of its own to the questions about these facts: "conversion"
+    or "sooner for money". Whoever has none converts no machine and pays for no help: no other rule
+    answers instead."""
     match rule:
         case Weights():
             groups = {**FACTS, **MORE_FACTS, **SOONER_FACTS}
@@ -173,7 +171,6 @@ def what_it_cant_choose(rule: Rule, factory: Factory) -> str:
             "sensible, so it still only gets to choose among those conversions."
         )
     asked = {
-        "refuse an order": ("order", factory.orders_can_be_refused),
         "convert a machine": ("conversion", factory.machines_can_be_converted),
         "pay to have a machine back sooner": ("sooner for money", factory.has_sooner_for_money),
     }
@@ -291,10 +288,8 @@ def learned_in(factory: Factory, trained: Mapping[str, str | int | float]) -> bo
 
 def _knows_todays_facts(trained: Mapping[str, str | int | float]) -> bool:
     kinds = (False, False), (True, False), (True, True)
-    before = [fact for fact in bikefactory_core.more_facts() if fact[0] not in _SINCE_PUBLISHED]
-    published = _fingerprint(json.dumps(bikefactory_core.facts() + before))
     known = [_facts_fingerprint(*kind) for kind in kinds]
-    return trained.get("facts_fingerprint") in [*known, published]
+    return trained.get("facts_fingerprint") in [*known, _PUBLISHED_WITH]
 
 
 class _ExpertFile(_Record):

@@ -103,12 +103,11 @@ impl Shift {
     }
 }
 
-/// One line of the day file. Its bikes move together as one batch (D-010).
+/// One bike. The other ones of the same order (D-061) look the same, and go their own way.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct Order {
     pub model: usize,
-    pub quantity: u64,
     /// This and the deadline count from the first morning of the run.
     pub release: u64,
     pub deadline: u64,
@@ -179,26 +178,25 @@ impl Factory {
         })
     }
 
-    /// The base minutes of this step for the whole order; `None` if the model skips it.
+    /// The base minutes of this step for this bike; `None` if the model skips it.
     pub fn base_minutes(&self, step: usize, order: &Order) -> Option<f64> {
-        Some(self.numbers.base_minutes[order.model][step]? * order.quantity as f64)
+        self.numbers.base_minutes[order.model][step]
     }
 
-    /// The base minutes of all the steps after this one, for the whole order.
+    /// The base minutes of all the steps after this one.
     pub fn work_after(&self, step: usize, order: &Order) -> f64 {
-        self.later[order.model][step] * order.quantity as f64
+        self.later[order.model][step]
     }
 
-    /// The usual minutes of all the ways that an order still has to go after this step, the wait for
+    /// The usual minutes of all the ways that a bike still has to go after this step, the wait for
     /// each cart included. 0 without carts: then a bike is at its next step at once.
     pub fn ways_after(&self, step: usize, order: &Order) -> f64 {
-        self.ways[order.model][step] // two bikes of one order share a cart
+        self.ways[order.model][step]
     }
 
     /// What anyone expects this job to take, or `None` if the worker cannot do it.
     pub fn planned_minutes(&self, worker: usize, step: usize, order: &Order) -> Option<u64> {
-        let one_bike = self.planned[worker][order.model][step]?;
-        Some(order.quantity * one_bike)
+        self.planned[worker][order.model][step]
     }
 
     /// What the rest of a stopped job takes, when `minutes_left` were left to worker `before`.

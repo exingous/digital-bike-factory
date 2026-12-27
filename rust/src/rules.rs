@@ -330,7 +330,6 @@ mod tests {
             number,
             order: Order {
                 model: 0,
-                quantity: 1,
                 release: 0,
                 deadline: [0, 2900, 9000][number / 5],
                 colour: [None, Some(0), Some(1)][number % 3],

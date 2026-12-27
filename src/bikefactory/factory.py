@@ -4,6 +4,7 @@ import json
 import re
 import textwrap
 import unicodedata
+from collections import Counter
 from collections.abc import Iterator, Mapping
 from functools import cache
 from pathlib import Path
@@ -154,13 +155,19 @@ class _FromShortestToLongest(_Record):
         return self
 
 
+Percent = Annotated[int, Field(strict=True, ge=0, le=100)]
+MOST_BIKES_IN_AN_ORDER = 100
+# In the file it is a name, as everything before a colon: "12".
+OrderSize = Annotated[int, Field(ge=1, le=MOST_BIKES_IN_AN_ORDER)]
+
+
 class Range(_FromShortestToLongest):
     shortest: Count
     longest: Count
 
 
-class TimesTheWork(_FromShortestToLongest):
-    """How long a customer waits, as a multiple of the work: 2 means twice the base minutes."""
+class WorkingDays(_FromShortestToLongest):
+    """How long a customer waits, in days on which the factory is open: 10 means two weeks."""
 
     shortest: Factor
     longest: Factor
@@ -175,23 +182,31 @@ class Breakdown(_Record):
     wait_for_part_hours: Range | None = None
 
 
-class Deadlines(_Record):
-    """When orders are due, on a calm, normal or hard day. Rush orders are the same on all."""
+class DueAfter(_Record):
+    """When orders are due, in a calm, normal or hard run. Rush orders are the same in all."""
 
-    calm: TimesTheWork
-    normal: TimesTheWork
-    hard: TimesTheWork
-    rush: TimesTheWork
+    calm: WorkingDays
+    normal: WorkingDays
+    hard: WorkingDays
+    rush: WorkingDays
 
 
 class NewOrders(_Record):
-    """What the orders of a generated day look like (D-028)."""
+    """What the orders of a made-up week look like (D-061). An order is some bikes of one model and
+    one colour."""
 
-    waiting_at_opening: Annotated[int, Field(strict=True, ge=0)]
-    last_arrival: ClockTime  # the others arrive at any minute from the opening until then
+    # So many bikes -> how many orders of that size there are for those of the other sizes.
+    orders_by_size: Annotated[
+        Mapping[OrderSize, Count],
+        Field(min_length=1),
+        AfterValidator(FrozenMap),
+        WrapSerializer(_thaw),
+    ]
+    percent_on_monday_morning: Percent  # of the orders. The others arrive at any moment of the week
+    last_arrival: ClockTime  # of each day
     colours: Annotated[tuple[Name, ...], Field(min_length=1)]
     rush_percent: Annotated[float, Field(strict=True, ge=0, le=100)]
-    deadline_times_the_work: Deadlines
+    due_after_working_days: DueAfter
 
 
 class Score(_Record):
@@ -269,7 +284,6 @@ def _in_whole_cents(amount: float) -> float:
     return amount
 
 
-Percent = Annotated[int, Field(strict=True, ge=0, le=100)]
 # In the currency of the file. The limit catches a slip of the keyboard, and keeps every sum exact.
 Amount = Annotated[
     float,
@@ -331,12 +345,10 @@ class Money(_Record):
 
 class Factory(_Record):
     shifts: Frozen[Shift]
-    orders_per_day: Count
+    bikes_per_day: Count
     new_orders: NewOrders | None = None  # without it, no days can be generated
-    # Each order is accepted or refused when it arrives (D-048). If not, the field is not written
-    # out, for the reason that `waiting_places_per_machine` gives.
-    orders_can_be_refused: bool = Field(default=False, strict=True, exclude_if=lambda can: not can)
-    # The same for these, if they are not allowed.
+    # These are not written out if they are not allowed, for the reason that
+    # `waiting_places_per_machine` gives.
     conversions: Conversions | None = Field(
         default=None, exclude_if=lambda conversions: not (conversions and conversions.allowed)
     )
@@ -403,11 +415,7 @@ class Factory(_Record):
     @property
     def has_more_choices(self) -> bool:
         """Than which job and which repair comes next."""
-        return (
-            self.orders_can_be_refused
-            or self.machines_can_be_converted
-            or self.has_sooner_for_money
-        )
+        return self.machines_can_be_converted or self.has_sooner_for_money
 
     def waiting_places(self, step: str) -> int | None:
         """How many bikes can wait before this step; None: no limit."""
@@ -438,8 +446,7 @@ class Factory(_Record):
 
 
 def _duplicates(field: str, ids: tuple[str, ...] | list[str]) -> list[str]:
-    repeated = dict.fromkeys(i for i in ids if ids.count(i) > 1)
-    return [f"{field}: duplicate id '{i}'" for i in repeated]
+    return [f"{field}: duplicate id '{i}'" for i, times in Counter(ids).items() if times > 1]
 
 
 def _people_sharing_a_name(factory: Factory) -> list[str]:
@@ -530,11 +537,6 @@ def _impossible_new_orders(factory: Factory) -> list[str]:
     if new is None:
         return []
     errors = _duplicates("new_orders.colours", new.colours)
-    if new.waiting_at_opening > factory.orders_per_day:
-        errors.append(
-            f"new_orders.waiting_at_opening: {new.waiting_at_opening} orders wait, but there are "
-            f"only {factory.orders_per_day} orders per day"
-        )
     if minute_of_day(new.last_arrival) <= minute_of_day(factory.opens):
         errors.append(
             f"new_orders.last_arrival: {new.last_arrival} is not after the opening at "

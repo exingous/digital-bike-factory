@@ -17,8 +17,8 @@ from bikefactory.money import (
     money_of,
     wages_a_day,
 )
-from bikefactory.orders import Day, order_called, orders_in_a_row
-from bikefactory.report import WAS_REFUSED, heading, refusals
+from bikefactory.orders import Day, bikes_in_a_row, called, weeks_of_orders
+from bikefactory.report import heading
 from bikefactory.simulator import Simulation
 from bikefactory.text import amount, clock, count, duration, table
 
@@ -153,21 +153,18 @@ class _Shown:
         return amount(number / bikes, self.currency, 2) if bikes else "-"
 
 
-def earned(
-    factory: Factory, days: Sequence[Day], run: Simulation, all_accepted: Simulation | None = None
-) -> str:
-    """What `bikefactory money` prints about a run that is over. `all_accepted`: see `refusals`."""
-    finished, refused = run.finished(), run.refused()
-    orders = [order for order in orders_in_a_row(days) if not refused[order.id]]
-    sums = add_up(factory, orders, len(days), run.entries() or [], finished)
+def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
+    """What `bikefactory money` prints about a run that is over."""
+    finished, bikes, weeks = run.finished(), bikes_in_a_row(days), weeks_of_orders(days)
+    sums = add_up(factory, bikes, len(days), run.entries() or [], finished)
     shown = _Shown(money_of(factory).currency, sums.totals["sale"])
-    never = sum(finished[order.id] is None for order in orders)
-    late = len(orders) - never - sum(run.on_time().values())
+    never = sum(finished[bike.id] is None for bike in bikes)
+    late = len(bikes) - never - sum(run.on_time().values())
     played = run.summary()
-    stopped = played.colour_changes - sums.times["paint"] if played else 0
+    stopped = played.colour_changes * weeks - sums.times["paint"] if played else 0
     details: dict[Reason, str] = {
         "sale": count(sums.bikes, "bike"),
-        "materials": f"{count(sums.times['materials'], 'order')} begun",
+        "materials": f"{count(sums.times['materials'], 'bike')} begun",
         "late": f"{late:,} late, {never:,} never finished",
         "paint": count(sums.times["paint"], "colour change")
         # By a breakdown: the machine still has the old colour, so nothing was thrown away yet.
@@ -182,15 +179,16 @@ def earned(
     not_on_time = ""
     if late or never:
         or_never = " or never finished" if never else ""
-        not_on_time = f"{late + never:,} of {count(len(orders), 'order')} came late{or_never}"
+        not_on_time = f"{late + never:,} of {count(len(bikes), 'bike')} came late{or_never}"
     parts = [
-        f"Profit: {shown(sums.profit)}\n{refusals(factory, run, all_accepted)}".rstrip(),
+        f"Profit: {shown(sums.profit)}"
+        + (f", {shown(sums.profit / weeks)} for each week of orders" if weeks > 1 else ""),
         _reason_by_reason(sums, shown, details),
         _to_stop_losing_money(sums, shown, not_on_time),
     ]
     if len(days) > 1:
         parts.append(_day_by_day(sums, shown))
-    if orders:
+    if bikes:
         parts.append(_model_by_model(sums, shown))
     return "\n\n".join(parts)
 
@@ -242,7 +240,7 @@ def _to_stop_losing_money(sums: Accounts, shown: _Shown, not_on_time: str) -> st
     if sums.profit < 0 <= sums.profit - sums.lateness_cost:
         text += (
             f" That was enough, but {not_on_time}, which cost {shown(-sums.lateness_cost)}. "
-            "So it takes fewer late orders, not more bikes."
+            "So it takes fewer late bikes, not more of them."
         )
     elif sums.profit < 0:
         # Never "more bikes help": this run can't say how many the factory can finish on time.
@@ -284,13 +282,11 @@ def _model_by_model(sums: Accounts, shown: _Shown) -> str:
     )
 
 
-def paid_for(factory: Factory, days: Sequence[Day], run: Simulation, order_id: str) -> str:
-    """What `bikefactory money --order` prints: every amount of one order."""
-    order, currency = order_called(order_id, days), money_of(factory).currency
+def paid_for(factory: Factory, days: Sequence[Day], run: Simulation, name: str) -> str:
+    """What `bikefactory money --order` prints: every amount of one order, or of one of its bikes."""
+    order, currency = called(name, days), money_of(factory).currency
     at = partial(clock, day_start=factory.opens, several_days=len(days) > 1)
-    if run.refused()[order.id]:
-        return f"{heading(order, at)}\n{WAS_REFUSED}"
-    entries = [entry for entry in run.entries() or [] if entry.order == order.id]
+    entries = [entry for entry in run.entries() or [] if entry.order in order.bikes]
     together = sum(entry.cents for entry in entries)
     rows = [
         *(

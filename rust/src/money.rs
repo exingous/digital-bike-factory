@@ -257,10 +257,7 @@ impl MoneyNumbers {
         } else {
             0
         };
-        divided(
-            order.quantity * self.prices[order.model] * (100 + more),
-            100,
-        )
+        divided(self.prices[order.model] * (100 + more), 100)
     }
 
     /// What is taken off that price if the bike is so many opening minutes late. An hour that has begun
@@ -272,7 +269,7 @@ impl MoneyNumbers {
     }
 
     pub fn materials(&self, order: &Order) -> u64 {
-        order.quantity * self.materials[order.model]
+        self.materials[order.model]
     }
 
     /// What is paid whatever happens, for each day until the last one that brought a new order. The
