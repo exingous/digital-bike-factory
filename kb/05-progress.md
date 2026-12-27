@@ -55,8 +55,10 @@ advice and run it live. Stories E18; the machine market (E13) comes before v1.0.
 Still to come for the network: people may wait on purpose (S13, S14), it sets the rules of the carts (S12), and all is made ready for the training, with a
 check that there is enough to win over the expert rule (S10, D-053). Then the website is finished. No training until then: the one big training comes last,
 and Leo starts it (D-032). Leo allowed one complete training on the night of 2026-12-26, with the new orders.
-Orders in batches with dates in weeks (D-061) come next. Ready for them: equal bikes are one option (E18-S08), so three weeks of batches play in 132 ms
-instead of 300 on 8 cores.
+Orders in batches with dates in weeks are in (E18-S09, D-061, D-067), nobody refuses an order, and equal bikes are one option (E18-S08).
+The complete training of that night, one network and one genetic algorithm, 150 generations each, 76 and 71 minutes on 6 cores, on 300 unseen tuning
+runs: network $48,228 a week, genetic algorithm $46,753, expert rule $29,430. Network against genetic algorithm: +$1,474 ± 858, one training each.
+Nearly nobody is late: the difficulty is in the colours. Is there a simple rule that keeps colours together and earns nearly as much? Not tried yet.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
