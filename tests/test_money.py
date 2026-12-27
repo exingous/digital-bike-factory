@@ -248,6 +248,32 @@ def test_a_late_bike_costs_5_percent_for_each_opening_hour_that_has_begun() -> N
     assert left(2 * 60, release="23:00", deadline="23:00") == 120_00
 
 
+def test_wages_and_rent_go_on_until_the_last_bike_is_finished() -> None:
+    def rent(minutes: int, bikes: int) -> tuple[int, str]:
+        order = {"deadline": "24:00"}
+        a_dollar_a_minute = {"rent": 960, "wear_of_the_machines": 0, "insurance_and_office": 0}
+        entries, shown = played(one_worker(minutes, each_day=a_dollar_a_minute), *[order] * bikes)
+        return -sum(entry.cents for entry in entries if entry.reason == "rent"), shown
+
+    # Two bikes on day 1. The third is begun at 08:00 on day 2, which brings no orders.
+    dollars, shown = rent(500, bikes=3)
+    assert dollars == (960 + 500) * 100
+    assert "paid for 1.5 days, until the last bike was finished, day 2 16:20." in shown
+    # Done a minute earlier, it costs a minute less.
+    assert rent(499, bikes=3)[0] == (960 + 499) * 100
+
+    # A day with orders counts whole. The second bike is done at 00:40, when the factory is closed.
+    for bikes in 1, 2:
+        dollars, shown = rent(500, bikes=bikes)
+        assert dollars == 960 * 100
+        assert "paid for 1 day, until the end of day 1." in shown
+
+    # Four are finished in the two days, and the fifth never is.
+    dollars, shown = rent(500, bikes=5)
+    assert dollars == 2 * 960 * 100
+    assert "for 2 days, until the end of the run, because 1 bike was never finished." in shown
+
+
 def test_it_never_advises_more_bikes_when_late_ones_are_the_reason_of_the_loss() -> None:
     def advice(*deadlines: str, rent: int, **money: object) -> str:
         each_day = {"rent": rent, "wear_of_the_machines": 0, "insurance_and_office": 0}
@@ -446,20 +472,22 @@ def _from_the_journeys(factory: Factory, days: list[Day], run: Simulation) -> li
         (factory.shifts[m.shift], money.wages_an_hour.mechanic) for m in factory.mechanics.values()
     ]
     wages = sum((Fraction(str(wage)) * shift.minutes / 60 for shift, wage in shifts), Fraction(0))
+    others = money.each_day
+    a_day: dict[Reason, Fraction] = {
+        "wages": wages,
+        "rent": Fraction(str(others.rent)),
+        "wear of the machines": Fraction(str(others.wear_of_the_machines)),
+        "insurance and office": Fraction(str(others.insurance_and_office)),
+    }
+    # Whole days until the last one with orders, then each minute until the last bike is finished.
     with_orders = max(number for number, day in enumerate(days) if day.orders)
-    for morning in range(0, (with_orders + 1) * MINUTES_PER_DAY, MINUTES_PER_DAY):
-        pay(morning, "wages", wages, None)
-        pay(morning, "rent", Fraction(str(money.each_day.rent)), None)
-        pay(
-            morning,
-            "wear of the machines",
-            Fraction(str(money.each_day.wear_of_the_machines)),
-            None,
-        )
-        pay(
-            morning,
-            "insurance and office",
-            Fraction(str(money.each_day.insurance_and_office)),
-            None,
-        )
+    ends = [closes if end is None else end for end in run.finished().values()]
+    for morning in range(0, len(days) * MINUTES_PER_DAY, MINUTES_PER_DAY):
+        minutes = range(morning, morning + open_minutes(factory))
+        is_whole = morning <= with_orders * MINUTES_PER_DAY
+        paid = sum(is_whole or minute < max(ends) for minute in minutes)
+        for reason, price in a_day.items():
+            if paid:
+                price = Fraction(int(price * 100 + Fraction(1, 2)), 100)
+                pay(morning, reason, price * paid / len(minutes), None)
     return entries

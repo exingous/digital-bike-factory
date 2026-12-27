@@ -4,13 +4,13 @@ Every number comes from results.py: this module only lays out text.
 """
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from functools import partial
 from textwrap import fill
 
 from bikefactory.factory import Factory
 from bikefactory.money import cents
-from bikefactory.orders import Day, Order, bikes_of, called, weeks_of_orders
+from bikefactory.orders import MINUTES_PER_DAY, Day, Order, bikes_of, called, weeks_of_orders
 from bikefactory.results import BikeResult, Downtime, RunNumbers, Visit, run_numbers, visits
 from bikefactory.rules import Rule, can_choose, learned_from_few, what_it_cant_choose
 from bikefactory.simulator import (
@@ -235,6 +235,10 @@ def _headline(factory: Factory, numbers: RunNumbers, days: Sequence[Day]) -> str
         earned = amount(cents, factory.money.currency, whole)
         a_week = "" if weeks == 1 else f" a week, for {weeks} weeks of orders"
         profit = f"Profit: {earned}{a_week} (`bikefactory money` says where it comes from)\n"
+        if len(days) > 1:
+            finished = {result.bike.id: result.finished for result in numbers.bikes}
+            until = wages_go_on_until(factory, days, finished)
+            profit += f"Wages and rent are paid {until}\n"
     return (
         f"{profit}Score: {numbers.summary.score:.1f} of 100\n"
         f"{how}"
@@ -246,6 +250,22 @@ def _headline(factory: Factory, numbers: RunNumbers, days: Sequence[Day]) -> str
         f"{rules.hours_late_to_win_nothing} h late. Not finished wins 0. "
         "Late counts opening hours only: the night doesn't count."
     )
+
+
+def wages_go_on_until(
+    factory: Factory, days: Sequence[Day], finished: Mapping[str, int | None]
+) -> str:
+    """Until when wages and rent are paid (D-067), in words. rust/src/money.rs works them out."""
+    never = sum(end is None for end in finished.values())
+    if never:
+        was = "was" if never == 1 else "were"
+        return f"until the end of the run, because {count(never, 'bike')} {was} never finished"
+    last_day = max((n for n, day in enumerate(days, start=1) if day.orders), default=len(days))
+    last_bike = max((end for end in finished.values() if end is not None), default=0)
+    if last_bike <= last_day * MINUTES_PER_DAY:
+        return f"until the end of day {last_day}"
+    at = clock(last_bike, factory.opens, several_days=True)
+    return f"until the last bike was finished, {at}"
 
 
 def _bikes(

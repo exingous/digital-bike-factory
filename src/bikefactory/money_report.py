@@ -15,10 +15,11 @@ from bikefactory.money import (
     add_up,
     cents,
     money_of,
+    paid_each_day,
     wages_a_day,
 )
 from bikefactory.orders import Day, bikes_in_a_row, called, weeks_of_orders
-from bikefactory.report import heading
+from bikefactory.report import heading, wages_go_on_until
 from bikefactory.simulator import Simulation
 from bikefactory.text import amount, clock, count, duration, table
 
@@ -83,11 +84,10 @@ def price_list(factory: Factory, factory_file: str | Path) -> str:
     people = f"{len(factory.workers)} workers at {shown(money.wages_an_hour.worker)} an hour"
     if factory.mechanics:
         people += f", {len(factory.mechanics)} mechanics at {shown(money.wages_an_hour.mechanic)}"
-    together = wages + sum(cents(cost) for cost in others.values())
     always = {
         "Wages": f"{amount(wages, money.currency)}: {people}",
         **{name: shown(cost) for name, cost in others.items()},
-        "Together": amount(together, money.currency),
+        "Together": amount(paid_each_day(factory), money.currency),
     }
 
     return "\n\n".join(
@@ -98,7 +98,8 @@ def price_list(factory: Factory, factory_file: str | Path) -> str:
             + "\nLeft: the price without the materials. Work: base minutes, all steps together.\n"
             f"A rush order pays {money.rush_order_pays_percent_more}% more.",
             "GOES OUT, and depends on what is chosen:\n" + _lines(by_choice),
-            "GOES OUT every day, whatever is chosen:\n" + _lines(always),
+            "GOES OUT every day until the last bike is finished, whatever is chosen:\n"
+            + _lines(always),
             "WHERE THE NUMBERS COME FROM\n"
             + _lines({_TITLES[name]: where for name, where in money.where_from.items()}),
         ]
@@ -183,7 +184,8 @@ def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     parts = [
         f"Profit: {shown(sums.profit)}"
         + (f", {shown(sums.profit / weeks)} for each week of orders" if weeks > 1 else ""),
-        _reason_by_reason(sums, shown, details),
+        _reason_by_reason(sums, shown, details)
+        + (_paid_days(sums, wages_go_on_until(factory, days, finished)) if len(days) > 1 else ""),
         _to_stop_losing_money(sums, shown, not_on_time),
     ]
     if len(days) > 1:
@@ -195,7 +197,7 @@ def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
 
 def _reason_by_reason(sums: Accounts, shown: _Shown, details: Mapping[Reason, str]) -> str:
     def row(title: str, total: int, detail: str = "") -> list[str]:
-        a_day, a_bike = shown(total / sums.paid_days), shown.for_one(total, sums.bikes)
+        a_day, a_bike = shown(float(total / sums.paid_days)), shown.for_one(total, sums.bikes)
         return [title, shown(total), a_day, a_bike, detail]
 
     def rows(reasons: Sequence[Reason]) -> list[list[str]]:
@@ -209,23 +211,27 @@ def _reason_by_reason(sums: Accounts, shown: _Shown, details: Mapping[Reason, st
         *rows(EVERY_DAY),
         row("Profit", sums.profit),
     ]
-    text = "What came in, and what went out:\n"
-    text += table(["", "Together", "A day", "A bike", ""], lines, right=(1, 2, 3))
-    if sums.paid_days < len(sums.days):
-        text += "\n" + textwrap.fill(
-            f"Wages, rent and the rest are paid for {count(sums.paid_days, 'day')}, until the last "
-            "new order. What comes after it only finishes what is left: in a real factory new "
-            "orders would come then, and pay for it.",
-            80,
-        )
-    return text
+    return "What came in, and what went out:\n" + table(
+        ["", "Together", "A day", "A bike", ""], lines, right=(1, 2, 3)
+    )
+
+
+def _paid_days(sums: Accounts, until: str) -> str:
+    number = f"{float(sums.paid_days):.1f}".removesuffix(".0")
+    days = f"{number} day" if number == "1" else f"{number} days"
+    return "\n" + textwrap.fill(
+        f"Wages, rent and the rest are paid for {days}, {until}. "
+        "A day with new orders counts whole. After the last of them each minute counts that the "
+        "factory is open, so being done earlier saves money.",
+        80,
+    )
 
 
 def _to_stop_losing_money(sums: Accounts, shown: _Shown, not_on_time: str) -> str:
     if not sums.bikes:
         return "Not one bike was finished, so nobody can say how many are needed to earn money."
     a_bike = shown.for_one(sums.left_if_on_time, sums.bikes)
-    a_day = shown(-sums.every_day / sums.paid_days)
+    a_day = shown(float(-sums.every_day / sums.paid_days))
     if sums.bikes_needed is None:
         text = (
             f"More bikes would not help: even on time, one leaves {a_bike} on average, before "
@@ -235,7 +241,7 @@ def _to_stop_losing_money(sums: Accounts, shown: _Shown, not_on_time: str) -> st
     text = (
         f"To stop losing money: {count(sums.bikes_needed, 'bike')} a day, all on time. Wages, "
         f"rent and the rest cost {a_day} a day, and a bike on time leaves {a_bike} for them. "
-        f"Finished here: {sums.bikes / sums.paid_days:,.0f} a day."
+        f"Finished here: {float(sums.bikes / sums.paid_days):,.0f} a day."
     )
     if sums.profit < 0 <= sums.profit - sums.lateness_cost:
         text += (

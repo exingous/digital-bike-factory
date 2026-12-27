@@ -85,11 +85,16 @@ def money_at(this: Played, now: int) -> Counter[Reason]:
             minute % MINUTES_PER_DAY, open_each_day
         )
 
+    # Wages and rent stop with the last bike, but not before the end of the last day with orders.
+    last_day = max(number for number, day in enumerate(this.run.days, start=1) if day.orders)
+    ends = [now if end is None else end for end in finished.values()]
+    paid_until = min(now, max(last_day * MINUTES_PER_DAY, *ends))
+    a_day = {entry.reason: entry.cents for entry in reversed(entries)}  # the first one is whole
     for entry in entries:
         end = None if entry.order is None else finished[entry.order]
         if entry.reason in EVERY_DAY:  # grows from the opening until the closing
-            passed = min(max(now - entry.minute, 0), open_each_day)
-            totals[entry.reason] -= _nearest(-entry.cents * passed, open_each_day)
+            passed = min(max(paid_until - entry.minute, 0), open_each_day)
+            totals[entry.reason] -= _nearest(-a_day[entry.reason] * passed, open_each_day)
         elif entry.reason == "materials":  # with the sale
             totals[entry.reason] += entry.cents if end is not None and end <= now else 0
         elif entry.reason != "late":

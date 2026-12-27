@@ -361,10 +361,12 @@ Each amount belongs to one event of the run and is rounded to whole cents (a hal
 | Work after the shift | for the minutes a worker needs to end a job after the shift, on top of the wages |
 | Mechanics who stay | when their shift ends, for all the minutes they stay, on top of the wages |
 | Mechanics called in | when somebody calls, for the whole repair, on top of the wages |
-| Wages, rent, wear of the machines, insurance and office | each day, until the last one with new orders |
+| Wages, rent, wear of the machines, insurance and office | each day with new orders, and after them each minute that the factory is open, until the last bike is finished |
 
-- **The 11 days without new orders** at the end of a run have no wages and no rent. They only finish what is left, so
-  that a run can be judged; a real factory would have new orders then, to pay for them. So the profit is a little too good.
+- **Wages and rent stop with the last bike** ([D-067](../kb/04-decisions.md)). The days until the last one with new
+  orders count whole. In the 11 days after them only a part is paid: finished on day 20 at 12:00 means a quarter of day
+  20, because 4 of its 16 opening hours are over. So being done earlier always saves money. If a bike is never finished,
+  they are paid until the end of the run.
 - **After a breakdown**, the rest of the job is a new stretch with its own minutes, so no energy counts twice.
   If the machine broke during the colour change, before the work began, it still has the old colour: the paint
   and the materials count when the job starts again. So `run` can show a few more colour changes than
