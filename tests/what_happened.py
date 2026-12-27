@@ -108,15 +108,15 @@ def money_at(this: Played, now: int) -> Counter[Reason]:
         elif entry.reason != "late":
             totals[entry.reason] += entry.cents if entry.minute <= now else 0
     percent = money.late_order_costs_percent
-    for order in this.orders:  # what its delay costs until now, each hour that has begun
+    for order in this.orders:  # what its delay costs until now, each working day that has begun
         if order.id not in finished:
             continue  # it was never ordered
         end = finished[order.id]
         late = open_until(now if end is None else min(end, now)) - open_until(order.deadline)
         more = money.rush_order_pays_percent_more if order.rush else 0
         price = _nearest(cents(money.bikes[order.model].price) * (100 + more), 100)
-        hours = -(-max(late, 0) // 60)
-        penalty = _nearest(price * percent.each_hour * hours, 100)
+        days = -(-max(late, 0) // open_each_day)
+        penalty = _nearest(price * percent.each_day * days, 100)
         totals["late"] -= min(penalty, _nearest(price * percent.at_most, 100))
     return totals
 
@@ -475,7 +475,7 @@ def late_orders_at(
     this: Played, log: Sequence[Event], happened: dict[str, list[str]], now: int
 ) -> list[tuple[int, Fraction]]:
     """Of each step: the late orders that wait for it, in its area or on a machine because the area
-    is full, and what one more hour costs for them, in cents."""
+    is full, and what one more working day costs for them, in cents."""
     factory = this.run.factory
     money = factory.money
     assert money is not None
@@ -498,15 +498,13 @@ def late_orders_at(
             continue
         nights = now // MINUTES_PER_DAY - order.deadline // MINUTES_PER_DAY
         late = now - order.deadline - nights * (MINUTES_PER_DAY - open_each_day)
-        hours = -(-late // 60)  # each one that has begun
+        days = -(-late // open_each_day)  # each one that has begun
         price = Fraction(cents(money.bikes[order.model].price))
         if order.rush:
             price *= Fraction(100 + money.rush_order_pays_percent_more, 100)
-        an_hour = (
-            price * percent.each_hour / 100 if hours * percent.each_hour < percent.at_most else 0
-        )
+        a_day = price * percent.each_day / 100 if days * percent.each_day < percent.at_most else 0
         orders, cost = found[step]
-        found[step] = (orders + 1, cost + an_hour)
+        found[step] = (orders + 1, cost + a_day)
     return found
 
 

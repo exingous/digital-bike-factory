@@ -62,23 +62,24 @@ function openMinutes({ numbers }: Factory, from: number, until: number): number 
 }
 
 /** The late bikes that wait before these steps, or on a machine for a place there, and what one more
- * hour costs for them, in cents. Those that already cost the most are late, but cost no more. */
+ * working day costs for them, in cents. Those that already cost the most are late, but cost no more. */
 export function lateIn(factory: Factory, moves: Moves, floor: Floor, steps: number[]) {
   const { prices, rush_order_pays_percent_more, late_order_costs_percent } = factory.numbers.money;
-  const { each_hour, at_most } = late_order_costs_percent;
+  const { each_day, at_most } = late_order_costs_percent;
   const stuck = floor.machines.flatMap(({ bike, stuck }) =>
     bike && stuck?.waitsFor === "room" && steps.includes(stuck.nextStep) ? [bike] : [],
   );
   const late = [...steps.flatMap((step) => waitingAt(floor, step)), ...stuck].filter(
     (bike) => bike.late,
   );
-  let anHour = 0;
+  let aDay = 0;
   for (const { number } of late) {
     const { model, rush, deadline } = moves.orders[number];
-    const hoursBegun = Math.ceil(openMinutes(factory, deadline, floor.minute) / 60);
-    if (hoursBegun * each_hour >= at_most) continue;
+    const minutesLate = openMinutes(factory, deadline, floor.minute);
+    const daysBegun = Math.ceil(minutesLate / factory.numbers.open_minutes);
+    if (daysBegun * each_day >= at_most) continue;
     const price = (prices[model] * (rush ? 100 + rush_order_pays_percent_more : 100)) / 100;
-    anHour += (price * each_hour) / 100;
+    aDay += (price * each_day) / 100;
   }
-  return { bikes: late.length, anHour };
+  return { bikes: late.length, aDay };
 }

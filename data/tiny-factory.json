@@ -46,7 +46,7 @@
       "Kids": { "price": 100, "materials":  70 }
     },
     "rush_order_pays_percent_more": 20,
-    "late_order_costs_percent": { "each_hour": 5, "at_most": 50 },
+    "late_order_costs_percent": { "each_day": 5, "at_most": 50 },
     "paint_for_a_colour_change": 0,
     "energy_for_a_machine_hour": 3,
     "repair_parts": {},

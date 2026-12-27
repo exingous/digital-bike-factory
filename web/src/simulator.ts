@@ -47,7 +47,7 @@ export type Factory = {
     money: {
       prices: number[]; // of each model
       rush_order_pays_percent_more: number;
-      late_order_costs_percent: { each_hour: number; at_most: number };
+      late_order_costs_percent: { each_day: number; at_most: number };
       paint_for_a_colour_change: number;
       energy_for_a_machine_hour: number;
       conversion_of_a_machine: number;

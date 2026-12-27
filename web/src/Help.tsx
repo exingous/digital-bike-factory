@@ -89,9 +89,9 @@ export function Help(props: {
         <p>
           The money counts from the first Monday morning. Wages and rent grow with every minute that
           the factory is open, until the last bike is finished: who is done earlier pays less. A
-          late bike costs more with each hour that begins. All other amounts count when they happen,
-          and the materials of a bike when it is sold. At the very end a bike that is not finished
-          brings nothing, and its materials are lost. All prices are made up.
+          late bike costs more with each working day that begins. All other amounts count when they
+          happen, and the materials of a bike when it is sold. At the very end a bike that is not
+          finished brings nothing, and its materials are lost. All prices are made up.
         </p>
         <p>
           The other numbers count from {clock(factory, 0)}. Late are all bikes that missed their

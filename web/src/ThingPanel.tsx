@@ -148,11 +148,11 @@ function Why(props: PanelProps) {
           {jam.machines.length === 1 && " waits"}.
         </p>
       )}
-      {jam && late.anHour > 0 && (
+      {jam && late.aDay > 0 && (
         <p>
           {capital(count(late.bikes, "late bike"))} {late.bikes === 1 ? "stands" : "stand"} in this
-          jam. Each hour that {late.bikes === 1 ? "it waits" : "they wait"} costs{" "}
-          {inMoney(factory, late.anHour)} more.
+          jam. Each working day that {late.bikes === 1 ? "it waits" : "they wait"} costs{" "}
+          {inMoney(factory, late.aDay)} more.
         </p>
       )}
       {links.map(({ step, machines: own }) => (

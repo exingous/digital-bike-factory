@@ -72,7 +72,7 @@ function kindsOf(factory: Factory, moves: Moves): Kind[] {
   const { machines, areas, models, numbers } = factory;
   const { money, conversions, express_parts, mechanic_stays, mechanic_called_in } = numbers;
   const { stock, reputation } = numbers;
-  const { each_hour, at_most } = money.late_order_costs_percent;
+  const { each_day, at_most } = money.late_order_costs_percent;
   const dollars = (cents: number) => inMoney(factory, cents, cents % 100 ? 2 : 0);
   const orderOf = ({ order = 0 }: Entry) => moves.orders[order];
   const modelOf = (entry: Entry) => models[orderOf(entry).model];
@@ -153,7 +153,7 @@ function kindsOf(factory: Factory, moves: Moves): Kind[] {
     },
     {
       name: "Late orders",
-      about: `Being late costs ${each_hour}% of the price at once and ${each_hour}% more after each hour, at most ${at_most}%. A bike that is never finished costs ${at_most}%.`,
+      about: `A bike loses ${each_day}% of its price for each working day late, ${at_most}% at most. A day that has begun counts whole. A bike that is never finished costs ${at_most}%.`,
       reasons: ["late"],
       partOf: (entry) => {
         const { of, deadline } = orderOf(entry);

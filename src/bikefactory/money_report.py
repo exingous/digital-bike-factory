@@ -70,7 +70,7 @@ def price_list(factory: Factory, factory_file: str | Path) -> str:
             if factory.stock
             else {}
         ),
-        "Late order": f"{late.each_hour}% of its price for each opening hour begun, "
+        "Late order": f"{late.each_day}% of its price for each working day begun, "
         f"{late.at_most}% at most",
         **_customers_lost(factory),
         "Never finished": f"{late.at_most}% of its price, and it brings nothing",

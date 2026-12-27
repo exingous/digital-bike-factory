@@ -300,7 +300,7 @@ class BikeMoney(_Record):
 class LatePenalty(_Record):
     """In percent of what the customer pays."""
 
-    each_hour: Percent  # that the factory is open
+    each_day: Percent  # a working day; one that has begun counts whole (D-071)
     at_most: Percent  # also what an order costs that is never finished
 
 

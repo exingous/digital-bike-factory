@@ -50,7 +50,7 @@ def a_day(*orders: Mapping[str, object]) -> dict[str, Any]:
 # Each order is alone in the tiny factory. Minutes of D-009, energy at 5 cents a minute.
 ALONE: list[dict[str, object]] = [
     # 17 + 25 + 25 + 30 = 97 minutes, done at 09:37, so 37 minutes late. In: 200 and 20% for a rush
-    # order = 240. Out: 140, energy 4.85, and 240 x 5% = 12 for the hour that has begun.
+    # order = 240. Out: 140, energy 4.85, and 240 x 5% = 12 for the working day that has begun.
     {"deadline": "09:00", "rush": True},
     # Two bikes, each 9 + 13 + 20 + 17 = 59 minutes, on time. In: 200. Out: 140 and 5.90.
     {"model": "Kids", "quantity": 2, "release": "10:00", "deadline": "16:00"},
@@ -177,11 +177,11 @@ def test_a_job_that_ends_the_morning_after_the_run_counts_on_the_last_day(
     # 67 minutes until 22:07, then 800 / 1.2 = 667 more: done at 09:14, 74 minutes late.
     order = {"release": "21:00", "deadline": "24:00"}
     shown = money_of(tmp_path, capsys, [], [order], factory=str(file))
-    # Out: 140, energy 734 x 0.05 = 36.70, late 200 x 10% = 20 for 2 hours begun, 8 hours of the
-    # night at 15 = 120, and each day 3 x 16 h x 10 + 100 = 580.
+    # Out: 140, energy 734 x 0.05 = 36.70, late 200 x 5% = 10 for the day that has begun, 8 hours
+    # of the night at 15 = 120, and each day 3 x 16 h x 10 + 100 = 580.
     assert "Sales $200.00 $100.00 $200.00 1 bike" in shown
     assert "1 0 $0.00 -$580.00 -$580.00" in shown
-    assert "2 1 $200.00 -$896.70 -$696.70" in shown
+    assert "2 1 $200.00 -$886.70 -$686.70" in shown
 
 
 def one_worker(minutes: int, **money: object) -> Factory:
@@ -217,35 +217,48 @@ def one_worker(minutes: int, **money: object) -> Factory:
 
 
 def played(
-    factory: Factory, *orders: Mapping[str, object], breakdowns: tuple[Breakdown, ...] = ()
+    factory: Factory,
+    *orders: Mapping[str, object],
+    breakdowns: tuple[Breakdown, ...] = (),
+    days: int = 2,
 ) -> tuple[list[Entry], str]:
-    """Every amount of a day with these orders and one without, and what is printed about it."""
-    days = [
-        Day.model_validate(day, context={"factory": factory}) for day in (a_day(*orders), a_day())
+    """Every amount of a day with these orders and of days without, and what is printed."""
+    all_days = [
+        Day.model_validate(day, context={"factory": factory})
+        for day in (a_day(*orders), *[a_day()] * (days - 1))
     ]
-    exactly = {order.id: {"Paint": 100} for order in bikes_in_a_row(days)}
-    run = Simulation(factory, days, exactly, breakdowns)
+    exactly = {order.id: {"Paint": 100} for order in bikes_in_a_row(all_days)}
+    run = Simulation(factory, all_days, exactly, breakdowns)
     run.play()
     entries = run.entries()
     assert entries is not None
-    return entries, " ".join(earned(factory, days, run).split())
+    return entries, " ".join(earned(factory, all_days, run).split())
 
 
-def test_a_late_bike_costs_5_percent_for_each_opening_hour_that_has_begun() -> None:
-    def left(minutes: int, **order: object) -> int:
-        return sum(entry.cents for entry in played(one_worker(minutes), order)[0])
+def test_a_late_bike_costs_5_percent_for_each_working_day_that_has_begun() -> None:
+    def left(done: str, days_later: int = 0, due_on_day: int = 1) -> int:
+        """Of a bike that is due at 15:00. Ana begins it on the first morning."""
+        due = parse_time("15:00", "08:00") + (due_on_day - 1) * MINUTES_PER_DAY
+        ends = parse_time(done, "08:00") + (due_on_day - 1 + days_later) * MINUTES_PER_DAY
+        entries, _ = played(one_worker(ends), {"deadline": due}, days=due_on_day + days_later)
+        return sum(entry.cents for entry in entries)
 
-    # The examples of D-045 and D-049, for a bike that is due as soon as it is ordered at 08:00.
-    assert left(60, deadline="09:00") == 150_00
-    assert left(1, deadline="08:00") == 120_00  # 1 minute late costs 5% of 600
-    assert left(60, deadline="08:00") == 120_00
-    assert left(61, deadline="08:00") == 90_00
-    assert left(5 * 60, deadline="08:00") == 0
-    assert left(9 * 60, deadline="08:00") == -120_00
-    assert left(9 * 60 + 1, deadline="08:00") == -150_00
-    assert left(13 * 60, deadline="08:00") == -150_00  # no more than half of the price
-    # Ordered at 23:00 and done at 01:00: only the hour before midnight counts.
-    assert left(2 * 60, release="23:00", deadline="23:00") == 120_00
+    # The example of D-045: on time it leaves $150, and each day late costs 5% of $600 = $30.
+    assert left("15:00") == 150_00
+    assert left("15:01") == 120_00
+    assert left("24:00") == 120_00
+    assert left("08:00", days_later=1) == 120_00  # nobody was there in the night
+    # A day has 16 opening hours: 9 on the first day and 7 on the next one, until 15:00.
+    assert left("15:00", days_later=1) == 120_00
+    assert left("15:01", days_later=1) == 90_00
+    assert left("15:00", days_later=5) == 0
+    # Never more than half of the price: that is reached when the tenth day begins.
+    assert left("15:00", days_later=9) == -120_00
+    assert left("15:01", days_later=9) == -150_00
+    assert left("15:01", days_later=12) == -150_00
+    # Day 5 is a Friday and day 6 the Monday after it. The weekend is no delay.
+    assert left("15:00", days_later=1, due_on_day=5) == 120_00
+    assert left("15:01", days_later=1, due_on_day=5) == 90_00
 
 
 def test_wages_and_rent_go_on_until_the_last_bike_is_finished() -> None:
@@ -281,11 +294,11 @@ def test_it_never_advises_more_bikes_when_late_ones_are_the_reason_of_the_loss()
         return played(factory, *({"deadline": deadline} for deadline in deadlines))[1]
 
     # Done at 09:00, 10:00 and 11:00. On time each leaves 150, so 3 of them pay the rent of 400. But
-    # 1 and 2 hours late cost 30 + 60: it lost 40. With that counted it would ask for 4 bikes.
+    # 1 and 2 hours late cost 30 each: it lost 10. With that counted it would ask for 4 bikes.
     late = advice("09:00", "09:00", "09:00", rent=400)
-    assert "Profit: -$40.00" in late
+    assert "Profit: -$10.00" in late
     assert "To stop losing money: 3 bikes a day, all on time." in late
-    assert "2 of 3 bikes came late, which cost $90.00. So it takes fewer late bikes" in late
+    assert "2 of 3 bikes came late, which cost $60.00. So it takes fewer late bikes" in late
     assert "More bikes" not in late
 
     too_few = advice("09:00", "10:00", rent=400)
@@ -421,8 +434,9 @@ def _from_the_journeys(factory: Factory, days: list[Day], run: Simulation) -> li
             continue
         entries.append(Entry(end, "sale", int(price * 100), order.id, None))
         if late[order.id]:
-            hours = -(-late[order.id] // 60)  # one that has begun counts whole
-            penalty = min(Fraction(percent.each_hour * hours), Fraction(percent.at_most))
+            # A working day that has begun counts whole.
+            days_late = -(-late[order.id] // open_minutes(factory))
+            penalty = min(Fraction(percent.each_day * days_late), Fraction(percent.at_most))
             pay(end, "late", price * penalty / 100, order.id)
     came: dict[str, int] = {}
     called: dict[str, int] = {}
