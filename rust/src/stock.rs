@@ -43,7 +43,28 @@ impl MaterialNumbers {
         self.needs[order.model]
     }
 
-    fn cm3(&self, amount: u64) -> u64 {
+    /// How many bikes of a usual day need it. Few for one colour of paint, so its use goes up and
+    /// down more.
+    pub fn bikes_on_a_usual_day(&self) -> f64 {
+        let that_need_it = self.needs.iter().filter(|&&need| need > 0).count() as f64;
+        let all = self.needs.iter().sum::<u64>() as f64;
+        self.used_on_a_usual_day as f64 * that_need_it / all
+    }
+
+    pub fn delivery_days(&self, by_express: bool) -> u64 {
+        if by_express {
+            self.express_days
+        } else {
+            self.normal_days
+        }
+    }
+
+    /// What so many usual days use up.
+    pub fn for_days(&self, days: f64) -> u64 {
+        (days * self.used_on_a_usual_day as f64) as u64
+    }
+
+    pub fn cm3(&self, amount: u64) -> u64 {
         let (cm3, of) = self.place;
         // `u128` has room for the product of two large numbers.
         (u128::from(amount) * u128::from(cm3)).div_ceil(u128::from(of)) as u64
@@ -71,6 +92,28 @@ pub struct InStock {
 impl InStock {
     pub fn with_what_is_on_the_way(&self) -> u64 {
         self.there + self.on_the_way.iter().map(|one| one.amount).sum::<u64>()
+    }
+
+    /// Working days until so much of it has come. Endless if that is more than what was bought.
+    pub fn days_until(&self, amount: u64, now: u64) -> f64 {
+        if self.there >= amount {
+            return 0.0;
+        }
+        let mut has = self.there;
+        let mut comes: Vec<&Delivery> = self.on_the_way.iter().collect();
+        comes.sort_by_key(|one| one.arrives);
+        let mut until = now;
+        for one in comes {
+            if has >= amount {
+                break;
+            }
+            has += one.amount;
+            until = one.arrives;
+        }
+        if has < amount {
+            return f64::INFINITY;
+        }
+        (until - now) as f64 / MINUTES_PER_DAY as f64
     }
 }
 
@@ -157,45 +200,18 @@ pub fn first_morning(factory: &Factory, floor: &mut Floor) -> Vec<Delivery> {
     let mut bought = Vec::new();
     for (material, about) in numbers.materials.iter().enumerate() {
         let up_to = about.used_on_a_usual_day * about.buy_for_days;
-        bought.extend(buy(factory, floor, material, up_to, false, now));
+        bought.extend(buy(factory, floor, material, up_to, false, now)); // none is there yet
     }
     bought
 }
 
-/// What the simple rule buys on a morning. It buys for every method, until they learn to do it
-/// themselves (E21-S03), and only knows what a usual day needs.
-///
-/// It fills up each material, with what is on its way, for as many days as the factory file says. All of
-/// them together fit in the warehouse, so none takes the place of another one. It buys by express what
-/// would be missing before the next express delivery could be there, and the rest at the normal price.
-pub fn buy_for_everybody(factory: &Factory, floor: &mut Floor) -> Vec<Delivery> {
-    let Some(numbers) = &factory.numbers.stock else {
-        return Vec::new();
-    };
-    let mut bought = Vec::new();
-    for (material, about) in numbers.materials.iter().enumerate() {
-        let full = about.used_on_a_usual_day * about.buy_for_days;
-        let by_express = floor.now + about.express_days * MINUTES_PER_DAY;
-        let normally = floor.now + about.normal_days * MINUTES_PER_DAY;
-        // Today is a day too.
-        let needed_until_then = about.used_on_a_usual_day * (about.express_days + 1);
-        let on_the_way = floor.stock[material].on_the_way.iter();
-        let too_late = on_the_way.filter(|one| one.arrives > by_express);
-        let too_late: u64 = too_late.map(|one| one.amount).sum();
-        let up_to = full.min(needed_until_then + too_late);
-        bought.extend(buy(factory, floor, material, up_to, true, by_express));
-        bought.extend(buy(factory, floor, material, full, false, normally));
-    }
-    bought
-}
-
-/// Buys what is missing up to this amount, with what is on its way, or only what still fits in the
-/// warehouse. `None`: nothing.
-fn buy(
+/// Buys this amount, or only what still fits in the warehouse beside all that is there and on its
+/// way. `None`: nothing.
+pub fn buy(
     factory: &Factory,
     floor: &mut Floor,
     material: usize,
-    up_to: u64,
+    amount: u64,
     express: bool,
     arrives: u64,
 ) -> Option<Delivery> {
@@ -208,7 +224,7 @@ fn buy(
     let room = numbers.warehouse_cm3.saturating_sub(of_the_others);
     let fits = numbers.materials[material].fits_in(room);
     // `saturating_sub` stops at 0.
-    let amount = up_to.min(fits).saturating_sub(has);
+    let amount = amount.min(fits.saturating_sub(has));
     if amount == 0 {
         return None;
     }

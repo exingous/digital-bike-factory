@@ -3,11 +3,13 @@
 //! express part or a mechanic from home only paid for, if the sum is above 0. The genetic algorithm finds
 //! the weights.
 
+use crate::buying::{self, Purchase, Supply};
 use crate::choices::{Repair, Trio};
 use crate::conversion::{Conversion, Exchange};
 use crate::factory::Factory;
 use crate::facts::{
-    CONVERSION_FACTS, Fact, JOB_FACTS, Job, Mending, Moment, REPAIR_FACTS, SOONER_FACTS,
+    BUYING_FACTS, CONVERSION_FACTS, Fact, JOB_FACTS, JOB_FACTS_WITH_STOCK, Job, Mending, Moment,
+    REPAIR_FACTS, SOONER_FACTS, Shelves,
 };
 use crate::floor::Floor;
 use crate::published::{
@@ -24,23 +26,29 @@ pub struct Weights {
     /// Empty if they were learned where nothing makes a machine work again sooner: then nobody
     /// pays.
     sooner: Vec<f64>,
+    /// About the material that a job needs, and what to buy. Both empty if they were learned where
+    /// all of it is always there.
+    material: Vec<f64>,
+    buying: Vec<f64>,
 }
 
 impl Weights {
     /// One weight per fact: those of `JOB_FACTS`, then those of `REPAIR_FACTS`, and maybe those of
-    /// `CONVERSION_FACTS`, and after them maybe those of `SOONER_FACTS`. One too few
-    /// would leave a fact out without a word, so that is an error. So is a weight that is not a real number, as from a training gone wrong: such sums
-    /// can't be compared.
+    /// `CONVERSION_FACTS`, after them maybe those of `SOONER_FACTS`, and after them maybe those of
+    /// `JOB_FACTS_WITH_STOCK` and `BUYING_FACTS`. One too few would leave a fact out without a
+    /// word, so that is an error. So is a weight that is not a real number, as from a training gone
+    /// wrong: such sums can't be compared.
     pub fn new(mut all: Vec<f64>) -> Result<Weights, String> {
         let facts = JOB_FACTS.len() + REPAIR_FACTS.len();
         let with_more = facts + CONVERSION_FACTS.len();
         let with_sooner = with_more + SOONER_FACTS.len();
+        let with_stock = with_sooner + JOB_FACTS_WITH_STOCK.len() + BUYING_FACTS.len();
         let published = with_more - NEW_FACTS;
-        if ![facts, with_more, with_sooner, published].contains(&all.len()) {
+        if ![facts, with_more, with_sooner, with_stock, published].contains(&all.len()) {
             let given = all.len();
             return Err(format!(
                 "{given} weights for {facts} facts, or {with_more} with conversions, or \
-                 {with_sooner} with express parts and calls too"
+                 {with_sooner} with express parts and calls too, or {with_stock} with stock too"
             ));
         }
         if let Some(place) = all.iter().position(|weight| !weight.is_finite()) {
@@ -52,13 +60,17 @@ impl Weights {
             JOB_FACTS.len()
         };
         let mut conversion = all.split_off(job_facts + REPAIR_FACTS.len());
-        let sooner = conversion.split_off(conversion.len().min(CONVERSION_FACTS.len()));
+        let mut sooner = conversion.split_off(conversion.len().min(CONVERSION_FACTS.len()));
+        let mut material = sooner.split_off(sooner.len().min(SOONER_FACTS.len()));
+        let buying = material.split_off(material.len().min(JOB_FACTS_WITH_STOCK.len()));
         let repair = all.split_off(job_facts);
         Ok(Weights {
             job: all,
             repair,
             conversion,
             sooner,
+            material,
+            buying,
         })
     }
 
@@ -124,15 +136,39 @@ pub fn pays_for(weights: &Weights, factory: &Factory, floor: &Floor, help: &Help
     sum(&weights.sooner, SOONER_FACTS, &sooner) > 0.0
 }
 
+/// `None` if they never learned to buy.
+pub fn buys(
+    weights: &Weights,
+    factory: &Factory,
+    floor: &Floor,
+    material: usize,
+) -> Option<Purchase> {
+    if weights.buying.is_empty() {
+        return None;
+    }
+    let ways = Supply::both_ways(factory, floor, material)?;
+    let scores = ways.map(|way| sum(&weights.buying, BUYING_FACTS, &way));
+    Some(buying::from_scores(factory, floor, material, scores))
+}
+
 pub fn choose_job(weights: &Weights, factory: &Factory, floor: &Floor, trios: &[Trio]) -> usize {
     if trios.len() == 1 {
         return 0; // nothing to compare: saves time
     }
     let moment = Moment::new(factory, floor);
     let facts = known(weights).job;
+    let shelves = (!weights.material.is_empty()).then(|| Shelves::new(factory, floor));
+    let of_its_material = |trio: &Trio| match &shelves {
+        Some(shelves) => sum(
+            &weights.material,
+            JOB_FACTS_WITH_STOCK,
+            &shelves.lasts(trio),
+        ),
+        None => 0.0,
+    };
     highest(
         trios,
-        |trio| sum(&weights.job, facts, &moment.job(trio)),
+        |trio| sum(&weights.job, facts, &moment.job(trio)) + of_its_material(trio),
         |trio| (trio.bike, trio.worker, trio.machine),
     )
 }

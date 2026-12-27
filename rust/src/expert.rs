@@ -10,10 +10,12 @@
 //! The textbook multiplies its parts and knows nothing of workers or of room. Here they are added
 //! up, as logarithms: that gives the same order, and marks that can be shown.
 //!
-//! It also converts machines (D-048) and pays for help (D-051), if the factory may.
-//! The textbook has nothing for that: see `choose_conversion` and `pays_for`. The game
-//! only says what is possible (D-052), so all that is said about what is wise is in this file.
+//! It also converts machines (D-048), pays for help (D-051) and buys material (D-065), if the
+//! factory may. The textbook has nothing for that: see `choose_conversion`, `pays_for` and `buys`.
+//! The game only says what is possible (D-052), so all that is said about what is wise is in this
+//! file.
 
+use crate::buying::{self, Purchase};
 use crate::choices::{Trio, free_mechanics, waiting_repairs};
 use crate::conversion::{Conversion, Exchange};
 use crate::factory::Factory;
@@ -22,6 +24,7 @@ use crate::floor::{Bike, Floor, MachineState};
 use crate::outlook::minutes_out;
 use crate::score::open_minutes_until;
 use crate::sooner::{Help, Sooner};
+use crate::stock::MaterialNumbers;
 
 /// How much each thing counts, in marks. Found by `bikefactory tune`, in `data/expert-rule.json`.
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
@@ -53,6 +56,44 @@ pub struct ExpertSettings {
 
     /// A van, or a mechanic from home, must win so many opening hours. Not tuned.
     pub help_must_win_hours: f64,
+
+    /// Of a material that 100 bikes a day need, it wants enough for so many more usual days than a
+    /// delivery takes: see `buys`. `None`: the simple rule buys for it.
+    pub days_to_spare: Option<f64>,
+    /// The same for what it buys by express, because a normal delivery would come too late.
+    pub express_days_to_spare: Option<f64>,
+}
+
+/// What to buy this morning of this material (D-065): enough for the days until the next delivery
+/// can be there, and some to spare. The fewer bikes need it, the more its use goes up and down:
+/// with a quarter of the bikes, it wants twice as many days to spare. So more of one colour of
+/// paint than of wheels.
+///
+/// If the warehouse can't hold all that, there is less of everything, by the same share.
+pub fn buys(
+    settings: &ExpertSettings,
+    factory: &Factory,
+    floor: &Floor,
+    material: usize,
+) -> Option<Purchase> {
+    let stock = factory.numbers.stock.as_ref()?;
+    let (normal, express) = (settings.days_to_spare?, settings.express_days_to_spare?);
+    let enough = |about: &MaterialNumbers, by_express: bool| {
+        let to_spare = if by_express { express } else { normal };
+        let days = (about.delivery_days(by_express) + 1) as f64; // today is a day too
+        days + to_spare * (100.0 / about.bikes_on_a_usual_day()).sqrt()
+    };
+    let room: u64 = (stock.materials.iter())
+        .map(|about| about.cm3(about.for_days(enough(about, false))))
+        .sum();
+    let share = (stock.warehouse_cm3 as f64 / room as f64).min(1.0);
+    let about = &stock.materials[material];
+    let level = |by_express| about.for_days(share * enough(about, by_express));
+    let levels = Purchase {
+        by_express: level(true),
+        normally: level(false),
+    };
+    Some(buying::fill_up(factory, floor, material, levels))
 }
 
 /// The conversions that are worth a thought, as their places in the list: one at most for each step

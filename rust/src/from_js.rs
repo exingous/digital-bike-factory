@@ -209,7 +209,7 @@ by_name!(ExpertSettings {
     blocked_machine_wins,
     conversion_must_ease,
     help_must_win_hours
-});
+} or none { days_to_spare, express_days_to_spare });
 
 impl FromJs for f64 {
     fn from_js(value: &JsValue) -> Result<f64, String> {

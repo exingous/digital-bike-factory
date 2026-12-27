@@ -1,6 +1,7 @@
 //! The ways to choose. Whoever chooses gets what can be seen and the possible trios (or
 //! repairs), and answers with the place of its favourite in that list.
 
+use crate::buying::{self, Purchase};
 use crate::choices::{Jobs, Repair, Trio};
 use crate::conversion::Conversion;
 use crate::expert::{self, ExpertSettings};
@@ -40,6 +41,18 @@ impl Rule {
             "quickest-first" => Ok(Rule::QuickestFirst),
             _ => Err(format!("unknown rule '{name}'")),
         }
+    }
+
+    /// What to buy this morning of this material (D-065). Whoever never learned it leaves it to the
+    /// simple rule, or a factory with stock would stand still for that reason alone.
+    pub fn buys(&self, factory: &Factory, floor: &Floor, material: usize) -> Purchase {
+        let learned = match self {
+            Rule::WeightedSum(weights) => weighted_sum::buys(weights, factory, floor, material),
+            Rule::Network(network) => network.buys(factory, floor, material),
+            Rule::Expert(settings) => expert::buys(settings, factory, floor, material),
+            _ => None,
+        };
+        learned.unwrap_or_else(|| buying::simple_rule(factory, floor, material))
     }
 
     /// Is it worth its price that a machine works again sooner: by a van, by a mechanic who is
@@ -252,6 +265,8 @@ mod tests {
             blocked_machine_wins: 1.0,
             conversion_must_ease: 1.0,
             help_must_win_hours: 1.0,
+            days_to_spare: None,
+            express_days_to_spare: None,
         }
     }
 
@@ -278,7 +293,7 @@ mod tests {
 
     /// Row, unit, number; see `Network::new`. The others are 0.
     fn network(numbers: &[(usize, usize, f32)]) -> Network {
-        let mut all = vec![0.0; first_sizes(false, false).len()];
+        let mut all = vec![0.0; first_sizes(false, false, false).len()];
         for (row, unit, number) in numbers {
             all[row * 16 + unit] = *number;
         }

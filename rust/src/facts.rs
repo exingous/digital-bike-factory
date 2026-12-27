@@ -2,6 +2,7 @@
 //! lists of facts are what the AI sees (D-029): the genetic algorithm weighs them, and the network
 //! reads the same ones.
 
+use crate::buying::{Supply, is_on_the_floor, still_needs};
 use crate::choices::{Repair, Trio};
 use crate::conversion::Exchange;
 use crate::factory::Factory;
@@ -9,6 +10,8 @@ use crate::floor::{Bike, BikeState, Floor, MachineState};
 use crate::outlook::minutes_out;
 use crate::score::open_minutes_until;
 use crate::sooner::Sooner;
+use crate::stock::MaterialNumbers;
+use std::cell::Cell;
 
 /// The work left on a bike that waits, in base minutes: at speed 1.0, whoever does it.
 pub struct WorkLeft {
@@ -219,6 +222,38 @@ pub static SOONER_FACTS: &[Fact<Sooner>] = &[
     fact("sooner for money", "sooner for money: always 1", |_| 1.0, 1.0, YES_OR_NO),
 ];
 
+/// What is known about a job where material has to be bought (D-065), besides `JOB_FACTS`. A bike
+/// that is begun and then has to wait for material takes a place, and soon nothing moves any more.
+/// So this is known from its first step on.
+#[rustfmt::skip]
+pub static JOB_FACTS_WITH_STOCK: &[Fact<Lasts>] = &[
+    fact("material", "how long the paint of its colour lasts", |job| job.paint, 5.0, (0.0, 3.0)),
+    fact("material", "how long that lasts after the bikes on their way to Paint", |job| job.paint_after_the_others, 5.0, (-1.0, 3.0)),
+    fact("material", "how long the scarcest material that it still needs lasts, after the bikes on the floor", |job| job.scarcest, 5.0, (-1.0, 3.0)),
+    fact("material", "too little of something is left for this bike", |job| yes(job.days_until_enough > 0.0), 1.0, YES_OR_NO),
+    fact("material", "days until enough of it is there", |job| job.days_until_enough, 5.0, (0.0, 2.0)),
+];
+
+/// What is known about a material on a morning, for each way to buy it (D-065). Most are in days:
+/// for how many usual days it would be enough.
+#[rustfmt::skip]
+pub static BUYING_FACTS: &[Fact<Supply>] = &[
+    fact("buying", "there", |of| of.there, 10.0, (0.0, 4.0)),
+    fact("buying", "on its way, and there before this delivery", |of| of.comes_before, 10.0, (0.0, 4.0)),
+    fact("buying", "on its way, and there later than this delivery", |of| of.comes_later, 10.0, (0.0, 4.0)),
+    fact("buying", "needed by the bikes on the floor", |of| of.needed_on_the_floor, 10.0, (0.0, 4.0)),
+    fact("buying", "needed by orders that can't wait for this delivery", |of| of.needed_by_then, 10.0, (0.0, 4.0)),
+    fact("buying", "needed by all orders that are known", |of| of.needed, 10.0, (0.0, 4.0)),
+    fact("buying", "days with new orders until the next delivery", |of| of.days_with_orders, 10.0, (0.0, 4.0)),
+    fact("buying", "days that the delivery takes", |of| of.delivery_days, 10.0, (0.0, 4.0)),
+    fact("buying", "by express", |of| yes(of.by_express), 1.0, YES_OR_NO),
+    fact("buying", "what express costs more for a usual day", |of| of.express_costs, 10_000.0, (0.0, 4.0)),
+    fact("buying", "bikes of a usual day that need it", |of| of.bikes_a_day, 250.0, (0.0, 4.0)),
+    fact("buying", "free share of the warehouse", |of| of.free_room, 1.0, YES_OR_NO),
+    fact("buying", "share of the warehouse for a usual day", |of| of.room_for_a_day, 0.1, (0.0, 4.0)),
+    fact("buying", "buying: always 1", |_| 1.0, 1.0, YES_OR_NO),
+];
+
 fn yes(it_is: bool) -> f64 {
     if it_is { 1.0 } else { 0.0 }
 }
@@ -260,6 +295,19 @@ pub struct Job {
     can_unblock: f64,
     all_the_work: f64,
     late_bikes: f64,
+}
+
+/// How long material lasts, for one bike that could start a job. In usual days, or in working days.
+#[derive(Clone, Copy)]
+pub struct Lasts {
+    /// The paint of its colour that is there.
+    paint: f64,
+    /// Without what the other bikes on their way to Paint, or waiting there, will take of it.
+    paint_after_the_others: f64,
+    /// The same for the material of which the least is left, among all that the bike still needs.
+    scarcest: f64,
+    /// Working days until this bike could have it. 0 if there is enough now.
+    days_until_enough: f64,
 }
 
 /// One repair that could start.
@@ -642,6 +690,84 @@ fn pressing(to_spare: f64) -> f64 {
 }
 
 // Only compiled by `cargo test`: what the AI sees can only be looked at from here.
+
+/// All the material at one moment, for whoever learned to look at it.
+pub struct Shelves<'a> {
+    factory: &'a Factory,
+    floor: &'a Floor,
+    /// Each material, and what the bikes on the floor still need of it.
+    materials: Vec<(&'a MaterialNumbers, u64)>,
+    /// The bike that was asked about last. The next job is mostly one for the same bike.
+    last: Cell<Option<(usize, Lasts)>>,
+}
+
+impl Shelves<'_> {
+    pub fn new<'a>(factory: &'a Factory, floor: &'a Floor) -> Shelves<'a> {
+        let stock = factory.numbers.stock.iter();
+        let mut materials: Vec<_> = (stock.flat_map(|stock| &stock.materials))
+            .map(|about| (about, 0))
+            .collect();
+        for &place in &floor.unfinished {
+            let bike = &floor.bikes[place];
+            if is_on_the_floor(factory, bike) {
+                for (about, needed) in &mut materials {
+                    *needed += still_needs(about, bike);
+                }
+            }
+        }
+        Shelves {
+            factory,
+            floor,
+            materials,
+            last: Cell::new(None),
+        }
+    }
+
+    /// How long the material lasts that this bike still needs, the one for this job included.
+    /// Endless for what it doesn't need, and in a factory without stock.
+    pub fn lasts(&self, trio: &Trio) -> Lasts {
+        match self.last.get() {
+            Some((bike, lasts)) if bike == trio.bike => lasts,
+            _ => {
+                let lasts = self.look_at(trio);
+                self.last.set(Some((trio.bike, lasts)));
+                lasts
+            }
+        }
+    }
+
+    fn look_at(&self, trio: &Trio) -> Lasts {
+        let mut lasts = Lasts {
+            paint: f64::INFINITY,
+            paint_after_the_others: f64::INFINITY,
+            scarcest: f64::INFINITY,
+            days_until_enough: 0.0,
+        };
+        let bike = &self.floor.bikes[trio.bike];
+        let is_begun = is_on_the_floor(self.factory, bike);
+        for ((about, on_the_floor), here) in self.materials.iter().zip(&self.floor.stock) {
+            let need = still_needs(about, bike);
+            if need == 0 {
+                continue;
+            }
+            let of_the_others = on_the_floor - if is_begun { need } else { 0 };
+            let a_day = about.used_on_a_usual_day as f64;
+            let left = (here.there as f64 - of_the_others as f64) / a_day;
+            lasts.scarcest = lasts.scarcest.min(left);
+            if about.colour.is_some() {
+                lasts.paint = here.there as f64 / a_day;
+                lasts.paint_after_the_others = left;
+            }
+            // The one for this job is there: otherwise nobody could start it.
+            if about.step != trio.step {
+                let days = here.days_until(of_the_others + need, self.floor.now);
+                lasts.days_until_enough = lasts.days_until_enough.max(days);
+            }
+        }
+        lasts
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -656,6 +782,7 @@ mod tests {
     use crate::score::ScoreRules;
     use crate::sooner::Help;
     use crate::stays::{StayRules, cut_short, may_stay};
+    use crate::stock::{Delivery, InStock, StockNumbers};
 
     const RED: Option<usize> = Some(0);
     const BLUE: Option<usize> = Some(1);
@@ -1334,6 +1461,163 @@ mod tests {
         floor.machines[5].step = 3;
         let can_be_converted = ("another machine can be converted to its step", 1.0);
         check(SOONER_FACTS, &by_van(&floor), &[can_be_converted]);
+    }
+
+    /// Parts for assemble, and paint for blue and for red bikes at paint. An amount is in cents.
+    fn with_stock() -> (Factory, Floor) {
+        let (mut numbers, mut floor) = (factory().numbers, floor());
+        let material = |step, colour, needs: [u64; 2], used_on_a_usual_day| MaterialNumbers {
+            step,
+            colour,
+            needs: needs.to_vec(),
+            place: (1, 1),
+            used_on_a_usual_day,
+            buy_for_days: 1,
+            normal_days: 3,
+            express_days: 1,
+        };
+        numbers.stock = Some(StockNumbers {
+            warehouse_cm3: 2_000_000,
+            express_percent_more: 30,
+            materials: vec![
+                material(2, None, [100_000, 50_000], 200_000),
+                material(1, BLUE, [40_000, 0], 40_000),
+                material(1, RED, [40_000, 0], 80_000),
+            ],
+        });
+        let comes = |amount, arrives| Delivery {
+            material: 0,
+            amount,
+            paid: amount,
+            express: false,
+            arrives,
+        };
+        let there = |there, on_the_way| InStock {
+            there,
+            on_the_way,
+            missing_for: vec![],
+        };
+        // Of the parts, more comes on the mornings of days 3 and 4.
+        let parts = vec![comes(200_000, 3 * 1440), comes(100_000, 2 * 1440)];
+        floor.stock = vec![
+            there(500_000, parts),
+            there(60_000, vec![]),
+            there(0, vec![]),
+        ];
+        (Factory::new(numbers).unwrap(), floor)
+    }
+
+    // The bikes on the floor still need:
+    // - parts: 100,000 each for bikes 0, 1, 3, 4, 7 and 9, and 50,000 for bike 2: 650,000. Bike 8 has
+    //   had them. Bikes 6 and 10, 50,000 each, are only on paper.
+    // - blue paint: 40,000 each for bikes 0 and 4. Bikes 7 and 9 have had it.
+
+    #[test]
+    fn what_the_ai_sees_of_the_material_for_a_job_is_what_can_be_counted_in_the_warehouse() {
+        let (factory, mut floor) = with_stock();
+        let trios = possible_jobs(&factory, &floor).trios;
+        let paint = trios.iter().find(|trio| trio.bike == 0).unwrap();
+        // The saw is busy, but this would be the next job there.
+        let saw = &Trio {
+            bike: 6,
+            step: 0,
+            machine: 0,
+            ..*paint
+        };
+        let expected = [
+            // 60,000 of 40,000 a day, and 20,000 without what bike 4 needs
+            ("how long the paint of its colour lasts", 1.5 / 5.0),
+            (
+                "how long that lasts after the bikes on their way to Paint",
+                0.5 / 5.0,
+            ),
+            // The parts: the others need 550,000 of the 500,000, and a day uses 200,000.
+            (
+                "how long the scarcest material that it still needs lasts, after the bikes on the floor",
+                -0.25 / 5.0,
+            ),
+            ("too little of something is left for this bike", 1.0),
+            // With it, 650,000 are needed. After the morning of day 3 it is 600,000, after that of day
+            // 4 800,000: 47 hours from now.
+            ("days until enough of it is there", 47.0 / 24.0 / 5.0),
+        ];
+        assert_eq!(expected.len(), JOB_FACTS_WITH_STOCK.len());
+        let shelves = Shelves::new(&factory, &floor);
+        check(JOB_FACTS_WITH_STOCK, &shelves.lasts(paint), &expected);
+
+        // Before its first step: that is when it can still stay on paper. It needs no paint, and all
+        // 650,000 are for others.
+        let expected = [
+            ("how long the paint of its colour lasts", 3.0),
+            (expected[1].0, 3.0),
+            (expected[2].0, -0.75 / 5.0),
+            (expected[3].0, 1.0),
+        ];
+        check(JOB_FACTS_WITH_STOCK, &shelves.lasts(saw), &expected);
+
+        // With 200,000 more there is enough for it, to the cent. With one less and nothing on its way,
+        // nobody knows when: that counts as 10 days.
+        floor.stock[0].on_the_way.clear();
+        for (there, too_little, days) in [(700_000, 0.0, 0.0), (699_999, 1.0, 2.0)] {
+            floor.stock[0].there = there;
+            let lasts = Shelves::new(&factory, &floor).lasts(saw);
+            let expected = [
+                (expected[3].0, too_little),
+                ("days until enough of it is there", days),
+            ];
+            check(JOB_FACTS_WITH_STOCK, &lasts, &expected);
+        }
+    }
+
+    #[test]
+    fn what_the_ai_sees_of_a_material_to_buy_is_what_can_be_counted_in_the_warehouse() {
+        let (factory, mut floor) = with_stock();
+        floor.now = 1440; // the morning of day 2
+        // Bike 10 is due at 08:30 on day 4, and has 25 minutes of work from assemble on. It can wait for
+        // a delivery of tomorrow, not for one of day 5. All the others are due today, or have begun.
+        floor.bikes[10].order.deadline = 3 * 1440 + 30;
+        // The two values are for express, which is there on day 3, and for the normal way: on day 5.
+        let expected = [
+            ("there", [2.5 / 10.0; 2]), // 500,000 of 200,000 a day
+            (
+                "on its way, and there before this delivery",
+                [0.5 / 10.0, 1.5 / 10.0],
+            ),
+            (
+                "on its way, and there later than this delivery",
+                [1.0 / 10.0, 0.0],
+            ),
+            ("needed by the bikes on the floor", [3.25 / 10.0; 2]), // 650,000
+            (
+                "needed by orders that can't wait for this delivery",
+                [3.5 / 10.0, 3.75 / 10.0],
+            ),
+            ("needed by all orders that are known", [3.75 / 10.0; 2]),
+            // The last orders come on day 3. A delivery bought tomorrow is there later than that.
+            (
+                "days with new orders until the next delivery",
+                [2.0 / 10.0; 2],
+            ),
+            ("days that the delivery takes", [1.0 / 10.0, 3.0 / 10.0]),
+            ("by express", [1.0, 0.0]),
+            // 30% of the $2,000 for a usual day
+            (
+                "what express costs more for a usual day",
+                [600.0 / 10_000.0, 0.0],
+            ),
+            // Both models need it, $750 on average: 2.67 bikes for $2,000.
+            ("bikes of a usual day that need it", [2.0 / 0.75 / 250.0; 2]),
+            // 800,000 cm³ of parts, there or on their way, and 60,000 of blue paint
+            ("free share of the warehouse", [1.14 / 2.0; 2]),
+            ("share of the warehouse for a usual day", [0.1 / 0.1; 2]),
+            ("buying: always 1", [1.0; 2]),
+        ];
+        assert_eq!(expected.len(), BUYING_FACTS.len());
+        let ways = Supply::both_ways(&factory, &floor, 0).unwrap();
+        for (way, supply) in ways.iter().enumerate() {
+            let of_this_way = expected.map(|(name, values)| (name, values[way]));
+            check(BUYING_FACTS, supply, &of_this_way);
+        }
     }
 
     fn breaks_now(
