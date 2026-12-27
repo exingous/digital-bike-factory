@@ -54,7 +54,9 @@ New direction since 2026-12-26 (D-055, D-056): the website lets anybody describe
 advice and run it live. Stories E18; the machine market (E13) comes before v1.0.
 Still to come for the network: people may wait on purpose (S13, S14), it sets the rules of the carts (S12), and all is made ready for the training, with a
 check that there is enough to win over the expert rule (S10, D-053). Then the website is finished. No training until then: the one big training comes last,
-and Leo starts it (D-032).
+and Leo starts it (D-032). Leo allowed one complete training on the night of 2026-12-26, with the new orders.
+Orders in batches with dates in weeks (D-061) come next. Ready for them: equal bikes are one option (E18-S08), so three weeks of batches play in 132 ms
+instead of 300 on 8 cores.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 

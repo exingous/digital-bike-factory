@@ -3861,7 +3861,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`uv run python research_notes/orders/slow.py`",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       91
+      ],
+      "model": "opus",
+      "tokens": 361000
+     }
     },
     {
      "id": "E18-S09",
