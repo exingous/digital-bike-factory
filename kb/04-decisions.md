@@ -516,7 +516,7 @@ Context: On the map (E12) a bike must get from one machine to the next. Measured
 on 400 tuning weeks (research_notes/floor); today, without travel, it scores 90.3.
 Options: A) the way just takes time: 87.6  B) a few carts carry the bikes: 85.6 with 4  C) the worker pushes: 78.4
 Decision: B, 4 carts.
-- A cart carries one bike and then waits where it unloaded. The nearest idle cart fetches the bike. A fixed rule does this: the
+- A cart carries one bike, or all those that leave a large machine together for the same step (Claude, E19-S01: 12 rides for one tunnel would only block the floor), and then waits where it unloaded. The nearest idle cart fetches the bike. A fixed rule does this: the
   brain does not choose for the carts (from E15-S12 on it sets their rules, D-052).
 - A bike keeps a place in the next area before it leaves, and its machine is free at once. Without a free place it
   stays and blocks its machine, as today. Starting an order needs no ride: it is on paper.
@@ -914,6 +914,9 @@ Decision: A.
 - Several steps: either it does them in one go, like a tube machine that cuts and then bends, or one of them at a time.
 - Several bikes: they start and end together. In a paint tunnel they all have the same colour.
 - Several people: they all stay until the job ends, and the slowest sets the speed.
+- The method chooses who comes, which bikes go in and when it starts (D-052). Whoever never learned it fills the machine up.
+- If it breaks, each bike keeps the share of the job that is left (D-022), also on another machine that does the same steps. A job about more or fewer steps begins again.
+- A large machine is never converted, and nothing becomes one. The ordinary machines beside it still can be (D-048).
 Example: a paint tunnel takes 12 frames of one colour, 9 minutes, 2 people. A table of the small factory is 1 step, 1 bike, 1 person, and plays as before.
 Why: one rule for both factories, and numbers that a boss knows about each machine.
 Rejected: B, 81 stations to follow, and very slow to train; C, it never works on several bikes.
