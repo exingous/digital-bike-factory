@@ -427,10 +427,10 @@ only thinks about a step that has fewer machines than usual, because one is miss
 For each such step it looks at one machine: of the other steps of the family that keep a machine that works, the one of
 the step that will be the least busy without it for the next week. Then it
 compares how busy the two steps are: the work ahead of a step, divided by what its machines can do in the next day (16 hours),
-or in the next week (80) if that is worse. It converts if the busier of the two steps is then more than 6.94 less busy than the
-step that misses a machine is now. That is so much that it hardly ever converts one: with weeks until the deadline, waiting for the part is
-cheaper. The genetic algorithm and the network get twelve facts about each possible
-conversion, and choose the one with the highest sum or score, if that is above 0. Those that learned without them convert nothing.
+or in the next week (80) if that is worse. It converts if the busier of the two steps is then more than 1.19 less busy than the
+step that misses a machine is now. That is so much that it converts one in a run, or none: with weeks until the deadline, waiting for the
+part is mostly cheaper. The genetic algorithm and the network get twelve facts about each possible
+conversion, and choose the one with the highest sum or score, if that is above 0 (for a network that learns now: above 0.1). Those that learned without them convert nothing.
 
 **Where a machine can work again sooner for money**, by [a van](#an-express-part), [a mechanic from home](#a-mechanic-who-is-called-in) or
 [one who stays](#a-mechanic-who-stays), the first three rules never pay. The expert rule pays
@@ -447,7 +447,7 @@ To the genetic algorithm and the network the three are the same question: pay so
 sooner? They get seven facts: how much sooner it works again (the same opening hours, more than 16 count as 16), what
 that costs, how busy its step is without it for a day, how busy a usual day keeps the other machines of the step,
 whether another machine can be converted, how many other repairs wait for a mechanic, and one that is always 1. They pay if their
-sum or score is above 0. None of the seven says what the money is for. Those that learned without these facts pay for nothing.
+sum or score is above the same number. None of the seven says what the money is for. Those that learned without these facts pay for nothing.
 
 **How long a machine is out** is worked out in the same way for everybody: the simulator plays on what is known, the queue
 before the mechanic included. It is [a guess about whoever chooses](#a-mechanic-who-is-called-in).
@@ -541,11 +541,15 @@ Nobody shows it a good choice. It starts from random numbers and only gets the r
 plays ([D-018](../kb/04-decisions.md)).
 
 **It begins by saying no where money is spent.** The numbers for converting a machine and for paying to have one back sooner
-are not random at first, they are 0. So the score of a yes is 0, and only more than 0 is a yes. This
+are not random at first, they are 0. So the score of a yes is 0, and only more than 0.1 is a yes. This
 is a choice about the training and not a rule of the game. With random numbers a new network turns machine after machine
 into another one: put on top of the published network, that cost $128,934 a week (the middle one of 40, 24 tuning weeks, before the orders of D-061), and beginning
-at 0 cost $2,286, as much as never converting. Nothing holds it at no: the copies of the first generation change every number a little, and
-more than half of them already convert something. In a small factory where a van costs $1, 8 generations are enough to
+at 0 cost $2,286, as much as never converting. Nothing holds it at no: as soon as copies that convert
+earn more, it learns to. Until E18-S09 more than 0 was enough. Then the smallest change decided between never and all the time, and with
+seed 1 all 120 copies of the first generation converted machine after machine, so none of them showed what is better: from
+-$149,530 a week it fell to -$622,404 and stayed there. With 0.1 enough copies leave the machines alone to learn from them. A higher
+number would make the first generations better, but then a network may never find out that a yes can be worth it: with 0.5, 3 of 4
+trainings in the small factory never bought a cheap van, and with 0.1 all 6 did. In a small factory where a van costs $1, 8 generations are enough to
 learn to buy it (`tests/test_learning.py`). How much this start is worth in a full training is not measured yet.
 
 In each generation:
@@ -553,10 +557,9 @@ In each generation:
 1. 60 small random changes of its numbers are drawn. One copy of the network adds the change,
    another one subtracts it, and both play the same new training run, 3 weeks of orders.
 2. If the copy that added the change earned more, the change helps, otherwise its opposite does. All
-   60 together, each counting as much as the difference it made, say in which direction to go. The
-   network takes one small step that way, at most about 0.02 per number. A few weeks are very bad ones, but both
-   copies meet the same ones, so they don't drown the lesson: counting the pairs by their place instead of by their
-   dollars gave worse steps early in the training and better ones late (measured once, with throwaway code).
+   60 together say in which direction to go. Each counts by its place: 1 for the one that made the smallest difference, 60
+   for the one that made the largest. In dollars, 5 of the 60 often decided nearly alone, because a copy that converts all the time
+   loses so much. The network takes one small step that way, at most about 0.02 per number.
 
 After each generation the network plays tuning runs 641 to 674, and the generation
 with the highest profit goes in the file. That profit flatters it a little, because the luckiest of many was

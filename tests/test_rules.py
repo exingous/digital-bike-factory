@@ -396,6 +396,11 @@ def test_with_weights_the_highest_sum_of_facts_goes_first(factory: Factory) -> N
     assert sent == ["paint", "cut"]
 
 
+# A network says yes to converting a machine or to paying for help from this score on: `YES` in
+# rust/src/network.rs.
+YES = 0.1
+
+
 def network(
     numbers: dict[tuple[str, int], float], more: bool = False, sooner: bool = False
 ) -> Network:
@@ -463,8 +468,8 @@ def test_the_expert_rule_and_the_trained_network_earn_more_than_the_others_in_ev
     played = play_many(weeks, [*(method.rule for method in good), *SIMPLE, untrained])
     for run in zip(*played, strict=True):
         expert, network, *others = (aim(one) for one in run)
-        # Between $6,807 and $8,929 more than "closest deadline first", the next best.
-        assert min(expert, network) > max(others) + 5_000
+        # Between $22,583 and $25,630 more than the next best.
+        assert min(expert, network) > max(others) + 15_000
 
 
 def test_tuning_leaves_the_settings_alone_that_change_nothing_in_this_factory() -> None:
@@ -501,5 +506,5 @@ def test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_w
     runs = Runs(large, "tuning").started(range(1001, 1005))
     before, after = (aim(average(played)) for played in play_many(runs, rules))
     assert after > before
-    # From $49,047 to $52,309 a week; the seeds 2 to 4 end above $52,400.
-    assert after > 51_500
+    # From $19,497 to $22,465 a week; the seeds 2 to 4 end between $20,984 and $24,738.
+    assert after > 21_500

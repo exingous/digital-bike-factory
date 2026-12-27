@@ -50,7 +50,7 @@ def test_without_a_trained_network_a_new_one_plays_and_says_so(capsys: Output) -
     assert f"Score: {score:.1f} of 100" in shown
 
 
-def test_a_new_ai_lets_everything_be_but_a_small_change_is_enough_for_a_yes() -> None:
+def test_a_new_ai_lets_everything_be_and_a_small_change_is_not_enough_for_a_yes() -> None:
     kinds = "express_parts", "mechanic_called_in", "mechanic_stays"
     allowed = {kind: getattr(LARGE, kind).model_copy(update={"allowed": True}) for kind in kinds}
     factory = LARGE.model_copy(update=allowed)
@@ -69,15 +69,22 @@ def test_a_new_ai_lets_everything_be_but_a_small_change_is_enough_for_a_yes() ->
     for seed in range(10):
         assert said_yes_to(new_network(seed, with_more=True, with_sooner=True)) == set()
 
-    # A training tries out changes of about 0.05. Here one of the last rows, 16 numbers for each
-    # fact, gets one such change.
+    # A training tries out changes of about 0.05, and makes the best ones larger with each
+    # generation. Here one of the last rows, 16 numbers for each fact, gets one change. A small one
+    # is not enough for a yes, or many copies would convert all the time and there would be nothing
+    # to learn from.
     new = new_network(1, with_more=True, with_sooner=True).numbers
-    learned: set[str] = set()
-    for fact in "a conversion: always 1", "sooner for money: always 1":
-        row = len(new) - 16 * (len(names) - names.index(fact))
-        for place in range(row, row + 16):
-            learned |= said_yes_to(Network([*new[:place], 0.05, *new[place + 1 :]]))
-    assert learned == asked
+
+    def says_yes_after(change: float) -> set[str]:
+        learned: set[str] = set()
+        for fact in "a conversion: always 1", "sooner for money: always 1":
+            row = len(new) - 16 * (len(names) - names.index(fact))
+            for place in range(row, row + 5):
+                learned |= said_yes_to(Network([*new[:place], change, *new[place + 1 :]]))
+        return learned
+
+    assert says_yes_after(0.05) == set()
+    assert says_yes_after(5) == asked
 
 
 def scores_by_hand(

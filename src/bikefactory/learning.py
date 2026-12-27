@@ -15,6 +15,7 @@ import math
 import random
 import statistics
 import time
+from bisect import bisect, bisect_left
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from itertools import batched
@@ -228,8 +229,8 @@ def _after_a_step(so_far: Training, lesson: _Lesson, cores: int) -> Position:
 
     worth = [aim(week) for week in play_games(games, cores)]
     copies = [statistics.fmean(weeks) for weeks in batched(worth, runs_for(WEEKS))]
-    gains = [added - subtracted for added, subtracted in batched(copies, 2)]
-    # Only which changes helped more than others counts, not by how many dollars in all.
+    gains = _by_place([added - subtracted for added, subtracted in batched(copies, 2)])
+    # So that a step is as large whatever the number of pairs.
     typical = math.sqrt(statistics.fmean(gain**2 for gain in gains)) or 1.0
     helped = [
         math.sumprod(gains, of_one_number) / typical / PAIRS
@@ -247,6 +248,18 @@ def _after_a_step(so_far: Training, lesson: _Lesson, cores: int) -> Position:
     # Four decimals are enough. They are also what plays, so the file holds exactly what is judged.
     moved = [round(old + step, 4) for old, step in zip(now.numbers, steps, strict=True)]
     return Position(numbers=tuple(moved), direction=tuple(direction), square=tuple(square))
+
+
+def _by_place(gains: Sequence[float]) -> list[float]:
+    """1 for the smallest difference that a change made, 2 for the next one and so on, and below 0
+    if it did harm. Equal ones share their place. Counted in dollars, a few pairs would decide
+    alone: a copy that converts machines all the time can lose $588,000 a week."""
+    sizes = sorted(map(abs, gains))
+    places = [(bisect_left(sizes, abs(gain)) + bisect(sizes, abs(gain)) + 1) / 2 for gain in gains]
+    return [
+        place if gain > 0 else -place if gain < 0 else 0.0
+        for place, gain in zip(places, gains, strict=True)
+    ]
 
 
 def _judged(network: Network, weeks: Sequence[Simulation], cores: int, began: float) -> Generation:

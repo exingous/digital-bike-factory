@@ -4,7 +4,7 @@ days of test_simulated_day.py check when somebody is asked, and about which ones
 import json
 from collections.abc import Mapping, Sequence
 
-from test_rules import EXPERT, network
+from test_rules import EXPERT, YES, network
 
 from bikefactory.factory import Factory
 from bikefactory.money_report import earned
@@ -127,14 +127,14 @@ def test_who_chooses_can_also_leave_all_machines_as_they_are(factory: Factory) -
     assert converts(expert(0.22), KIDS, KIDS, CARGO, CARGO, CARGO)
     assert not converts(expert(0.23), KIDS, KIDS, CARGO, CARGO, CARGO)
 
-    # The genetic algorithm and the network convert if their sum is above 0. They see a quarter of
-    # how busy a step is: 0.54 / 4 = 0.1354.
+    # The genetic algorithm converts if its sum is above 0, a network if it is above `YES`. They see
+    # a quarter of how busy a step is: 0.54 / 4 = 0.1354.
     busy, always = "how busy the new step is for a day", "a conversion: always 1"
     nothing = dict.fromkeys((*FACTS, *MORE_FACTS), 0.0)
     for start, enough in (-0.135, True), (-0.136, False):
         weights = Weights(nothing | {busy: 1.0, always: start})
         trained = network(
-            {(busy, 0): 1, (always, 0): start, ("own 0", 0): 1, ("last", 0): 1}, more=True
+            {(busy, 0): 1, (always, 0): start + YES, ("own 0", 0): 1, ("last", 0): 1}, more=True
         )
         assert converts(weights, KIDS, KIDS) == converts(trained, KIDS, KIDS) == enough
     # Nobody else ever does, and neither does one that learned where it can't be done.
@@ -181,11 +181,12 @@ def test_every_possible_one_is_offered_and_the_expert_rule_picks_the_sensible_on
     assert begins(EXPERT, 20, Breakdown(60, "Paint", "small", 60))[0] == (120, "cut-1")
 
     # An AI that learned to like every conversion begins at once. The published ones learned before
-    # there were two of the facts, and only from what the expert rule finds sensible: they still get
-    # no more than that.
+    # there were three of the facts, and only from what the expert rule finds sensible: they still
+    # get no more than that.
     nothing = dict.fromkeys((*FACTS, *MORE_FACTS), 0.0)
     always = Weights(nothing | {"a conversion: always 1": 1.0})
     *_, before_last, last = MORE_FACTS
-    then = {name: weight for name, weight in always.root.items() if name not in (before_last, last)}
+    newest = {before_last, last, "share of its colour among the other bikes on their way to Paint"}
+    then = {name: weight for name, weight in always.root.items() if name not in newest}
     assert begins(always)[0] == (0, "assemble")
     assert begins(Weights(then))[0] == (60, "cut-1")

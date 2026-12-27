@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from test_conversions import workshop
-from test_rules import EXPERT, network
+from test_rules import EXPERT, YES, network
 
 from bikefactory.factory import Factory, MechanicCalledIn, load_factory
 from bikefactory.money_report import earned
@@ -337,11 +337,12 @@ def test_an_ai_calls_if_it_learned_to_and_no_rule_answers_for_one_that_did_not(
     a_saw_can = two_shifts(factory, conversions=families | {"families": [["Cut", "Assemble"]]})
     assert does_call(EXPERT, here) and does_call(EXPERT, a_saw_can)
 
-    # The others call if their sum is above 0. 2 hours, of the 16 that count as 1, are 0.125.
+    # The others call if their sum is above 0, or above `YES` for a network. 2 hours, of the 16 that
+    # count as 1, are 0.125.
     sooner, always = "how much sooner the machine works again", "sooner for money: always 1"
     nothing = dict.fromkeys((*FACTS, *MORE_FACTS, *SOONER_FACTS), 0.0)
     for start, enough in (-0.124, True), (-0.126, False):
-        numbers = {(sooner, 0): 1.0, (always, 0): start, ("own 0", 0): 1.0, ("last", 0): 1.0}
+        numbers = {(sooner, 0): 1.0, (always, 0): start + YES, ("own 0", 0): 1.0, ("last", 0): 1.0}
         assert does_call(network(numbers, more=True, sooner=True), here) == enough
         assert does_call(Weights(nothing | {sooner: 1.0, always: start}), here) == enough
     for never_learned in network({}), Weights(dict.fromkeys(FACTS, 1.0)):

@@ -4,7 +4,7 @@ of test_simulated_day.py check the same rules in odder factories."""
 import json
 
 from test_conversions import workshop
-from test_rules import EXPERT, network
+from test_rules import EXPERT, YES, network
 
 from bikefactory.factory import Factory, MechanicStays
 from bikefactory.money_report import earned
@@ -149,13 +149,13 @@ def test_it_is_asked_whenever_he_may_stay_and_no_rule_answers_for_an_ai_that_nev
         return repairs(played(here, night, rule=rule)[0])[1][2] == "stays"
 
     # At midnight 10 minutes are left. If he stays the table works again at 08:00 and not at 08:10:
-    # 10 minutes, of the 16 hours that count as 1, are 0.0104. The others stay if their sum is
-    # above 0.
+    # 10 minutes, of the 16 hours that count as 1, are 0.0104. The others stay if their sum is above
+    # 0, or above `YES` for a network.
     night = Breakdown(930, "assemble", "small", 40)
     sooner, always = "how much sooner the machine works again", "sooner for money: always 1"
     nothing = dict.fromkeys((*FACTS, *MORE_FACTS, *SOONER_FACTS), 0.0)
     for start, enough in (-0.0103, True), (-0.0105, False):
-        numbers = {(sooner, 0): 1.0, (always, 0): start, ("own 0", 0): 1.0, ("last", 0): 1.0}
+        numbers = {(sooner, 0): 1.0, (always, 0): start + YES, ("own 0", 0): 1.0, ("last", 0): 1.0}
         assert stays(network(numbers, more=True, sooner=True)) == enough
         assert stays(Weights(nothing | {sooner: 1.0, always: start})) == enough
     assert stays(EXPERT)

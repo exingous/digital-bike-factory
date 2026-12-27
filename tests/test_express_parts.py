@@ -4,7 +4,7 @@ test_simulated_day.py check when somebody is asked."""
 import json
 
 from test_conversions import workshop
-from test_rules import EXPERT, network
+from test_rules import EXPERT, YES, network
 
 from bikefactory.factory import ExpressParts, Factory
 from bikefactory.money_report import earned
@@ -134,12 +134,13 @@ def test_the_expert_rule_would_rather_convert_a_machine_and_an_ai_pays_if_it_lea
     assert pays(EXPERT, here) and pays(EXPERT, others_can)
     assert not pays(EXPERT, a_saw_can)
 
-    # The others pay if their sum is above 0. The van wins 9 hours of day 1, of the 16 that count
-    # as 1, so 0.5625. The 5 hours of day 2 don't count: it brings no orders.
+    # The others pay if their sum is above 0, or above `YES` for a network. The van wins 9 hours of
+    # day 1, of the 16 that count as 1, so 0.5625. The 5 hours of day 2 don't count: it brings no
+    # orders.
     sooner, always = "how much sooner the machine works again", "sooner for money: always 1"
     nothing = dict.fromkeys((*FACTS, *MORE_FACTS, *SOONER_FACTS), 0.0)
     for start, enough in (-0.562, True), (-0.563, False):
-        numbers = {(sooner, 0): 1.0, (always, 0): start, ("own 0", 0): 1.0, ("last", 0): 1.0}
+        numbers = {(sooner, 0): 1.0, (always, 0): start + YES, ("own 0", 0): 1.0, ("last", 0): 1.0}
         trained = network(numbers, more=True, sooner=True)
         assert pays(trained, here) == enough
         assert pays(Weights(nothing | {sooner: 1.0, always: start}), here) == enough

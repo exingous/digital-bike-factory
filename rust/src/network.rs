@@ -9,7 +9,7 @@
 //!    of them counts in the average.
 //! 3. Second layer: 16 other units read those 32 values.
 //! 4. One last sum gives the score of the option. The highest wins. A machine is only converted if the highest
-//!    score is above 0 (D-048), and so is an express part or a mechanic from home paid for (D-051).
+//!    score is above `YES` (D-048), and so is an express part or a mechanic from home paid for (D-051).
 //!
 //! Learning is changing the numbers, and Python does that. The network only runs here, in training
 //! as on the web page. It only adds and multiplies, which gives the same digits on every computer.
@@ -39,6 +39,13 @@ type Units = [f32; UNITS];
 /// there, and then the sums could pass the largest `f32` and not be comparable any more. With this
 /// limit they stay below 10^24, and an `f32` goes to 10^38.
 const LARGEST: f32 = 1e6;
+
+/// To convert a machine or to pay for help, the score must be above this. A new network scores 0
+/// there, so it begins with a clear no. If 0 were enough, the smallest change of a number would
+/// decide between never and all the time. Then all the copies that a training tries can convert
+/// machine after machine: none makes bikes, and there is nothing to learn from (seen with seed 1).
+/// Much more than this, and hardly any copy says yes, so it never finds out when a yes is worth it.
+const YES: f32 = 0.1;
 
 pub struct Network {
     /// First layer: for each fact about a job, how much it counts for each unit.
@@ -139,6 +146,11 @@ impl Network {
         self.conversion_facts.len() == CONVERSION_FACTS_THEN
     }
 
+    /// The score that is a yes to converting a machine or to paying for help.
+    fn yes_above(&self) -> f32 {
+        if self.learned_from_few() { 0.0 } else { YES }
+    }
+
     /// The facts about jobs and about repairs, in the scale in which it learned them.
     fn knows(&self) -> (&'static [Fact<Job>], &'static [Fact<Mending>]) {
         if self.learned_from_few() {
@@ -216,7 +228,7 @@ impl Network {
         }
         let scores = self.read_options(&[0.0; UNITS], &self.conversion_facts, &facts);
         let best = first_highest(&scores);
-        (scores[best] > 0.0).then_some(order[best])
+        (scores[best] > self.yes_above()).then_some(order[best])
     }
 
     pub fn pays_for(&self, factory: &Factory, floor: &Floor, help: &Help) -> bool {
@@ -225,7 +237,7 @@ impl Network {
         }
         let sooner = Sooner::new(factory, floor, help);
         let facts: Vec<f32> = SOONER_FACTS.iter().map(|f| f.of(&sooner) as f32).collect();
-        self.read_options(&[0.0; UNITS], &self.sooner_facts, &facts)[0] > 0.0
+        self.read_options(&[0.0; UNITS], &self.sooner_facts, &facts)[0] > self.yes_above()
     }
 
     /// The score of each option of one choice: all jobs, or all repairs. `facts` holds those of
@@ -325,8 +337,8 @@ fn bend(units: Units) -> Units {
 /// as one value, whatever the layer. The starts begin at 0.
 ///
 /// So do the rows for converting a machine and for paying to have one back sooner. Then the score of a yes
-/// is 0, which is a no: a new network lets it be. With random numbers it would convert machine after
-/// machine. The first small change can already turn a no into a yes, so it is free to learn it.
+/// is 0, clearly below `YES`: a new network lets it be. With random numbers it would convert machine
+/// after machine. Nothing holds it there, so it is free to learn a yes.
 ///
 /// `with_more`: for a factory where machines can be converted. `with_sooner`: also for one
 /// with express parts or mechanics who are called in, and these rows are never without the ones before them.

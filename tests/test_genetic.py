@@ -24,6 +24,7 @@ from bikefactory.genetic import (
     lost_without,
 )
 from bikefactory.rules import (
+    FACTS,
     GENETIC_FILE,
     MORE_FACTS,
     SOONER_FACTS,
@@ -114,10 +115,9 @@ def test_the_profit_rises_because_the_best_candidates_go_on(watched: Watched) ->
     profits = watched.evolved.profits
     assert len(profits) == GENERATIONS
     assert profits[watched.evolved.best - 1] == max(profits)
-    # From $55,811 a week to $58,649; seed 1 ends with $56,848. The best of 60 random candidates,
-    # again and again, stays at $55,811, and mixing any candidates instead of the best ones at
-    # -$34,964.
-    assert profits[-1] > 57_000
+    # From $24,175 a week to $29,116; seed 1 ends with $25,916. Mixing any candidates instead of the
+    # best ones ends at -$600,693: then nearly all convert machine after machine.
+    assert profits[-1] > 27_000
 
 
 def test_candidates_meet_the_same_weeks_and_each_generation_new_ones(watched: Watched) -> None:
@@ -172,7 +172,7 @@ def test_a_fact_is_worth_the_profit_that_ignoring_it_costs() -> None:
     allowed = LARGE.express_parts.model_copy(update={"allowed": True})
     with_vans = LARGE.model_copy(update={"express_parts": allowed})
     always = "sooner for money: always 1"
-    nothing = dict.fromkeys((*MORE_FACTS, *SOONER_FACTS), 0.0)
+    nothing = dict.fromkeys((*FACTS, *MORE_FACTS, *SOONER_FACTS), 0.0)
     never = {"a conversion: always 1": -100.0}
     orders_all = Weights({**nothing, **weights.root, **never, always: 1.0})
     worth = lost_without(with_vans, orders_all, range(1001, 1004))

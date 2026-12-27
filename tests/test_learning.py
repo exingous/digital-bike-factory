@@ -25,6 +25,7 @@ from bikefactory.factory import (
 from bikefactory.genetic import JUDGING_WEEKS, begin_evolution, evolve
 from bikefactory.learning import (
     Training,
+    _by_place,
     begin,
     learn,
     load_training,
@@ -81,11 +82,15 @@ def test_the_network_learns_from_nothing_to_play_well(small: Factory) -> None:
     profits = [generation.profit for generation in training.generations]
     assert len(profits) == 9  # and the first one is the network that has learned nothing
     assert profits[training.best] == max(profits)
-    # From -$84 to $310 a week. If it follows pure luck instead of what helped, this seed ends at
-    # $55, and the best of the seeds 1 to 8 at $244. If it does the opposite, they all end below
-    # -$400.
+    # From -$26 to $301 a week. If it follows pure luck instead of what helped, this seed ends at
+    # -$60, and the best of the seeds 1 to 8 at $152. If it does the opposite, they all end below
+    # -$500.
     assert profits[0] < 0
     assert profits[-1] > 280
+
+
+def test_a_copy_that_loses_a_fortune_counts_as_one_place_more_and_not_as_its_dollars() -> None:
+    assert _by_place([300.0, -588_000.0, 0.0, -20.0, 20.0]) == [4, -5, 0, -2.5, 2.5]
 
 
 @pytest.mark.parametrize("who", ["neural network", "genetic algorithm"])
