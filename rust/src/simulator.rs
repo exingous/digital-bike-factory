@@ -23,6 +23,7 @@ use crate::rules::Rule;
 use crate::score::{self, Outcome, Summary};
 use crate::sooner::Help;
 use crate::stays::{cut_short, end_shift, may_stay};
+use crate::stock::{self, Delivery, Used};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -78,6 +79,20 @@ pub enum What {
     Converted(Conversion),
     /// The machine broke before that: it is again one for its old step, and the conversion is lost.
     NotConverted(Conversion),
+    /// Material was bought (D-065). It is paid now.
+    Bought(Delivery),
+    /// It is in the warehouse.
+    Delivered(Delivery),
+    /// A job that has just started took it.
+    Used(Used),
+    /// The bike waits for its next step, and there is too little of this material to start it. Once
+    /// for each bike, until there is enough for it.
+    Missing {
+        bike: usize,
+        material: usize,
+    },
+    /// No bike waits for this material any more.
+    ThereAgain(usize),
 }
 
 /// A bike that is stuck on a machine.
@@ -209,6 +224,7 @@ impl Simulation {
             worked_until: vec![None; factory.numbers.mechanics.len()],
             areas: factory.numbers.places.iter().map(empty_area).collect(),
             carts: vec![cart; how_many],
+            stock: Vec::new(),
         };
         let inputs = Inputs {
             coming,
@@ -233,6 +249,8 @@ impl Simulation {
             unseen: 0,
             log: Vec::new(),
         };
+        let bought = stock::first_morning(&run.inputs.factory, &mut run.floor);
+        run.record_all(bought, What::Bought);
         run.live_through(0);
         run.run_to_next_choice();
         Ok(run)
@@ -635,6 +653,43 @@ impl Simulation {
         self.break_machines();
         self.receive_orders();
         self.send_carts();
+        let Floor { now, closes, .. } = self.floor;
+        if now.is_multiple_of(MINUTES_PER_DAY) && now < closes {
+            self.open_the_warehouse();
+        }
+        self.look_for_missing_material();
+    }
+
+    /// Each morning: what was bought for today arrives, then more is bought.
+    fn open_the_warehouse(&mut self) {
+        let arrived = stock::receive(&mut self.floor);
+        self.record_all(arrived, What::Delivered);
+        let bought = stock::buy_for_everybody(&self.inputs.factory, &mut self.floor);
+        self.record_all(bought, What::Bought);
+    }
+
+    /// Notes which bikes wait for material, and when none does any more.
+    fn look_for_missing_material(&mut self) {
+        let low = stock::low(&self.inputs.factory, &self.floor);
+        for material in 0..self.floor.stock.len() {
+            let before = std::mem::take(&mut self.floor.stock[material].missing_for);
+            let mut now = Vec::new();
+            if low.contains(&material) {
+                now.clone_from(&self.floor.unfinished);
+                now.retain(|&place| {
+                    let bike = &self.floor.bikes[place];
+                    stock::is_missing(&self.inputs.factory, &self.floor, material, bike)
+                });
+            }
+            // Both lists are in order of arrival, so looking in one of them is quick.
+            for &bike in now.iter().filter(|it| before.binary_search(it).is_err()) {
+                self.record(What::Missing { bike, material });
+            }
+            if now.is_empty() && !before.is_empty() {
+                self.record(What::ThereAgain(material));
+            }
+            self.floor.stock[material].missing_for = now;
+        }
     }
 
     /// The next minute when something may become possible.
@@ -642,6 +697,7 @@ impl Simulation {
         let now = self.floor.now;
         let numbers = &self.inputs.factory.numbers;
         let shifts = numbers.workers.iter().map(|worker| &worker.shift);
+        let morning = (now / MINUTES_PER_DAY + 1) * MINUTES_PER_DAY;
         let arrival = self.inputs.coming.get(self.floor.bikes.len());
         let breakdown = self.inputs.breakdowns.get(self.breakdowns_past);
         let before_closing = shifts
@@ -649,6 +705,7 @@ impl Simulation {
             .chain(mechanics::next_change(&self.inputs.factory, &self.floor))
             .chain(arrival.map(|bike| bike.order.release))
             .chain(breakdown.map(|breakdown| breakdown.minute))
+            .chain((!self.floor.stock.is_empty()).then_some(morning))
             .filter(|&minute| minute <= self.inputs.closes);
 
         let job_ends = self.running.iter().map(|job| job.end);
@@ -714,8 +771,11 @@ impl Simulation {
         }
         self.floor.worker_is_busy[trio.worker] = true;
         self.record(What::Start(trio));
+        let used = stock::use_up(&self.inputs.factory, &mut self.floor, trio.bike, step);
+        self.record_all(used, What::Used);
         self.let_one_in(step);
         self.send_carts();
+        self.look_for_missing_material();
     }
 
     /// If there is a free place before this step, the bike that has been blocked the longest gets
@@ -864,6 +924,7 @@ impl Simulation {
         let factory = &self.inputs.factory;
         let step = self.floor.machines[machine].step;
         let bike = &mut self.floor.bikes[place];
+        bike.has_material = false; // for the next step it needs other material
         let next = state_from(factory, &bike.order, step + 1, now);
         let BikeState::WaitingFor { step: next_step } = next else {
             bike.state = next; // finished
@@ -1041,6 +1102,12 @@ impl Simulation {
         let minute = self.floor.now;
         self.log.push(Event { minute, what });
     }
+
+    fn record_all<Of>(&mut self, all: Vec<Of>, what: impl Fn(Of) -> What) {
+        for one in all {
+            self.record(what(one));
+        }
+    }
 }
 
 fn in_order_of_arrival(factory: &Factory, orders: Vec<Order>) -> Vec<Bike> {
@@ -1051,6 +1118,7 @@ fn in_order_of_arrival(factory: &Factory, orders: Vec<Order>) -> Vec<Bike> {
             number,
             order,
             same_order_before: None,
+            has_material: false,
             state,
         });
     }
@@ -1248,6 +1316,7 @@ mod tests {
             express_parts: None,
             mechanic_stays: None,
             mechanic_called_in: None,
+            stock: None,
             money: None,
         };
         Factory::new(numbers).unwrap()

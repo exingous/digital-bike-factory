@@ -16,6 +16,8 @@ from bikefactory.orders import MINUTES_PER_DAY, Order
 
 Choice = Literal[
     "materials",
+    "express material",
+    "material left",
     "late",
     "paint",
     "energy",
@@ -122,7 +124,11 @@ def add_up(
     days: int,
     entries: Sequence[Entry],
     finished: Mapping[str, int | None],
+    used: Sequence[tuple[str, int]] = (),
 ) -> Accounts:
+    """`used`: in a factory with stock, what each job took out of the warehouse: the order, and what
+    had been paid for it. No entry says that, because it was paid when it was bought."""
+
     def day_of(minute: int) -> int:
         # The last job can end after the last closing, even the next morning. It still belongs to
         # the last day.
@@ -149,6 +155,10 @@ def add_up(
             (sales if entry.cents > 0 else own_costs)[model] += entry.cents
             if finished[entry.order] is None and entry.reason != "late":
                 lost += entry.cents
+    for name, paid in used:
+        own_costs[by_id[name].model] -= paid
+        if finished[name] is None:
+            lost -= paid
     whole_days = Fraction(-sum(totals[reason] for reason in EVERY_DAY), paid_each_day(factory) or 1)
     of_no_order = totals.total() - sales.total() - own_costs.total()
     models, shared, so_far = {}, 0, 0

@@ -60,6 +60,7 @@ fn only_machines(floor: &Floor) -> Floor {
         worker_is_busy: Vec::new(),
         areas: Vec::new(),
         carts: Vec::new(),
+        stock: Vec::new(),
         ..*floor // the clock and the two closings
     }
 }

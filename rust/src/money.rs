@@ -47,8 +47,9 @@ pub struct EachDay {
 /// web/src/simulator.ts.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Reason {
-    /// The only one that brings money.
+    /// The only one that brings money, but for `MaterialLeft`.
     Sale,
+    /// In a factory with stock: when it is bought, at the normal price. Else when a bike is begun.
     Materials,
     Late,
     Paint,
@@ -63,6 +64,11 @@ pub enum Reason {
     Rent,
     WearOfTheMachines,
     InsuranceAndOffice,
+    /// What an express delivery costs on top of the normal price.
+    ExpressMaterial,
+    /// What was paid for the material that nobody has used, also for that on its way. It is worth
+    /// as much, so it comes in.
+    MaterialLeft,
 }
 
 /// One amount, and what it is for.
@@ -103,6 +109,9 @@ impl MoneyNumbers {
     ) -> Vec<Entry> {
         let happened = log.partition_point(|event| now.is_none_or(|now| event.minute <= now));
         let mut entries = self.of_the_work(factory, bikes, &log[..happened], now);
+        if factory.stock.is_some() {
+            entries.extend(of_the_stock(&log[..happened], now.unwrap_or(closes)));
+        }
         for bike in bikes {
             let (end, late) = (finished[bike.number], minutes_late[bike.number]);
             entries.extend(self.of_the_customer(bike, end, late, closes, now));
@@ -136,7 +145,7 @@ impl MoneyNumbers {
             if trio.paint_change_minutes > 0 {
                 book(Reason::Paint, self.paint_for_a_colour_change);
             }
-            if !is_begun[trio.bike] {
+            if !is_begun[trio.bike] && factory.stock.is_none() {
                 is_begun[trio.bike] = true;
                 book(Reason::Materials, self.materials(order));
             }
@@ -298,6 +307,32 @@ impl MoneyNumbers {
         let days = until.div_ceil(MINUTES_PER_DAY);
         (0..days).flat_map(on).collect()
     }
+}
+
+/// Material is paid when it is bought (D-065). What is left of it at this minute counts with the price
+/// that was paid.
+fn of_the_stock(log: &[Event], now: u64) -> Vec<Entry> {
+    let mut entries = Vec::new();
+    let mut left = 0;
+    for Event { minute, what } in log {
+        match what {
+            What::Bought(one) => {
+                left += one.paid;
+                entries.push(goes_out(*minute, Reason::Materials, one.amount));
+                if one.express {
+                    let more = one.paid - one.amount;
+                    entries.push(goes_out(*minute, Reason::ExpressMaterial, more));
+                }
+            }
+            What::Used(used) => left -= used.paid,
+            _ => {}
+        }
+    }
+    entries.push(Entry {
+        cents: left as i64,
+        ..goes_out(now, Reason::MaterialLeft, 0)
+    });
+    entries
 }
 
 /// 0 is the first day. `bikes` are in order of arrival. For a run without any order it is the last

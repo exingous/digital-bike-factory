@@ -24,6 +24,7 @@ from bikefactory.orders import (
     weeks_of_orders,
 )
 from bikefactory.rules import Network, Rule, Weights
+from bikefactory.stock import kinds, stock_for_rust
 
 # Real time in percent of the planned time: bike -> step -> percent.
 Variation = Mapping[str, Mapping[str, int]]
@@ -181,6 +182,58 @@ class CallEvent:
     call: Call
 
 
+@dataclass(frozen=True)
+class Delivery:
+    """What was bought of one material on one morning (D-065). An amount is what it costs at the
+    normal price, in cents: see stock.py."""
+
+    material: str
+    amount: int
+    paid: int  # more than the amount if it comes by express
+    express: bool
+    arrives: int  # the minute of the morning when it is there
+
+
+@dataclass(frozen=True)
+class DeliveryEvent:
+    minute: int
+    what: Literal["bought", "delivered"]
+    delivery: Delivery
+
+
+@dataclass(frozen=True)
+class UsedEvent:
+    """A job that has just started took this out of the warehouse. The rest of a job that a
+    breakdown had stopped takes nothing more."""
+
+    minute: int
+    what: Literal["used"]
+    order: str
+    material: str
+    amount: int
+    paid: int  # its share of what was paid for all that was there
+
+
+@dataclass(frozen=True)
+class MissingEvent:
+    """Missing: too little of the material is there to start the next step of this bike, which waits
+    for it. There again: no bike waits for the material any more."""
+
+    minute: int
+    what: Literal["missing", "there again"]
+    material: str
+    order: str | None  # None for "there again"
+
+
+@dataclass(frozen=True)
+class InStock:
+    """One material at one moment."""
+
+    there: int
+    paid: int  # for what is there
+    on_the_way: tuple[Delivery, ...]  # its place in the warehouse is kept free
+
+
 Event = (
     JobEvent
     | BlockedEvent
@@ -190,6 +243,9 @@ Event = (
     | ConversionEvent
     | ExpressEvent
     | CallEvent
+    | DeliveryEvent
+    | UsedEvent
+    | MissingEvent
 )
 
 
@@ -429,6 +485,8 @@ def factory_for_rust(factory: Factory) -> "bikefactory_core._Factory":
         numbers["mechanic_stays"] = mechanic_stays  # the same
     if mechanic_called_in := _mechanic_called_in_for_rust(factory):
         numbers["mechanic_called_in"] = mechanic_called_in
+    if stock := stock_for_rust(factory):
+        numbers["stock"] = stock
     return numbers
 
 
@@ -441,7 +499,8 @@ def run_for_rust(
     """A run as Rust wants it, with a line for each bike."""
     orders = orders_in_a_row(days)
     machines = [machine.id for machine in factory.machines]
-    models, colours, sizes = list(factory.models), colours_of(orders), list(factory.breakdowns)
+    models, sizes = list(factory.models), list(factory.breakdowns)
+    colours = colours_of(factory, orders)
     return {
         "factory": factory_for_rust(factory),
         "orders": [
@@ -474,9 +533,11 @@ def run_for_rust(
     }
 
 
-def colours_of(orders: Sequence[Order]) -> list[str | None]:
-    """A colour is its place in this list for Rust."""
-    return list(dict.fromkeys(order.colour for order in orders))
+def colours_of(factory: Factory, orders: Sequence[Order]) -> list[str | None]:
+    """A colour is its place in this list for Rust. Those of the factory file come first: the paint
+    in the warehouse has the same numbers."""
+    of_the_factory = factory.new_orders.colours if factory.new_orders else ()
+    return list(dict.fromkeys([*of_the_factory, *(order.colour for order in orders)]))
 
 
 class Simulation:
@@ -530,6 +591,7 @@ class Simulation:
         self._workers = list(factory.workers)
         self._mechanics = list(factory.mechanics)
         self._sizes = list(factory.breakdowns)
+        self._materials = [kind.name for kind in kinds(factory)]
 
     @cached_property
     def _orders(self) -> list[str]:
@@ -635,12 +697,33 @@ class Simulation:
                 events.append(ExpressEvent(event[0], event[1], part))
             elif event[1] == "called in":
                 events.append(CallEvent(event[0], event[1], self._named_call(*event[2])))
+            elif event[1] in ("bought", "delivered"):
+                delivery = self._named_delivery(event[2])
+                events.append(DeliveryEvent(event[0], event[1], delivery))
+            elif event[1] == "used":
+                order, material, *amounts = event[2]
+                names = self._orders[order], self._materials[material]
+                events.append(UsedEvent(event[0], event[1], *names, *amounts))
+            elif event[1] in ("missing", "there again"):
+                waits, material = event[2]
+                bike = None if waits is None else self._orders[waits]
+                name = self._materials[material]
+                events.append(MissingEvent(event[0], event[1], name, bike))
             elif event[1] in ("converting", "converted", "not converted"):
                 conversion = self._named_conversion(event[2])
                 events.append(ConversionEvent(event[0], event[1], conversion, event[3]))
             else:
                 events.append(JobEvent(event[0], event[1], self._named_trio(event[2]), event[3]))
         return events
+
+    def stock(self) -> dict[str, InStock]:
+        """Each material, now. Empty in a factory without stock."""
+        return {
+            name: InStock(there, paid, tuple(self._named_delivery(one) for one in on_the_way))
+            for name, (there, paid, on_the_way) in zip(
+                self._materials, self._core.stock(), strict=True
+            )
+        }
 
     def finished(self) -> dict[str, int | None]:
         """The minute each order was finished, or None for one that is not."""
@@ -737,6 +820,10 @@ class Simulation:
             self._factory.steps[old_step],
             self._factory.steps[new_step],
         )
+
+    def _named_delivery(self, delivery: tuple[int, int, int, bool, int]) -> Delivery:
+        material, amount, paid, express, arrives = delivery
+        return Delivery(self._materials[material], amount, paid, express, arrives)
 
     def _named_repair(self, repair: tuple[int, int, int, int, int]) -> Repair:
         machine, mechanic, size, broken_since, minutes_left = repair

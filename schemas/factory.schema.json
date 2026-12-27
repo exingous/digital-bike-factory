@@ -281,6 +281,74 @@
       "title": "Machine",
       "type": "object"
     },
+    "Material": {
+      "additionalProperties": false,
+      "description": "One kind of material (D-065), that a job at this step uses up.",
+      "properties": {
+        "buy_for_days": {
+          "exclusiveMinimum": 0,
+          "title": "Buy For Days",
+          "type": "integer"
+        },
+        "express_days": {
+          "exclusiveMinimum": 0,
+          "title": "Express Days",
+          "type": "integer"
+        },
+        "m3_for_a_bike": {
+          "maximum": 1000000,
+          "minimum": 1e-06,
+          "title": "M3 For A Bike",
+          "type": "number"
+        },
+        "normal_days": {
+          "exclusiveMinimum": 0,
+          "title": "Normal Days",
+          "type": "integer"
+        },
+        "one_for_each_colour": {
+          "default": false,
+          "title": "One For Each Colour",
+          "type": "boolean"
+        },
+        "only_for": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Only For"
+        },
+        "share_of_the_price": {
+          "exclusiveMinimum": 0,
+          "title": "Share Of The Price",
+          "type": "integer"
+        },
+        "step": {
+          "minLength": 1,
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step",
+        "normal_days",
+        "express_days",
+        "m3_for_a_bike",
+        "share_of_the_price",
+        "buy_for_days"
+      ],
+      "title": "Material",
+      "type": "object"
+    },
     "Mechanic": {
       "additionalProperties": false,
       "properties": {
@@ -642,6 +710,55 @@
       "title": "Shift",
       "type": "object"
     },
+    "Stock": {
+      "additionalProperties": false,
+      "description": "Material has to be bought, and stands in a warehouse (D-065).",
+      "properties": {
+        "express_costs_percent_more": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Express Costs Percent More",
+          "type": "integer"
+        },
+        "materials": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Material"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Materials",
+          "type": "object"
+        },
+        "warehouse_m3": {
+          "maximum": 1000000,
+          "minimum": 1e-06,
+          "title": "Warehouse M3",
+          "type": "number"
+        },
+        "where_from": {
+          "additionalProperties": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Where From",
+          "type": "object"
+        }
+      },
+      "required": [
+        "warehouse_m3",
+        "express_costs_percent_more",
+        "materials",
+        "where_from"
+      ],
+      "title": "Stock",
+      "type": "object"
+    },
     "Wages": {
       "additionalProperties": false,
       "description": "All that an hour of their shift costs the factory.",
@@ -882,6 +999,17 @@
       "minItems": 1,
       "title": "Steps",
       "type": "array"
+    },
+    "stock": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Stock"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "waiting_places_per_machine": {
       "additionalProperties": {

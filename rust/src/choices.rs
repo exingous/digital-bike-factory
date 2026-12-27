@@ -3,6 +3,7 @@
 
 use crate::factory::Factory;
 use crate::floor::{Bike, BikeState, Broken, Floor, Machine, MachineState};
+use crate::stock;
 use std::ops::Range;
 
 /// A job that could start now: this worker, on this bike, at this machine (D-021).
@@ -41,7 +42,7 @@ pub struct Repair {
     pub minutes_left: u64,
 }
 
-/// Every job that could start now (D-021).
+/// Every job that could start now (D-021). A bike without the material for its step is none (D-065).
 pub fn possible_jobs(factory: &Factory, floor: &Floor) -> Jobs {
     let mut jobs = Jobs::default();
     let workers = free_workers(factory, floor);
@@ -68,6 +69,7 @@ pub fn possible_jobs(factory: &Factory, floor: &Floor) -> Jobs {
     // Room for a usual choice, so that the lists rarely have to move while they grow.
     jobs.trios.reserve(64);
     jobs.bikes.reserve(32);
+    let low = stock::low(factory, floor);
     for &place in &floor.unfinished {
         let bike = &floor.bikes[place];
         let (BikeState::WaitingFor { step } | BikeState::Paused { step, .. }) = bike.state else {
@@ -75,6 +77,10 @@ pub fn possible_jobs(factory: &Factory, floor: &Floor) -> Jobs {
         };
         let pairs = &pairs[pairs_of_step[step].clone()];
         if pairs.is_empty() {
+            continue;
+        }
+        let is_missing = |&material: &usize| stock::is_missing(factory, floor, material, bike);
+        if low.iter().any(is_missing) {
             continue;
         }
         let equal = floor.equal_before(place).and_then(|equal| {

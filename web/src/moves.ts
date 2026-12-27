@@ -148,6 +148,7 @@ export function movesOf(factory: Factory, week: Week, events: Event[], findWay: 
     order.places.push({ area, from, until: NEVER, slot: 0 });
 
   for (const event of events) {
+    if (!("machine" in event)) continue; // about material, which nothing here shows yet
     const { minute, what, machine } = event;
     switch (what) {
       case "start": {

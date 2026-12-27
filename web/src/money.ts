@@ -19,7 +19,8 @@ export type Books = {
 export function booksOf(all: Entry[], minute: number, isOver: boolean): Books {
   const sold = new Set(all.filter(({ reason }) => reason === "sale").map(({ order }) => order));
   const isInWork = ({ reason, order }: Entry) =>
-    reason === "materials" && !isOver && !sold.has(order);
+    // Without an order it was bought for the warehouse: what is left of it is in "material left".
+    reason === "materials" && order !== undefined && !isOver && !sold.has(order);
   const entries = all.filter((entry) => !isInWork(entry));
   return { minute, earned: sum(entries), entries, inWork: all.filter(isInWork) };
 }
@@ -69,7 +70,7 @@ export function linesOf(factory: Factory, moves: Moves, books: Books): { in: Lin
 
 function kindsOf(factory: Factory, moves: Moves): Kind[] {
   const { machines, areas, models, numbers } = factory;
-  const { money, conversions, express_parts, mechanic_stays, mechanic_called_in } = numbers;
+  const { money, conversions, express_parts, mechanic_stays, mechanic_called_in, stock } = numbers;
   const { each_hour, at_most } = money.late_order_costs_percent;
   const dollars = (cents: number) => inMoney(factory, cents, cents % 100 ? 2 : 0);
   const orderOf = ({ order = 0 }: Entry) => moves.orders[order];
@@ -105,6 +106,19 @@ function kindsOf(factory: Factory, moves: Moves): Kind[] {
     partOf: machineOf,
     counted: "call",
   };
+  const materials: Kind = {
+    name: "Materials",
+    about: "Frames, wheels and all the other parts of the bikes that were sold.",
+    reasons: ["materials"],
+    partOf: modelOf,
+    counted: "bike",
+  };
+  const bought: Kind = {
+    name: "Materials",
+    about: `Paid when they are bought. Express costs ${stock?.express_percent_more}% more. What is left counts with the price that was paid.`,
+    reasons: ["materials", "express material", "material left"],
+    partOf: ({ reason }) => reason[0].toUpperCase() + reason.slice(1),
+  };
   return [
     {
       name: "Bikes sold",
@@ -113,13 +127,7 @@ function kindsOf(factory: Factory, moves: Moves): Kind[] {
       partOf: modelOf,
       counted: "bike",
     },
-    {
-      name: "Materials",
-      about: "Frames, wheels and all the other parts of the bikes that were sold.",
-      reasons: ["materials"],
-      partOf: modelOf,
-      counted: "bike",
-    },
+    stock ? bought : materials,
     {
       name: "Wages",
       about:

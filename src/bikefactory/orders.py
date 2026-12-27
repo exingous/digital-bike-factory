@@ -86,6 +86,18 @@ Time = Annotated[
 ]
 
 
+def _known_paint(colour: str | None, info: ValidationInfo) -> str | None:
+    factory = _factory(info)
+    if factory.stock is None or factory.new_orders is None:
+        return colour
+    of_each_colour = any(m.one_for_each_colour for m in factory.stock.materials.values())
+    if of_each_colour and colour not in factory.new_orders.colours:
+        known = ", ".join(factory.new_orders.colours)
+        which = "an order without a colour" if colour is None else f"the colour '{colour}'"
+        raise ValueError(f"no paint is bought for {which} (known: {known})")
+    return colour
+
+
 class Order(_Record):
     """Some bikes of one model and one colour, all due at the same time."""
 
@@ -94,7 +106,9 @@ class Order(_Record):
     quantity: Annotated[int, Field(strict=True, ge=1, le=MOST_BIKES_IN_AN_ORDER)]
     deadline: Time  # may be after the end of the day: the order can simply be late
     release: Time = 0  # when it arrives: nobody can start it before
-    colour: Name | None = None  # without one, painting it never costs a colour change (D-025)
+    colour: Annotated[Name | None, AfterValidator(_known_paint)] = Field(
+        default=None, validate_default=True
+    )  # without one, painting it never costs a colour change (D-025)
     rush: bool = Field(default=False, strict=True)  # counts 3 times in the score (D-027)
 
     @property

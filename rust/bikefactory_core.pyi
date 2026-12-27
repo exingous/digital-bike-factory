@@ -1,8 +1,8 @@
 """What Python can call in the Rust code. Written by hand: keep it equal to src/python.rs.
 
 The dicts are the structs of src/factory.rs, src/call_in.rs, src/carts.rs, src/conversion.rs,
-src/express.rs, src/made_up.rs, src/map.rs, src/money.rs, src/score.rs and src/stays.rs, which
-explain each key.
+src/express.rs, src/made_up.rs, src/map.rs, src/money.rs, src/score.rs, src/stays.rs and
+src/stock.rs, which explain each key.
 """
 
 from collections.abc import Mapping, Sequence
@@ -75,6 +75,21 @@ class _MechanicCalledIn(TypedDict):
     price_of_an_hour: int
     rest_minutes: int
 
+class _Material(TypedDict):
+    step: int
+    colour: int | None
+    needs: Sequence[int]
+    place: tuple[int, int]
+    used_on_a_usual_day: int
+    buy_for_days: int
+    normal_days: int
+    express_days: int
+
+class _Stock(TypedDict):
+    warehouse_cm3: int
+    express_percent_more: int
+    materials: Sequence[_Material]
+
 class _Factory(TypedDict):
     machine_steps: Sequence[int]
     base_minutes: Sequence[Sequence[int | None]]
@@ -91,6 +106,7 @@ class _Factory(TypedDict):
     express_parts: NotRequired[_ExpressParts]
     mechanic_stays: NotRequired[_MechanicStays]
     mechanic_called_in: NotRequired[_MechanicCalledIn]
+    stock: NotRequired[_Stock]
     money: _Money | None
 
 class _Order(TypedDict):
@@ -156,6 +172,10 @@ _Call = tuple[int, int, int, int, int]
 _Blocked = tuple[int, int, int]
 # Order, cart, machine, next step, metres empty, metres loaded, fetches the bike, arrives.
 _Ride = tuple[int, int, int, int, int, int, int, int]
+# Material, amount, paid, by express, when it arrives.
+_Delivery = tuple[int, int, int, bool, int]
+# Order, material, amount, what was paid for it.
+_Used = tuple[int, int, int, int]
 # Minute, machine, size, hands-on minutes, wait for part minutes.
 _Breakdown = tuple[int, int, int, int, int]
 
@@ -172,6 +192,10 @@ _ConversionEvent = tuple[
 ]
 _ExpressEvent = tuple[int, Literal["express part"], _ExpressPart, None]
 _CallEvent = tuple[int, Literal["called in"], _Call, None]
+_DeliveryEvent = tuple[int, Literal["bought", "delivered"], _Delivery, None]
+_UsedEvent = tuple[int, Literal["used"], _Used, None]
+# The order that waits, or None if none does any more, and the material.
+_MissingEvent = tuple[int, Literal["missing", "there again"], tuple[int | None, int], None]
 
 # What money can do now for a broken machine, named as in the log.
 _Help = (
@@ -199,6 +223,8 @@ _Reason = Literal[
     "rent",
     "wear of the machines",
     "insurance and office",
+    "express material",
+    "material left",
 ]
 # Minute, reason, cents, order, machine.
 _Entry = tuple[int, _Reason, int, int | None, int | None]
@@ -305,6 +331,9 @@ class Simulation:
     def choose(self, place: int) -> None: ...
     def send_mechanic(self, place: int) -> None: ...
     def play(self, rule: _Rule, stop_at: int | None) -> None: ...
+    def stock(self) -> list[tuple[int, int, list[_Delivery]]]:
+        """Each material, in the order of the factory file: what is there, what was paid for that,
+        and what is on its way."""
     def finish_minutes(self) -> list[int | None]: ...
     def minutes_late(self) -> list[int]: ...
     def on_time(self) -> list[bool]: ...
@@ -322,4 +351,7 @@ class Simulation:
         | _ConversionEvent
         | _ExpressEvent
         | _CallEvent
+        | _DeliveryEvent
+        | _UsedEvent
+        | _MissingEvent
     ]: ...

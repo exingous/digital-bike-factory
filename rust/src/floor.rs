@@ -3,6 +3,7 @@
 use crate::carts::Ride;
 use crate::conversion::Conversion;
 use crate::factory::{Factory, Order};
+use crate::stock::InStock;
 
 /// Everything that whoever chooses may see. The real length of a job, the orders still to come
 /// and the breakdowns still to come are not in here, so no rule can use them by accident.
@@ -29,6 +30,8 @@ pub struct Floor {
     pub areas: Vec<Area>,
     /// Empty in a factory without carts.
     pub carts: Vec<Cart>,
+    /// Each material of the factory file. Empty in a factory without stock.
+    pub stock: Vec<InStock>,
 }
 
 impl Floor {
@@ -43,14 +46,15 @@ impl Floor {
     }
 
     /// The last bike before this one that is equal to it: which of the two is started makes no
-    /// difference. All that can be seen of them is the same: the whole order, the step they wait for and,
-    /// of a stopped job, what is left and who had started it. How long their jobs will really take
-    /// can differ. Nobody knows that, and it is not looked at here.
+    /// difference. All that can be seen of them is the same: the whole order, the step they wait for,
+    /// whether they have its material and, of a stopped job, what is left and who had started it. How
+    /// long their jobs will really take can differ. Nobody knows that, and it is not looked at here.
     pub fn equal_before(&self, place: usize) -> Option<usize> {
         let bike = &self.bikes[place];
         let mut earlier = bike.same_order_before;
+        let seen = |bike: &Bike| (bike.state, bike.has_material);
         while let Some(other) = earlier
-            && self.bikes[other].state != bike.state
+            && seen(&self.bikes[other]) != seen(bike)
         {
             earlier = self.bikes[other].same_order_before;
         }
@@ -86,6 +90,9 @@ pub struct Bike {
     pub order: Order,
     /// The last bike before it whose order says exactly the same, as its place in `Floor::bikes`.
     pub same_order_before: Option<usize>,
+    /// It took the material for its step out of the warehouse, and keeps it until the step is done, also
+    /// if the machine breaks before the work begins. Always `false` in a factory without stock.
+    pub has_material: bool,
     pub state: BikeState,
 }
 
