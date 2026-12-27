@@ -3,14 +3,23 @@
 Every number comes from results.py: this module only lays out text.
 """
 
+import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from functools import partial
 from textwrap import fill
 
-from bikefactory.factory import Factory
+from bikefactory.factory import Factory, Reputation
 from bikefactory.money import cents
-from bikefactory.orders import MINUTES_PER_DAY, Day, Order, bikes_of, called, weeks_of_orders
+from bikefactory.orders import (
+    MINUTES_PER_DAY,
+    WORKING_DAYS,
+    Day,
+    Order,
+    bikes_of,
+    called,
+    weeks_of_orders,
+)
 from bikefactory.results import BikeResult, Downtime, RunNumbers, Visit, run_numbers, visits
 from bikefactory.rules import Rule, can_choose, learned_from_few, what_it_cant_choose
 from bikefactory.simulator import (
@@ -20,6 +29,7 @@ from bikefactory.simulator import (
     RepairEvent,
     RideEvent,
     Simulation,
+    Week,
 )
 from bikefactory.text import amount, clock, count, duration, table
 
@@ -36,6 +46,7 @@ def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     numbers = run_numbers(factory, days, run)
     at = partial(clock, day_start=factory.opens, several_days=len(days) > 1)
     parts = [_headline(factory, numbers, days), *_bikes(factory, numbers, log, at)]
+    parts += _reputation(factory, numbers, run, len(days))
     parts.append(_steps(factory, numbers))
     parts += _jams(factory, numbers, at)
     parts += _material(factory, numbers, at)
@@ -103,6 +114,8 @@ def journey(factory: Factory, days: Sequence[Day], run: Simulation, name: str) -
     an order of several bikes, when each of them was done."""
     order = called(name, days)
     at = partial(clock, day_start=factory.opens, several_days=len(days) > 1)
+    if never := never_came(order, run, at):
+        return never
     log = run.log()
     finished, on_time, late = run.finished(), run.on_time(), run.minutes_late()
 
@@ -161,6 +174,19 @@ def heading(order: Order, at: partial[str]) -> str:
     return (
         f"Order {order.id}: {count(order.quantity, f'{colour}{order.model} bike')}{rush}\n"
         f"Arrived {at(order.release)}, deadline {at(order.deadline)}."
+    )
+
+
+def never_came(order: Order, run: Simulation, at: partial[str]) -> str | None:
+    """What there is to say about an order whose customer went somewhere else. None: it came."""
+    weeks = run.reputation()
+    if weeks is None or order.bikes[0] in run.finished():
+        return None
+    week = order.release // (WORKING_DAYS * MINUTES_PER_DAY)
+    return (
+        f"{heading(order, at)}\n\nIt never came. This customer only orders with a reputation of "
+        f"{order.needs_reputation:.2f}% or more,\nand in week {week + 1} it was at "
+        f"{weeks[week].reputation:.2f}%."
     )
 
 
@@ -308,6 +334,64 @@ def _unfinished(
     ]
     text = table(["Bike", "Deadline", "Where it is left"], rows)
     return text + _more(unfinished, "not finished")
+
+
+def how_it_moves(rules: Reputation) -> str:
+    """In words, for a reader of the terminal. rust/src/reputation.rs works it out."""
+    return (
+        f"After a week in which every bike that was due was late, it falls by "
+        f"{rules.falls_if_all_are_late} points. If a tenth was late, by a tenth of that. After a "
+        f"week without a late bike it rises by {rules.rises_if_none_is_late}"
+    )
+
+
+def _reputation(factory: Factory, numbers: RunNumbers, run: Simulation, days: int) -> list[str]:
+    rules, weeks, a_bike = factory.reputation, numbers.reputation, run.a_bike_leaves()
+    if rules is None or weeks is None or a_bike is None or factory.money is None:
+        return []
+    if all(week.reputation == 100 for week in weeks):
+        return ["Reputation: 100% all the time. No bike was late, so no customer stayed away."]
+    currency = factory.money.currency
+
+    def lost(some: Sequence[Week]) -> str:
+        return amount(sum(week.lost for week in some), currency, 0)
+
+    with_bikes_due = [number for number, week in enumerate(weeks, start=1) if week.due]
+    of_the_run = max(math.ceil(days / WORKING_DAYS), *with_bikes_due, 1)
+    rows = [
+        [
+            number,
+            f"{week.reputation:.1f}%",
+            "-" if week.ordered is None else f"{week.ordered:,}",
+            f"{week.stayed_away:,.0f}",
+            lost([week]),
+            f"{week.due:,}",
+            f"{week.late:,}",
+        ]
+        for number, week in enumerate(weeks[:of_the_run], start=1)
+    ]
+    if later := weeks[of_the_run:]:
+        which = f"{of_the_run + 1} to {len(weeks)}" if len(later) > 1 else len(weeks)
+        gone = sum(week.stayed_away for week in later)
+        rows.append([which, f"from {later[0].reputation:.1f}%", "-", f"{gone:,.0f}", lost(later)])
+        rows[-1] += ["-", "-"]
+    with_orders = [week for week in weeks if week.ordered is not None]
+    after = weeks[len(with_orders) :]
+    note = (
+        "Reputation: on Monday morning. With 95%, only 95 of 100 customers order that week. "
+        f"{how_it_moves(rules)}. Lost: what those bikes would have left, "
+        f"{amount(a_bike, currency, 2)} on average after the material. In the weeks with orders "
+        f"they are missing in the sales: {lost(with_orders)}."
+    )
+    if after:
+        note += (
+            f" After week {len(with_orders)} the run brings no new orders, but a factory goes on: "
+            f"what a usual week of {factory.bikes_per_day * WORKING_DAYS:,} bikes would lose is "
+            f"taken off the profit, until the reputation is back at 100%: {lost(after)}."
+        )
+    headers = ["Week", "Reputation", "Ordered", "Stayed away", "Lost", "Due", "Late"]
+    text = "Reputation, and the bikes that were not ordered because of it:\n"
+    return [f"{text}{table(headers, rows, right=range(1, 7))}\n{fill(note, 88)}"]
 
 
 def _more(listed: Sequence[object], what: str) -> str:

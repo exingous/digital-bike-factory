@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from functools import partial
 from pathlib import Path
 
-from bikefactory.factory import Factory
+from bikefactory.factory import Factory, Reputation
 from bikefactory.money import (
     BY_CHOICE,
     EVERY_DAY,
@@ -19,7 +19,7 @@ from bikefactory.money import (
     wages_a_day,
 )
 from bikefactory.orders import Day, bikes_in_a_row, called, weeks_of_orders
-from bikefactory.report import heading, wages_go_on_until
+from bikefactory.report import heading, how_it_moves, never_came, wages_go_on_until
 from bikefactory.simulator import Simulation, UsedEvent
 from bikefactory.text import amount, clock, count, duration, table
 
@@ -72,6 +72,7 @@ def price_list(factory: Factory, factory_file: str | Path) -> str:
         ),
         "Late order": f"{late.each_hour}% of its price for each opening hour begun, "
         f"{late.at_most}% at most",
+        **({"Customers lost": _customers_lost(factory.reputation)} if factory.reputation else {}),
         "Never finished": f"{late.at_most}% of its price, and it brings nothing",
         "Colour change": f"{shown(money.paint_for_a_colour_change)} of paint thrown away",
         "Energy": f"{shown(money.energy_for_a_machine_hour)} for each hour that a machine works",
@@ -116,6 +117,14 @@ def price_list(factory: Factory, factory_file: str | Path) -> str:
     )
 
 
+def _customers_lost(rules: Reputation) -> str:
+    return (
+        "what an average bike leaves after its material, for each one that is not ordered after "
+        f"the last week of a run with orders, until the reputation is back at 100%. "
+        f"{how_it_moves(rules)}"
+    )
+
+
 def _call(factory: Factory, an_hour: str) -> str:
     text = f"{an_hour} an hour, to come from home for a repair"
     if factory.mechanic_called_in:
@@ -136,6 +145,7 @@ _REASONS: dict[Reason, str] = {
     "express material": "Express material",
     "material left": "Material left",
     "late": "Late orders",
+    "lost customers": "Customers lost",
     "paint": "Paint thrown away",
     "energy": "Energy",
     "repair parts": "Repair parts",
@@ -168,7 +178,9 @@ class _Shown:
 
 def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     """What `bikefactory money` prints about a run that is over."""
-    finished, bikes, weeks = run.finished(), bikes_in_a_row(days), weeks_of_orders(days)
+    finished, planned, weeks = run.finished(), bikes_in_a_row(days), weeks_of_orders(days)
+    bikes = [bike for bike in planned if bike.id in finished]
+    stayed_away = len(planned) - len(bikes)
     log = run.log()
     used = [(event.order, event.amount) for event in log if isinstance(event, UsedEvent)]
     sums = add_up(factory, bikes, len(days), run.entries() or [], finished, used)
@@ -178,13 +190,15 @@ def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     played = run.summary()
     stopped = played.colour_changes * weeks - sums.times["paint"] if played else 0
     details: dict[Reason, str] = {
-        "sale": count(sums.bikes, "bike"),
+        "sale": count(sums.bikes, "bike")
+        + (f", {stayed_away:,} never ordered" if stayed_away else ""),
         "materials": count(sums.times["materials"], "purchase")
         if factory.stock
         else f"{count(sums.times['materials'], 'bike')} begun",
         "express material": f"on top, for {count(sums.times['express material'], 'purchase')}",
         "material left": "in the warehouse, or on its way",
         "late": f"{late:,} late, {never:,} never finished",
+        "lost customers": "until the reputation is back at 100%",
         "paint": count(sums.times["paint"], "colour change")
         # By a breakdown: the machine still has the old colour, so nothing was thrown away yet.
         + (f", {stopped:.0f} stopped" if stopped else ""),
@@ -224,6 +238,7 @@ def _reason_by_reason(sums: Accounts, shown: _Shown, details: Mapping[Reason, st
     only_if_any = (
         "express material",
         "material left",
+        "lost customers",
         "conversion",
         "express part",
         "mechanic who stays",
@@ -293,6 +308,8 @@ def _day_by_day(sums: Accounts, shown: _Shown, has_stock: bool) -> str:
         if has_stock
         else "A bike's materials are paid when it is begun, its price at the end"
     )
+    if sums.totals["lost customers"]:
+        paid += ".\nCustomers lost count on the last day"
     return f"Day by day. {paid}:\n" + table(headers, rows, right=range(1, 5))
 
 
@@ -319,6 +336,8 @@ def paid_for(factory: Factory, days: Sequence[Day], run: Simulation, name: str) 
     """What `bikefactory money --order` prints: every amount of an order or of one bike."""
     order, currency = called(name, days), money_of(factory).currency
     at = partial(clock, day_start=factory.opens, several_days=len(days) > 1)
+    if never := never_came(order, run, at):
+        return never
     amounts = [
         (entry.minute, _REASONS[entry.reason], entry.machine or "", entry.cents)
         for entry in run.entries() or []

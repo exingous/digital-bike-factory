@@ -31,6 +31,7 @@ from bikefactory.simulator import (
     Simulation,
     Summary,
     UsedEvent,
+    Week,
 )
 from bikefactory.stock import kinds
 
@@ -176,7 +177,7 @@ class Warehouse:
 @dataclass(frozen=True)
 class RunNumbers:
     summary: Summary | None  # None: no orders
-    bikes: tuple[BikeResult, ...]
+    bikes: tuple[BikeResult, ...]  # without those that were never ordered
     average_minutes_late: float  # over all bikes: 0 for one on time
     busy: Busy
     jams: tuple[Jam, ...]  # the one that cost the most first
@@ -187,14 +188,17 @@ class RunNumbers:
     stays: tuple[RepairEvent, ...]  # each time a mechanic stayed after the shift
     calls: tuple[CallEvent, ...]  # each one that was made
     warehouse: Warehouse | None  # None: all material is always there
+    reputation: tuple[Week, ...] | None  # until it is back at 100. None: it can't be lost
 
 
 def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNumbers:
     """Count a run that is over."""
-    bikes = bikes_in_a_row(days)
+    planned = bikes_in_a_row(days)
     log, finished, on_time, late = run.log(), run.finished(), run.on_time(), run.minutes_late()
+    bikes = [bike for bike in planned if bike.id in finished]
+    weeks = run.reputation()
     end = (len(days) - 1) * MINUTES_PER_DAY + open_minutes(factory)  # last closing time
-    last_new_order = max((bike.release for bike in bikes), default=end)
+    last_new_order = max((bike.release for bike in planned), default=end)
     busy_days = min(last_new_order // MINUTES_PER_DAY + 1, len(days))
     downtimes = _downtimes(end, log)
     blocks = _blocks(end, log, downtimes)
@@ -213,6 +217,7 @@ def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNu
         tuple(event for event in log if isinstance(event, RepairEvent) and event.what == "stays"),
         tuple(event for event in log if isinstance(event, CallEvent)),
         _warehouse(factory, len(days), busy_days, log, end) if factory.stock else None,
+        None if weeks is None else tuple(weeks),
     )
 
 

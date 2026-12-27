@@ -82,7 +82,7 @@ from bikefactory.records import (
     code_version,
     played_before,
 )
-from bikefactory.report import journey, summary, who_chose
+from bikefactory.report import how_it_moves, journey, summary, who_chose
 from bikefactory.rules import (
     ABOUT,
     COURSE_FILE,
@@ -201,6 +201,17 @@ def _material(factory: Factory) -> str:
     )
 
 
+def _reputation(factory: Factory) -> str:
+    rules = factory.reputation
+    if rules is None:
+        return "Late orders cost no reputation: every order comes."
+    return textwrap.fill(
+        f"The reputation starts at {rules.starts_at}%. With 95%, only 95 of 100 customers order. "
+        f"{how_it_moves(rules)}.",
+        80,
+    )
+
+
 def _shifts(factory: Factory) -> str:
     rows = [
         [
@@ -297,6 +308,7 @@ def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
         _room(factory),
         _carts(factory),
         _material(factory),
+        _reputation(factory),
         "Base minutes per bike (- = the bike skips this step):\n"
         + _by_step(factory, "Model", models),
         f"Typical variation around these times: {factory.step_time_variation_percent:g}%\n"
