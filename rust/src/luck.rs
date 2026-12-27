@@ -101,4 +101,14 @@ mod tests {
         ];
         assert_eq!(published.map(|_| luck.next()), published);
     }
+
+    #[test]
+    fn a_name_gives_the_same_luck_on_every_computer() {
+        // Worked out by a few lines of Python, to the last digit.
+        let mut luck = Luck::of("orders of website 1, week 0");
+        let distances = [-0.33725745071271584, -1.2157836528718384];
+        assert_eq!(luck.two_distances(), distances);
+        assert_eq!(luck.time_until(5.0), 0.01762248670851354);
+        assert_eq!(luck.below(1000), 45);
+    }
 }
