@@ -847,12 +847,11 @@ Firefox is more than twice as slow as Chrome (not tried yet).
 ## D-056 · My factory: describe it, train, get advice, run it live
 Status: accepted · 2026-12-26 · Decided by: Leo
 Context: The page shows one factory that is always the same. Leo wants something that the boss of a bike factory would want to use at once.
-Decision: the website becomes five steps.
-1. Describe the factory: machines and their places, workers, orders a day, room, money to invest. A typical one is filled in; past orders are optional.
-2. Train for it. Every factory learns from nothing, never from the network of another one.
+Decision: the website becomes four steps, each with the real 3D factory beside it (Leo liked the prototype on 2026-12-26).
+1. Factory: machines and their places, workers, orders a day, room, money to invest. A typical one is filled in; past orders are optional.
+2. Train: every factory learns from nothing, never from the network of another one.
 3. Advice: what to buy, sell, store, move or convert, with the extra profit, the margin of error and the weeks until it is paid back.
-4. Live: the orders come in one by one, and the network runs against the other methods.
-5. What if: break something, and see the answer and its price.
+4. Run: the orders come in one by one, and the network runs against the other methods. Break something, and see the answer and its price.
 - The machine market (E13) is therefore built before v1.0. The contest of a visitor against the brain (E14-S02) stays after it.
 Why: buying and selling is the first thing a boss wants to know. A network from one factory would not work in a very different one.
 Rejected: the market after v1.0, the advice would miss its best part; starting from a network trained elsewhere, quicker, but it fails where factories differ.
@@ -882,3 +881,16 @@ Why: the profit is the one goal already (D-046), so a machine has to pay itself 
 Rejected: A, coins don't say if the factory makes a profit; C, buying is then always good until the floor is full.
 Consequences: + one currency, and advice that a boss can check / − prices are invented examples until somebody types in real offers ·
 Revisit if: visitors compete with the brain (E14-S02) and need the same start.
+
+## D-059 · The machine to buy is found by trying each one
+Status: accepted · 2026-12-26 · Decided by: Leo · Resolves: Q-E13-S01
+Context: the advice has to name the best purchase. Measured in research_notes/machine-choice: there are 10 kinds of machines.
+Options: A) try every purchase on the same weeks, keep the best, and try again with it  B) the genetic algorithm looks for whole sets of machines
+C) the network buys too
+Decision: A. A sale is tried in the same way. The genetic algorithm stays what it is, the opponent of the network.
+Example: one more paint booth brings $2,574 ± 446 a week, a test bench $1,298 ± 331, a cutting table $274 ± 332, which is a tie. Both of the
+first two together bring $3,915 ± 551, about their sum, so one after the other finds them.
+Why: trying all 10 takes about a minute, and one sentence explains it. A cleverer search would find the same.
+Rejected: B, more code for the same answer; C, a purchase pays off weeks later, which is very hard to learn.
+Consequences: + simple, and each gain has its margin of error / − two machines that only help together could be missed; one pair was tried
+· Revisit if: a larger catalogue makes trying everything slow, or a pair is found that is worth much more than its sum.

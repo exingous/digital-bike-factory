@@ -2950,20 +2950,20 @@ No extra notes.
 
 | Story | Type | Priority | Size | Model | Tokens |
 |---|---|---|---|---|---:|
-| [E13-S01](#e13-s01) Decide who buys, and when | decision | must | S | Opus 5.6 | 60k |
+| [E13-S01](#e13-s01) Decide how the machine to buy is found | decision | must | S | Opus 5.6 | 60k |
 | [E13-S02](#e13-s02) Decide what a machine costs | decision | must | S | Opus 5.6 | 60k |
-| [E13-S03](#e13-s03) Open the machine market | feature | must | M | Opus 5.6 | 110k |
+| [E13-S03](#e13-s03) List the machines that can be bought and sold | feature | must | M | Opus 5.6 | 110k |
 | [E13-S04](#e13-s04) Buy, move and sell machines | feature | must | L | Opus 5.6 | 200k |
-| [E13-S05](#e13-s05) Train the architect | feature | must | L | Opus 5.6 | 200k |
+| [E13-S05](#e13-s05) Say which machine to buy | feature | must | L | Opus 5.6 | 200k |
 
 <a id="e13-s01"></a>
-#### E13-S01 · Decide who buys, and when
+#### E13-S01 · Decide how the machine to buy is found
 
 `decision` · priority **must** · size **S** · ~60k tokens on **Opus 5.6** (needs judgement with Leo)
 
 > As Leo, I want to choose this with its consequences in front of me: How does the brain decide to buy, sell or move a machine?
 
-E12-S01 measured one more machine at each step: only Paint (+3.0 points) and Test (+2.5) matter today. No extra notes.
+Decided: D-059, try each purchase on the same weeks and keep the best. The options below are the old ones.
 
 **Decision:** How does the brain decide to buy, sell or move a machine?
 
@@ -3019,26 +3019,25 @@ D-045 gives real money before this story, so coins are no longer needed (option 
 **Tags:** `decision`
 
 <a id="e13-s03"></a>
-#### E13-S03 · Open the machine market
+#### E13-S03 · List the machines that can be bought and sold
 
 `feature` · priority **must** · size **M** · ~110k tokens on **Opus 5.6** (well-defined feature)
 
-> As Leo, I want a shop window of machines that differ for good reasons, so that choosing one is a real decision.
+> As the boss of a bike factory, I want to compare machines with my own prices, so that the advice is about real offers.
 
-Ideas: new (dear, reliable), second-hand (cheap, breaks more often), fast, small, one that does two steps, and an automatic one that works without a worker. All invented, and the file says so. From the old E11-S07: for a purchase, say after how many weeks it is paid back, or that it never is.
+D-058, D-059. One machine for each of the 10 steps, no more. Prices are examples and the page says so; everybody can type in their own.
 
 **Acceptance criteria**
 
-- Each offer has a price, a size on the map, a speed, how often it breaks, and the days until delivery
-- Every week there are other offers, and a used machine can be sold for less than it cost; same seed, same offers
-- No offer is better than another in everything
-- An impossible offer is refused with the reason
+- Each machine has a price, a price when it is sold, and the days until delivery
+- Every price can be changed
+- What is impossible is refused with the reason
 
 **Subtasks**
 
 
 **Depends on:** [E13-S02](#e13-s02), [E12-S04](#e12-s04), [E18-S01](#e18-s01)  
-**Check:** `bikefactory show market --week 3`  
+**Check:** `bikefactory show machines`  
 
 <a id="e13-s04"></a>
 #### E13-S04 · Buy, move and sell machines
@@ -3063,26 +3062,26 @@ Moving is not free: the machine stands still while it is moved and set up again.
 **Check:** Run a month with a purchase in week 2  
 
 <a id="e13-s05"></a>
-#### E13-S05 · Train the architect
+#### E13-S05 · Say which machine to buy
 
 `feature` · priority **must** · size **L** · ~200k tokens on **Opus 5.6** (a new kind of search, judged honestly)
 
-> As Leo, I want a brain that finds which machine to buy and where to put it, so that the factory gets better by itself.
+> As the boss of a bike factory, I want to know which machine to buy first, so that my money goes where it earns the most.
 
-It tries changes on training weeks only. Opponents: change nothing; buy for the longest queue and put it in the nearest free place; and a random change.
+D-059: play the same tuning weeks once with each purchase or sale, keep the best, and try again with it. Weeks that chose nothing then judge the result.
 
 **Acceptance criteria**
 
-- It proposes purchases, sales and moves, each with what it expects to win and why, in plain words
-- On weeks it never saw, its factory is compared with those of the opponents, with the same budget and margins of error; a tie is a tie
+- Each purchase and sale has its extra profit a week, the margin of error and the weeks until it is paid back
+- The gain that is shown comes from weeks that did not choose the machine; a tie is a tie
 - If buying nothing is best, it says so
-- The fast brain runs the new factory without new training, and it is measured what training again would add
+- It is measured what training again for the new factory would add
 
 **Subtasks**
 
 
 **Depends on:** [E13-S04](#e13-s04), [E12-S06](#e12-s06)  
-**Check:** `bikefactory architect` shows its plan and the comparison  
+**Check:** `bikefactory advice` shows the table  
 
 ## M4 · Live twin
 

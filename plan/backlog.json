@@ -5172,10 +5172,10 @@
       "stories": [
         {
           "id": "E13-S01",
-          "title": "Decide who buys, and when",
+          "title": "Decide how the machine to buy is found",
           "type": "decision",
           "user_story": "As Leo, I want to choose this with its consequences in front of me: How does the brain decide to buy, sell or move a machine?",
-          "description": "E12-S01 measured one more machine at each step: only Paint (+3.0 points) and Test (+2.5) matter today. No extra notes.",
+          "description": "Decided: D-059, try each purchase on the same weeks and keep the best. The options below are the old ones.",
           "acceptance_criteria": [
             "Leo sees each option with a concrete consequence, and chooses",
             "kb/04 records the choice and its Why; answered questions leave kb/03"
@@ -5222,7 +5222,7 @@
             "decision"
           ],
           "check": "kb/04 has the entry",
-          "status": "todo"
+          "status": "done"
         },
         {
           "id": "E13-S02",
@@ -5279,15 +5279,14 @@
         },
         {
           "id": "E13-S03",
-          "title": "Open the machine market",
+          "title": "List the machines that can be bought and sold",
           "type": "feature",
-          "user_story": "As Leo, I want a shop window of machines that differ for good reasons, so that choosing one is a real decision.",
-          "description": "Ideas: new (dear, reliable), second-hand (cheap, breaks more often), fast, small, one that does two steps, and an automatic one that works without a worker. All invented, and the file says so. From the old E11-S07: for a purchase, say after how many weeks it is paid back, or that it never is.",
+          "user_story": "As the boss of a bike factory, I want to compare machines with my own prices, so that the advice is about real offers.",
+          "description": "D-058, D-059. One machine for each of the 10 steps, no more. Prices are examples and the page says so; everybody can type in their own.",
           "acceptance_criteria": [
-            "Each offer has a price, a size on the map, a speed, how often it breaks, and the days until delivery",
-            "Every week there are other offers, and a used machine can be sold for less than it cost; same seed, same offers",
-            "No offer is better than another in everything",
-            "An impossible offer is refused with the reason"
+            "Each machine has a price, a price when it is sold, and the days until delivery",
+            "Every price can be changed",
+            "What is impossible is refused with the reason"
           ],
           "subtasks": [],
           "decision": null,
@@ -5306,7 +5305,7 @@
             "effort": "high"
           },
           "tags": [],
-          "check": "`bikefactory show market --week 3`",
+          "check": "`bikefactory show machines`",
           "status": "todo"
         },
         {
@@ -5343,15 +5342,15 @@
         },
         {
           "id": "E13-S05",
-          "title": "Train the architect",
+          "title": "Say which machine to buy",
           "type": "feature",
-          "user_story": "As Leo, I want a brain that finds which machine to buy and where to put it, so that the factory gets better by itself.",
-          "description": "It tries changes on training weeks only. Opponents: change nothing; buy for the longest queue and put it in the nearest free place; and a random change.",
+          "user_story": "As the boss of a bike factory, I want to know which machine to buy first, so that my money goes where it earns the most.",
+          "description": "D-059: play the same tuning weeks once with each purchase or sale, keep the best, and try again with it. Weeks that chose nothing then judge the result.",
           "acceptance_criteria": [
-            "It proposes purchases, sales and moves, each with what it expects to win and why, in plain words",
-            "On weeks it never saw, its factory is compared with those of the opponents, with the same budget and margins of error; a tie is a tie",
+            "Each purchase and sale has its extra profit a week, the margin of error and the weeks until it is paid back",
+            "The gain that is shown comes from weeks that did not choose the machine; a tie is a tie",
             "If buying nothing is best, it says so",
-            "The fast brain runs the new factory without new training, and it is measured what training again would add"
+            "It is measured what training again for the new factory would add"
           ],
           "subtasks": [],
           "decision": null,
@@ -5369,7 +5368,7 @@
             "effort": "xhigh"
           },
           "tags": [],
-          "check": "`bikefactory architect` shows its plan and the comparison",
+          "check": "`bikefactory advice` shows the table",
           "status": "todo"
         }
       ]

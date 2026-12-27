@@ -1,12 +1,14 @@
 # Digital bike factory: objective and plan
-Rewritten on 22 December 2026 at Leo's request, and turned towards money and 3D on 24 December 2026 (D-042). The first version (a tiny factory and an AI
+Rewritten on 22 December 2026 at Leo's request, and turned towards money and 3D on 24 December 2026 (D-042),
+and towards your own factory on 26 December 2026 (D-056). The first version (a tiny factory and an AI
 made of 3 numbers) is in git history.
 
 ## In one sentence
-**Watch a neural network learn to run a bike factory for the most profit, in 3D, then break the factory and see how it copes.**
+**Describe your bike factory, let a neural network learn to run it for the most profit, get advice on which machine to buy, and
+watch it run live in 3D, also when something breaks.**
 
 ## The problem
-30 machines, 40 workers in two shifts, 12 bike models and 200 orders a day. Only 20 workers
+30 machines, 40 workers in two shifts, 12 bike models and 220 orders a day. Only 20 workers
 are present at a time, so machines wait for people. One central brain runs the floor: it
 decides which worker does which bike on which machine, and where to send the mechanic. That
 happens more than a thousand times a day, and each choice changes all the later ones.
@@ -52,20 +54,24 @@ The tiny factory (4 machines, 3 workers) stays as a test case that can be checke
    better, away from those that did worse, and starts again on new weeks.
 4. **It plays for profit.** Late bikes, wasted paint and refused orders are all in that one number (D-046).
 
-**The training room.** A page on your own computer starts a training, continues an older one, for some generations or some
-hours, and shows each new network running the factory.
+**The training runs on the website**, in the visitor's browser, as fast as on the Mac (D-055). It can be paused, saved as a file and
+continued. Each factory learns from nothing, because a network from one factory would not work in a very different one.
 
 When running the factory, the trained network chooses at once, without simulating the future.
 
 ## What a visitor sees
-One web page, nothing to install:
+One website, nothing to install, in four steps (D-056):
+- **Factory:** your machines and their places. A typical factory is filled in, and each change is played through at once.
+- **Train:** the network learns to run it, and every number of the training can be seen.
+- **Advice:** which machine to buy, move or sell, what it brings a week, and after how many weeks it is paid back.
+- **Run:** the orders come in one by one, against the other methods in the same week. Break something and see the answer.
+
+On all of them:
 - **The factory:** one large factory in 3D, with every machine, worker and bike at work. Turn it, zoom in, see jams grow.
 - **The money:** what came in, what went out, and why, at every minute.
 - **The brain:** click any choice and see the network score the possible trios
   (worker, bike, machine), and why.
-- **The learning:** slide from the untrained network to the trained one, on the same day.
 - **What if:** break a machine for an hour or for days, send workers home, add rush orders; compare before and after.
-- **What next:** "this is what I have, what can I do?" The page says which change would earn the most.
 
 ## Proving it, honestly
 - Every method plays the same days, and no AI has seen the test days.
@@ -86,10 +92,10 @@ Beating the genetic algorithm with the network is a goal, not a promise.
 |---|---|
 | M1 The factory | A day of the large factory runs, is checked and scored; rules compete fairly |
 | M2 The AI | The genetic algorithm and the network are trained and judged |
-| M3 The real factory and the show | A map with limited room, money, machines that can be converted; a 3D page, a training room, the final judgement, v1.0 |
+| M3 The real factory and the show | A map with limited room, money, machines that can be converted, bought and sold; a 3D website where anybody describes a factory, trains for it and gets advice; the final judgement, v1.0 |
 | M4 Live twin | Optional, after v1.0: follow and steer an emulated real factory |
 | M5 The people | After v1.0: workers with stats, shifts and breaks, assigned to a place and a time |
-| M7 The machine market | Right after v1.0: with the money it earned, the brain buys, moves and sells machines to build a better factory; visitors get the same budget and try to beat it |
+| M7 The contest | After v1.0: visitors get the same money as the brain and try to build a better factory |
 
 Until M4 this is a simulation-based twin: no real factory feeds it.
 
