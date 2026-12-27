@@ -1,6 +1,7 @@
 """The rules that the AI has to beat: which job each one starts, and how the expert is tuned."""
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
 
 from bikefactory.aim import aim
@@ -10,6 +11,7 @@ from bikefactory.rules import (
     FACTS,
     MORE_FACTS,
     SOONER_FACTS,
+    STOCK_FACTS,
     ExpertSettings,
     Network,
     Rule,
@@ -402,16 +404,21 @@ YES = 0.1
 
 
 def network(
-    numbers: dict[tuple[str, int], float], more: bool = False, sooner: bool = False
+    numbers: Mapping[tuple[str, int], float],
+    more: bool = False,
+    sooner: bool = False,
+    stock: bool = False,
 ) -> Network:
     """The one that has these numbers and 0 everywhere else, to work its scores out by hand. Each
     number says how much something counts for one of the 16 units that read it. `more`: it also
-    reads the facts about conversions, and `sooner`: those about express parts."""
+    reads the facts about conversions, `sooner`: those about express parts, and `stock`: all of
+    these and those about material."""
     read_first = [*FACTS, "a repair", "start"]
     read_second = [f"{of} {unit}" for of in ("own", "average") for unit in range(16)]
     rows = [*read_first, *read_second, "second start", "last"]  # as in rust/src/network.rs
-    rows += [*MORE_FACTS] * more + [*SOONER_FACTS] * sooner
-    all_numbers = [0.0] * len(new_network(1, with_more=more, with_sooner=sooner).numbers)
+    rows += [*MORE_FACTS] * (more or stock) + [*SOONER_FACTS] * (sooner or stock)
+    rows += [*STOCK_FACTS] * stock
+    all_numbers = [0.0] * len(new_network(1, more, sooner, stock).numbers)
     assert len(all_numbers) == 16 * len(rows)
     for (what, unit), number in numbers.items():
         all_numbers[16 * rows.index(what) + unit] = number
@@ -484,10 +491,18 @@ def test_tuning_leaves_the_settings_alone_that_change_nothing_in_this_factory() 
         return dict(tune(factory, 3, rounds, runs=1, say=lambda line: None))
 
     start = tuned(True, rounds=0)
-    never_tuned = {"help_must_win_hours"}
+    # Nor what it buys: here everything is always there.
+    never_tuned = {"help_must_win_hours", "days_to_spare", "express_days_to_spare"}
     for converts, unchanged in (False, {"conversion_must_ease"}), (True, set()):
         now = tuned(converts)
         assert {name for name in start if now[name] == start[name]} == unchanged | never_tuned
+
+    # Where material has to be bought, that can be tuned alone. All the rest stays as it was.
+    with_stock = load_factory(ROOT / "data/factory-with-stock.json")
+    before = EXPERT.model_copy(update={"days_to_spare": 9.0, "express_days_to_spare": 9.0})
+    after = tune(with_stock, 1, 1, runs=1, say=lambda line: None, only_buying=before)
+    changed = {name for name, value in after if value != getattr(before, name)}
+    assert changed == {"days_to_spare", "express_days_to_spare"}
 
 
 def test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_weeks() -> None:

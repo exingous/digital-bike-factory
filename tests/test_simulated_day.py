@@ -695,6 +695,7 @@ def test_the_rules_of_the_floor_hold_on_many_random_days() -> None:
             paid_for["ExpressPart"],
             paid_for["Call"],
             paid_for["Repair"],  # done by a mechanic who may stay
+            0,  # nobody has to buy material here
         ]
 
         finished = played.finished()

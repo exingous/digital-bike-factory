@@ -433,6 +433,7 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
     for new in (
         *(new_network(seed, with_more=True) for seed in (2, 5)),
         *(new_network(seed, with_more=True, with_sooner=True) for seed in (1, 2)),
+        new_network(1, with_stock=True),  # it also buys the material
     ):
         rules.append(Network([number or luck.gauss(0, 0.3) for number in new.numbers]))
     hard = shorter(Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, "hard"))
