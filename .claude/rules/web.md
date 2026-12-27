@@ -11,7 +11,7 @@ paths:
   canvas for phones and screens without 3D. Both draw the same state (day.ts, walks.ts), so a new rule of the factory shows in both.
 - Visitors watch weeks of the pool `website`, which nobody learns from, is tuned on or is judged on.
 - Every number on the page comes from the simulator, and a test compares it with Python's.
-- The visitor's browser plays the week with the Rust simulator. Python draws the luck and writes the files:
+- The visitor's browser makes up and plays the week with the same Rust code as Python. Python only writes the files:
   after a change of the network, the factory or the rules `make website-files`, and commit them.
 - Orange is only for trouble with room. No meaning by colour alone.
 - Nothing from other servers: no fonts, no scripts, no counters. Few packages, exact versions.
