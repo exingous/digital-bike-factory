@@ -306,6 +306,23 @@ impl Step {
     }
 }
 
+/// What one unfinished bike adds to the counts below.
+#[derive(Default)]
+struct Brings {
+    work: f64,
+    is_late: bool,
+    waits: Option<Waits>,
+}
+
+/// If the bike waits for a step: its work there, its points, less if it has time to spare, and its
+/// colour if it waits for paint.
+struct Waits {
+    step: usize,
+    work: f64,
+    pressing: f64,
+    colour: Option<usize>,
+}
+
 /// The floor counted once for all the options of one choice.
 ///
 /// `'a` says that a `Moment` only borrows the factory and the floor, so Rust will not let it
@@ -313,6 +330,8 @@ impl Step {
 pub struct Moment<'a> {
     factory: &'a Factory,
     floor: &'a Floor,
+    /// How many minutes the factory has been open since the first morning.
+    open_until_now: f64,
     steps: Vec<Step>,
     /// Bikes that wait to be painted, by colour.
     wait_for_colour: Vec<f64>,
@@ -325,6 +344,7 @@ impl Moment<'_> {
         let mut moment = Moment {
             factory,
             floor,
+            open_until_now: open_minutes_until(floor.now, factory.numbers.open_minutes) as f64,
             steps: vec![Step::default(); factory.numbers.base_minutes[0].len()],
             wait_for_colour: Vec::new(),
             all_the_work: 0.0,
@@ -333,8 +353,19 @@ impl Moment<'_> {
         moment.count_machines();
         moment.count_workers();
         moment.count_places();
+        let mut before = None;
+        let mut brings = Brings::default();
         for &place in &floor.unfinished {
-            moment.count_bike(&floor.bikes[place]);
+            let bike = &floor.bikes[place];
+            // Many bikes in a row can be equal: what they bring is worked out once.
+            let is_equal = |other: usize| {
+                bike.same_order_before == before && floor.bikes[other].state == bike.state
+            };
+            if !before.is_some_and(is_equal) {
+                brings = moment.look_at(bike);
+            }
+            moment.add(&brings);
+            before = Some(place);
         }
         for step in &mut moment.steps {
             let machines = step.machines.max(1.0);
@@ -392,14 +423,16 @@ impl Moment<'_> {
     /// Of a job that somebody is at, the rest is still to do. A blocked bike and one on its way have
     /// their later steps still to do, but they wait at none of them yet. All of the way that a bike is
     /// on counts, although a part of it may be done.
-    fn count_bike(&mut self, bike: &Bike) {
+    fn look_at(&self, bike: &Bike) -> Brings {
         let factory = self.factory;
         let after = |step| {
             let work = factory.work_after(step, &bike.order);
             (work, factory.ways_after(step, &bike.order))
         };
+        let time_left = self.minutes_until(bike.order.deadline);
+        let mut waits = None;
         let (work, ways) = match bike.state {
-            BikeState::Finished { .. } | BikeState::Refused => return,
+            BikeState::Finished { .. } | BikeState::Refused => (0.0, 0.0), // not in `unfinished`
             BikeState::InWork {
                 step,
                 worker,
@@ -413,27 +446,41 @@ impl Moment<'_> {
                 after(factory.step_before(bike.order.model, next_step))
             }
             BikeState::WaitingFor { step } | BikeState::Paused { step, .. } => {
-                let Some(work) = work_left(factory, bike) else {
-                    return; // cannot happen: it waits
-                };
-                self.count_waiting_bike(bike, step, &work);
-                (work.in_all, work.ways)
+                // `map_or` gives 0 if there is none, which cannot happen: it waits.
+                let left = work_left(factory, bike);
+                let (here, work, ways) =
+                    left.map_or((0.0, 0.0, 0.0), |left| (left.here, left.in_all, left.ways));
+                let points = factory.numbers.score.points(bike.order.rush) as f64;
+                waits = Some(Waits {
+                    step,
+                    work: here,
+                    pressing: points * pressing(time_left - work - ways, 30.0),
+                    colour: bike
+                        .order
+                        .colour
+                        .filter(|_| step == factory.numbers.paint_step),
+                });
+                (work, ways)
             }
         };
-        self.all_the_work += work;
-        if self.minutes_until(bike.order.deadline) < work + ways {
-            self.late_bikes += 1.0;
+        Brings {
+            work,
+            is_late: time_left < work + ways,
+            waits,
         }
     }
 
-    fn count_waiting_bike(&mut self, bike: &Bike, step: usize, work: &WorkLeft) {
-        let to_spare = self.minutes_until(bike.order.deadline) - work.in_all - work.ways;
-        let points = self.factory.numbers.score.points(bike.order.rush) as f64;
-        self.steps[step].work_waiting += work.here;
-        self.steps[step].pressing += points * pressing(to_spare, 30.0);
-        if step == self.factory.numbers.paint_step
-            && let Some(colour) = bike.order.colour
-        {
+    fn add(&mut self, bike: &Brings) {
+        self.all_the_work += bike.work;
+        if bike.is_late {
+            self.late_bikes += 1.0;
+        }
+        let Some(waits) = &bike.waits else {
+            return;
+        };
+        self.steps[waits.step].work_waiting += waits.work;
+        self.steps[waits.step].pressing += waits.pressing;
+        if let Some(colour) = waits.colour {
             if self.wait_for_colour.len() <= colour {
                 self.wait_for_colour.resize(colour + 1, 0.0);
             }
@@ -443,9 +490,7 @@ impl Moment<'_> {
 
     /// Opening minutes from now; below 0 for a time that is past. The night doesn't count.
     fn minutes_until(&self, minute: u64) -> f64 {
-        let open_until =
-            |minute| open_minutes_until(minute, self.factory.numbers.open_minutes) as f64;
-        open_until(minute) - open_until(self.floor.now)
+        open_minutes_until(minute, self.factory.numbers.open_minutes) as f64 - self.open_until_now
     }
 
     pub fn job(&self, trio: &Trio) -> Job {
