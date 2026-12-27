@@ -1,6 +1,9 @@
 //! What Python sees: `import bikefactory_core`. No rules here, only the passage.
 
+use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
+
+pyo3::create_exception!(bikefactory_core, PoolError, PyRuntimeError);
 
 // `#[...]` lines ask PyO3 to write the code that connects the function to Python.
 #[pymodule]
@@ -14,6 +17,7 @@ mod bikefactory_core {
     use crate::express::ExpressPart;
     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
     use crate::facts::{CONVERSION_FACTS, Fact, JOB_FACTS, REPAIR_FACTS, SOONER_FACTS};
+    use crate::made_up::{self, BreakdownSize, Kind, LuckNumbers, Pool};
     use crate::map;
     use crate::money::Reason;
     use crate::network::{self, Network};
@@ -25,6 +29,21 @@ mod bikefactory_core {
     use crate::weighted_sum::Weights;
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
+
+    #[pymodule_export]
+    const WORKING_DAYS: u64 = made_up::WORKING_DAYS;
+    #[pymodule_export]
+    const WEEKS: u64 = made_up::WEEKS;
+    #[pymodule_export]
+    const DAYS_TO_FINISH: u64 = made_up::DAYS_TO_FINISH;
+    /// How many `with training` blocks are open. An environment variable, because the processes
+    /// started inside a block get a copy of it: their test runs are closed too.
+    #[pymodule_export]
+    const OPEN_TRAININGS: &str = "BIKEFACTORY_OPEN_TRAININGS";
+
+    /// A test run asked for during training, or a training run outside of it.
+    #[pymodule_export]
+    use super::PoolError;
 
     #[pyfunction]
     fn minutes_for_job(base_minutes: f64, speed: f64) -> PyResult<u32> {
@@ -215,6 +234,84 @@ mod bikefactory_core {
             };
             Ok(self.0.metres[place(from)?][place(to)?])
         }
+    }
+
+    /// How many bikes, model, release, deadline, colour, rush.
+    type OrderNumbers = (u64, usize, u64, u64, Option<usize>, bool);
+
+    /// A Python class around a made-up run that nobody has played yet.
+    #[pyclass]
+    struct MadeUpRun(made_up::MadeUpRun);
+
+    #[pymethods]
+    impl MadeUpRun {
+        #[new]
+        fn new(
+            numbers: LuckNumbers,
+            pool: &str,
+            number: u64,
+            kind: &str,
+            days: u64,
+        ) -> PyResult<MadeUpRun> {
+            let pool = Pool::called(pool).map_err(PyValueError::new_err)?;
+            let kind = Kind::called(kind).map_err(PyValueError::new_err)?;
+            let open = std::env::var(OPEN_TRAININGS).unwrap_or("0".into());
+            made_up::MadeUpRun::new(&numbers, pool, number, kind, days, open != "0")
+                .map(MadeUpRun)
+                .map_err(PoolError::new_err)
+        }
+
+        /// By time, with minutes from the first morning.
+        fn orders(&self) -> Vec<OrderNumbers> {
+            let orders = self.0.orders.iter();
+            let numbers = orders.map(|order| {
+                let Order {
+                    model,
+                    release,
+                    deadline,
+                    colour,
+                    rush,
+                } = order.each;
+                (order.quantity, model, release, deadline, colour, rush)
+            });
+            numbers.collect()
+        }
+
+        fn percents(&self) -> Vec<Vec<u64>> {
+            self.0.percents.clone()
+        }
+
+        fn breakdowns(&self) -> Vec<BreakdownNumbers> {
+            self.0.breakdowns.iter().map(breakdown_numbers).collect()
+        }
+
+        /// At its first choice, without a way back through Python.
+        fn start(&self, factory: FactoryNumbers) -> PyResult<Simulation> {
+            let factory = Factory::new(factory).map_err(PyValueError::new_err)?;
+            let started = self.0.start(factory).map_err(PyValueError::new_err)?;
+            Ok(Simulation(started))
+        }
+    }
+
+    /// The step times of days that were not made up, for `bikes` bikes. A seed of one's own can't
+    /// give the luck of a pool: that has other names.
+    #[pyfunction]
+    fn step_times(bikes: usize, steps: usize, typical_gap: f64, seed: &str) -> Vec<Vec<u64>> {
+        made_up::step_times(bikes, steps, typical_gap, &format!("own days {seed}"))
+    }
+
+    /// The same for their breakdowns.
+    #[pyfunction]
+    fn breakdowns(
+        sizes: Vec<BreakdownSize>,
+        machines: u64,
+        open_minutes: u64,
+        days: u64,
+        seed: &str,
+    ) -> Vec<BreakdownNumbers> {
+        let whose = format!("own days {seed}");
+        let drawn = made_up::breakdowns(&sizes, machines, open_minutes, days, &whose);
+        drawn.iter().map(breakdown_numbers).collect()
     }
 
     /// A Python class around the simulator.
