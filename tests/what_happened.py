@@ -279,8 +279,8 @@ def what_happened(
 def _when_a_blocked_bike_got_its_place(
     simulation: Simulation,
 ) -> dict[tuple[str, str, str], int]:
-    """Order, machine and next step -> the minute, of the bikes that found no place there. A bike can
-    come back to a machine that was converted meanwhile."""
+    """Order, machine and next step -> the minute, of the bikes that found no place there. A bike
+    can come back to a machine that was converted meanwhile."""
     since: dict[tuple[str, str, str], int] = {}
     blocked = set()
     for event in simulation.log():

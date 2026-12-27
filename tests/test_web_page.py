@@ -41,6 +41,7 @@ from bikefactory.orders import (
     MINUTES_PER_DAY,
     Order,
     bikes_in_a_row,
+    open_minutes,
     orders_in_a_row,
 )
 from bikefactory.results import run_numbers
@@ -328,8 +329,12 @@ def shorter(run: Run) -> Run:
     is due in a day or two instead of weeks, so that many bikes are late."""
 
     def soon(order: Order) -> Order:
-        wait = (order.deadline - order.release) // 10
-        return order.model_copy(update={"deadline": order.release + wait})
+        day, minute = divmod(
+            order.release + (order.deadline - order.release) // 10, MINUTES_PER_DAY
+        )
+        # Never in the night, as in every made-up run: then at midnight.
+        deadline = day * MINUTES_PER_DAY + min(minute, open_minutes(run.factory))
+        return order.model_copy(update={"deadline": deadline})
 
     days = [
         day.model_copy(update={"orders": tuple(soon(order) for order in day.orders)})
