@@ -197,7 +197,7 @@ def test_it_says_how_far_bikes_travelled_how_busy_the_carts_were_and_where_bikes
         tmp_path / "factory.json",
         factory_with(
             map=factory_with()["map"] | {"metres_per_square": 100, "metres_per_minute": 200},
-            carts={"number": 1, "promised_minutes_per_ride": 1},
+            carts={"number": 1},
             shifts={"Day": {"start": "08:00", "end": "08:36"}},
             waiting_places_per_machine={"Weld": 2},
             models={"City": {"minutes": {"Cut": 1, "Weld": 40, "Paint": 20}}},
@@ -299,7 +299,7 @@ def test_a_bike_that_gets_stuck_after_the_last_closing_costs_the_day_nothing() -
     slow = Factory.model_validate(
         factory_with(
             map=factory_with()["map"] | {"metres_per_square": 600},
-            carts={"number": 1, "promised_minutes_per_ride": 1},
+            carts={"number": 1},
             shifts={"Day": {"start": "08:00", "end": "24:00"}},
             models={"City": {"minutes": {"Cut": 20, "Weld": 30}}},
         )

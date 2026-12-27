@@ -223,7 +223,7 @@ def test_a_bike_that_would_block_its_machine_waits_and_one_that_frees_another_go
     # The same with a cart: at 500 the first bike is still on its way, but its place is taken.
     a_cart = {
         "map": json.loads(factory.model_dump_json())["map"],
-        "carts": {"number": 1, "promised_minutes_per_ride": 1},
+        "carts": {"number": 1},
     }
     assert order_of(cutting | one_place | a_cart, first, city, kids) == "first kids city"
     assert order_of(cutting | a_cart, first, city, kids) == "first city kids"
@@ -338,7 +338,7 @@ def test_the_ways_still_to_go_count_in_the_time_to_spare(factory: Factory) -> No
 
     carts: dict[str, object] = {
         "map": drawn | {"metres_per_square": 60, "metres_per_minute": 60},
-        "carts": {"number": 1, "promised_minutes_per_ride": 1},
+        "carts": {"number": 1},
     }
     # The work is the same, so the Kids can be due 9 minutes later and be as pressing.
     for rule in (EXPERT, only({"time to spare after work and ways": -1})):

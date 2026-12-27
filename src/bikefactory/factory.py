@@ -234,8 +234,6 @@ class Carts(_Record):
     """They bring each bike to its next step, along the aisles of the map (D-035)."""
 
     number: Annotated[int, Field(strict=True, gt=0, le=1000)]
-    # What a customer is told: a made-up deadline counts this for each ride, as part of the work.
-    promised_minutes_per_ride: Annotated[int, Field(strict=True, ge=0)]
 
 
 class Conversions(_Record):

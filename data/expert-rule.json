@@ -3,7 +3,7 @@
     "factory": "data/factory.json",
     "on": "tuning runs 1 to 240",
     "seed": 1,
-    "factory_fingerprint": "12e934154445"
+    "factory_fingerprint": "904c6f227c60"
   },
   "settings": {
     "work_takes_times": 2.14,

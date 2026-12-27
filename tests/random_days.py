@@ -138,7 +138,6 @@ def with_carts(luck: random.Random, factory: Factory) -> Factory:
         things.append(f"{machine.step[0]}{number[machine.step[0]]}")
     data["carts"] = {
         "number": luck.choice([1, 1, 2, 4]),
-        "promised_minutes_per_ride": luck.randint(0, 3),
     }
     while True:
         data["map"] = {

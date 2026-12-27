@@ -491,7 +491,7 @@ def with_one_cart(factory: Factory, **changes: object) -> Factory:
     return edited(
         factory,
         map=drawn | {"metres_per_square": 30, "metres_per_minute": 60},
-        carts={"number": 1, "promised_minutes_per_ride": 1},
+        carts={"number": 1},
         **changes,
     )
 

@@ -65,16 +65,10 @@
           "maximum": 1000,
           "title": "Number",
           "type": "integer"
-        },
-        "promised_minutes_per_ride": {
-          "minimum": 0,
-          "title": "Promised Minutes Per Ride",
-          "type": "integer"
         }
       },
       "required": [
-        "number",
-        "promised_minutes_per_ride"
+        "number"
       ],
       "title": "Carts",
       "type": "object"
