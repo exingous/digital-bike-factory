@@ -9,10 +9,12 @@ from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
+import bikefactory_core
+
 from bikefactory.factory import load_factory
 from bikefactory.orders import Day
 from bikefactory.rules import Rule, load_expert, load_genetic, new_network
-from bikefactory.runs import Run, Runs
+from bikefactory.runs import WEEKS, Run, Runs, luck_for_rust
 
 DATA = Path(__file__).parents[1] / "data"
 FACTORY = load_factory(DATA / "factory.json")
@@ -58,8 +60,8 @@ def measure(title: str, count: int, make: Callable[[int], Run]) -> None:
         unfinished.append(list(played.finished().values()).count(None))
     print(
         f"\n{title} ({count} runs, median times)\n"
-        f"  made in Python {statistics.median(making):.1f} ms, handed to Rust "
-        f"{statistics.median(handing_over):.1f} ms\n  played: "
+        f"  made, with a name for everything, {statistics.median(making):.1f} ms, handed back to "
+        f"Rust {statistics.median(handing_over):.1f} ms\n  played: "
         + ", ".join(f"{name} {statistics.median(ms):.1f} ms" for name, ms in playing.items())
         + f"\n  expert rule: on average {statistics.mean(map(len, options)):.0f} choices among "
         f"{statistics.mean(map(statistics.mean, options)):.0f} trios, the mechanic sent "
@@ -67,10 +69,29 @@ def measure(title: str, count: int, make: Callable[[int], Run]) -> None:
     )
 
 
+def measure_making_up(count: int) -> None:
+    """Without names, as for a training."""
+    luck = luck_for_rust(FACTORY)
+
+    def make(days: int, number: int) -> object:
+        return bikefactory_core.MadeUpRun(luck, "tuning", number, "normal", days)
+
+    works: dict[str, Callable[[int], object]] = {
+        "one week": partial(make, 5),
+        f"{WEEKS} weeks": partial(make, 5 * WEEKS),
+        f"{WEEKS} weeks, ready to play": lambda number: POOL.started([number]),
+    }
+    print(f"\nMaking up a run in Rust ({count} runs, median times)")
+    for name, work in works.items():
+        times = [timed(partial(work, number))[0] for number in range(1, count + 1)]
+        print(f"  {name}: {statistics.median(times):.2f} ms")
+
+
 print(
     f"{FACTORY.bikes_per_day} bikes a day, then the days to finish them,\n"
     f"on {platform.system()} {platform.machine()}."
 )
+measure_making_up(200)
 measure("One day of orders", 200, lambda number: POOL.run(number, days=1))
 measure("One day, every order there at opening", 200, lambda n: all_at_opening(POOL.run(n, days=1)))
 measure("Three weeks of orders", 30, POOL.run)
