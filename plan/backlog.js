@@ -3059,7 +3059,10 @@ window.BACKLOG = {
       "E19-S02",
       "E20-S01",
       "E21-S02",
-      "E21-S03"
+      "E21-S03",
+      "E20-S03",
+      "E18-S11",
+      "E20-S04"
      ],
      "priority": "must",
      "size": "L",
@@ -3577,7 +3580,9 @@ window.BACKLOG = {
       "E15-S11",
       "E15-S12",
       "E15-S13",
-      "E15-S14"
+      "E15-S14",
+      "E20-S03",
+      "E20-S04"
      ],
      "priority": "must",
      "size": "L",
@@ -4020,7 +4025,8 @@ window.BACKLOG = {
      "decision": null,
      "resolves": [],
      "depends_on": [
-      "E16-S02"
+      "E16-S02",
+      "E18-S10"
      ],
      "priority": "must",
      "size": "L",
@@ -4126,6 +4132,73 @@ window.BACKLOG = {
      "tags": [],
      "check": "Play a week in your own factory",
      "status": "todo"
+    },
+    {
+     "id": "E18-S10",
+     "title": "Check the factory in Rust",
+     "type": "feature",
+     "user_story": "As the boss of a bike factory, I want to hear at once what cannot work in my factory, so that I don't train on a mistake.",
+     "description": "D-068. What a factory is and when it is valid is in factory.py (pydantic) today, and the page can't use that. Move it to Rust, one group of rules at a time, and let Python and the browser ask Rust.",
+     "acceptance_criteria": [
+      "Python and the browser refuse the same factories with the same words",
+      "Every mistake that is found today is still found, and several at once are all named",
+      "Only Rust knows these rules: the old checks are gone from Python"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E18-S01"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 250000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "Break data/factory.json in five ways and read the same message in the terminal and in the browser",
+     "status": "todo",
+     "result": null
+    },
+    {
+     "id": "E18-S11",
+     "title": "No business rule left in Python",
+     "type": "chore",
+     "user_story": "As Leo, I want all the rules of the business in Rust, so that each rule has one place.",
+     "description": "D-068. The last step of the move. Known today: orders and dates (orders.py), what a bike needs and costs (stock.py, money.py), who can do what (workload.py), what everybody plays for (aim.py). Go through every Python and TypeScript file and list what is left. Learning moves in E18-S02.",
+     "acceptance_criteria": [
+      "A list of every Python and TypeScript file says what it does; none of them decides something about the factory, money, people, orders or stock",
+      "Python keeps the files, commands, reports and charts, and asks Rust for the rest",
+      "Every method plays exactly as before, move for move"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E18-S10",
+      "E18-S02",
+      "E13-S04",
+      "E19-S01",
+      "E20-S03",
+      "E21-S02",
+      "E21-S03",
+      "E20-S04"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 250000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "Read the list, and `make check`",
+     "status": "todo",
+     "result": null
     }
    ]
   },
@@ -4431,6 +4504,69 @@ window.BACKLOG = {
      "tags": [],
      "check": "Click on Noah, then \"What if Noah is ill?\"",
      "status": "todo"
+    },
+    {
+     "id": "E20-S03",
+     "title": "One person teaches another",
+     "type": "feature",
+     "user_story": "As the boss of a bike factory, I want people to teach each other a machine, so that the factory does not depend on one person.",
+     "description": "D-069. The numbers go in the factory file. A lesson is one more thing the brain may start: a job with a teacher and a learner. Mind the speed: with 40 people there are many pairs. Switched off for the published methods until the big training. Measured before (research_notes/people): with everybody there a second sander brings +$111 a week, a tie; without Noah the factory loses $105,212 a week. So lessons only pay with people who are ill by chance (D-070, E20-S04).",
+     "acceptance_criteria": [
+      "Nobody works alone at a step they don't know; a lesson needs a teacher who knows it, and both are busy until the slower job ends",
+      "After enough lessons the learner works alone, slowly at first and faster with each job, worked out by hand in a test",
+      "The network and the genetic algorithm choose by themselves who teaches whom, what and when; no rule by hand does it for them",
+      "The report and the 3D show who teaches whom, and what people can do at the end"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E20-S01",
+      "E20-S04"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 300000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "Play a run with a method that teaches a third person to sand, and read who can sand at the end",
+     "status": "todo",
+     "result": null
+    },
+    {
+     "id": "E20-S04",
+     "title": "People are ill by chance",
+     "type": "feature",
+     "user_story": "As the boss of a bike factory, I want people to be ill now and then during a run, so that the brain gets ready for it as I have to.",
+     "description": "D-070. Drawn in Rust before the run, like breakdowns, from a stream of its own. Off in data/factory.json until the big training, as the stock is. E20-S03 (lessons) comes after it.",
+     "acceptance_criteria": [
+      "Everybody is ill about as many days a year as the factory file says; every method meets the same ill people on the same days",
+      "Nobody knows it before the morning of the first day, and no method can see how long it will last",
+      "The wage is still paid, and the report says who was missing when",
+      "Switched off, everybody plays as before, move for move"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E18-S01"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 150000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`bikefactory run` with illness switched on says who was missing",
+     "status": "todo",
+     "result": null
     }
    ]
   },

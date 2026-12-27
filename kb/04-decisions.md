@@ -181,7 +181,7 @@ Consequences: + every story serves the page or the proof / − fewer technologie
 · Revisit if: v1.0 is out, or feedback shows something essential is missing.
 
 ## D-020 · Rust simulator, Python for the rest
-Status: accepted · 2026-12-22 · Decided by: Leo · Resolves: Q14, Q17 · Replaces D-005
+Status: accepted · 2026-12-22 · Decided by: Leo · Resolves: Q14, Q17 · Replaces D-005 · Changed by: D-068 (every business rule in Rust)
 Context: Training plays thousands of days, and the website must run real what-ifs without a
 server. Two simulators in two languages would have to agree for ever.
 Options: A) Rust core, used from Python and in the browser (WebAssembly)  B) Python with
@@ -1006,3 +1006,44 @@ Example: a method that needs 5 days after the last order pays $22,976 for each o
 Why: a boss pays people until the work is done, and the network would have learned that time costs nothing.
 Rejected: A, see the example; C, somebody has to say what half a bike is worth.
 Consequences: + being quick pays / − one bike that is late at the very end costs a whole factory's wages · Revisit if: a run can go on from a factory that is full, so that it needs no end.
+
+## D-068 · All the rules of the business are in Rust
+Status: accepted · 2026-12-27 · Decided by: Leo · Changes: D-020
+Context: the simulator is in Rust, but Python still decides what a valid factory is, what a bike needs and costs, and who can do what. The website can't use Python.
+Options: A) move the rest to Rust, step by step  B) leave it, and write the checks again for the website  C) all of it in Java, C# or Kotlin, which are made for objects
+Decision: A, and at the end nothing of the business is left in another language (E18-S11).
+- Rust: factory, machines, people, orders, stock, money, reputation, the methods and what they learn. New rules are written there from the start.
+- Python: files, commands, reports and charts. TypeScript: what one sees and clicks. Both ask Rust.
+- One rule has one place, with the words that a boss of a bike factory uses.
+Example: "a step without a machine" is found by the same Rust code when Leo loads a file and when a visitor takes a machine away on the page.
+Why: a rule that is written twice will differ one day, and the page needs these rules (E18-S04). Good design for a business comes from its words and one place for each rule, not from classes.
+Rejected: B, the same rules twice; C, a third language and the simulator again, for nothing that a visitor sees.
+Consequences: + one truth for terminal and website / − more Rust for Leo to read · Revisit if: Rust slows the stories down more than it helps.
+
+## D-069 · People teach each other
+Status: accepted · 2026-12-27 · Decided by: Leo (the rule, and that the network and the genetic algorithm find out by themselves), Claude (the numbers)
+Options: A) a lesson is a real job done by two people, slower  B) a course: somebody is away for a day and then knows it  C) what people know never changes, as today
+Decision: A.
+- Each person knows some machines. Somebody who knows a machine can show it to somebody of the same shift who doesn't. For 20 jobs of that step they work together, and each of these jobs
+  takes half as long again.
+- Then the learner may do it alone: at first at 0.7 of the usual speed, and at the usual speed after 100 more jobs.
+- Who teaches whom, what and when is a choice of the network and of the genetic algorithm (D-052). Nobody tells them when it is wise.
+Example: only two people of each shift can sand. Noah shows it to Nora on a quiet day: 20 frames take longer, and both can't do anything else. A week later Noah is ill, and Nora sands.
+Why: that is how it goes in a real factory: a lesson costs time today and helps later.
+Rejected: B, nothing gets done in it, and small factories learn at the machine; C, the danger of D-064 could be seen but never solved.
+Where from: the numbers are invented, no page gave real ones; that work gets slower for a while is known.
+Consequences: + the brain can make the team stronger / − a cost now for a gain much later is hard to learn, and in a run without ill people a lesson brings nothing (+$111 ± 298 a week,
+research_notes/people) · Revisit if: after the training nobody ever teaches, although people are ill by chance (D-070).
+
+## D-070 · People are ill by chance during a run
+Status: accepted · 2026-12-27 · Decided by: Leo (yes), Claude (the numbers) · Resolves: Q27 · Changes: D-064 (illness was only a what-if)
+Options: A) yes, like breakdowns  B) no, only as a what-if of the visitor
+Decision: A.
+- Everybody is ill about 7 days a year, for 1 to 5 working days each time. With 40 people about one is missing each day. It is drawn before the run, so every method meets the same.
+- One hears it in the morning of the first day, and not how long it will last. The wage is paid.
+- The what-if of D-064 stays: there the visitor says who is ill.
+Example: Noah is ill on Tuesday. Only Martin can sand in the evening, unless somebody was taught before (D-069).
+Why: it happens in every factory, and without it a lesson only costs, so the brain would learn never to teach.
+Rejected: B, see the Why.
+Where from: manual workers in British industry had 6.8 days in 2018 (Make UK, read in a search result). The 1 to 5 days are invented.
+Consequences: + the brain has to keep the factory strong / − runs differ more, so a comparison needs more of them · Revisit if: the margins of error get too wide to say who is better.
