@@ -137,7 +137,10 @@ by people: see [the rules](#the-rules).
   the machine breaks.
 - What it costs: [the prices](#the-money), also the 4 hours that a mechanic from home is paid at least.
 - Of options that are the same for whoever chooses, only the first is offered: two free machines of one step with the
-  same last colour, or two free mechanics who go home at the same time.
+  same last colour, two free mechanics who go home at the same time, or two bikes with the same order (model, quantity,
+  colour, arrival, deadline, rush) that wait for the same step. A bike whose job was stopped is only the same as another one
+  with as many minutes left of the same worker's job. How long the jobs will really take can differ, and nobody is told. The network
+  compares each job with the average of all of them, and there each of the equal bikes counts.
 - When more than one mechanic could come from home, the one who is there first is offered. In this factory there is
   never more than one.
 - **How long a no counts.** For an order it is final, and a mechanic who doesn't stay goes home. For vans, calls and

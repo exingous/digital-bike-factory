@@ -106,7 +106,7 @@ impl Shift {
 }
 
 /// One line of the day file. Its bikes move together as one batch (D-010).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct Order {
     pub model: usize,

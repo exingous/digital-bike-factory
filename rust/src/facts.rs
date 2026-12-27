@@ -554,7 +554,7 @@ mod tests {
     use super::*;
     use crate::call_in::{CallRules, possible_call};
     use crate::carts::CartNumbers;
-    use crate::choices::{possible_repairs, possible_trios};
+    use crate::choices::{possible_jobs, possible_repairs};
     use crate::conversion::{Conversion, ConversionRules, possible_conversions};
     use crate::express::{ExpressPart, ExpressRules, possible_express_part};
     use crate::factory::{FactoryNumbers, Order, Shift, Worker};
@@ -665,6 +665,7 @@ mod tests {
                     colour,
                     rush,
                 },
+                same_order_before: None,
                 state,
             },
         );
@@ -723,7 +724,7 @@ mod tests {
     fn what_the_ai_sees_of_a_job_is_what_can_be_counted_on_the_floor() {
         let (factory, floor) = (factory(), floor());
         let moment = Moment::new(&factory, &floor);
-        let trios = possible_trios(&factory, &floor);
+        let trios = possible_jobs(&factory, &floor).trios;
         let job = |bike, worker, machine| {
             let is_it =
                 |trio: &&Trio| (trio.bike, trio.worker, trio.machine) == (bike, worker, machine);
@@ -957,7 +958,7 @@ mod tests {
         let factory = Factory::new(numbers).unwrap();
         let moment = Moment::new(&factory, &floor);
         // Of the 2 machines at assemble one is out, but only for 30 minutes more: half of it.
-        let trios = possible_trios(&factory, &floor);
+        let trios = possible_jobs(&factory, &floor).trios;
         let from_paint = trios.iter().find(|trio| trio.step == 1).unwrap();
         let next = "share of broken machines at the next step, less if nearly repaired";
         check(JOB_FACTS, &moment.job(from_paint), &[(next, 0.5 / 2.0)]);
@@ -988,7 +989,7 @@ mod tests {
             if let MachineState::Broken(broken) = &mut floor.machines[5].state {
                 (broken.minutes_left, broken.mechanic) = (minutes_left, Some(at_work));
             }
-            let trios = possible_trios(&factory, &floor);
+            let trios = possible_jobs(&factory, &floor).trios;
             let from_paint = trios.iter().find(|trio| trio.step == 1).unwrap();
             let next = "share of broken machines at the next step, less if nearly repaired";
             let job = Moment::new(&factory, &floor).job(from_paint);
@@ -1416,7 +1417,7 @@ mod tests {
         }
 
         let moment = Moment::new(&factory, &floor);
-        let trios = possible_trios(&factory, &floor);
+        let trios = possible_jobs(&factory, &floor).trios;
         let job = |bike| moment.job(trios.iter().find(|trio| trio.bike == bike).unwrap());
         check(
             JOB_FACTS,
@@ -1474,7 +1475,7 @@ mod tests {
 
         // What changed since the test above, and what did not although one might think so.
         let moment = Moment::new(&factory, &floor);
-        let trios = possible_trios(&factory, &floor);
+        let trios = possible_jobs(&factory, &floor).trios;
         let job = |bike, machine| {
             let is_it = |trio: &&Trio| (trio.bike, trio.machine) == (bike, machine);
             moment.job(trios.iter().find(is_it).unwrap())

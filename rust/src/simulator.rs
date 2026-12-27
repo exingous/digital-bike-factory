@@ -11,7 +11,7 @@
 
 use crate::call_in::{Call, possible_call};
 use crate::carts::{Carts, Ride, next_ride};
-use crate::choices::{Repair, Trio, possible_repairs, possible_trios};
+use crate::choices::{Jobs, Repair, Trio, possible_jobs, possible_repairs};
 use crate::conversion::{Conversion, possible_conversions};
 use crate::express::{ExpressPart, possible_express_part};
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
@@ -25,6 +25,7 @@ use crate::rules::Rule;
 use crate::score::{self, Outcome, Summary};
 use crate::sooner::Help;
 use crate::stays::{cut_short, end_shift, may_stay};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -156,7 +157,7 @@ pub struct Simulation {
     /// Empty as long as there are conversions to choose from.
     repairs: Vec<Repair>,
     /// Empty as long as there is something else to choose.
-    trios: Vec<Trio>,
+    jobs: Jobs,
     /// How many choices of each kind have been made, a no included. `Choice::Job as usize` is 0, its place
     /// in here, and so on.
     made: [usize; 7],
@@ -234,7 +235,7 @@ impl Simulation {
             repairs: Vec::new(),
             not_wanted: Vec::new(),
             conversions: Vec::new(),
-            trios: Vec::new(),
+            jobs: Jobs::default(),
             made: [0; 7],
             unseen: 0,
             log: Vec::new(),
@@ -281,7 +282,7 @@ impl Simulation {
             && self.offer().is_none()
             && self.repairs.is_empty()
             && self.conversions.is_empty()
-            && self.trios.is_empty()
+            && self.jobs.trios.is_empty()
     }
 
     /// The repairs that could start now, before the jobs of the same minute. Empty while there are
@@ -300,7 +301,7 @@ impl Simulation {
 
     /// The jobs that could start now. Empty while there is something else to choose.
     pub fn trios(&self) -> &[Trio] {
-        &self.trios
+        &self.jobs.trios
     }
 
     pub fn log(&self) -> &[Event] {
@@ -528,8 +529,8 @@ impl Simulation {
 
     /// Starts the trio at this place in the list, then runs to the next choice.
     pub fn choose(&mut self, place: usize) -> Result<(), String> {
-        let options = self.trios.len();
-        let Some(&trio) = self.trios.get(place) else {
+        let options = self.jobs.trios.len();
+        let Some(&trio) = self.jobs.trios.get(place) else {
             return Err(format!("no trio {place}: there are {options}"));
         };
         self.made[Choice::Job as usize] += 1;
@@ -600,8 +601,8 @@ impl Simulation {
                 self.convert(rule.choose_conversion(factory, &self.floor, &self.conversions))?;
             } else if !self.repairs.is_empty() {
                 self.send_mechanic(rule.choose_repair(factory, &self.floor, &self.repairs))?;
-            } else if !self.trios.is_empty() {
-                self.choose(rule.choose_job(factory, &self.floor, &self.trios))?;
+            } else if !self.jobs.trios.is_empty() {
+                self.choose(rule.choose_job(factory, &self.floor, &self.jobs))?;
             } else {
                 break;
             }
@@ -634,7 +635,7 @@ impl Simulation {
     fn list_choices(&mut self) {
         self.repairs = Vec::new();
         self.conversions = Vec::new();
-        self.trios = Vec::new();
+        self.jobs = Jobs::default();
         if self.floor.now >= self.inputs.closes {
             return; // a very long job can end the morning after the last day: too late
         }
@@ -652,7 +653,7 @@ impl Simulation {
             self.repairs = possible_repairs(factory, &self.floor);
         }
         if self.conversions.is_empty() && self.repairs.is_empty() {
-            self.trios = possible_trios(factory, &self.floor);
+            self.jobs = possible_jobs(factory, &self.floor);
         }
     }
 
@@ -1113,11 +1114,21 @@ fn in_order_of_arrival(factory: &Factory, orders: Vec<Order>) -> Vec<Bike> {
         bikes.push(Bike {
             number,
             order,
+            same_order_before: None,
             state,
         });
     }
     // Orders of the same minute keep the order of the file.
     bikes.sort_by_key(|bike| bike.order.release);
+    // `insert` gives back what it replaces: the last bike with the same order.
+    let mut last = BTreeMap::new();
+    let places = bikes.iter().enumerate();
+    let before: Vec<Option<usize>> = places
+        .map(|(place, bike)| last.insert(&bike.order, place))
+        .collect();
+    for (bike, before) in bikes.iter_mut().zip(before) {
+        bike.same_order_before = before;
+    }
     bikes
 }
 
