@@ -1,8 +1,8 @@
 """What Python can call in the Rust code. Written by hand: keep it equal to src/python.rs.
 
 The dicts are the structs of src/factory.rs, src/call_in.rs, src/carts.rs, src/conversion.rs,
-src/express.rs, src/made_up.rs, src/map.rs, src/money.rs, src/score.rs, src/stays.rs and
-src/stock.rs, which explain each key.
+src/express.rs, src/made_up.rs, src/map.rs, src/money.rs, src/reputation.rs, src/score.rs,
+src/stays.rs and src/stock.rs, which explain each key.
 """
 
 from collections.abc import Mapping, Sequence
@@ -90,6 +90,12 @@ class _Stock(TypedDict):
     express_percent_more: int
     materials: Sequence[_Material]
 
+class _Reputation(TypedDict):
+    starts_at: float
+    falls_if_all_are_late: float
+    rises_if_none_is_late: float
+    bikes_per_day: int
+
 class _Factory(TypedDict):
     machine_steps: Sequence[int]
     base_minutes: Sequence[Sequence[int | None]]
@@ -107,6 +113,7 @@ class _Factory(TypedDict):
     mechanic_stays: NotRequired[_MechanicStays]
     mechanic_called_in: NotRequired[_MechanicCalledIn]
     stock: NotRequired[_Stock]
+    reputation: NotRequired[_Reputation]
     money: _Money | None
 
 class _Order(TypedDict):
@@ -128,6 +135,7 @@ class _Run(TypedDict):
     orders: Sequence[_Order]
     percents: Sequence[Sequence[int]]
     breakdowns: Sequence[_BreakdownToCome]
+    needs_reputation: Sequence[float]
     days: int
 
 class _BreakdownSize(TypedDict):
@@ -172,6 +180,8 @@ _Call = tuple[int, int, int, int, int]
 _Blocked = tuple[int, int, int]
 # Order, cart, machine, next step, metres empty, metres loaded, fetches the bike, arrives.
 _Ride = tuple[int, int, int, int, int, int, int, int]
+# Reputation, due, late, ordered, stayed away, lost: see src/reputation.rs.
+_Week = tuple[float, int, int, int | None, float, int]
 # Material, amount, paid, by express, when it arrives.
 _Delivery = tuple[int, int, int, bool, int]
 # Order, material, amount.
@@ -225,6 +235,7 @@ _Reason = Literal[
     "insurance and office",
     "express material",
     "material left",
+    "lost customers",
 ]
 # Minute, reason, cents, order, machine.
 _Entry = tuple[int, _Reason, int, int | None, int | None]
@@ -278,6 +289,8 @@ class MadeUpRun:
     def __init__(self, numbers: _Luck, pool: str, number: int, kind: str, days: int) -> None: ...
     def orders(self) -> list[_MadeUpOrder]:
         """By time, with minutes from the first morning."""
+    def needs_reputation(self) -> list[float]:
+        """Of each of these orders."""
     def percents(self) -> list[list[int]]: ...
     def breakdowns(self) -> list[_Breakdown]: ...
     def start(self, factory: _Factory) -> Simulation: ...
@@ -316,6 +329,7 @@ class Simulation:
         orders: Sequence[_Order],
         percents: Sequence[Sequence[int]],
         breakdowns: Sequence[_BreakdownToCome],
+        needs_reputation: Sequence[float],
         days: int,
     ) -> None: ...
     def copy(self) -> Simulation: ...
@@ -333,6 +347,10 @@ class Simulation:
     def play(self, rule: _Rule, stop_at: int | None) -> None: ...
     def stock(self) -> list[tuple[int, list[_Delivery]]]:
         """Each material, in the order of the factory file: what is there and what is on its way."""
+    def came(self) -> list[bool]:
+        """Of each order: it did not need a better reputation than the factory had."""
+    def reputation(self) -> list[_Week] | None: ...
+    def a_bike_leaves(self) -> float | None: ...
     def finish_minutes(self) -> list[int | None]: ...
     def minutes_late(self) -> list[int]: ...
     def on_time(self) -> list[bool]: ...

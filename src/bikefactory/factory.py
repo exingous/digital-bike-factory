@@ -371,6 +371,18 @@ class Stock(_Record):
     where_from: Frozen[Name]
 
 
+class Reputation(_Record):
+    """Late orders cost reputation, and with it future orders (D-066). In points: with 100 every
+    customer orders, with 95 only 95%. rust/src/reputation.rs has the rules."""
+
+    starts_at: Percent
+    # After each week. The first one if every bike was late: if a fifth of them was, a fifth of it.
+    falls_if_all_are_late: Percent
+    rises_if_none_is_late: Annotated[int, Field(strict=True, gt=0, le=100)]
+    # One for each entry above: "invented", or where it was found.
+    where_from: Frozen[Name]
+
+
 class Factory(_Record):
     shifts: Frozen[Shift]
     bikes_per_day: Count
@@ -413,6 +425,8 @@ class Factory(_Record):
     money: Money | None = Field(default=None, exclude_if=lambda money: money is None)
     # Without it all material is always there. Not written out then, as above.
     stock: Stock | None = Field(default=None, exclude_if=lambda stock: stock is None)
+    # Without it every order comes, however late the others were. Not written out then, as above.
+    reputation: Reputation | None = Field(default=None, exclude_if=lambda it: it is None)
 
     def models_that_need(self, material: Material) -> list[str]:
         return [
@@ -477,6 +491,7 @@ class Factory(_Record):
             *_wrong_map(self),
             *_wrong_money(self),
             *_wrong_stock(self),
+            *_wrong_reputation(self),
         ]
         errors = errors or _too_small_a_warehouse(self)
         if errors:
@@ -672,10 +687,23 @@ def _wrong_stock(factory: Factory) -> list[str]:
             and factory.money.bikes[model].materials
             and not any(model in factory.models_that_need(m) for m in stock.materials.values())
         ]
-    numbers = [name for name in Stock.model_fields if name != "where_from"]
-    if sorted(stock.where_from) != sorted(numbers):
-        errors.append(f"stock.where_from: needs one entry for each of {', '.join(numbers)}")
+    return errors + _unknown_sources("stock", stock)
+
+
+def _wrong_reputation(factory: Factory) -> list[str]:
+    if factory.reputation is None:
+        return []
+    errors = _unknown_sources("reputation", factory.reputation)
+    if factory.money is None:
+        errors.append("reputation: needs `money`, which says what a customer who stays away costs")
     return errors
+
+
+def _unknown_sources(field: str, record: Stock | Reputation) -> list[str]:
+    numbers = [name for name in type(record).model_fields if name != "where_from"]
+    if sorted(record.where_from) == sorted(numbers):
+        return []
+    return [f"{field}.where_from: needs one entry for each of {', '.join(numbers)}"]
 
 
 def _too_small_a_warehouse(factory: Factory) -> list[str]:

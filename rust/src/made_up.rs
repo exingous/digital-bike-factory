@@ -121,6 +121,9 @@ pub struct MadeUpRun {
 pub struct BikesOrdered {
     pub quantity: u64,
     pub each: Order,
+    /// From 0.01 to 100: the order only comes if the reputation is at least that high (D-066). Drawn in
+    /// every factory, and only looked at where there is such a rule.
+    pub needs_reputation: f64,
 }
 
 impl MadeUpRun {
@@ -152,13 +155,16 @@ impl MadeUpRun {
                     .into(),
             );
         }
-        // Each week of orders has luck of its own. The step times have one for the whole run, and
-        // so has each size of breakdown.
+        // Each week of orders has luck of its own, and so have the reputations that they need. The
+        // step times have one for the whole run, and so has each size of breakdown.
         let whose = format!("{} {number}", pool.name());
         let mut orders = Vec::new();
         for week in 0..days.div_ceil(WORKING_DAYS) {
             let luck = Luck::of(&format!("orders of {whose}, week {week}"));
-            orders.extend(week_of_orders(numbers, kind, week, luck));
+            let needs = Luck::of(&format!(
+                "reputation for the orders of {whose}, week {week}"
+            ));
+            orders.extend(week_of_orders(numbers, kind, week, luck, needs));
         }
         orders.retain(|order| order.each.release < days * MINUTES_PER_DAY);
         let bikes = orders.iter().map(|order| order.quantity as usize).sum();
@@ -182,8 +188,10 @@ impl MadeUpRun {
         // For the simulator each bike is an order of its own.
         let of_one = |order: &BikesOrdered| vec![order.each.clone(); order.quantity as usize];
         let bikes = self.orders.iter().flat_map(of_one).collect();
+        let needs = |order: &BikesOrdered| vec![order.needs_reputation; order.quantity as usize];
+        let needs = self.orders.iter().flat_map(needs).collect();
         let (percents, breakdowns) = (self.percents.clone(), self.breakdowns.clone());
-        Simulation::new(factory, bikes, percents, breakdowns, self.days)
+        Simulation::new(factory, bikes, percents, breakdowns, needs, self.days)
     }
 }
 
@@ -194,6 +202,7 @@ fn week_of_orders(
     kind: Kind,
     week: u64,
     mut luck: Luck,
+    mut needs: Luck,
 ) -> Vec<BikesOrdered> {
     let due = &numbers.due_after_working_days;
     let usual = match kind {
@@ -225,7 +234,11 @@ fn week_of_orders(
             colour: Some(luck.below(numbers.colours) as usize),
             rush,
         };
-        orders.push(BikesOrdered { quantity, each });
+        orders.push(BikesOrdered {
+            quantity,
+            each,
+            needs_reputation: needs.between(1, 10_000) as f64 / 100.0,
+        });
     }
     // Those of the same minute stay as they were drawn.
     orders.sort_by_key(|order| order.each.release);

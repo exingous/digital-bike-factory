@@ -4,6 +4,7 @@
 use crate::choices::Trio;
 use crate::factory::{FactoryNumbers, MINUTES_PER_DAY, Order};
 use crate::floor::Bike;
+use crate::reputation::Week;
 use crate::score::open_minutes_until;
 use crate::simulator::{Event, What};
 
@@ -69,6 +70,9 @@ pub enum Reason {
     /// The normal price of the material that nobody has used, also of that on its way. It is worth
     /// as much, so it comes in. A hurry that nobody needed is lost.
     MaterialLeft,
+    /// What the customers would have left who stay away after the last week with orders, because bikes
+    /// were late (D-066). At the end of the run.
+    LostCustomers,
 }
 
 /// One amount, and what it is for.
@@ -93,8 +97,8 @@ impl MoneyNumbers {
     /// each minute that the factory is open, until the last bike is finished: so a factory that is done
     /// earlier always saves a bit (D-067). A bike that never is means until the end of the run.
     ///
-    /// `bikes` are all those of the run, in order of arrival. `finished` and `minutes_late` are
-    /// in the order of the day file, and as they are `now`.
+    /// `bikes` are all those of the run, in order of arrival. `came`, `finished` and `minutes_late` are
+    /// in the order of the day file, and as they are `now`. An order that never came costs nothing.
     // Clippy asks for 7 arguments at most. A struct only for this call would be longer.
     #[allow(clippy::too_many_arguments)]
     pub fn entries(
@@ -102,6 +106,7 @@ impl MoneyNumbers {
         factory: &FactoryNumbers,
         bikes: &[Bike],
         log: &[Event],
+        came: &[bool],
         finished: &[Option<u64>],
         minutes_late: &[u64],
         closes: u64,
@@ -112,11 +117,13 @@ impl MoneyNumbers {
         if factory.stock.is_some() {
             entries.extend(of_the_stock(&log[..happened], now.unwrap_or(closes)));
         }
-        for bike in bikes {
+        let ordered = || bikes.iter().filter(|bike| came[bike.number]);
+        for bike in ordered() {
             let (end, late) = (finished[bike.number], minutes_late[bike.number]);
             entries.extend(self.of_the_customer(bike, end, late, closes, now));
         }
-        let last_bike = finished.iter().map(|end| end.unwrap_or(closes)).max();
+        let ends = ordered().map(|bike| finished[bike.number].unwrap_or(closes));
+        let last_bike = ends.max();
         let orders_end = (last_day_with_orders(bikes, closes) + 1) * MINUTES_PER_DAY;
         let paid_until = last_bike.map_or(orders_end, |end| end.max(orders_end));
         let paid_until = paid_until.min(now.unwrap_or(closes));
@@ -333,6 +340,13 @@ fn of_the_stock(log: &[Event], now: u64) -> Vec<Entry> {
         ..goes_out(now, Reason::MaterialLeft, 0)
     });
     entries
+}
+
+/// The weeks after the last one with orders. Before that, whoever stays away is missing in the sales.
+pub fn of_lost_customers(weeks: &[Week], closes: u64) -> Option<Entry> {
+    let later = weeks.iter().filter(|week| week.ordered.is_none());
+    let lost: u64 = later.map(|week| week.lost).sum();
+    (lost > 0).then(|| goes_out(closes, Reason::LostCustomers, lost))
 }
 
 /// 0 is the first day. `bikes` are in order of arrival. For a run without any order it is the last

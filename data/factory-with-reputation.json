@@ -1,0 +1,13 @@
+{
+  "same_as": "factory.json",
+  "reputation": {
+    "starts_at": 100,
+    "falls_if_all_are_late": 25,
+    "rises_if_none_is_late": 2,
+    "where_from": {
+      "starts_at": "invented",
+      "falls_if_all_are_late": "about a quarter of the customers never ordered again after one late delivery (The Cost of Being Late, read in a search result)",
+      "rises_if_none_is_late": "invented"
+    }
+  }
+}

@@ -313,6 +313,7 @@ mod tests {
             mechanic_stays: None,
             mechanic_called_in: None,
             stock: None,
+            reputation: None,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -362,6 +363,7 @@ mod tests {
             now: 2 * 1440,
             orders_end: 2 * 1440 + 960,
             closes: 2 * 1440 + 960,
+            reputation: 100.0,
             bikes: bikes.collect(),
             unfinished: (0..15).collect(),
             machines: vec![

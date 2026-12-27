@@ -40,6 +40,13 @@
           "title": "Model",
           "type": "string"
         },
+        "needs_reputation": {
+          "default": 0,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Needs Reputation",
+          "type": "number"
+        },
         "quantity": {
           "maximum": 100,
           "minimum": 1,

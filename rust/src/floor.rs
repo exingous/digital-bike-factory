@@ -16,6 +16,8 @@ pub struct Floor {
     pub orders_end: u64,
     /// The last closing of the run. From then on nobody works any more.
     pub closes: u64,
+    /// In points, since the last Monday morning (D-066). Always 100 in a factory without that rule.
+    pub reputation: f64,
     /// In order of arrival.
     pub bikes: Vec<Bike>,
     /// The places in `bikes` of those that are still to finish, also in order of arrival. Late in a
@@ -144,6 +146,10 @@ pub enum BikeState {
     Finished {
         minute: u64,
     },
+    /// The reputation was too low for this customer, who went somewhere else (D-066). Nobody in the
+    /// factory ever hears of it. It only keeps its place in the list, so that every bike has the same
+    /// place in all runs with these orders.
+    NeverCame,
 }
 
 /// How far a bike on its way has come.

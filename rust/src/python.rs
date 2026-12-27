@@ -158,6 +158,9 @@ mod bikefactory_core {
     /// it arrives.
     type RideNumbers = (usize, usize, usize, usize, u64, u64, u64, u64);
 
+    /// See `reputation::Week`: reputation, due, late, ordered, stayed away, lost.
+    type WeekNumbers = (f64, u64, u64, Option<u64>, f64, u64);
+
     /// Material, amount, paid, by express, when it arrives.
     type DeliveryNumbers = (usize, u64, u64, bool, u64);
 
@@ -296,6 +299,12 @@ mod bikefactory_core {
             numbers.collect()
         }
 
+        /// Of each order, as `orders` lists them.
+        fn needs_reputation(&self) -> Vec<f64> {
+            let orders = self.0.orders.iter();
+            orders.map(|order| order.needs_reputation).collect()
+        }
+
         fn percents(&self) -> Vec<Vec<u64>> {
             self.0.percents.clone()
         }
@@ -345,10 +354,12 @@ mod bikefactory_core {
             orders: Vec<Order>,
             percents: Vec<Vec<u64>>,
             breakdowns: Vec<Breakdown>,
+            needs_reputation: Vec<f64>,
             days: u64,
         ) -> PyResult<Simulation> {
             let factory = Factory::new(factory).map_err(PyValueError::new_err)?;
-            simulator::Simulation::new(factory, orders, percents, breakdowns, days)
+            let needs = needs_reputation;
+            simulator::Simulation::new(factory, orders, percents, breakdowns, needs, days)
                 .map(Simulation)
                 .map_err(PyValueError::new_err)
         }
@@ -422,6 +433,29 @@ mod bikefactory_core {
                 (stock.there, on_the_way.collect())
             });
             numbers.collect()
+        }
+
+        fn came(&self) -> Vec<bool> {
+            self.0.came()
+        }
+
+        fn reputation(&self) -> Option<Vec<WeekNumbers>> {
+            let weeks = self.0.reputation()?.into_iter();
+            let numbers = weeks.map(|week| {
+                (
+                    week.reputation,
+                    week.due,
+                    week.late,
+                    week.ordered,
+                    week.stayed_away,
+                    week.lost,
+                )
+            });
+            Some(numbers.collect())
+        }
+
+        fn a_bike_leaves(&self) -> Option<f64> {
+            self.0.a_bike_leaves()
         }
 
         fn finish_minutes(&self) -> Vec<Option<u64>> {
@@ -568,6 +602,7 @@ mod bikefactory_core {
             Reason::InsuranceAndOffice => "insurance and office",
             Reason::ExpressMaterial => "express material",
             Reason::MaterialLeft => "material left",
+            Reason::LostCustomers => "lost customers",
         }
     }
 

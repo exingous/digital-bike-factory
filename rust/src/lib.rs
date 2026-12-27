@@ -22,6 +22,7 @@ pub mod network;
 pub mod outlook;
 pub mod play_many;
 pub mod published;
+pub mod reputation;
 pub mod rules;
 pub mod score;
 pub mod simulator;

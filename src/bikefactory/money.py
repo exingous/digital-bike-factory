@@ -19,6 +19,7 @@ Choice = Literal[
     "express material",
     "material left",
     "late",
+    "lost customers",
     "paint",
     "energy",
     "repair parts",
@@ -98,8 +99,9 @@ class Accounts:
 
     @property
     def lateness_cost(self) -> int:
-        """The penalties, and what went into orders that were never finished."""
-        return self.totals["late"] + self.lost
+        """The penalties, what went into orders that were never finished, and the customers who stay
+        away afterwards."""
+        return self.totals["late"] + self.lost + self.totals["lost customers"]
 
     @property
     def left_if_on_time(self) -> int:

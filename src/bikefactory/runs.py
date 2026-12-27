@@ -8,7 +8,7 @@ here and in the browser: rust/src/made_up.rs draws them all. This file gives the
 import json
 import math
 import os
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Literal, get_args
@@ -80,7 +80,7 @@ class Runs:
         if days < 1:
             raise ValueError(f"a run needs at least 1 day of orders, not {days}")
         made = self._made_up(number, kind, days)
-        all_days = self._days(made.orders(), number, kind, days)
+        all_days = self._days(made, number, kind, days)
         bikes = [bike for order in orders_in_a_row(all_days) for bike in order.bikes]
         return Run(
             self.factory,
@@ -96,12 +96,11 @@ class Runs:
 
         def started(number: int) -> Simulation:
             made = self._made_up(number, kind, days)
-            orders = made.orders()
             return Simulation.of_a_made_up_run(
                 self.factory,
                 made.start(factory),
                 WEEKS,
-                lambda: self._days(orders, number, kind, days),
+                lambda: self._days(made, number, kind, days),
             )
 
         return [started(number) for number in numbers]
@@ -114,7 +113,7 @@ class Runs:
 
     def _days(
         self,
-        orders: "Sequence[bikefactory_core._MadeUpOrder]",
+        made: bikefactory_core.MadeUpRun,
         number: int,
         kind: Kind,
         with_orders: int,
@@ -123,7 +122,8 @@ class Runs:
         assert self.factory.new_orders is not None
         models, colours = list(self.factory.models), self.factory.new_orders.colours
         days: list[list[dict[str, object]]] = [[] for _ in range(with_orders + DAYS_TO_FINISH)]
-        for quantity, model, release, deadline, colour, rush in orders:
+        orders = zip(made.orders(), made.needs_reputation(), strict=True)
+        for (quantity, model, release, deadline, colour, rush), needs_reputation in orders:
             place, release_that_day = divmod(release, MINUTES_PER_DAY)
             days[place].append(
                 {
@@ -134,6 +134,8 @@ class Runs:
                     "deadline": deadline - place * MINUTES_PER_DAY,
                     "colour": None if colour is None else colours[colour],
                     "rush": rush,
+                    # Else it would only puzzle whoever reads the days.
+                    "needs_reputation": needs_reputation if self.factory.reputation else 0,
                 }
             )
         return tuple(
@@ -153,7 +155,10 @@ def runs_fingerprint(factory: Factory) -> str:
     """Of what is drawn for one run. So it changes by itself when a number of a pool becomes another
     run, and a training remembers it: it can't go on with other runs than it began with."""
     made = Runs(factory, "tuning")._made_up(1, "normal", WEEKS * WORKING_DAYS)
-    return _fingerprint(json.dumps([made.orders(), made.percents(), made.breakdowns()]))
+    drawn = [made.orders(), made.percents(), made.breakdowns()]
+    if factory.reputation:  # without it nobody looks at these
+        drawn.append(made.needs_reputation())
+    return _fingerprint(json.dumps(drawn))
 
 
 def played_todays_runs(factory: Factory, about: Mapping[str, str | int | float]) -> bool:
