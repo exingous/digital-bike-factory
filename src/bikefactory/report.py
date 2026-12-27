@@ -71,6 +71,8 @@ _CHOICES = (
     ("Call in the mechanic who is at home?", "called in", "sooner for money"),
     ("Pay the mechanic to stay and finish?", "stays", "sooner for money"),
     ("How much to buy of this material?", "bought", "buying"),
+    ("Who else comes to a large machine?", None, None),
+    ("Which bike goes in too, or start?", "goes in too", "goes in too"),
 )
 
 
@@ -85,6 +87,8 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
         factory.mechanics_can_be_called_in,
         factory.mechanics_can_stay,
         factory.stock,
+        any(machine.people > 1 for machine in factory.machines),
+        any(machine.bikes > 1 for machine in factory.machines),
     )
     log = run.log()
     happened = Counter[str](event.what for event in log if not isinstance(event, DeliveryEvent))
@@ -104,6 +108,7 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
         if isinstance(event, JobEvent | RepairEvent) and event.options == 1
     )
     nothing = [only_one["choice"], only_one["sent"], run.conversions_unseen(), 0, 0, 0, 0]
+    nothing += [only_one["helps"], 0]
     rows = []
     kinds = zip(_CHOICES, exists, run.choices_made(), nothing, strict=True)
     for (question, yes, facts), there_is, asked, no_choice in kinds:
@@ -114,6 +119,8 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
             rows.append([question, asked, no_choice, asked - no_choice, said_yes, who])
         elif facts == "buying":
             rows.append([question, asked, "", 0, said_yes, "the simple rule"])
+        elif facts == "goes in too":
+            rows.append([question, asked, "", 0, said_yes, "nobody, always full"])
         else:
             rows.append([question, asked, "", 0, said_yes, "nobody, always no"])
     headers = ["Choice", "Asked", "Nothing to choose", "Answered", "Yes", "By"]
@@ -151,15 +158,15 @@ def journey(factory: Factory, days: Sequence[Day], run: Simulation, name: str) -
             f"{head}\n\n{table(['Bike', ''], rows)}\n\n"
             f'Each bike goes its own way: `--order "{order.bikes[0]}"` follows the first one.'
         )
-    seen, end = visits(order, log), ending(order)
+    seen, end = visits(order, log, factory), ending(order)
     if not seen:
         return f"{head}\n{end}"
 
     rows = [
         [
-            visit.step,
+            " and ".join([visit.step, *visit.also]),
             visit.machine,
-            visit.worker,
+            ", ".join([visit.worker, *visit.helpers]),
             duration(visit.waited),
             at(visit.start),
             at(visit.end),
@@ -210,6 +217,8 @@ def _note(visit: Visit, at: partial[str]) -> str:
     notes = [f"no {event.material} from {at(event.minute)}" for event in visit.missed[:1]]
     if visit.rest:
         notes.append("the rest")
+    if visit.bikes > 1:
+        notes.append(f"{visit.bikes} bikes together")
     if visit.paint_change_minutes:
         notes.append(f"{visit.paint_change_minutes} min colour change first")
     if visit.broke:
@@ -249,7 +258,8 @@ def _stands_at(factory: Factory, bike: Order, log: Sequence[Event]) -> str:
         return f"waiting for {last.ride.next_step}"
     if last.what == "pause":
         return f"{last.trio.step} was stopped by a breakdown"
-    return f"waiting for {needed[needed.index(last.trio.step) + 1]}"
+    did = factory.steps_of_a_job(last.trio.machine, last.trio.step, bike.model)
+    return f"waiting for {needed[needed.index(did[-1]) + 1]}"
 
 
 def _headline(factory: Factory, numbers: RunNumbers, days: Sequence[Day]) -> str:
@@ -446,6 +456,11 @@ def _steps(factory: Factory, numbers: RunNumbers) -> str:
         + (" Blocked: done, but the bike can't leave." if limited else "")
         + "\n"
         + ("A converted machine counts for the step that it was at.\n" if numbers.converted else "")
+        + (
+            "A machine for several steps counts for the one that the factory file names first.\n"
+            if any(machine.also for machine in factory.machines)
+            else ""
+        )
         + table(headers, rows)
     )
 
@@ -472,6 +487,11 @@ def _jams(factory: Factory, numbers: RunNumbers, at: partial[str]) -> list[str]:
         reasons.append(
             f"- a cart: {duration(for_a_cart)}. Beside a machine one bike can wait to be fetched, "
             "and the\n  one before was still there"
+            + (
+                ". Beside one for several bikes: as many as go in"
+                if any(machine.bikes > 1 for machine in factory.machines)
+                else ""
+            )
         )
     rows = []
     for jam in jams[:MOST_JAMS_LISTED]:
@@ -541,7 +561,8 @@ def _travel(factory: Factory, numbers: RunNumbers) -> list[str]:
     return [
         f"Carts: {factory.carts.number}, driving {travel.busy:.0%} of the shift hours of "
         f"{'day 1' if days == 1 else f'days 1 to {days}'}.\n"
-        f"They brought a bike to its next step {travel.rides} times: "
+        f"They brought a bike to its next step {travel.bikes} times"
+        f"{f', in {travel.rides} rides' if travel.rides != travel.bikes else ''}: "
         f"{travel.loaded_metres / 1000:.1f} km with a bike, and\n"
         f"{travel.empty_metres / 1000:.1f} km empty to fetch one. A finished bike has travelled "
         f"{travel.metres_of_a_bike:.0f} m on average.\n"

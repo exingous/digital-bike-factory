@@ -3,7 +3,7 @@ the journey of one order. Numbers only; report.py writes them out. Score and lat
 simulator."""
 
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from bikefactory.factory import Factory
@@ -52,6 +52,11 @@ class Visit:
     paint_change_minutes: int  # part of the time from start to end
     broke: bool  # the machine broke, so the step is not done
     rest: bool  # goes on with work that an earlier visit began
+    # At a large machine (D-063): the later steps of the same job, who helped, and how many bikes
+    # were on it together.
+    also: tuple[str, ...] = ()
+    helpers: tuple[str, ...] = ()
+    bikes: int = 1
     ride: Ride | None = None  # from here to the next step
     missed: tuple[MissingEvent, ...] = ()  # the material that it had to wait for before
 
@@ -143,6 +148,7 @@ class Travel:
     """The rides of the whole run."""
 
     rides: int
+    bikes: int  # that they brought to their next step: more, if some rode together
     loaded_metres: int
     empty_metres: int
     metres_of_a_bike: float  # from its first machine to its last, average of the finished bikes
@@ -221,8 +227,12 @@ def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNu
     )
 
 
-def visits(bike: Order, log: Sequence[Event]) -> list[Visit]:
-    """Where the bike went, in order."""
+def visits(bike: Order, log: Sequence[Event], factory: Factory | None = None) -> list[Visit]:
+    """Where the bike went, in order. Without the factory it knows no large machines."""
+    large = {machine.id for machine in factory.machines if machine.is_large} if factory else set()
+    # Machine -> who and what comes to the job that was started last.
+    helpers: dict[str, list[str]] = {}
+    together = Counter[str]()
     journey: list[Visit] = []
     ready = bike.release
     started: JobEvent | None = None
@@ -236,6 +246,13 @@ def visits(bike: Order, log: Sequence[Event]) -> list[Visit]:
             journey[-1] = replace(journey[-1], left=left)
         if isinstance(event, RideEvent) and event.ride.order == bike.id:
             journey[-1] = replace(journey[-1], ride=event.ride)
+        if isinstance(event, JobEvent) and event.trio.machine in large:
+            if event.what == "choice":
+                helpers[event.trio.machine], together[event.trio.machine] = [], 1
+            elif event.what == "helps":
+                helpers[event.trio.machine].append(event.trio.worker)
+            elif event.what == "goes in too":
+                together[event.trio.machine] += 1
         if not isinstance(event, JobEvent) or event.trio.order != bike.id:
             continue
         if event.what == "start":
@@ -243,6 +260,7 @@ def visits(bike: Order, log: Sequence[Event]) -> list[Visit]:
         elif event.what in ("pause", "end") and started is not None:
             trio = started.trio
             broke = event.what == "pause"
+            steps = factory.steps_of_a_job(trio.machine, trio.step, bike.model) if factory else ()
             journey.append(
                 Visit(
                     trio.step,
@@ -254,14 +272,18 @@ def visits(bike: Order, log: Sequence[Event]) -> list[Visit]:
                     left=event.minute,
                     paint_change_minutes=trio.paint_change_minutes,
                     broke=broke,
-                    rest=begun,
+                    rest=begun and trio.machine not in large,
+                    also=steps[1:],
+                    helpers=tuple(helpers.get(trio.machine, ())),
+                    bikes=together.get(trio.machine, 1),
                     missed=tuple(missed),
                 )
             )
             missed = []
             # A machine that breaks during the colour change leaves the step as it was (D-026).
             worked = event.minute > started.minute + trio.paint_change_minutes
-            begun = broke and (begun or worked)
+            # A large one leaves no rest either: the job begins again (D-063).
+            begun = broke and (begun or worked) and trio.machine not in large
             ready = event.minute
     return journey
 
@@ -305,16 +327,21 @@ def _steps_of_machines(
 def _shift_hours(factory: Factory) -> list[Span]:
     """When somebody is on shift on one day, in minutes since the factory opened."""
     opens = factory.opens
-    hours: list[Span] = []
-    for start, end in sorted(
+    return _merged(
         (parse_time(shift.start, opens), parse_time(shift.end, opens))
         for shift in factory.shifts.values()
-    ):
-        if hours and start <= hours[-1][1]:  # it follows or overlaps the one before
-            hours[-1] = (hours[-1][0], max(end, hours[-1][1]))
+    )
+
+
+def _merged(spans: Iterable[Span]) -> list[Span]:
+    """In order, and those that follow or overlap each other made one."""
+    merged: list[Span] = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
         else:
-            hours.append((start, end))
-    return hours
+            merged.append((start, end))
+    return merged
 
 
 def _busy_shares(
@@ -343,17 +370,29 @@ def _busy_shares(
         )
 
     busy, blocked, broken = Counter[str](), Counter[str](), Counter[str]()  # minutes, by step
+    # One for several steps counts for the first one in the file, busy or not.
+    counts_for = {machine.id: machine.step for machine in factory.machines if machine.also}
     started: dict[str, int] = {}  # machine -> start of its job
+    people: dict[str, list[str]] = {}  # machine -> all who are at its job
     for event in log:
         if not isinstance(event, JobEvent):
             continue
         trio = event.trio
-        if event.what == "start":
+        if event.what == "choice":
+            people[trio.machine] = [trio.worker]
+        elif event.what == "helps":
+            people[trio.machine].append(trio.worker)
+        elif event.what == "start":
             started[trio.machine] = event.minute
-        elif event.what in ("pause", "end"):
+        # Of several bikes that end together the first one says it.
+        elif event.what in ("pause", "end") and trio.machine in started:
             job = (started.pop(trio.machine), event.minute)
-            busy[trio.step] += _minutes_within(job, somebody_here, days)
-            workers += _minutes_within(job, [own_hours[factory.workers[trio.worker].shift]], days)
+            busy[counts_for.get(trio.machine, trio.step)] += _minutes_within(
+                job, somebody_here, days
+            )
+            for worker in people[trio.machine]:
+                shift = factory.workers[worker].shift
+                workers += _minutes_within(job, [own_hours[shift]], days)
     for block in blocks:
         for span in block.stood_still:
             blocked[step_at(block.machine, span[0])] += _minutes_within(span, somebody_here, days)
@@ -397,7 +436,9 @@ class _Block:
     machine: str
     no_place_before: str | None  # None: it had a place, but the exit spot was taken
     span: Span
-    stood_still: tuple[Span, ...]  # the span without the times when the machine was broken
+    # The span without the times when the machine was broken, or when another bike that was on it
+    # together with this one counts already.
+    stood_still: tuple[Span, ...]
 
 
 def _blocks(end_of_run: int, log: Sequence[Event], downtimes: Sequence[Downtime]) -> list[_Block]:
@@ -410,24 +451,24 @@ def _blocks(end_of_run: int, log: Sequence[Event], downtimes: Sequence[Downtime]
             if event.what != "moved on":
                 since[event.order] = event
     spans += [(event, end_of_run) for event in since.values()]
-    return [
-        _Block(
-            event.machine,
-            event.next_step if event.what == "blocked" else None,
-            (event.minute, end),
-            _outside(
-                (event.minute, end),
-                [down.span for down in downtimes if down.machine == event.machine],
-            ),
-        )
-        for event, end in spans
+    counted: dict[str, list[Span]] = {}  # machine -> when it was broken, or counts already
+    for down in downtimes:
+        counted.setdefault(down.machine, []).append(down.span)
+    blocks = []
+    for event, end in spans:
+        span = event.minute, end
         # Not one that got a place in the same minute, nor a job that ended after the last closing.
-        if end > event.minute
-    ]
+        if end <= event.minute:
+            continue
+        others = _merged(counted.get(event.machine, ()))
+        before = event.next_step if event.what == "blocked" else None
+        blocks.append(_Block(event.machine, before, span, _outside(span, others)))
+        counted[event.machine] = _merged([*others, span])
+    return blocks
 
 
 def _outside(span: Span, holes: Sequence[Span]) -> tuple[Span, ...]:
-    """What is left of the span. The holes are in order and don't overlap."""
+    """What is left of the span. The holes are in order and don't overlap, see `_merged`."""
     left = []
     start, end = span
     for hole_start, hole_end in holes:
@@ -471,7 +512,12 @@ def _travel(
     left_machine: dict[str, int] = {}  # order -> since when it stands on an exit spot
     waits = []
     by_order = Counter[str]()
-    driving = 0
+    # Several bikes of a large machine can ride together: a cart sets out once in a minute.
+    of_the_carts = {(event.minute, event.ride.cart): event.ride for event in rides}
+    driving = sum(
+        _minutes_within((minute, ride.arrives), _shift_hours(factory), days)
+        for (minute, _), ride in of_the_carts.items()
+    )
     somebody_here = _shift_hours(factory)
     for event in log:
         if isinstance(event, JobEvent) and event.what == "end":
@@ -482,13 +528,13 @@ def _travel(
             ride = event.ride
             waits.append(ride.fetches - left_machine[ride.order])
             by_order[ride.order] += ride.loaded_metres
-            driving += _minutes_within((event.minute, ride.arrives), somebody_here, days)
     whole_way = [by_order[order] for order, minute in finished.items() if minute is not None]
     on_shift = days * sum(end - start for start, end in somebody_here)
     return Travel(
-        len(rides),
-        loaded_metres=by_order.total(),
-        empty_metres=sum(event.ride.empty_metres for event in rides),
+        rides=len(of_the_carts),
+        bikes=len(rides),
+        loaded_metres=sum(ride.loaded_metres for ride in of_the_carts.values()),
+        empty_metres=sum(ride.empty_metres for ride in of_the_carts.values()),
         metres_of_a_bike=sum(whole_way) / max(len(whole_way), 1),
         waited=sum(waits) / len(waits),
         longest_wait=max(waits),

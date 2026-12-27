@@ -262,11 +262,66 @@
     },
     "Machine": {
       "additionalProperties": false,
+      "description": "One that only says its step does it for 1 bike, with 1 person, in the minutes of the bike.\n\nWhat it says besides makes it a large machine (D-063): rust/src/large.rs has the rules. None of\nthat is written out if it isn't there, for the reason that `waiting_places_per_machine` gives.",
       "properties": {
+        "also": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Also",
+          "type": "array"
+        },
+        "bikes": {
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "maximum": 1000,
+          "title": "Bikes",
+          "type": "integer"
+        },
+        "colour_change_minutes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Colour Change Minutes"
+        },
         "id": {
           "minLength": 1,
           "title": "Id",
           "type": "string"
+        },
+        "in_one_go": {
+          "default": false,
+          "title": "In One Go",
+          "type": "boolean"
+        },
+        "minutes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Minutes"
+        },
+        "people": {
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "maximum": 1000,
+          "title": "People",
+          "type": "integer"
         },
         "step": {
           "minLength": 1,

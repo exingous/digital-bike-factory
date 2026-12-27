@@ -119,9 +119,43 @@ class Shift(_Record):
         return self
 
 
+MOST_AT_ONE_MACHINE = 1000
+AtOnce = Annotated[int, Field(strict=True, gt=0, le=MOST_AT_ONE_MACHINE)]
+
+
 class Machine(_Record):
+    """One that only says its step does it for 1 bike, with 1 person, in the minutes of the bike.
+
+    What it says besides makes it a large machine (D-063): rust/src/large.rs has the rules. None of
+    that is written out if it isn't there, for the reason that `waiting_places_per_machine` gives.
+    """
+
     id: Name
     step: Name
+    also: tuple[Name, ...] = Field(default=(), exclude_if=lambda also: not also)  # other steps
+    # All of these steps for the same bike in one job, `step` first. If not, a job is one of them.
+    in_one_go: Annotated[bool, Field(strict=True)] = Field(
+        default=False, exclude_if=lambda in_one_go: not in_one_go
+    )
+    # They go in together and come out together. Those that are painted all get one colour.
+    bikes: AtOnce = Field(default=1, exclude_if=lambda bikes: bikes == 1)
+    # All of them stay until the job ends, and the slowest sets the speed.
+    people: AtOnce = Field(default=1, exclude_if=lambda people: people == 1)
+    # Of a job at speed 1.0, however many bikes are in. None: those of the model, as on any machine.
+    minutes: Minutes | None = Field(default=None, exclude_if=lambda minutes: minutes is None)
+    # None: that of `paint_change`.
+    colour_change_minutes: Minutes | None = Field(
+        default=None, exclude_if=lambda minutes: minutes is None
+    )
+
+    @property
+    def steps(self) -> tuple[str, ...]:
+        """All that it does. In the order of the file, not always that of the production."""
+        return self.step, *self.also
+
+    @property
+    def is_large(self) -> bool:
+        return self != Machine(id=self.id, step=self.step)
 
 
 class Model(_Record):
@@ -465,17 +499,38 @@ class Factory(_Record):
         )
 
     @property
+    def has_large_machines(self) -> bool:
+        return any(machine.is_large for machine in self.machines)
+
+    @property
     def has_more_choices(self) -> bool:
         """Than which job and which repair comes next."""
         buys = self.stock is not None
-        return self.machines_can_be_converted or self.has_sooner_for_money or buys
+        return (
+            self.machines_can_be_converted
+            or self.has_sooner_for_money
+            or buys
+            or self.has_large_machines
+        )
+
+    def steps_of_a_job(self, machine_id: str, first: str, model: str) -> tuple[str, ...]:
+        """The steps that a job does which begins with this one: several on a machine that does them
+        in one go."""
+        machine = next(machine for machine in self.machines if machine.id == machine_id)
+        if not machine.in_one_go:
+            return (first,)
+        steps = self.steps[self.steps.index(first) :]
+        return tuple(s for s in steps if s in machine.steps and s in self.models[model].minutes)
 
     def waiting_places(self, step: str) -> int | None:
-        """How many bikes can wait before this step; None: no limit."""
+        """How many bikes can wait before this step; None: no limit. A machine for several bikes has
+        as many times the places, so that all that it can take have room before it."""
         per_machine = self.waiting_places_per_machine.get(step)
         if per_machine is None:
             return None
-        return per_machine * sum(machine.step == step for machine in self.machines)
+        return per_machine * sum(
+            machine.bikes for machine in self.machines if step in machine.steps
+        )
 
     @model_validator(mode="after")
     def _check_references(self) -> "Factory":
@@ -495,7 +550,7 @@ class Factory(_Record):
             *_wrong_stock(self),
             *_wrong_reputation(self),
         ]
-        errors = errors or _too_small_a_warehouse(self)
+        errors = errors or [*_wrong_large_machines(self), *_too_small_a_warehouse(self)]
         if errors:
             raise ValueError("\n".join(errors))
         return self
@@ -517,6 +572,7 @@ def _unknown_steps(factory: Factory) -> list[str]:
     used = [("paint_change.step", factory.paint_change.step)]
     used += [(f"waiting_places_per_machine.{s}", s) for s in factory.waiting_places_per_machine]
     used += [(f"machines.{n}.step", m.step) for n, m in enumerate(factory.machines)]
+    used += [(f"machines.{n}.also", s) for n, m in enumerate(factory.machines) for s in m.also]
     for name, model in factory.models.items():
         used += [(f"models.{name}.minutes.{step}", step) for step in model.minutes]
     for name, worker in factory.workers.items():
@@ -550,7 +606,7 @@ def _limits_that_change_nothing(factory: Factory) -> list[str]:
 
 
 def _bikes_that_cannot_be_built(factory: Factory) -> list[str]:
-    with_machine = {machine.step for machine in factory.machines}
+    with_machine = {step for machine in factory.machines for step in machine.steps}
     with_worker = {step for worker in factory.workers.values() for step in worker.speed}
     errors = []
     for step in factory.steps:
@@ -706,6 +762,18 @@ def _unknown_sources(field: str, record: Stock | Reputation) -> list[str]:
     if sorted(record.where_from) == sorted(numbers):
         return []
     return [f"{field}.where_from: needs one entry for each of {', '.join(numbers)}"]
+
+
+def _wrong_large_machines(factory: Factory) -> list[str]:
+    """rust/src/large.rs says what makes no sense."""
+    from bikefactory.simulator import factory_for_rust  # here, because that module needs this one
+
+    if not factory.has_large_machines:
+        return []
+    machines = [machine.id for machine in factory.machines]
+    return bikefactory_core.wrong_large_machines(
+        factory_for_rust(factory), list(factory.steps), machines
+    )
 
 
 def _too_small_a_warehouse(factory: Factory) -> list[str]:

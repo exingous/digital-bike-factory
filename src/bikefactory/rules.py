@@ -59,6 +59,16 @@ SOONER_FACTS: Mapping[str, str] = {
 }
 # And of the material that a job needs, and of what could be bought (D-065).
 STOCK_FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.stock_facts()}
+# And of a job at a large machine, and of the next bike that could go into it (D-063).
+LARGE_FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.large_facts()}
+# In the order in which Rust wants their weights.
+ALL_FACTS: Mapping[str, str] = {
+    **FACTS,
+    **MORE_FACTS,
+    **SOONER_FACTS,
+    **STOCK_FACTS,
+    **LARGE_FACTS,
+}
 
 # The genetic algorithm and the network in data/ learned before these facts were there. That is
 # how they are recognised, and rust/src/published.rs shows them fewer conversions. E11-S05 trains
@@ -75,12 +85,15 @@ _PUBLISHED_WITH = "ab59f4e35a3b"
 
 
 def facts_in(factory: Factory) -> Mapping[str, str]:
-    """What the AI sees in this factory."""
+    """What the AI sees in this factory. Each of these groups comes with all those before it, also
+    where there is nothing to see for one of them: then its facts say 0."""
+    buys = bool(factory.stock) or factory.has_large_machines
     return {
         **FACTS,
         **(MORE_FACTS if factory.has_more_choices else {}),
-        **(SOONER_FACTS if factory.has_sooner_for_money or factory.stock else {}),
-        **(STOCK_FACTS if factory.stock else {}),
+        **(SOONER_FACTS if factory.has_sooner_for_money or buys else {}),
+        **(STOCK_FACTS if buys else {}),
+        **(LARGE_FACTS if factory.has_large_machines else {}),
     }
 
 
@@ -92,7 +105,7 @@ class Weights(RootModel[Mapping[str, _Weight]]):
     """How much each fact counts for whoever chooses by their sum: above 0, more of it is better.
     rust/src/weighted_sum.rs does the sum. Without `MORE_FACTS` no machine is
     converted. Without `SOONER_FACTS` nobody pays for a machine to work again sooner. Without
-    `STOCK_FACTS` the simple rule buys."""
+    `STOCK_FACTS` the simple rule buys. Without `LARGE_FACTS` every large machine is filled up."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -102,14 +115,15 @@ class Weights(RootModel[Mapping[str, _Weight]]):
         # `^`: what is only in one of the two. The published ones miss a fact about jobs too.
         more, published = MORE_FACTS.keys(), MORE_FACTS.keys() ^ _SINCE_PUBLISHED
         with_sooner = more | SOONER_FACTS.keys()
-        if odd and odd not in (more, with_sooner, with_sooner | STOCK_FACTS.keys(), published):
+        with_stock = with_sooner | STOCK_FACTS.keys()
+        with_large = with_stock | LARGE_FACTS.keys()
+        if odd and odd not in (more, with_sooner, with_stock, with_large, published):
             raise ValueError(f"missing or unknown: {', '.join(sorted(odd))}. {_OTHER_FACTS}")
         return self
 
     def in_order(self) -> list[float]:
         """As Rust wants them: only the numbers, in the order of its list."""
-        names = (*FACTS, *MORE_FACTS, *SOONER_FACTS, *STOCK_FACTS)
-        return [self.root[name] for name in names if name in self.root]
+        return [self.root[name] for name in ALL_FACTS if name in self.root]
 
 
 @dataclass(frozen=True)
@@ -121,29 +135,46 @@ class Network:
 
 
 def new_network(
-    seed: int, with_more: bool = False, with_sooner: bool = False, with_stock: bool = False
+    seed: int,
+    with_more: bool = False,
+    with_sooner: bool = False,
+    with_stock: bool = False,
+    with_large: bool = False,
 ) -> Network:
     """Random numbers: it has learned nothing. `with_more`: for a factory that has more choices.
     `with_sooner`: for one with express parts, or with mechanics who are called in or stay.
-    `with_stock`: for one that has to buy its material."""
+    `with_stock`: for one that has to buy its material. `with_large`: for one that has large
+    machines."""
     luck = random.Random(f"new network {seed}")
-    sizes = bikefactory_core.network_first_sizes(with_more, with_sooner, with_stock)
+    sizes = bikefactory_core.network_first_sizes(with_more, with_sooner, with_stock, with_large)
     return Network(tuple(round(luck.gauss(0, size), 4) for size in sizes))
 
 
 def has_more_choices(network: Network) -> bool:
     """Whether it has numbers for `MORE_FACTS`: it can convert machines."""
-    return len(network.numbers) > len(bikefactory_core.network_first_sizes(False, False, False))
+    return len(network.numbers) > len(bikefactory_core.network_first_sizes(*_first(0)))
 
 
 def can_pay_for_sooner(network: Network) -> bool:
     """Whether it has numbers for `SOONER_FACTS`. If not, it never pays."""
-    return len(network.numbers) > len(bikefactory_core.network_first_sizes(True, False, False))
+    return len(network.numbers) > len(bikefactory_core.network_first_sizes(*_first(1)))
 
 
 def can_buy(network: Network) -> bool:
     """Whether it has numbers for `STOCK_FACTS`. If not, the simple rule buys for it."""
-    return len(network.numbers) > len(bikefactory_core.network_first_sizes(True, True, False))
+    return len(network.numbers) > len(bikefactory_core.network_first_sizes(*_first(2)))
+
+
+def can_fill_up(network: Network) -> bool:
+    """Whether it has numbers for `LARGE_FACTS`. If not, it puts as many bikes as it can into a
+    large machine."""
+    return len(network.numbers) > len(bikefactory_core.network_first_sizes(*_first(3)))
+
+
+def _first(kinds: int) -> tuple[bool, bool, bool, bool]:
+    """That it has the first so many of `MORE_FACTS`, `SOONER_FACTS`, `STOCK_FACTS`, `LARGE_FACTS`:
+    each comes with all those before it."""
+    return kinds > 0, kinds > 1, kinds > 2, kinds > 3
 
 
 def learned_from_few(rule: "Rule") -> bool:
@@ -151,7 +182,7 @@ def learned_from_few(rule: "Rule") -> bool:
     conversions were offered. It still gets only those."""
     if isinstance(rule, Weights):
         return {**FACTS, **MORE_FACTS}.keys() - rule.root.keys() == _SINCE_PUBLISHED
-    now = len(bikefactory_core.network_first_sizes(True, False, False))
+    now = len(bikefactory_core.network_first_sizes(*_first(1)))
     then = now - 16 * len(_SINCE_PUBLISHED)  # 16 numbers for each fact
     return isinstance(rule, Network) and len(rule.numbers) == then
 
@@ -167,19 +198,23 @@ Rule = (
 
 def can_choose(rule: Rule, facts: str) -> bool:
     """Whether it has an answer of its own to the questions about these facts: "conversion",
-    "sooner for money" or "buying". Whoever has none converts no machine and pays for no help: no
-    other rule answers instead. Only what to buy is then left to the simple rule."""
+    "sooner for money", "buying" or "goes in too". Whoever has none converts no machine and pays for
+    no help: no other rule answers instead. Only what to buy is then left to the simple rule, and a
+    large machine is filled up. The rules that learn nothing always do that last one."""
     match rule:
         case Weights():
-            groups = {**FACTS, **MORE_FACTS, **SOONER_FACTS, **STOCK_FACTS}
-            return facts in {groups[name] for name in rule.root}
+            return facts in {ALL_FACTS[name] for name in rule.root}
         case Network():
-            answers = {"sooner for money": can_pay_for_sooner, "buying": can_buy}
+            answers = {
+                "sooner for money": can_pay_for_sooner,
+                "buying": can_buy,
+                "goes in too": can_fill_up,
+            }
             return answers.get(facts, has_more_choices)(rule)
         case ExpertSettings():
             return facts != "buying" or rule.days_to_spare is not None
         case _:
-            return False
+            return facts == "goes in too"
 
 
 def what_it_cant_choose(rule: Rule, factory: Factory) -> str:
@@ -210,6 +245,11 @@ def what_it_cant_choose(rule: Rule, factory: Factory) -> str:
             "for it."
             if isinstance(rule, Weights | Network)
             else "It has no rule of its own to buy material, so the simple rule buys for it."
+        )
+    if factory.has_large_machines and not can_choose(rule, "goes in too"):
+        text.append(
+            "It never learned with large machines. It sees one of them as any other machine for "
+            "the same step, and fills it up with the bikes that it would start first."
         )
     return " ".join(text)
 
@@ -298,12 +338,15 @@ def _factory_fingerprint(factory: Factory) -> str:
     return _fingerprint(factory.model_dump_json(exclude={"money": says_nothing}))
 
 
-def _facts_fingerprint(with_more: bool, with_sooner: bool, with_stock: bool) -> str:
+def _facts_fingerprint(
+    with_more: bool, with_sooner: bool, with_stock: bool, with_large: bool
+) -> str:
     """Of the names, groups, scales and limits. A fact that gets another meaning needs another
     name: that can't be seen from here."""
     more = bikefactory_core.more_facts() if with_more else []
-    more += bikefactory_core.sooner_facts() if with_sooner or with_stock else []
-    more += bikefactory_core.stock_facts() if with_stock else []
+    more += bikefactory_core.sooner_facts() if with_sooner or with_stock or with_large else []
+    more += bikefactory_core.stock_facts() if with_stock or with_large else []
+    more += bikefactory_core.large_facts() if with_large else []
     return _fingerprint(json.dumps(bikefactory_core.facts() + more))
 
 
@@ -317,8 +360,7 @@ def learned_in(factory: Factory, trained: Mapping[str, str | int | float]) -> bo
 
 
 def _knows_todays_facts(trained: Mapping[str, str | int | float]) -> bool:
-    kinds = (False,) * 3, (True, False, False), (True, True, False), (True,) * 3
-    known = [_facts_fingerprint(*kind) for kind in kinds]
+    known = [_facts_fingerprint(*_first(kinds)) for kinds in range(5)]
     return trained.get("facts_fingerprint") in [*known, _PUBLISHED_WITH]
 
 
@@ -425,7 +467,10 @@ def _with_fingerprints(
         **trained,
         "factory_fingerprint": _factory_fingerprint(factory),
         "facts_fingerprint": _facts_fingerprint(
-            factory.has_more_choices, factory.has_sooner_for_money, bool(factory.stock)
+            factory.has_more_choices,
+            factory.has_sooner_for_money,
+            bool(factory.stock),
+            factory.has_large_machines,
         ),
     }
 

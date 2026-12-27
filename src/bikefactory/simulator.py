@@ -111,9 +111,13 @@ class Ride:
 @dataclass(frozen=True)
 class JobEvent:
     minute: int  # since the first morning
-    what: Literal["choice", "start", "pause", "end"]  # pause: the machine broke
+    # Pause: the machine broke. At a large machine (D-063) "helps" is one more worker, with the
+    # first bike of the job, and "goes in too" one more bike, with the first worker. Then each bike
+    # has its own start and its own end.
+    what: Literal["choice", "helps", "goes in too", "start", "pause", "end"]
     trio: Trio
-    options: int | None  # for a choice: the trio was picked among this many
+    # For what was picked: among this many. A job can always start without one more bike.
+    options: int | None
 
 
 @dataclass(frozen=True)
@@ -498,6 +502,20 @@ def factory_for_rust(factory: Factory) -> "bikefactory_core._Factory":
         numbers["mechanic_stays"] = mechanic_stays  # the same
     if mechanic_called_in := _mechanic_called_in_for_rust(factory):
         numbers["mechanic_called_in"] = mechanic_called_in
+    if factory.has_large_machines:
+        numbers["large_machines"] = [
+            {
+                "machine": place,
+                "also": [factory.steps.index(step) for step in machine.also],
+                "in_one_go": machine.in_one_go,
+                "bikes": machine.bikes,
+                "people": machine.people,
+                "minutes": machine.minutes,
+                "paint_change_minutes": machine.colour_change_minutes,
+            }
+            for place, machine in enumerate(factory.machines)
+            if machine.is_large
+        ]
     if stock := stock_for_rust(factory):
         numbers["stock"] = stock
     if rules := factory.reputation:
@@ -573,6 +591,10 @@ class Simulation:
     mechanic can go to now and `send_mechanic(place)` picks one. When there are none, `trios()`
     lists the jobs that can start and `choose(place)` picks one. All run on to the next choice; when
     there is none of them, the run is over. `play()` lets the built-in rules do it.
+
+    A job at a large machine (D-063) is put together first: `trios()` then lists who else can come,
+    until there are enough people, and then which bike can go in too. As soon as `may_start()`,
+    `choose(None)` starts it with the bikes that are in.
     """
 
     def __init__(
@@ -676,11 +698,17 @@ class Simulation:
 
     def trios(self) -> list[Trio]:
         """The jobs that can start now; empty while there is something else to choose. Of several
-        bikes that look the same (same order, same step), only the first is in here."""
+        bikes that look the same (same order, same step), only the first is in here. While a job at
+        a large machine is put together: who else can come, or which bike can go in too."""
         return [self._named_trio(trio) for trio in self._core.trios()]
 
-    def choose(self, place: int) -> None:
-        """Start the trio at this place in `trios()`."""
+    def may_start(self) -> bool:
+        """Whether the job that is put together now could also start without one more bike."""
+        return self._core.may_start()
+
+    def choose(self, place: int | None) -> None:
+        """Start the trio at this place in `trios()`, or add it to the job that is put together.
+        None: start that job as it is."""
         self._core.choose(place)
 
     def play(self, rule: Rule = "closest-deadline", stop_at: int | None = None) -> None:

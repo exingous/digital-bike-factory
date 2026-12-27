@@ -32,6 +32,7 @@ from bikefactory.rules import (
     _fingerprint,
     _with_fingerprints,
     can_buy,
+    can_fill_up,
     can_pay_for_sooner,
     has_more_choices,
     learned_from_few,
@@ -130,6 +131,15 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
     knows = here = ""
     if start and learned_from_few(start):
         knows, here = "learned when only a few conversions were offered", "all of them are"
+    elif start and can_fill_up(start) != factory.has_large_machines:
+        knows, here = (
+            ("learned with large machines", "there is none")
+            if can_fill_up(start)
+            else ("never learned with large machines", "there are some")
+        )
+    # Whoever knows large machines has numbers for all that follows, even where it isn't there.
+    elif start and can_fill_up(start):
+        pass
     elif start and has_more_choices(start) != factory.has_more_choices:
         knows, here = (
             ("learned to convert machines", "none can be converted")
@@ -159,7 +169,11 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
             "without --start-from"
         )
     new = new_network(
-        seed, factory.has_more_choices, factory.has_sooner_for_money, bool(factory.stock)
+        seed,
+        factory.has_more_choices,
+        factory.has_sooner_for_money,
+        bool(factory.stock),
+        factory.has_large_machines,
     )
     numbers = tuple((start or new).numbers)
     about: dict[str, str | int | float] = {

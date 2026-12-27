@@ -1,0 +1,18 @@
+{
+  "same_as": "tiny-factory.json",
+  "map": null,
+  "machines": [
+    { "id": "saw", "step": "Cut" },
+    { "id": "tube machine", "step": "Cut", "also": ["Weld"], "in_one_go": true, "minutes": 24 },
+    {
+      "id": "paint tunnel", "step": "Paint",
+      "bikes": 3, "people": 2, "minutes": 32, "colour_change_minutes": 15
+    },
+    { "id": "assemble", "step": "Assemble" }
+  ],
+  "workers": {
+    "Ana":   { "shift": "Day", "speed": { "Cut": 1.0, "Assemble": 1.0 } },
+    "Ben":   { "shift": "Day", "speed": { "Cut": 0.8, "Weld": 1.2, "Paint": 1.0 } },
+    "Chloé": { "shift": "Day", "speed": { "Paint": 0.8, "Assemble": 1.2 } }
+  }
+}
