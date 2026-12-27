@@ -3564,7 +3564,7 @@ window.BACKLOG = {
      "title": "Get the factory ready for the one big training",
      "type": "feature",
      "user_story": "As Leo, I want everything ready and tried before the big training, so that it runs once and the network has a real chance to beat the expert rule.",
-     "description": "No real training here (D-032): the published network of E15-S04 stays until E11-S05. The expert rule is tuned again for the new choices, because it must stay a serious opponent (D-053). How much there is to win: a slow player that tries each answer in copies of the run with made-up futures, as in research_notes/choices. Worth one real try before: steps by rank instead of plain profit (PR 80). A new network starts at 0 for conversions and paid help, and about half of its first changed copies convert machine after machine. For 3 new networks that did not drown what they learn elsewhere: look at more before the big training. With few orders the genetic algorithm of 27 December converts both machines of Bend and nothing is built any more: with 175 bikes a day 5 of 6 tuning runs leave bikes unfinished. Lost reputation makes such weeks possible, so the learners have to practise with few orders too. Facts about the reputation are still missing (PR 97 lists them): how good it is now, how many of this week's bikes are late already or still open, and for each bike whether it is due this week. Being late on purpose can still pay in single runs with far too many orders (E21-S02): look whether a trained method does it.",
+     "description": "No real training here (D-032): the published network of E15-S04 stays until E11-S05. The expert rule is tuned again for the new choices, because it must stay a serious opponent (D-053). How much there is to win: a slow player that tries each answer in copies of the run with made-up futures, as in research_notes/choices. Worth one real try before: steps by rank instead of plain profit (PR 80). A new network starts at 0 for conversions and paid help, and about half of its first changed copies convert machine after machine. For 3 new networks that did not drown what they learn elsewhere: look at more before the big training. With few orders the genetic algorithm of 27 December converts both machines of Bend and nothing is built any more: with 175 bikes a day 5 of 6 tuning runs leave bikes unfinished. Lost reputation makes such weeks possible, so the learners have to practise with few orders too. Facts about the reputation are still missing (PR 97 lists them): how good it is now, how many of this week's bikes are late already or still open, and for each bike whether it is due this week. Being late on purpose can still pay in single runs with far too many orders (E21-S02): look whether a trained method does it. Of a bike that is days late the learners see too little (PR 98): the fact `time past the deadline` stands still from 8 hours and `time to spare` from 5 days, but the cost grows until day 10. The expert rule puts every bike that is 8 or more hours late behind the others, which fitted the penalty by the hour. A copy that always pays for something may never unlearn it, because all its changed copies pay too.",
      "acceptance_criteria": [
       "One switch turns all the new choices on, for the simulator, the training, the website and the training room; until the big training it stays off for what is published",
       "`train all` learns and judges in profit, tried from start to report with a tiny training that is thrown away",
@@ -4377,7 +4377,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory money --week 3 --kind hard --rule quickest-first`",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       98
+      ],
+      "model": "opus",
+      "tokens": 301000
+     }
     }
    ]
   },
