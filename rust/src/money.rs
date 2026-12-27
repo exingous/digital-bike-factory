@@ -34,7 +34,7 @@ pub struct LatePenalty {
     pub at_most: u64,
 }
 
-/// What a day costs, whatever happens.
+/// What a whole day costs, whatever happens.
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct EachDay {
     pub wages: u64,
@@ -83,9 +83,12 @@ impl MoneyNumbers {
     /// and the other costs of each day grow minute by minute, and the penalty of a late order hour by
     /// hour.
     ///
-    /// `bikes` are all those of the run, in order of arrival. `refused`, `finished` and `minutes_late`
-    /// are in the order of the day file, and as they are `now`. A refused order brings and costs
-    /// nothing at all.
+    /// The days that bring new orders are paid whole. After the last of them, wages and rent go on for
+    /// each minute that the factory is open, until the last bike is finished: so a factory that is done
+    /// earlier always saves a bit (D-067). A bike that never is means until the end of the run.
+    ///
+    /// `bikes` are all those of the run, in order of arrival. `finished` and `minutes_late` are
+    /// in the order of the day file, and as they are `now`.
     // Clippy asks for 7 arguments at most. A struct only for this call would be longer.
     #[allow(clippy::too_many_arguments)]
     pub fn entries(
@@ -93,7 +96,6 @@ impl MoneyNumbers {
         factory: &FactoryNumbers,
         bikes: &[Bike],
         log: &[Event],
-        refused: &[bool],
         finished: &[Option<u64>],
         minutes_late: &[u64],
         closes: u64,
@@ -101,11 +103,15 @@ impl MoneyNumbers {
     ) -> Vec<Entry> {
         let happened = log.partition_point(|event| now.is_none_or(|now| event.minute <= now));
         let mut entries = self.of_the_work(factory, bikes, &log[..happened], now);
-        for bike in bikes.iter().filter(|bike| !refused[bike.number]) {
+        for bike in bikes {
             let (end, late) = (finished[bike.number], minutes_late[bike.number]);
             entries.extend(self.of_the_customer(bike, end, late, closes, now));
         }
-        entries.extend(self.of_each_day(bikes, closes, factory.open_minutes, now));
+        let last_bike = finished.iter().map(|end| end.unwrap_or(closes)).max();
+        let orders_end = (last_day_with_orders(bikes, closes) + 1) * MINUTES_PER_DAY;
+        let paid_until = last_bike.map_or(orders_end, |end| end.max(orders_end));
+        let paid_until = paid_until.min(now.unwrap_or(closes));
+        entries.extend(self.of_each_day(paid_until, factory.open_minutes));
         entries
     }
 
@@ -259,10 +265,7 @@ impl MoneyNumbers {
         } else {
             0
         };
-        divided(
-            order.quantity * self.prices[order.model] * (100 + more),
-            100,
-        )
+        divided(self.prices[order.model] * (100 + more), 100)
     }
 
     /// What is taken off that price if the bike is so many opening minutes late. An hour that has begun
@@ -274,21 +277,12 @@ impl MoneyNumbers {
     }
 
     pub fn materials(&self, order: &Order) -> u64 {
-        order.quantity * self.materials[order.model]
+        self.materials[order.model]
     }
 
-    /// What is paid whatever happens, for each day until the last one that brought a new order, also if
-    /// that one was refused: the people were there, and nobody saves a wage by refusing. The
-    /// days after it only finish what is left, so that a run can be judged. In a real factory new
-    /// orders would come then, and pay for them.
-    fn of_each_day(
-        &self,
-        bikes: &[Bike],
-        closes: u64,
-        open_minutes: u64,
-        now: Option<u64>,
-    ) -> Vec<Entry> {
-        let days = last_day_with_orders(bikes, closes) + 1;
+    /// What is paid whatever happens, for each day that has begun before the minute `until`. The last
+    /// one of them only counts for the minutes that the factory was open by then.
+    fn of_each_day(&self, until: u64, open_minutes: u64) -> Vec<Entry> {
         let each_day = &self.each_day;
         let in_a_day = [
             (Reason::Wages, each_day.wages),
@@ -298,14 +292,11 @@ impl MoneyNumbers {
         ];
         let on = |day| {
             let morning = day * MINUTES_PER_DAY;
-            // The part of the day that is over, in opening minutes.
-            let over = now.map_or(open_minutes, |now| {
-                open_minutes_until(now.saturating_sub(morning), open_minutes).min(open_minutes)
-            });
-            in_a_day.map(|(why, cents)| goes_out(morning, why, divided(cents * over, open_minutes)))
+            let open = open_minutes_until(until - morning, open_minutes).min(open_minutes);
+            in_a_day.map(|(why, cents)| goes_out(morning, why, divided(cents * open, open_minutes)))
         };
-        let has_begun = |day: &u64| now.is_none_or(|now| day * MINUTES_PER_DAY < now);
-        (0..days).take_while(has_begun).flat_map(on).collect()
+        let days = until.div_ceil(MINUTES_PER_DAY);
+        (0..days).flat_map(on).collect()
     }
 }
 

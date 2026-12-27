@@ -180,8 +180,7 @@ def after_training(tmp_path_factory: pytest.TempPathFactory) -> Path:
     shutil.copy(ROOT / ".gitignore", clone)
     tiny = json.loads((ROOT / "data/tiny-factory.json").read_text("utf-8"))
     large = json.loads((ROOT / "data/factory.json").read_text("utf-8"))
-    few = {"orders_per_day": 12, "new_orders": large["new_orders"] | {"waiting_at_opening": 3}}
-    few["new_orders"] |= {"last_arrival": "15:00"}
+    few = {"bikes_per_day": 6, "new_orders": large["new_orders"] | {"last_arrival": "15:00"}}
     few |= {"paint_change": {"step": "Paint", "minutes": 10}}
     (clone / "data/factory.json").write_text(json.dumps(tiny | few), "utf-8")
     with pytest.MonkeyPatch.context() as patch:
@@ -250,7 +249,7 @@ def test_another_training_in_the_folder_is_refused_before_anything_is_trained(
     assert "seed is 4, not 5" in capsys.readouterr().err
     last.unlink()
     factory = json.loads(Path("data/factory.json").read_text("utf-8"))
-    Path("data/factory.json").write_text(json.dumps(factory | {"orders_per_day": 13}), "utf-8")
+    Path("data/factory.json").write_text(json.dumps(factory | {"bikes_per_day": 7}), "utf-8")
     assert main(["train", "all", *TRY]) == 2
     assert "factory fingerprint is" in capsys.readouterr().err
     assert not Path("trainings/try-2/network-1.json").exists()

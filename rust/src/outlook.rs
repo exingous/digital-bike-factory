@@ -1,5 +1,4 @@
-//! How busy the steps will be in the next hours. What refusing an order and converting a machine have
-//! to know (D-048).
+//! How busy the steps will be in the next hours. What converting a machine has to know (D-048).
 
 use crate::factory::Factory;
 use crate::facts::work_ahead;
@@ -7,14 +6,15 @@ use crate::floor::Floor;
 use crate::mechanics::without_help;
 use crate::score::open_minutes_between;
 
-/// Each question about how busy a step is gets two answers: for the next 3 hours, and for 12.
-pub const HOURS: [f64; 2] = [3.0, 12.0];
+/// Each question about how busy a step is gets two answers: for the next day, and for the next week.
+/// In opening hours: a day has 16, and a week 5 days.
+pub const HOURS: [f64; 2] = [16.0, 80.0];
 
 /// The floor counted once.
 pub struct Outlook {
     /// The work still to come at each step, in base minutes.
     pub ahead: Vec<f64>,
-    /// What the machines of each step can do in that time, in minutes: `can_do[0]` in 3 hours.
+    /// What the machines of each step can do in that time, in minutes: `can_do[0]` in a day.
     can_do: [Vec<f64>; 2],
 }
 

@@ -1,17 +1,17 @@
-"""The text of `bikefactory run`: a summary of the run, or the journey of one order.
+"""The text of `bikefactory run`: a summary of the run, or what became of one order or one bike.
 
 Every number comes from results.py: this module only lays out text.
 """
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from functools import partial
 from textwrap import fill
 
 from bikefactory.factory import Factory
 from bikefactory.money import cents
-from bikefactory.orders import Day, Order, order_called
-from bikefactory.results import Downtime, OrderResult, RunNumbers, Visit, run_numbers, visits
+from bikefactory.orders import MINUTES_PER_DAY, Day, Order, bikes_of, called, weeks_of_orders
+from bikefactory.results import BikeResult, Downtime, RunNumbers, Visit, run_numbers, visits
 from bikefactory.rules import Rule, can_choose, learned_from_few, what_it_cant_choose
 from bikefactory.simulator import (
     BlockedEvent,
@@ -21,24 +21,21 @@ from bikefactory.simulator import (
     RideEvent,
     Simulation,
 )
-from bikefactory.text import amount, clock, duration, table
+from bikefactory.text import amount, clock, count, duration, table
 
-# So that a week of 1100 orders still fits on a screen.
+# So that three weeks of 1,250 bikes still fit on a screen.
 MOST_ROWS_LISTED = 4
 MOST_STOPPED_JOBS_NAMED = 3
 MOST_JAMS_LISTED = 3
 MOST_BLOCKED_MACHINES_NAMED = 3
 
 
-def summary(
-    factory: Factory, days: Sequence[Day], run: Simulation, all_accepted: Simulation | None = None
-) -> str:
-    """What `bikefactory run` prints about a run that is over. `all_accepted`: see `refusals`."""
+def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
+    """What `bikefactory run` prints about a run that is over."""
     log = run.log()
     numbers = run_numbers(factory, days, run)
     at = partial(clock, day_start=factory.opens, several_days=len(days) > 1)
-    refused = refusals(factory, run, all_accepted)
-    parts = [_headline(factory, numbers, len(days), refused), *_orders(factory, numbers, log, at)]
+    parts = [_headline(factory, numbers, days), *_bikes(factory, numbers, log, at)]
     parts.append(_steps(factory, numbers))
     parts += _jams(factory, numbers, at)
     parts += _travel(factory, numbers)
@@ -50,34 +47,11 @@ def summary(
     return "\n\n".join(parts)
 
 
-WAS_REFUSED = "Refused when it arrived: it brought nothing and cost nothing."
-
-
-def refusals(factory: Factory, run: Simulation, all_accepted: Simulation | None) -> str:
-    """How many orders were refused, and what that did to the profit. `all_accepted` is the same
-    run, played by the same rule that could refuse none. Empty for a factory that can't."""
-    if not factory.orders_can_be_refused:
-        return ""
-    refused = run.refused()
-    text = f"Refused: {sum(refused.values())} of {len(refused)} orders"
-    mine, other = run.summary(), all_accepted and all_accepted.summary()
-    if factory.money and mine and other and mine.profit is not None and other.profit is not None:
-        more = mine.profit - other.profit
-        profit, gap = (
-            amount(round(number * 100), factory.money.currency, 0 if abs(number) >= 1000 else None)
-            for number in (other.profit, abs(more))
-        )
-        text += f". The same run with every order accepted earns {profit}:\n"
-        text += f"refusing brought {gap} more" if more >= 0 else f"refusing cost {gap}"
-    return text + "\n"
-
-
 # Each kind of choice, in the order of `Choice` in rust/src/simulator.rs: the question, what a yes
 # is called in the log, and the facts that one has to have learned from to answer it.
 _CHOICES = (
     ("Which bike, worker and machine next?", None, None),
     ("Which broken machine to repair next?", None, None),
-    ("Accept this order?", None, "order"),
     ("Convert a machine, and which one?", "converting", "conversion"),
     ("Pay for a van that brings the part?", "express part", "sooner for money"),
     ("Call in the mechanic who is at home?", "called in", "sooner for money"),
@@ -91,7 +65,6 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
     exists = (
         True,
         factory.breakdowns,
-        factory.orders_can_be_refused,
         factory.machines_can_be_converted,
         factory.parts_can_come_by_van,
         factory.mechanics_can_be_called_in,
@@ -104,18 +77,17 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
         for event in log
         if isinstance(event, JobEvent | RepairEvent) and event.options == 1
     )
-    nothing = [only_one["choice"], only_one["sent"], 0, run.conversions_unseen(), 0, 0, 0]
+    nothing = [only_one["choice"], only_one["sent"], run.conversions_unseen(), 0, 0, 0]
     rows = []
     kinds = zip(_CHOICES, exists, run.choices_made(), nothing, strict=True)
     for (question, yes, facts), there_is, asked, no_choice in kinds:
         if not there_is:
             continue
-        said_yes = asked - happened["refused"] if facts == "order" else happened[yes] if yes else ""
+        said_yes = happened[yes] if yes else ""
         if facts is None or can_choose(rule, facts):
             rows.append([question, asked, no_choice, asked - no_choice, said_yes, who])
         else:
-            nobody = f"nobody, always {'yes' if facts == 'order' else 'no'}"
-            rows.append([question, asked, "", 0, said_yes, nobody])
+            rows.append([question, asked, "", 0, said_yes, "nobody, always no"])
     headers = ["Choice", "Asked", "Nothing to choose", "Answered", "Yes", "By"]
     why = "Nothing to choose: only one job or repair was possible"
     if learned_from_few(rule):
@@ -125,24 +97,31 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
     return "\n".join([text, *(fill(note, 88) for note in notes)])
 
 
-def journey(factory: Factory, days: Sequence[Day], run: Simulation, order_id: str) -> str:
-    """What `bikefactory run --order` prints: where one order went, and what it waited for."""
-    order = order_called(order_id, days)
+def journey(factory: Factory, days: Sequence[Day], run: Simulation, name: str) -> str:
+    """What `bikefactory run --order` prints: where one bike went, and what it waited for. Or, for
+    an order of several bikes, when each of them was done."""
+    order = called(name, days)
     at = partial(clock, day_start=factory.opens, several_days=len(days) > 1)
     log = run.log()
-    seen = visits(order, log)
-    finished = run.finished()[order.id]
+    finished, on_time, late = run.finished(), run.on_time(), run.minutes_late()
+
+    def ending(bike: Order) -> str:
+        minute = finished[bike.id]
+        if minute is None:
+            return f"Not finished when the run ended: {_stands_at(factory, bike, log)}."
+        if on_time[bike.id]:
+            return f"Finished {at(minute)}: on time."
+        by = duration(late[bike.id])
+        return f"Finished {at(minute)}: {by} late, counting opening hours only."
+
     head = heading(order, at)
-    if run.refused()[order.id]:
-        end = WAS_REFUSED
-    elif finished is None:
-        where = _stands_at(factory, order, log)
-        end = f"Not finished when the run ended: {where}."
-    elif run.on_time()[order.id]:
-        end = f"Finished {at(finished)}: on time."
-    else:
-        late = duration(run.minutes_late()[order.id])
-        end = f"Finished {at(finished)}: {late} late, counting opening hours only."
+    if order.quantity > 1:
+        rows = [[bike.id, ending(bike)] for bike in bikes_of(order)]
+        return (
+            f"{head}\n\n{table(['Bike', ''], rows)}\n\n"
+            f'Each bike goes its own way: `--order "{order.bikes[0]}"` follows the first one.'
+        )
+    seen, end = visits(order, log), ending(order)
     if not seen:
         return f"{head}\n{end}"
 
@@ -176,10 +155,10 @@ def journey(factory: Factory, days: Sequence[Day], run: Simulation, order_id: st
 
 
 def heading(order: Order, at: partial[str]) -> str:
-    colour = f", {order.colour}" if order.colour else ""
+    colour = f"{order.colour} " if order.colour else ""
     rush = ", rush order" if order.rush else ""
     return (
-        f"Order {order.id}: {order.model} x {order.quantity}{colour}{rush}\n"
+        f"Order {order.id}: {count(order.quantity, f'{colour}{order.model} bike')}{rush}\n"
         f"Arrived {at(order.release)}, deadline {at(order.deadline)}."
     )
 
@@ -202,19 +181,19 @@ def _note(visit: Visit, at: partial[str]) -> str:
     return ", ".join(notes)
 
 
-def _stands_at(factory: Factory, order: Order, log: Sequence[Event]) -> str:
-    """Where an order that was not finished is left."""
+def _stands_at(factory: Factory, bike: Order, log: Sequence[Event]) -> str:
+    """Where a bike that was not finished is left."""
     last = next(
         (
             event
             for event in reversed(log)
-            if (isinstance(event, JobEvent) and event.trio.order == order.id)
-            or (isinstance(event, BlockedEvent) and event.order == order.id)
-            or (isinstance(event, RideEvent) and event.ride.order == order.id)
+            if (isinstance(event, JobEvent) and event.trio.order == bike.id)
+            or (isinstance(event, BlockedEvent) and event.order == bike.id)
+            or (isinstance(event, RideEvent) and event.ride.order == bike.id)
         ),
         None,
     )
-    needed = [step for step in factory.steps if step in factory.models[order.model].minutes]
+    needed = [step for step in factory.steps if step in factory.models[bike.model].minutes]
     if last is None:
         return f"not started, {needed[0]} is first"
     if isinstance(last, BlockedEvent):
@@ -230,26 +209,21 @@ def _stands_at(factory: Factory, order: Order, log: Sequence[Event]) -> str:
     return f"waiting for {needed[needed.index(last.trio.step) + 1]}"
 
 
-def _headline(factory: Factory, numbers: RunNumbers, days: int, refused: str) -> str:
+def _headline(factory: Factory, numbers: RunNumbers, days: Sequence[Day]) -> str:
     """The score, and the few numbers to compare two methods by."""
     if numbers.summary is None:
         return "No score: this run has no orders."
-    accepted = sum(not result.refused for result in numbers.orders)
-    on_time = sum(result.on_time for result in numbers.orders)
-    whose = f"{accepted} accepted orders" if factory.orders_can_be_refused else f"{accepted} orders"
+    on_time = sum(result.on_time for result in numbers.bikes)
     average = duration(round(numbers.average_minutes_late))
     stay = duration(round(numbers.summary.hours_in_factory * 60))
     how = (
-        f"On time: {on_time} of {whose}, {numbers.summary.on_time:.1%}\n"
-        f"{refused}"
+        f"On time: {on_time:,} of {count(len(numbers.bikes), 'bike')}, "
+        f"{numbers.summary.on_time:.1%}\n"
         f"Average lateness: {average} (0 if on time; if not finished, until the run ended)\n"
-        f"Time in the factory: {stay} per order on average, from its arrival, nights left out\n"
-        if accepted
-        else f"On time: nothing to count, every order was refused\n{refused}"
+        f"Time in the factory: {stay} per bike on average, from its order, nights left out\n"
     )
-    or_refused = " or refused" if factory.orders_can_be_refused else ""
-    busy, rules = numbers.busy, factory.score
-    if busy.days == days:
+    busy, rules, weeks = numbers.busy, factory.score, weeks_of_orders(days)
+    if busy.days == len(days):
         busy_days = ""
     else:
         first = "day 1" if busy.days == 1 else f"days 1 to {busy.days}"
@@ -259,40 +233,59 @@ def _headline(factory: Factory, numbers: RunNumbers, days: int, refused: str) ->
         cents = round(numbers.summary.profit * 100)
         whole = 0 if abs(cents) >= 100_000 else None  # nobody needs the cents of $1,000
         earned = amount(cents, factory.money.currency, whole)
-        profit = f"Profit: {earned} (`bikefactory money` says where it comes from)\n"
+        a_week = "" if weeks == 1 else f" a week, for {weeks} weeks of orders"
+        profit = f"Profit: {earned}{a_week} (`bikefactory money` says where it comes from)\n"
+        if len(days) > 1:
+            finished = {result.bike.id: result.finished for result in numbers.bikes}
+            until = wages_go_on_until(factory, days, finished)
+            profit += f"Wages and rent are paid {until}\n"
     return (
         f"{profit}Score: {numbers.summary.score:.1f} of 100\n"
         f"{how}"
-        f"Colour changes: {numbers.summary.colour_changes:.0f}\n"
+        f"Colour changes: {numbers.summary.colour_changes * weeks:.0f}\n"
         f"Busy: machines {busy.machines:.0%}, workers {busy.workers:.0%} of their shift hours"
         f"{busy_days}\n\n"
-        f"On time wins 1 point, a rush order {rules.rush_order_counts}. Late wins at most "
+        f"On time wins 1 point, a rush bike {rules.rush_order_counts}. Late wins at most "
         f"{rules.late_order_wins:.0%} of that, down to 0 from\n"
-        f"{rules.hours_late_to_win_nothing} h late. Not finished{or_refused} wins 0. "
+        f"{rules.hours_late_to_win_nothing} h late. Not finished wins 0. "
         "Late counts opening hours only: the night doesn't count."
     )
 
 
-def _orders(
+def wages_go_on_until(
+    factory: Factory, days: Sequence[Day], finished: Mapping[str, int | None]
+) -> str:
+    """Until when wages and rent are paid (D-067), in words. rust/src/money.rs works them out."""
+    never = sum(end is None for end in finished.values())
+    if never:
+        was = "was" if never == 1 else "were"
+        return f"until the end of the run, because {count(never, 'bike')} {was} never finished"
+    last_day = max((n for n, day in enumerate(days, start=1) if day.orders), default=len(days))
+    last_bike = max((end for end in finished.values() if end is not None), default=0)
+    if last_bike <= last_day * MINUTES_PER_DAY:
+        return f"until the end of day {last_day}"
+    at = clock(last_bike, factory.opens, several_days=True)
+    return f"until the last bike was finished, {at}"
+
+
+def _bikes(
     factory: Factory, numbers: RunNumbers, log: Sequence[Event], at: partial[str]
 ) -> list[str]:
     parts = []
     late = [
-        (result.minutes_late, result.order, result.finished)
-        for result in numbers.orders
+        (result.minutes_late, result.bike, result.finished)
+        for result in numbers.bikes
         if result.finished is not None and not result.on_time
     ]
     if late:
         late.sort(key=lambda line: -line[0])  # the latest first; ties keep the order of the file
         rows = [
-            [order.id, at(order.deadline), at(finished), duration(by)]
-            for by, order, finished in late[:MOST_ROWS_LISTED]
+            [bike.id, at(bike.deadline), at(finished), duration(by)]
+            for by, bike, finished in late[:MOST_ROWS_LISTED]
         ]
-        text = table(["Order", "Deadline", "Finished", "Late by"], rows)
+        text = table(["Bike", "Deadline", "Finished", "Late by"], rows)
         parts.append(f"Finished late: {len(late)}\n{text}{_more(late, 'late')}")
-    unfinished = [
-        result for result in numbers.orders if result.finished is None and not result.refused
-    ]
+    unfinished = [result for result in numbers.bikes if result.finished is None]
     if unfinished:
         overdue = sum(result.minutes_late > 0 for result in unfinished)
         head = f"Not finished: {len(unfinished)}, {overdue} of them past their deadline"
@@ -301,18 +294,18 @@ def _orders(
 
 
 def _unfinished(
-    factory: Factory, unfinished: list[OrderResult], log: Sequence[Event], at: partial[str]
+    factory: Factory, unfinished: list[BikeResult], log: Sequence[Event], at: partial[str]
 ) -> str:
-    unfinished = sorted(unfinished, key=lambda result: result.order.deadline)
+    unfinished = sorted(unfinished, key=lambda result: result.bike.deadline)
     rows = [
         [
-            result.order.id,
-            at(result.order.deadline),
-            _stands_at(factory, result.order, log),
+            result.bike.id,
+            at(result.bike.deadline),
+            _stands_at(factory, result.bike, log),
         ]
         for result in unfinished[:MOST_ROWS_LISTED]
     ]
-    text = table(["Order", "Deadline", "Where it is left"], rows)
+    text = table(["Bike", "Deadline", "Where it is left"], rows)
     return text + _more(unfinished, "not finished")
 
 

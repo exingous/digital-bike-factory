@@ -58,7 +58,7 @@ function Generations(props: {
   onChoose: (generation: number) => void;
 }) {
   const { learning, generation, week, time, onChoose } = props;
-  const { aim, values, others, published, generations, networks, weeksPerGeneration } = learning;
+  const { aim, values, others, otherOrders, published, generations, networks } = learning;
   const [isShow, setShow] = useState(false);
   const kept = generations.map(({ generation }) => generation);
   const next = isShow ? kept.find((one) => one > generation) : undefined;
@@ -110,11 +110,13 @@ function Generations(props: {
         It learned for {duration(Math.round(learning.seconds / 60))}.
       </p>
       <p>
-        In each generation it played {weeksPerGeneration} made-up weeks with small changes of its
-        numbers, and kept what helped. The generation that you choose plays this week now, in your
-        browser.
+        In each generation it played {learning.weeksPerGeneration} made-up weeks with small changes
+        of its numbers, and kept what helped. The generation that you choose plays these weeks now,
+        in your browser.
       </p>
       <p>
+        {otherOrders &&
+          "It learned with other orders than those that you see here: one or two bikes each, due within hours. So its curve can't be compared with what is earned here. "}
         The curve is the average {aim.name} on {learning.weeks} other weeks. The best one there,
         generation {published}, became the trained network, so its point is a little too high. A
         single week is partly luck: a large breakdown can cost more than good choices earn.

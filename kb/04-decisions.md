@@ -632,7 +632,7 @@ Consequences: + the first impression is a real factory / − one more library (T
 Revisit if: it is not smooth on an ordinary laptop, or visitors can't tell what blocks what (E06-S09).
 
 ## D-045 · Which money is counted
-Status: accepted · 2026-12-24 · Decided by: Leo (all the money, a late bike costs), Claude (the list and the numbers, Leo asked not to be waited for)
+Status: accepted, and what is paid whatever happens goes on until the last bike (D-067) · 2026-12-24 · Decided by: Leo (all the money, a late bike costs), Claude (the list and the numbers, Leo asked not to be waited for)
 Options: A) only money that changes with the day  B) everything a factory pays, day by day  C) B, plus invoices paid late and loans
 Decision: B, in two groups, because only the first one judges the brain.
 - Changed by choices: the price of a finished bike, and more for a rush order; materials; a late penalty; paint thrown away at each colour
@@ -991,3 +991,16 @@ until it is back, on top of the penalties.
 Why: a customer who waits too long goes somewhere else. In one study about a quarter of the customers never ordered again after one late delivery ("The Cost of Being Late", read in a search result).
 Rejected: B, more to explain for the same effect; C, being late would be too cheap.
 Consequences: + late orders hurt for weeks, as in reality / − runs have to last several weeks to feel it, and training gets slower · Revisit if: nobody is ever late.
+
+## D-067 · Wages and rent go on until the last bike, and three more things for learning with dates in weeks
+Status: accepted · 2026-12-27 · Decided by: Claude (Leo asleep, asked for one complete training in the night; tell Leo) · Changes: D-045
+Context: a run is 3 weeks of orders and then up to 11 working days to finish. A fifth of the bikes is finished in those days, and they cost nothing.
+Options: A) those days are free, as before  B) wages, rent and the rest go on until the last bike, by the minute  C) the run stops with the last week and half-made bikes count something
+Decision: B. And for the learners:
+- They see how many bikes of the same colour are on their way to Paint, for every job before it.
+- In a lesson of the network a change counts by its place among the others, not by its dollars: a few disasters made 98% of a lesson.
+- "Convert this machine" needs more than 0.1 and not only more than 0. A new network gave 0 to everything, converted without end, and learned nothing.
+Example: a method that needs 5 days after the last order pays $22,976 for each of them. Before, being slow was free: the published network earned $56,604 a week, and with these costs $18,310.
+Why: a boss pays people until the work is done, and the network would have learned that time costs nothing.
+Rejected: A, see the example; C, somebody has to say what half a bike is worth.
+Consequences: + being quick pays / − one bike that is late at the very end costs a whole factory's wages · Revisit if: a run can go on from a factory that is full, so that it needs no end.

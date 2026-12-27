@@ -90,7 +90,7 @@ fn how_many_work(floor: &Floor, step: usize) -> usize {
 }
 
 /// What is known about a conversion that could start. How busy a step is, is said twice: for the next
-/// 3 hours and for 12, see `Outlook::busy`.
+/// day and for the next week, see `Outlook::busy`.
 pub struct Exchange {
     pub conversion: Conversion,
     /// The step that gets the machine, as it is, and with it.

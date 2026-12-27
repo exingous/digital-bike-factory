@@ -9,7 +9,8 @@ import { Simulation } from "../../rust/web/pkg/bikefactory_core.js";
 
 export type Factory = {
   opens: number; // minutes after midnight
-  ordersPerDay: number;
+  bikesPerDay: number; // that are ordered, on average
+  workingDays: string[]; // of a week: the page skips the others
   squares: string[][]; // the map: rows of signs
   machines: { sign: string; name: string }[];
   areas: { sign: string; step: string }[]; // one before each step
@@ -28,7 +29,6 @@ export type Factory = {
     } | null;
     open_minutes: number; // each day
     paint_step: number;
-    orders_can_be_refused: boolean; // when they arrive
     conversions: { minutes: number } | null; // null: no machine can be converted
     /** In cents, on top of the usual price. Missing: no van brings a part sooner. */
     express_parts?: { price: number };
@@ -52,22 +52,24 @@ export type Factory = {
 /** Minutes after the opening, on every day. */
 type Shift = { start: number; end: number };
 
-/** Minutes count from the first morning of the week. */
+/** Some weeks of new orders, and then the days to finish them. Minutes count from the first morning. */
 export type Week = {
   week: number;
-  weekdays: string[];
   colours: string[];
-  orders: {
-    model: number;
-    quantity: number;
-    release: number;
-    deadline: number;
-    colour: number;
-    rush: boolean;
-  }[];
-  percents: unknown;
+  orders: Order[];
+  percents: unknown; // of each bike
   breakdowns: unknown;
   days: number;
+};
+
+/** What one customer wants: some bikes that are all the same, due at the same time. */
+export type Order = {
+  model: number;
+  quantity: number;
+  release: number;
+  deadline: number;
+  colour: number;
+  rush: boolean;
 };
 
 export type Method = {
@@ -77,6 +79,8 @@ export type Method = {
   /** Which choices of this factory it can't take, in words. Empty if it takes them all. A file in
    *  my-networks/ that is older doesn't say it. */
   cant?: string;
+  /** It learned with orders that were not like the ones of this factory. */
+  otherOrders?: boolean;
 };
 /** A name, a list of weights, or the settings of the expert rule: only Rust looks inside. */
 type Rule = string | number[] | Record<string, number> | NetworkRule;
@@ -91,9 +95,8 @@ export type Event = { minute: number } & (
   | ConversionEvent
   | ExpressEvent
   | CallEvent
-  | OrderEvent
 );
-type OrderEvent = { what: "refused"; order: number }; // nothing is logged for an accepted one
+// `order` is one bike in all of them: Rust gets each bike as an order of its own (`openWeek`).
 type JobEvent = {
   what: "choice" | "start" | "pause" | "end";
   order: number;
@@ -168,9 +171,11 @@ type CallEvent = {
   repairMinutes: number;
 };
 
-/** The week on Monday morning, before the first choice. */
+/** The first Monday morning, before the first choice. Each bike goes its own way, so to Rust it is an
+ * order of its own. Those of one order follow each other, here and in `movesOf`. */
 export function openWeek({ numbers }: Pick<Factory, "numbers">, week: Week): Simulation {
-  return new Simulation(numbers, week.orders, week.percents, week.breakdowns, week.days);
+  const bikes = week.orders.flatMap(({ quantity, ...bike }) => Array(quantity).fill(bike));
+  return new Simulation(numbers, bikes, week.percents, week.breakdowns, week.days);
 }
 
 export type Square = [row: number, column: number];
@@ -302,7 +307,6 @@ const KINDS = [
   "sent",
   "stopped",
   "repaired",
-  "refused",
   "converting",
   "converted",
   "not converted",
@@ -366,9 +370,6 @@ function readEvents(log: Uint32Array): Event[] {
           handsOnMinutes: about(2),
           waitForPartMinutes: about(3),
         });
-        break;
-      case "refused":
-        events.push({ minute, what, order: about(0) });
         break;
       case "converting":
       case "converted":

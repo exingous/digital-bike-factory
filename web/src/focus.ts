@@ -7,7 +7,17 @@ import type { Waits } from "./jams.ts";
 import { latest, type Moves } from "./moves.ts";
 import { routeOf } from "./route.ts";
 import type { Factory } from "./simulator.ts";
-import { bikeIn, chainBehind, type Here, isEnd, reasonOf, thingOf } from "./why.ts";
+import {
+  bikeIn,
+  bikesOf,
+  chainBehind,
+  type Here,
+  isEnd,
+  orderIn,
+  reasonOf,
+  signAt,
+  thingOf,
+} from "./why.ts";
 import { bikeName, capital, duration } from "./words.ts";
 
 export type Focus = {
@@ -19,7 +29,7 @@ export type Focus = {
 /** A few words above a thing. `short` is for a place where they would touch others. */
 export type Note = { of: string; text: string; short: string };
 
-/** The jam behind this machine or area, or the way of this bike. */
+/** The jam behind this machine or area, the way of this bike, or where the bikes of this order are. */
 export function focusOn(here: Here, thing: string): Focus | undefined {
   const { factory, moves, floor } = here;
   const bike = bikeIn(thing);
@@ -31,6 +41,12 @@ export function focusOn(here: Here, thing: string): Focus | undefined {
     });
     const text = capital(bikeName(bike));
     return { signs, bike, notes: [{ of: thing, text, short: text }] };
+  }
+  const order = orderIn(thing);
+  if (order !== undefined) {
+    const all = bikesOf(moves, order).map(({ number }) => signAt(here, number));
+    const signs = [...new Set(all.filter((sign) => sign !== undefined))];
+    return signs.length > 0 ? { signs, notes: [] } : undefined;
   }
   const machine = factory.machines.findIndex(({ sign }) => sign === thing);
   const reason = machine < 0 ? undefined : reasonOf(factory, moves, floor, machine);
@@ -56,7 +72,7 @@ export function focusOn(here: Here, thing: string): Focus | undefined {
   return { signs: [thing, ...signs, ...waiting], notes: isJam ? notes : [] };
 }
 
-/** Where bikes waited the most in the whole week, in the same measure for areas and machines. */
+/** Where bikes waited the most in all the weeks, in the same measure for areas and machines. */
 export function heatOf(factory: Factory, waits: Waits): Focus {
   const minutes = new Map([
     ...factory.areas.map(({ sign }, step) => [sign, waits.before[step]] as const),

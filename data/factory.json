@@ -3,20 +3,20 @@
     "Morning": { "start": "08:00", "end": "16:00" },
     "Evening": { "start": "16:00", "end": "24:00" }
   },
-  "orders_per_day": 220,
+  "bikes_per_day": 250,
   "new_orders": {
-    "waiting_at_opening": 15,
+    "orders_by_size": { "1": 30, "2": 18, "3": 12, "4": 12, "6": 12, "8": 8, "10": 5, "12": 3 },
+    "percent_on_monday_morning": 70,
     "last_arrival": "22:00",
     "colours": ["red", "blue", "green", "black", "white"],
     "rush_percent": 10,
-    "deadline_times_the_work": {
-      "calm":   { "shortest": 2.0, "longest": 6.0 },
-      "normal": { "shortest": 1.5, "longest": 4.0 },
-      "hard":   { "shortest": 1.5, "longest": 3.0 },
-      "rush":   { "shortest": 1.2, "longest": 1.8 }
+    "due_after_working_days": {
+      "calm": { "shortest": 15, "longest": 20 },
+      "normal": { "shortest": 10, "longest": 15 },
+      "hard": { "shortest": 5, "longest": 10 },
+      "rush": { "shortest": 5, "longest": 10 }
     }
   },
-  "orders_can_be_refused": true,
   "conversions": {
     "allowed": true,
     "families": [["Cut", "Bend", "Sand"], ["Decals", "Wheels", "Drivetrain", "Assemble", "Test"]],
@@ -83,7 +83,7 @@
       "#   #   #   #   #   #   #   #   #   #   #   #   #   #   #"
     ]
   },
-  "carts": { "number": 4, "promised_minutes_per_ride": 1 },
+  "carts": { "number": 4 },
   "models": {
     "City":       { "minutes": { "Cut": 8, "Bend": 6, "Weld": 14, "Sand": 7, "Paint": 10, "Wheels": 9, "Drivetrain": 9, "Assemble": 14, "Test": 5 } },
     "Kids":       { "minutes": { "Cut": 5, "Weld": 8, "Paint": 8, "Decals": 5, "Wheels": 6, "Assemble": 9, "Test": 4 } },

@@ -25,7 +25,7 @@ export function Help(props: {
   isFlat: boolean;
 }) {
   const { factory, players, week, isFlat } = props;
-  const { numbers, machines, ordersPerDay } = factory;
+  const { numbers, machines, bikesPerDay } = factory;
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <>
@@ -53,10 +53,11 @@ export function Help(props: {
         </form>
         <p>
           A simulated bike factory: {machines.length} machines, {numbers.workers.length} workers in
-          two shifts, {ordersPerDay} new orders a day. A worker can only do some of the ten steps,
-          and only a few bikes can wait before each one. Whoever runs the factory decides which
-          worker makes which bike next, which machine is repaired first, which orders to accept, and
-          whether a machine becomes one for another step.
+          two shifts, orders for {bikesPerDay} bikes a day. An order is up to a dozen equal bikes,
+          due in one to three weeks. Most orders come on a Monday, and the factory has to take them
+          all. A worker can only do some of the ten steps, and only a few bikes can wait before each
+          one. Whoever runs the factory decides which worker makes which bike next, which machine is
+          repaired first, and whether a machine becomes one for another step.
         </p>
         {players.map(
           ({ name, title, cant }) =>
@@ -80,19 +81,20 @@ export function Help(props: {
         </p>
         <h2>Is this real?</h2>
         <p>
-          The factory is made up. This is made-up week {week}: your browser is playing it now, with
-          the same simulator that taught the neural network. Nobody who runs the factory has met
-          these weeks before. One week can end differently from another, so it proves little about
-          who is better.
+          The factory is made up. These are the made-up weeks number {week}: three weeks of new
+          orders, and then the days to finish them. Your browser is playing them now, with the same
+          simulator that taught the neural network. Nobody who runs the factory has met them before.
+          Other weeks can end differently, so this proves little about who is better.
         </p>
         <p>
-          The money counts from Monday morning. Wages and rent grow with every minute, and a late
-          order costs more with each hour that begins. All other amounts count when they happen, and
-          the materials of a bike when it is sold. At the end of the week a bike that is not
-          finished brings nothing, and its materials are lost. All prices are made up.
+          The money counts from the first Monday morning. Wages and rent grow with every minute that
+          the factory is open, until the last bike is finished: who is done earlier pays less. A
+          late bike costs more with each hour that begins. All other amounts count when they happen,
+          and the materials of a bike when it is sold. At the very end a bike that is not finished
+          brings nothing, and its materials are lost. All prices are made up.
         </p>
         <p>
-          The other numbers count from {clock(factory, 0)}. Late are all orders that missed their
+          The other numbers count from {clock(factory, 0)}. Late are all bikes that missed their
           deadline, also those of the days before that were still here this morning. In the
           simulator nobody needs time to walk: the picture shows them walking within the same
           minute. From midnight to {clock(factory, 0)} the factory is closed, and the page skips it.

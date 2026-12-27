@@ -25,11 +25,11 @@ def browser_version() -> None:
 
 @pytest.fixture(scope="session")
 def small_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The tiny factory with weeks of 60 orders: a generation takes less than a second."""
+    """The tiny factory with 6 bikes a day, in runs of three weeks: a generation takes less than a
+    second."""
     tiny = json.loads((ROOT / "data/tiny-factory.json").read_text("utf-8"))
     large = json.loads((ROOT / "data/factory.json").read_text("utf-8"))
-    few = {"waiting_at_opening": 3, "last_arrival": "15:00"}
-    changes = {"orders_per_day": 12, "new_orders": large["new_orders"] | few}
+    changes = {"bikes_per_day": 6, "new_orders": large["new_orders"] | {"last_arrival": "15:00"}}
     changes |= {"paint_change": {"step": "Paint", "minutes": 10}}
     file = tmp_path_factory.mktemp("small") / "factory.json"
     file.write_text(json.dumps(tiny | changes), "utf-8")

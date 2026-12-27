@@ -1,6 +1,6 @@
 // Who can run the factory, in words. Their names are those of methods.json.
 
-import type { Moves } from "./moves.ts";
+import type { Method } from "./simulator.ts";
 import type { Moment } from "./weeks.ts";
 
 export const BRAINS: Record<string, { inTitle: string; about: string }> = {
@@ -31,20 +31,19 @@ export const BRAINS: Record<string, { inTitle: string; about: string }> = {
   },
 };
 
-/** Instead of `about`, for the network at a moment of its learning. */
-export function aboutThen({ learning, generation }: Moment, moves: Moves): string {
-  if (generation === learning.published) return BRAINS.network.about;
-  if (generation === 0) return aboutUntrained(moves);
-  return `As it was after ${generation} of its ${learning.published} generations.`;
+/** Who runs the factory, in a sentence, and honestly: some have never met orders like these. */
+export function aboutNow({ name, otherOrders }: Method, moment?: Moment): string {
+  const about = moment ? aboutThen(moment) : BRAINS[name].about;
+  return otherOrders ? `${about} It learned with other orders than these.` : about;
 }
 
-/** With random numbers it says yes or no to orders by luck, and often no to all of them. Then nobody
- * works, which looks like a mistake of the page if nobody explains it. */
-export function aboutUntrained({ orders }: Pick<Moves, "orders">): string {
-  return orders.every(({ refused }) => refused)
-    ? "It knows nothing yet. By luck it refuses every order, but wages and rent go on."
-    : "It knows nothing yet: whatever it chooses is pure luck.";
+/** Instead of `about`, for the network at a moment of its learning. */
+function aboutThen({ learning, generation }: Moment): string {
+  if (generation === learning.published) return BRAINS.network.about;
+  if (generation === 0) return UNTRAINED;
+  return `As it was after ${generation} of its ${learning.published} generations.`;
 }
+export const UNTRAINED = "It knows nothing yet: whatever it chooses is pure luck.";
 
 /** The result is always shown next to a strong one, never only next to a weak one (D-043). */
 export const rivalOf = (name: string) => (name === "expert" ? "network" : "expert");

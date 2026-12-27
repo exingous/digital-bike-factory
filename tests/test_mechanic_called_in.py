@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from test_conversions import workshop
-from test_rules import EXPERT, network
+from test_rules import EXPERT, YES, network
 
 from bikefactory.factory import Factory, MechanicCalledIn, load_factory
 from bikefactory.money_report import earned
@@ -120,8 +120,8 @@ def test_the_one_at_home_comes_for_this_repair_and_goes_home_and_the_report_says
 def test_the_expert_rule_calls_only_if_that_wins_an_hour_and_the_step_is_missed(
     factory: Factory,
 ) -> None:
-    def called(*breakdowns: Breakdown, orders_per_day: int = 8) -> list[tuple[int, str, str, int]]:
-        here = two_shifts(factory, orders_per_day=orders_per_day)
+    def called(*breakdowns: Breakdown, bikes_per_day: int = 8) -> list[tuple[int, str, str, int]]:
+        here = two_shifts(factory, bikes_per_day=bikes_per_day)
         return calls(played(here, *breakdowns)[0])
 
     # The table breaks at 10:00, and Mia can be there at 11:00. Max is busy with a saw until 12:00.
@@ -138,8 +138,8 @@ def test_the_expert_rule_calls_only_if_that_wins_an_hour_and_the_step_is_missed(
     # A saw works 960 minutes a day. A bike needs (10 + 0 + 100) / 3 = 36.7 on average, so one saw
     # is enough for 26 bikes a day, 953 minutes, and not for 27, 990 minutes.
     max_is_busy, one_saw = small(0, "assemble", 300), small(120, "cut-1", 40)
-    assert called(max_is_busy, one_saw, orders_per_day=26) == []
-    assert called(max_is_busy, one_saw, orders_per_day=27) == [(120, "cut-1", "Mia", 180)]
+    assert called(max_is_busy, one_saw, bikes_per_day=26) == []
+    assert called(max_is_busy, one_saw, bikes_per_day=27) == [(120, "cut-1", "Mia", 180)]
 
     # A conversion is work of a mechanic too. The table breaks at 08:00, and its part takes days.
     # Max turns a saw into a table, until 12:00 if it takes 4 hours. At 10:00 the other saw breaks.
@@ -196,7 +196,7 @@ def test_the_expert_rule_knows_which_other_machines_wait_in_the_queue(factory: F
     # As above, one saw is enough for 26 bikes a day. Max is busy until 13:00. At 10:00 a saw breaks
     # for 40 minutes, and nobody needs Mia. When the other one breaks at 10:10, both are out until
     # Max comes: the first one is not back after 40 minutes.
-    here = two_shifts(factory, orders_per_day=26)
+    here = two_shifts(factory, bikes_per_day=26)
     max_is_busy, first_saw = small(0, "assemble", 300), small(120, "cut-1", 40)
     second_saw = small(130, "cut-2", 50)
     assert calls(played(here, max_is_busy, first_saw, second_saw)[0]) == [
@@ -337,11 +337,12 @@ def test_an_ai_calls_if_it_learned_to_and_no_rule_answers_for_one_that_did_not(
     a_saw_can = two_shifts(factory, conversions=families | {"families": [["Cut", "Assemble"]]})
     assert does_call(EXPERT, here) and does_call(EXPERT, a_saw_can)
 
-    # The others call if their sum is above 0. 2 hours, of the 16 that count as 1, are 0.125.
+    # The others call if their sum is above 0, or above `YES` for a network. 2 hours, of the 16 that
+    # count as 1, are 0.125.
     sooner, always = "how much sooner the machine works again", "sooner for money: always 1"
     nothing = dict.fromkeys((*FACTS, *MORE_FACTS, *SOONER_FACTS), 0.0)
     for start, enough in (-0.124, True), (-0.126, False):
-        numbers = {(sooner, 0): 1.0, (always, 0): start, ("own 0", 0): 1.0, ("last", 0): 1.0}
+        numbers = {(sooner, 0): 1.0, (always, 0): start + YES, ("own 0", 0): 1.0, ("last", 0): 1.0}
         assert does_call(network(numbers, more=True, sooner=True), here) == enough
         assert does_call(Weights(nothing | {sooner: 1.0, always: start}), here) == enough
     for never_learned in network({}), Weights(dict.fromkeys(FACTS, 1.0)):

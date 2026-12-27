@@ -45,6 +45,17 @@
   font-size: 13px;
   text-align: right;
 }
+.side .orders {
+  font-size: 13px;
+}
+.side .orders .ask {
+  min-width: 62px; /* all of them end at the same place */
+  flex: none;
+  text-align: left;
+}
+.side .orders + p {
+  margin-bottom: 14px;
+}
 .side .chain li:first-child {
   padding-bottom: 5px;
   border-bottom: 1px solid var(--rule);

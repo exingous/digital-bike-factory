@@ -85,7 +85,6 @@ class _Factory(TypedDict):
     paint_step: int
     paint_change_minutes: int
     score: _ScoreRules
-    orders_can_be_refused: bool
     usual_work: Sequence[float]
     conversions: _Conversions | None
     express_parts: NotRequired[_ExpressParts]
@@ -95,7 +94,6 @@ class _Factory(TypedDict):
 
 class _Order(TypedDict):
     model: int
-    quantity: int
     release: int
     deadline: int
     colour: int | None
@@ -133,7 +131,6 @@ _Ride = tuple[int, int, int, int, int, int, int, int]
 _Breakdown = tuple[int, int, int, int, int]
 
 # Minute, what happened, to what, and for a choice the number of options.
-_OrderEvent = tuple[int, Literal["refused"], int, None]
 _JobEvent = tuple[int, Literal["choice", "start", "pause", "end"], _Trio, int | None]
 _BlockedEvent = tuple[int, Literal["blocked", "spot taken", "moved on"], _Blocked, None]
 _RideEvent = tuple[int, Literal["cart sent"], _Ride, None]
@@ -154,9 +151,8 @@ _Help = (
     | tuple[Literal["stays"], _Repair]
 )
 
-# Score, share of the accepted orders on time, hours in the factory, colour changes, profit, refused
-# orders.
-_Summary = tuple[float, float, float, int, float | None, int]
+# Score, share of the bikes on time, hours in the factory, colour changes, profit.
+_Summary = tuple[float, float, float, int, float | None]
 
 _Reason = Literal[
     "sale",
@@ -190,8 +186,7 @@ def facts() -> list[tuple[str, str, float, float, float]]:
     divided by, lowest and highest value."""
 
 def more_facts() -> list[tuple[str, str, float, float, float]]:
-    """The same for an order that has just arrived, then for a conversion. They only count where
-    orders can be refused or machines converted."""
+    """The same for a conversion. They only count where machines can be converted."""
 
 def sooner_facts() -> list[tuple[str, str, float, float, float]]:
     """The same for a machine that could work again sooner for money. They only count where there
@@ -203,7 +198,7 @@ def play_games(runs: Sequence[Simulation], rules: Sequence[_Rule], cores: int) -
 
 def network_first_sizes(with_more: bool, with_sooner: bool) -> list[float]:
     """How large each number of a new network should typically be (src/network.rs). `with_more`:
-    for a factory where orders can be refused or machines converted. `with_sooner`: also for one
+    for a factory where machines can be converted. `with_sooner`: also for one
     with express parts, or with mechanics who are called in or stay."""
 
 def network_scores(
@@ -249,8 +244,6 @@ class Simulation:
     def choices_made(self) -> list[int]: ...
     def conversions_unseen(self) -> int: ...
     def pay_for_help(self, yes: bool) -> None: ...
-    def offer(self) -> int | None: ...
-    def answer(self, accept: bool) -> None: ...
     def conversions(self) -> list[_Conversion]: ...
     def convert(self, place: int | None) -> None: ...
     def trios(self) -> list[_Trio]: ...
@@ -258,7 +251,6 @@ class Simulation:
     def send_mechanic(self, place: int) -> None: ...
     def play(self, rule: _Rule, stop_at: int | None) -> None: ...
     def finish_minutes(self) -> list[int | None]: ...
-    def refused(self) -> list[bool]: ...
     def minutes_late(self) -> list[int]: ...
     def on_time(self) -> list[bool]: ...
     def score(self) -> float | None: ...
@@ -267,8 +259,7 @@ class Simulation:
     def log(
         self,
     ) -> list[
-        _OrderEvent
-        | _JobEvent
+        _JobEvent
         | _BlockedEvent
         | _RideEvent
         | _RepairEvent

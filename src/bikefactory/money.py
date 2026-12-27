@@ -71,7 +71,8 @@ class Accounts:
     totals: Mapping[Reason, int]
     times: Mapping[Reason, int]  # how many entries
     days: tuple[DayAccounts, ...]
-    paid_days: int  # those with wages and rent
+    # With wages and rent, until the last bike is finished (D-067). The last one is only a part.
+    paid_days: Fraction
     lost: int  # what went into orders that were never finished, without their penalty
     models: Mapping[str, ModelAccounts]
 
@@ -112,7 +113,7 @@ class Accounts:
         if self.left_if_on_time <= 0:
             return None
         a_bike = Fraction(self.left_if_on_time, self.bikes)
-        return math.ceil(Fraction(-self.every_day, self.paid_days) / a_bike)
+        return math.ceil(-self.every_day / self.paid_days / a_bike)
 
 
 def add_up(
@@ -148,6 +149,7 @@ def add_up(
             (sales if entry.cents > 0 else own_costs)[model] += entry.cents
             if finished[entry.order] is None and entry.reason != "late":
                 lost += entry.cents
+    whole_days = Fraction(-sum(totals[reason] for reason in EVERY_DAY), paid_each_day(factory) or 1)
     of_no_order = totals.total() - sales.total() - own_costs.total()
     models, shared, so_far = {}, 0, 0
     for model in (name for name in factory.models if minutes[name]):
@@ -160,7 +162,7 @@ def add_up(
         totals,
         times,
         tuple(DayAccounts(by_day[day], comes_in[day], goes_out[day]) for day in range(days)),
-        times["wages"],
+        whole_days or Fraction(times["wages"]),  # nothing to pay: those that began
         lost,
         models,
     )
@@ -182,6 +184,12 @@ def wages_a_day(factory: Factory) -> int:
     people = [(worker.shift, an_hour.worker) for worker in factory.workers.values()]
     people += [(mechanic.shift, an_hour.mechanic) for mechanic in factory.mechanics.values()]
     return round(sum(factory.shifts[shift].minutes * cents(wage) for shift, wage in people) / 60)
+
+
+def paid_each_day(factory: Factory) -> int:
+    """In cents: wages, rent and all that is paid for a whole day, whatever is chosen."""
+    others = money_of(factory).each_day
+    return wages_a_day(factory) + sum(cents(cost) for _, cost in others)
 
 
 def money_for_rust(factory: Factory) -> "bikefactory_core._Money | None":

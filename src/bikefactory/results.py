@@ -11,8 +11,8 @@ from bikefactory.orders import (
     MINUTES_PER_DAY,
     Day,
     Order,
+    bikes_in_a_row,
     open_minutes,
-    orders_in_a_row,
     parse_time,
 )
 from bikefactory.simulator import (
@@ -51,12 +51,11 @@ class Visit:
 
 
 @dataclass(frozen=True)
-class OrderResult:
-    order: Order
+class BikeResult:
+    bike: Order
     finished: int | None
     on_time: bool
     minutes_late: int  # opening hours only; for an unfinished order, until the end of the run
-    refused: bool  # when it arrived: then it is neither finished nor late
 
 
 @dataclass(frozen=True)
@@ -149,8 +148,8 @@ class Travel:
 @dataclass(frozen=True)
 class RunNumbers:
     summary: Summary | None  # None: no orders
-    orders: tuple[OrderResult, ...]
-    average_minutes_late: float  # over all accepted orders: 0 for one on time
+    bikes: tuple[BikeResult, ...]
+    average_minutes_late: float  # over all bikes: 0 for one on time
     busy: Busy
     jams: tuple[Jam, ...]  # the one that cost the most first
     travel: Travel | None  # None: no carts, or not one ride
@@ -163,23 +162,19 @@ class RunNumbers:
 
 def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNumbers:
     """Count a run that is over."""
-    orders = orders_in_a_row(days)
+    bikes = bikes_in_a_row(days)
     log, finished, on_time, late = run.log(), run.finished(), run.on_time(), run.minutes_late()
-    refused = run.refused()
     end = (len(days) - 1) * MINUTES_PER_DAY + open_minutes(factory)  # last closing time
-    last_new_order = max((order.release for order in orders), default=end)
+    last_new_order = max((bike.release for bike in bikes), default=end)
     busy_days = min(last_new_order // MINUTES_PER_DAY + 1, len(days))
     downtimes = _downtimes(end, log)
     blocks = _blocks(end, log, downtimes)
     return RunNumbers(
         run.summary(),
         tuple(
-            OrderResult(
-                order, finished[order.id], on_time[order.id], late[order.id], refused[order.id]
-            )
-            for order in orders
+            BikeResult(bike, finished[bike.id], on_time[bike.id], late[bike.id]) for bike in bikes
         ),
-        sum(late.values()) / max(len(orders) - sum(refused.values()), 1),
+        sum(late.values()) / max(len(bikes), 1),
         _busy_shares(factory, busy_days, log, blocks, downtimes, end),
         _jams(factory, len(days), blocks),
         _travel(factory, busy_days, log, finished),
@@ -191,19 +186,19 @@ def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNu
     )
 
 
-def visits(order: Order, log: Sequence[Event]) -> list[Visit]:
-    """Where the order went, in order."""
+def visits(bike: Order, log: Sequence[Event]) -> list[Visit]:
+    """Where the bike went, in order."""
     journey: list[Visit] = []
-    ready = order.release
+    ready = bike.release
     started: JobEvent | None = None
     begun = False  # some work of the current step is done
     for event in log:
-        if isinstance(event, BlockedEvent) and event.order == order.id:
+        if isinstance(event, BlockedEvent) and event.order == bike.id:
             left = event.minute if event.what == "moved on" else None
             journey[-1] = replace(journey[-1], left=left)
-        if isinstance(event, RideEvent) and event.ride.order == order.id:
+        if isinstance(event, RideEvent) and event.ride.order == bike.id:
             journey[-1] = replace(journey[-1], ride=event.ride)
-        if not isinstance(event, JobEvent) or event.trio.order != order.id:
+        if not isinstance(event, JobEvent) or event.trio.order != bike.id:
             continue
         if event.what == "start":
             started = event

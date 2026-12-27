@@ -2,22 +2,36 @@ import type { ReactNode } from "react";
 import { jamAt, lateIn } from "./jams.ts";
 import { inMoney } from "./money.ts";
 import { routeOf, type Stop } from "./route.ts";
-import type { Factory, Week } from "./simulator.ts";
-import { bikeIn, chainBehind, type Here, reasonOf, thingOf, waitingAt } from "./why.ts";
+import type { Factory } from "./simulator.ts";
+import {
+  bikeIn,
+  bikesOf,
+  chainBehind,
+  type Here,
+  orderIn,
+  ordersOnPaper,
+  reasonOf,
+  thingOf,
+  thingOfOrder,
+  waitingAt,
+} from "./why.ts";
 import {
   bikeName,
   capital,
   count,
+  dueDay,
   joined,
+  orderName,
   sentence,
   shortly,
+  whatIsOrdered,
   when,
   whereItBegins,
+  whereNow,
 } from "./words.ts";
 
 type PanelProps = {
   here: Here;
-  week: Week;
   thing: string;
   onAsk: (thing: string) => void;
 };
@@ -25,27 +39,85 @@ type PanelProps = {
 export function titleOf({ machines, areas }: Factory, thing: string): string {
   const bike = bikeIn(thing);
   if (bike !== undefined) return capital(bikeName(bike));
+  const order = orderIn(thing);
+  if (order !== undefined) return capital(orderName(order));
   const machine = machines.find(({ sign }) => sign === thing);
   if (machine) return machine.name;
   const step = areas.findIndex(({ sign }) => sign === thing);
   return step === 0 ? "New orders" : `Waiting area before ${areas[step].step}`;
 }
 
-/** What a machine, an area or a bike does at this minute, and why. */
+/** What a machine, an area, a bike or an order does at this minute, and why. */
 export function ThingPanel(props: PanelProps) {
   const { here, thing } = props;
-  const bike = bikeIn(thing);
+  const [bike, order] = [bikeIn(thing), orderIn(thing)];
   return (
     <>
       <p className="lead">{sentence(here, thing)}</p>
-      {bike === undefined ? <Why {...props} /> : <Route {...props} bike={bike} />}
+      {bike !== undefined ? (
+        <Route {...props} bike={bike} />
+      ) : order !== undefined ? (
+        <BikesOf {...props} order={order} />
+      ) : (
+        <Why {...props} />
+      )}
+    </>
+  );
+}
+
+function BikesOf({ here, order, onAsk }: PanelProps & { order: number }) {
+  return (
+    <ul>
+      {bikesOf(here.moves, order).map(({ number }) => (
+        <li key={number}>
+          <Ask thing={thingOf(number)} onAsk={onAsk}>
+            {capital(bikeName(number))}
+          </Ask>
+          <span>{whereNow(here, number)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const MOST_ORDERS = 12; // of the 250 that come on a Monday: the others are due later
+
+/** A line for each order with a bike that nobody has started, the one that is due first first. */
+function Orders({ here, onAsk }: PanelProps) {
+  const { factory, moves, floor } = here;
+  const orders = ordersOnPaper(moves, floor.minute);
+  if (orders.length === 0) return null;
+  return (
+    <>
+      <h3>Due first</h3>
+      <ul className="orders">
+        {orders.slice(0, MOST_ORDERS).map((order) => {
+          const bikes = bikesOf(moves, order);
+          return (
+            <li key={order}>
+              <Ask thing={thingOfOrder(order)} onAsk={onAsk}>
+                {capital(orderName(order))}
+              </Ask>
+              <span>
+                {whatIsOrdered(factory, bikes)}
+                {bikes[0].rush && ", rush"}
+              </span>
+              <span>{dueDay(here, bikes[0].deadline)}</span>
+            </li>
+          );
+        })}
+      </ul>
+      {orders.length > MOST_ORDERS && (
+        <p>And {count(orders.length - MOST_ORDERS, "order")} that are due later.</p>
+      )}
     </>
   );
 }
 
 /** Of a machine or an area: where the jam begins, what it costs, and the bikes that are here. The
  * network's own reasons for its choices (E06-S05) can follow it. */
-function Why({ here, week, thing, onAsk }: PanelProps) {
+function Why(props: PanelProps) {
+  const { here, thing, onAsk } = props;
   const { factory, moves, floor } = here;
   const { areas, machines } = factory;
   const links = chainBehind(here, thing);
@@ -56,7 +128,7 @@ function Why({ here, week, thing, onAsk }: PanelProps) {
   const step = reason?.why === "blocked" ? reason.nextStep : area;
   const jam = links.length > 0 ? jamAt(moves, step, floor.minute) : undefined;
   const steps = links.map((link) => link.step);
-  const late = lateIn(factory, week, floor, steps);
+  const late = lateIn(factory, moves, floor, steps);
   const onMachine = machine < 0 ? undefined : floor.machines[machine];
   const bikes =
     machine < 0
@@ -65,6 +137,7 @@ function Why({ here, week, thing, onAsk }: PanelProps) {
   const names = (some: number[]) => joined(some.map((one) => machines[one].name));
   return (
     <>
+      {area >= 0 && factory.numbers.places[area] === null && <Orders {...props} />}
       {links.length > 0 && <p className="lead">{whereItBegins(here, step)}</p>}
       {jam && (
         <p>
@@ -77,8 +150,8 @@ function Why({ here, week, thing, onAsk }: PanelProps) {
       )}
       {jam && late.anHour > 0 && (
         <p>
-          {capital(count(late.orders, "late order"))} {late.orders === 1 ? "stands" : "stand"} in
-          this jam. Each hour that {late.orders === 1 ? "it waits" : "they wait"} costs{" "}
+          {capital(count(late.bikes, "late bike"))} {late.bikes === 1 ? "stands" : "stand"} in this
+          jam. Each hour that {late.bikes === 1 ? "it waits" : "they wait"} costs{" "}
           {inMoney(factory, late.anHour)} more.
         </p>
       )}
@@ -117,7 +190,7 @@ function Why({ here, week, thing, onAsk }: PanelProps) {
 function fullness({ factory, floor }: Here, step: number): string {
   const { onPaper, slots, full } = floor.areas[step];
   const places = factory.numbers.places[step];
-  if (places === null) return count(onPaper, "new order");
+  if (places === null) return `${count(onPaper, "bike")} on paper`;
   const taken = slots.filter((slot) => slot !== undefined).length;
   return full ? `full, ${taken} of ${places}` : `${taken} of ${places} places taken`;
 }
@@ -140,10 +213,11 @@ const MARKS: Record<Stop["is"], string> = {
 };
 
 /** The way of a bike: all steps of the factory, also those that it skips. */
-function Route({ here, week, bike }: PanelProps & { bike: number }) {
+function Route({ here, bike, onAsk }: PanelProps & { bike: number }) {
   const { factory, moves, floor } = here;
   const { areas, machines, models } = factory;
-  const order = week.orders[bike];
+  const order = moves.orders[bike];
+  const others = bikesOf(moves, order.of).length;
   const stops = routeOf(factory, moves, bike, floor.minute);
   const needed = stops.filter(({ is }) => is !== "skipped").length;
   const about = (stop: Stop): string => {
@@ -165,9 +239,13 @@ function Route({ here, week, bike }: PanelProps & { bike: number }) {
   return (
     <>
       <p>
-        {models[order.model]}
-        {order.quantity > 1 && ` (${order.quantity} together)`}, {week.colours[order.colour]}, due{" "}
-        {when(here, order.deadline, "at ")}. It needs {needed} of the {stops.length} steps.
+        {models[order.model]}, {order.colour}, due {when(here, order.deadline, "at ")}. It needs{" "}
+        {needed} of the {stops.length} steps. It is{" "}
+        {others === 1 ? "the only bike" : `one of the ${others} bikes`} of{" "}
+        <Ask thing={thingOfOrder(order.of)} onAsk={onAsk}>
+          {orderName(order.of)}
+        </Ask>
+        .
       </p>
       <ol className="route">
         {stops.map((stop) => (

@@ -13,9 +13,7 @@ mod bikefactory_core {
     use crate::expert::ExpertSettings;
     use crate::express::ExpressPart;
     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
-    use crate::facts::{
-        CONVERSION_FACTS, Fact, JOB_FACTS, ORDER_FACTS, REPAIR_FACTS, SOONER_FACTS,
-    };
+    use crate::facts::{CONVERSION_FACTS, Fact, JOB_FACTS, REPAIR_FACTS, SOONER_FACTS};
     use crate::map;
     use crate::money::Reason;
     use crate::network::{self, Network};
@@ -44,14 +42,10 @@ mod bikefactory_core {
         jobs.chain(REPAIR_FACTS.iter().map(fact_numbers)).collect()
     }
 
-    /// Those about an order that has just arrived, then about a conversion. They only count where orders
-    /// can be refused or machines converted.
+    /// Those about a conversion. They only count where machines can be converted.
     #[pyfunction]
     fn more_facts() -> Vec<FactNumbers> {
-        let orders = ORDER_FACTS.iter().map(fact_numbers);
-        orders
-            .chain(CONVERSION_FACTS.iter().map(fact_numbers))
-            .collect()
+        CONVERSION_FACTS.iter().map(fact_numbers).collect()
     }
 
     /// Those about a machine that could work again sooner for money. They only count where there
@@ -79,9 +73,8 @@ mod bikefactory_core {
         Ok(network.scores(are_repairs, &facts))
     }
 
-    /// Score, share of the accepted orders on time, hours in the factory, colour changes, profit,
-    /// refused orders.
-    type SummaryNumbers = (f64, f64, f64, usize, Option<f64>, usize);
+    /// Score, share of the bikes on time, hours in the factory, colour changes, profit.
+    type SummaryNumbers = (f64, f64, f64, usize, Option<f64>);
 
     /// The first run with the first rule, the second with the second, and so on. The runs
     /// themselves stay as they are.
@@ -117,7 +110,6 @@ mod bikefactory_core {
             run.hours_in_factory,
             run.colour_changes,
             run.profit,
-            run.refused,
         )
     }
 
@@ -152,8 +144,6 @@ mod bikefactory_core {
     /// What an event is about. Python gets the numbers inside, without this wrapping.
     #[derive(IntoPyObject)]
     enum Subject {
-        #[pyo3(transparent)]
-        Order(usize),
         #[pyo3(transparent)]
         Job(TrioNumbers),
         #[pyo3(transparent)]
@@ -270,21 +260,12 @@ mod bikefactory_core {
         }
 
         /// In the order of `Choice` in simulator.rs.
-        fn choices_made(&self) -> [usize; 7] {
+        fn choices_made(&self) -> [usize; 6] {
             self.0.choices_made()
         }
 
         fn conversions_unseen(&self) -> usize {
             self.0.conversions_unseen()
-        }
-
-        /// The order that waits for an answer.
-        fn offer(&self) -> Option<usize> {
-            self.0.offer().map(|bike| bike.number)
-        }
-
-        fn answer(&mut self, accept: bool) -> PyResult<()> {
-            self.0.answer(accept).map_err(PyValueError::new_err)
         }
 
         fn trios(&self) -> Vec<TrioNumbers> {
@@ -320,10 +301,6 @@ mod bikefactory_core {
 
         fn finish_minutes(&self) -> Vec<Option<u64>> {
             self.0.finish_minutes()
-        }
-
-        fn refused(&self) -> Vec<bool> {
-            self.0.refused()
         }
 
         fn minutes_late(&self) -> Vec<u64> {
@@ -367,7 +344,6 @@ mod bikefactory_core {
             let mut events = Vec::new();
             for event in self.0.log() {
                 let (what, subject, options) = match &event.what {
-                    What::Refused { bike } => ("refused", Subject::Order(self.order(*bike)), None),
                     What::Choice { trio, options } => ("choice", job(trio), Some(*options)),
                     What::Start(trio) => ("start", job(trio), None),
                     What::Pause(trio) => ("pause", job(trio), None),

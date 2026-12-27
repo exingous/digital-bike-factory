@@ -30,7 +30,6 @@ COLUMNS = (
     "profit",  # empty in the comparisons from before there was money
     "score",
     "on_time",
-    "refused",
     "against",  # empty: the line is about the method alone
     "difference",
     "difference_in",  # profit, or points of the score
@@ -117,8 +116,7 @@ def add_to_runs(
 
 def _numbers(name: str, average: Summary) -> list[str]:
     profit = "" if average.profit is None else f"{average.profit:.2f}"
-    others = [f"{average.score:.2f}", f"{average.on_time:.4f}", f"{average.refused:.2f}"]
-    return [name, profit, *others]
+    return [name, profit, f"{average.score:.2f}", f"{average.on_time:.4f}"]
 
 
 def played_before(methods: Sequence[Method]) -> str | None:

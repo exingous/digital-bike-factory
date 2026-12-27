@@ -192,7 +192,7 @@ def test_orders_the_factory_cannot_take_are_refused_with_every_reason(
             tmp_path,
             factory,
             order(id="A", model="Cargo"),
-            order(id="B", quantity=3),
+            order(id="B", quantity=101),
             order(id="C", deadline="04:00"),  # before the factory opens at 08:00
             order(id="D", release="11:00", deadline="10:00"),
             order(id="E", relese="11:00"),  # if ignored, it would start at 08:00
@@ -257,6 +257,6 @@ def test_the_published_schemas_tell_good_files_from_bad_ones() -> None:
     assert day_schema.is_valid(day)
 
     factory["workers"]["Ana"]["speed"]["Cut"] = 0
-    day["orders"][0]["quantity"] = 3
+    day["orders"][0]["quantity"] = 0
     assert not factory_schema.is_valid(factory)
     assert not day_schema.is_valid(day)

@@ -1,8 +1,9 @@
 // What a week has earned until one minute, and what that is made of. rust/src/money.rs works out every
 // amount (D-045); here they are only put together. No drawing and no React here.
 
+import { dayName, weekOf } from "./day.ts";
 import { MINUTES_PER_DAY, type Moves, stepAt } from "./moves.ts";
-import type { Entry, Factory, Reason, Week } from "./simulator.ts";
+import type { Entry, Factory, Reason } from "./simulator.ts";
 
 /** Everything is in cents. What goes out is below 0. */
 export type Books = {
@@ -42,17 +43,8 @@ type Kind = {
 const PARTS = 5; // the largest ones have their own row
 
 /** What came in and what went out, the largest first. */
-export function linesOf(
-  factory: Factory,
-  week: Week,
-  moves: Moves,
-  books: Books,
-): { in: Line[]; out: Line[] } {
-  const numberOf = (group: Entry[], what: Kind["counted"]) =>
-    what === "bike"
-      ? group.reduce((bikes, { order = 0 }) => bikes + week.orders[order].quantity, 0)
-      : group.length;
-  const kinds = kindsOf(factory, week, moves);
+export function linesOf(factory: Factory, moves: Moves, books: Books): { in: Line[]; out: Line[] } {
+  const kinds = kindsOf(factory, moves);
   const [first, ...others] = kinds.map(({ reasons, partOf, counted, ...kind }) => {
     const entries = books.entries.filter(({ reason }) => reasons.includes(reason));
     const groups = new Map<string, Entry[]>();
@@ -64,7 +56,7 @@ export function linesOf(
     }
     const parts = [...groups]
       .map(([name, group]) => ({
-        name: counted ? `${name}, ${count(numberOf(group, counted), counted)}` : name,
+        name: counted ? `${name}, ${count(group.length, counted)}` : name,
         cents: sum(group),
       }))
       .sort(largestFirst);
@@ -75,15 +67,15 @@ export function linesOf(
   return { in: [first], out: others.sort(largestFirst) };
 }
 
-function kindsOf(factory: Factory, week: Week, moves: Moves): Kind[] {
+function kindsOf(factory: Factory, moves: Moves): Kind[] {
   const { machines, areas, models, numbers } = factory;
   const { money, conversions, express_parts, mechanic_stays, mechanic_called_in } = numbers;
   const { each_hour, at_most } = money.late_order_costs_percent;
   const dollars = (cents: number) => inMoney(factory, cents, cents % 100 ? 2 : 0);
-  const orderOf = ({ order = 0 }: Entry) => week.orders[order];
+  const orderOf = ({ order = 0 }: Entry) => moves.orders[order];
   const modelOf = (entry: Entry) => models[orderOf(entry).model];
   const machineOf = ({ machine = 0 }: Entry) => machines[machine].name;
-  const dayOf = (minute: number) => week.weekdays[Math.floor(minute / MINUTES_PER_DAY)];
+  const dayOf = (minute: number) => Math.floor(minute / MINUTES_PER_DAY);
   const converted: Kind = {
     name: "Converted machines",
     about: `To turn a machine into one for another step costs ${dollars(money.conversion_of_a_machine)}.`,
@@ -130,22 +122,28 @@ function kindsOf(factory: Factory, week: Week, moves: Moves): Kind[] {
     },
     {
       name: "Wages",
-      about: "They grow with every minute that the factory is open, whoever runs it.",
+      about:
+        "They grow with every minute that the factory is open, until the last bike is finished.",
       reasons: ["wages", "work after the shift"],
-      partOf: ({ reason, minute }) => (reason === "wages" ? dayOf(minute) : "Work after a shift"),
+      partOf: ({ reason, minute }) =>
+        reason === "wages" ? `Week ${weekOf(factory, dayOf(minute))}` : "Work after a shift",
     },
     {
       name: "Rent, wear and office",
-      about: "They grow with every minute that the factory is open, whoever runs it.",
+      about:
+        "They grow with every minute that the factory is open, until the last bike is finished.",
       reasons: ["rent", "wear of the machines", "insurance and office"],
       partOf: ({ reason }) => reason[0].toUpperCase() + reason.slice(1),
     },
     {
       name: "Late orders",
-      about: `Being late costs ${each_hour}% of the price at once and ${each_hour}% more after each hour, at most ${at_most}%. An order that is never finished costs ${at_most}%.`,
+      about: `Being late costs ${each_hour}% of the price at once and ${each_hour}% more after each hour, at most ${at_most}%. A bike that is never finished costs ${at_most}%.`,
       reasons: ["late"],
-      partOf: (entry) =>
-        `Bike ${(entry.order ?? 0) + 1}, due ${dayOf(orderOf(entry).deadline).slice(0, 3)}`,
+      partOf: (entry) => {
+        const { of, deadline } = orderOf(entry);
+        return `Order ${of + 1}, due ${dayName(factory, dayOf(deadline))}`;
+      },
+      counted: "bike",
     },
     {
       name: "Paint thrown away",

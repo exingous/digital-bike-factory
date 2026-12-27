@@ -4,7 +4,7 @@ test_simulated_day.py check when somebody is asked."""
 import json
 
 from test_conversions import workshop
-from test_rules import EXPERT, network
+from test_rules import EXPERT, YES, network
 
 from bikefactory.factory import ExpressParts, Factory
 from bikefactory.money_report import earned
@@ -77,8 +77,8 @@ def test_a_van_brings_the_part_the_same_day_for_its_price_and_the_report_names_i
 def test_the_expert_rule_pays_only_where_the_van_wins_an_hour_and_the_step_is_missed(
     factory: Factory,
 ) -> None:
-    def ordered(*breakdowns: Breakdown, orders_per_day: int = 20) -> list[str]:
-        here = with_vans(factory, orders_per_day=orders_per_day)
+    def ordered(*breakdowns: Breakdown, bikes_per_day: int = 20) -> list[str]:
+        here = with_vans(factory, bikes_per_day=bikes_per_day)
         run, _ = played(here, EXPERT, *breakdowns, days_with_orders=2)
         return [machine for _, machine in vans(run)]
 
@@ -99,8 +99,8 @@ def test_the_expert_rule_pays_only_where_the_van_wins_an_hour_and_the_step_is_mi
     # A saw works 960 minutes a day. A bike needs (10 + 0 + 100) / 3 = 36.7 on average, so one saw
     # is enough for 26 bikes a day, 953 minutes, and not for 27, 990 minutes.
     one, other = (Breakdown(60, saw, "large", 30, PART_COMES_AFTER) for saw in ("cut-1", "cut-2"))
-    assert ordered(one, orders_per_day=26) == []
-    assert ordered(one, orders_per_day=27) == ["cut-1"]
+    assert ordered(one, bikes_per_day=26) == []
+    assert ordered(one, bikes_per_day=27) == ["cut-1"]
     # With both of them out, a van helps. When it is ordered for one, the other is still missed.
     assert ordered(one, other) == ["cut-1", "cut-2"]
     # One that is repaired before the van could be there does count: in 30 minutes.
@@ -134,12 +134,13 @@ def test_the_expert_rule_would_rather_convert_a_machine_and_an_ai_pays_if_it_lea
     assert pays(EXPERT, here) and pays(EXPERT, others_can)
     assert not pays(EXPERT, a_saw_can)
 
-    # The others pay if their sum is above 0. The van wins 9 hours of day 1, of the 16 that count
-    # as 1, so 0.5625. The 5 hours of day 2 don't count: it brings no orders.
+    # The others pay if their sum is above 0, or above `YES` for a network. The van wins 9 hours of
+    # day 1, of the 16 that count as 1, so 0.5625. The 5 hours of day 2 don't count: it brings no
+    # orders.
     sooner, always = "how much sooner the machine works again", "sooner for money: always 1"
     nothing = dict.fromkeys((*FACTS, *MORE_FACTS, *SOONER_FACTS), 0.0)
     for start, enough in (-0.562, True), (-0.563, False):
-        numbers = {(sooner, 0): 1.0, (always, 0): start, ("own 0", 0): 1.0, ("last", 0): 1.0}
+        numbers = {(sooner, 0): 1.0, (always, 0): start + YES, ("own 0", 0): 1.0, ("last", 0): 1.0}
         trained = network(numbers, more=True, sooner=True)
         assert pays(trained, here) == enough
         assert pays(Weights(nothing | {sooner: 1.0, always: start}), here) == enough

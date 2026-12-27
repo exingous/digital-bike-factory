@@ -4,7 +4,7 @@
 
 import type { Floor } from "./day.ts";
 import { type Block, MINUTES_PER_DAY, type Moves } from "./moves.ts";
-import type { Factory, Week } from "./simulator.ts";
+import type { Factory } from "./simulator.ts";
 import { waitingAt } from "./why.ts";
 
 /** The jam before this step at this minute, and what is known of it then. `from`: since then there was
@@ -61,9 +61,9 @@ function openMinutes({ numbers }: Factory, from: number, until: number): number 
   return before(until) - before(from);
 }
 
-/** The late orders that wait before these steps, or on a machine for a place there, and what one more
+/** The late bikes that wait before these steps, or on a machine for a place there, and what one more
  * hour costs for them, in cents. Those that already cost the most are late, but cost no more. */
-export function lateIn(factory: Factory, week: Week, floor: Floor, steps: number[]) {
+export function lateIn(factory: Factory, moves: Moves, floor: Floor, steps: number[]) {
   const { prices, rush_order_pays_percent_more, late_order_costs_percent } = factory.numbers.money;
   const { each_hour, at_most } = late_order_costs_percent;
   const stuck = floor.machines.flatMap(({ bike, stuck }) =>
@@ -74,12 +74,11 @@ export function lateIn(factory: Factory, week: Week, floor: Floor, steps: number
   );
   let anHour = 0;
   for (const { number } of late) {
-    const { model, quantity, rush, deadline } = week.orders[number];
+    const { model, rush, deadline } = moves.orders[number];
     const hoursBegun = Math.ceil(openMinutes(factory, deadline, floor.minute) / 60);
     if (hoursBegun * each_hour >= at_most) continue;
-    const price =
-      (quantity * prices[model] * (rush ? 100 + rush_order_pays_percent_more : 100)) / 100;
+    const price = (prices[model] * (rush ? 100 + rush_order_pays_percent_more : 100)) / 100;
     anHour += (price * each_hour) / 100;
   }
-  return { orders: late.length, anHour };
+  return { bikes: late.length, anHour };
 }

@@ -1,25 +1,25 @@
 //! Chooses by a sum: each fact of an option (see `facts.rs`) times the weight of that fact. The
-//! highest sum wins. An order is accepted if its sum is 0 or more. A machine is only converted, and an
+//! highest sum wins. A machine is only converted, and an
 //! express part or a mechanic from home only paid for, if the sum is above 0. The genetic algorithm finds
 //! the weights.
 
 use crate::choices::{Repair, Trio};
 use crate::conversion::{Conversion, Exchange};
-use crate::factory::{Factory, Order};
+use crate::factory::Factory;
 use crate::facts::{
-    CONVERSION_FACTS, Fact, JOB_FACTS, Moment, ORDER_FACTS, REPAIR_FACTS, SOONER_FACTS,
+    CONVERSION_FACTS, Fact, JOB_FACTS, Job, Mending, Moment, REPAIR_FACTS, SOONER_FACTS,
 };
 use crate::floor::Floor;
-use crate::offer::Offer;
-use crate::published::CONVERSION_FACTS_THEN;
+use crate::published::{
+    CONVERSION_FACTS_THEN, FACTS_ABOUT_CONVERSIONS_THEN, JOB_FACTS_KNOWN_THEN, JOB_FACTS_THEN,
+    NEW_FACTS, REPAIR_FACTS_THEN,
+};
 use crate::sooner::{Help, Sooner};
 
 pub struct Weights {
     job: Vec<f64>,
     repair: Vec<f64>,
-    /// Both are empty if they were learned where there is nothing to refuse or convert: then every order
-    /// is accepted, and every machine stays as it is.
-    order: Vec<f64>,
+    /// Empty if they were learned where there is nothing to convert: then every machine stays as it is.
     conversion: Vec<f64>,
     /// Empty if they were learned where nothing makes a machine work again sooner: then nobody
     /// pays.
@@ -28,32 +28,35 @@ pub struct Weights {
 
 impl Weights {
     /// One weight per fact: those of `JOB_FACTS`, then those of `REPAIR_FACTS`, and maybe those of
-    /// `ORDER_FACTS` and `CONVERSION_FACTS`, and after them maybe those of `SOONER_FACTS`. One too few
+    /// `CONVERSION_FACTS`, and after them maybe those of `SOONER_FACTS`. One too few
     /// would leave a fact out without a word, so that is an error. So is a weight that is not a real number, as from a training gone wrong: such sums
     /// can't be compared.
     pub fn new(mut all: Vec<f64>) -> Result<Weights, String> {
         let facts = JOB_FACTS.len() + REPAIR_FACTS.len();
-        let with_more = facts + ORDER_FACTS.len() + CONVERSION_FACTS.len();
+        let with_more = facts + CONVERSION_FACTS.len();
         let with_sooner = with_more + SOONER_FACTS.len();
-        let published = with_more - (CONVERSION_FACTS.len() - CONVERSION_FACTS_THEN);
+        let published = with_more - NEW_FACTS;
         if ![facts, with_more, with_sooner, published].contains(&all.len()) {
             let given = all.len();
             return Err(format!(
-                "{given} weights for {facts} facts, or {with_more} with orders and conversions, or \
+                "{given} weights for {facts} facts, or {with_more} with conversions, or \
                  {with_sooner} with express parts and calls too"
             ));
         }
         if let Some(place) = all.iter().position(|weight| !weight.is_finite()) {
             return Err(format!("weight {place} is {}, not a number", all[place]));
         }
-        let mut order = all.split_off(facts);
-        let mut conversion = order.split_off(order.len().min(ORDER_FACTS.len()));
+        let job_facts = if all.len() == published {
+            JOB_FACTS_KNOWN_THEN
+        } else {
+            JOB_FACTS.len()
+        };
+        let mut conversion = all.split_off(job_facts + REPAIR_FACTS.len());
         let sooner = conversion.split_off(conversion.len().min(CONVERSION_FACTS.len()));
-        let repair = all.split_off(JOB_FACTS.len());
+        let repair = all.split_off(job_facts);
         Ok(Weights {
             job: all,
             repair,
-            order,
             conversion,
             sooner,
         })
@@ -65,12 +68,27 @@ impl Weights {
     }
 }
 
-pub fn accepts(weights: &Weights, factory: &Factory, floor: &Floor, order: &Order) -> bool {
-    if weights.order.is_empty() {
-        return true;
+/// The facts, in the scale in which these weights were learned.
+struct Known {
+    job: &'static [Fact<Job>],
+    repair: &'static [Fact<Mending>],
+    conversion: &'static [Fact<Exchange>],
+}
+
+fn known(weights: &Weights) -> Known {
+    if weights.learned_from_few() {
+        Known {
+            job: &JOB_FACTS_THEN,
+            repair: &REPAIR_FACTS_THEN,
+            conversion: &FACTS_ABOUT_CONVERSIONS_THEN,
+        }
+    } else {
+        Known {
+            job: JOB_FACTS,
+            repair: REPAIR_FACTS,
+            conversion: CONVERSION_FACTS,
+        }
     }
-    let offer = Offer::new(factory, floor, order);
-    sum(&weights.order, ORDER_FACTS, &offer) >= 0.0
 }
 
 pub fn choose_conversion(
@@ -83,7 +101,8 @@ pub fn choose_conversion(
         return None;
     }
     let exchanges = Exchange::all(factory, floor, conversions);
-    let sum = |exchange: &Exchange| sum(&weights.conversion, CONVERSION_FACTS, exchange);
+    let facts = known(weights).conversion;
+    let sum = |exchange: &Exchange| sum(&weights.conversion, facts, exchange);
     let names = |exchange: &Exchange| {
         let Conversion {
             to,
@@ -110,9 +129,10 @@ pub fn choose_job(weights: &Weights, factory: &Factory, floor: &Floor, trios: &[
         return 0; // nothing to compare: saves time
     }
     let moment = Moment::new(factory, floor);
+    let facts = known(weights).job;
     highest(
         trios,
-        |trio| sum(&weights.job, JOB_FACTS, &moment.job(trio)),
+        |trio| sum(&weights.job, facts, &moment.job(trio)),
         |trio| (trio.bike, trio.worker, trio.machine),
     )
 }
@@ -127,9 +147,10 @@ pub fn choose_repair(
         return 0;
     }
     let moment = Moment::new(factory, floor);
+    let facts = known(weights).repair;
     highest(
         repairs,
-        |repair| sum(&weights.repair, REPAIR_FACTS, &moment.repair(repair)),
+        |repair| sum(&weights.repair, facts, &moment.repair(repair)),
         |repair| (repair.machine, repair.mechanic),
     )
 }

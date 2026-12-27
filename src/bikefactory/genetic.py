@@ -1,10 +1,10 @@
 """The genetic algorithm: it finds how much each fact counts (D-029) by letting many candidates
 compete, keeping the best, and mixing them with small random changes, again and again. In 150
-generations it plays 54,000 weeks, as many as the neural network (D-037).
+generations it plays 54,000 weeks of orders, as many as the neural network (D-037).
 
-Three kinds of weeks, never the same ones: it learns on training weeks, picks the best generation
-on tuning weeks 641 to 740, and is compared on tuning weeks from 1001 on. The expert rule was
-tuned on 1 to 640. The test weeks are out of reach in here.
+A run is three weeks of orders. Three kinds of runs, never the same ones: it learns on training
+runs, picks the best generation on tuning runs 641 to 674, and is compared on tuning runs from 1001
+on. The expert rule was tuned on 1 to 240. The test runs are out of reach in here.
 """
 
 import random
@@ -29,7 +29,7 @@ from bikefactory.rules import (
     _with_fingerprints,
     facts_in,
 )
-from bikefactory.runs import Runs, training
+from bikefactory.runs import Runs, runs_for, training
 from bikefactory.simulator import HALF_OF_THE_CORES, Simulation, average, play_many
 from bikefactory.training_file import refuse_another
 
@@ -37,12 +37,12 @@ GENERATIONS = 150
 CANDIDATES = 60
 PARENTS = 12  # the best ones, whose weights go on
 SURVIVORS = 4  # the very best, which also stay as they are
-WEEKS = 6  # that each candidate plays, new ones for each generation
+WEEKS = 6  # of orders that each candidate gets, new ones for each generation
 # How much a weight changes at random: large steps to explore, then small ones to settle.
 FIRST_CHANGE, LAST_CHANGE = 0.3, 0.07
 
-# Tuning weeks. `bikefactory tune` fits the expert rule to 1 to 640.
-JUDGING_WEEKS = range(641, 741)
+# Tuning runs. `bikefactory tune` fits the expert rule to 1 to 240.
+JUDGING_WEEKS = range(641, 675)
 UNSEEN_WEEKS = range(FIRST_WEEK["tuning"], FIRST_WEEK["tuning"] + 200)  # met by neither
 
 Candidate = tuple[float, ...]  # one weight per fact, in the order of `facts_in`
@@ -146,12 +146,12 @@ def evolve(
         for number in range(so_far.learned, generations):
             began = time.perf_counter()
             candidates = so_far.candidates
-            met = runs.started(luck.randrange(10**9) for _ in range(weeks))
+            met = runs.started(luck.randrange(10**9) for _ in range(runs_for(weeks)))
             won = _average_profits(met, [_weights(each) for each in candidates], cores)
             ranking = sorted(range(CANDIDATES), key=lambda place: -won[place])
             parents = [candidates[place] for place in ranking[:PARENTS]]
 
-            # Playing 6 weeks well can be luck. The best one of each generation plays 100 others,
+            # Playing 6 weeks well can be luck. The best one of each generation plays 34 other runs,
             # always the same, and these profits can be compared from generation to generation.
             [profit] = _average_profits(judging, [_weights(parents[0])], cores)
             change = FIRST_CHANGE * (LAST_CHANGE / FIRST_CHANGE) ** (number / generations)
@@ -189,7 +189,7 @@ def _changed(weights: Sequence[float], typical_change: float, luck: random.Rando
 
 
 def _weights(candidate: Candidate) -> Weights:
-    # Not strict: one that never met an order to refuse has no weights for them.
+    # Not strict: one that learned where no machine can be converted has no weights for that.
     names = (*FACTS, *MORE_FACTS, *SOONER_FACTS)
     return Weights(dict(zip(names, candidate, strict=False)))
 

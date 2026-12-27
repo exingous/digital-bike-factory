@@ -2,12 +2,12 @@
 
 Nobody tells it which choice was good. In each generation it tries 60 small random changes of its
 numbers. One copy of the network adds a change, another one subtracts it, and both play the same
-weeks. If the first did better, the change helps; if the second did, its opposite helps. Then the
+runs. If the first did better, the change helps; if the second did, its opposite helps. Then the
 network takes one small step towards everything that helped. This is known as evolution strategies.
 
-Three kinds of weeks, never the same ones: it learns on training weeks, picks the best generation
-on the tuning weeks that also judge the genetic algorithm, and is compared on tuning weeks 2601 to
-2900. The test weeks are out of reach in here.
+A run is three weeks of orders. Three kinds of runs, never the same ones: it learns on training
+runs, picks the best generation on the tuning runs that also judge the genetic algorithm, and is
+compared on tuning runs 2601 to 2900. The test runs are out of reach in here.
 """
 
 import json
@@ -15,6 +15,7 @@ import math
 import random
 import statistics
 import time
+from bisect import bisect, bisect_left
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from itertools import batched
@@ -36,7 +37,7 @@ from bikefactory.rules import (
     learned_from_few,
     new_network,
 )
-from bikefactory.runs import Runs, training
+from bikefactory.runs import Runs, runs_for, training
 from bikefactory.simulator import (
     HALF_OF_THE_CORES,
     Simulation,
@@ -49,7 +50,7 @@ from bikefactory.training_file import refuse_another
 
 GENERATIONS = 150
 PAIRS = 60  # of copies: one adds a change, the other subtracts it
-WEEKS = 3  # that both copies of a pair play, new ones for each pair
+WEEKS = 3  # of orders that both copies of a pair get, new ones for each pair
 CHANGE = 0.05  # how large the change of a number typically is
 STEP = 0.02  # how far a number moves in one generation, at most or nearly
 
@@ -57,7 +58,7 @@ STEP = 0.02  # how far a number moves in one generation, at most or nearly
 MOMENTS = (0, 1, 2, 5, 10, 15, 20, 30, 50, 100)
 
 NOTHING = "nothing"  # where a training starts: random numbers
-UNSEEN_WEEKS = range(2601, 2901)  # tuning weeks that nobody learned from or was picked on
+UNSEEN_WEEKS = range(2601, 2901)  # tuning runs that nobody learned from or was picked on
 
 
 class Generation(_Record):
@@ -65,10 +66,9 @@ class Generation(_Record):
 
     profit: float
     score: float  # points
-    on_time: float  # share of the accepted orders
+    on_time: float  # share of the bikes
     hours_in_factory: float
     colour_changes: float
-    refused: float = 0  # orders
     seconds: float  # that the generation took
     numbers: tuple[float, ...]  # empty where `course` left them out
 
@@ -132,9 +132,9 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
         knows, here = "learned when only a few conversions were offered", "all of them are"
     elif start and has_more_choices(start) != factory.has_more_choices:
         knows, here = (
-            ("learned to refuse orders and convert machines", "it can do neither")
+            ("learned to convert machines", "none can be converted")
             if has_more_choices(start)
-            else ("never learned to refuse orders or convert machines", "it has to decide that")
+            else ("never learned to convert machines", "it has to decide that")
         )
     elif start and can_pay_for_sooner(start) != factory.has_sooner_for_money:
         knows, here = (
@@ -215,7 +215,7 @@ def _lesson(training: Training, number: int, runs: Runs) -> _Lesson:
     lesson = _Lesson([], [])
     for _ in range(PAIRS):
         lesson.changes.append([luck.gauss(0, 1) for _ in training.now.numbers])
-        lesson.weeks.append(runs.started(luck.randrange(10**9) for _ in range(WEEKS)))
+        lesson.weeks.append(runs.started(luck.randrange(10**9) for _ in range(runs_for(WEEKS))))
     return lesson
 
 
@@ -228,9 +228,9 @@ def _after_a_step(so_far: Training, lesson: _Lesson, cores: int) -> Position:
             games += [(week, Network(numbers)) for week in weeks]
 
     worth = [aim(week) for week in play_games(games, cores)]
-    copies = [statistics.fmean(weeks) for weeks in batched(worth, WEEKS)]
-    gains = [added - subtracted for added, subtracted in batched(copies, 2)]
-    # Only which changes helped more than others counts, not by how many dollars in all.
+    copies = [statistics.fmean(weeks) for weeks in batched(worth, runs_for(WEEKS))]
+    gains = _by_place([added - subtracted for added, subtracted in batched(copies, 2)])
+    # So that a step is as large whatever the number of pairs.
     typical = math.sqrt(statistics.fmean(gain**2 for gain in gains)) or 1.0
     helped = [
         math.sumprod(gains, of_one_number) / typical / PAIRS
@@ -250,6 +250,18 @@ def _after_a_step(so_far: Training, lesson: _Lesson, cores: int) -> Position:
     return Position(numbers=tuple(moved), direction=tuple(direction), square=tuple(square))
 
 
+def _by_place(gains: Sequence[float]) -> list[float]:
+    """1 for the smallest difference that a change made, 2 for the next one and so on, and below 0
+    if it did harm. Equal ones share their place. Counted in dollars, a few pairs would decide
+    alone: a copy that converts machines all the time can lose $588,000 a week."""
+    sizes = sorted(map(abs, gains))
+    places = [(bisect_left(sizes, abs(gain)) + bisect(sizes, abs(gain)) + 1) / 2 for gain in gains]
+    return [
+        place if gain > 0 else -place if gain < 0 else 0.0
+        for place, gain in zip(places, gains, strict=True)
+    ]
+
+
 def _judged(network: Network, weeks: Sequence[Simulation], cores: int, began: float) -> Generation:
     """Always on the same weeks, so that the generations can be compared."""
     played = average(play_games([(week, network) for week in weeks], cores))
@@ -259,7 +271,6 @@ def _judged(network: Network, weeks: Sequence[Simulation], cores: int, began: fl
         on_time=played.on_time,
         hours_in_factory=played.hours_in_factory,
         colour_changes=played.colour_changes,
-        refused=played.refused,
         seconds=round(time.perf_counter() - began, 1),
         numbers=tuple(network.numbers),
     )

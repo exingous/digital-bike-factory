@@ -22,7 +22,7 @@ ROOT = Path(__file__).parents[1]
 @pytest.fixture
 def quiet() -> Factory:
     """The large factory with few orders, so that a week is quick to play."""
-    return load_factory(ROOT / "data/factory.json").model_copy(update={"orders_per_day": 30})
+    return load_factory(ROOT / "data/factory.json").model_copy(update={"bikes_per_day": 30})
 
 
 def test_a_difference_is_a_win_only_if_its_margin_of_error_leaves_out_zero() -> None:
@@ -51,10 +51,12 @@ def test_a_difference_is_a_win_only_if_its_margin_of_error_leaves_out_zero() -> 
 def test_all_methods_play_the_same_weeks_and_a_result_can_be_seen_again_with_run(
     quiet: Factory, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # Not with the 220 orders of the real factory: its test weeks are for results only.
+    # Not with the 250 bikes a day of the real factory: its test weeks are for results only.
     factory_file = tmp_path / "factory.json"
-    busier = quiet.model_copy(update={"orders_per_day": 90})
-    factory_file.write_text(busier.model_dump_json(exclude_none=True), "utf-8")
+    busier = json.loads(quiet.model_dump_json(exclude_none=True)) | {"bikes_per_day": 90}
+    soon = {"shortest": 1, "longest": 2}  # too soon for all the bikes of a Monday
+    busier["new_orders"]["due_after_working_days"] |= {"normal": soon, "hard": soon}
+    factory_file.write_text(json.dumps(busier), "utf-8")
     twins = [Method("one", "quickest-first"), Method("other", "quickest-first")]
     comparison = compare(
         load_factory(factory_file), twins, "test", range(1, 21), say=lambda line: None
@@ -73,8 +75,9 @@ def test_all_methods_play_the_same_weeks_and_a_result_can_be_seen_again_with_run
             assert f"Score: {result.score:.1f} of 100" in shown
             assert result.profit is not None  # more than $1,000, so without the cents
             assert f"Profit: {result.profit:,.0f}".replace(" -", " -$") in shown
-            assert f"of 450 accepted orders, {result.on_time:.1%}" in shown
-            assert "Finished late: " in shown  # a late order is not on time, though finished
+            assert f"of 1,350 bikes, {result.on_time:.1%}" in shown
+            # A late bike is not on time, though finished.
+            assert ("Finished late: " in shown) == (kind != "calm")
 
 
 def git(*arguments: str) -> str:
@@ -166,43 +169,8 @@ def test_a_comparison_on_tuning_weeks_shows_the_profit_and_is_kept_apart(
     lines = lines_of("results/tuning.tsv")
     assert lines[0].keys() == lines_of("results/runs.tsv")[0].keys()
     assert [line["pool"] for line in lines] == ["tuning"] * 63
-    # `bikefactory tune` plays tuning weeks 1 to 640: they would flatter the expert rule.
-    assert {int(line["first_week"]) > 640 for line in lines} == {True}
-
-
-def test_who_earns_more_wins_and_the_refused_orders_stand_beside_those_on_time(
-    clone: Path, quiet: Factory, capsys: pytest.CaptureFixture[str]
-) -> None:
-    # Every cargo bike is sold at a loss here, so the expert rule refuses them all. That wins fewer
-    # points than the simple rules do, who have time for every bike, but more money.
-    content = json.loads(quiet.model_dump_json(exclude_none=True)) | {"orders_can_be_refused": True}
-    content["money"]["bikes"]["Cargo"] = {"price": 100, "materials": 200}
-    Path("refusing.json").write_text(json.dumps(content), "utf-8")
-    tuning = ["--pool", "tuning", "--weeks", "20", "--factory", "refusing.json"]
-    assert main(["compare", *tuning]) == 0
-    shown = capsys.readouterr().out
-    weeks = Runs(load_factory(Path("refusing.json")), "tuning").started(range(1001, 1021))
-    [expert] = map(average, play_many(weeks, [load_expert().rule]))
-    assert expert.refused > 10
-    beside = f"{expert.on_time:.1%}, {expert.refused:.1f} refused"
-    assert beside in next(
-        line for line in shown.splitlines()[::-1] if line.startswith("expert rule")
-    )
-    kept = {
-        (line["method"], line["against"]): line
-        for line in lines_of("results/tuning.tsv")
-        if line["kind"] == "normal"
-    }
-    alone, oldest = kept["expert rule", ""], kept["oldest first", ""]
-    assert (alone["on_time"], alone["refused"]) == (
-        f"{expert.on_time:.4f}",
-        f"{expert.refused:.2f}",
-    )
-    assert alone["profit"] == f"{expert.profit:.2f}"
-    assert float(alone["score"]) < float(oldest["score"])
-    against = kept["expert rule", "oldest first"]
-    assert (against["difference_in"], against["verdict"]) == ("profit", "better")
-    assert float(against["difference"]) > 0
+    # `bikefactory tune` plays tuning runs 1 to 240: they would flatter the expert rule.
+    assert {int(line["first_week"]) > 240 for line in lines} == {True}
 
 
 def test_only_a_change_that_can_change_a_result_marks_a_comparison(clone: Path) -> None:

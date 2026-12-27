@@ -24,18 +24,23 @@ from bikefactory.genetic import (
     lost_without,
 )
 from bikefactory.rules import (
+    FACTS,
     GENETIC_FILE,
     MORE_FACTS,
     SOONER_FACTS,
     Rule,
+    RuleName,
     Weights,
+    facts_in,
     load_expert,
     load_genetic,
+    method_called,
+    save_genetic,
     trained_method,
 )
 from bikefactory.runs import PoolError, Runs
 from bikefactory.simulator import Simulation, Summary, play_many
-from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND
+from bikefactory.tuning import ROUNDS, RUNS_A_ROUND
 
 ROOT = Path(__file__).parents[1]
 LARGE = load_factory(ROOT / "data/factory.json")
@@ -77,7 +82,7 @@ class Watched:
     played: list[tuple[int, tuple[float, ...]]]
 
 
-GENERATIONS = 8
+GENERATIONS = 4
 
 
 @pytest.fixture(scope="module")
@@ -100,7 +105,7 @@ def watched() -> Iterator[Watched]:
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("bikefactory.genetic.play_many", watch)
-        for evolved in evolve(LARGE, begin_evolution(LARGE, 2, GENERATIONS, 2), judging_weeks()):
+        for evolved in evolve(LARGE, begin_evolution(LARGE, 2, GENERATIONS, 3), judging_weeks()):
             test_weeks_are_closed()
             generations.append(evolved)
     yield Watched(generations[-1], played)
@@ -110,10 +115,9 @@ def test_the_profit_rises_because_the_best_candidates_go_on(watched: Watched) ->
     profits = watched.evolved.profits
     assert len(profits) == GENERATIONS
     assert profits[watched.evolved.best - 1] == max(profits)
-    # From -$37,104 a week to $6,545; the seeds 1 and 3 end with $11,855 and $1,340. In 8
-    # generations (3 seeds), the best of 60 random candidates, again and again, never got above
-    # -$2,004, and mixing any candidates instead of the best ones never above -$65,201.
-    assert profits[-1] > 0
+    # From $24,175 a week to $29,116; seed 1 ends with $25,916. Mixing any candidates instead of the
+    # best ones ends at -$600,693: then nearly all convert machine after machine.
+    assert profits[-1] > 27_000
 
 
 def test_candidates_meet_the_same_weeks_and_each_generation_new_ones(watched: Watched) -> None:
@@ -121,7 +125,7 @@ def test_candidates_meet_the_same_weeks_and_each_generation_new_ones(watched: Wa
     judging = {weeks for candidates, weeks in watched.played if candidates == 1}
     assert [candidates for candidates, _ in watched.played if candidates > 1] == [60] * GENERATIONS
     met = [week for weeks in learning for week in weeks]
-    assert len(set(met)) == len(met) == GENERATIONS * 2
+    assert len(set(met)) == len(met) == GENERATIONS
 
     met_by_judges = Runs(LARGE, "tuning").started((641, 642))
     judges = [week.score for week in play_many(met_by_judges, ["quickest-first"])[0]]
@@ -130,7 +134,7 @@ def test_candidates_meet_the_same_weeks_and_each_generation_new_ones(watched: Wa
 
 
 def test_what_picks_the_best_and_what_compares_it_were_met_by_nobody_before() -> None:
-    tuned = range(1, ROUNDS * WEEKS_A_ROUND + 1)
+    tuned = range(1, ROUNDS * RUNS_A_ROUND + 1)
     weeks = [*tuned, *JUDGING_WEEKS, *UNSEEN_WEEKS]
     assert len(set(weeks)) == len(weeks)
     assert min(FIRST_WEEK["tuning"], *UNSEEN_WEEKS) > max(*tuned, *JUDGING_WEEKS)
@@ -139,7 +143,7 @@ def test_what_picks_the_best_and_what_compares_it_were_met_by_nobody_before() ->
 def test_the_same_seed_gives_the_same_weights_in_another_launch(tmp_path: Path) -> None:
     few_orders = tmp_path / "factory.json"  # quick to play
     data = json.loads((ROOT / "data/factory.json").read_text("utf-8"))
-    few_orders.write_text(json.dumps(data | {"orders_per_day": 30}), "utf-8")
+    few_orders.write_text(json.dumps(data | {"bikes_per_day": 30}), "utf-8")
 
     def train(seed: int, hash_seed: str) -> str:
         return subprocess.run(
@@ -158,8 +162,8 @@ def test_the_same_seed_gives_the_same_weights_in_another_launch(tmp_path: Path) 
 def test_a_fact_is_worth_the_profit_that_ignoring_it_costs() -> None:
     weights = load_genetic(ROOT / GENETIC_FILE).rule
     assert isinstance(weights, Weights)
-    worth = lost_without(LARGE, weights, range(1001, 1005))
-    assert worth["bike"].average > 5_000  # $13,229: without the deadlines it is lost
+    worth = lost_without(LARGE, weights, range(1001, 1004))
+    assert worth["colour"].average > 5_000  # without it, paint is thrown away
     same_for_all_jobs = worth["late bikes in the factory"]
     assert (same_for_all_jobs.average, same_for_all_jobs.won, same_for_all_jobs.lost) == (0, 0, 0)
 
@@ -168,12 +172,12 @@ def test_a_fact_is_worth_the_profit_that_ignoring_it_costs() -> None:
     allowed = LARGE.express_parts.model_copy(update={"allowed": True})
     with_vans = LARGE.model_copy(update={"express_parts": allowed})
     always = "sooner for money: always 1"
-    nothing = dict.fromkeys((*MORE_FACTS, *SOONER_FACTS), 0.0)
+    nothing = dict.fromkeys((*FACTS, *MORE_FACTS, *SOONER_FACTS), 0.0)
     never = {"a conversion: always 1": -100.0}
     orders_all = Weights({**nothing, **weights.root, **never, always: 1.0})
-    worth = lost_without(with_vans, orders_all, range(1001, 1005))
+    worth = lost_without(with_vans, orders_all, range(1001, 1004))
     assert worth[always] == worth["sooner for money"]
-    assert worth[always].average != 0  # without it no van comes, and 4 weeks are played otherwise
+    assert worth[always].average != 0  # without it no van comes, and 3 runs are played otherwise
 
 
 def copy_of_the_weights(folder: Path, **changes: float) -> Path:
@@ -198,12 +202,15 @@ def test_weights_for_other_facts_are_refused(
     assert "the weather" in refused(copy_of_the_weights(tmp_path, **{"the weather": 1.0}))
 
     # The same names, but one number of one fact is another: its scale, or one of its limits.
+    trained_today = tmp_path / "today.json"
+    save_genetic(Weights(dict.fromkeys(facts_in(LARGE), 0.0)), trained_today, LARGE, {})
+    load_genetic(trained_today)
     first, *others = bikefactory_core.facts()
     for place in (2, 3, 4):
         changed = [*first]
         changed[place] = 0.5
         monkeypatch.setattr(bikefactory_core, "facts", lambda changed=changed: [changed, *others])
-        refused(GENETIC_FILE)
+        refused(trained_today)
 
 
 def test_another_price_makes_another_factory_because_everybody_plays_for_profit() -> None:
@@ -263,13 +270,14 @@ def test_a_method_made_for_another_factory_plays_with_a_warning(
         "without carts": {key: now[key] for key in now if key != "carts"},
         "two machines changed places": now | {"map": now["map"] | {"squares": moved}},
     }
-    titles = {
+    titles: dict[RuleName, str] = {
         "genetic": "genetic algorithm",
         "expert": "expert rule",
         "network": "neural network",
     }
     for rule, title in titles.items():
-        assert "WARNING" not in run(rule, same)
+        # The network and the genetic algorithm too, once they have learned with these orders.
+        assert ("WARNING" in run(rule, same)) != method_called(rule).is_made_for(LARGE)
         for name, content in others.items():
             other = tmp_path / f"{name}.json"
             other.write_text(json.dumps(content), "utf-8")

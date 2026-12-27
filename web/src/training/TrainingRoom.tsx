@@ -1,7 +1,7 @@
 // The page: the factory, run by one generation of a network, and beside it the trainings.
 
 import { useMemo, useRef, useState } from "react";
-import { aboutUntrained } from "../brains.ts";
+import { UNTRAINED } from "../brains.ts";
 import { clock, rememberFloors } from "../day.ts";
 import type { View } from "../hall/view.ts";
 import { amount } from "../learning.ts";
@@ -28,7 +28,6 @@ type Props = {
   onNews: (state: State) => void;
 };
 
-const DAYS = 6; // in each week, with the one that only finishes what is left
 // The panel with the trainings needs its width, and the 3D needs room beside it (room.css).
 const TOO_SMALL = window.matchMedia("(max-width: 1000px), (max-height: 480px)");
 const PANEL_WIDTH = 344;
@@ -46,12 +45,13 @@ export function TrainingRoom({ state, factory, isLost, onNews, ...props }: Props
   const isLearning = isRunning || elsewhere.includes(chosen ?? "");
 
   const openMinutes = factory?.numbers.open_minutes ?? 0;
-  const time = useTime(START, 1, DAYS, openMinutes);
+  const [days, setDays] = useState(Number.POSITIVE_INFINITY); // until the first weeks are here
+  const time = useTime(START, 1, days, openMinutes);
   const games = useMemo(() => (factory ? new Games(factory) : undefined), [factory]);
   const show = useShow(games, training, time);
   const { game, wish } = show;
+  if (game && game.week.days !== days) setDays(game.week.days);
   const network = game?.who.network;
-  const isAtWork = network !== undefined && network.hours > 0; // not if it refuses every order
   const { hall, lose } = useHall(props.hall, TOO_SMALL);
   const view = useRef<View>(null);
 
@@ -79,26 +79,15 @@ export function TrainingRoom({ state, factory, isLost, onNews, ...props }: Props
               <li>
                 <b>{amount(network.value, aim)}</b> {aim.name}
               </li>
-              {isAtWork && (
-                <li>
-                  <b>{Math.round(100 * network.on_time)}%</b> on time
-                </li>
-              )}
-              {network.refused > 0 && (
-                <li>
-                  <b>{Math.round(network.refused)}</b> orders refused
-                </li>
-              )}
-              {isAtWork && (
-                <>
-                  <li>
-                    <b>{network.hours.toFixed(1)}</b> hours a bike
-                  </li>
-                  <li>
-                    <b>{Math.round(network.colour_changes)}</b> colour changes
-                  </li>
-                </>
-              )}
+              <li>
+                <b>{Math.round(100 * network.on_time)}%</b> on time
+              </li>
+              <li>
+                <b>{network.hours.toFixed(1)}</b> hours a bike
+              </li>
+              <li>
+                <b>{Math.round(network.colour_changes)}</b> colour changes
+              </li>
             </ul>
           )}
           {factory && (
@@ -146,25 +135,25 @@ export function TrainingRoom({ state, factory, isLost, onNews, ...props }: Props
           <div className="time">
             <TimeBar
               {...{ factory, time, day: Math.floor(time.now / MINUTES_PER_DAY) }}
-              weekdays={game.week.weekdays}
+              days={game.week.days}
             />
             {show.coming || (isLearning && wish.next === "newest") ? (
-              <label className="keep" title="Else each generation gets a new made-up week">
+              <label className="keep" title="Else each generation gets new made-up weeks">
                 <input
                   type="checkbox"
                   checked={show.keepsWeek}
                   onChange={({ target }) => show.setKeepsWeek(target.checked)}
                 />
-                Keep this week
+                Keep these weeks
               </label>
             ) : (
               <button
                 type="button"
                 className="more"
-                title="Another made-up week, with other orders and breakdowns"
+                title="Other made-up weeks, with other orders and breakdowns"
                 onClick={show.changeWeek}
               >
-                New week
+                New weeks
               </button>
             )}
             {hall && <CameraButtons view={view} />}
@@ -180,7 +169,7 @@ export function TrainingRoom({ state, factory, isLost, onNews, ...props }: Props
             </p>
             {training.same_factory && (
               <small>
-                All play the same 100 weeks. These also choose the best generation, which flatters
+                All play the same 102 weeks. These also choose the best generation, which flatters
                 it a little.
               </small>
             )}
@@ -200,7 +189,7 @@ export function TrainingRoom({ state, factory, isLost, onNews, ...props }: Props
   );
 }
 
-const SAME_WEEKS = "100 weeks that all generations play";
+const SAME_WEEKS = "102 weeks that all generations play";
 
 const isSame = ({ choice }: Game, { wish }: Show) =>
   choice.training === wish.training &&
@@ -219,7 +208,7 @@ function Says(props: {
   const { show, game, training, isLearning, isRunning, time } = props;
   const { wish, newest, coming, problem } = show;
   const playsUntrained = game?.who.network && game.choice.generation === 0;
-  const untrained = playsUntrained ? `${aboutUntrained(game.who.moves)} ` : "";
+  const untrained = playsUntrained ? `${UNTRAINED} ` : "";
   if (problem) return `${problem}.`;
   if (training === undefined)
     return isRunning
@@ -231,15 +220,15 @@ function Says(props: {
     return `${untrained}Generation ${generation} takes over ${time.playing ? when : "when the time runs again"}.`;
   }
   if (wish.generation !== newest)
-    return untrained || `An earlier one. Next to it generation ${wish.beside}, in the same week.`;
+    return untrained || `An earlier one. Next to it generation ${wish.beside}, in the same weeks.`;
   if (isLearning)
     return `${untrained || "The newest. "}It is learning generation ${training.learned + 1} right now.`;
   return untrained || "The newest. Drag the point on the curve to see an earlier one.";
 }
 
-/** What this generation has reached until now, and another one in the same week. */
+/** What this generation has reached until now, and another one in the same weeks. */
 function Until({ factory, game, now }: { factory: Factory; game: Game; now: number }) {
-  const { week, who, rival } = game;
+  const { who, rival } = game;
   const rows = useMemo(
     () =>
       (rival ? [who, rival] : [who]).map(({ generation, moves, booksAt }) => ({
@@ -249,12 +238,7 @@ function Until({ factory, game, now }: { factory: Factory; game: Game; now: numb
       })),
     [who, rival, now],
   );
-  return (
-    <Results
-      {...{ factory, now, rows }}
-      weekday={week.weekdays[Math.floor(now / MINUTES_PER_DAY)]}
-    />
-  );
+  return <Results {...{ factory, now, rows }} />;
 }
 
 type FactoryProps = {

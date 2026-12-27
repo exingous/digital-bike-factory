@@ -33,6 +33,10 @@
 .side thead {
   font-size: 12px;
 }
+.side td {
+  font-size: 13px; /* "−$1,302,015" fits */
+  white-space: nowrap;
+}
 .side td + td {
   color: var(--quiet);
 }
@@ -86,6 +90,7 @@
   color: var(--quiet);
   font-size: 13px;
   text-align: left;
+  white-space: normal;
 }
 .side p {
   margin-top: 10px;

@@ -99,7 +99,9 @@ jobs:
   test:
     name: test (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
+    env:
+      PYTEST_ADDOPTS: --durations=12 # says which tests are slow
     strategy:
       fail-fast: false
       matrix:

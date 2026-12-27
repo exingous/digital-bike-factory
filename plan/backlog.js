@@ -3898,7 +3898,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory run --week 3`, then `make demo`",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       92
+      ],
+      "model": "opus",
+      "tokens": 475000
+     }
     },
     {
      "id": "E18-S01",
@@ -6138,6 +6145,35 @@ window.BACKLOG = {
       ],
       "model": "opus"
      }
+    },
+    {
+     "id": "E22-S11",
+     "title": "Make the tests quick again",
+     "type": "chore",
+     "user_story": "As Leo, I want the tests to end in a few minutes, so that nobody waits for them.",
+     "description": "A run is three weeks since E18-S09: the tests take about 5 minutes here and 14 in CI, before it was 2 and 6. Use shorter runs where a test does not need three weeks. The limit in ci.yml went from 15 to 30 minutes; bring it back.",
+     "acceptance_criteria": [
+      "`make test` takes at most 2 minutes on the Mac, and CI at most 7",
+      "Every promise that was tested is still tested; breaking five of them on purpose still fails"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E18-S01"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 150000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`time make test`",
+     "status": "todo",
+     "result": null
     }
    ]
   }

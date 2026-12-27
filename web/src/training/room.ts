@@ -63,8 +63,7 @@ export type InMenu = { training: string; generation: number; suits: boolean };
 export type Network = {
   rule: Method["rule"];
   value: number; // of the aim
-  on_time: number; // of the accepted orders, from 0 to 1
-  refused: number; // orders in a week
+  on_time: number; // of the bikes, from 0 to 1
   hours: number; // that a bike is in the factory
   colour_changes: number; // in a week
 };
