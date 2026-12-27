@@ -157,10 +157,7 @@ def with_conversions(luck: random.Random, factory: Factory) -> Factory:
     """The same factory, where a mechanic can turn a machine into one for another step (D-048). The
     steps are in one family, or in two."""
     data = json.loads(factory.model_dump_json())
-    of_large = {step for machine in factory.machines if machine.is_large for step in machine.steps}
-    steps = [s for s in factory.steps if s != factory.paint_change.step and s not in of_large]
-    if len(steps) < 2:
-        return factory
+    steps = [step for step in factory.steps if step != factory.paint_change.step]
     luck.shuffle(steps)
     end = luck.randint(2, len(steps))
     families = [steps[:end], steps[end:]] if end <= len(steps) - 2 else [steps[:end]]

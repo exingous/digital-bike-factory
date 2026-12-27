@@ -92,13 +92,21 @@ impl Sooner {
         let others_can_do = count_for.max(0.25) * numbers.open_minutes as f64;
         let outlook = Outlook::if_out_for(factory, floor, &minutes_out);
         let others_wait = waiting_repairs(floor).filter(|&(other, _)| other != machine);
-        let families = numbers.conversions.iter().flat_map(|rules| &rules.families);
+        // The machine that it is made of is an ordinary one.
+        let mut families = numbers.conversions.iter().flat_map(|rules| &rules.families);
+        let can_become_one = |family: &Vec<usize>| {
+            let mut made_for = numbers.machine_steps.iter().enumerate();
+            family.contains(&step)
+                && made_for.any(|(place, made_for)| {
+                    *made_for != step && family.contains(made_for) && factory.large(place).is_none()
+                })
+        };
         Sooner {
             minutes_won: open_minutes_between(from, until, numbers.open_minutes) as f64,
             price: price.unwrap_or(0) as f64 / 100.0,
             busy: outlook.busy(step, [0.0; 2])[0],
             others_on_a_usual_day: numbers.usual_work[step] / others_can_do,
-            can_be_converted_to: families.into_iter().any(|family| family.contains(&step)),
+            can_be_converted_to: families.any(can_become_one),
             other_repairs_wait: others_wait.count() as f64,
         }
     }

@@ -3,6 +3,9 @@
 //!
 //! Every one that is possible is offered, also where it would be a waste: that is not for the game
 //! to say (D-052).
+//!
+//! A large machine (D-063) is never converted, and nothing becomes one. The ordinary machines of its
+//! steps can be. It does count as a machine that its steps keep: every bike can get them there.
 
 use crate::choices::{different_free_mechanics, waiting_repairs};
 use crate::factory::Factory;
@@ -53,6 +56,9 @@ pub fn possible_conversions(factory: &Factory, floor: &Floor) -> Vec<Conversion>
     let mut conversions: Vec<Conversion> = Vec::new();
     for mechanic in mechanics {
         for (machine, this) in floor.machines.iter().enumerate() {
+            if factory.large(machine).is_some() {
+                continue;
+            }
             let from = this.step;
             let mut families = rules.families.iter();
             let family = families.find(|family| family.contains(&from));
@@ -82,10 +88,11 @@ pub fn possible_conversions(factory: &Factory, floor: &Floor) -> Vec<Conversion>
 const WITHOUT_ONE: [f64; 2] = [-60.0 * HOURS[0], -60.0 * HOURS[1]];
 
 /// Machines at this step that work. Not one that is still being converted, because that can fail.
-fn how_many_work(floor: &Floor, step: usize) -> usize {
-    let machines = floor.machines.iter();
+fn how_many_work(factory: &Factory, floor: &Floor, step: usize) -> usize {
+    let machines = floor.machines.iter().enumerate();
+    let does_it = |place, machine| factory.steps_of(place, machine).contains(&step);
     machines
-        .filter(|machine| machine.step == step && !machine.state.is_out())
+        .filter(|&(place, machine)| does_it(place, machine) && !machine.state.is_out())
         .count()
 }
 
@@ -132,7 +139,8 @@ impl Exchange {
                     .map_or(0.0, |places| area.taken as f64 / places as f64),
                 goes_back: factory.numbers.machine_steps[conversion.machine] == conversion.to,
                 repairs_wait: waiting_repairs(floor).count() as f64,
-                keeps_one: how_many_work(floor, conversion.from) > 1, // this one is free, so it counts
+                // This one is free, so it counts too.
+                keeps_one: how_many_work(factory, floor, conversion.from) > 1,
             }
         };
         conversions.iter().map(of).collect()
