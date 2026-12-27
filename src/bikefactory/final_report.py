@@ -42,7 +42,7 @@ def choice_table(factory: Factory, *choices: Choice) -> str:
         for method, profit in zip(choice.methods, choice.profits, strict=True)
     ]
     return (
-        f"Average profit a week on {len(CHOOSING_WEEKS)} normal tuning weeks "
+        f"Average profit a week on {len(CHOOSING_WEEKS)} normal tuning runs "
         f"({CHOOSING_WEEKS[0]} to {CHOOSING_WEEKS[-1]}):\n"
         + table(["", "Profit", ""], rows, right=(1,))
     )
@@ -61,7 +61,7 @@ def report(final: Final, published: Sequence[Method], played: str, tried_with: i
     headlines = "\n".join(_headline(claim, opponent) for claim, opponent in claims)
     parts = ["# The final comparison"]
     if comparison.pool == "tuning":
-        parts.append("**A REHEARSAL on tuning weeks: not a result to show.**")
+        parts.append("**A REHEARSAL on tuning runs: not a result to show.**")
     if tried_with:
         parts.append(
             f"**A TRY with {tried_with} generations for each training, so not the one of D-037.**"
@@ -70,17 +70,17 @@ def report(final: Final, published: Sequence[Method], played: str, tried_with: i
         f"**{headlines}**",
         _paragraph(
             "5 neural networks and 5 genetic algorithms learned from nothing, each with random "
-            f"numbers of its own. Then all of them played the same {comparison.pool} weeks, "
+            f"numbers of its own. Then all of them played the same {comparison.pool} runs, "
             f"{first} to {first + weeks - 1}: {weeks} normal, {weeks} calm and {weeks} hard ones. "
-            "The score is the share of the points that could be won, out of 100. Normal weeks are "
-            "the headline. How this is judged was fixed before the training, in D-037 of "
-            "kb/04-decisions.md."
+            "Each is three weeks of orders. The score is the share of the points that could be "
+            "won, out of 100. Normal runs are the headline. How this is judged was fixed "
+            "before the training, in D-037 of kb/04-decisions.md."
         ),
         "## Who wins",
         _claims(final),
         _paragraph(
             "Points: how much higher the average score of the 5 networks is, ± the margin of error "
-            "(95%). It covers the luck of the weeks and that of the 5 trainings. A win or a loss "
+            "(95%). It covers the luck of the runs and that of the 5 trainings. A win or a loss "
             "needs a difference larger than the margin; anything else is a tie."
         ),
         "## All the scores",
@@ -94,7 +94,7 @@ def report(final: Final, published: Sequence[Method], played: str, tried_with: i
         _paragraph(
             "Spread: how far one training typically is from the average of the 5 (standard "
             f"deviation). Published, in data/: {who_is_published}, the middle ones on "
-            f"{len(CHOOSING_WEEKS)} tuning weeks, chosen before any of these played a test week."
+            f"{len(CHOOSING_WEEKS)} tuning runs, chosen before any of these played a test run."
         ),
         "## The 5 neural networks before they learned",
         _scores(_of_five(final, players.beginners, published)),

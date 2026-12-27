@@ -1,5 +1,7 @@
 """Compare methods fairly: all play exactly the same weeks, and a difference between two of them
-comes with its margin of error. Numbers only; cli.py writes them out and records.py keeps them."""
+comes with its margin of error. Numbers only; cli.py writes them out and records.py keeps them.
+
+A `week` in here is one run: some weeks of orders and the days to finish them (runs.py)."""
 
 import math
 import statistics
@@ -96,7 +98,7 @@ def usual_weeks(pool: ComparedPool, how_many: int) -> range:
     weeks = range(FIRST_WEEK[pool], FIRST_WEEK[pool] + how_many)
     if pool == "test" and weeks[-1] >= FINAL_WEEKS[0]:
         raise DataError(
-            f"{how_many} test weeks are too many, {FINAL_WEEKS[0] - 1} is the most: the next ones "
+            f"{how_many} test runs are too many, {FINAL_WEEKS[0] - 1} is the most: the next ones "
             "are for the final comparison (D-037), and only `bikefactory judge` plays them"
         )
     return weeks
@@ -112,7 +114,7 @@ def compare(
 ) -> Comparison:
     """Every method plays the same normal weeks, and the calm and hard ones with these numbers."""
     if len(weeks) < FEWEST_WEEKS:
-        raise ValueError(f"a comparison needs at least {FEWEST_WEEKS} weeks, not {len(weeks)}")
+        raise ValueError(f"a comparison needs at least {FEWEST_WEEKS} runs, not {len(weeks)}")
     if len({method.name for method in methods}) < len(methods):
         raise ValueError("two methods with the same name could not be told apart later")
     rules = [method.rule for method in methods]
@@ -120,7 +122,7 @@ def compare(
     for kind in KINDS:
         met = Runs(factory, pool).started(weeks, kind)
         results[kind] = play_many(met, rules, cores)
-        say(f"{len(weeks)} {kind} weeks played")
+        say(f"{len(weeks)} {kind} runs played")
     return Comparison(pool, tuple(methods), weeks[0], len(weeks), results)
 
 

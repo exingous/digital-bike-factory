@@ -117,7 +117,7 @@ from bikefactory.simulator import (
 from bikefactory.studio import training_room
 from bikefactory.text import clock, count, table
 from bikefactory.training_file import alone, let_others_go_first, save_training
-from bikefactory.tuning import ROUNDS, WEEKS_A_ROUND, tune
+from bikefactory.tuning import ROUNDS, RUNS_A_ROUND, tune
 from bikefactory.workload import eligible_workers, raw_load
 
 DEFAULT_FACTORY = Path("data/factory.json")
@@ -449,22 +449,22 @@ def _render_comparison(comparison: Comparison, all_pairs: bool, factory: Factory
             )
     first = comparison.first_week
     numbers = f"numbers {first} to {first + weeks - 1}"
-    title = f"{weeks} {pool} weeks of each kind ({numbers}), the same for every method."
+    title = f"{weeks} {pool} runs of each kind ({numbers}), the same for every method."
     if pool == "tuning":
-        title = f"TUNING WEEKS, for development: not a result to show.\n{title}"
+        title = f"TUNING RUNS, for development: not a result to show.\n{title}"
     return "\n\n".join(
         [
             title,
-            "Average profit per week: they all play for it. Normal weeks are the headline.\n"
-            + table(["Method", *KINDS], profits, right=(1, 2, 3)),
-            f"The difference in {money_of(factory).currency}, week by week:\n"
+            f"Average profit per week: they all play for it. A run is {WEEKS} weeks of orders.\n"
+            "Normal runs are the headline.\n" + table(["Method", *KINDS], profits, right=(1, 2, 3)),
+            f"The difference in {money_of(factory).currency}, run by run:\n"
             + table(
-                ["Weeks", "Method", "Against", "Difference", "Won", "Verdict"], rows, right=(3,)
+                ["Runs", "Method", "Against", "Difference", "Won", "Verdict"], rows, right=(3,)
             ),
             "Difference: profit per week, on average, ± its margin of error. Over endless\n"
-            "weeks it would be within that margin, 95 times out of 100.\n"
-            "A tie: the margin includes zero, so these weeks don't say who is better.\n"
-            "Won: share of the weeks with the higher profit. Equal profits: nobody wins.",
+            "runs it would be within that margin, 95 times out of 100.\n"
+            "A tie: the margin includes zero, so these runs don't say who is better.\n"
+            "Won: share of the runs with the higher profit. Equal profits: nobody wins.",
             "Beside it, the average score out of 100, and how many of the bikes were on\n"
             "time:\n" + table(["Method", *(h for k in KINDS for h in (k, "on time"))], beside),
         ]
@@ -492,10 +492,10 @@ def _tune(args: argparse.Namespace) -> str:
     let_others_go_first()
     settings = tune(factory, args.seed, cores=args.cores, say=_say)
     took = time.perf_counter() - began
-    weeks = f"tuning weeks 1 to {ROUNDS * WEEKS_A_ROUND}"
-    tuned = {"factory": str(args.factory), "on": weeks, "seed": args.seed}
+    runs = f"tuning runs 1 to {ROUNDS * RUNS_A_ROUND}"
+    tuned = {"factory": str(args.factory), "on": runs, "seed": args.seed}
     save_expert(settings, args.save, factory, tuned)
-    return f"Tuned on {weeks} in {took:.0f} s. Wrote {args.save}."
+    return f"Tuned on {runs} in {took:.0f} s. Wrote {args.save}."
 
 
 def _train_genetic(args: argparse.Namespace) -> str:
@@ -521,7 +521,7 @@ def _train_genetic(args: argparse.Namespace) -> str:
         f"{evolution.learned} generations in {minutes:.0f} minutes: from {first} a week in the "
         f"first one to {last} in the last.\nThe best, generation {evolution.best}, is in\n"
         f"{args.save}, and all of them in {file}.\n\n"
-        f"On {len(weeks)} tuning weeks that no training used ({weeks[0]} to {weeks[-1]}):\n"
+        f"On {len(weeks)} tuning runs that no training used ({weeks[0]} to {weeks[-1]}):\n"
         f"genetic algorithm {mine} a week, expert rule {theirs}. "
         f"Difference {gap.average:+,.0f} ± {gap.margin:,.0f}: {_VERDICTS[gap.verdict]}.\n\n"
         "What it learned: `bikefactory show genetic`."
@@ -532,7 +532,7 @@ def _leader(factory: Factory, evolution: Evolution) -> str:
     """The line of the last generation."""
     return (
         f"generation {evolution.learned} of {evolution.about['generations']}: "
-        f"{in_words(evolution.profits[-1], factory)} a week on {len(JUDGING_WEEKS)} tuning weeks, "
+        f"{in_words(evolution.profits[-1], factory)} a week on {len(JUDGING_WEEKS)} tuning runs, "
         f"best so far {in_words(max(evolution.profits), factory)}"
     )
 
@@ -613,7 +613,7 @@ def _train_all(args: argparse.Namespace) -> str:
         ) from None
     return (
         f"All the trainings are done, in {big.folder}/. Next, choose the middle ones, on tuning "
-        f"weeks:\n`bikefactory publish`{_same_options(args)}."
+        f"runs:\n`bikefactory publish`{_same_options(args)}."
     )
 
 
@@ -623,7 +623,7 @@ def _same_options(args: argparse.Namespace) -> str:
 
 _LEARNING_ALL = """
 5 neural networks and 5 genetic algorithms learn, one after the other. The profit is that
-of the last generation on 100 tuning weeks. Ctrl+C stops, also in the middle of a generation,
+of the last generation on 34 tuning runs. Ctrl+C stops, also in the middle of a generation,
 and so does switching off the computer. The same command goes on later.
 """
 
@@ -723,8 +723,8 @@ def _judge(args: argparse.Namespace) -> str:
 
 
 _LEARNING = """
-After each generation the network plays the same 100 tuning weeks. Hours: how long an
-order is in the factory, on average, nights left out. Ctrl+C stops, and the same
+After each generation the network plays the same 34 tuning runs. Hours: how long a
+bike is in the factory, on average, nights left out. Ctrl+C stops, and the same
 command goes on later.
 
                Profit a week
@@ -761,10 +761,10 @@ def _exam(factory: Factory, played: Mapping[str, Sequence[Summary]]) -> str:
         ]
         rows.append([name, *cells])
     return (
-        f"On {len(UNSEEN_BY_THE_NETWORK)} tuning weeks that no training used "
+        f"On {len(UNSEEN_BY_THE_NETWORK)} tuning runs that no training used "
         f"({UNSEEN_BY_THE_NETWORK[0]} to {UNSEEN_BY_THE_NETWORK[-1]}):\n"
         + table(["", "Profit a week", "Points", "On time", "Hours", "Colour changes"], averages)
-        + "\n\nThe profit of the network, week by week, ± the margin of error:\n"
+        + "\n\nThe profit of the network, run by run, ± the margin of error:\n"
         + table(["Against", "Difference", "Won", "Verdict"], rows)
     )
 
@@ -807,7 +807,7 @@ def _show_genetic(args: argparse.Namespace) -> str:
     for name in most_first:
         if name not in group_of:
             continue
-        if lost[name].won == lost[name].lost == 0:  # not one week ended differently
+        if lost[name].won == lost[name].lost == 0:  # not one run ended differently
             nothing.append(name)
         elif lost[name].verdict == "tie":
             too_little.append(name)
@@ -821,13 +821,13 @@ def _show_genetic(args: argparse.Namespace) -> str:
         + (more if known & MORE_FACTS.keys() else "")
         + "\n\n"
         "Lost: profit per week when it ignores that fact, ± the margin of error,\n"
-        f"on tuning weeks {weeks[0]} to {weeks[-1]}. Facts work together, and one can replace\n"
+        f"on tuning runs {weeks[0]} to {weeks[-1]}. Facts work together, and one can replace\n"
         "another, so these numbers don't add up.",
         table(["Group of facts", "Lost"], groups),
         table(["Fact", "Group", "More of it is", "Lost"], facts),
     ]
     if too_little:
-        parts.append(_listed("Too little to be sure on these weeks", too_little))
+        parts.append(_listed("Too little to be sure on these runs", too_little))
     if nothing:
         parts.append(
             _listed("Changed nothing, mostly because they are the same for all jobs", nothing)
@@ -977,7 +977,7 @@ def _cores(text: str) -> int:
 def _weeks_to_compare(text: str) -> int:
     if _one_or_more(text) < FEWEST_WEEKS:
         raise argparse.ArgumentTypeError(
-            f"{text} weeks say too little about a difference: at least {FEWEST_WEEKS}"
+            f"{text} runs say too little about a difference: at least {FEWEST_WEEKS}"
         )
     return int(text)
 
@@ -1030,10 +1030,11 @@ def _add_playing_options(command: argparse.ArgumentParser) -> None:
         "--week",
         type=_one_or_more,
         metavar="N",
-        help="play made-up week N instead of files; the same N is always the same week",
+        help=f"play the made-up run N, {WEEKS} weeks of orders, instead of files; the same N is "
+        "always the same run",
     )
-    command.add_argument("--kind", choices=get_args(Kind), help="of the week (default: normal)")
-    command.add_argument("--pool", choices=get_args(Pool), help="of the week (default: training)")
+    command.add_argument("--kind", choices=get_args(Kind), help="of the run (default: normal)")
+    command.add_argument("--pool", choices=get_args(Pool), help="of the run (default: training)")
     command.add_argument(
         "--days",
         type=_one_or_more,
@@ -1117,13 +1118,16 @@ def build_parser() -> argparse.ArgumentParser:
     _add_factory_option(studio)
     studio.set_defaults(handler=_studio)
 
-    run = commands.add_parser("run", help="play a week, or your own days, and say what happened")
+    run = commands.add_parser(
+        "run", help="play some weeks, or your own days, and say what happened"
+    )
     _add_playing_options(run)
-    run.add_argument("--save", metavar="FOLDER", help="also write the days of the week as files")
+    run.add_argument("--save", metavar="FOLDER", help="also write the days of the run as files")
     run.add_argument(
         "--order",
         metavar="ID",
-        help='print the journey of this order instead, e.g. O3, or "day 2 O3" with several days',
+        help='print the journey of this order or bike instead, e.g. O3 or O3-1, or "day 2 O3-1" '
+        "with several days",
     )
     run.set_defaults(handler=_run)
 
@@ -1134,20 +1138,21 @@ def build_parser() -> argparse.ArgumentParser:
     money.add_argument(
         "--order",
         metavar="ID",
-        help='print every amount of this order instead, e.g. O3, or "day 2 O3" with several days',
+        help='print every amount of this order or bike instead, e.g. O3 or O3-1, or "day 2 O3-1" '
+        "with several days",
     )
     money.set_defaults(handler=_money, save=None)
 
     compare_ = commands.add_parser(
-        "compare", help="play the same weeks with every method and say which one is better"
+        "compare", help="play the same runs with every method and say which one is better"
     )
     compare_.add_argument(
         "--weeks",
         type=_weeks_to_compare,
         default=300,
         metavar="N",
-        help=f"of each kind, {FEWEST_WEEKS} or more, and at most {FINAL_WEEKS[0] - 1} test weeks "
-        "(default: 300)",
+        help=f"how many runs of each kind, {FEWEST_WEEKS} or more, and at most "
+        f"{FINAL_WEEKS[0] - 1} of the test pool (default: 300). Each is {WEEKS} weeks of orders",
     )
     compare_.add_argument(
         "--pool",
@@ -1209,7 +1214,7 @@ def build_parser() -> argparse.ArgumentParser:
     evolved.set_defaults(handler=_train_genetic)
 
     learned = whom.add_parser(
-        "network", help="the neural network: it starts from nothing and learns by playing weeks"
+        "network", help="the neural network: it starts from nothing and learns by playing"
     )
     learned.add_argument("--seed", type=int, default=1, help="same seed, same network (default: 1)")
     learned.add_argument(

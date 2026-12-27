@@ -5,6 +5,7 @@ results, and "website" for the weeks that visitors watch. Number 3 of a pool is 
 The name of the pool is part of every seed, so no number of one pool can give a run of another.
 """
 
+import math
 import os
 import random
 from collections.abc import Iterable, Iterator
@@ -24,7 +25,7 @@ from bikefactory.simulator import (
 
 Pool = Literal["training", "tuning", "test", "website"]
 Kind = Literal["calm", "normal", "hard"]
-WEEKS = 3  # with new orders, one after the other
+WEEKS = 3  # with new orders, one after the other, in each run
 DAYS_TO_FINISH = 11  # after them, without new orders. Then nearly every bike is done
 
 # How many `training` blocks are open. An environment variable, because the processes started
@@ -34,6 +35,11 @@ _OPEN_TRAININGS = "BIKEFACTORY_OPEN_TRAININGS"
 
 def _open_trainings() -> int:
     return int(os.environ.get(_OPEN_TRAININGS, "0"))
+
+
+def runs_for(weeks: int) -> int:
+    """How many runs bring so many weeks of new orders, or a few more."""
+    return math.ceil(weeks / WEEKS)
 
 
 class PoolError(RuntimeError):

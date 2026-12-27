@@ -2,12 +2,12 @@
 
 Nobody tells it which choice was good. In each generation it tries 60 small random changes of its
 numbers. One copy of the network adds a change, another one subtracts it, and both play the same
-weeks. If the first did better, the change helps; if the second did, its opposite helps. Then the
+runs. If the first did better, the change helps; if the second did, its opposite helps. Then the
 network takes one small step towards everything that helped. This is known as evolution strategies.
 
-Three kinds of weeks, never the same ones: it learns on training weeks, picks the best generation
-on the tuning weeks that also judge the genetic algorithm, and is compared on tuning weeks 2601 to
-2900. The test weeks are out of reach in here.
+A run is three weeks of orders. Three kinds of runs, never the same ones: it learns on training
+runs, picks the best generation on the tuning runs that also judge the genetic algorithm, and is
+compared on tuning runs 2601 to 2900. The test runs are out of reach in here.
 """
 
 import json
@@ -36,7 +36,7 @@ from bikefactory.rules import (
     learned_from_few,
     new_network,
 )
-from bikefactory.runs import Runs, training
+from bikefactory.runs import Runs, runs_for, training
 from bikefactory.simulator import (
     HALF_OF_THE_CORES,
     Simulation,
@@ -49,7 +49,7 @@ from bikefactory.training_file import refuse_another
 
 GENERATIONS = 150
 PAIRS = 60  # of copies: one adds a change, the other subtracts it
-WEEKS = 3  # that both copies of a pair play, new ones for each pair
+WEEKS = 3  # of orders that both copies of a pair get, new ones for each pair
 CHANGE = 0.05  # how large the change of a number typically is
 STEP = 0.02  # how far a number moves in one generation, at most or nearly
 
@@ -57,7 +57,7 @@ STEP = 0.02  # how far a number moves in one generation, at most or nearly
 MOMENTS = (0, 1, 2, 5, 10, 15, 20, 30, 50, 100)
 
 NOTHING = "nothing"  # where a training starts: random numbers
-UNSEEN_WEEKS = range(2601, 2901)  # tuning weeks that nobody learned from or was picked on
+UNSEEN_WEEKS = range(2601, 2901)  # tuning runs that nobody learned from or was picked on
 
 
 class Generation(_Record):
@@ -214,7 +214,7 @@ def _lesson(training: Training, number: int, runs: Runs) -> _Lesson:
     lesson = _Lesson([], [])
     for _ in range(PAIRS):
         lesson.changes.append([luck.gauss(0, 1) for _ in training.now.numbers])
-        lesson.weeks.append(runs.started(luck.randrange(10**9) for _ in range(WEEKS)))
+        lesson.weeks.append(runs.started(luck.randrange(10**9) for _ in range(runs_for(WEEKS))))
     return lesson
 
 
@@ -227,7 +227,7 @@ def _after_a_step(so_far: Training, lesson: _Lesson, cores: int) -> Position:
             games += [(week, Network(numbers)) for week in weeks]
 
     worth = [aim(week) for week in play_games(games, cores)]
-    copies = [statistics.fmean(weeks) for weeks in batched(worth, WEEKS)]
+    copies = [statistics.fmean(weeks) for weeks in batched(worth, runs_for(WEEKS))]
     gains = [added - subtracted for added, subtracted in batched(copies, 2)]
     # Only which changes helped more than others counts, not by how many dollars in all.
     typical = math.sqrt(statistics.fmean(gain**2 for gain in gains)) or 1.0
