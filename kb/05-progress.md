@@ -56,9 +56,11 @@ Still to come for the network: people may wait on purpose (S13, S14), it sets th
 check that there is enough to win over the expert rule (S10, D-053). Then the website is finished. No training until then: the one big training comes last,
 and Leo starts it (D-032). Leo allowed one complete training on the night of 2026-12-26, with the new orders.
 Orders in batches with dates in weeks are in (E18-S09, D-061, D-067), nobody refuses an order, and equal bikes are one option (E18-S08).
-The complete training of that night, one network and one genetic algorithm, 150 generations each, 76 and 71 minutes on 6 cores, on 300 unseen tuning
-runs: network $48,228 a week, genetic algorithm $46,753, expert rule $29,430. Network against genetic algorithm: +$1,474 ± 858, one training each.
-Nearly nobody is late: the difficulty is in the colours. Is there a simple rule that keeps colours together and earns nearly as much? Not tried yet.
+Runs are made up in Rust, for Python and the browser alike (E18-S01); 0.13 ms a week.
+The complete training of that night: one network and one genetic algorithm, 150 generations each, 76 and 71 minutes on 6 cores. On 300 unseen tuning
+runs: network $48,487 a week, genetic algorithm $47,604, expert rule $29,759. Network against genetic algorithm: +$883 ± 149, one training each, so not
+the last word. Nearly nobody is late: the difficulty is in the colours. A simple rule by hand, one colour at a time, earned only $5,700 in 10 runs
+(research_notes/orders/one_colour.py).
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 

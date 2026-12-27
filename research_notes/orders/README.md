@@ -80,6 +80,9 @@ Leo: orders come in big batches, mostly at the start of the week, each with a da
 **Then Leo chose 14 to 21 days, and 7 to 14 for express** (`later_dates.py`, 6 runs only). With 1,250 bikes a week every method has at least 99.9% on time, also "closest deadline first".
 The published network earns $164,000 in a run, the genetic algorithm $161,000, the expert rule $154,000. So being late is no danger any more, unless something is missing: the stock of D-065.
 
+**Is the trained network only "one colour at a time"?** (`one_colour.py`, 10 tuning runs, 27 December.) No. A rule by hand that starts all bikes of one colour, then the next, has 27 colour changes a
+week, the network 45, but the rule earns $5,700 a week and the network $48,468: with the rule, people and machines wait. Three colours at a time was worse. Other simple rules were not tried.
+
 `weeks.py` makes these orders; `load.py`, `ceiling.py` and `slow.py` measure.
 
 `packs.py` makes the weeks, `big.py` the large factory; `rules.py`, `worst_weeks.py` and `sizes.py` measure (`uv run python research_notes/orders/sizes.py`). Throwaway code.
