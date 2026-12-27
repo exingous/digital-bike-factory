@@ -15,12 +15,12 @@
 //! as on the web page. It only adds and multiplies, which gives the same digits on every computer.
 
 use crate::buying::{self, Purchase, Supply};
-use crate::choices::{Jobs, Repair};
+use crate::choices::{Jobs, Repair, Trio};
 use crate::conversion::{Conversion, Exchange};
 use crate::factory::Factory;
 use crate::facts::{
-    BUYING_FACTS, CONVERSION_FACTS, Fact, JOB_FACTS, JOB_FACTS_WITH_STOCK, Job, Mending, Moment,
-    REPAIR_FACTS, SOONER_FACTS, Shelves,
+    BUYING_FACTS, CONVERSION_FACTS, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK,
+    Job, Mending, Moment, NEXT_BIKE_FACTS, REPAIR_FACTS, SOONER_FACTS, Shelves,
 };
 use crate::floor::Floor;
 use crate::published::{
@@ -51,7 +51,8 @@ const YES: f32 = 0.1;
 
 pub struct Network {
     /// First layer: for each fact about a job, how much it counts for each unit. Those of
-    /// `JOB_FACTS_WITH_STOCK` come after the others, if it learned where material has to be bought.
+    /// `JOB_FACTS_WITH_STOCK` come after the others, if it learned where material has to be bought, and
+    /// then those of `JOB_FACTS_WITH_LARGE`, if it learned with large machines.
     job_facts: Vec<Units>,
     repair_facts: Vec<Units>,
     /// Empty if it learned where there is nothing to convert: then it leaves every machine as it is.
@@ -61,6 +62,8 @@ pub struct Network {
     sooner_facts: Vec<Units>,
     /// Empty if it learned where all material is always there.
     buying_facts: Vec<Units>,
+    /// Which bike goes into a large machine too. Empty if it learned without any.
+    next_bike_facts: Vec<Units>,
     /// What the units have before they read any fact: their own start, and the things that are
     /// the same for all the options of a choice.
     job_start: Units,
@@ -84,17 +87,29 @@ impl Network {
     /// - maybe the first layer for conversions: a row per fact about one. These units start at 0, because one of the facts is always 1;
     /// - after them maybe the same for a machine that could work again sooner for money;
     /// - after them maybe a row per fact about the material that a job needs, and the first layer for
-    ///   buying, a row per fact, which starts at 0 too.
+    ///   buying, a row per fact, which starts at 0 too;
+    /// - after them maybe a row per fact about a job where there are large machines, and the first layer
+    ///   for the next bike that goes in, which starts at 0 too.
     pub fn new(numbers: &[f32]) -> Result<Network, String> {
-        let needed = first_sizes(false, false, false).len();
-        let with_more = first_sizes(true, false, false).len();
-        let with_sooner = first_sizes(true, true, false).len();
-        let with_stock = first_sizes(true, true, true).len();
+        let needed = first_sizes(false, false, false, false).len();
+        let with_more = first_sizes(true, false, false, false).len();
+        let with_sooner = first_sizes(true, true, false, false).len();
+        let with_stock = first_sizes(true, true, true, false).len();
+        let with_large = first_sizes(true, true, true, true).len();
         let published = with_more - NEW_FACTS * UNITS;
-        if ![needed, with_more, with_sooner, with_stock, published].contains(&numbers.len()) {
+        let known = [
+            needed,
+            with_more,
+            with_sooner,
+            with_stock,
+            with_large,
+            published,
+        ];
+        if !known.contains(&numbers.len()) {
             return Err(format!(
                 "{} numbers for a network of {needed}, or {with_more} with conversions, or \
-                 {with_sooner} with express parts and calls too, or {with_stock} with stock too",
+                 {with_sooner} with express parts and calls too, or {with_stock} with stock too, or \
+                 {with_large} with large machines too",
                 numbers.len()
             ));
         }
@@ -133,6 +148,8 @@ impl Network {
         let sooner_facts = take(SOONER_FACTS.len());
         job_facts.extend(take(JOB_FACTS_WITH_STOCK.len()));
         let buying_facts = take(BUYING_FACTS.len());
+        job_facts.extend(take(JOB_FACTS_WITH_LARGE.len()));
+        let next_bike_facts = take(NEXT_BIKE_FACTS.len());
 
         let job_start = for_all[1];
         let mut repair_start = job_start;
@@ -143,6 +160,7 @@ impl Network {
             conversion_facts,
             sooner_facts,
             buying_facts,
+            next_bike_facts,
             job_start,
             repair_start,
             own,
@@ -180,6 +198,11 @@ impl Network {
         let order = in_order_of(trios, |trio| (trio.bike, trio.worker, trio.machine));
         let known = self.knows().0;
         let shelves = self.can_buy().then(|| Shelves::new(factory, floor));
+        let about_large = if self.next_bike_facts.is_empty() {
+            &[]
+        } else {
+            JOB_FACTS_WITH_LARGE
+        };
         let mut facts = Vec::with_capacity(trios.len() * self.job_facts.len());
         for &place in &order {
             let job = moment.job(&trios[place]);
@@ -189,6 +212,7 @@ impl Network {
                 let about = JOB_FACTS_WITH_STOCK.iter();
                 facts.extend(about.map(|fact| fact.of(&lasts) as f32));
             }
+            facts.extend(about_large.iter().map(|fact| fact.of(&job) as f32));
         }
         // Equal bikes are offered once, but each of them counts in the average.
         let mut all: Vec<Range<usize>> = Vec::with_capacity(jobs.bikes.len());
@@ -206,6 +230,32 @@ impl Network {
         }
         let scores = self.read_equal_options(&self.job_start, &self.job_facts, &facts, &all);
         order[first_highest(&scores)]
+    }
+
+    /// Which bike goes into a large machine too. `None` if it never learned that. `Some(None)`: no more.
+    ///
+    /// All of these bikes can go in, so it needs a clear no: a score below -`YES` for every one of
+    /// them. A new network scores 0, so it begins with full machines.
+    pub fn choose_next_bike(
+        &self,
+        factory: &Factory,
+        floor: &Floor,
+        trios: &[Trio],
+    ) -> Option<Option<usize>> {
+        let loading = floor.loading.as_ref()?;
+        if self.next_bike_facts.is_empty() {
+            return None;
+        }
+        let moment = Moment::new(factory, floor);
+        let order = in_order_of(trios, |trio| trio.bike);
+        let mut facts = Vec::with_capacity(trios.len() * NEXT_BIKE_FACTS.len());
+        for &place in &order {
+            let bike = moment.next_bike(&trios[place], loading);
+            facts.extend(NEXT_BIKE_FACTS.iter().map(|fact| fact.of(&bike) as f32));
+        }
+        let scores = self.read_options(&[0.0; UNITS], &self.next_bike_facts, &facts);
+        let best = first_highest(&scores);
+        Some((scores[best] >= -YES).then_some(order[best]))
     }
 
     pub fn choose_repair(&self, factory: &Factory, floor: &Floor, repairs: &[Repair]) -> usize {
@@ -379,12 +429,20 @@ fn bend(units: Units) -> Units {
 ///
 /// `with_more`: for a factory where machines can be converted. `with_sooner`: also for one
 /// with express parts or mechanics who are called in, and these rows are never without the ones before them.
-pub fn first_sizes(with_more: bool, with_sooner: bool, with_stock: bool) -> Vec<f64> {
+/// The same goes for `with_stock` and for `with_large`.
+pub fn first_sizes(
+    with_more: bool,
+    with_sooner: bool,
+    with_stock: bool,
+    with_large: bool,
+) -> Vec<f64> {
     let inputs = JOB_FACTS.len() + REPAIR_FACTS.len() + 1;
+    let with_stock = with_stock || with_large;
     let with_sooner = with_sooner || with_stock;
     let if_more = |facts: usize| if with_more || with_sooner { facts } else { 0 };
     let if_sooner = if with_sooner { SOONER_FACTS.len() } else { 0 };
     let if_stock = |facts: usize| if with_stock { facts } else { 0 };
+    let if_large = |facts: usize| if with_large { facts } else { 0 };
     let one_of = |n: usize| 1.0 / (n as f64).sqrt();
     let rows = [
         (inputs, one_of(inputs)),
@@ -396,6 +454,8 @@ pub fn first_sizes(with_more: bool, with_sooner: bool, with_stock: bool) -> Vec<
         (if_sooner, 0.0),
         (if_stock(JOB_FACTS_WITH_STOCK.len()), one_of(inputs)),
         (if_stock(BUYING_FACTS.len()), one_of(BUYING_FACTS.len())),
+        (if_large(JOB_FACTS_WITH_LARGE.len()), one_of(inputs)),
+        (if_large(NEXT_BIKE_FACTS.len()), 0.0),
     ];
     rows.into_iter()
         .flat_map(|(rows, size)| vec![size; rows * UNITS])

@@ -8,8 +8,8 @@ use crate::choices::{Repair, Trio};
 use crate::conversion::{Conversion, Exchange};
 use crate::factory::Factory;
 use crate::facts::{
-    BUYING_FACTS, CONVERSION_FACTS, Fact, JOB_FACTS, JOB_FACTS_WITH_STOCK, Job, Mending, Moment,
-    REPAIR_FACTS, SOONER_FACTS, Shelves,
+    BUYING_FACTS, CONVERSION_FACTS, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK,
+    Job, Mending, Moment, NEXT_BIKE_FACTS, NextBike, REPAIR_FACTS, SOONER_FACTS, Shelves,
 };
 use crate::floor::Floor;
 use crate::published::{
@@ -30,12 +30,17 @@ pub struct Weights {
     /// all of it is always there.
     material: Vec<f64>,
     buying: Vec<f64>,
+    /// About a job where there are large machines, and which bike goes in too. Both empty if they were
+    /// learned without any.
+    large: Vec<f64>,
+    next_bike: Vec<f64>,
 }
 
 impl Weights {
     /// One weight per fact: those of `JOB_FACTS`, then those of `REPAIR_FACTS`, and maybe those of
-    /// `CONVERSION_FACTS`, after them maybe those of `SOONER_FACTS`, and after them maybe those of
-    /// `JOB_FACTS_WITH_STOCK` and `BUYING_FACTS`. One too few would leave a fact out without a
+    /// `CONVERSION_FACTS`, after them maybe those of `SOONER_FACTS`, after them maybe those of
+    /// `JOB_FACTS_WITH_STOCK` and `BUYING_FACTS`, and after them maybe those of
+    /// `JOB_FACTS_WITH_LARGE` and `NEXT_BIKE_FACTS`. One too few would leave a fact out without a
     /// word, so that is an error. So is a weight that is not a real number, as from a training gone
     /// wrong: such sums can't be compared.
     pub fn new(mut all: Vec<f64>) -> Result<Weights, String> {
@@ -43,12 +48,22 @@ impl Weights {
         let with_more = facts + CONVERSION_FACTS.len();
         let with_sooner = with_more + SOONER_FACTS.len();
         let with_stock = with_sooner + JOB_FACTS_WITH_STOCK.len() + BUYING_FACTS.len();
+        let with_large = with_stock + JOB_FACTS_WITH_LARGE.len() + NEXT_BIKE_FACTS.len();
         let published = with_more - NEW_FACTS;
-        if ![facts, with_more, with_sooner, with_stock, published].contains(&all.len()) {
+        let known = [
+            facts,
+            with_more,
+            with_sooner,
+            with_stock,
+            with_large,
+            published,
+        ];
+        if !known.contains(&all.len()) {
             let given = all.len();
             return Err(format!(
                 "{given} weights for {facts} facts, or {with_more} with conversions, or \
-                 {with_sooner} with express parts and calls too, or {with_stock} with stock too"
+                 {with_sooner} with express parts and calls too, or {with_stock} with stock too, or \
+                 {with_large} with large machines too"
             ));
         }
         if let Some(place) = all.iter().position(|weight| !weight.is_finite()) {
@@ -62,7 +77,9 @@ impl Weights {
         let mut conversion = all.split_off(job_facts + REPAIR_FACTS.len());
         let mut sooner = conversion.split_off(conversion.len().min(CONVERSION_FACTS.len()));
         let mut material = sooner.split_off(sooner.len().min(SOONER_FACTS.len()));
-        let buying = material.split_off(material.len().min(JOB_FACTS_WITH_STOCK.len()));
+        let mut buying = material.split_off(material.len().min(JOB_FACTS_WITH_STOCK.len()));
+        let mut large = buying.split_off(buying.len().min(BUYING_FACTS.len()));
+        let next_bike = large.split_off(large.len().min(JOB_FACTS_WITH_LARGE.len()));
         let repair = all.split_off(job_facts);
         Ok(Weights {
             job: all,
@@ -71,6 +88,8 @@ impl Weights {
             sooner,
             material,
             buying,
+            large,
+            next_bike,
         })
     }
 
@@ -166,11 +185,34 @@ pub fn choose_job(weights: &Weights, factory: &Factory, floor: &Floor, trios: &[
         ),
         None => 0.0,
     };
+    let of_the_job =
+        |job: &Job| sum(&weights.job, facts, job) + sum(&weights.large, JOB_FACTS_WITH_LARGE, job);
     highest(
         trios,
-        |trio| sum(&weights.job, facts, &moment.job(trio)) + of_its_material(trio),
+        |trio| of_the_job(&moment.job(trio)) + of_its_material(trio),
         |trio| (trio.bike, trio.worker, trio.machine),
     )
+}
+
+/// Which bike goes into a large machine too. `None` if they never learned it. `Some(None)`: no more,
+/// because the sum of every one is below 0.
+pub fn choose_next_bike(
+    weights: &Weights,
+    factory: &Factory,
+    floor: &Floor,
+    trios: &[Trio],
+) -> Option<Option<usize>> {
+    let loading = floor.loading.as_ref()?;
+    if weights.next_bike.is_empty() {
+        return None;
+    }
+    let moment = Moment::new(factory, floor);
+    let sum = |trio: &Trio| {
+        let bike: NextBike = moment.next_bike(trio, loading);
+        sum(&weights.next_bike, NEXT_BIKE_FACTS, &bike)
+    };
+    let best = highest(trios, sum, |trio| trio.bike);
+    Some((sum(&trios[best]) >= 0.0).then_some(best))
 }
 
 pub fn choose_repair(

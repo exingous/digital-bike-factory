@@ -86,6 +86,21 @@ impl Rule {
         }
     }
 
+    /// The place in `Jobs::trios` of the bike that goes into a large machine too (D-063), or `None`: the
+    /// job starts with those that are in. All of them can go in. Whoever never learned this fills the
+    /// machine up with the bikes that it would start first, like all the rules.
+    pub fn choose_next_bike(&self, factory: &Factory, floor: &Floor, jobs: &Jobs) -> Option<usize> {
+        let trios = &jobs.trios;
+        let learned = match self {
+            Rule::WeightedSum(weights) => {
+                weighted_sum::choose_next_bike(weights, factory, floor, trios)
+            }
+            Rule::Network(network) => network.choose_next_bike(factory, floor, trios),
+            _ => None,
+        };
+        learned.unwrap_or_else(|| Some(self.choose_job(factory, floor, jobs)))
+    }
+
     /// The place of the repair to start. The simple rules all take the shortest, so that they only
     /// differ by the jobs. The expert first looks where the most machines are blocked because no
     /// place is free before the step of the broken one (D-026). `repairs` is never empty.
@@ -293,7 +308,7 @@ mod tests {
 
     /// Row, unit, number; see `Network::new`. The others are 0.
     fn network(numbers: &[(usize, usize, f32)]) -> Network {
-        let mut all = vec![0.0; first_sizes(false, false, false).len()];
+        let mut all = vec![0.0; first_sizes(false, false, false, false).len()];
         for (row, unit, number) in numbers {
             all[row * 16 + unit] = *number;
         }
@@ -329,6 +344,7 @@ mod tests {
             mechanic_called_in: None,
             stock: None,
             reputation: None,
+            large_machines: None,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -353,14 +369,15 @@ mod tests {
                 rush: false,
             },
             same_order_before: None,
-            has_material: false,
+            has_material_until: 0,
             state,
         });
         let machine = |step, state, colour| Machine {
             step,
             state,
             colour,
-            exit_spot: None,
+            exit_spot: vec![],
+            bikes_on_it: 0,
         };
         let area = |places, blocked| Area {
             places,
@@ -391,6 +408,7 @@ mod tests {
             worked_until: vec![None; 2],
             // No place is free before the second step, and two bikes are blocked because of it.
             areas: vec![area(None, vec![]), area(Some(3), vec![4, 9])],
+            loading: None,
             carts: vec![],
             stock: vec![],
         }
