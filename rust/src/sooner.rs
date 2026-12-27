@@ -10,7 +10,7 @@ use crate::call_in::Call;
 use crate::choices::{Repair, waiting_repairs};
 use crate::express::ExpressPart;
 use crate::factory::Factory;
-use crate::floor::Floor;
+use crate::floor::{Floor, Machine};
 use crate::mechanics::without_help;
 use crate::money::minutes_at;
 use crate::outlook::{Outlook, minutes_out};
@@ -84,9 +84,18 @@ impl Sooner {
         let mut minutes_out = minutes_out(factory, floor);
         minutes_out[machine] = f64::INFINITY; // so it is not one of the others either
         let until_then = open_minutes_between(floor.now, there, numbers.open_minutes) as f64;
-        let others = floor.machines.iter().zip(&minutes_out);
-        let others = others.filter(|(other, out)| other.step == step && **out <= until_then);
-        let others_can_do = (others.count() as f64).max(0.25) * numbers.open_minutes as f64;
+        // The machine itself is out, so it is not in here.
+        let others = floor.machines.iter().zip(&minutes_out).enumerate();
+        let others = others.filter(|(_, (_, out))| **out <= until_then);
+        let part = |(place, (other, _)): (usize, (&Machine, &f64))| {
+            let does_it = factory.steps_of(place, other).contains(&step);
+            if does_it {
+                factory.usual.part(place, step)
+            } else {
+                0.0
+            }
+        };
+        let others_can_do = others.map(part).sum::<f64>().max(0.25) * numbers.open_minutes as f64;
         let outlook = Outlook::if_out_for(factory, floor, &minutes_out);
         let others_wait = waiting_repairs(floor).filter(|&(other, _)| other != machine);
         let families = numbers.conversions.iter().flat_map(|rules| &rules.families);

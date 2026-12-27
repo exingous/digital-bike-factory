@@ -2,7 +2,8 @@
 //! cannot give away anything hidden.
 
 use crate::factory::Factory;
-use crate::floor::{Bike, BikeState, Broken, Floor, Machine, MachineState};
+use crate::floor::{Bike, BikeState, Broken, Floor, MachineState};
+use crate::large::Loading;
 use crate::stock;
 use std::ops::Range;
 
@@ -17,6 +18,9 @@ pub struct Trio {
     /// Without the change of colour, which comes on top.
     pub planned_minutes: u64,
     pub paint_change_minutes: u64,
+    /// How many bikes could be on the machine together: this one, those that are in it already, and
+    /// those that wait here and fit, up to what the machine does at once. 1 at an ordinary machine.
+    pub together: usize,
 }
 
 /// The jobs that could start now.
@@ -49,7 +53,7 @@ pub fn possible_jobs(factory: &Factory, floor: &Floor) -> Jobs {
     if workers.is_empty() {
         return jobs;
     }
-    let machines = different_free_machines(floor);
+    let machines = different_free_machines(factory, floor);
     // Who could work at which free machine, one step after the other. Looked up once, and not again for
     // each bike that waits for the step. At most steps nothing can start now.
     let mut pairs = Vec::with_capacity(machines.len() * workers.len());
@@ -57,10 +61,16 @@ pub fn possible_jobs(factory: &Factory, floor: &Floor) -> Jobs {
     let pairs_of_step: Vec<Range<usize>> = steps
         .map(|step| {
             let start = pairs.len();
-            let is_able = |&&it: &&usize| factory.numbers.workers[it].speeds[step].is_some();
             for &machine in &machines {
-                if floor.machines[machine].step == step {
-                    pairs.extend(workers.iter().filter(is_able).map(|&it| (machine, it)));
+                let steps = factory.steps_of(machine, &floor.machines[machine]);
+                if !steps.contains(&step) {
+                    continue;
+                }
+                let is_able = |&&it: &&usize| factory.speed_at(machine, it, step).is_some();
+                let before = pairs.len();
+                pairs.extend(workers.iter().filter(is_able).map(|&it| (machine, it)));
+                if pairs.len() - before < factory.people_needed(machine) {
+                    pairs.truncate(before); // too few people for this large machine
                 }
             }
             start..pairs.len()
@@ -79,8 +89,11 @@ pub fn possible_jobs(factory: &Factory, floor: &Floor) -> Jobs {
         if pairs.is_empty() {
             continue;
         }
-        let is_missing = |&material: &usize| stock::is_missing(factory, floor, material, bike);
-        if low.iter().any(is_missing) {
+        let is_missing = |last: usize| {
+            let mut low = low.iter();
+            low.any(|&material| stock::is_missing(factory, floor, material, bike, last))
+        };
+        if is_missing(step) {
             continue;
         }
         let equal = floor.equal_before(place).and_then(|equal| {
@@ -91,25 +104,146 @@ pub fn possible_jobs(factory: &Factory, floor: &Floor) -> Jobs {
             jobs.bikes.push((place, offered));
             continue;
         }
-        jobs.bikes.push((place, jobs.bikes.len()));
+        let before = jobs.trios.len();
         for &(machine, worker) in pairs {
-            if let Some(planned_minutes) = planned_minutes(factory, bike, step, worker) {
+            // One that does several steps in one go needs the material for all of them.
+            let last = factory.last_step(machine, step);
+            if last > step && is_missing(last) {
+                continue;
+            }
+            if let Some(planned_minutes) = planned_minutes(factory, bike, step, worker, machine) {
+                let this = &floor.machines[machine];
                 jobs.trios.push(Trio {
                     worker,
                     bike: place,
                     machine,
                     step,
                     planned_minutes,
-                    paint_change_minutes: paint_change(factory, &floor.machines[machine], bike),
+                    paint_change_minutes: factory.paint_change(machine, this, step, &bike.order),
+                    together: 1,
                 });
             }
         }
+        if jobs.trios.len() > before {
+            jobs.bikes.push((place, jobs.bikes.len()));
+        }
+    }
+    if factory.has_large_machines() {
+        count_who_fits(factory, floor, &mut jobs);
     }
     jobs
 }
 
-/// A paused job only needs its rest.
-fn planned_minutes(factory: &Factory, bike: &Bike, step: usize, worker: usize) -> Option<u64> {
+/// Says of each job at a large machine how many bikes could go in.
+fn count_who_fits(factory: &Factory, floor: &Floor, jobs: &mut Jobs) {
+    // Mostly a few kinds of jobs, each with many bikes.
+    let (mut kinds, mut counts) = (Vec::new(), Vec::new());
+    for trio in &mut jobs.trios {
+        let Trio { machine, step, .. } = *trio;
+        let room = factory.bikes_at_once(machine);
+        if room == 1 {
+            continue;
+        }
+        let colour_of = |bike: usize| {
+            let order = &floor.bikes[bike].order;
+            factory.colour_from(machine, step, order)
+        };
+        let kind = (machine, step, colour_of(trio.bike));
+        let place = kinds.iter().position(|other| *other == kind);
+        let place = place.unwrap_or_else(|| {
+            let fits =
+                |bike: usize| waits_for(floor, bike) == Some(step) && colour_of(bike) == kind.2;
+            let bikes = jobs.bikes.iter().map(|(bike, _)| *bike);
+            kinds.push(kind);
+            counts.push(bikes.filter(|&bike| fits(bike)).count());
+            kinds.len() - 1
+        });
+        trio.together = counts[place].min(room);
+    }
+}
+
+/// The step that this bike waits for, also if it was stopped there.
+fn waits_for(floor: &Floor, bike: usize) -> Option<usize> {
+    match floor.bikes[bike].state {
+        BikeState::WaitingFor { step } | BikeState::Paused { step, .. } => Some(step),
+        _ => None,
+    }
+}
+
+/// Who or what can still come to the job at a large machine that is being put together (D-063). First
+/// the other people: each that is free and knows the job, with the bike that is there already. Then
+/// the bikes that wait for the same step now and get the same colour, if there is room and material.
+/// Nothing: then it starts.
+pub fn possible_additions(factory: &Factory, floor: &Floor, loading: &Loading) -> Jobs {
+    let mut jobs = Jobs::default();
+    let first = loading.trio;
+    let Trio { machine, step, .. } = first;
+    if loading.needs_people(factory) {
+        let order = &floor.bikes[first.bike].order;
+        for worker in free_workers(factory, floor) {
+            if factory.speed_at(machine, worker, step).is_some() {
+                jobs.trios.push(Trio {
+                    worker,
+                    planned_minutes: loading.minutes_with(factory, worker, order),
+                    ..first
+                });
+            }
+        }
+        jobs.bikes.push((first.bike, 0));
+        return jobs;
+    }
+    if !loading.has_room(factory) {
+        return jobs;
+    }
+    let colour_of = |bike: &Bike| factory.colour_from(machine, step, &bike.order);
+    let colour = colour_of(&floor.bikes[first.bike]);
+    let low = stock::low(factory, floor);
+    let last = factory.last_step(machine, step);
+    for &place in &floor.unfinished {
+        let bike = &floor.bikes[place];
+        if waits_for(floor, place) != Some(step)
+            || loading.bikes().any(|other| other == place)
+            || colour_of(bike) != colour
+            || (low.iter()).any(|&one| stock::is_missing(factory, floor, one, bike, last))
+        {
+            continue;
+        }
+        // An equal bike that is on the machine already is not in the list, so this one is offered.
+        let equal = floor.equal_before(place).and_then(|equal| {
+            let mut offered = jobs.bikes.iter().rev();
+            offered.find(|(bike, _)| *bike == equal)
+        });
+        if let Some(&(_, offered)) = equal {
+            jobs.bikes.push((place, offered));
+            continue;
+        }
+        jobs.bikes.push((place, jobs.bikes.len()));
+        let with_it = |worker| loading.minutes_with(factory, worker, &bike.order);
+        jobs.trios.push(Trio {
+            bike: place,
+            planned_minutes: loading.people().map(with_it).max().unwrap_or(0),
+            ..first
+        });
+    }
+    let in_it = 1 + loading.others.len();
+    let together = (in_it + jobs.bikes.len()).min(factory.bikes_at_once(machine));
+    for trio in &mut jobs.trios {
+        trio.together = together;
+    }
+    jobs
+}
+
+/// A paused job only needs its rest. On a large machine it is done again, with the others.
+fn planned_minutes(
+    factory: &Factory,
+    bike: &Bike,
+    step: usize,
+    worker: usize,
+    machine: usize,
+) -> Option<u64> {
+    if let Some(large) = factory.large(machine) {
+        return large.planned_minutes(worker, step, &bike.order);
+    }
     match bike.state {
         BikeState::Paused {
             minutes_left,
@@ -127,28 +261,19 @@ fn free_workers(factory: &Factory, floor: &Floor) -> Vec<usize> {
         .collect()
 }
 
-/// Free machines, without those that change nothing to the choice: of several with the same
-/// step and the same last colour, only the first one in the factory file.
-fn different_free_machines(floor: &Floor) -> Vec<usize> {
+/// Free machines, without those that change nothing to the choice: of several that do the same and have
+/// the same last colour, only the first one in the factory file.
+fn different_free_machines(factory: &Factory, floor: &Floor) -> Vec<usize> {
     let mut different: Vec<usize> = Vec::new();
     for (machine, this) in floor.machines.iter().enumerate() {
         let is_the_same = |&other: &usize| {
-            let other = &floor.machines[other];
-            (other.step, other.colour) == (this.step, this.colour)
+            floor.machines[other].colour == this.colour && factory.are_alike(floor, other, machine)
         };
         if this.state == MachineState::Free && !different.iter().any(is_the_same) {
             different.push(machine);
         }
     }
     different
-}
-
-/// The first colour on a machine is free, and so is a bike without a colour (D-025).
-fn paint_change(factory: &Factory, machine: &Machine, bike: &Bike) -> u64 {
-    match (machine.colour, bike.order.colour) {
-        (Some(last), Some(next)) if last != next => factory.numbers.paint_change_minutes,
-        _ => 0,
-    }
 }
 
 /// Every repair that could start now: each machine that is broken, has its part and has no

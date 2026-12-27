@@ -3,6 +3,7 @@
 use crate::carts::Ride;
 use crate::conversion::Conversion;
 use crate::factory::{Factory, Order};
+use crate::large::Loading;
 use crate::stock::InStock;
 
 /// Everything that whoever chooses may see. The real length of a job, the orders still to come
@@ -30,6 +31,9 @@ pub struct Floor {
     pub worked_until: Vec<Option<u64>>,
     /// The waiting area before each step.
     pub areas: Vec<Area>,
+    /// The job at a large machine that is being put together now (D-063). Nobody can choose anything
+    /// else before it starts.
+    pub loading: Option<Loading>,
     /// Empty in a factory without carts.
     pub carts: Vec<Cart>,
     /// Each material of the factory file. Empty in a factory without stock.
@@ -37,14 +41,13 @@ pub struct Floor {
 }
 
 impl Floor {
-    /// The bike that is done but still on this machine, whether the machine works or is broken.
-    pub fn stuck_on(&self, here: usize) -> Option<usize> {
-        let is_stuck = |&bike: &usize| match self.bikes[bike].state {
-            BikeState::Blocked { machine, .. } => machine == here,
+    /// The first bike that is done and still on this machine only because its exit spot was full.
+    pub fn waits_for_the_spot(&self, here: usize) -> Option<usize> {
+        let waits = |&bike: &usize| match self.bikes[bike].state {
             BikeState::OnTheWay { machine, leg, .. } => machine == here && leg == Leg::Machine,
             _ => false,
         };
-        self.unfinished.iter().copied().find(is_stuck)
+        self.unfinished.iter().copied().find(waits)
     }
 
     /// The last bike before this one that is equal to it: which of the two is started makes no
@@ -54,7 +57,7 @@ impl Floor {
     pub fn equal_before(&self, place: usize) -> Option<usize> {
         let bike = &self.bikes[place];
         let mut earlier = bike.same_order_before;
-        let seen = |bike: &Bike| (bike.state, bike.has_material);
+        let seen = |bike: &Bike| (bike.state, bike.has_material_until);
         while let Some(other) = earlier
             && seen(&self.bikes[other]) != seen(bike)
         {
@@ -92,9 +95,10 @@ pub struct Bike {
     pub order: Order,
     /// The last bike before it whose order says exactly the same, as its place in `Floor::bikes`.
     pub same_order_before: Option<usize>,
-    /// It took the material for its step out of the warehouse, and keeps it until the step is done, also
-    /// if the machine breaks before the work begins. Always `false` in a factory without stock.
-    pub has_material: bool,
+    /// The material of all steps before this one was taken out of the warehouse for it. So it has that
+    /// for the step it waits for if its machine broke before the work began. Always 0 in a
+    /// factory without stock.
+    pub has_material_until: usize,
     pub state: BikeState,
 }
 
@@ -116,10 +120,12 @@ pub enum BikeState {
         step: usize,
     },
     /// `planned_end`: when the job should be over, change of colour included. When it really is,
-    /// nobody knows.
+    /// nobody knows. `step` is the last one of the job, `speed` that of the slowest person at it, and
+    /// `bikes` are on the machine together.
     InWork {
         step: usize,
-        worker: usize,
+        speed: f64,
+        bikes: usize,
         planned_end: u64,
     },
     /// Done at this machine since that minute, but still on it: the area before its next step is
@@ -170,6 +176,8 @@ pub struct Cart {
     /// where all carts begin. While it drives: where it set out from.
     pub before_step: Option<usize>,
     pub ride: Option<Ride>,
+    /// The bikes that ride along with that of the ride, from the same large machine to the same step.
+    pub others: Vec<usize>,
 }
 
 #[derive(Clone, Debug)]
@@ -179,8 +187,11 @@ pub struct Machine {
     pub state: MachineState,
     /// The last colour painted. Always `None` for a machine that doesn't paint.
     pub colour: Option<usize>,
-    /// The bike that stands beside it until a cart fetches it. There is room for one.
-    pub exit_spot: Option<usize>,
+    /// The bikes that stand beside it until a cart fetches them. There is room for as many as the
+    /// machine does at once: one, if it is no large machine.
+    pub exit_spot: Vec<usize>,
+    /// How many bikes are on it: in work, or done and stuck. It can only start again with none.
+    pub bikes_on_it: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -188,7 +199,7 @@ pub enum MachineState {
     Free,
     InWork,
     /// Its bike is done but can't leave: no place before its next step is free, or its exit spot is
-    /// not empty. A blocked machine that breaks is `Broken`, and the state of the bike still says
+    /// full. Of several bikes, at least one can't leave. A blocked machine that breaks is `Broken`, and the state of the bike still says
     /// where it is.
     Blocked,
     Broken(Broken),

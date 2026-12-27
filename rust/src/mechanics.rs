@@ -59,6 +59,7 @@ fn only_machines(floor: &Floor) -> Floor {
         unfinished: Vec::new(),
         worker_is_busy: Vec::new(),
         areas: Vec::new(),
+        loading: None,
         carts: Vec::new(),
         stock: Vec::new(),
         ..*floor // the clock and the two closings

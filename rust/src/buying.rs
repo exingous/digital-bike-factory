@@ -239,7 +239,7 @@ impl Need {
             }
             // The latest moment to start the step: its work and all after it have to be done.
             let order = &bike.order;
-            let here = factory.base_minutes(about.step, order).unwrap_or(0.0);
+            let here = factory.usual_minutes(about.step, order).unwrap_or(0.0);
             let after =
                 factory.work_after(about.step, order) + factory.ways_after(about.step, order);
             let latest = open(order.deadline) - here - after;
@@ -256,13 +256,11 @@ impl Need {
 /// What an unfinished bike will still take of this material. 0 once it has taken it.
 pub fn still_needs(about: &MaterialNumbers, bike: &Bike) -> u64 {
     let need = about.need(&bike.order);
-    if need == 0 {
-        return 0; // most are not: saves time
+    if need == 0 || about.step < bike.has_material_until {
+        return 0; // most need none: saves time
     }
     let is_to_come = match bike.state {
-        BikeState::WaitingFor { step } => {
-            step < about.step || step == about.step && !bike.has_material
-        }
+        BikeState::WaitingFor { step } => step <= about.step,
         BikeState::InWork { step, .. } | BikeState::Paused { step, .. } => step < about.step,
         BikeState::Blocked { next_step, .. } | BikeState::OnTheWay { next_step, .. } => {
             next_step <= about.step

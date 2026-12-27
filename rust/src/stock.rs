@@ -150,37 +150,68 @@ pub fn low(factory: &Factory, floor: &Floor) -> Vec<usize> {
     (0..floor.stock.len()).filter(is_low).collect()
 }
 
-/// This bike waits for its next step and can't start, because too little of the material is there.
-pub fn is_missing(factory: &Factory, floor: &Floor, material: usize, bike: &Bike) -> bool {
-    let BikeState::WaitingFor { step } = bike.state else {
-        return false; // the rest of a stopped job needs nothing more
+/// This bike waits for its next step and can't start a job that goes on until the step `last`, because
+/// too little of the material is there. The last step is mostly the same one.
+pub fn is_missing(
+    factory: &Factory,
+    floor: &Floor,
+    material: usize,
+    bike: &Bike,
+    last: usize,
+) -> bool {
+    let (BikeState::WaitingFor { step } | BikeState::Paused { step, .. }) = bike.state else {
+        return false;
     };
     let Some(numbers) = &factory.numbers.stock else {
         return false;
     };
     let about = &numbers.materials[material];
-    about.step == step
-        && !bike.has_material
+    (step..=last).contains(&about.step)
+        && about.step >= bike.has_material_until
         && about.need(&bike.order) > floor.stock[material].there
 }
 
-/// The job that starts now takes its material, if the bike doesn't have it already.
-pub fn use_up(factory: &Factory, floor: &mut Floor, place: usize, step: usize) -> Vec<Used> {
+/// The same, whichever machine of its step the bike goes to: the one with the shortest job says it.
+pub fn is_missing_everywhere(
+    factory: &Factory,
+    floor: &Floor,
+    material: usize,
+    bike: &Bike,
+) -> bool {
+    let (BikeState::WaitingFor { step } | BikeState::Paused { step, .. }) = bike.state else {
+        return false;
+    };
+    is_missing(
+        factory,
+        floor,
+        material,
+        bike,
+        factory.usual.first_end[step],
+    )
+}
+
+/// The job that starts now, with `first` and maybe later steps in one go, takes the material that the
+/// bike doesn't have already.
+pub fn use_up(
+    factory: &Factory,
+    floor: &mut Floor,
+    place: usize,
+    first: usize,
+    last: usize,
+) -> Vec<Used> {
     let mut used = Vec::new();
     let bike = &mut floor.bikes[place];
     let Some(numbers) = &factory.numbers.stock else {
         return used;
     };
-    if bike.has_material {
-        return used;
-    }
+    let steps = first.max(bike.has_material_until)..=last;
     for (material, about) in numbers.materials.iter().enumerate() {
         let amount = about.need(&bike.order);
-        if about.step != step || amount == 0 {
+        if !steps.contains(&about.step) || amount == 0 {
             continue;
         }
         floor.stock[material].there -= amount;
-        bike.has_material = true;
+        bike.has_material_until = last + 1;
         used.push(Used {
             bike: place,
             material,

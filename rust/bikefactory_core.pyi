@@ -1,8 +1,8 @@
 """What Python can call in the Rust code. Written by hand: keep it equal to src/python.rs.
 
 The dicts are the structs of src/factory.rs, src/call_in.rs, src/carts.rs, src/conversion.rs,
-src/express.rs, src/made_up.rs, src/map.rs, src/money.rs, src/reputation.rs, src/score.rs,
-src/stays.rs and src/stock.rs, which explain each key.
+src/express.rs, src/large.rs, src/made_up.rs, src/map.rs, src/money.rs, src/reputation.rs,
+src/score.rs, src/stays.rs and src/stock.rs, which explain each key.
 """
 
 from collections.abc import Mapping, Sequence
@@ -96,6 +96,15 @@ class _Reputation(TypedDict):
     rises_if_none_is_late: float
     bikes_per_day: int
 
+class _LargeMachine(TypedDict):
+    machine: int
+    also: Sequence[int]
+    in_one_go: bool
+    bikes: int
+    people: int
+    minutes: int | None
+    paint_change_minutes: int | None
+
 class _Factory(TypedDict):
     machine_steps: Sequence[int]
     base_minutes: Sequence[Sequence[int | None]]
@@ -114,6 +123,7 @@ class _Factory(TypedDict):
     mechanic_called_in: NotRequired[_MechanicCalledIn]
     stock: NotRequired[_Stock]
     reputation: NotRequired[_Reputation]
+    large_machines: NotRequired[Sequence[_LargeMachine]]
     money: _Money | None
 
 class _Order(TypedDict):
@@ -190,7 +200,9 @@ _Used = tuple[int, int, int]
 _Breakdown = tuple[int, int, int, int, int]
 
 # Minute, what happened, to what, and for a choice the number of options.
-_JobEvent = tuple[int, Literal["choice", "start", "pause", "end"], _Trio, int | None]
+_JobEvent = tuple[
+    int, Literal["choice", "helps", "goes in too", "start", "pause", "end"], _Trio, int | None
+]
 _BlockedEvent = tuple[int, Literal["blocked", "spot taken", "moved on"], _Blocked, None]
 _RideEvent = tuple[int, Literal["cart sent"], _Ride, None]
 _RepairEvent = tuple[
@@ -244,8 +256,8 @@ class _Network(TypedDict):
     numbers: Sequence[float]  # in the order of src/network.rs
 
 # A name, the settings of the expert rule (src/expert.rs), one weight for each of `facts()`,
-# maybe of `more_facts()`, then maybe of `sooner_facts()` and then maybe of `stock_facts()`, or a
-# network.
+# maybe of `more_facts()`, then maybe of `sooner_facts()`, then maybe of `stock_facts()` and then
+# maybe of `large_facts()`, or a network.
 _Rule = str | Mapping[str, float] | Sequence[float] | _Network
 
 def facts() -> list[tuple[str, str, float, float, float]]:
@@ -263,15 +275,27 @@ def stock_facts() -> list[tuple[str, str, float, float, float]]:
     """The same for the material that a job needs, and for what could be bought. They only count
     where there is stock."""
 
+def large_facts() -> list[tuple[str, str, float, float, float]]:
+    """The same for a job at a large machine, and for the next bike that could go in. They only
+    count where there are such machines."""
+
+def wrong_large_machines(
+    factory: _Factory, steps: Sequence[str], machines: Sequence[str]
+) -> list[str]:
+    """What makes no sense about them (src/large.rs), one line for each mistake. `steps` and
+    `machines` are their names, in the order of the factory."""
+
 def play_games(runs: Sequence[Simulation], rules: Sequence[_Rule], cores: int) -> list[_Summary]:
     """The first run played with the first rule, the second with the second, and so on. Plays copies
     of the runs, on several cores at once."""
 
-def network_first_sizes(with_more: bool, with_sooner: bool, with_stock: bool) -> list[float]:
+def network_first_sizes(
+    with_more: bool, with_sooner: bool, with_stock: bool, with_large: bool
+) -> list[float]:
     """How large each number of a new network should typically be (src/network.rs). `with_more`:
     for a factory where machines can be converted. `with_sooner`: also for one
     with express parts, or with mechanics who are called in or stay. `with_stock`: also for one that
-    has to buy its material."""
+    has to buy its material. `with_large`: also for one with large machines."""
 
 def network_scores(
     numbers: Sequence[float],
@@ -351,7 +375,8 @@ class Simulation:
     def conversions(self) -> list[_Conversion]: ...
     def convert(self, place: int | None) -> None: ...
     def trios(self) -> list[_Trio]: ...
-    def choose(self, place: int) -> None: ...
+    def may_start(self) -> bool: ...
+    def choose(self, place: int | None) -> None: ...
     def send_mechanic(self, place: int) -> None: ...
     def play(self, rule: _Rule, stop_at: int | None) -> None: ...
     def stock(self) -> list[tuple[int, list[_Delivery]]]:

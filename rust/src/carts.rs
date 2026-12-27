@@ -54,8 +54,9 @@ impl Carts {
     }
 }
 
-/// A cart that fetches one bike at a machine and brings it to the area before its next step. All
-/// of it is known as soon as the cart sets out.
+/// A cart that fetches a bike at a machine and brings it to the area before its next step. All of it
+/// is known as soon as the cart sets out. Those that stand beside a large machine for the same step
+/// ride along: see `who_rides_along`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ride {
     pub cart: usize,
@@ -84,10 +85,8 @@ pub fn next_ride(factory: &Factory, floor: &Floor) -> Option<Ride> {
     let metres = &carts.map.metres;
     // Its rank, and between which machine and which step.
     let mut best: Option<(Rank, usize, usize)> = None;
-    for (machine, this) in floor.machines.iter().enumerate() {
-        let Some(bike) = this.exit_spot else {
-            continue;
-        };
+    let spots = floor.machines.iter().enumerate();
+    for (machine, &bike) in spots.flat_map(|(n, it)| it.exit_spot.iter().map(move |b| (n, b))) {
         let BikeState::OnTheWay {
             next_step,
             leg: Leg::ExitSpot { since, cart: None },
@@ -123,4 +122,18 @@ pub fn next_ride(factory: &Factory, floor: &Floor) -> Option<Ride> {
         // Both ways together, then rounded up: 1.2 and 1.3 minutes are 3 minutes, not 4.
         arrives: floor.now + carts.minutes(empty_metres + loaded_metres),
     })
+}
+
+/// The other bikes that this cart takes: all that stand on the same exit spot, go to the same step and
+/// have no cart yet. So 12 bikes that leave a tunnel together need one cart, not twelve.
+pub fn who_rides_along(floor: &Floor, ride: &Ride) -> Vec<usize> {
+    let rides_along = |&&bike: &&usize| {
+        let BikeState::OnTheWay { next_step, leg, .. } = floor.bikes[bike].state else {
+            return false;
+        };
+        let has_no_cart = matches!(leg, Leg::ExitSpot { cart: None, .. });
+        bike != ride.bike && next_step == ride.next_step && has_no_cart
+    };
+    let there = floor.machines[ride.machine].exit_spot.iter();
+    there.filter(rides_along).copied().collect()
 }

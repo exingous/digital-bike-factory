@@ -266,6 +266,8 @@ impl Simulation {
             }
             What::Missing { bike, material } => (22, 0, vec![self.order(*bike), *material as u64]),
             What::ThereAgain(material) => (23, 0, vec![*material as u64]),
+            What::Helps { trio, options } => (24, *options, self.trio_numbers(trio)),
+            What::GoesInToo { trio, options } => (25, *options, self.trio_numbers(trio)),
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;

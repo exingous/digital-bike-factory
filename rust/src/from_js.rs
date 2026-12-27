@@ -8,6 +8,7 @@ use crate::conversion::ConversionRules;
 use crate::expert::ExpertSettings;
 use crate::express::ExpressRules;
 use crate::factory::{Breakdown, FactoryNumbers, Order, Shift, Worker};
+use crate::large::LargeNumbers;
 use crate::made_up::{BreakdownSize, DueAfter, LuckNumbers};
 use crate::map::Drawing;
 use crate::money::{EachDay, LatePenalty, MoneyNumbers};
@@ -82,7 +83,16 @@ by_name!(FactoryNumbers {
     usual_work,
     conversions,
     money
-} or none { express_parts, mechanic_stays, mechanic_called_in, stock, reputation });
+} or none { express_parts, mechanic_stays, mechanic_called_in, stock, reputation, large_machines });
+by_name!(LargeNumbers {
+    machine,
+    also,
+    in_one_go,
+    bikes,
+    people,
+    minutes,
+    paint_change_minutes
+});
 by_name!(ReputationRules {
     starts_at,
     falls_if_all_are_late,
