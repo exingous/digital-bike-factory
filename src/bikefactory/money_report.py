@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from functools import partial
 from pathlib import Path
 
-from bikefactory.factory import Factory, Reputation
+from bikefactory.factory import Factory
 from bikefactory.money import (
     BY_CHOICE,
     EVERY_DAY,
@@ -72,7 +72,7 @@ def price_list(factory: Factory, factory_file: str | Path) -> str:
         ),
         "Late order": f"{late.each_hour}% of its price for each opening hour begun, "
         f"{late.at_most}% at most",
-        **({"Customers lost": _customers_lost(factory.reputation)} if factory.reputation else {}),
+        **_customers_lost(factory),
         "Never finished": f"{late.at_most}% of its price, and it brings nothing",
         "Colour change": f"{shown(money.paint_for_a_colour_change)} of paint thrown away",
         "Energy": f"{shown(money.energy_for_a_machine_hour)} for each hour that a machine works",
@@ -117,12 +117,14 @@ def price_list(factory: Factory, factory_file: str | Path) -> str:
     )
 
 
-def _customers_lost(rules: Reputation) -> str:
-    return (
-        "what an average bike leaves after its material, for each one that is not ordered after "
-        f"the last week of a run with orders, until the reputation is back at 100%. "
-        f"{how_it_moves(rules)}"
-    )
+def _customers_lost(factory: Factory) -> dict[str, str]:
+    if factory.reputation is None:
+        return {}
+    return {
+        "Customers lost": "what an average bike leaves after its material, for each one that is "
+        "not ordered after the last week of a run with orders, until the reputation is back at "
+        f"100%. {how_it_moves(factory, factory.reputation)}"
+    }
 
 
 def _call(factory: Factory, an_hour: str) -> str:
@@ -217,7 +219,8 @@ def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
         f"Profit: {shown(sums.profit)}"
         + (f", {shown(sums.profit / weeks)} for each week of orders" if weeks > 1 else ""),
         _reason_by_reason(sums, shown, details)
-        + (_paid_days(sums, wages_go_on_until(factory, days, finished)) if len(days) > 1 else ""),
+        + (_paid_days(sums, wages_go_on_until(factory, days, finished)) if len(days) > 1 else "")
+        + (_who_was_lost(weeks) if sums.totals["lost customers"] else ""),
         _to_stop_losing_money(sums, shown, not_on_time),
     ]
     if len(days) > 1:
@@ -267,6 +270,15 @@ def _paid_days(sums: Accounts, until: str) -> str:
     )
 
 
+def _who_was_lost(weeks: int) -> str:
+    return "\n" + textwrap.fill(
+        "Customers lost: after late bikes fewer customers order. This is what those would have "
+        f"left who stay away after week {weeks}, the last one with orders, until the reputation is "
+        "back at 100%. It counts on the last day. `bikefactory run` shows each week.",
+        80,
+    )
+
+
 def _to_stop_losing_money(sums: Accounts, shown: _Shown, not_on_time: str) -> str:
     if not sums.bikes:
         return "Not one bike was finished, so nobody can say how many are needed to earn money."
@@ -308,8 +320,6 @@ def _day_by_day(sums: Accounts, shown: _Shown, has_stock: bool) -> str:
         if has_stock
         else "A bike's materials are paid when it is begun, its price at the end"
     )
-    if sums.totals["lost customers"]:
-        paid += ".\nCustomers lost count on the last day"
     return f"Day by day. {paid}:\n" + table(headers, rows, right=range(1, 5))
 
 

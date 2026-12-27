@@ -336,12 +336,13 @@ def _unfinished(
     return text + _more(unfinished, "not finished")
 
 
-def how_it_moves(rules: Reputation) -> str:
+def how_it_moves(factory: Factory, rules: Reputation) -> str:
     """In words, for a reader of the terminal. rust/src/reputation.rs works it out."""
+    a_week = factory.bikes_per_day * WORKING_DAYS
     return (
-        f"After a week in which every bike that was due was late, it falls by "
-        f"{rules.falls_if_all_are_late} points. If a tenth was late, by a tenth of that. After a "
-        f"week without a late bike it rises by {rules.rises_if_none_is_late}"
+        f"Each bike that is late takes off {rules.falls_if_all_are_late / a_week:.2g} points: "
+        f"{rules.falls_if_all_are_late} for the {a_week:,} bikes of a usual week. After a week "
+        f"without a late bike it rises by {rules.rises_if_none_is_late}"
     )
 
 
@@ -379,7 +380,7 @@ def _reputation(factory: Factory, numbers: RunNumbers, run: Simulation, days: in
     after = weeks[len(with_orders) :]
     note = (
         "Reputation: on Monday morning. With 95%, only 95 of 100 customers order that week. "
-        f"{how_it_moves(rules)}. Lost: what those bikes would have left, "
+        f"{how_it_moves(factory, rules)}. Lost: what those bikes would have left, "
         f"{amount(a_bike, currency, 2)} on average after the material. In the weeks with orders "
         f"they are missing in the sales: {lost(with_orders)}."
     )

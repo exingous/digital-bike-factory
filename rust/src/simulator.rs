@@ -731,8 +731,9 @@ impl Simulation {
             && now > 0
         {
             let last_week = now / MINUTES_PER_WEEK - 1;
-            let due = reputation::due_in(last_week, self.floor.bikes.iter(), numbers.open_minutes);
-            self.floor.reputation = rules.after(self.floor.reputation, due);
+            let bikes = self.floor.bikes.iter();
+            let (_, late) = reputation::due_in(last_week, bikes, numbers.open_minutes);
+            self.floor.reputation = rules.after(self.floor.reputation, late);
         }
     }
 

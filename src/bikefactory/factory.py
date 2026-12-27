@@ -376,7 +376,8 @@ class Reputation(_Record):
     customer orders, with 95 only 95%. rust/src/reputation.rs has the rules."""
 
     starts_at: Percent
-    # After each week. The first one if every bike was late: if a fifth of them was, a fifth of it.
+    # After each week. The first one if as many bikes were late as a usual week brings
+    # (`bikes_per_day` x 5): each late bike takes off the same part of it.
     falls_if_all_are_late: Percent
     rises_if_none_is_late: Annotated[int, Field(strict=True, gt=0, le=100)]
     # One for each entry above: "invented", or where it was found.

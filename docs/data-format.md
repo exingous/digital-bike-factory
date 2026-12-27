@@ -313,8 +313,8 @@ to buy.
 ## Reputation
 
 ```sh
-uv run bikefactory run --week 3 --rule quickest-first --factory data/factory-with-reputation.json     # each week
-uv run bikefactory money --week 3 --rule quickest-first --factory data/factory-with-reputation.json   # what it cost
+uv run bikefactory run --week 3 --kind hard --rule quickest-first --factory data/factory-with-reputation.json     # each week
+uv run bikefactory money --week 3 --kind hard --rule quickest-first --factory data/factory-with-reputation.json   # what it cost
 ```
 
 With `reputation`, a customer who waited too long goes somewhere else next time ([D-066](../kb/04-decisions.md)). Without it a
@@ -324,7 +324,7 @@ what being late does. `rust/src/reputation.rs` has the whole rule.
 | Field of `reputation` | Meaning, in points from 0 to 100 | Example |
 |---|---|---|
 | `starts_at` | on the first Monday | `100` |
-| `falls_if_all_are_late` | after a week in which every bike was late; if a fifth was, a fifth of this | `25` |
+| `falls_if_all_are_late` | after a week with as many late bikes as a usual week brings (`bikes_per_day` x 5, here 1,250). Each late bike takes off the same part of it, here 25 / 1,250 = 0.02 points | `25` |
 | `rises_if_none_is_late` | after a week without a late bike, at least 1 | `2` |
 | `where_from.<entry>` | "invented", or where the number was found, as for `money` | |
 
@@ -333,7 +333,8 @@ what being late does. `rust/src/reputation.rs` has the whole rule.
   reputation the same ones come. What decides is the reputation of the week in which the order arrives.
 - **When it changes**: every Monday morning, before anybody orders. What counts are the bikes that were due in the week before:
   late are those that are finished late, or not finished yet. A bike that is due later doesn't count yet, not even
-  if everybody can see that it will be late. A week in which nothing was due counts as one without a late bike.
+  if everybody can see that it will be late. A week in which nothing was due counts as one without a late bike. How many were due
+  makes no difference, only how many were late. The reputation never falls below 0.
 - **An order that never came** is not late and not refused, and costs nothing by itself. It is left out of the score, the
   profit and all averages. It is only missing.
 - **At the end of the run**: orders are due 2 to 3 weeks after they come, so most of the harm shows when the 3 weeks with orders are
@@ -342,8 +343,8 @@ what being late does. `rust/src/reputation.rs` has the whole rule.
 - **What a bike leaves**: price less materials, on average over all models, because each is ordered as often as the others.
   That is $152.08 in this factory. The 15% more that a rush order pays are left out.
 
-An example with the numbers above: 1,250 bikes are due in week 3 and 250 of them are late. That is a fifth, so the reputation falls
-by 5 points to 95%. Week 4 would lose 62.5 bikes, which is $9,505, week 5 at 97% $5,703, and week 6 at 99% $1,901. Together
+An example with the numbers above: 250 of the bikes that are due in week 3 are late, so the reputation falls by 250 x 0.02 = 5 points
+to 95%. Week 4 would lose 62.5 bikes, which is $9,505, week 5 at 97% $5,703, and week 6 at 99% $1,901. Together
 the run pays $17,109.
 
 ## Day file

@@ -31,9 +31,9 @@ def test_three_weeks_and_the_pay_at_the_end_agree_with_the_example_worked_by_han
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Ana builds a bike in an hour. It is sold for $600 and its material costs $450, so it leaves
-    $150. A usual week brings 5 x 10 = 50 bikes. The rule has the numbers of D-066."""
+    $150. A usual week brings 5 x 2 = 10 bikes, so each late one takes off 25 / 10 = 2.5 points."""
     factory = json.loads(one_worker(60).model_dump_json())
-    factory |= {"bikes_per_day": 10, "breakdowns": {}}
+    factory |= {"bikes_per_day": 2, "breakdowns": {}}
     factory["money"]["repair_parts"] = {}
     factory["reputation"] = json.loads(WITH_REPUTATION.read_text("utf-8"))["reputation"]
     (tmp_path / "factory.json").write_text(json.dumps(factory), "utf-8")
@@ -45,12 +45,12 @@ def test_three_weeks_and_the_pay_at_the_end_agree_with_the_example_worked_by_han
         return about | {"quantity": quantity, "deadline": due}
 
     mondays = {
-        1: [bikes("late", 1, 0, 30, 100), bikes("in-time", 4, 1, 0, 100)],
+        1: [bikes("late", 2, 0, 30, 100), bikes("in-time", 3, 1, 0, 100)],
         # 2 are due on the next Monday. Those that never came would have been late.
         6: [bikes("exactly", 2, 5, 0, 95), bikes("too-much", 3, 0, 0, 95.01)],
         11: [
-            bikes("late-too", 1, 0, 30, 0),
-            bikes("fine", 2, 1, 0, 97),
+            bikes("late-too", 2, 0, 30, 0),
+            bikes("fine", 1, 1, 0, 97),
             bikes("gone", 2, 0, 0, 98),
         ],
     }
@@ -65,26 +65,33 @@ def test_three_weeks_and_the_pay_at_the_end_agree_with_the_example_worked_by_han
 
     run = shown("run")
     for line in (
-        "On time: 8 of 10 bikes, 80.0%",
+        "On time: 6 of 10 bikes, 60.0%",
+        # A late bike wins half a point, and nothing from 8 hours on: 30 minutes late 0.469, and 90
+        # minutes 0.406. Both twice: 1.75. With the 6 on time 7.75 of 10. Nobody else counts.
+        "Score: 77.5 of 100",
+        # On the 3 Mondays 1 + 2 + 3 + 4 + 5, 1 + 2 and 1 + 2 + 3: 24 hours for 10 bikes.
+        "Time in the factory: 2h24 per bike on average, from its order, nights left out",
         # Reputation, ordered, stayed away, lost at $150, due, late.
-        "1 100.0% 5 0 $0 5 1",  # a fifth was late: 25 / 5 = 5 points less
+        "1 100.0% 5 0 $0 5 2",  # 2 x 2.5 = 5 points less, however many were due
         "2 95.0% 2 3 $450 0 0",  # none was late: 2 points more
-        "3 97.0% 3 2 $300 5 1",  # the 2 of week 2 are due now, and 3 new ones: 5 points less
-        # 92, 94, 96 and 98%: 8 + 6 + 4 + 2 = 20% of a usual week are 10 bikes. Then it is at 100%.
-        "4 to 7 from 92.0% - 10 $1,500 - -",
+        "3 97.0% 3 2 $300 5 2",  # the 2 of week 2 are due now, and 3 new ones: 5 points less
+        # 92, 94, 96 and 98%: 8 + 6 + 4 + 2 = 20% of a usual week are 2 bikes. Then it is at 100%.
+        "4 to 7 from 92.0% - 2 $300 - -",
     ):
         assert line in run.splitlines(), run
     assert (
         "This customer only orders with a reputation of 95.01% or more,\n"
         "and in week 2 it was at 95.00%." in shown("run", "--order", "day 6 too-much")
     )
-    # Both late bikes were an hour late: 5% of $600 each. 10 x 150 - 60 - 1,500 = -60.
+    # Late by 30 and by 90 minutes, twice: 6 hours that have begun, for 5% of $600 each.
+    # 10 x 150 - 180 - 300 = 1,020.
     money = shown("money")
-    assert "\nProfit: -$60.00" in money
+    assert "\nProfit: $1,020.00" in money
+    assert "who stay away after week 3, the last one with orders" in " ".join(money.split())
     for amount in (
         "Sales $6,000.00 $545.45 $600.00 10 bikes, 5 never ordered",
-        "Late orders -$60.00 -$5.45 -$6.00 2 late, 0 never finished",
-        "Customers lost -$1,500.00 -$136.36 -$150.00 until the reputation is back at 100%",
+        "Late orders -$180.00 -$16.36 -$18.00 4 late, 0 never finished",
+        "Customers lost -$300.00 -$27.27 -$30.00 until the reputation is back at 100%",
     ):
         assert amount in money.splitlines(), money
 
@@ -124,8 +131,8 @@ def test_an_order_comes_as_a_whole_and_only_if_the_weeks_before_it_were_good_eno
             if all(due):
                 reputation = min(100, reputation + rules.rises_if_none_is_late)
             else:
-                share = due.count(False) / len(due)
-                reputation = max(0, reputation - rules.falls_if_all_are_late * share)
+                a_late_bike = rules.falls_if_all_are_late / (factory.bikes_per_day * 5)
+                reputation = max(0, reputation - a_late_bike * due.count(False))
                 met["nothing left"] += reputation == 0
             week += 1
         entries, summary = run.entries(), run.summary()

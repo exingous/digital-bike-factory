@@ -207,7 +207,7 @@ def _reputation(factory: Factory) -> str:
         return "Late orders cost no reputation: every order comes."
     return textwrap.fill(
         f"The reputation starts at {rules.starts_at}%. With 95%, only 95 of 100 customers order. "
-        f"{how_it_moves(rules)}.",
+        f"{how_it_moves(factory, rules)}.",
         80,
     )
 

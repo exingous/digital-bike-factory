@@ -19,7 +19,8 @@ pub const BEST: f64 = 100.0;
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct ReputationRules {
     pub starts_at: f64,
-    /// After a week in which every bike was late. After one in which a fifth was, a fifth of this.
+    /// After a week with as many late bikes as a usual week has bikes. Each late bike takes off the
+    /// same part of this, however many were due: else being late is cheap in a week with many.
     pub falls_if_all_are_late: f64,
     /// After a week in which none was late.
     pub rises_if_none_is_late: f64,
@@ -44,13 +45,20 @@ pub struct Week {
 }
 
 impl ReputationRules {
-    /// The reputation on the Monday after a week, when it was `before` on the Monday of that week.
-    pub fn after(&self, before: f64, (due, late): (u64, u64)) -> f64 {
+    /// The reputation on the Monday after a week with so many late bikes, when it was `before` on the
+    /// Monday of that week.
+    pub fn after(&self, before: f64, late: u64) -> f64 {
         if late == 0 {
             (before + self.rises_if_none_is_late).min(BEST)
         } else {
-            (before - self.falls_if_all_are_late * late as f64 / due as f64).max(0.0)
+            let falls = self.falls_if_all_are_late * late as f64 / self.usual_week();
+            (before - falls).max(0.0)
         }
+    }
+
+    /// How many bikes a week brings with the best reputation.
+    fn usual_week(&self) -> f64 {
+        (WORKING_DAYS * self.bikes_per_day) as f64
     }
 
     /// Every week of a run that is over, and more of them until every bike was due and the reputation
@@ -77,8 +85,7 @@ impl ReputationRules {
             let stayed_away = if is_with_orders {
                 gone.len() as f64
             } else {
-                let usual = WORKING_DAYS * self.bikes_per_day;
-                usual as f64 * (BEST - reputation) / BEST
+                self.usual_week() * (BEST - reputation) / BEST
             };
             weeks.push(Week {
                 reputation,
@@ -88,7 +95,7 @@ impl ReputationRules {
                 stayed_away,
                 lost: (stayed_away * a_bike_leaves(money)).round() as u64,
             });
-            reputation = self.after(reputation, (due, late));
+            reputation = self.after(reputation, late);
         }
         weeks
     }
