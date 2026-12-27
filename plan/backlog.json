@@ -3062,7 +3062,8 @@
             "E21-S03",
             "E20-S03",
             "E18-S11",
-            "E20-S04"
+            "E20-S04",
+            "E21-S05"
           ],
           "priority": "must",
           "size": "L",
@@ -3582,7 +3583,8 @@
             "E15-S13",
             "E15-S14",
             "E20-S03",
-            "E20-S04"
+            "E20-S04",
+            "E21-S05"
           ],
           "priority": "must",
           "size": "L",
@@ -4346,6 +4348,35 @@
           },
           "tags": [],
           "check": "`make demo`",
+          "status": "todo"
+        },
+        {
+          "id": "E21-S05",
+          "title": "A late bike costs money by the working day",
+          "type": "feature",
+          "user_story": "As the boss of a bike factory, I want a late bike to cost more each day, so that it is always worth finishing.",
+          "description": "D-071. The published methods have every bike on time in normal runs, so their results should not move there; check it. Is the lateness that the learners see (facts.rs) still right when bikes are days late?",
+          "acceptance_criteria": [
+            "5% of the price for each working day late, a day begun counts whole, at most 50%, worked out by hand in a test",
+            "The report, the money report and the page say it in days, and no text says hours any more",
+            "The page still shows the published methods, and says nothing about them that is no longer true"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E21-S01"
+          ],
+          "priority": "must",
+          "size": "S",
+          "estimate": {
+            "tokens": 100000,
+            "model": "opus",
+            "why": "touches the simulator, the AI or the published numbers",
+            "effort": "high"
+          },
+          "tags": [],
+          "check": "`bikefactory money --week 3 --kind hard --rule quickest-first`",
           "status": "todo"
         }
       ]
