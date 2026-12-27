@@ -39,14 +39,14 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | Field | Type and unit | Example |
 |---|---|---|
 | `shifts.<shift>.start`, `.end` | `"HH:MM"`, 24-hour clock; midnight at closing is `"24:00"` | `"16:00"`, `"24:00"` |
-| `orders_per_day` | integer, > 0 | `220` |
+| `bikes_per_day` | integer, > 0: a made-up week brings 5 times as many bikes | `250` |
 | `new_orders` | optional: what [made-up weeks](#made-up-weeks) look like; without it none can be made | see below |
-| `new_orders.waiting_at_opening` | how many of the `orders_per_day` wait when the factory opens, 0 or more | `15` |
-| `new_orders.last_arrival` | `"HH:MM"`; the others arrive at any minute until then | `"22:00"` |
+| `new_orders.orders_by_size.<bikes>` | how many of 100 orders are for so many bikes; together 100 | `{"1": 30, "2": 18, ...}` |
+| `new_orders.percent_on_monday_morning` | how many of 100 orders of a week wait when the factory opens on Monday; the others arrive at any minute of the 5 days, until `last_arrival` | `70` |
+| `new_orders.last_arrival` | `"HH:MM"`; no order arrives later in the day | `"22:00"` |
 | `new_orders.colours` | paint colours, each as likely | `["red", "blue", ...]` |
 | `new_orders.rush_percent` | how many orders are rush orders, on average, 0 to 100 | `10` |
-| `new_orders.deadline_times_the_work.calm`, `.normal`, `.hard`, `.rush` | `shortest` and `longest` time from arrival to deadline, as a multiple of the work: the base minutes of the bike, and with carts the way | `{"shortest": 1.5, "longest": 4.0}` |
-| `orders_can_be_refused` | optional, `false` if left out: whether an order can be [refused](#refusing-an-order) when it arrives | `false` |
+| `new_orders.due_after_working_days.calm`, `.normal`, `.hard`, `.rush` | an order is due so many working days after it came, from `shortest` to `longest`, each moment as likely | `{"shortest": 10, "longest": 15}` |
 | `conversions` | optional: which machines a mechanic can [turn into which](#converting-a-machine), see there | |
 | `express_parts` | optional: when a van can [bring a part sooner](#an-express-part), see there | |
 | `mechanic_stays` | optional: when a mechanic [stays to end a repair](#a-mechanic-who-stays), see there | |
@@ -63,7 +63,6 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `map.signs.<letter>` | the step that the letter stands for in the drawing; each step has one, A to Z | `{"C": "Cut", ...}` |
 | `map.squares` | the drawing, one text per row | see below |
 | `carts.number` | optional, and only with a map: how many [carts](#the-carts) carry the bikes, integer, > 0 | `4` |
-| `carts.promised_minutes_per_ride` | integer, 0 or more: what a [made-up deadline](#made-up-weeks) counts for the way to each next step | `1` |
 | `models.<model>.minutes.<step>` | base time for one bike, whole minutes, > 0; a step left out is skipped | `{"Cut": 5, "Weld": 8, ...}` |
 | `workers.<worker>.shift` | the shift they work in | `"Morning"` |
 | `workers.<worker>.speed.<step>` | speed factor, > 0 (1.2 = 20% faster); a step left out is one they cannot do | `{"Cut": 1.3, ...}` |
@@ -113,20 +112,19 @@ error, and so is a price for a model that the factory does not build.
 Whoever runs the factory takes each of these choices ([D-052](../kb/04-decisions.md)). `bikefactory run --rule network`
 lists them for a run: how often it was asked, how often there was nothing to choose, and who answered the rest.
 
-| Choice | Asked | Times a week | A no means |
+| Choice | Asked | Times a run | A no means |
 |---|---|---|---|
-| Which bike, worker and machine next? | when a job can start | 8,100 | it can't say no yet, see below |
-| Which broken machine to repair next? | when a mechanic is free and a part is there | 30 | it can't say no yet, see below |
-| [Accept this order?](#refusing-an-order) | when it arrives | 1,100 | the order goes away |
-| [Convert a machine, and which one?](#converting-a-machine) | when one can be converted | 83 | all machines stay as they are |
-| [Pay for a van that brings the part?](#an-express-part) | when a van would be sooner | 27 | the machine waits for the usual part |
-| [Call in the mechanic who is at home?](#a-mechanic-who-is-called-in) | when a mechanic at home may come | 23 | the machine waits for the mechanics on shift |
-| [Pay the mechanic to stay and finish?](#a-mechanic-who-stays) | when a shift ends in the middle of a repair | 4 | the next mechanic does the rest |
+| Which bike, worker and machine next? | when a job can start | 31,600 | it can't say no yet, see below |
+| Which broken machine to repair next? | when a mechanic is free and a part is there | 92 | it can't say no yet, see below |
+| [Convert a machine, and which one?](#converting-a-machine) | when one can be converted | 330 | all machines stay as they are |
+| [Pay for a van that brings the part?](#an-express-part) | when a van would be sooner | 105 | the machine waits for the usual part |
+| [Call in the mechanic who is at home?](#a-mechanic-who-is-called-in) | when a mechanic at home may come | 73 | the machine waits for the mechanics on shift |
+| [Pay the mechanic to stay and finish?](#a-mechanic-who-stays) | when a shift ends in the middle of a repair | 12 | the next mechanic does the rest |
 
-(The expert rule in 100 tuning weeks, with everything allowed. In `data/factory.json` the last three are switched off, and the
-game doesn't ask them. For 1 job in 10 and 9 repairs in 10 only one was possible, so there was nothing to choose.)
+(The expert rule in 20 tuning runs, with everything allowed. In `data/factory.json` the last three are switched off, and the
+game doesn't ask them. For 1 job in 11 and 9 repairs in 10 only one was possible, so there was nothing to choose.)
 
-**No rule answers for a network or a genetic algorithm.** Where it never learned something it accepts every order, converts
+**No rule answers for a network or a genetic algorithm.** Where it never learned something it converts
 nothing and pays for nothing. `run` and the website say so. Only the expert rule judges what is wise, with rules made
 by people: see [the rules](#the-rules).
 
@@ -137,13 +135,13 @@ by people: see [the rules](#the-rules).
   the machine breaks.
 - What it costs: [the prices](#the-money), also the 4 hours that a mechanic from home is paid at least.
 - Of options that are the same for whoever chooses, only the first is offered: two free machines of one step with the
-  same last colour, two free mechanics who go home at the same time, or two bikes with the same order (model, quantity,
-  colour, arrival, deadline, rush) that wait for the same step. A bike whose job was stopped is only the same as another one
+  same last colour, two free mechanics who go home at the same time, or two bikes that are the same (model,
+  colour, arrival, deadline, rush) and wait for the same step, like those of one order. A bike whose job was stopped is only the same as another one
   with as many minutes left of the same worker's job. How long the jobs will really take can differ, and nobody is told. The network
   compares each job with the average of all of them, and there each of the equal bikes counts.
 - When more than one mechanic could come from home, the one who is there first is offered. In this factory there is
   never more than one.
-- **How long a no counts.** For an order it is final, and a mechanic who doesn't stay goes home. For vans, calls and
+- **How long a no counts.** A mechanic who doesn't stay goes home. For vans, calls and
   conversions it counts until something changes for the mechanics (one comes, goes or is done, or a part arrives) or a
   machine breaks. Then the game asks again. It asks again earlier in two cases:
   - about vans and calls, in the same minute, as soon as a mechanic is sent to a repair or a conversion, or help is paid for: the
@@ -156,28 +154,6 @@ Three things are still decided by a rule of the game. Two have a story of their 
 - **The carts** choose which bike they fetch, and a free place goes to the bike that has been blocked the longest (E15-S12).
 - **The published network and genetic algorithm** only get to choose among a few conversions, because that is all they
   learned ([below](#converting-a-machine)). It ends when they learn again (E11-S05).
-
-## Refusing an order
-
-With `"orders_can_be_refused": true` somebody is asked, for each order that arrives, whether the factory takes it
-([D-048](../kb/04-decisions.md)).
-
-- **When**: in the minute when the order arrives, before any other choice of that minute. Several orders of one
-  minute are answered one after the other, in the order of the file, so the answer to one can count on those
-  before it. So it is for the orders that wait at the opening, and for one that arrives while nobody is on
-  shift: the office answers at once. After the last closing of a run nobody is asked: such an order is not
-  finished, as always. The answer is final.
-- **Money**: a refused order brings nothing and costs nothing: no sale, no materials, no penalty. Wages and rent
-  stay the same. They are paid until the last day that brought an order, refused or not.
-- **On time** counts the accepted orders only, and the number of refused ones always stands beside it. Lateness and
-  the time in the factory count the accepted ones too.
-- **The score** counts a refused order like one that is never finished: it could have won points, and wins none. So
-  nobody gets a better score just by refusing what is hard.
-- **All the work in the factory**, the queues and every other fact know nothing of a refused order. Nobody sees an
-  order that has not been answered yet, except the one that is asked about.
-
-Who refuses what: see [the rules](#the-rules). `bikefactory run` and `bikefactory money` say how many orders were
-refused, and play the same run again with every order accepted, to say what refusing did to the profit.
 
 ## Converting a machine
 
@@ -303,7 +279,7 @@ the price.
 | `orders` | the orders, kept in file order; `[]` for a day without new ones | yes |
 | `orders[].id` | name, unique in the day | yes |
 | `orders[].model` | a model of the factory file | yes |
-| `orders[].quantity` | 1 or 2 bikes | yes |
+| `orders[].quantity` | how many bikes of this model and colour, 1 to 100. Each goes through the factory alone, and is late alone: `O3-1`, `O3-2` | yes |
 | `orders[].deadline` | time (below) | yes |
 | `orders[].release` | time (below), earliest start | no, default `0` |
 | `orders[].colour` | name of the paint colour | no; without one, painting the order never costs a colour change and leaves the machine's colour as it was |
@@ -316,28 +292,28 @@ minutes. A deadline may be after the end of the day: the order is then simply la
 ## Made-up weeks
 
 ```sh
-uv run bikefactory run --week 3                          # training week 3, played
+uv run bikefactory run --week 3                          # training run 3, played
 uv run bikefactory run --week 3 --kind hard --pool test  # or calm, or tuning
 uv run bikefactory run --week 3 --days 1 --save my-days  # its first day, also as files
 ```
 
-A week is 5 days of `orders_per_day` orders, then one day without new orders and without new
-breakdowns, to finish what is left ([D-028](../kb/04-decisions.md)). The same number is always
-the same week. `calm`, `normal` and `hard` have the same orders, step times and breakdowns: only
-the deadlines differ, and those of the rush orders don't.
+One number is one **run**: 3 weeks of orders in a row, then 11 working days without new orders and without new
+breakdowns, to finish what is left ([D-061](../kb/04-decisions.md)). The factory begins empty. The same number is always
+the same run. `calm`, `normal` and `hard` have the same orders, step times and breakdowns: only
+the days when they are due differ, and those of the rush orders don't. Money is shown for each week of orders: that of the run, divided by 3.
 
-A deadline counts the hours the factory is open: 60 minutes of work, twice, asked at 23:00, is
-due at 09:00 the next day. With carts, the way is part of the work: 1 minute for each ride
-(`promised_minutes_per_ride`). A City bike has 82 base minutes at 9 steps, so 8 rides and 90 minutes
-of work. Without carts nothing is added, and the deadlines in a day file always stay as written.
+An order is for 1 to 12 bikes of one model and one colour. Each week brings the same number of bikes, 1,250, in about
+340 orders; the last order is made smaller if it would be too many. Only working days exist, and only the hours when the
+factory is open count: an order of Tuesday at 11:00 that is due after 10 working days is due on the Tuesday
+two weeks later at 11:00.
 
-Weeks come from three pools that share nothing: `training`, `tuning` to compare settings, and
-`test` for the results. While something trains, asking for a test week is an error,
-also in the processes that the training starts. Not covered: a test week made before the training
+Runs come from three pools that share nothing: `training`, `tuning` to compare settings, and
+`test` for the results. While something trains, asking for a test run is an error,
+also in the processes that the training starts. Not covered: a test run made before the training
 began, and a process that was already running by then.
 
 A saved day holds the orders only. Played from its file, the step times and breakdowns come from
-`--seed`, so the result is not that of the week.
+`--seed`, so the result is not that of the run.
 
 ## How a run is scored
 
@@ -345,12 +321,12 @@ Everybody plays for [profit](#what-a-run-earns) ([D-046](../kb/04-decisions.md))
 shows the score beside it ([D-027](../kb/04-decisions.md)): points won / points possible x 100.
 
 - An order on time wins 1 point. A late one wins half a point at most, and less the later it is:
-  0.375 at 2 h late, 0 from 8 h on. An order that is not finished or was [refused](#refusing-an-order)
-  wins 0, even if it is not due yet. A rush order counts 3 times.
+  0.375 at 2 h late, 0 from 8 h on. An order that is not finished
+  wins 0, even if it is not due yet. A rush order counts 3 times. Each bike counts as an order of its own.
 - **Late** counts the minutes the factory is open, from the first shift to midnight. Due at 23:50
   and finished at 08:10 the next day is 20 minutes late. Due at 24:00 and finished at 00:07, by a
   worker who stayed to end the job, is on time.
-- **Average lateness** is over all accepted orders: 0 for one on time, and for one that is not finished
+- **Average lateness** is over all bikes: 0 for one on time, and for one that is not finished
   the time until the last closing.
 - **Time in the factory** goes from the arrival of an order until it is finished, counting only the
   minutes the factory is open. An order that is not finished counts until the last closing.
@@ -387,8 +363,8 @@ Each amount belongs to one event of the run and is rounded to whole cents (a hal
 | Mechanics called in | when somebody calls, for the whole repair, on top of the wages |
 | Wages, rent, wear of the machines, insurance and office | each day, until the last one with new orders |
 
-- **The day without new orders** at the end of a week has no wages and no rent. It only finishes what is left, so
-  that a run can be judged; a real factory would have new orders then, to pay for it.
+- **The 11 days without new orders** at the end of a run have no wages and no rent. They only finish what is left, so
+  that a run can be judged; a real factory would have new orders then, to pay for them. So the profit is a little too good.
 - **After a breakdown**, the rest of the job is a new stretch with its own minutes, so no energy counts twice.
   If the machine broke during the colour change, before the work began, it still has the old colour: the paint
   and the materials count when the job starts again. So `run` can show a few more colour changes than
@@ -440,44 +416,33 @@ speed 1.0: a few faster ones could still make it.
 expert rule, the genetic algorithm and the network count the ways alike: per ride, the minutes
 that a cart usually needs to fetch the bike and to bring it to the next area. They are worked out from the
 map, as the average over the machines of the step and over all the areas that a cart may come from. In this factory
-that is 1.4 to 2.0 minutes, depending on the steps; in played weeks a ride takes 1.5 on average, the wait for a cart
+that is 1.4 to 2.0 minutes, depending on the steps; in played runs a ride takes 1.5 on average, the wait for a cart
 included. Without carts it is 0.
-
-**Where [orders can be refused](#refusing-an-order)**, the first three rules accept them all. The expert rule asks
-whether an order is worth its work. It guesses how late the bike would be: 0.436 times its own work, plus 0.814 of
-the time that its busiest step needs for the work ahead, plus 0.0523 of all the work in the factory for each worker,
-less the time until the deadline. The price, less the materials and the penalty for that delay, must leave
-something. In a full factory it must leave at least what the same minutes of work bring to the other orders: $0.484
-a minute for each hour of work that every worker has ahead, after the first 0.521 hours. So a quiet factory takes
-every order that earns something, and a full one keeps its hours for the bikes that leave the most. The genetic
-algorithm and the network get ten facts for the same question, and accept an order if their sum or score is 0 or
-more. Those that learned without these facts accept every order.
 
 **Where [machines can be converted](#converting-a-machine)**, the first three rules convert none. The expert rule
 only thinks about a step that has fewer machines than usual, because one is missed or was converted, and not while a repair waits.
 For each such step it looks at one machine: of the other steps of the family that keep a machine that works, the one of
-the step that will be the least busy without it for the next 12 hours. Then it
-compares how busy the two steps are: the work ahead of a step, divided by what its machines can do in the next 3 hours,
-or in the next 12 if that is worse. It converts if the busier of the two steps is then more than 0.227 less busy than the
-step that misses a machine is now. The genetic algorithm and the network get twelve facts about each possible
-conversion, and choose the one with the highest sum or score, if that is above 0. These twelve and the ten about orders
-always go together: whoever learns in a factory with one of the two choices gets all of them, and can also
-play where both are possible. Those that learned without them convert nothing.
+the step that will be the least busy without it for the next week. Then it
+compares how busy the two steps are: the work ahead of a step, divided by what its machines can do in the next day (16 hours),
+or in the next week (80) if that is worse. It converts if the busier of the two steps is then more than 6.94 less busy than the
+step that misses a machine is now. That is so much that it hardly ever converts one: with weeks until the deadline, waiting for the part is
+cheaper. The genetic algorithm and the network get twelve facts about each possible
+conversion, and choose the one with the highest sum or score, if that is above 0. Those that learned without them convert nothing.
 
 **Where a machine can work again sooner for money**, by [a van](#an-express-part), [a mechanic from home](#a-mechanic-who-is-called-in) or
 [one who stays](#a-mechanic-who-stays), the first three rules never pay. The expert rule pays
 
 - for a van or a mechanic from home only in the minute when the machine breaks, if that wins 1 opening hour or more and the
   other machines of the step can't do the usual work alone. Hours after the closing of the last day that brings orders don't
-  count: a factory knows on Friday that nothing new comes on Saturday. The usual work is that of a day with `orders_per_day`
-  orders, each model as often as the others;
+  count: a factory knows on Friday that nothing new comes on Saturday. The usual work is that of a day with `bikes_per_day`
+  bikes, each model as often as the others;
 - for no van if the machine will be missed and another one can be converted to its step: that is cheaper and nearly as quick;
 - for a mechanic who stays unless one of the others is free and has no other machine to repair: then that one goes on with it,
   at the usual wage.
 
 To the genetic algorithm and the network the three are the same question: pay so much to have this machine back so many hours
 sooner? They get seven facts: how much sooner it works again (the same opening hours, more than 16 count as 16), what
-that costs, how busy its step is without it for 3 hours, how busy a usual day keeps the other machines of the step,
+that costs, how busy its step is without it for a day, how busy a usual day keeps the other machines of the step,
 whether another machine can be converted, how many other repairs wait for a mechanic, and one that is always 1. They pay if their
 sum or score is above 0. None of the seven says what the money is for. Those that learned without these facts pay for nothing.
 
@@ -485,7 +450,7 @@ sum or score is above 0. None of the seven says what the money is for. Those tha
 before the mechanic included. It is [a guess about whoever chooses](#a-mechanic-who-is-called-in).
 
 `data/expert-rule.json` holds how much each thing counts. `bikefactory tune` writes it: it tries
-many settings on tuning weeks, keeps the best ones, tries others close to them, and so on. The
+many settings on tuning runs, keeps the best ones, tries others close to them, and so on. The
 same seed gives the same file.
 
 | Setting | In marks |
@@ -518,15 +483,15 @@ names, groups and scales, is in [`rust/src/facts.rs`](../rust/src/facts.rs).
 Nobody writes the weights. Each of the 60 candidates is a set of weights, at first random. Only the weights for converting a
 machine and for paying to have one back sooner begin at 0, [as in a new network](#how-it-learns):
 
-1. All candidates play the same 6 training weeks. The 12 best become parents.
+1. All candidates play the same 2 training runs, 6 weeks of orders. The 12 best become parents.
 2. The 4 best stay. 56 children are made: each weight comes from one of two parents, plus a small
    random change. The changes get smaller from generation to generation.
-3. The next generation plays 6 new weeks. After 150 generations it stops: 54,000 weeks, as many as the
+3. The next generation plays 2 new runs. After 150 generations it stops: 54,000 weeks of orders, as many as the
    network plays in its training ([D-037](../kb/04-decisions.md)).
 
-The best candidate of each generation also plays tuning weeks 641 to 740, always the same, and the
-one with the highest profit there goes in the file. The expert rule was tuned on weeks 1 to 640, and
-comparisons on tuning weeks start at 1001, so neither side is judged on weeks it has met.
+The best candidate of each generation also plays tuning runs 641 to 674, always the same, and the
+one with the highest profit there goes in the file. The expert rule was tuned on runs 1 to 240, and
+comparisons on tuning runs start at 1001, so neither side is judged on weeks it has met.
 
 The same seed gives the same weights on the same computer, whatever the number of cores. Like all
 training here, it uses half of them unless `--cores` says otherwise, and lets other programs go first.
@@ -555,8 +520,8 @@ uv run bikefactory train network                 # learns again, from nothing
 
 It gives every possible job a score, and the highest wins; of equal ones, the bike that arrived first.
 The same network chooses the repairs. It is small: 1,216 numbers ([D-031](../kb/04-decisions.md)), and
-352 more for the facts about [orders to refuse](#refusing-an-order) and [machines to convert](#converting-a-machine).
-The published one has 320, because it learned from two facts fewer. One that learns where
+192 more for the facts about [machines to convert](#converting-a-machine).
+The published one has 160, because it learned from two facts fewer. One that learns where
 [parts can come by van](#an-express-part) or mechanics can [come from home](#a-mechanic-who-is-called-in) or
 [stay](#a-mechanic-who-stays) has 112 more after them:
 
@@ -569,30 +534,30 @@ The published one has 320, because it learned from two facts fewer. One that lea
 
 ### How it learns
 
-Nobody shows it a good choice. It starts from random numbers and only gets the results of the weeks it
+Nobody shows it a good choice. It starts from random numbers and only gets the results of the runs it
 plays ([D-018](../kb/04-decisions.md)).
 
 **It begins by saying no where money is spent.** The numbers for converting a machine and for paying to have one back sooner
 are not random at first, they are 0. So the score of a yes is 0, and only more than 0 is a yes. This
 is a choice about the training and not a rule of the game. With random numbers a new network turns machine after machine
-into another one: put on top of the published network, that costs $128,934 a week (the middle one of 40, 24 tuning weeks), and beginning
-at 0 costs $2,286, as much as never converting. Nothing holds it at no: the copies of the first generation change every number a little, and
+into another one: put on top of the published network, that cost $128,934 a week (the middle one of 40, 24 tuning weeks, before the orders of D-061), and beginning
+at 0 cost $2,286, as much as never converting. Nothing holds it at no: the copies of the first generation change every number a little, and
 more than half of them already convert something. In a small factory where a van costs $1, 8 generations are enough to
 learn to buy it (`tests/test_learning.py`). How much this start is worth in a full training is not measured yet.
 
 In each generation:
 
 1. 60 small random changes of its numbers are drawn. One copy of the network adds the change,
-   another one subtracts it, and both play the same 3 new training weeks.
+   another one subtracts it, and both play the same new training run, 3 weeks of orders.
 2. If the copy that added the change earned more, the change helps, otherwise its opposite does. All
    60 together, each counting as much as the difference it made, say in which direction to go. The
    network takes one small step that way, at most about 0.02 per number. A few weeks are very bad ones, but both
    copies meet the same ones, so they don't drown the lesson: counting the pairs by their place instead of by their
    dollars gave worse steps early in the training and better ones late (measured once, with throwaway code).
 
-After each generation the network plays tuning weeks 641 to 740, and the generation
+After each generation the network plays tuning runs 641 to 674, and the generation
 with the highest profit goes in the file. That profit flatters it a little, because the luckiest of many was
-picked. So it is then compared on tuning weeks 2601 to 2900, which nobody used.
+picked. So it is then compared on tuning runs 2601 to 2900, which nobody used.
 
 ### Stop, go on, watch
 
@@ -603,7 +568,7 @@ not at all. So it can be read while the training runs, and the training can be s
 - `--generations 300` goes on with a training that has ended.
 - `--start-from data/network.json --training trainings/more.json` begins a new training with a trained
   network, for example with `--factory` for another factory. The same command goes on with this one
-  too, also without `--start-from`. Both factories have [orders to refuse](#refusing-an-order) or
+  too, also without `--start-from`. Both factories have
   [machines to convert](#converting-a-machine), or neither has: a network that never learned it can't begin with it, so
   in such a factory it starts from nothing. The same is true of [express parts](#an-express-part) and mechanics who
   [are called in](#a-mechanic-who-is-called-in) or [stay](#a-mechanic-who-stays), which are one question to it. The published
@@ -642,7 +607,7 @@ It uses the same files: `trainings/NAME.json` goes on in the terminal with `--tr
 - One training at a time. An empty hidden file beside a training, like `.NAME.json.lock`, keeps two programs from
   writing the same one. It can stay, or be deleted when nothing trains.
 
-The two lines on the curve are the genetic algorithm and the expert rule. They play the same 100 judging weeks when the
+The two lines on the curve are the genetic algorithm and the expert rule. They play the same 34 judging runs when the
 page starts, for about 5 seconds on one core. If the training was made for another factory or other facts, the page
 doesn't compare. A file from an earlier version of the program, when everybody played for points, is listed
 with a sentence that says so. Not noticed, as above: a change of the Rust code.
@@ -651,7 +616,7 @@ with a sentence that says so. Not noticed, as above: a change of the Rust code.
 |---|---|
 | `about` | what decides the result: seed, start, fingerprints of the factory and the facts, sizes of the steps. A training that differs in one of them needs a file of its own |
 | `generations` | one after the other. The first has learned nothing yet |
-| ... `profit`, `score`, `on_time`, `hours_in_factory`, `colour_changes`, `refused` | averages of the 100 judging weeks |
+| ... `profit`, `score`, `on_time`, `hours_in_factory`, `colour_changes` | averages of the 34 judging runs, 102 weeks of orders. `profit` is that of a week |
 | ... `seconds` | how long the generation took |
 | ... `numbers` | the network itself, in the order of `rust/src/network.rs` |
 | `now` | only needed to go on: the numbers, and how they moved so far |
@@ -683,12 +648,12 @@ file in there that belongs to another training is refused at the start: another 
 `--folder trainings/final-2` for all three commands. The files don't say which version of the program made them. So
 `train all` would take the old trainings as finished, and mix two versions in one comparison.
 
-**`publish`** lets the 5 networks play tuning weeks 4701 to 5000, which are used for nothing else, and writes the one
+**`publish`** lets the 5 networks play tuning runs 4701 to 5000, which are used for nothing else, and writes the one
 with the middle profit to `data/network.json`, and how it learned to `data/network-training.json`. The same for the genetic
 algorithms and `data/genetic-algorithm.json`. It refuses as soon as `results/runs.tsv` has a result of one of them on
 test weeks, also one of `compare`: these weeks must not have a say in who is published.
 
-**`judge`** lets all 10, the expert rule and the simple rules play test weeks 301 to 600: normal, calm and hard ones, with the
+**`judge`** lets all 10, the expert rule and the simple rules play test runs 301 to 600: normal, calm and hard ones, with the
 networks also as they were before learning. Its report still counts in points of the score, as D-037 fixed it. No other command compares
 anybody on these weeks: `compare` stops at 300. It shows the report, writes it to `results/final-comparison.md`, and then adds
 lines to `results/runs.tsv`. It refuses, before it plays, if
@@ -707,23 +672,23 @@ it in a copy of the repository, because `publish` writes in `data/`.
 ## Comparing methods
 
 ```sh
-uv run bikefactory compare                 # 300 test weeks of each kind: a result
-uv run bikefactory compare --pool tuning   # while developing, so that test weeks stay unseen
+uv run bikefactory compare                 # 300 test runs of each kind: a result
+uv run bikefactory compare --pool tuning   # while developing, so that test runs stay unseen
 ```
 
-Every method plays exactly the same normal, calm and hard weeks. Normal ones are the headline
-([D-028](../kb/04-decisions.md)). `--weeks 50` plays fewer (20 at least). More than 300 test weeks are refused: the
+Every method plays exactly the same normal, calm and hard runs. Normal ones are the headline
+([D-028](../kb/04-decisions.md)). `--weeks 50` plays 50 runs of each kind (20 at least). More than 300 test runs are refused: the
 next ones are kept for the final comparison.
 
-- **Difference**: the two profits are subtracted week by week, then averaged. A week that is hard for
+- **Difference**: the two profits are subtracted run by run, then averaged. A run that is hard for
   one is mostly hard for the other, so this says much more than two separate averages.
 - **Margin of error** (95%): the long-run difference lies within it 95 times out of 100, so about 1
   statement in 20 misses it. With many pairs, expect a few such accidents.
 - **Better, worse or a tie** is about the profit. A tie: the margin includes zero. It means "these
   weeks can't tell", not "they are equal": more weeks give a smaller margin.
-- **Won**: share of the weeks with the higher profit. A week with equal profits is won by nobody.
+- **Won**: share of the runs with the higher profit. A run with equal profits is won by nobody.
 
-After that come the average score and the share of the accepted orders that were on time, with the refused ones.
+After that come the average score and the share of the bikes that were on time.
 
 The screen shows the last method of the list, the one on trial, against all others; `--all-pairs`
 shows every pair. Which one that is does not depend on the results.
@@ -741,11 +706,11 @@ described above; `settings` says so.
 | Column | Meaning |
 |---|---|
 | `date_utc` | when it was written; the same on all lines of one comparison |
-| `pool`, `kind`, `first_week`, `weeks` | which weeks: `test`, `hard`, `1`, `300` is hard test weeks 1 to 300 |
-| `method`, `profit`, `score`, `on_time`, `refused` | averages per week; the lines from before there was money have no `profit`; `on_time` is a share of the accepted orders, 0 to 1, and `refused` is a number of orders. The lines from before orders [could be refused](#refusing-an-order) say 0 |
+| `pool`, `kind`, `first_week`, `weeks` | which runs: `test`, `hard`, `1`, `300` is hard test runs 1 to 300. Until December 26 a run was one week |
+| `method`, `profit`, `score`, `on_time` | averages; `profit` is that of a week of orders, and the lines from before there was money have none; `on_time` is a share of the bikes, 0 to 1 |
 | `against`, `difference`, `margin_95` | the other method, and by how much `method` is better (worse, if negative) |
 | `difference_in` | what that is counted in: `profit` for `compare`, `points` of the score for `judge` and for all lines until December 24 |
-| `weeks_won`, `weeks_lost` | shares, 0 to 1; what is missing are equal weeks |
+| `weeks_won`, `weeks_lost` | shares, 0 to 1; what is missing are equal runs |
 | `verdict` | `better`, `worse` or `tie`, for `method` |
 | `seed`, `settings` | of `method`, if it has any. The fingerprint tells one training from another |
 | `factory`, `commit` | what it was played with |
@@ -757,8 +722,8 @@ described above; `settings` says so.
   whole minutes, computed without float error. A speed of `0.8` means 80% of the
   base throughput, so the step takes 25% more time: City Assemble (35) takes
   35 / 0.8 = 43.75, so 44 minutes (tiny factory).
-- **Batches** ([D-010](../kb/04-decisions.md)): a quantity of 2 moves through the steps
-  as one batch and takes `quantity x ceil(base / speed)` (round first, then multiply).
+- **Orders of several bikes** ([D-061](../kb/04-decisions.md)): each bike moves through the steps alone, takes a place of its own and has
+  step times of its own.
 - **Variation** ([D-025](../kb/04-decisions.md)): that is the planned time. The real one is
   drawn from a seed before the day starts: a whole percentage of the planned time, 100 on
   average, rounded to the nearest minute (half a minute goes up). 17 planned at 110% is 18.7,
@@ -773,8 +738,7 @@ described above; `settings` says so.
 ## Room between the steps
 
 `"waiting_places_per_machine": {"Weld": 2}` with 5 welding machines means that 10 bikes can wait
-before Weld ([D-030](../kb/04-decisions.md)). An order of two bikes is one batch and takes one
-place. An order waits on paper until its first job starts, and takes no place before that. So a
+before Weld ([D-030](../kb/04-decisions.md)). A bike waits on paper until its first job starts, and takes no place before that. So a
 limit on a step where every bike begins would change nothing, and is refused.
 
 - **Blocked**: a job ends and the next area is full. The worker is free, but the bike stays on the
@@ -916,7 +880,7 @@ Factory file:
 - there is a mechanic if machines can break down
 - a worker and a mechanic do not have the same name
 - `shortest` is not above `longest`
-- no more orders wait at opening than there are in a day, and `last_arrival` is after the opening
+- `orders_by_size` adds up to 100, and `last_arrival` is after the opening
 - `new_orders.colours` has no duplicates
 
 Day file:

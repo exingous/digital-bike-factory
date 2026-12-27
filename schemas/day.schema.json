@@ -2,7 +2,7 @@
   "$defs": {
     "Order": {
       "additionalProperties": false,
-      "description": "One job: a quantity of 2 is one batch that moves through the steps together (D-010).",
+      "description": "Some bikes of one model and one colour, all due at the same time.",
       "properties": {
         "colour": {
           "anyOf": [
@@ -41,7 +41,7 @@
           "type": "string"
         },
         "quantity": {
-          "maximum": 2,
+          "maximum": 100,
           "minimum": 1,
           "title": "Quantity",
           "type": "integer"

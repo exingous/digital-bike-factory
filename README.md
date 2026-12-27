@@ -4,15 +4,16 @@
 
 **Watch a neural network learn to run a busy bike factory, then break the factory and see how it copes.**
 
-30 machines, 40 workers in two shifts, 220 orders a day. More than a thousand times a day, one
+30 machines, 40 workers in two shifts, 1,250 bikes a week in orders of 1 to 12, most of them there on Monday
+morning. More than a thousand times a day, one
 central brain must decide which worker does which bike on which machine. There are far too
-many plans to test them all: 220 jobs on one machine can be ordered in about 10⁴²¹ ways. So
+many plans to test them all: 250 jobs on one machine can be ordered in about 10⁴⁹² ways. So
 a neural network learns to choose, from nothing, only by running the factory again and again.
 
-> **Status: the brain plays for money, and it is still learning new choices.** A late bike costs, wasted paint
-> costs, and more bikes are ordered than the factory can build. A network that learned from nothing refuses the
-> orders that would cost more than they bring, and turns a machine into another one after a large breakdown. The one
-> here comes from a single short training (results below); the big one comes last. Full plan:
+> **Status: the factory has new orders, and nobody has learned with them yet.** They come in batches of one model and
+> colour, are due in weeks, and must all be taken; a late bike costs, and so does wasted paint. The network and the
+> genetic algorithm here still come from a single short training with other orders, one or two bikes due within hours
+> (results below). They learn again, from nothing, before anything here is a result. Full plan:
 > [plan/ROADMAP.md](plan/ROADMAP.md).
 
 You need [uv](https://docs.astral.sh/uv/), [Rust](https://rustup.rs) (with rustup) and
@@ -26,30 +27,26 @@ uv run bikefactory show money                                 # what everything 
 uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factory.json
 uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.json
 uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.json --order O1   # one order
-uv run bikefactory run --week 3 --rule expert                 # a made-up week of 1100 orders, and its jams
+uv run bikefactory run --week 3 --rule expert                 # 3 made-up weeks of orders, and their jams
 uv run bikefactory run --week 3 --rule network                # a neural network that learned from nothing
-uv run bikefactory money --week 3 --rule network              # what that week earned, and what it cost
+uv run bikefactory money --week 3 --rule network              # what those weeks earned, and what they cost
 uv run bikefactory compare --pool tuning --weeks 50           # six ways to choose, side by side
 uv run bikefactory show genetic                               # what the genetic algorithm learned
-make bench        # how long a day and a week take to make up and to play
+make bench        # how long a run takes to make up and to play
 ```
 
 The website is in `web/` and goes online from main by itself: the factory in 3D, a menu for who runs it, what
-it has earned this week next to the expert rule, and another week with one click. A click on the money shows
+it has earned next to the expert rule, and other weeks with one click. A click on the money shows
 what it is made of. A click on a machine says why it stands still and where the jam begins, and from there you can
-follow one bike, or see where bikes wait the most in the whole week. A click on "It learned from nothing, only by
+follow one bike, or see where bikes wait the most in the whole run. An order is one line, and opens to its bikes. A click on "It learned from nothing, only by
 playing" shows how the network learned: choose a generation, and it runs the factory at the same minute of the
-same week. Phones, and computers without 3D, get a flat picture. Your browser plays the week with the
+same weeks. Phones, and computers without 3D, get a flat picture. Your browser plays the week with the
 same Rust simulator that Python uses. `make demo` opens it on your computer. After a change of the network, the
 factory or the rules, `make website-files` writes the files it needs again.
 
-![The factory at 15:50, run by the neural network](docs/website.jpg)
+![The factory on the first Wednesday at 15:47, run by the neural network](docs/website.jpg)
 
-![A click on Weld 2: its bike can't leave, because all three Paint machines are busy and six bikes wait before them](docs/website-jam.jpg)
-
-![Thursday, 16:40, run by the network after 5 of its generations: it accepts too much, and 48 orders are late](docs/website-untrained.jpg)
-
-![And by the trained one, at the same minute: 1 is late](docs/website-trained.jpg)
+![A click on the new orders: one line for each order, the one that is due first at the top, and below where the jam begins](docs/website-orders.jpg)
 
 To see the first piece of Rust run in your browser; it goes on until you press Ctrl+C:
 
@@ -62,41 +59,42 @@ make rust-page
 1. **A simulated factory** plays a whole day in milliseconds, with paint colour changes,
    breakdowns that need a mechanic, rush orders and workers who each know only some steps. Only a few
    bikes can wait before each step: when there is no place, a finished bike blocks its machine. Four
-   carts carry the bikes along the aisles of a map. More is ordered than it can build, so an order can be
-   refused when it arrives, and a machine can be turned into one for another step, for example when a large
-   breakdown leaves too few there. What counts is the profit of the week.
+   carts carry the bikes along the aisles of a map. Every order must be taken, and a late bike costs
+   money. A machine can be turned into one for another step, for example when a large
+   breakdown leaves too few there. What counts is the profit.
 2. **A genetic algorithm** learns how much each fact matters when choosing a job. It is the opponent to beat.
 3. **A neural network learns from nothing, by reinforcement.** Many slightly changed copies run the same
    weeks, and the network moves towards the changes that did better.
 4. **A web page** shows the factory running, why each choice was made, the network going
    from beginner to expert, and what happens when you break a machine.
 
-## Results today
+## Results so far, all with older orders
 
-**A first look, not the final result.** One network and one genetic algorithm learned from nothing, once each, to
+**None of these numbers is about today's factory.** Until December 26 an order was one or two bikes, due within hours,
+more was ordered than the factory could build, and an order could be turned down. Since then nothing has learned
+([D-061](kb/04-decisions.md)).
+
+### A first look at playing for money
+
+One network and one genetic algorithm learned from nothing, once each, to
 earn the most, and the expert rule was tuned for the same. Then they played 300 weeks that nobody had learned from,
 was tuned on or was chosen by (tuning weeks 6101 to 6400, picked before any result):
 
-| Who runs the factory | **Profit a week** | On time, of the accepted | Refused, of 1100 | Points |
+| Who runs the factory | **Profit a week** | On time, of the orders taken | Turned down, of 1100 | Points |
 |---|---|---|---|---|
-| The old network (below): it learned to win points, and accepts everything | -$4,500 ± 2,836 | 79.8% | 0 | 85.1 |
+| The old network (below): it learned to win points, and takes everything | -$4,500 ± 2,836 | 79.8% | 0 | 85.1 |
 | The same network, but the expert rule says yes or no to orders and conversions | $24,128 ± 821 | 95.7% | 146 | 84.8 |
 | Expert rule, tuned for profit | $21,541 ± 863 | 92.9% | 165 | 81.6 |
 | **Neural network** | **$26,478 ± 895** | 92.6% | 150 | 81.9 |
 | Genetic algorithm | $26,968 ± 861 | 91.9% | 139 | 82.9 |
 
 - The network earns **$30,978 ± 2,304** more than the old one in the same weeks. **Most of that is not learning:** about
-  $28,600 comes from being allowed to refuse and convert, and **$2,350 ± 345** from learning for profit. The second row
+  $28,600 comes from being allowed to turn orders down and to convert, and **$2,350 ± 345** from learning for profit. The second row
   shows it: that network never learned anything about money. (Measured once with throwaway code, so no command repeats it.)
 - It earns $4,938 ± 376 more than the expert rule, and is **behind the genetic algorithm** by $489 ± 304. Another
   training of either could end differently: only the big one, with 5 of each, can say who is better.
-- **Refusing** counts most. The network refuses mostly what leaves little: 73% of the kids' bikes, 46% of the BMX
-  and 22% of the city bikes, but hardly ever a bike above $500. If it must accept everything, it does much worse than
-  the old network, -$35,148: it never learned to run a factory that is too full.
 - **Converting a machine** brings the network $1,665 ± 670 a week, the genetic algorithm $1,793 ± 675 and the expert rule
   $1,535 ± 607. The network learned by itself when to do it, and does it as well as the simple rule of the expert.
-- 7.3% of the orders that it accepts are late, most of them by less than an hour. No accepted cheap bike (under $400)
-  waited 10 hours or more.
 
 ### The judged comparison, before money
 
@@ -120,7 +118,7 @@ half at most, and rush orders count 3 times.
 - In hard weeks the lead over the genetic algorithms grows to 1.17 ± 0.50. In calm weeks it is a **tie**: 0.16 ± 0.28.
 - Before learning, the same 5 networks scored 33 to 50.
 
-That was with 200 orders a day, all accepted, and everybody played for points. The website has the network of the first
+That was with 200 orders a day, and everybody played for points. The website has the network of the first
 table now. The factory and its weeks are invented. Every score is in [results/final-comparison.md](results/final-comparison.md).
 
 **The three best know the floor.** They see which waiting areas are full and which machines are blocked, and they
@@ -137,7 +135,7 @@ factory, badly at first, then better and better. Without training anything, it s
 Afterwards `uv run bikefactory studio` is enough.
 
 ```sh
-uv run bikefactory tune             # tunes the expert rule again, in 2 minutes
+uv run bikefactory tune             # tunes the expert rule again, in 10 minutes
 uv run bikefactory train all        # the 5 networks and 5 genetic algorithms, in about 3 hours; can be stopped
 uv run bikefactory train network    # one network learns, from nothing, in about 25 minutes
 uv run bikefactory train genetic    # evolves one genetic algorithm, in about 15 minutes
