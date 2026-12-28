@@ -267,7 +267,8 @@ class _Network(TypedDict):
 
 # A name, the settings of the expert rule (src/expert.rs), one weight for each of `facts()`,
 # maybe of `more_facts()`, then maybe of `sooner_facts()`, then maybe of `stock_facts()`, then maybe
-# of `large_facts()` and then maybe of `waiting_facts()`, or a network.
+# of `large_facts()`, then maybe of `waiting_facts()` and then maybe of `season_facts()`, or a
+# network.
 _Rule = str | Mapping[str, float] | Sequence[float] | _Network
 
 def facts() -> list[tuple[str, str, float, float, float]]:
@@ -293,6 +294,10 @@ def waiting_facts() -> list[tuple[str, str, float, float, float]]:
     """The same for a job that could also start later, then for a repair. They only count where
     people may wait on purpose."""
 
+def season_facts() -> list[tuple[str, str, float, float, float]]:
+    """What the season says about a conversion, then about buying. They only count where orders go
+    up and down."""
+
 def wrong_large_machines(
     factory: _Factory, steps: Sequence[str], machines: Sequence[str]
 ) -> list[str]:
@@ -304,13 +309,19 @@ def play_games(runs: Sequence[Simulation], rules: Sequence[_Rule], cores: int) -
     of the runs, on several cores at once."""
 
 def network_first_sizes(
-    with_more: bool, with_sooner: bool, with_stock: bool, with_large: bool, with_waiting: bool
+    with_more: bool,
+    with_sooner: bool,
+    with_stock: bool,
+    with_large: bool,
+    with_waiting: bool,
+    with_season: bool,
 ) -> list[float]:
     """How large each number of a new network should typically be (src/network.rs). `with_more`:
     for a factory where machines can be converted. `with_sooner`: also for one
     with express parts, or with mechanics who are called in or stay. `with_stock`: also for one that
     has to buy its material. `with_large`: also for one with large machines. `with_waiting`: also
-    for one where people may wait on purpose."""
+    for one where people may wait on purpose. `with_season`: also for one where orders go up and
+    down."""
 
 def network_scores(
     numbers: Sequence[float],

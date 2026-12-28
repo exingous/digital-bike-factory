@@ -529,7 +529,8 @@ class Factory(_Record):
 
     @property
     def has_more_choices(self) -> bool:
-        """Than which job and which repair comes next."""
+        """Than which job and which repair comes next. Also where orders go up and down: whoever
+        learned to see that has numbers for all of them."""
         buys = self.stock is not None
         return (
             self.machines_can_be_converted
@@ -537,6 +538,7 @@ class Factory(_Record):
             or buys
             or self.has_large_machines
             or self.people_may_wait
+            or self.orders_vary is not None
         )
 
     def steps_of_a_job(self, machine_id: str, first: str, model: str) -> tuple[str, ...]:

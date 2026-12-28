@@ -11,6 +11,7 @@ use crate::large::Loading;
 use crate::later::{Later, RepairLater};
 use crate::outlook::minutes_out;
 use crate::score::open_minutes_until;
+use crate::seasons::USUAL;
 use crate::sooner::Sooner;
 use crate::stock::MaterialNumbers;
 use std::cell::Cell;
@@ -325,6 +326,23 @@ pub static BUYING_FACTS: &[Fact<Supply>] = &[
     fact("buying", "share of the warehouse for a usual day", |of| of.room_for_a_day, 0.1, (0.0, 4.0)),
     fact("buying", "buying: always 1", |_| 1.0, 1.0, YES_OR_NO),
 ];
+
+/// How much there is to do in this season (D-072), where orders go up and down. Only for the choices whose
+/// result shows weeks later. In days of this season, a busy one looks like any other: it is the machines
+/// that are not more. And what there is to do now can already be seen on the floor.
+#[rustfmt::skip]
+pub static CONVERSION_FACTS_WITH_SEASON: &[Fact<Exchange>] = &[
+    fact("season", "season, for a conversion: how much more it brings than usual", |of| more_than_usual(of.season), 0.5, (-2.0, 2.0)),
+];
+#[rustfmt::skip]
+pub static BUYING_FACTS_WITH_SEASON: &[Fact<Supply>] = &[
+    fact("season", "season, for buying: how much more it brings than usual", |of| more_than_usual(of.season), 0.5, (-2.0, 2.0)),
+];
+
+/// 0.3 with 130%, and -0.3 with 70%.
+fn more_than_usual(season: u64) -> f64 {
+    season as f64 / USUAL as f64 - 1.0
+}
 
 fn yes(it_is: bool) -> f64 {
     if it_is { 1.0 } else { 0.0 }

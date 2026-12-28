@@ -8,9 +8,9 @@ use crate::choices::{Repair, Trio};
 use crate::conversion::{Conversion, Exchange};
 use crate::factory::Factory;
 use crate::facts::{
-    BUYING_FACTS, CONVERSION_FACTS, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK,
-    JOB_LATER_FACTS, Job, Mending, Moment, NEXT_BIKE_FACTS, NextBike, REPAIR_FACTS,
-    REPAIR_LATER_FACTS, SOONER_FACTS, Shelves,
+    BUYING_FACTS, BUYING_FACTS_WITH_SEASON, CONVERSION_FACTS, CONVERSION_FACTS_WITH_SEASON, Fact,
+    JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK, JOB_LATER_FACTS, Job, Mending, Moment,
+    NEXT_BIKE_FACTS, NextBike, REPAIR_FACTS, REPAIR_LATER_FACTS, SOONER_FACTS, Shelves,
 };
 use crate::floor::Floor;
 use crate::later::{Ahead, repair_later};
@@ -40,6 +40,10 @@ pub struct Weights {
     /// wait on purpose: then nobody does.
     job_later: Vec<f64>,
     repair_later: Vec<f64>,
+    /// What the season counts for a conversion and for what to buy. Both empty if they were learned where
+    /// every week brings as many orders.
+    conversion_in_season: Vec<f64>,
+    buying_in_season: Vec<f64>,
 }
 
 impl Weights {
@@ -47,7 +51,8 @@ impl Weights {
     /// `CONVERSION_FACTS`, after them maybe those of `SOONER_FACTS`, after them maybe those of
     /// `JOB_FACTS_WITH_STOCK` and `BUYING_FACTS`, after them maybe those of
     /// `JOB_FACTS_WITH_LARGE` and `NEXT_BIKE_FACTS`, and after them maybe those of `JOB_LATER_FACTS` and
-    /// `REPAIR_LATER_FACTS`. One too few would leave a fact out without a
+    /// `REPAIR_LATER_FACTS`, and after them maybe those of `CONVERSION_FACTS_WITH_SEASON` and
+    /// `BUYING_FACTS_WITH_SEASON`. One too few would leave a fact out without a
     /// word, so that is an error. So is a weight that is not a real number, as from a training gone
     /// wrong: such sums can't be compared.
     pub fn new(mut all: Vec<f64>) -> Result<Weights, String> {
@@ -57,6 +62,8 @@ impl Weights {
         let with_stock = with_sooner + JOB_FACTS_WITH_STOCK.len() + BUYING_FACTS.len();
         let with_large = with_stock + JOB_FACTS_WITH_LARGE.len() + NEXT_BIKE_FACTS.len();
         let with_waiting = with_large + JOB_LATER_FACTS.len() + REPAIR_LATER_FACTS.len();
+        let with_season =
+            with_waiting + CONVERSION_FACTS_WITH_SEASON.len() + BUYING_FACTS_WITH_SEASON.len();
         let published = with_more - NEW_FACTS;
         let known = [
             facts,
@@ -65,6 +72,7 @@ impl Weights {
             with_stock,
             with_large,
             with_waiting,
+            with_season,
             published,
         ];
         if !known.contains(&all.len()) {
@@ -72,7 +80,8 @@ impl Weights {
             return Err(format!(
                 "{given} weights for {facts} facts, or {with_more} with conversions, or \
                  {with_sooner} with express parts and calls too, or {with_stock} with stock too, or \
-                 {with_large} with large machines too, or {with_waiting} with waiting too"
+                 {with_large} with large machines too, or {with_waiting} with waiting too, or \
+                 {with_season} with seasons too"
             ));
         }
         if let Some(place) = all.iter().position(|weight| !weight.is_finite()) {
@@ -90,7 +99,12 @@ impl Weights {
         let mut large = buying.split_off(buying.len().min(BUYING_FACTS.len()));
         let mut next_bike = large.split_off(large.len().min(JOB_FACTS_WITH_LARGE.len()));
         let mut job_later = next_bike.split_off(next_bike.len().min(NEXT_BIKE_FACTS.len()));
-        let repair_later = job_later.split_off(job_later.len().min(JOB_LATER_FACTS.len()));
+        let mut repair_later = job_later.split_off(job_later.len().min(JOB_LATER_FACTS.len()));
+        let mut conversion_in_season =
+            repair_later.split_off(repair_later.len().min(REPAIR_LATER_FACTS.len()));
+        let one_for_each = CONVERSION_FACTS_WITH_SEASON.len();
+        let buying_in_season =
+            conversion_in_season.split_off(conversion_in_season.len().min(one_for_each));
         let repair = all.split_off(job_facts);
         Ok(Weights {
             job: all,
@@ -103,6 +117,8 @@ impl Weights {
             next_bike,
             job_later,
             repair_later,
+            conversion_in_season,
+            buying_in_season,
         })
     }
 
@@ -146,7 +162,14 @@ pub fn choose_conversion(
     }
     let exchanges = Exchange::all(factory, floor, conversions);
     let facts = known(weights).conversion;
-    let sum = |exchange: &Exchange| sum(&weights.conversion, facts, exchange);
+    let sum = |exchange: &Exchange| {
+        sum(&weights.conversion, facts, exchange)
+            + sum(
+                &weights.conversion_in_season,
+                CONVERSION_FACTS_WITH_SEASON,
+                exchange,
+            )
+    };
     let names = |exchange: &Exchange| {
         let Conversion {
             to,
@@ -179,7 +202,10 @@ pub fn buys(
         return None;
     }
     let ways = Supply::both_ways(factory, floor, material)?;
-    let scores = ways.map(|way| sum(&weights.buying, BUYING_FACTS, &way));
+    let scores = ways.map(|way| {
+        sum(&weights.buying, BUYING_FACTS, &way)
+            + sum(&weights.buying_in_season, BUYING_FACTS_WITH_SEASON, &way)
+    });
     Some(buying::from_scores(factory, floor, material, scores))
 }
 

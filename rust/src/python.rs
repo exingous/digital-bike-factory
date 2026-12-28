@@ -18,9 +18,9 @@ mod bikefactory_core {
     use crate::express::ExpressPart;
     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
     use crate::facts::{
-        BUYING_FACTS, CONVERSION_FACTS, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE,
-        JOB_FACTS_WITH_STOCK, JOB_LATER_FACTS, NEXT_BIKE_FACTS, REPAIR_FACTS, REPAIR_LATER_FACTS,
-        SOONER_FACTS,
+        BUYING_FACTS, BUYING_FACTS_WITH_SEASON, CONVERSION_FACTS, CONVERSION_FACTS_WITH_SEASON,
+        Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK, JOB_LATER_FACTS,
+        NEXT_BIKE_FACTS, REPAIR_FACTS, REPAIR_LATER_FACTS, SOONER_FACTS,
     };
     use crate::large;
     use crate::made_up::{self, BreakdownSize, Kind, LuckNumbers, Pool};
@@ -111,6 +111,16 @@ mod bikefactory_core {
             .collect()
     }
 
+    /// What the season says about a conversion, then about buying. They only count where orders go up and
+    /// down.
+    #[pyfunction]
+    fn season_facts() -> Vec<FactNumbers> {
+        let conversions = CONVERSION_FACTS_WITH_SEASON.iter().map(fact_numbers);
+        conversions
+            .chain(BUYING_FACTS_WITH_SEASON.iter().map(fact_numbers))
+            .collect()
+    }
+
     /// What makes no sense about the large machines of this factory, see large.rs. The names are those
     /// of the steps and of the machines.
     #[pyfunction]
@@ -135,8 +145,16 @@ mod bikefactory_core {
         with_stock: bool,
         with_large: bool,
         with_waiting: bool,
+        with_season: bool,
     ) -> Vec<f64> {
-        network::first_sizes(with_more, with_sooner, with_stock, with_large, with_waiting)
+        network::first_sizes(
+            with_more,
+            with_sooner,
+            with_stock,
+            with_large,
+            with_waiting,
+            with_season,
+        )
     }
 
     /// The score the network gives each option of one choice, see `Network::scores`.
