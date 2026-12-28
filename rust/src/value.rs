@@ -2,6 +2,7 @@
 //! web page hand a factory over like this, see `python.rs` and `from_js.rs`.
 
 /// One value of a JSON file, whatever it is.
+#[derive(Clone)]
 pub enum Value {
     /// `null`, or not there at all.
     Nothing,
@@ -73,5 +74,65 @@ impl Value {
 
     pub fn has(&self, name: &str) -> bool {
         self.at(name).is_there()
+    }
+}
+
+/// For the numbers that `numbers.rs` makes of a factory.
+impl Value {
+    /// One more entry, or nothing.
+    pub fn add_if_there<Any: Into<Value>>(&mut self, name: &str, value: Option<Any>) {
+        if let (Value::Entries(entries), Some(value)) = (self, value) {
+            entries.push((name.to_string(), value.into()));
+        }
+    }
+}
+
+// Each of these lets `into()` make a `Value` of another type.
+impl From<bool> for Value {
+    fn from(yes: bool) -> Value {
+        Value::YesOrNo(yes)
+    }
+}
+
+impl From<f64> for Value {
+    fn from(number: f64) -> Value {
+        Value::Number(number)
+    }
+}
+
+/// An f64 holds each of ours exactly: they are far below 2^53.
+impl From<u64> for Value {
+    fn from(number: u64) -> Value {
+        Value::Number(number as f64)
+    }
+}
+
+impl From<usize> for Value {
+    fn from(number: usize) -> Value {
+        Value::Number(number as f64)
+    }
+}
+
+impl From<&str> for Value {
+    fn from(text: &str) -> Value {
+        Value::Text(text.to_string())
+    }
+}
+
+impl From<String> for Value {
+    fn from(text: String) -> Value {
+        Value::Text(text)
+    }
+}
+
+impl From<Vec<Value>> for Value {
+    fn from(values: Vec<Value>) -> Value {
+        Value::List(values)
+    }
+}
+
+impl<Any: Into<Value>> From<Option<Any>> for Value {
+    fn from(maybe: Option<Any>) -> Value {
+        maybe.map_or(Value::Nothing, Any::into)
     }
 }

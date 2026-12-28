@@ -1235,6 +1235,10 @@ factoryMistakes(factory)
 An entry that is missing, or a text where a number is needed, is said first, and the rules wait until the file can be read.
 What stays in Python is about reading the file: that it is JSON, that no key is there twice, and `same_as`.
 
+From the same file, [`rust/src/numbers.rs`](../rust/src/numbers.rs) makes the numbers that the simulator works with: "Ana" becomes
+worker 0, and a dollar 100 cents. Python (`factory_numbers`) and a web page (`pageNumbers`) ask it, so a factory plays the same
+in both. A new entry that the simulator needs gets its line there.
+
 `make rust-page` opens a page that checks a file in the browser. It can't follow a `same_as`.
 
 ## What the schemas cannot check

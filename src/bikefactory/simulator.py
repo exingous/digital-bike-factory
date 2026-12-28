@@ -13,18 +13,17 @@ from typing import Literal
 
 import bikefactory_core
 
-from bikefactory.factory import Factory, map_for_rust
-from bikefactory.money import Entry, cents, money_for_rust
+from bikefactory.factory import Factory
+from bikefactory.money import Entry
 from bikefactory.orders import (
     Day,
     Order,
     open_minutes,
     orders_in_a_row,
-    parse_time,
     weeks_of_orders,
 )
 from bikefactory.rules import Network, Rule, Weights
-from bikefactory.stock import kinds, stock_for_rust
+from bikefactory.stock import kinds
 
 USUAL_SEASON = bikefactory_core.USUAL_SEASON  # 100 percent of what is usual (D-072)
 
@@ -301,8 +300,9 @@ def named_variation(
 
 def draw_breakdowns(factory: Factory, seed: int | str, days: int = 1) -> tuple[Breakdown, ...]:
     """What breaks during `days` days in a row, by time (D-023), when they were not made up."""
+    luck = bikefactory_core.luck_numbers(factory.model_dump(mode="json"))
     drawn = bikefactory_core.breakdowns(
-        breakdown_sizes_for_rust(factory),
+        luck["breakdowns"],
         len(factory.machines),
         open_minutes(factory),
         days,
@@ -320,22 +320,6 @@ def named_breakdown(factory: Factory, numbers: tuple[int, int, int, int, int]) -
         hands_on_minutes,
         wait_for_part_minutes,
     )
-
-
-def breakdown_sizes_for_rust(factory: Factory) -> "list[bikefactory_core._BreakdownSize]":
-    sizes: list[bikefactory_core._BreakdownSize] = []
-    for size in factory.breakdowns.values():
-        work, wait = size.hands_on_minutes, size.wait_for_part_hours
-        sizes.append(
-            {
-                "average_per_day": size.average_per_day,
-                "hands_on_minutes": (work.shortest, work.longest),
-                "wait_for_part_minutes": (wait.shortest * 60, wait.longest * 60)
-                if wait
-                else (0, 0),
-            }
-        )
-    return sizes
 
 
 @dataclass(frozen=True)
@@ -411,137 +395,10 @@ def rule_for_rust(rule: Rule) -> "bikefactory_core._Rule":
             return rule.model_dump()
 
 
-def _carts_for_rust(factory: Factory) -> "bikefactory_core._Carts | None":
-    if factory.carts is None or factory.map is None:
-        return None
-    return {
-        "number": factory.carts.number,
-        "metres_per_minute": factory.map.metres_per_minute,
-        "map": map_for_rust(factory, factory.map),
-    }
-
-
-def _conversions_for_rust(factory: Factory) -> "bikefactory_core._Conversions | None":
-    rules = factory.conversions
-    if rules is None or not rules.allowed:
-        return None
-    return {
-        "families": [[factory.steps.index(step) for step in family] for family in rules.families],
-        "minutes": rules.minutes,
-        "missed_after_minutes": rules.missed_after_hours * 60,
-    }
-
-
-def _express_parts_for_rust(factory: Factory) -> "bikefactory_core._ExpressParts | None":
-    rules = factory.express_parts
-    if rules is None or not rules.allowed:
-        return None
-    return {
-        "minutes": rules.there_after_hours * 60,
-        "price": cents(factory.money.express_part) if factory.money else 0,
-    }
-
-
-def _usual_work(factory: Factory) -> list[float]:
-    """What an average day brings to each step, in base minutes. Every model is ordered as often as
-    the others: see runs.py."""
-    models = factory.models.values()
-    return [
-        statistics.fmean(model.minutes.get(step, 0) for model in models) * factory.bikes_per_day
-        for step in factory.steps
-    ]
-
-
-def _mechanic_stays_for_rust(factory: Factory) -> "bikefactory_core._MechanicStays | None":
-    rules = factory.mechanic_stays
-    if rules is None or not rules.allowed:
-        return None
-    an_hour = factory.money.hour_of_a_mechanic_who_stays if factory.money else 0
-    return {"at_most_minutes": rules.at_most_hours * 60, "price_of_an_hour": cents(an_hour)}
-
-
-def _mechanic_called_in_for_rust(
-    factory: Factory,
-) -> "bikefactory_core._MechanicCalledIn | None":
-    rules = factory.mechanic_called_in
-    if rules is None or not rules.allowed:
-        return None
-    an_hour = factory.money.hour_of_a_mechanic_called_in if factory.money else 0
-    return {
-        "minutes": rules.there_after_minutes,
-        "paid_at_least_minutes": rules.paid_at_least_hours * 60,
-        "price_of_an_hour": cents(an_hour),
-        "rest_minutes": rules.hours_of_rest * 60,
-    }
-
-
 def factory_for_rust(factory: Factory) -> "bikefactory_core._Factory":
-    """The factory as Rust wants it: every name is a place in a list ("Ana" is worker 0). Only here,
-    for Python and for the website (website_files.py)."""
-    opens = factory.opens
-    shifts: dict[str, bikefactory_core._Shift] = {
-        name: {"start": parse_time(shift.start, opens), "end": parse_time(shift.end, opens)}
-        for name, shift in factory.shifts.items()
-    }
-    numbers: bikefactory_core._Factory = {
-        "machine_steps": [factory.steps.index(m.step) for m in factory.machines],
-        "base_minutes": [
-            [model.minutes.get(step) for step in factory.steps] for model in factory.models.values()
-        ],
-        "workers": [
-            {
-                "shift": shifts[worker.shift],
-                "speeds": [worker.speed.get(step) for step in factory.steps],
-            }
-            for worker in factory.workers.values()
-        ],
-        "places": [factory.waiting_places(step) for step in factory.steps],
-        "carts": _carts_for_rust(factory),
-        "mechanics": [shifts[mechanic.shift] for mechanic in factory.mechanics.values()],
-        "open_minutes": open_minutes(factory),
-        "paint_step": factory.steps.index(factory.paint_change.step),
-        "paint_change_minutes": factory.paint_change.minutes,
-        "score": {
-            "rush_order_counts": factory.score.rush_order_counts,
-            "late_order_wins": factory.score.late_order_wins,
-            "hours_late_to_win_nothing": factory.score.hours_late_to_win_nothing,
-        },
-        "usual_work": _usual_work(factory),
-        "conversions": _conversions_for_rust(factory),
-        "money": money_for_rust(factory),
-    }
-    if express_parts := _express_parts_for_rust(factory):
-        numbers["express_parts"] = express_parts  # not even named where there are none
-    if mechanic_stays := _mechanic_stays_for_rust(factory):
-        numbers["mechanic_stays"] = mechanic_stays  # the same
-    if mechanic_called_in := _mechanic_called_in_for_rust(factory):
-        numbers["mechanic_called_in"] = mechanic_called_in
-    if factory.has_large_machines:
-        numbers["large_machines"] = [
-            {
-                "machine": place,
-                "also": [factory.steps.index(step) for step in machine.also],
-                "in_one_go": machine.in_one_go,
-                "bikes": machine.bikes,
-                "people": machine.people,
-                "minutes": machine.minutes,
-                "paint_change_minutes": machine.colour_change_minutes,
-            }
-            for place, machine in enumerate(factory.machines)
-            if machine.is_large
-        ]
-    if factory.people_may_wait:
-        numbers["people_may_wait"] = True
-    if stock := stock_for_rust(factory):
-        numbers["stock"] = stock
-    if rules := factory.reputation:
-        numbers["reputation"] = {
-            "starts_at": rules.starts_at,
-            "falls_if_all_are_late": rules.falls_if_all_are_late,
-            "rises_if_none_is_late": rules.rises_if_none_is_late,
-            "bikes_per_day": factory.bikes_per_day,
-        }
-    return numbers
+    """The factory as the simulator wants it: every name is a place in a list ("Ana" is worker 0).
+    rust/src/numbers.rs works it out, for Python and for the website."""
+    return bikefactory_core.factory_numbers(factory.model_dump(mode="json"))
 
 
 def run_for_rust(

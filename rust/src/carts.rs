@@ -4,7 +4,7 @@
 
 use crate::factory::Factory;
 use crate::floor::{BikeState, Floor, Leg};
-use crate::map::{Drawing, FloorMap};
+use crate::map::{Drawing, FloorMap, sentences};
 
 /// What the factory file says about the carts. They need a map to drive on.
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
@@ -29,7 +29,7 @@ impl Carts {
         Ok(Carts {
             number: numbers.number,
             metres_per_minute: numbers.metres_per_minute,
-            map: FloorMap::new(&numbers.map).map_err(|mistakes| mistakes.join("\n"))?,
+            map: FloorMap::new(&numbers.map).map_err(sentences)?,
         })
     }
 

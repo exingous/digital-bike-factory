@@ -1,0 +1,339 @@
+//! From the names of a factory file to the numbers of the simulator (D-068): "Ana" becomes worker 0, an
+//! hour 60 minutes, a dollar 100 cents. Python and a web page ask this same code, so a factory plays the
+//! same in both.
+//!
+//! The answers have the names of the structs that are made of them, `FactoryNumbers` and `LuckNumbers`. The
+//! website draws from them too, and keeps those of its own factory in a file. The factory may still be
+//! unfinished, without a machine for some step: a page shows it while somebody puts it together. But
+//! `format.rs` must have been able to read it.
+
+use crate::check::{Mistake, drawing_of, is_ordinary, minute, steps_of, unreadable};
+use crate::factory::MINUTES_PER_DAY;
+use crate::map::Drawing;
+use crate::needs::{self, cm3};
+use crate::value::Value;
+
+/// `entries! { "start": 0, "end": 480 }`
+macro_rules! entries {
+    ($($name:literal: $value:expr),* $(,)?) => {
+        Value::Entries(vec![$(($name.to_string(), Value::from($value))),*])
+    };
+}
+
+const WORKING_DAYS: [&str; 5] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+
+/// What the simulator needs: `FactoryNumbers`. An entry that says nothing is left out.
+pub fn of_factory(file: &Value) -> Value {
+    let steps = file.at("steps").texts();
+    let place_of = |step: &Value| steps.iter().position(|known| *known == step.text());
+    let places_of = |some: &Value| list(some.list(), place_of);
+    let of_each_step = |by_step: &Value| list(&steps, |step| by_step.at(step).clone());
+    let shift_of = |person: &Value| {
+        let shift = file.at("shifts").at(person.at("shift").text());
+        let since_opening = |clock| minute(shift.at(clock)).saturating_sub(opens(file));
+        entries! { "start": since_opening("start"), "end": since_opening("end") }
+    };
+    let worker = |person: &Value| {
+        entries! { "shift": shift_of(person), "speeds": of_each_step(person.at("speed")) }
+    };
+    let (models, people) = (file.at("models").entries(), file.at("workers").entries());
+    let (machines, paint) = (file.at("machines").list(), file.at("paint_change"));
+    let money = file.at("money");
+    let mut numbers = entries! {
+        "machine_steps": list(machines, |machine| place_of(machine.at("step"))),
+        "base_minutes": list(models, |(_, model)| of_each_step(model.at("minutes"))),
+        "workers": list(people, |(_, person)| worker(person)),
+        "places": list(&steps, |step| waiting_places(file, step)),
+        "carts": carts(file),
+        "mechanics": list(file.at("mechanics").entries(), |(_, person)| shift_of(person)),
+        "open_minutes": MINUTES_PER_DAY - opens(file),
+        "paint_step": place_of(paint.at("step")),
+        "paint_change_minutes": paint.at("minutes").whole(),
+        "score": file.at("score").clone(),
+        "usual_work": list(&steps, |step| usual_work(file, step)),
+        "conversions": if_allowed(file, "conversions").map(|rules| entries! {
+            "families": list(rules.at("families").list(), places_of),
+            "minutes": rules.at("minutes").whole(),
+            "missed_after_minutes": rules.at("missed_after_hours").whole() * 60,
+        }),
+        "money": in_cents(file),
+    };
+    let express_parts = if_allowed(file, "express_parts").map(|rules| {
+        entries! {
+            "minutes": rules.at("there_after_hours").whole() * 60,
+            "price": cents(money.at("express_part")),
+        }
+    });
+    let stays = if_allowed(file, "mechanic_stays").map(|rules| {
+        entries! {
+            "at_most_minutes": rules.at("at_most_hours").whole() * 60,
+            "price_of_an_hour": cents(money.at("hour_of_a_mechanic_who_stays")),
+        }
+    });
+    let called_in = if_allowed(file, "mechanic_called_in").map(|rules| {
+        entries! {
+            "minutes": rules.at("there_after_minutes").whole(),
+            "paid_at_least_minutes": rules.at("paid_at_least_hours").whole() * 60,
+            "price_of_an_hour": cents(money.at("hour_of_a_mechanic_called_in")),
+            "rest_minutes": rules.at("hours_of_rest").whole() * 60,
+        }
+    });
+    let large = machines.iter().enumerate();
+    let large = large.filter(|(_, machine)| !is_ordinary(machine));
+    let large = large.map(|(place, machine)| {
+        entries! {
+            "machine": place,
+            "also": places_of(machine.at("also")),
+            "in_one_go": machine.at("in_one_go").is_yes(),
+            "bikes": or_1(machine.at("bikes")),
+            "people": or_1(machine.at("people")),
+            "minutes": machine.at("minutes").clone(),
+            "paint_change_minutes": machine.at("colour_change_minutes").clone(),
+        }
+    });
+    let large: Vec<Value> = large.collect();
+    let may_wait = file.at("people_may_wait").is_yes();
+    let reputation = Some(file.at("reputation")).filter(|rules| rules.is_there());
+    let reputation = reputation.map(|rules| {
+        entries! {
+            "starts_at": rules.at("starts_at").number(),
+            "falls_if_all_are_late": rules.at("falls_if_all_are_late").number(),
+            "rises_if_none_is_late": rules.at("rises_if_none_is_late").number(),
+            "bikes_per_day": file.at("bikes_per_day").whole(),
+        }
+    });
+    numbers.add_if_there("express_parts", express_parts);
+    numbers.add_if_there("mechanic_stays", stays);
+    numbers.add_if_there("mechanic_called_in", called_in);
+    numbers.add_if_there("large_machines", Some(large).filter(|all| !all.is_empty()));
+    numbers.add_if_there("people_may_wait", may_wait.then_some(true));
+    numbers.add_if_there("stock", stock(file));
+    numbers.add_if_there("reputation", reputation);
+    numbers
+}
+
+/// What it takes to make up runs: `LuckNumbers`. Only for a factory with `new_orders`.
+pub fn of_luck(file: &Value) -> Value {
+    let (new, vary) = (file.at("new_orders"), file.at("orders_vary"));
+    let due = new.at("due_after_working_days");
+    let wait = |kind| from_to(due.at(kind), 1.0);
+    let last_arrival = minute(new.at("last_arrival")).saturating_sub(opens(file));
+    // A browser puts the sizes in order, and Python keeps them as they stand in the file. The first one
+    // is drawn first, so both must have the same.
+    let sizes = new.at("orders_by_size").entries().iter();
+    let mut sizes: Vec<(u64, u64)> = sizes
+        .map(|(size, orders)| (size.parse().unwrap_or(1), orders.whole()))
+        .collect();
+    sizes.sort_unstable();
+    let mut numbers = entries! {
+        "models": file.at("models").entries().len(),
+        "colours": new.at("colours").list().len(),
+        "steps": file.at("steps").list().len(),
+        "machines": file.at("machines").list().len(),
+        "open_minutes": MINUTES_PER_DAY - opens(file),
+        "bikes_per_day": file.at("bikes_per_day").whole(),
+        "orders_by_size": list(&sizes, |&(size, orders)| vec![size.into(), orders.into()]),
+        "percent_on_monday_morning": new.at("percent_on_monday_morning").number(),
+        "last_arrival": last_arrival,
+        "rush_percent": new.at("rush_percent").number(),
+        "due_after_working_days": entries! {
+            "calm": wait("calm"),
+            "normal": wait("normal"),
+            "hard": wait("hard"),
+            "rush": wait("rush"),
+        },
+        "step_time_variation_percent": file.at("step_time_variation_percent").number(),
+        "breakdowns": list(file.at("breakdowns").entries(), |(_, size)| entries! {
+            "average_per_day": size.at("average_per_day").number(),
+            "hands_on_minutes": from_to(size.at("hands_on_minutes"), 1.0),
+            "wait_for_part_minutes": from_to(size.at("wait_for_part_hours"), 60.0),
+        }),
+    };
+    let vary = Some(vary).filter(|vary| vary.is_there()).map(|vary| {
+        entries! {
+            "season_percent": vary.at("season_percent").whole(),
+            "week_percent": vary.at("week_percent").whole(),
+            "model_times": vary.at("model_times").number(),
+        }
+    });
+    numbers.add_if_there("orders_vary", vary);
+    numbers
+}
+
+/// What a page draws, with the numbers for the simulator in it. `Err`: it can't be drawn.
+pub fn of_page(file: &Value) -> Result<Value, String> {
+    if let Some(Mistake { place, sentence }) = unreadable(file) {
+        return Err(format!("{place}: {sentence}"));
+    }
+    for (entry, why) in [
+        ("map", "the page draws the hall from it"),
+        ("new_orders", "without it no orders can be made up"),
+        ("money", "without it nobody can say what the factory earns"),
+    ] {
+        if !file.has(entry) {
+            return Err(format!("This factory has no `{entry}`: {why}."));
+        }
+    }
+    let Some(Drawing { steps, .. }) = drawing_of(file) else {
+        return Err("The letters on the map don't fit the steps of this factory.".into());
+    };
+    let machines = file.at("machines").list();
+    let machine = |(place, machine): &(usize, &Value)| {
+        let step = machine.at("step").text();
+        let before = machines[..=*place].iter();
+        let number = before.filter(|it| it.at("step").text() == step).count();
+        let letter = steps.iter().find(|(_, name)| name == step);
+        let letter = letter.map_or("", |(letter, _)| letter);
+        entries! { "sign": format!("{letter}{number}"), "name": format!("{step} {number}") }
+    };
+    let machines: Vec<(usize, &Value)> = machines.iter().enumerate().collect();
+    let squares = file.at("map").at("squares").texts();
+    let in_row = |row: &&str| -> Vec<Value> { row.split_whitespace().map(Value::from).collect() };
+    let names = |of: &str| list(&file.at(of).names(), |name| *name);
+    Ok(entries! {
+        "opens": opens(file),
+        "bikesPerDay": file.at("bikes_per_day").whole(),
+        "workingDays": list(&WORKING_DAYS, |day| *day),
+        "squares": list(&squares, in_row),
+        "machines": list(&machines, machine),
+        "models": names("models"),
+        "colours": file.at("new_orders").at("colours").clone(),
+        "currency": file.at("money").at("currency").clone(),
+        "areas": list(&steps, |(letter, step)| entries! {
+            "sign": letter.to_lowercase(), "step": step.clone(),
+        }),
+        "numbers": of_factory(file),
+        "luck": of_luck(file),
+    })
+}
+
+fn list<From, To: Into<Value>>(all: &[From], each: impl Fn(&From) -> To) -> Vec<Value> {
+    all.iter().map(|one| each(one).into()).collect()
+}
+
+/// The minute of the day when the first shift begins.
+fn opens(file: &Value) -> u64 {
+    let shifts = file.at("shifts").entries().iter();
+    let starts = shifts.map(|(_, shift)| minute(shift.at("start")));
+    starts.min().unwrap_or(0)
+}
+
+fn if_allowed<'a>(file: &'a Value, rules: &str) -> Option<&'a Value> {
+    Some(file.at(rules)).filter(|rules| rules.at("allowed").is_yes())
+}
+
+fn or_1(number: &Value) -> u64 {
+    number.whole().max(1) // not written: 1
+}
+
+fn cents(amount: &Value) -> u64 {
+    (amount.number() * 100.0).round_ties_even() as u64 // the file has no smaller parts
+}
+
+fn from_to(range: &Value, times: f64) -> Vec<Value> {
+    let of = |end| (range.at(end).number() * times).into(); // 0 if there is no range
+    vec![of("shortest"), of("longest")]
+}
+
+/// How many bikes can wait before this step, for all its machines together. A machine for several bikes
+/// has as many times the places, so that all that it can take have room before it.
+fn waiting_places(file: &Value, step: &str) -> Option<u64> {
+    let of_one = file.at("waiting_places_per_machine");
+    let machines = file.at("machines").list().iter();
+    let that_do_it = machines.filter(|machine| steps_of(machine).contains(&step));
+    let bikes: u64 = that_do_it.map(|machine| or_1(machine.at("bikes"))).sum();
+    of_one.has(step).then(|| of_one.at(step).whole() * bikes)
+}
+
+/// Every model is ordered as often as the others: see made_up.rs.
+fn usual_work(file: &Value, step: &str) -> f64 {
+    let models = file.at("models").entries();
+    let minutes = models.iter().map(|(_, model)| model.at("minutes").at(step));
+    let of_all: f64 = minutes.map(Value::number).sum();
+    of_all / models.len() as f64 * file.at("bikes_per_day").number()
+}
+
+fn carts(file: &Value) -> Option<Value> {
+    if !file.has("carts") {
+        return None;
+    }
+    let map = drawing_of(file)?;
+    Some(entries! {
+        "number": file.at("carts").at("number").whole(),
+        "metres_per_minute": file.at("map").at("metres_per_minute").whole(),
+        "map": entries! {
+            "rows": list(&map.rows, String::clone),
+            "metres_per_square": map.metres_per_square,
+            "steps": list(&map.steps, |(letter, step)| {
+                vec![Value::from(letter.clone()), step.clone().into()]
+            }),
+            "machines": list(&map.machines, |(id, step)| vec![id.clone().into(), (*step).into()]),
+        },
+    })
+}
+
+fn in_cents(file: &Value) -> Option<Value> {
+    let money = file.at("money");
+    if !money.is_there() {
+        return None;
+    }
+    let bikes = |what: &'static str| {
+        let models = file.at("models").names();
+        list(&models, |name| cents(money.at("bikes").at(name).at(what)))
+    };
+    let parts = |size: &&str| cents(money.at("repair_parts").at(size));
+    let each_day = money.at("each_day");
+    Some(entries! {
+        "prices": bikes("price"),
+        "materials": bikes("materials"),
+        "rush_order_pays_percent_more": money.at("rush_order_pays_percent_more").whole(),
+        "late_order_costs_percent": money.at("late_order_costs_percent").clone(),
+        "paint_for_a_colour_change": cents(money.at("paint_for_a_colour_change")),
+        "energy_for_a_machine_hour": cents(money.at("energy_for_a_machine_hour")),
+        "repair_parts": list(&file.at("breakdowns").names(), parts),
+        "hour_of_work_after_the_shift": cents(money.at("hour_of_work_after_the_shift")),
+        "conversion_of_a_machine": cents(money.at("conversion_of_a_machine")),
+        "each_day": entries! {
+            "wages": wages_a_day(file),
+            "rent": cents(each_day.at("rent")),
+            "wear_of_the_machines": cents(each_day.at("wear_of_the_machines")),
+            "insurance_and_office": cents(each_day.at("insurance_and_office")),
+        },
+    })
+}
+
+/// For everybody's shift.
+fn wages_a_day(file: &Value) -> u64 {
+    let mut minutes_times_cents = 0;
+    for (group, wage) in [("workers", "worker"), ("mechanics", "mechanic")] {
+        let an_hour = cents(file.at("money").at("wages_an_hour").at(wage));
+        for (_, person) in file.at(group).entries() {
+            let shift = file.at("shifts").at(person.at("shift").text());
+            let minutes = minute(shift.at("end")).saturating_sub(minute(shift.at("start")));
+            minutes_times_cents += minutes * an_hour;
+        }
+    }
+    (minutes_times_cents as f64 / 60.0).round_ties_even() as u64
+}
+
+fn stock(file: &Value) -> Option<Value> {
+    let stock = file.at("stock");
+    if !stock.is_there() {
+        return None;
+    }
+    let materials = needs::materials(file);
+    Some(entries! {
+        "warehouse_cm3": cm3(stock.at("warehouse_m3").number()),
+        "express_percent_more": stock.at("express_costs_percent_more").whole(),
+        "materials": list(&materials, |needs::Material { numbers, .. }| entries! {
+            "step": numbers.step,
+            "colour": numbers.colour,
+            "needs": list(&numbers.needs, |need| *need),
+            "place": vec![Value::from(numbers.place.0), numbers.place.1.into()],
+            "used_on_a_usual_day": numbers.used_on_a_usual_day,
+            "buy_for_days": numbers.buy_for_days,
+            "normal_days": numbers.normal_days,
+            "express_days": numbers.express_days,
+        }),
+    })
+}

@@ -7,10 +7,11 @@ use crate::conversion::Conversion;
 use crate::durations;
 use crate::express::ExpressPart;
 use crate::factory::Factory;
-use crate::from_js::{FromJs, key};
+use crate::from_js::{FromJs, key, to_js};
 use crate::made_up::{self, Kind, Pool, WEEKS, WORKING_DAYS};
 use crate::money::Entry;
 use crate::network::Network;
+use crate::numbers;
 use crate::rules::Rule;
 use crate::simulator::{self, BlockedBike, Event, What};
 use crate::stock::Delivery;
@@ -52,6 +53,14 @@ pub fn factory_mistakes(factory: &JsValue) -> Result<Vec<Mistake>, JsError> {
     let mistakes = check::mistakes(&factory).into_iter();
     let passed_on = |check::Mistake { place, sentence }| Mistake { place, sentence };
     Ok(mistakes.map(passed_on).collect())
+}
+
+/// What the page draws of a factory, as its file describes it, and the numbers for the simulator: `Factory`
+/// in web/src/simulator.ts. It may still have mistakes. An error if it can't be drawn.
+#[wasm_bindgen(js_name = pageNumbers)]
+pub fn page_numbers(factory: &JsValue) -> Result<JsValue, JsError> {
+    let factory = FromJs::from_js(factory).map_err(js_error)?;
+    numbers::of_page(&factory).map(to_js).map_err(js_error)
 }
 
 /// A JavaScript class around a made-up run that nobody has played yet: the same run as in Python.

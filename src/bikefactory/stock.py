@@ -54,30 +54,3 @@ def kinds(factory: Factory) -> list[Kind]:
         full_name = name if its_colour is None else f"{name} {its_colour}"
         found.append(Kind(full_name, material, its_colour, of_it, place, a_day))
     return found
-
-
-def stock_for_rust(factory: Factory) -> "bikefactory_core._Stock | None":
-    if factory.stock is None:
-        return None
-    colours = factory.new_orders.colours if factory.new_orders else ()
-    return {
-        "warehouse_cm3": _cm3(factory.stock.warehouse_m3),
-        "express_percent_more": factory.stock.express_costs_percent_more,
-        "materials": [
-            {
-                "step": factory.steps.index(kind.about.step),
-                "colour": None if kind.colour is None else colours.index(kind.colour),
-                "needs": [kind.needs.get(model, 0) for model in factory.models],
-                "place": kind.place,
-                "used_on_a_usual_day": kind.used_on_a_usual_day,
-                "buy_for_days": kind.about.buy_for_days,
-                "normal_days": kind.about.normal_days,
-                "express_days": kind.about.express_days,
-            }
-            for kind in kinds(factory)
-        ],
-    }
-
-
-def _cm3(m3: float) -> int:
-    return round(m3 * 1_000_000)

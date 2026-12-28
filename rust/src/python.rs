@@ -41,6 +41,35 @@ impl<'a, 'py> FromPyObject<'a, 'py> for Value {
     }
 }
 
+/// The other way: `numbers.rs` gives entries, and Python wants a dict.
+impl<'py> IntoPyObject<'py> for Value {
+    type Target = PyAny;
+    type Output = Bound<'py, PyAny>;
+    type Error = PyErr;
+
+    fn into_pyobject(self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        Ok(match self {
+            Value::Nothing => py.None().into_bound(py),
+            Value::YesOrNo(yes) => yes.into_pyobject(py)?.to_owned().into_any(),
+            // Python tells 8 and 8.0 apart, and where a whole number is needed it must be 8.
+            Value::Number(number) if number.fract() == 0.0 => {
+                (number as i64).into_pyobject(py)?.into_any()
+            }
+            Value::Number(number) => number.into_pyobject(py)?.into_any(),
+            Value::Text(text) => text.into_pyobject(py)?.into_any(),
+            // A pair must be a tuple, and any other list may be one.
+            Value::List(values) => PyTuple::new(py, values)?.into_any(),
+            Value::Entries(entries) => {
+                let dict = PyDict::new(py);
+                for (name, value) in entries {
+                    dict.set_item(name, value)?;
+                }
+                dict.into_any()
+            }
+        })
+    }
+}
+
 /// There are two ways to write "é", which look the same: one sign, or an "e" and an accent. Here both
 /// become the first one (Unicode calls it NFC), so that they are one name. Half a sign becomes `\u{FFFD}`.
 fn one_spelling(text: &Bound<PyString>) -> PyResult<String> {
@@ -80,6 +109,7 @@ mod bikefactory_core {
     use crate::money::Reason;
     use crate::needs;
     use crate::network::{self, Network};
+    use crate::numbers;
     use crate::play_many::Game;
     use crate::rules::Rule;
     use crate::score::Summary;
@@ -182,6 +212,22 @@ mod bikefactory_core {
     fn factory_mistakes(factory: Value) -> Vec<(String, String)> {
         let mistakes = check::mistakes(&factory).into_iter();
         mistakes.map(|it| (it.place, it.sentence)).collect()
+    }
+
+    /// The three of `numbers.rs`, each of a factory without mistakes.
+    #[pyfunction]
+    fn factory_numbers(factory: Value) -> Value {
+        numbers::of_factory(&factory)
+    }
+
+    #[pyfunction]
+    fn luck_numbers(factory: Value) -> Value {
+        numbers::of_luck(&factory)
+    }
+
+    #[pyfunction]
+    fn page_numbers(factory: Value) -> PyResult<Value> {
+        numbers::of_page(&factory).map_err(PyValueError::new_err)
     }
 
     /// See `Kind::limits`.
@@ -396,9 +442,11 @@ mod bikefactory_core {
     #[pymethods]
     impl FloorMap {
         #[new]
-        fn new(drawing: map::Drawing) -> PyResult<FloorMap> {
+        fn new(factory: Value) -> PyResult<FloorMap> {
+            let no_map = || PyValueError::new_err("this factory has no map");
+            let drawing = check::drawing_of(&factory).ok_or_else(no_map)?;
             let made = map::FloorMap::new(&drawing).map(FloorMap);
-            made.map_err(|mistakes| PyValueError::new_err(mistakes.join("\n")))
+            made.map_err(|mistakes| PyValueError::new_err(map::sentences(mistakes)))
         }
 
         /// Of the machines as in the factory file, then of the waiting area of each step, then

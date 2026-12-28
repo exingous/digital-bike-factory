@@ -33,6 +33,10 @@ unsafe extern "C" {
     /// `object[key]` in JavaScript, `undefined` if there is no such key.
     #[wasm_bindgen(method, structural, indexing_getter)]
     fn get(this: &Object, key: &str) -> JsValue;
+    #[wasm_bindgen(constructor)]
+    fn new() -> Object;
+    #[wasm_bindgen(method, structural, indexing_setter)]
+    fn set(this: &Object, key: &str, value: JsValue);
     /// Of an object: `[["Ana", ...], ["Ben", ...]]`.
     #[wasm_bindgen(static_method_of = Object)]
     fn entries(object: &JsValue) -> Vec<JsValue>;
@@ -315,6 +319,24 @@ impl<A: FromJs, B: FromJs> FromJs for (A, B) {
 impl FromJs for JsValue {
     fn from_js(value: &JsValue) -> Result<JsValue, String> {
         Ok(value.clone())
+    }
+}
+
+/// The other way: `numbers.rs` gives entries, and a page wants an object.
+pub fn to_js(value: Value) -> JsValue {
+    match value {
+        Value::Nothing => JsValue::NULL,
+        Value::YesOrNo(yes) => yes.into(),
+        Value::Number(number) => number.into(),
+        Value::Text(text) => text.into(),
+        Value::List(values) => values.into_iter().map(to_js).collect::<Vec<_>>().into(),
+        Value::Entries(entries) => {
+            let object = Object::new();
+            for (name, value) in entries {
+                object.set(&name, to_js(value));
+            }
+            object.into()
+        }
     }
 }
 

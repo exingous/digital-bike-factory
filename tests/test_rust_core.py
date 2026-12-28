@@ -12,13 +12,16 @@ from bikefactory_core import facts, minutes_for_job, network_scores, play_games
 
 from bikefactory.factory import FactoryError, load_factory
 from bikefactory.rules import new_network
+from bikefactory.website_files import factory_for_page
 
 ROOT = Path(__file__).parents[1]
 
 # Runs the files the web page loads, and answers one list of questions.
 ASK_THE_BROWSER_VERSION = """
 import { readFileSync } from "node:fs";
-import { factoryMistakes, initSync, minutesForJob, networkScores } from "./pkg/bikefactory_core.js";
+import {
+  factoryMistakes, initSync, minutesForJob, networkScores, pageNumbers
+} from "./pkg/bikefactory_core.js";
 
 initSync({ module: readFileSync("pkg/bikefactory_core_bg.wasm") });
 const answers = JSON.parse(readFileSync(0, "utf8")).map((question) => {
@@ -162,6 +165,31 @@ def test_python_and_the_browser_refuse_the_same_factories_with_the_same_words(
         "money.bikes.City.price",
         "stock.materials.Paint.express_days",
     }
+
+
+@pytest.mark.usefixtures("browser_version")
+def test_a_factory_file_becomes_the_same_numbers_in_python_and_in_the_browser(
+    tmp_path: Path,
+) -> None:
+    names = (
+        "factory",
+        "factory-with-stock",
+        "factory-with-reputation",
+        "mega-factory-with-seasons",
+    )
+    files = [read_factory(f"{name}.json") for name in names]
+    # A browser puts "1" before "12", wherever they stand in the file.
+    sizes = files[0]["new_orders"]["orders_by_size"]
+    files[0]["new_orders"]["orders_by_size"] = dict(reversed(sizes.items()))
+    answers = []
+    for file in files:
+        (tmp_path / "factory.json").write_text(json.dumps(file), "utf-8")
+        factory = load_factory(tmp_path / "factory.json")
+        answers.append(json.loads(json.dumps(factory_for_page(factory))))
+
+    assert ask_browser("pageNumbers(question)", files) == answers
+    # By hand: 20 people for 8 hours in each of 2 shifts, for $30 an hour, and 2 mechanics for $36.
+    assert answers[0]["numbers"]["money"]["each_day"]["wages"] == 100 * (40 * 8 * 30 + 2 * 8 * 36)
 
 
 @pytest.mark.usefixtures("browser_version")

@@ -85,7 +85,7 @@ pub const FACTORY: Kind = Fields(&[
     Field("map", OrNull, MAP),
     Field("carts", OrNull, CARTS),
     Field("models", Needed, Named(1, &MODEL)),
-    Field("workers", Needed, Named(1, &WORKER)),
+    Field("workers", Needed, Named(0, &WORKER)), // then `check.rs` says what nobody can do
     Field("mechanics", Needed, Named(0, &MECHANIC)),
     Field("breakdowns", Needed, Named(0, &BREAKDOWN)),
     Field("score", Needed, SCORE),
