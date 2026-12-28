@@ -66,7 +66,8 @@ not see the stock and fails with it. Every method can now buy it (E21-S03): each
 the expert rule wins $13,374 ± 843 a week by it over a simple rule. The network and the genetic algorithm learn it in the big training.
 Late bikes cost customers (E21-S02), but only in data/factory-with-reputation.json.
 A machine can do several steps, take several bikes and need several people (E19-S01, D-063), in data/tiny-large-machines.json. Whoever runs the factory
-may also start nothing more now, so that people are kept for a tunnel (E15-S13, D-052), in data/factory-with-waiting.json. Nobody has learned it yet.
+may also start nothing more now, so that people are kept for a tunnel (E15-S13, D-052), in data/factory-with-waiting.json. The network and the genetic algorithm have not learned it yet.
+The expert rule waits there for a machine in the right colour (E15-S14): $4,088 ± 162 a week more in the small factory, $3,527 ± 459 in the mega factory, with few orders and with many.
 The mega factory exists (E19-S02, D-062), `show factory --factory data/mega-factory.json`: 1,250 bikes a day with 32 machines, and it says where each number is from. The
 published methods can play it, and the week earns money only when it is run well. A week takes the network 3.2 s there, 0.3 s in the small one.
 The small factory gets 250 bikes a day and builds about 210 (measured in E19-S02): 500 to 750 bikes are left after 3 weeks. "100% on time" hides that, because orders are due in

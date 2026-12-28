@@ -3664,7 +3664,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory compare --pool tuning` with waiting switched on",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       104
+      ],
+      "model": "opus",
+      "tokens": 297435
+     }
     }
    ]
   },

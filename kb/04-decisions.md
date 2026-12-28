@@ -796,7 +796,8 @@ happened, also a tie or a loss. The genetic algorithm meets the same factory, an
 · Revisit if: the slow player finds nothing to win over the expert rule.
 First measured in E15-S11, tuning weeks, most to win over the expert rule's own answers: mechanic stays +$66 ± 68 a week, van -$15 ± 120, call
 +$99 ± 127, conversion +$379 ± 291. So these leave little room. Letting workers wait is worth much more, but also to the rule: with a simple rule for
-waiting it earns +$5,659 ± 294 (600 fresh weeks) and ties with the published network (network -$571 ± 353), which can't wait. So the expert rule may
+waiting it earns +$5,659 ± 294 (600 fresh weeks) and ties with the published network (network -$571 ± 353), which can't wait.
+(Built in E15-S14, with the orders of D-061: +$4,088 ± 162.) So the expert rule may
 wait too (E15-S14), and the check in E15-S10 is made against that stronger rule.
 
 ## D-055 · Trainings run in the browser, on the website
