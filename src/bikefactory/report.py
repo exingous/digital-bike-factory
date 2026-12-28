@@ -43,6 +43,7 @@ from bikefactory.simulator import (
     DeliveryEvent,
     Event,
     JobEvent,
+    MachineEvent,
     RepairEvent,
     RideEvent,
     Simulation,
@@ -64,6 +65,7 @@ def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     at = partial(clock, day_start=factory.opens, several_days=len(days) > 1)
     parts = [_headline(factory, numbers, days), *_weeks(factory, numbers, run)]
     parts += _seasonal_people(factory, run, log)
+    parts += _machines(factory, log, at)
     parts += _bikes(factory, numbers, log, at)
     parts += _reputation(factory, numbers, run, len(days))
     parts.append(_steps(factory, numbers))
@@ -411,6 +413,32 @@ def _seasonal_people(factory: Factory, run: Simulation, log: Sequence[Event]) ->
         f"Seasonal people, who only come in the weeks when they are asked for, at {each} an hour:\n"
         + table(["Week", *shifts, "Cost"], rows, right=range(1, len(shifts) + 2))
     ]
+
+
+def _machines(factory: Factory, log: Sequence[Event], at: partial[str]) -> list[str]:
+    """What the boss bought."""
+    all_news = [event for event in log if isinstance(event, MachineEvent)]
+    if not all_news or factory.money is None:
+        return []
+    left, lines = cents(factory.money_to_invest or 0), []
+    for news in all_news:
+        row, column = news.square or (0, 0)
+        where = f" It stands at row {row + 1}, column {column + 1}." if news.square else ""
+        if news.price is not None and news.arrives is not None:
+            left -= news.price
+            price, arrives = amount(news.price, factory.money.currency), at(news.arrives)
+            what = f"is bought for {price}. It is delivered on {arrives}."
+        else:
+            jobs = {  # a large machine begins several bikes at once
+                event.minute
+                for event in log
+                if isinstance(event, JobEvent)
+                and (event.what, event.trio.machine) == ("start", news.machine)
+            }
+            what = f"is delivered.{where} Until the end it did {count(len(jobs), 'job')}."
+        lines.append(f"{at(news.minute)}  {news.machine} {what}")
+    lines.append(f"Left to invest: {amount(left, factory.money.currency)}")
+    return ["Machines that the boss bought:\n" + "\n".join(lines)]
 
 
 def _bikes(

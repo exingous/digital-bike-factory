@@ -245,6 +245,15 @@ _MissingEvent = tuple[int, Literal["missing", "there again"], tuple[int | None, 
 _WaitEvent = tuple[int, Literal["waits", "waits no more"], tuple[bool, int], None]
 
 # The week, the shift among those with seasonal people, and how many of them come.
+_MachineEvent = tuple[
+    int,
+    Literal[
+        "machine ordered",
+        "machine delivered",
+    ],
+    tuple[int, tuple[int, int] | None, int | None, int | None],
+    None,
+]
 _AskedForEvent = tuple[int, Literal["asked for"], tuple[int, int, int], None]
 
 # What money can do now for a broken machine, named as in the log.
@@ -481,6 +490,20 @@ class Training:
         whoever played them, if the generation is over now."""
     def now(self) -> dict[str, Any]: ...
 
+class Changes:
+    """What the boss buys during a run, in sentences. rust/src/changes.rs reads
+    them. `days`: all of them, and those that can bring orders."""
+
+    def __init__(
+        self,
+        factory: Mapping[str, Any],
+        sentences: Sequence[str],
+        days: tuple[int, int],
+        whose_luck: str,
+    ) -> None: ...
+    def bought(self) -> list[tuple[str, str]]:
+        """The name of each machine, and that of the offer."""
+
 class Simulation:
     """A run being played, in numbers. `bikefactory.simulator` is the same with names."""
 
@@ -492,6 +515,7 @@ class Simulation:
         breakdowns: Sequence[_BreakdownToCome],
         needs_reputation: Sequence[float],
         plan: _Plan,
+        changes: Changes | None,
     ) -> None: ...
     def copy(self) -> Simulation: ...
     def now(self) -> int: ...
@@ -545,4 +569,5 @@ class Simulation:
         | _MissingEvent
         | _WaitEvent
         | _AskedForEvent
+        | _MachineEvent
     ]: ...

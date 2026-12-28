@@ -315,7 +315,7 @@ pub fn machines_free_in(floor: &Floor, minutes_out: &[f64]) -> Vec<f64> {
         MachineState::Free => 0.0,
         MachineState::InWork => ends_in(floor, machine.until) as f64,
         MachineState::Broken(_) | MachineState::Converting { .. } => out,
-        MachineState::Blocked => NEVER, // nobody knows
+        MachineState::Blocked | MachineState::Away => NEVER, // nobody knows
     });
     free_in.collect()
 }

@@ -91,6 +91,7 @@ mod bikefactory_core {
     use crate::buying::Purchase;
     use crate::call_in::Call;
     use crate::carts::Ride;
+    use crate::changes::{self, Change, MachineNews, Now};
     use crate::check;
     use crate::choices::{Repair, Trio};
     use crate::conversion::Conversion;
@@ -388,6 +389,9 @@ mod bikefactory_core {
     /// The week, the shift of `SeasonalNumbers`, and how many people come.
     type AskedForNumbers = (u64, usize, usize);
 
+    /// Machine, its square, the price, and when it is delivered.
+    type MachineNumbers = (usize, Option<(usize, usize)>, Option<u64>, Option<u64>);
+
     /// There, and what is on its way.
     type InStockNumbers = (u64, Vec<DeliveryNumbers>);
 
@@ -423,6 +427,8 @@ mod bikefactory_core {
         Person(PersonNumbers),
         #[pyo3(transparent)]
         AskedFor(AskedForNumbers),
+        #[pyo3(transparent)]
+        Machine(MachineNumbers),
     }
 
     /// How Python says who chooses: a name, the settings of the expert rule, one weight per fact, or
@@ -469,7 +475,7 @@ mod bikefactory_core {
         /// Of the machines as in the factory file, then of the waiting area of each step, then
         /// IN and OUT.
         fn signs(&self) -> Vec<String> {
-            self.0.signs.clone()
+            self.0.signs().map(String::from).collect()
         }
 
         /// Between two signs of the map.
@@ -691,6 +697,33 @@ mod bikefactory_core {
         drawn.iter().map(breakdown_numbers).collect()
     }
 
+    /// A Python class around what the boss buys, see `changes.rs`.
+    #[pyclass]
+    struct Changes(Vec<Change>);
+
+    #[pymethods]
+    impl Changes {
+        /// A ValueError with the reason if one of them can't be done.
+        #[new]
+        fn new(
+            factory: Value,
+            sentences: Vec<String>,
+            days: (u64, u64),
+            whose_luck: &str,
+        ) -> PyResult<Changes> {
+            changes::read(&factory, &sentences, days, whose_luck)
+                .map(Changes)
+                .map_err(PyValueError::new_err)
+        }
+
+        /// The name of each machine that is bought, and that of the offer.
+        fn bought(&self) -> Vec<(&str, &str)> {
+            let changes = self.0.iter();
+            let names = changes.map(|change| (&*change.name, &*change.offer));
+            names.collect()
+        }
+    }
+
     /// A Python class around the simulator.
     #[pyclass]
     struct Simulation(simulator::Simulation);
@@ -705,12 +738,16 @@ mod bikefactory_core {
             breakdowns: Vec<Breakdown>,
             needs_reputation: Vec<f64>,
             plan: simulator::Plan,
+            changes: Option<&Changes>,
         ) -> PyResult<Simulation> {
             let factory = Factory::new(factory).map_err(PyValueError::new_err)?;
             let needs = needs_reputation;
-            simulator::Simulation::new(factory, orders, percents, breakdowns, needs, plan)
-                .map(Simulation)
-                .map_err(PyValueError::new_err)
+            let changes = changes.map_or(Vec::new(), |changes| changes.0.clone());
+            simulator::Simulation::with_changes(
+                factory, changes, orders, percents, breakdowns, needs, plan,
+            )
+            .map(Simulation)
+            .map_err(PyValueError::new_err)
         }
 
         fn copy(&self) -> Simulation {
@@ -934,6 +971,10 @@ mod bikefactory_core {
                         let about = (when.week, when.shift, *people);
                         ("asked for", Subject::AskedFor(about), None)
                     }
+                    What::Machine(news) => {
+                        let (what, numbers) = machine_news(news);
+                        (what, Subject::Machine(numbers), None)
+                    }
                 };
                 events.push((event.minute, what, subject, options));
             }
@@ -1002,7 +1043,17 @@ mod bikefactory_core {
             Reason::MaterialLeft => "material left",
             Reason::LostCustomers => "lost customers",
             Reason::SeasonalPeople => "seasonal people",
+            Reason::MachineBought => "machine bought",
+            Reason::WorthOfBought => "worth of a bought machine",
         }
+    }
+
+    fn machine_news(news: &MachineNews) -> (&'static str, MachineNumbers) {
+        let (what, price, minute) = match news.now {
+            Now::Ordered { price, arrives } => ("machine ordered", Some(price), Some(arrives)),
+            Now::Delivered => ("machine delivered", None, None),
+        };
+        (what, (news.machine, news.square, price, minute))
     }
 
     fn repair_numbers(repair: &Repair) -> RepairNumbers {

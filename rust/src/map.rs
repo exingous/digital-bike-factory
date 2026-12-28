@@ -25,20 +25,24 @@ pub struct Drawing {
 }
 
 /// Row and column, from 0.
-type Square = (usize, usize);
+pub type Square = (usize, usize);
 
 /// Something that stands on one square, and that carts drive to: a machine, a waiting area or a
 /// door.
+#[derive(Clone)]
 struct Thing {
+    /// Empty for a machine that is not in the hall: not delivered yet (`changes.rs`).
     sign: String,
     name: String,
 }
 
 /// A map without mistakes: everything is there once, and can be reached.
+#[derive(Clone)]
 pub struct FloorMap {
     /// The machines as in the factory file, then the waiting area of each step, then IN and OUT.
-    pub signs: Vec<String>,
+    things: Vec<Thing>,
     machines: usize,
+    metres_per_square: u64,
     /// `metres[from][to]` between any two of them, along the aisles.
     pub metres: Vec<Vec<u64>>,
     /// The drawing, and where each of them is on it: to find the ways again.
@@ -96,23 +100,85 @@ impl FloorMap {
         if !mistakes.is_empty() {
             return Err(mistakes);
         }
-        let mut metres = Vec::new();
-        for &from in &squares {
-            let steps = steps_from(&rows, from);
-            // All can be reached from the entrance, so all can be reached from each other.
-            let to_each = squares
-                .iter()
-                .filter_map(|&(row, column)| steps[row][column]);
-            metres.push(to_each.map(|n| n * drawing.metres_per_square).collect());
-        }
-        let signs = things.into_iter().map(|thing| thing.sign).collect();
-        Ok(FloorMap {
-            signs,
+        let mut map = FloorMap {
+            things,
             machines: drawing.machines.len(),
-            metres,
+            metres_per_square: drawing.metres_per_square,
+            metres: Vec::new(),
             rows: drawing.rows.clone(),
             squares,
-        })
+        };
+        map.measure();
+        Ok(map)
+    }
+
+    fn measure(&mut self) {
+        let rows = signs_in(&self.rows);
+        let from = |&from: &Square| {
+            let steps = steps_from(&rows, from);
+            // All can be reached from the entrance, so all can be reached from each other. 0 for a
+            // machine that is not in the hall: nobody goes there.
+            let to_each = self.squares.iter().map(|&(row, column)| steps[row][column]);
+            let to_each = to_each.map(|steps| steps.unwrap_or(0) * self.metres_per_square);
+            to_each.collect()
+        };
+        self.metres = self.squares.iter().map(from).collect();
+    }
+
+    /// A machine more, after all the others, that is not in the hall yet.
+    pub fn expect_a_machine(&mut self, name: &str) {
+        let thing = Thing {
+            sign: String::new(),
+            name: format!("machine {name}"),
+        };
+        self.things.insert(self.machines, thing);
+        self.squares.insert(self.machines, (0, 0)); // the wall in the corner, until it has a place
+        self.machines += 1;
+        self.measure();
+    }
+
+    /// Puts a machine on this square. Or says why it can't stand there, and then the map is only good to be
+    /// thrown away.
+    pub fn put(&mut self, machine: usize, sign: &str, square: Square) -> Result<(), String> {
+        let place = place_name(square);
+        let rows = signs_in(&self.rows);
+        match rows.get(square.0).and_then(|row| row.get(square.1)) {
+            Some(&AISLE) => {}
+            Some(&WALL) => return Err(format!("there is a wall at {place}")),
+            Some(sign) => {
+                let there = self.things.iter().find(|thing| thing.sign == *sign);
+                let there = there.map_or(sign.to_string(), full);
+                return Err(format!("{there} stands at {place}"));
+            }
+            None => {
+                let (high, wide) = (rows.len(), rows[0].len());
+                return Err(format!("the hall ends at row {high}, column {wide}"));
+            }
+        }
+        self.write(square, sign);
+        self.squares[machine] = square;
+        self.things[machine].sign = sign.to_string();
+        self.measure();
+        let rows = signs_in(&self.rows);
+        let entrance = self.squares[self.entrance()];
+        let mistakes = out_of_reach(&rows, &self.things, &self.squares, entrance);
+        let first = mistakes.into_iter().next();
+        first.map_or(Ok(()), |mistake| Err(format!("then {}", mistake.sentence)))
+    }
+
+    fn write(&mut self, (row, column): Square, sign: &str) {
+        let mut signs: Vec<&str> = self.rows[row].split_whitespace().collect();
+        signs[column] = sign;
+        self.rows[row] = signs.join(" ");
+    }
+
+    /// Of the machines of a step, like W.
+    pub fn letter(&self, step: usize) -> String {
+        self.things[self.area(step)].sign.to_uppercase()
+    }
+
+    pub fn signs(&self) -> impl Iterator<Item = &str> {
+        self.things.iter().map(|thing| &*thing.sign)
     }
 
     /// The squares of a shortest way, with both ends. It walks back down the numbers that `metres` is
@@ -152,12 +218,12 @@ impl FloorMap {
 
     /// The place in `metres` of the door where frames come in.
     pub fn entrance(&self) -> usize {
-        self.signs.len() - 2
+        self.things.len() - 2
     }
 
     /// The place of a sign in `metres`.
     pub fn place(&self, sign: &str) -> Option<usize> {
-        self.signs.iter().position(|known| known == sign)
+        self.signs().position(|known| known == sign)
     }
 }
 
@@ -316,7 +382,8 @@ fn out_of_reach(
     let steps = steps_from(rows, entrance);
     let mut mistakes = Vec::new();
     for (thing, &square) in things.iter().zip(squares) {
-        if steps[square.0][square.1].is_none() {
+        let is_in_the_hall = !thing.sign.is_empty();
+        if is_in_the_hall && steps[square.0][square.1].is_none() {
             let why = if has_aisle(square) {
                 "the aisle beside it does not lead to the door IN"
             } else {

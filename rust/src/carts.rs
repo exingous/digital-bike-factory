@@ -16,6 +16,7 @@ pub struct CartNumbers {
 }
 
 /// The carts of a factory, ready to be used.
+#[derive(Clone)]
 pub struct Carts {
     pub number: usize,
     metres_per_minute: u64,

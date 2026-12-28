@@ -19,12 +19,13 @@
 use crate::buying::{self, Purchase};
 use crate::call_in::{Call, possible_call};
 use crate::carts::{Carts, Ride, next_ride, who_rides_along};
+use crate::changes::{Change, MachineNews, Now};
 use crate::choices::{
     Jobs, Repair, Trio, free_mechanics, list_additions, list_jobs, possible_repairs,
 };
 use crate::conversion::{Conversion, possible_conversions};
 use crate::express::{ExpressPart, possible_express_part};
-use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
+use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, NO_STEP, Order};
 use crate::floor::{
     Area, Bike, BikeState, Broken, Cart, Floor, Leg, Machine, MachineState, MechanicAtWork,
 };
@@ -132,6 +133,8 @@ pub enum What {
     Waits(Person),
     /// Until now: the person starts something, goes home, or could not start anything any more.
     WaitsNoMore(Person),
+    /// The boss buys this machine (`changes.rs`).
+    Machine(MachineNews),
 }
 
 /// A bike that is stuck on a machine.
@@ -187,9 +190,12 @@ impl RunningJob {
     }
 }
 
-/// What never changes during the run.
+/// What never changes during the run. Only the factory does, if the boss has decided that before.
+#[derive(Clone)]
 struct Inputs {
     factory: Factory,
+    /// In the order in which they begin.
+    changes: Vec<Change>,
     /// Every bike of the run, in order of arrival.
     coming: Vec<Bike>,
     /// Every breakdown of the run, in order of time.
@@ -242,6 +248,8 @@ pub struct Simulation {
     running: Vec<RunningJob>,
     /// How many of `Inputs::breakdowns` have had their moment.
     breakdowns_past: usize,
+    /// How many of `Inputs::changes` have begun.
+    changes_begun: usize,
     /// What this minute brings is not over: the shifts of mechanics end now, and somebody may have
     /// to say who of them stays.
     shifts_end: bool,
@@ -282,6 +290,28 @@ impl Simulation {
         factory: Factory,
         orders: Vec<Order>,
         percents: Vec<Vec<u64>>,
+        breakdowns: Vec<Breakdown>,
+        needs_reputation: Vec<f64>,
+        plan: Plan,
+    ) -> Result<Simulation, String> {
+        let changes = Vec::new();
+        Simulation::with_changes(
+            factory,
+            changes,
+            orders,
+            percents,
+            breakdowns,
+            needs_reputation,
+            plan,
+        )
+    }
+
+    /// The same, and the boss buys machines during the run (`changes.rs`).
+    pub fn with_changes(
+        mut factory: Factory,
+        changes: Vec<Change>,
+        orders: Vec<Order>,
+        percents: Vec<Vec<u64>>,
         mut breakdowns: Vec<Breakdown>,
         needs_reputation: Vec<f64>,
         plan: Plan,
@@ -301,17 +331,13 @@ impl Simulation {
                 ));
             }
         }
+        for change in &changes {
+            factory = factory.expect(change)?;
+            breakdowns.extend(&change.breakdowns);
+        }
         // Breakdowns of the same minute keep their order.
         breakdowns.sort_by_key(|breakdown| breakdown.minute);
 
-        let machine = |&step: &usize| Machine {
-            step,
-            state: MachineState::Free,
-            colour: None,
-            exit_spot: Vec::new(),
-            bikes_on_it: 0,
-            until: 0,
-        };
         let cart = Cart {
             before_step: None,
             ride: None,
@@ -324,6 +350,7 @@ impl Simulation {
             blocked: Vec::new(),
         };
         let coming = in_order_of_arrival(&factory, orders);
+        let machines = factory.numbers.machine_steps.iter().copied().map(machine);
         let floor = Floor {
             now: 0,
             orders_end: closing_of(plan.days_with_orders).min(closes),
@@ -332,7 +359,7 @@ impl Simulation {
             reputation: starts_at,
             bikes: Vec::new(),
             unfinished: Vec::new(),
-            machines: factory.numbers.machine_steps.iter().map(machine).collect(),
+            machines: machines.collect(),
             worker_is_busy: vec![false; factory.numbers.workers.len()],
             works: [(); 2].map(|()| seasonal::all_but_seasonal(&factory)),
             worker_until: vec![0; factory.numbers.workers.len()],
@@ -346,6 +373,7 @@ impl Simulation {
             coming,
             breakdowns,
             factory,
+            changes,
             percents,
             needs_reputation,
             closes,
@@ -355,6 +383,7 @@ impl Simulation {
             floor,
             running: Vec::new(),
             breakdowns_past: 0,
+            changes_begun: 0,
             shifts_end: false,
             to_plan: Vec::new(),
             to_buy: Vec::new(),
@@ -597,6 +626,7 @@ impl Simulation {
     fn entries_at(&self, now: Option<u64>) -> Option<Vec<Entry>> {
         let Inputs {
             factory,
+            changes,
             coming,
             closes,
             ..
@@ -613,7 +643,7 @@ impl Simulation {
         let late = self.open_minutes_since(|order| order.deadline, &finished, until);
         let came = self.came();
         let mut entries = money.entries(
-            numbers, coming, &self.log, &came, &finished, &late, *closes, now,
+            numbers, changes, coming, &self.log, &came, &finished, &late, *closes, now,
         );
         // At the very end: until then nobody knows how long the customers will stay away.
         if now.is_none() {
@@ -990,6 +1020,7 @@ impl Simulation {
             }
             self.start_what_is_loaded(); // it is full, or nothing more fits
         }
+        self.go_on_with_changes();
         if !(self.to_plan.is_empty() && self.to_buy.is_empty()) {
             return; // the rest of the morning has to wait for the answer
         }
@@ -1073,6 +1104,49 @@ impl Simulation {
         self.look_for_missing_material();
     }
 
+    /// What the boss buys (`changes.rs`): it is ordered this morning, or delivered now.
+    fn go_on_with_changes(&mut self) {
+        let now = self.floor.now;
+        while let Some(change) = self.inputs.changes.get(self.changes_begun)
+            && change.minute <= now
+        {
+            let (price, arrives) = (change.about.price, change.arrives);
+            let ordered = change.news(Now::Ordered { price, arrives });
+            self.record(ordered);
+            self.changes_begun += 1;
+        }
+        for place in 0..self.changes_begun {
+            let change = &self.inputs.changes[place];
+            let its_place = &mut self.floor.machines[change.machine];
+            // `changes::read` has seen that it fits, so there is always a factory with it.
+            if its_place.state == MachineState::Away
+                && change.arrives <= now
+                && let Ok(factory) = self.inputs.factory.with(change)
+            {
+                *its_place = machine(change.about.step);
+                let delivered = change.news(Now::Delivered);
+                self.record(delivered);
+                self.work_on_in(factory);
+            }
+        }
+    }
+
+    /// The hall has changed, and with it the ways and the places where bikes wait.
+    fn work_on_in(&mut self, factory: Factory) {
+        for (step, &places) in factory.numbers.places.iter().enumerate() {
+            self.floor.areas[step].places = places;
+        }
+        // Copies of this run may go on with the old factory: then `make_mut` makes one of its own.
+        Arc::make_mut(&mut self.inputs).factory = factory;
+        for step in 0..self.floor.areas.len() {
+            while self.floor.areas[step].has_room() && !self.floor.areas[step].blocked.is_empty() {
+                self.let_one_in(step);
+            }
+        }
+        self.send_carts();
+        self.ask_again();
+    }
+
     /// On Monday morning, before anybody orders: was every bike out that was due last week?
     fn judge_the_last_week(&mut self) {
         let now = self.floor.now;
@@ -1153,6 +1227,7 @@ impl Simulation {
             .chain(mechanics::next_change(&self.inputs.factory, &self.floor))
             .chain(arrival.map(|bike| bike.order.release))
             .chain(breakdown.map(|breakdown| breakdown.minute))
+            .chain(self.next_change_of_the_boss())
             .chain((!self.floor.stock.is_empty()).then_some(morning))
             .chain((numbers.reputation.is_some() || numbers.seasonal.is_some()).then_some(monday))
             // The others are asked again when somebody who waits goes home.
@@ -1165,6 +1240,13 @@ impl Simulation {
         // A started job and a ride go on after the last closing.
         let after_closing = job_ends.chain(cart_moments.filter(|&minute| minute > now));
         after_closing.chain(before_closing).min()
+    }
+
+    /// The next morning when a machine is ordered or delivered.
+    fn next_change_of_the_boss(&self) -> Option<u64> {
+        let changes = self.inputs.changes.iter();
+        let mornings = changes.flat_map(|change| [change.minute, change.arrives]);
+        mornings.filter(|&minute| minute > self.floor.now).min()
     }
 
     /// The orders that arrive now. One that needs a better reputation never comes. The bikes of one
@@ -1581,8 +1663,8 @@ impl Simulation {
 
     fn break_machine(&mut self, breakdown: Breakdown) {
         let machine = &mut self.floor.machines[breakdown.machine];
-        if let MachineState::Broken(_) = machine.state {
-            return; // it cannot break twice
+        if let MachineState::Broken(_) | MachineState::Away = machine.state {
+            return; // it cannot break twice, nor before it is here
         }
         let before = machine.state;
         machine.state = MachineState::Broken(Broken {
@@ -1658,6 +1740,22 @@ impl Simulation {
         for one in all {
             self.record(what(one));
         }
+    }
+}
+
+/// One of this step, as it is before anybody has used it.
+fn machine(step: usize) -> Machine {
+    let state = match step {
+        NO_STEP => MachineState::Away,
+        _ => MachineState::Free,
+    };
+    Machine {
+        step,
+        state,
+        colour: None,
+        exit_spot: Vec::new(),
+        bikes_on_it: 0,
+        until: 0,
     }
 }
 

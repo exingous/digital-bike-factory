@@ -147,11 +147,11 @@ fn read_line(cells: [&str; 6], first: Option<First>, factory: &Value) -> Result<
     Ok(line)
 }
 
-/// 12000 as "12,000". No number here gets to a million.
-fn with_commas(number: u64) -> String {
+/// 12000 as "12,000".
+pub(crate) fn with_commas(number: u64) -> String {
     match number {
         0..=999 => number.to_string(),
-        _ => format!("{},{:03}", number / 1000, number % 1000),
+        _ => format!("{},{:03}", with_commas(number / 1000), number % 1000),
     }
 }
 

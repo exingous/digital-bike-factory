@@ -7,6 +7,7 @@ only lay out text.
 """
 
 import argparse
+import dataclasses
 import os
 import shlex
 import sys
@@ -511,7 +512,9 @@ def _show_machines(args: argparse.Namespace) -> str:
         "Sold for: what one gets for such a machine. Delivery: in working days. You have: "
         "machines of this kind in the factory now.",
         "The prices in the files of data/ are examples, not real offers. Type in your own: "
-        '"machines_to_buy" in the file. Nothing can be bought or sold in a run yet.',
+        '"machines_to_buy" in the file.',
+        f"You can spend {shown(factory.money_to_invest or 0)} on them in a run. "
+        "`bikefactory run --help` says how, at `--change`.",
     )
     return "\n\n".join(
         [
@@ -1096,17 +1099,18 @@ def _played(
 ) -> tuple[str, Run, Simulation, Method]:
     """Plays what `run` and `money` were asked for, and writes one of the two texts about it."""
     run, title = _made_up_run(factory, args) if args.week is not None else _own_run(factory, args)
+    run = dataclasses.replace(run, changes=tuple(args.change))
     played = run.start()
     method = method_called(args.rule)
     played.play(method.rule)
     if args.order is not None:
-        text = about_one_order(run.factory, run.days, played, args.order)
+        text = about_one_order(played.factory, run.days, played, args.order)
     else:
         text = (
             f"{title}\n"
             f"Jobs, {ABOUT[args.rule].title}: {ABOUT[args.rule].jobs}.\n"
             f"Mechanic: {ABOUT[args.rule].repairs}.\n\n"
-        ) + about_the_run(run.factory, run.days, played)
+        ) + about_the_run(played.factory, run.days, played)
     return _warning(factory, [method]) + _beginner(method) + text, run, played, method
 
 
@@ -1144,6 +1148,7 @@ def _own_run(factory: Factory, args: argparse.Namespace) -> tuple[Run, str]:
         days,
         draw_variation(factory, days, seed),
         draw_breakdowns(factory, seed, len(days)),
+        whose_luck=f"own days {seed}",
     )
     what = f"Day {days[0].id}" if len(days) == 1 else f"{len(days)} days in a row"
     return run, f"{what}, in the factory of {args.factory}, seed {seed}."
@@ -1282,7 +1287,15 @@ def _add_playing_options(command: argparse.ArgumentParser) -> None:
         "--days",
         type=_one_or_more,
         metavar="D",
-        help=f"only the first D days of it (default: {WEEKS * WORKING_DAYS})",
+        help=f"D days of new orders (default: {WEEKS * WORKING_DAYS}, and 20 is a month)",
+    )
+    command.add_argument(
+        "--change",
+        action="append",
+        default=[],
+        metavar="SENTENCE",
+        help="buy a machine during the run: 'day 6: buy Gear bench for row 4, column 8'. Several "
+        "times for several machines. `show machines` has the offers, `show floor` the places",
     )
     command.add_argument(
         "--rule",

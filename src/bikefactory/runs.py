@@ -54,11 +54,13 @@ class Run:
     breakdowns: tuple[Breakdown, ...]
     season: int = USUAL_SEASON  # what it brings, in percent of what is usual (D-072)
     days_with_orders: int | None = None  # the days after them never bring any: see `Simulation`
+    whose_luck: str = ""  # that a machine breaks down by which is bought during the run
+    changes: tuple[str, ...] = ()  # that the boss decided before it, see `Simulation`
 
     def start(self) -> Simulation:
         """The run at its first choice. Each call begins again from the first morning."""
-        what_comes = self.days, self.variation, self.breakdowns
-        return Simulation(self.factory, *what_comes, self.season, self.days_with_orders)
+        what_comes = self.days, self.variation, self.breakdowns, self.season, self.days_with_orders
+        return Simulation(self.factory, *what_comes, self.changes, self.whose_luck)
 
 
 class Runs:
@@ -79,7 +81,8 @@ class Runs:
         if days < 1:
             raise ValueError(f"a run needs at least 1 day of orders, not {days}")
         made = self._made_up(number, kind, days)
-        return _named(self.factory, made, self._days(made, number, kind, days), days)
+        orders = self._days(made, number, kind, days)
+        return _named(self.factory, made, orders, days, f"{self.pool} {number}")
 
     def started(self, numbers: Iterable[int], kind: Kind = "normal") -> list[Simulation]:
         """The runs with these numbers, each at its first choice: `run(number, kind).start()`, but
@@ -128,11 +131,15 @@ def past_orders(factory: Factory, file: Path, seed: int) -> tuple[Run, bikefacto
     factory = factory.model_copy(update={"bikes_per_day": past.bikes_per_day()})
     made, with_orders = past.run(luck, str(seed)), past.weeks() * WORKING_DAYS
     days = _days(factory, made, with_orders, {"source": file.name}, "my-orders")
-    return _named(factory, made, days, with_orders), past
+    return _named(factory, made, days, with_orders, f"own orders {seed}"), past
 
 
 def _named(
-    factory: Factory, made: bikefactory_core.MadeUpRun, days: tuple[Day, ...], with_orders: int
+    factory: Factory,
+    made: bikefactory_core.MadeUpRun,
+    days: tuple[Day, ...],
+    with_orders: int,
+    whose_luck: str,
 ) -> Run:
     bikes = [bike for order in orders_in_a_row(days) for bike in order.bikes]
     return Run(
@@ -142,6 +149,7 @@ def _named(
         tuple(named_breakdown(factory, numbers) for numbers in made.breakdowns()),
         made.season(),
         with_orders,
+        whose_luck,
     )
 
 
