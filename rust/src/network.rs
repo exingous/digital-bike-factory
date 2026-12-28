@@ -11,8 +11,8 @@
 //! 4. One last sum gives the score of the option. The highest wins. A machine is only converted if the highest
 //!    score is above `YES` (D-048), and so is an express part or a mechanic from home paid for (D-051).
 //!
-//! Learning is changing the numbers, and Python does that. The network only runs here, in training
-//! as on the web page. It only adds and multiplies, which gives the same digits on every computer.
+//! Learning is changing the numbers: see learning.rs. The network only runs here, in training as on the
+//! web page. It only adds and multiplies, which gives the same digits on every computer.
 
 use crate::buying::{self, Purchase, Supply};
 use crate::choices::{Jobs, Repair, Trio};

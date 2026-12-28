@@ -104,19 +104,21 @@ mod bikefactory_core {
         NEXT_BIKE_FACTS, REPAIR_FACTS, REPAIR_LATER_FACTS, SOONER_FACTS,
     };
     use crate::format;
+    use crate::learning::{self, LearningNetwork};
     use crate::made_up::{self, BreakdownSize, Kind, LuckNumbers, Pool};
     use crate::map;
     use crate::money::Reason;
     use crate::needs;
     use crate::network::{self, Network};
     use crate::numbers;
-    use crate::play_many::Game;
+    use crate::play_many::{self, Game};
     use crate::rules::Rule;
     use crate::score::Summary;
     use crate::seasons;
     use crate::simulator::{self, BlockedBike, What};
     use crate::sooner::Help;
     use crate::stock::{Delivery, Used};
+    use crate::training::{self, Played};
     use crate::value::Value;
     use crate::waiting::Person;
     use crate::weighted_sum::Weights;
@@ -318,7 +320,7 @@ mod bikefactory_core {
         // here. `detach` puts it down while we play, because no Python is needed for that, and
         // takes it back at the end. Rust refuses to compile this if a Python object gets in.
         let played = py
-            .detach(|| crate::play_many::play_games(&games, cores))
+            .detach(|| play_many::play_games(&games, cores))
             .map_err(PyValueError::new_err)?;
         Ok(played.into_iter().map(summary_numbers).collect())
     }
@@ -465,6 +467,78 @@ mod bikefactory_core {
         }
     }
 
+    fn during_a_training() -> bool {
+        std::env::var(OPEN_TRAININGS).is_ok_and(|open| open != "0")
+    }
+
+    #[pymodule_export]
+    const GENERATIONS: u64 = training::GENERATIONS;
+    #[pymodule_export]
+    const JUDGING_RUNS: (u64, u64) = (training::JUDGING_RUNS.start, training::JUDGING_RUNS.end);
+
+    #[pyfunction]
+    fn new_network(seed: u64, choices: usize) -> Vec<f64> {
+        learning::new_network(seed, choices)
+    }
+
+    /// `about` and `now` in the file of a new training. `start`: another name than "nothing", and the
+    /// numbers of the network that it goes on with.
+    #[pyfunction]
+    fn begin_network(
+        factory: FactoryNumbers,
+        luck: LuckNumbers,
+        seed: u64,
+        start: Option<(String, Vec<f64>)>,
+    ) -> Value {
+        let new = || {
+            let choices = training::kinds_of_choices(&factory, &luck);
+            ("nothing".into(), learning::new_network(seed, choices))
+        };
+        let (started_from, numbers) = start.unwrap_or_else(new);
+        training::new_file(&LearningNetwork::new(seed, started_from, numbers))
+    }
+
+    /// A Python class around a training that goes on.
+    #[pyclass]
+    struct Training(training::Training);
+
+    #[pymethods]
+    impl Training {
+        #[new]
+        fn new(
+            factory: FactoryNumbers,
+            luck: LuckNumbers,
+            judging_runs: Vec<u64>,
+            file: Value,
+            generations: u64,
+        ) -> PyResult<Training> {
+            training::Training::new(factory, luck, judging_runs, &file, generations)
+                .map(Training)
+                .map_err(PyValueError::new_err)
+        }
+
+        /// All the games that it needs now.
+        fn play(&self, py: Python<'_>, cores: usize) -> PyResult<Vec<Played>> {
+            if !during_a_training() {
+                let message = "a training only plays inside `with training(factory)`, which keeps \
+                               the test runs closed meanwhile";
+                return Err(PoolError::new_err(message));
+            }
+            let play = |place| self.0.play(place);
+            // See `play_games`.
+            py.detach(|| play_many::on_many_cores(self.0.games(), cores, play))
+                .map_err(PyValueError::new_err)
+        }
+
+        fn go_on(&mut self, played: Vec<Played>) -> PyResult<Option<Value>> {
+            self.0.go_on(&played).map_err(PyValueError::new_err)
+        }
+
+        fn now(&self) -> Value {
+            self.0.now()
+        }
+    }
+
     /// How many bikes, model, release, deadline, colour, rush.
     type OrderNumbers = (u64, usize, u64, u64, Option<usize>, bool);
 
@@ -484,8 +558,7 @@ mod bikefactory_core {
         ) -> PyResult<MadeUpRun> {
             let pool = Pool::called(pool).map_err(PyValueError::new_err)?;
             let kind = Kind::called(kind).map_err(PyValueError::new_err)?;
-            let open = std::env::var(OPEN_TRAININGS).unwrap_or("0".into());
-            made_up::MadeUpRun::new(&numbers, pool, number, kind, days, open != "0")
+            made_up::MadeUpRun::new(&numbers, pool, number, kind, days, during_a_training())
                 .map(MadeUpRun)
                 .map_err(PoolError::new_err)
         }

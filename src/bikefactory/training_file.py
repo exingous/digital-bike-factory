@@ -73,6 +73,8 @@ def refuse_another(
     odd = [
         "it played weeks that were made up in another way than today's"
         if name == "runs_fingerprint"
+        else "it drew its random numbers in an earlier version of the program, so it can't go on"
+        if name == "luck"
         else f"{name.replace('_', ' ')} is {was.get(name)}, not {wanted.get(name)}"
         for name in {**was, **wanted}
         if was.get(name) != wanted.get(name)

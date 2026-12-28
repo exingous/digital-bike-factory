@@ -75,6 +75,16 @@ impl Luck {
         }
     }
 
+    /// So many of these distances.
+    pub fn distances(&mut self, how_many: usize) -> Vec<f64> {
+        let mut distances = Vec::with_capacity(how_many + 1);
+        while distances.len() < how_many {
+            distances.extend(self.two_distances());
+        }
+        distances.truncate(how_many); // the second one of the last two may be one too many
+        distances
+    }
+
     /// How long until something happens that comes at any moment, so often on average.
     pub fn time_until(&mut self, times: f64) -> f64 {
         -libm::log(1.0 - self.share()) / times

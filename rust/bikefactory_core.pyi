@@ -6,7 +6,7 @@ src/score.rs, src/seasons.rs, src/stays.rs and src/stock.rs, which explain each 
 """
 
 from collections.abc import Mapping, Sequence
-from typing import Literal, NotRequired, TypedDict
+from typing import Any, Literal, NotRequired, TypedDict
 
 class _Shift(TypedDict):
     start: int
@@ -266,6 +266,13 @@ _Reason = Literal[
 # Minute, reason, cents, order, machine.
 _Entry = tuple[int, _Reason, int, int | None, int | None]
 
+# Profit, score, share of the bikes on time, hours in the factory, colour changes: of one week.
+_Played = tuple[float, float, float, float, float]
+
+class _TrainingFile(TypedDict):
+    about: dict[str, Any]
+    now: dict[str, Any]
+
 class _Network(TypedDict):
     numbers: Sequence[float]  # in the order of src/network.rs
 
@@ -354,6 +361,18 @@ def network_scores(
     """The score the network gives each option of one choice. `facts`: all those of the first
     option, then of the second, and so on, already divided and limited."""
 
+def new_network(seed: int, choices: int) -> list[float]:
+    """Random numbers: it has learned nothing (src/learning.rs). `choices`: for how many of
+    the six kinds in `kinds_of_choices` (src/training.rs) it gets numbers, from the first one on."""
+
+def begin_network(
+    factory: _Factory, luck: _Luck, seed: int, start: tuple[str, Sequence[float]] | None
+) -> _TrainingFile:
+    """A new training. `start`: what to call the network that it goes on with, and its numbers.
+    `None`: from nothing."""
+
+GENERATIONS: int  # of a training, if nobody says otherwise
+JUDGING_RUNS: tuple[int, int]  # the first tuning run that judges, and the one after the last
 WORKING_DAYS: int  # in a week
 MOST_BIKES_IN_AN_ORDER: int  # also of one in a day file
 WEEKS: int  # with new orders, one after the other, in each made-up run
@@ -402,6 +421,25 @@ class FloorMap:
         Only Rust works them out."""
     def metres(self, from_: str, to: str, /) -> int:
         """Along the aisles, between two signs of the map, like "C1" and "w"."""
+
+class Training:
+    """One that goes on (src/training.rs). Raises ValueError if it can't. `generations`: so many are
+    over. A lesson is played, then the judging runs, then the next lesson, and so on."""
+
+    def __init__(
+        self,
+        factory: _Factory,
+        luck: _Luck,
+        judging_runs: Sequence[int],
+        file: _TrainingFile,
+        generations: int,
+    ) -> None: ...
+    def play(self, cores: int) -> list[_Played]:
+        """All the games that it needs now. Raises PoolError outside of a training."""
+    def go_on(self, played: Sequence[_Played]) -> dict[str, Any] | None:
+        """Learns from these games. Gives its averages on the judging runs and the `numbers` of
+        whoever played them, if the generation is over now."""
+    def now(self) -> dict[str, Any]: ...
 
 class Simulation:
     """A run being played, in numbers. `bikefactory.simulator` is the same with names."""

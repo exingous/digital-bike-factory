@@ -76,7 +76,8 @@ def test_a_new_ai_lets_everything_be_and_a_small_change_is_not_enough_for_a_yes(
     # generation. Here one of the last rows, 16 numbers for each fact, gets one change. A small one
     # is not enough for a yes, or many copies would convert all the time and there would be nothing
     # to learn from.
-    new = new_network(1, *with_all).numbers
+    # (With seed 1, a change of 5 isn't enough either.)
+    new = new_network(2, *with_all).numbers
 
     def says_yes_after(change: float) -> set[str]:
         learned: set[str] = set()

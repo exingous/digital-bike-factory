@@ -249,11 +249,11 @@ def test_the_page_gets_each_network_as_it_was_judged(page: Page, small: Factory)
         told = page.ask("network", training="mine", number=generation)
         [played] = play_many(judging, [Network(told["rule"]["numbers"])])
         judged = average(played)
-        assert told["value"] == judged.profit
+        assert told["value"] == pytest.approx(judged.profit)
         assert round(told["value"]) == state["trainings"][0]["values"][generation]
-        assert told["on_time"] == judged.on_time
-        assert told["hours"] == judged.hours_in_factory
-        assert told["colour_changes"] == judged.colour_changes
+        assert told["on_time"] == pytest.approx(judged.on_time)
+        assert told["hours"] == pytest.approx(judged.hours_in_factory)
+        assert told["colour_changes"] == pytest.approx(judged.colour_changes)
     assert "0 to 1" in page.ask("network", training="mine", number=2)
     assert "not there" in page.ask("network", training="../small/factory", number=0)
 

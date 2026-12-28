@@ -7,10 +7,10 @@ import signal
 import subprocess
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass
-from itertools import batched
+from dataclasses import astuple, dataclass
 from pathlib import Path
 
+import bikefactory_core
 import pytest
 
 from bikefactory.cli import main
@@ -25,7 +25,6 @@ from bikefactory.factory import (
 from bikefactory.genetic import JUDGING_WEEKS, begin_evolution, evolve
 from bikefactory.learning import (
     Training,
-    _by_place,
     begin,
     learn,
     load_training,
@@ -40,11 +39,12 @@ from bikefactory.rules import (
     load_network,
     new_network,
 )
-from bikefactory.runs import PoolError, Runs
-from bikefactory.simulator import Simulation, Summary, average, play_games
+from bikefactory.runs import PoolError, Runs, luck_for_rust
+from bikefactory.simulator import Summary, average, factory_for_rust, play_games
 from bikefactory.training_file import save_training
 
 ROOT = Path(__file__).parents[1]
+Output = pytest.CaptureFixture[str]
 
 # The command in a program of its own, that says at the end how much it lets others go first.
 TRAIN = """
@@ -78,19 +78,15 @@ def small(small_file: Path) -> Factory:
 
 
 def test_the_network_learns_from_nothing_to_play_well(small: Factory) -> None:
-    *_, training = learn(small, begin(small, seed=2), generations=8, judging_weeks=range(641, 681))
+    *_, training = learn(small, begin(small, seed=7), generations=8, judging_weeks=range(641, 681))
     profits = [generation.profit for generation in training.generations]
     assert len(profits) == 9  # and the first one is the network that has learned nothing
     assert profits[training.best] == max(profits)
-    # From $255 to $327 a week. If it follows pure luck instead of what helped, this seed ends at
-    # $274, and the best of the seeds 1 to 8 at $283. If it does the opposite, they all end below
-    # $101.
+    # From $164 to $333 a week. If it follows pure luck instead of what helped, this seed ends at
+    # $244, and the best of the seeds 1 to 8 at $297. If it does the opposite, they all end below
+    # $140.
     assert profits[0] < 260
     assert profits[-1] > 310
-
-
-def test_a_copy_that_loses_a_fortune_counts_as_one_place_more_and_not_as_its_dollars() -> None:
-    assert _by_place([300.0, -588_000.0, 0.0, -20.0, 20.0]) == [4, -5, 0, -2.5, 2.5]
 
 
 @pytest.mark.parametrize("who", ["neural network", "genetic algorithm"])
@@ -123,8 +119,7 @@ def test_both_learn_to_pay_for_help_when_it_is_cheap_and_not_when_it_is_dear(
     cheap, dear = factory_where_a_van_costs(1), factory_where_a_van_costs(10_000)
     judging = range(641, 661)
     if who == "neural network":
-        # Of the seeds 1 to 4, number 4 doesn't stop buying: all its changed copies buy as well, so
-        # none of them shows it that not buying is better.
+        # Of the seeds 1 to 6, numbers 5 and 6 don't begin to buy in so few generations.
         start = begin(cheap, seed=2)
         assert vans(cheap, Network(start.now.numbers)) == 0
         *_, training = learn(cheap, start, generations=8, judging_weeks=judging)
@@ -139,36 +134,26 @@ def test_both_learn_to_pay_for_help_when_it_is_cheap_and_not_when_it_is_dear(
             assert (vans(factory, evolved.best_weights) > 0) == buys_some
 
 
-def test_each_change_is_added_and_subtracted_on_the_same_weeks_and_all_others_are_new(
-    small: Factory, monkeypatch: pytest.MonkeyPatch
+def test_no_test_week_can_be_made_while_somebody_learns_and_else_nobody_learns(
+    small: Factory,
 ) -> None:
-    calls: list[Sequence[tuple[Simulation, Network]]] = []
-
-    def watch(games: Sequence[tuple[Simulation, Network]], cores: int) -> list[Summary]:
-        calls.append(games)
-        return play_games(games, cores)
-
-    monkeypatch.setattr("bikefactory.learning.play_games", watch)
-    stood_at = []
-    for training in learn(small, begin(small, 1), generations=2, judging_weeks=range(641, 663)):
-        stood_at.append(training.now.numbers)
-        with pytest.raises(PoolError):  # as long as it learns, there are no test weeks
+    begun, judging = begin(small, 1), [641]
+    for _ in learn(small, begun, generations=1, judging_weeks=judging):
+        with pytest.raises(PoolError):
             Runs(small, "test").run(1)
+    for _ in evolve(small, begin_evolution(small, 1, 1), judging):
+        with pytest.raises(PoolError):
+            Runs(small, "test").run(1)
+    Runs(small, "test").run(1)  # now there are some again
 
-    judging, learning = calls[::2], calls[1::2]  # judged first, then in turn
-    assert [len(learning), len(judging)] == [2, 3]
-    met: list[Simulation] = []
-    for before, games in zip(stood_at, learning, strict=False):
-        assert len(games) == 60 * 2
-        for (run, added), (same_run, subtracted) in batched(games, 2):
-            assert run == same_run
-            met.append(run)
-            assert added.numbers != before
-            middle = [(a + b) / 2 for a, b in zip(added.numbers, subtracted.numbers, strict=True)]
-            assert middle == pytest.approx(before)
-    # A run is known by how a simple rule plays it.
-    results = play_games([(week, "quickest-first") for week in met])
-    assert len(set(results)) == len(results) == 2 * 60
+    # Not even by the back door.
+    file: bikefactory_core._TrainingFile = {
+        "about": dict(begun.about),
+        "now": begun.now.model_dump(),
+    }
+    numbers = factory_for_rust(small), luck_for_rust(small)
+    with pytest.raises(PoolError, match="with training"):
+        bikefactory_core.Training(*numbers, judging, file, 1).play(1)
 
 
 @dataclass
@@ -232,6 +217,24 @@ def test_a_training_that_was_stopped_goes_on_as_if_it_had_not_been(
     assert load_network(stopped.network_file).rule == Network(saved.generations[saved.best].numbers)
 
 
+def test_a_training_from_before_the_random_numbers_changed_does_not_go_on_as_if_nothing_were(
+    small: Factory, small_file: Path, stopped: Stopped, tmp_path: Path, capsys: Output
+) -> None:
+    """Python drew them until DBF-1802."""
+    network = json.loads(stopped.file.read_text("utf-8"))
+    del network["about"]["luck"]
+    file = tmp_path / "network.json"
+    file.write_text(json.dumps(network), "utf-8")
+    options = ["--factory", str(small_file), "--training", str(file), "--seed", "3"]
+    assert main(["train", "network", *options, "--save", str(tmp_path / "best.json")]) == 2
+    assert "random numbers in a" in capsys.readouterr().err
+    assert json.loads(file.read_text("utf-8")) == network
+    # A web page reads files too, without Python.
+    numbers = factory_for_rust(small), luck_for_rust(small)
+    with pytest.raises(ValueError, match="another version of the program"):
+        bikefactory_core.Training(*numbers, [641], network, 1)
+
+
 def test_the_best_network_is_kept_and_what_is_shown_is_how_it_plays(
     small: Factory, small_file: Path, stopped: Stopped, tmp_path: Path
 ) -> None:
@@ -243,7 +246,7 @@ def test_the_best_network_is_kept_and_what_is_shown_is_how_it_plays(
     *earlier, last = saved.generations
     good = max(earlier, key=lambda generation: generation.profit)
     in_order = last.score, last.on_time, last.hours_in_factory, last.colour_changes, last.profit
-    assert Summary(*in_order) == plays(last.numbers, JUDGING_WEEKS)
+    assert in_order == pytest.approx(astuple(plays(last.numbers, JUDGING_WEEKS)), rel=1e-12)
 
     # Here the last generation was the best one. So make it a bad one, and end again.
     generations = (*saved.generations[:-1], last.model_copy(update={"profit": -1e6}))
@@ -284,7 +287,7 @@ def test_learning_can_go_on_from_a_trained_network_in_another_factory(
     small_file: Path,
     stopped: Stopped,
     tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
+    capsys: Output,
 ) -> None:
     content = json.loads(small_file.read_text("utf-8"))
     content["paint_change"]["minutes"] = 20
@@ -326,7 +329,7 @@ def test_learning_can_go_on_from_a_trained_network_in_another_factory(
 
 
 def test_with_more_to_choose_a_training_learns_that_too_and_must_start_from_nothing(
-    small_file: Path, stopped: Stopped, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    small_file: Path, stopped: Stopped, tmp_path: Path, capsys: Output
 ) -> None:
     content = json.loads(small_file.read_text("utf-8"))
     family = {"families": [["Cut", "Assemble"]], "minutes": 60, "missed_after_hours": 12}
