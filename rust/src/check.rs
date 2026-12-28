@@ -582,13 +582,17 @@ fn wrong_large_machines(factory: &Value, found: &mut Found) {
 
 /// It does 1 step for 1 bike with 1 person, in the minutes of the bike.
 pub(crate) fn is_ordinary(machine: &Value) -> bool {
+    steps_of(machine).len() == 1 && !is_large(machine)
+}
+
+/// How long a job takes there is not only a matter of the bike and of one person.
+pub(crate) fn is_large(machine: &Value) -> bool {
     let is_more_than_1 = |entry: &str| machine.at(entry).number() > 1.0;
-    let says_more = is_more_than_1("bikes")
+    is_more_than_1("bikes")
         || is_more_than_1("people")
         || machine.at("in_one_go").is_yes()
         || machine.has("minutes")
-        || machine.has("colour_change_minutes");
-    steps_of(machine).len() == 1 && !says_more
+        || machine.has("colour_change_minutes")
 }
 
 /// `'Cut' and 'Weld'`

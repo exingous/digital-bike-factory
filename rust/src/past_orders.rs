@@ -22,7 +22,7 @@ use crate::value::Value;
 const MOST_WEEKS: u64 = 8;
 const MOST_BIKES: u64 = 12_000;
 
-/// The first line of the table. Others can be there too, and nobody looks at them.
+/// The first line of the table.
 const COLUMNS: [&str; 6] = ["Came in", "Model", "Colour", "Bikes", "Due", "Rush"];
 const YES: [&str; 5] = ["yes", "y", "x", "true", "1"];
 const NO: [&str; 5] = ["no", "n", "", "false", "0"];
@@ -52,58 +52,12 @@ struct Line {
 /// Or all that makes no sense in it: a sentence for each, with the line. `factory`: its file, which has no
 /// mistakes.
 pub fn read(text: &str, factory: &Value) -> Result<PastOrders, Vec<String>> {
-    let rows = csv::rows(text);
-    let Some((head, rows)) = rows.split_first() else {
-        return Err(vec!["The file is empty".into()]);
-    };
-    let place_of = |name: &&str| head.cells.iter().position(|cell| is_same(cell, name));
-    let missing: Vec<&str> = COLUMNS
-        .into_iter()
-        .filter(|name| place_of(name).is_none())
-        .collect();
-    if !missing.is_empty() {
-        return Err(vec![format!(
-            "Line {}: “{}” is missing. The columns are {}",
-            head.line,
-            missing.join("”, “"),
-            COLUMNS.join(", ")
-        )]);
-    }
-    let places = COLUMNS.map(|name| place_of(&name).unwrap_or(0));
-    let table = rows.iter().map(|row| {
-        let cell = |place: usize| shortened(row.cells.get(place).map_or("", |cell| cell));
-        (row.line, places.map(cell))
-    });
-    let table: Vec<(usize, [&str; 6])> = table.collect();
-    let mut dates = table.iter().flat_map(|(_, cells)| [cells[0], cells[4]]);
-    let first = dates.find_map(dates::which_first);
-
-    let (mut lines, mut mistakes) = (Vec::new(), Vec::new());
-    for (line, cells) in table {
-        match read_line(cells, first, factory) {
-            Ok(order) => lines.push(order),
-            Err(why) => mistakes.push(format!("Line {line}: {why}")),
-        }
-    }
-    if mistakes.is_empty() && lines.is_empty() {
-        mistakes.push("There is no order in the file".into());
-    }
-    if !mistakes.is_empty() {
-        return Err(mistakes);
+    let read = |cells: [&str; 6], first| read_line(cells, first, factory);
+    let lines = csv::read(text, COLUMNS, &[0, 4], read)?;
+    if lines.is_empty() {
+        return Err(vec!["There is no order in the file".into()]);
     }
     in_weeks(lines, factory)
-}
-
-/// Large or small letters, and also "Color".
-fn is_same(one: &str, other: &str) -> bool {
-    let simple = |text: &str| text.to_lowercase().replace("colour", "color");
-    simple(one) == simple(other)
-}
-
-/// Without its end quote, a cell goes on until the end of the file.
-fn shortened(cell: &str) -> &str {
-    let end = cell.char_indices().nth(40);
-    end.map_or(cell, |(end, _)| &cell[..end])
 }
 
 fn read_line(cells: [&str; 6], first: Option<First>, factory: &Value) -> Result<Line, String> {
@@ -111,22 +65,15 @@ fn read_line(cells: [&str; 6], first: Option<First>, factory: &Value) -> Result<
     if let Some(empty) = cells[..5].iter().position(|cell| cell.is_empty()) {
         return Err(format!("“{}” is empty", COLUMNS[empty]));
     }
-    let one_of = |what: &str, known: Vec<&str>, said: &str| {
-        let place = known.iter().position(|name| is_same(name, said));
-        place.ok_or_else(|| {
-            let known = known.join(", ");
-            format!("the factory has no {what} “{said}”. It has {known}")
-        })
-    };
     let how_many = bikes.parse().ok();
     let how_many = how_many.filter(|bikes| (1..=MOST_BIKES_IN_AN_ORDER).contains(bikes));
-    let is_one_of = |words: [&str; 5]| words.iter().any(|word| is_same(word, rush));
+    let is_one_of = |words: [&str; 5]| words.iter().any(|word| csv::is_same(word, rush));
     let line = Line {
         came: dates::read(came, first)?,
-        model: one_of("model", factory.at("models").names(), model)?,
-        colour: one_of(
+        model: csv::one_of("model", &factory.at("models").names(), model)?,
+        colour: csv::one_of(
             "colour",
-            factory.at("new_orders").at("colours").texts(),
+            &factory.at("new_orders").at("colours").texts(),
             colour,
         )?,
         bikes: how_many.ok_or_else(|| {

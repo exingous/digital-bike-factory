@@ -34,6 +34,7 @@ pub mod needs;
 pub mod network;
 pub mod numbers;
 pub mod outlook;
+pub mod past_jobs;
 pub mod past_orders;
 pub mod play_many;
 pub mod published;

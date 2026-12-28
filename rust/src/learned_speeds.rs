@@ -74,6 +74,7 @@ impl Known {
 }
 
 /// A job that is over.
+#[derive(Clone)]
 pub struct Finished {
     pub people: Vec<usize>,
     /// More than one only at a large machine that does several in one go. Also one that these bikes skip:
@@ -86,9 +87,9 @@ pub struct Finished {
 }
 
 impl Learning {
-    /// At the start of a run. Takes the true speeds out of the factory: there everybody is average now.
-    /// `None` in a factory where everybody knows them.
-    pub fn begin(factory: &mut Factory) -> Option<Learning> {
+    /// At the start of a run. Takes the true speeds out of the factory: there everybody is average now, or
+    /// as fast as these past jobs show, the oldest first. `None` in a factory where everybody knows them.
+    pub fn begin(factory: &mut Factory, past_jobs: &[Finished]) -> Option<Learning> {
         let numbers = factory.numbers.learned_speeds.clone()?;
         let at_the_start = Known::at_the_start(&numbers);
         let workers = &factory.numbers.workers;
@@ -98,14 +99,18 @@ impl Learning {
                 factory.take_as_known(worker, step, 1.0);
             }
         }
-        Some(Learning {
+        let mut learning = Learning {
             known: true_speeds
                 .iter()
                 .map(|speeds| vec![at_the_start; speeds.len()])
                 .collect(),
             numbers,
             true_speeds,
-        })
+        };
+        for job in past_jobs {
+            learning.learn_from(factory, job);
+        }
+        Some(learning)
     }
 
     /// How long this worker really takes, before chance makes it longer or shorter.

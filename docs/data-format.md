@@ -1040,6 +1040,30 @@ finished. `data/factory.json` doesn't have it yet, because the published network
 - **A stopped job** says nothing about speeds. How much of the work is left can be seen, in minutes at speed 1.0, and not how long the person who began would still have needed.
 - **To give out work, never to judge** ([D-064](../kb/04-decisions.md)): the report only says how far the learned speeds are from the true ones on average, and names nobody.
 
+## Past jobs
+
+A table with the jobs that people really finished, as every spreadsheet saves it (`.csv`). With it everybody starts with the speed that those jobs show, by the
+rules above. **Nobody needs one**: without it everybody starts as average, and is known after some days. It is only for a factory with `learned_speeds`.
+
+```sh
+uv run bikefactory run --week 1 --pool tuning --days 10 --rule expert --factory data/factory-with-learned-speeds.json --past-jobs data/sample-jobs.csv
+```
+
+```
+Person,Step,Model,Day,Minutes
+Adam,Cut,City,2026-03-02,7
+```
+
+- One line is one person, one step and one bike. **Minutes** are whole ones, without the change of colour. Columns, dates and what is between two cells are as for
+  [past orders](#past-orders).
+- **The order of the days counts**, because old jobs are forgotten. The lines can be in any order; those of the same day count from the top down.
+- **Refused**, with each line and its reason, and then nothing is played: a step or model that the factory doesn't have, a step that this model never has or that this person can't
+  do by the factory file, and what is no date or no whole number.
+- **Left out**, and it says how many: jobs of people who don't work here (they may have left), and minutes that can't be right, which is more than 5 times the usual ones or less
+  than a fifth. Then the clock was not stopped, or somebody else had begun the job.
+- **Also left out: every step that a [large machine](#large-machines) does.** The table doesn't say who worked together, and on how many bikes. So it is of little use to the mega
+  factory, where only Decals has no large machine.
+
 ## Large machines
 
 A machine does one step for one bike with one person. One that does more says so

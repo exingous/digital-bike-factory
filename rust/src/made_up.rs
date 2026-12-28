@@ -8,7 +8,7 @@ use crate::changes::{self, Change};
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
 use crate::luck::Luck;
 use crate::seasons::{self, Demand, OrdersVary};
-use crate::simulator::{Plan, Simulation};
+use crate::simulator::{FromTheBoss, Plan, Simulation};
 use crate::value::Value;
 
 pub const WORKING_DAYS: u64 = 5; // in a week
@@ -227,7 +227,19 @@ impl MadeUpRun {
             days_with_orders: self.days - DAYS_TO_FINISH,
             season: self.season,
         };
-        Simulation::with_changes(factory, changes, bikes, percents, breakdowns, needs, plan)
+        let from_the_boss = FromTheBoss {
+            changes,
+            past_jobs: Vec::new(),
+        };
+        Simulation::of_a_boss(
+            factory,
+            from_the_boss,
+            bikes,
+            percents,
+            breakdowns,
+            needs,
+            plan,
+        )
     }
 }
 

@@ -291,6 +291,15 @@ pub struct Simulation {
     log: Vec<Event>,
 }
 
+/// Empty for most runs.
+#[derive(Default)]
+pub struct FromTheBoss {
+    /// Machines to buy, move and sell during the run (`changes.rs`).
+    pub changes: Vec<Change>,
+    /// The oldest first (`past_jobs.rs`). They only count where speeds are learned.
+    pub past_jobs: Vec<Finished>,
+}
+
 impl Simulation {
     /// Opens the factory and goes to the first choice.
     pub fn new(
@@ -301,10 +310,9 @@ impl Simulation {
         needs_reputation: Vec<f64>,
         plan: Plan,
     ) -> Result<Simulation, String> {
-        let changes = Vec::new();
-        Simulation::with_changes(
+        Simulation::of_a_boss(
             factory,
-            changes,
+            FromTheBoss::default(),
             orders,
             percents,
             breakdowns,
@@ -313,10 +321,10 @@ impl Simulation {
         )
     }
 
-    /// The same, and the boss buys, moves and sells machines during the run (`changes.rs`).
-    pub fn with_changes(
+    /// The same, with what the boss of this factory has to say.
+    pub fn of_a_boss(
         mut factory: Factory,
-        changes: Vec<Change>,
+        FromTheBoss { changes, past_jobs }: FromTheBoss,
         orders: Vec<Order>,
         percents: Vec<Vec<u64>>,
         mut breakdowns: Vec<Breakdown>,
@@ -384,7 +392,7 @@ impl Simulation {
             stock: Vec::new(),
         };
         let inputs = Inputs {
-            learning: Learning::begin(&mut factory),
+            learning: Learning::begin(&mut factory, &past_jobs),
             coming,
             breakdowns,
             factory,

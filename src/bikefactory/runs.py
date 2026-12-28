@@ -56,11 +56,13 @@ class Run:
     days_with_orders: int | None = None  # the days after them never bring any: see `Simulation`
     whose_luck: str = ""  # that a machine breaks down by which is bought during the run
     changes: tuple[str, ...] = ()  # that the boss decided before it, see `Simulation`
+    past_jobs: bikefactory_core.PastJobs | None = None  # from which speeds are known at the start
 
     def start(self) -> Simulation:
         """The run at its first choice. Each call begins again from the first morning."""
         what_comes = self.days, self.variation, self.breakdowns, self.season, self.days_with_orders
-        return Simulation(self.factory, *what_comes, self.changes, self.whose_luck)
+        from_the_boss = self.changes, self.whose_luck, self.past_jobs
+        return Simulation(self.factory, *what_comes, *from_the_boss)
 
 
 class Runs:
@@ -134,6 +136,16 @@ def past_orders(factory: Factory, file: Path, seed: int) -> tuple[Run, bikefacto
     made, with_orders = past.run(luck, str(seed)), past.weeks() * WORKING_DAYS
     days = _days(factory, made, with_orders, {"source": file.name}, "my-orders")
     return _named(factory, made, days, with_orders, f"own orders {seed}"), past
+
+
+def past_jobs(factory: Factory, file: Path) -> bikefactory_core.PastJobs:
+    """The jobs of this table, that people really finished. A run that gets them starts with the
+    speeds that they show, and not with everybody as average."""
+    text = file.read_text("utf-8", errors="replace")
+    try:
+        return bikefactory_core.PastJobs(text, factory.model_dump(mode="json"))
+    except ValueError as error:
+        raise DataError(f"{file}: these jobs can't be used.\n{error}") from None
 
 
 def _named(
