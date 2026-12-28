@@ -129,6 +129,21 @@ class Machine(_Record):
         return self != Machine(id=self.id, step=self.step)
 
 
+class Offer(Machine):
+    """A machine that can be bought, or sold if the factory has such a one (D-058). `id` is what a
+    reader calls it."""
+
+    price: float
+    sold_for: float  # what one gets for such a machine
+    there_after_working_days: int
+    where_from: Name  # these numbers: "invented", or where they were found
+
+    @property
+    def machine(self) -> Machine:
+        """As it would stand in the factory."""
+        return Machine(**self.model_dump(include=set(Machine.model_fields)))
+
+
 class Model(_Record):
     minutes: Frozen[int]  # step -> base minutes for one bike; a step left out is skipped
 
@@ -391,6 +406,8 @@ class Factory(_Record):
         default_factory=lambda: FrozenMap({}), exclude_if=lambda places: not places
     )
     machines: tuple[Machine, ...]
+    # Examples, or the offers that the factory really got. Not written out if empty, as above.
+    machines_to_buy: tuple[Offer, ...] = Field(default=(), exclude_if=lambda offers: not offers)
     # Without a map the field is not written out, for the same reason.
     map: FactoryMap | None = Field(default=None, exclude_if=lambda drawn: drawn is None)
     # Without carts a bike is at its next step as soon as there is a place for it, map or not.

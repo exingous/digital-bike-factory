@@ -671,6 +671,109 @@
       "title": "NewOrders",
       "type": "object"
     },
+    "Offer": {
+      "additionalProperties": false,
+      "description": "A machine that can be bought, or sold if the factory has such a one (D-058). `id` is what a\nreader calls it.",
+      "properties": {
+        "also": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Also",
+          "type": "array"
+        },
+        "bikes": {
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "maximum": 1000,
+          "title": "Bikes",
+          "type": "integer"
+        },
+        "colour_change_minutes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Colour Change Minutes"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "in_one_go": {
+          "default": false,
+          "title": "In One Go",
+          "type": "boolean"
+        },
+        "minutes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Minutes"
+        },
+        "people": {
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "maximum": 1000,
+          "title": "People",
+          "type": "integer"
+        },
+        "price": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000000,
+          "title": "Price",
+          "type": "number"
+        },
+        "sold_for": {
+          "maximum": 100000000,
+          "minimum": 0,
+          "title": "Sold For",
+          "type": "number"
+        },
+        "step": {
+          "minLength": 1,
+          "title": "Step",
+          "type": "string"
+        },
+        "there_after_working_days": {
+          "exclusiveMinimum": 0,
+          "maximum": 1000,
+          "title": "There After Working Days",
+          "type": "integer"
+        },
+        "where_from": {
+          "minLength": 1,
+          "title": "Where From",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "step",
+        "price",
+        "sold_for",
+        "there_after_working_days",
+        "where_from"
+      ],
+      "title": "Offer",
+      "type": "object"
+    },
     "OrdersVary": {
       "additionalProperties": false,
       "description": "Orders go up and down (D-072), and `bikes_per_day` is the average. Each number goes as far up\nas down, so it stays the average. rust/src/seasons.rs draws them.",
@@ -1032,6 +1135,14 @@
         "$ref": "#/$defs/Machine"
       },
       "title": "Machines",
+      "type": "array"
+    },
+    "machines_to_buy": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Offer"
+      },
+      "title": "Machines To Buy",
       "type": "array"
     },
     "map": {
