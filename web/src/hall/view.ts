@@ -61,9 +61,8 @@ export class View {
     this.renderer = new THREE.WebGLRenderer({
       ...{ canvas, antialias: true, alpha: true, stencil: true },
     });
-    const { left, right, back, front } = boundsOf(factory);
-    const middle = new THREE.Vector3((left + right) / 2, 0, (back + front) / 2);
-    this.light = new Light(this.scene, this.renderer, middle, [9.8, 7.5]);
+    this.light = new Light(this.scene, this.renderer);
+    this.eye = new Eye(canvas);
 
     const surface = (roughness: number, more = {}) =>
       new THREE.MeshStandardMaterial({ vertexColors: true, roughness, ...more });
@@ -77,18 +76,16 @@ export class View {
     this.edge = new Crowd(edge(), materials, 1, false);
     this.scene.add(this.edge.group);
     this.furnish(factory);
-
-    // At first all machines have to be seen, but not the whole building: so they are larger.
-    const [last, low] = [factory.squares[0].length - 2.2, factory.squares.length - 0.7];
-    const corners = [2.2, last].flatMap((x) => [0.9, low].map((z) => new THREE.Vector3(x, 0, z)));
-    this.eye = new Eye(canvas, corners, middle);
   }
 
-  /** Puts everything in its place again, for another factory in a hall of the same size. The visitor
-   * goes on looking from where they were. */
+  /** Puts everything in its place again, for another factory. The visitor goes on looking from where they
+   * were, or from farther away if the whole hall was seen and is larger now. */
   private furnish(factory: Factory): void {
     const { materials } = this;
+    const [rows, columns] = [factory.squares.length, factory.squares[0].length];
+    const before = this.factory?.squares;
     this.factory = factory;
+    if (before?.length !== rows || before[0].length !== columns) this.look(factory);
     const models = factory.areas.map(({ step }) => {
       this.models[step] ??= (MACHINES[step] ?? plainBench)();
       return this.models[step];
@@ -111,6 +108,24 @@ export class View {
     this.inside.add(...this.parts.map(({ group }) => group));
     this.scene.add(this.inside);
     this.last = undefined;
+  }
+
+  private look(factory: Factory): void {
+    const { squares } = factory;
+    const { left, right, back, front } = boundsOf(factory);
+    const middle = new THREE.Vector3((left + right) / 2, 0, (back + front) / 2);
+    this.light.shineOn(squares[0].length, squares.length, middle);
+    // At first all machines have to be seen, but not the whole building: so they are larger.
+    // A small hall stays as far away as a usual one.
+    const [wide, deep] = [
+      Math.max(squares[0].length / 2 - 2.2, 5.3),
+      Math.max(squares.length / 2 - 0.8, 3.2),
+    ];
+    const [x, z] = [squares[0].length / 2, squares.length / 2 + 0.1];
+    const corners = [x - wide, x + wide].flatMap((x) =>
+      [z - deep, z + deep].map((z) => new THREE.Vector3(x, 0, z)),
+    );
+    this.eye.lookAt(corners, middle);
   }
 
   /** The browser doesn't clean up the memory of the graphics chip by itself. */

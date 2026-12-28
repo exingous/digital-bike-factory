@@ -6,6 +6,10 @@
   padding-bottom: 8px;
   font-weight: 600;
 }
+.create .size {
+  display: flex;
+  gap: 8px;
+}
 .create .side thead th {
   text-align: center;
 }
@@ -118,15 +122,14 @@
 }
 /* The flat hall is too low for it, so there it is below. */
 .below {
-  position: absolute;
   z-index: 3;
-  top: calc(100% + 10px);
-  right: 0;
-  left: 0;
   display: grid;
   justify-content: center;
+  height: 0; /* it lies on what comes next */
 }
 .below .panel {
+  align-self: start;
+  margin-top: 10px;
   background: var(--sky);
 }
 :is(.above, .below) strong {
@@ -175,10 +178,8 @@
 .signs small.machine {
   color: #fff;
 }
-@container (min-width: 560px) {
-  .signs small {
-    display: none;
-  }
+.signs:not([data-small]) small {
+  display: none;
 }
 
 /* The first question. */

@@ -13,7 +13,7 @@ import {
   useState,
 } from "react";
 import { rememberFloors } from "../day.ts";
-import { shape } from "../draw.ts";
+import { NAMED, shape } from "../draw.ts";
 import { FlatPicture } from "../FlatPicture.tsx";
 import { squareName } from "../focus.ts";
 import type { View } from "../hall/view.ts";
@@ -63,6 +63,7 @@ type PlanProps = {
 export function Plan(props: PlanProps) {
   const { factory, marks, picked, onPick, onDrag, hall, view, covered, edges, onLost } = props;
   const { squares } = factory;
+  const { columns, rows } = shape(factory);
   const picture = useRef<Picture>(null);
   const stage = useRef<HTMLDivElement>(null);
   const signs = useRef<HTMLDivElement>(null);
@@ -73,7 +74,6 @@ export function Plan(props: PlanProps) {
     [factory],
   );
   const floorOf = useMemo(() => rememberFloors(factory, moves), [factory, moves]);
-  const { columns, rows } = shape(factory);
 
   const canPick = (square: Square | undefined): square is Square => {
     const sign = square && squares[square[0]]?.[square[1]];
@@ -84,6 +84,8 @@ export function Plan(props: PlanProps) {
   /** The words go with the picture. What is above the picked square never leaves it. */
   const place = useCallback(() => {
     const wide = stage.current?.clientWidth ?? 0;
+    const square = (signs.current?.clientWidth ?? 0) / columns;
+    signs.current?.toggleAttribute("data-small", square < NAMED);
     for (const sign of signs.current?.children ?? []) {
       if (!(sign instanceof HTMLElement)) continue;
       const at = picture.current?.onScreen(sign.dataset.of ?? "");
@@ -93,7 +95,7 @@ export function Plan(props: PlanProps) {
       const x = half === 0 ? at[0] : Math.min(Math.max(at[0], half), wide - half - covered);
       sign.style.transform = `translate(${x.toFixed(1)}px, ${at[1].toFixed(1)}px)`;
     }
-  }, [covered]);
+  }, [covered, columns]);
   // After the flat picture has the new factory. The 3D gets it in its next frame, and says it then.
   useEffect(() => {
     if (!hall) place();
@@ -101,10 +103,13 @@ export function Plan(props: PlanProps) {
 
   const squareAt = ({ clientX, clientY, currentTarget }: PointerEvent) => {
     const { left, top } = currentTarget.getBoundingClientRect();
-    const square = picture.current?.squareAt(clientX - left, clientY - top);
+    const square = picture.current?.squareAt(
+      clientX - left + currentTarget.scrollLeft,
+      clientY - top,
+    );
     return canPick(square) ? square : undefined;
   };
-  const isOnPicture = ({ target }: PointerEvent) => !(target as Element).closest(".above, .below");
+  const isOnPicture = ({ target }: PointerEvent) => !(target as Element).closest(".above");
   // Before the camera hears of it: it must not turn while somebody drags a machine. On a phone a finger
   // that moves scrolls the page, and the button "Move" is there instead.
   const press = (event: PointerEvent) => {
@@ -155,59 +160,61 @@ export function Plan(props: PlanProps) {
     chosen: shown && squareName(shown),
   };
   return (
-    <div
-      ref={stage}
-      className={`stage${over ? " can-ask" : ""}`}
-      style={{ "--shape": columns / rows, "--columns": columns } as React.CSSProperties}
-      onPointerDownCapture={press}
-      onPointerMove={point}
-      onPointerUp={letGo}
-      onPointerCancel={() => {
-        view.current?.eye.rest(false);
-        if (pressed.current?.isDrag) onDrag(pressed.current.from, pressed.current.from, true);
-        pressed.current = undefined;
-      }}
-      onPointerLeave={() => pressed.current === undefined && setOver(undefined)}
-    >
-      {hall ? <Hall {...{ hall, view, covered, edges, onLost }} {...picturing} /> : null}
-      {hall ? null : <FlatPicture {...picturing} />}
-      <div className="signs" ref={signs}>
-        {marks.map(({ sign, text }) => (
-          <div key={sign} className="sign broken" data-of={sign}>
-            <span>{text}</span>
-          </div>
-        ))}
-        {!hall && shown && <i className="square" data-of={squareName(shown)} />}
-        {!hall &&
-          factory.areas.flatMap(({ sign, step }, number) => [
-            <small key={sign} data-of={sign}>
-              {number + 1}
-            </small>,
-            ...factory.machines
-              .filter(({ name }) => name.startsWith(`${step} `))
-              .map((machine) => (
-                <small key={machine.sign} className="machine" data-of={machine.sign}>
-                  {number + 1}
-                </small>
-              )),
-          ])}
-        <button
-          type="button"
-          className="sign about"
-          data-of={squareName(over ?? picked ?? [1, 1])}
-          aria-label={`The hall. ${over ? nameOf(factory, over) : ""}`}
-          aria-description="The arrow keys go from square to square, Enter picks one"
-          onKeyDown={step}
-          onClick={() => over && onPick(over)}
-        />
-        {hall && picked && (
-          <div className="above" data-of={squareName(picked)} data-keep="">
-            {props.children}
-          </div>
-        )}
+    <>
+      <div
+        ref={stage}
+        className={`stage${over ? " can-ask" : ""}`}
+        style={{ "--shape": columns / rows, "--columns": columns } as React.CSSProperties}
+        onPointerDownCapture={press}
+        onPointerMove={point}
+        onPointerUp={letGo}
+        onPointerCancel={() => {
+          view.current?.eye.rest(false);
+          if (pressed.current?.isDrag) onDrag(pressed.current.from, pressed.current.from, true);
+          pressed.current = undefined;
+        }}
+        onPointerLeave={() => pressed.current === undefined && setOver(undefined)}
+      >
+        {hall ? <Hall {...{ hall, view, covered, edges, onLost }} {...picturing} /> : null}
+        {hall ? null : <FlatPicture {...picturing} />}
+        <div className="signs" ref={signs}>
+          {marks.map(({ sign, text }) => (
+            <div key={sign} className="sign broken" data-of={sign}>
+              <span>{text}</span>
+            </div>
+          ))}
+          {!hall && shown && <i className="square" data-of={squareName(shown)} />}
+          {!hall &&
+            factory.areas.flatMap(({ sign, step }, number) => [
+              <small key={sign} data-of={sign}>
+                {number + 1}
+              </small>,
+              ...factory.machines
+                .filter(({ name }) => name.startsWith(`${step} `))
+                .map((machine) => (
+                  <small key={machine.sign} className="machine" data-of={machine.sign}>
+                    {number + 1}
+                  </small>
+                )),
+            ])}
+          <button
+            type="button"
+            className="sign about"
+            data-of={squareName(over ?? picked ?? [1, 1])}
+            aria-label={`The hall. ${over ? nameOf(factory, over) : ""}`}
+            aria-description="The arrow keys go from square to square, Enter picks one"
+            onKeyDown={step}
+            onClick={() => over && onPick(over)}
+          />
+          {hall && picked && (
+            <div className="above" data-of={squareName(picked)} data-keep="">
+              {props.children}
+            </div>
+          )}
+        </div>
       </div>
       {!hall && picked && <div className="below">{props.children}</div>}
-    </div>
+    </>
   );
 }
 

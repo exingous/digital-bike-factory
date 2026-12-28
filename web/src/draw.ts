@@ -40,7 +40,7 @@ export const shape = (factory: Factory) => ({
   rows: factory.squares.length - 2 * CUT + ROOM,
 });
 
-const NAMED = 42; // pixels. In a smaller square nobody could read a name.
+export const NAMED = 42; // pixels. In a smaller square nobody could read a name.
 
 /** Makes the canvas as sharp as the screen, and gives a pen that counts in CSS pixels. */
 export function penFor(

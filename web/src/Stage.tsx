@@ -108,7 +108,7 @@ export function Stage(props: StageProps) {
 
   const thingAt = ({ clientX, clientY, currentTarget }: PointerEvent) => {
     const { left, top } = currentTarget.getBoundingClientRect();
-    return picture.current?.thingAt(clientX - left, clientY - top);
+    return picture.current?.thingAt(clientX - left + currentTarget.scrollLeft, clientY - top);
   };
   const point = (event: PointerEvent) => {
     if (event.type === "pointermove" && event.buttons > 0) return; // somebody turns the factory
@@ -130,7 +130,7 @@ export function Stage(props: StageProps) {
   return (
     <div
       className={`stage${chosen && onAsk ? " can-ask" : ""}`}
-      style={{ "--shape": columns / rows } as React.CSSProperties}
+      style={{ "--shape": columns / rows, "--columns": columns } as React.CSSProperties}
       onPointerMove={point}
       onPointerDown={press}
       onPointerUp={letGo}

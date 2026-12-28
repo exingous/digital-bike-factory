@@ -6,7 +6,7 @@
   padding: 12px 16px 14px;
   outline: none;
 }
-.side ~ .stage {
+.side ~ :is(.stage, .below) {
   order: 0;
 }
 .side ~ :is(footer, .legend) {
@@ -123,7 +123,7 @@
     margin: 0;
     overflow-y: auto;
   }
-  .flat.has-panel :is(.stage, .why-flat) {
+  .flat.has-panel :is(.stage, .below, .why-flat) {
     width: calc(100% - 372px - 2 * var(--edge));
     margin: 0;
   }

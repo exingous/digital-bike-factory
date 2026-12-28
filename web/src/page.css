@@ -82,12 +82,20 @@ button.money:hover {
   color: var(--accent);
 }
 
-/* The flat factory: as wide as the page, but never higher than the screen. */
+/* The flat factory: as wide as the page, but never higher than the screen. In a long hall the squares
+ * don't get smaller than a finger can hit: one moves along it. */
 .flat .stage {
   position: relative;
   width: 100%;
   max-width: max(600px, (100dvh - 230px) * var(--shape));
   margin: 0 auto;
+  overflow: auto hidden;
+}
+.flat .stage > * {
+  width: max(100%, 25px * var(--columns));
+}
+.flat .stage > [role="img"] {
+  position: relative;
   aspect-ratio: var(--shape);
 }
 .flat .stage canvas {
@@ -183,6 +191,9 @@ header .ask {
   inset: 0;
   overflow: hidden;
   pointer-events: none;
+}
+.flat .signs {
+  right: auto; /* as wide as the hall */
 }
 .sign {
   position: absolute;
