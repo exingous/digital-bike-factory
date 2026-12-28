@@ -16,7 +16,7 @@ use crate::stock::StockNumbers;
 
 pub const MINUTES_PER_DAY: u64 = 24 * 60;
 
-/// The step of a machine that is not in the hall: bought and not delivered yet (`changes.rs`). It keeps its
+/// The step of a machine that is not in the hall: not delivered yet, or sold (`changes.rs`). It keeps its
 /// place in all lists, and since it does no step, whoever counts machines never counts it.
 pub const NO_STEP: usize = usize::MAX;
 
@@ -161,6 +161,8 @@ pub struct Breakdown {
 pub struct Factory {
     pub numbers: FactoryNumbers,
     pub carts: Option<Carts>,
+    /// Machines that a sale left as the last ones made for their step: they stay with it (`changes.rs`).
+    pub stay: Vec<usize>,
     /// Each at its place in the factory file, `None` for the ordinary ones. Empty if all are.
     pub(crate) large: Vec<Option<Large>>,
     /// How long the steps take where the usual machines of this factory do them.
@@ -212,6 +214,7 @@ impl Factory {
             ways_by_step(minutes, &numbers.machine_steps, &large, carts.as_ref())
         };
         Ok(Factory {
+            stay: Vec::new(),
             later: usual.minutes.iter().map(later_steps).collect(),
             ways: numbers.base_minutes.iter().map(ways_of).collect(),
             carts,

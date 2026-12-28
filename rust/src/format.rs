@@ -83,6 +83,7 @@ pub const FACTORY: Kind = Fields(&[
     Field("machines", Needed, List(0, &MACHINE)),
     Field("machines_to_buy", Optional, List(0, &OFFER)),
     Field("money_to_invest", OrNull, LARGE_AMOUNT),
+    Field("moving_takes_hours", OrNull, FEW),
     Field("map", OrNull, MAP),
     Field("carts", OrNull, CARTS),
     Field("models", Needed, Named(1, &MODEL)),

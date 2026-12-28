@@ -91,7 +91,7 @@ mod bikefactory_core {
     use crate::buying::Purchase;
     use crate::call_in::Call;
     use crate::carts::Ride;
-    use crate::changes::{self, Change, MachineNews, Now};
+    use crate::changes::{self, Change, Doing, MachineNews, Now};
     use crate::check;
     use crate::choices::{Repair, Trio};
     use crate::conversion::Conversion;
@@ -389,7 +389,7 @@ mod bikefactory_core {
     /// The week, the shift of `SeasonalNumbers`, and how many people come.
     type AskedForNumbers = (u64, usize, usize);
 
-    /// Machine, its square, the price, and when it is delivered.
+    /// Machine, its square, the price, and when it is ready.
     type MachineNumbers = (usize, Option<(usize, usize)>, Option<u64>, Option<u64>);
 
     /// There, and what is on its way.
@@ -697,7 +697,7 @@ mod bikefactory_core {
         drawn.iter().map(breakdown_numbers).collect()
     }
 
-    /// A Python class around what the boss buys, see `changes.rs`.
+    /// A Python class around what the boss buys, moves and sells, see `changes.rs`.
     #[pyclass]
     struct Changes(Vec<Change>);
 
@@ -718,9 +718,11 @@ mod bikefactory_core {
 
         /// The name of each machine that is bought, and that of the offer.
         fn bought(&self) -> Vec<(&str, &str)> {
-            let changes = self.0.iter();
-            let names = changes.map(|change| (&*change.name, &*change.offer));
-            names.collect()
+            let bought = self.0.iter().filter_map(|change| match &change.doing {
+                Doing::Buy { offer, .. } => Some((&*change.name, &**offer)),
+                _ => None,
+            });
+            bought.collect()
         }
     }
 
@@ -1044,7 +1046,9 @@ mod bikefactory_core {
             Reason::LostCustomers => "lost customers",
             Reason::SeasonalPeople => "seasonal people",
             Reason::MachineBought => "machine bought",
+            Reason::MachineSold => "machine sold",
             Reason::WorthOfBought => "worth of a bought machine",
+            Reason::WorthOfSold => "worth of a sold machine",
         }
     }
 
@@ -1052,6 +1056,10 @@ mod bikefactory_core {
         let (what, price, minute) = match news.now {
             Now::Ordered { price, arrives } => ("machine ordered", Some(price), Some(arrives)),
             Now::Delivered => ("machine delivered", None, None),
+            Now::TakenDown { ready } => ("machine taken down", None, Some(ready)),
+            Now::Moved => ("machine moved", None, None),
+            Now::OnSale => ("machine on sale", None, None),
+            Now::Sold { price } => ("machine sold", Some(price), None),
         };
         (what, (news.machine, news.square, price, minute))
     }

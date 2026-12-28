@@ -2,7 +2,8 @@
 //! example a table for decals into a test bench, while a test bench waits for its part.
 //!
 //! Every one that is possible is offered, also where it would be a waste: that is not for the game
-//! to say (D-052).
+//! to say (D-052). Except one: a machine that a sale left as the last one of its step (`changes.rs`) can
+//! only go back to that step.
 //!
 //! A large machine (D-063) is never converted, and nothing becomes one. The ordinary machines of its
 //! steps can be. It does count as a machine that its steps keep: every bike can get them there.
@@ -66,7 +67,10 @@ pub fn possible_conversions(factory: &Factory, floor: &Floor) -> Vec<Conversion>
             let (Some(family), MachineState::Free) = (family, this.state) else {
                 continue;
             };
-            for &to in family.iter().filter(|&&to| to != from) {
+            let stays = factory.stay.contains(&machine);
+            let may_become =
+                |to: usize| to != from && (!stays || factory.usually_does(machine, to));
+            for &to in family.iter().filter(|&&to| may_become(to)) {
                 let one = Conversion {
                     mechanic,
                     machine,
@@ -89,7 +93,7 @@ pub fn possible_conversions(factory: &Factory, floor: &Floor) -> Vec<Conversion>
 const WITHOUT_ONE: [f64; 2] = [-60.0 * HOURS[0], -60.0 * HOURS[1]];
 
 /// Machines at this step that work. Not one that is still being converted, because that can fail.
-fn how_many_work(factory: &Factory, floor: &Floor, step: usize) -> usize {
+pub fn how_many_work(factory: &Factory, floor: &Floor, step: usize) -> usize {
     let machines = floor.machines.iter().enumerate();
     let does_it = |place, machine| factory.steps_of(place, machine).contains(&step);
     machines

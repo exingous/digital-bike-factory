@@ -170,7 +170,9 @@ _REASONS: dict[Reason, str] = {
     "mechanic called in": "Mechanics called in",
     "conversion": "Converted machines",
     "machine bought": "Machines bought",
+    "machine sold": "Machines sold",
     "worth of a bought machine": "Still worth",
+    "worth of a sold machine": "Worth given up",
     "wages": "Wages",
     "rent": "Rent",
     "wear of the machines": "Wear of the machines",
@@ -227,7 +229,9 @@ def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
         "mechanic called in": count(sums.times["mechanic called in"], "call"),
         "conversion": count(sums.times["conversion"], "conversion"),
         "machine bought": count(sums.times["machine bought"], "machine"),
+        "machine sold": count(sums.times["machine sold"], "machine"),
         "worth of a bought machine": "what was bought, at the end",
+        "worth of a sold machine": "what was sold, at the end if it had stayed",
     }
     not_on_time = ""
     if late or never:
@@ -266,7 +270,9 @@ def _reason_by_reason(sums: Accounts, shown: _Shown, details: Mapping[Reason, st
         "mechanic who stays",
         "mechanic called in",
         "machine bought",
+        "machine sold",
         "worth of a bought machine",
+        "worth of a sold machine",
     )
     by_choice = [why for why in BY_CHOICE if why not in only_if_any or sums.times[why]]
     lines = [

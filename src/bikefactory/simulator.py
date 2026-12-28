@@ -253,14 +253,21 @@ class AskedForEvent:
 
 @dataclass(frozen=True)
 class MachineEvent:
-    """The boss buys a machine (rust/src/changes.rs)."""
+    """The boss buys, moves or sells a machine (rust/src/changes.rs)."""
 
     minute: int
-    what: Literal["machine ordered", "machine delivered"]
+    what: Literal[
+        "machine ordered",
+        "machine delivered",
+        "machine taken down",
+        "machine moved",
+        "machine on sale",
+        "machine sold",
+    ]
     machine: str
     square: tuple[int, int] | None  # row and column from 0, where it stands or will stand
-    price: int | None  # in cents, for "ordered"
-    arrives: int | None  # the minute when it is delivered, for "ordered"
+    price: int | None  # in cents, for "ordered" and "sold"
+    ready: int | None  # the minute when it can be used, for "ordered" and "taken down"
 
 
 @dataclass(frozen=True)
@@ -521,8 +528,8 @@ class Simulation:
         """Whoever chooses knows that only the first `days_with_orders` days can bring orders.
         `None`: all of them can, also those that turn out to bring none.
 
-        `changes`: what the boss buys, like "day 6: buy Paint booth for row 4, column 8". A
-        DataError if one can't be done. A bought machine breaks down by the luck of that name."""
+        `changes`: what the boss buys, moves and sells, like "day 6: sell weld-2". A DataError if
+        one can't be done. A bought machine breaks down by the luck of that name."""
         numbers = run_for_rust(factory, days, variation, breakdowns, season, days_with_orders)
         of_the_boss = None
         if changes:
@@ -744,10 +751,17 @@ class Simulation:
                 events.append(
                     AskedForEvent(event[0], event[1], week + 1, self._seasonal[shift], people)
                 )
-            elif event[1] in ("machine ordered", "machine delivered"):
-                machine, square, price, arrives = event[2]
+            elif event[1] in (
+                "machine ordered",
+                "machine delivered",
+                "machine taken down",
+                "machine moved",
+                "machine on sale",
+                "machine sold",
+            ):
+                machine, square, price, ready = event[2]
                 name = self._factory.machines[machine].id
-                events.append(MachineEvent(event[0], event[1], name, square, price, arrives))
+                events.append(MachineEvent(event[0], event[1], name, square, price, ready))
             elif event[1] in ("converting", "converted", "not converted"):
                 conversion = self._named_conversion(event[2])
                 events.append(ConversionEvent(event[0], event[1], conversion, event[3]))

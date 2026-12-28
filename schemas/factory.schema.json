@@ -1264,6 +1264,20 @@
       "default": null,
       "title": "Money To Invest"
     },
+    "moving_takes_hours": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "maximum": 1000,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Moving Takes Hours"
+    },
     "new_orders": {
       "anyOf": [
         {

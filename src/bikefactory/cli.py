@@ -1294,8 +1294,9 @@ def _add_playing_options(command: argparse.ArgumentParser) -> None:
         action="append",
         default=[],
         metavar="SENTENCE",
-        help="buy a machine during the run: 'day 6: buy Gear bench for row 4, column 8'. Several "
-        "times for several machines. `show machines` has the offers, `show floor` the places",
+        help="buy, move or sell a machine during the run: 'day 6: buy Gear bench for row 4, "
+        "column 8', 'day 6: move weld-2 to row 4, column 8' or 'day 6: sell weld-2'. Several times "
+        "for several changes. `show machines` has the offers, `show floor` the places",
     )
     command.add_argument(
         "--rule",

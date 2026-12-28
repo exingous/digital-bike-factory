@@ -314,8 +314,8 @@ pub fn machines_free_in(floor: &Floor, minutes_out: &[f64]) -> Vec<f64> {
     let free_in = machines.map(|(machine, &out)| match machine.state {
         MachineState::Free => 0.0,
         MachineState::InWork => ends_in(floor, machine.until) as f64,
-        MachineState::Broken(_) | MachineState::Converting { .. } => out,
-        MachineState::Blocked | MachineState::Away => NEVER, // nobody knows
+        state if state.is_out() => out,
+        _ => NEVER, // blocked, and nobody knows until when. Or not in the hall
     });
     free_in.collect()
 }

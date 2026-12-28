@@ -416,7 +416,7 @@ def _seasonal_people(factory: Factory, run: Simulation, log: Sequence[Event]) ->
 
 
 def _machines(factory: Factory, log: Sequence[Event], at: partial[str]) -> list[str]:
-    """What the boss bought."""
+    """What the boss bought, moved and sold."""
     all_news = [event for event in log if isinstance(event, MachineEvent)]
     if not all_news or factory.money is None:
         return []
@@ -424,21 +424,34 @@ def _machines(factory: Factory, log: Sequence[Event], at: partial[str]) -> list[
     for news in all_news:
         row, column = news.square or (0, 0)
         where = f" It stands at row {row + 1}, column {column + 1}." if news.square else ""
-        if news.price is not None and news.arrives is not None:
-            left -= news.price
-            price, arrives = amount(news.price, factory.money.currency), at(news.arrives)
-            what = f"is bought for {price}. It is delivered on {arrives}."
-        else:
-            jobs = {  # a large machine begins several bikes at once
-                event.minute
-                for event in log
-                if isinstance(event, JobEvent)
-                and (event.what, event.trio.machine) == ("start", news.machine)
-            }
-            what = f"is delivered.{where} Until the end it did {count(len(jobs), 'job')}."
+        price = amount(news.price or 0, factory.money.currency)
+        ready = at(news.ready or 0)
+        jobs = {  # a large machine begins several bikes at once
+            event.minute
+            for event in log
+            if isinstance(event, JobEvent)
+            and (event.what, event.trio.machine) == ("start", news.machine)
+            and event.minute >= news.minute
+        }
+        then = f"{where} From then on it did {count(len(jobs), 'job')}."
+        what = {
+            "machine ordered": f"is bought for {price}. It is delivered on {ready}.",
+            "machine delivered": f"is delivered.{then}",
+            "machine taken down": f"is taken down. It works again on {ready}.",
+            "machine moved": f"works again.{then}",
+            "machine on sale": "is on sale. It ends its job first.",
+            "machine sold": f"is sold for {price} and leaves the hall.",
+        }[news.what]
+        left += {"machine ordered": -1, "machine sold": 1}.get(news.what, 0) * (news.price or 0)
         lines.append(f"{at(news.minute)}  {news.machine} {what}")
+    sold = {news.machine for news in all_news if news.what == "machine sold"}
+    lines += [
+        f"{news.machine} is not sold: it was still needed when the run ended."
+        for news in all_news
+        if news.what == "machine on sale" and news.machine not in sold
+    ]
     lines.append(f"Left to invest: {amount(left, factory.money.currency)}")
-    return ["Machines that the boss bought:\n" + "\n".join(lines)]
+    return ["What the boss changed:\n" + "\n".join(lines)]
 
 
 def _bikes(
