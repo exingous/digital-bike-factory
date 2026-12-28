@@ -882,6 +882,12 @@ method ever does it. Choices of Claude, 2026-12-28:
   for $18,000 costs $20,052, so a sale pays only after about 100 days, however short the run is. A new machine breaks down as often as an old one.
 - Moving takes 2 opening hours for a bench and up to 40 for a paint booth (invented), and nobody of the factory is needed.
 - The last machine that a sale leaves for a step stays with it: the genetic algorithm converted the last test bench, and every bike was stuck in 145 of 243 short runs.
+Built (E13-S05): `bikefactory advice` says what to buy or sell first, in one sentence, with the margin of error and the weeks until it is paid back. Choices of Claude, 2026-12-28:
+- 32 runs choose the best one and 64 others judge it, with every season as often. It stops at 4 changes: after more, whoever runs the factory has to learn it again first.
+- A machine is there from the first day of a run, so a long delivery needs no long run. Its price counts by what it wears off, so everything hangs on how long a machine lasts (Q31).
+- Today, with seasons: with the expert rule a paint booth brings $1,243 ± 518 more a week and is paid back in 28 weeks, and nothing else pays. With the network, buy nothing. So who runs the
+  factory does matter, other than in the first measurement: one asks with the method that one wants to work with.
+- Runs have 3 weeks of orders, which says too little for a machine that bikes wait for: with 6 weeks the same booth brings $2,991 ± 1,206.
 
 ## D-060 · Each factory has its own network and its own genetic algorithm
 Status: accepted · 2026-12-26 · Decided by: Leo, Claude (when to train again) · Resolves: Q24
