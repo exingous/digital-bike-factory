@@ -2530,7 +2530,7 @@ D-056, step 1, second part of E18-S04. In two PRs: money to invest and the size 
 
 > As the boss of a bike factory, I want to train for my factory on the page, so that I install nothing.
 
-D-055. Web Workers, one for each core, and SIMD. In the final build measure Safari and Firefox too. D-060: every new factory is trained, and the page says when a change makes a new training worth it.
+D-055. Web Workers, one for each core, and SIMD. In the final build measure Safari and Firefox too. D-060: every new factory is trained, and the page says when a change makes a new training worth it. From E18-S02: a training never plays by itself (`games`, `play`, `goOn` of `Training` in rust/src/browser.rs), so each Web Worker can play a part. The fingerprints of the factory, the facts and the runs are still made in Python: they have to move to Rust first, or the page can't refuse the file of another factory. Picking the best generation is in Python too.
 
 **Acceptance criteria**
 
