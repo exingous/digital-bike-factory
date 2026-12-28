@@ -4,10 +4,12 @@
 //! A run comes from one of four pools, and number 3 of a pool is always the same run. The name of
 //! the pool is part of the name of all its luck, so no number of one pool can give a run of another.
 
+use crate::changes::{self, Change};
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
 use crate::luck::Luck;
 use crate::seasons::{self, Demand, OrdersVary};
 use crate::simulator::{Plan, Simulation};
+use crate::value::Value;
 
 pub const WORKING_DAYS: u64 = 5; // in a week
 pub const WEEKS: u64 = 3; // with new orders, one after the other, in each run
@@ -122,6 +124,8 @@ pub struct MadeUpRun {
     pub days: u64,
     /// See `seasons.rs`.
     pub season: u64,
+    /// Whose luck all of it is.
+    pub whose: String,
 }
 
 /// What one customer wants: some bikes that are all the same.
@@ -194,12 +198,24 @@ impl MadeUpRun {
             ),
             days: days + DAYS_TO_FINISH,
             season,
+            whose,
             orders,
         })
     }
 
     /// The run at its first choice.
     pub fn start(&self, factory: Factory) -> Result<Simulation, String> {
+        self.start_with(Vec::new(), factory)
+    }
+
+    /// The same, and the boss does what the file of the factory plans (`changes.rs`).
+    pub fn start_as_planned(&self, factory: Factory, file: &Value) -> Result<Simulation, String> {
+        let days = (self.days, self.days - DAYS_TO_FINISH);
+        let changes = changes::read(file, &changes::planned_in(file), days, &self.whose)?;
+        self.start_with(changes, factory)
+    }
+
+    fn start_with(&self, changes: Vec<Change>, factory: Factory) -> Result<Simulation, String> {
         // For the simulator each bike is an order of its own.
         let of_one = |order: &BikesOrdered| vec![order.each.clone(); order.quantity as usize];
         let bikes = self.orders.iter().flat_map(of_one).collect();
@@ -211,7 +227,7 @@ impl MadeUpRun {
             days_with_orders: self.days - DAYS_TO_FINISH,
             season: self.season,
         };
-        Simulation::new(factory, bikes, percents, breakdowns, needs, plan)
+        Simulation::with_changes(factory, changes, bikes, percents, breakdowns, needs, plan)
     }
 }
 

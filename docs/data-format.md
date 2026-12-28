@@ -72,7 +72,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `machines[].id` | machine name, unique | `"cut-1"` |
 | `machines[].step` | the step it performs; a step may have several machines | `"Cut"` |
 | `machines[].also`, `.in_one_go`, `.bikes`, `.people`, `.minutes`, `.colour_change_minutes` | optional: a [large machine](#large-machines) | see there |
-| `machines_to_buy[]`, `money_to_invest` | optional, and only with `money`: which [machines can be bought and sold](#machines-to-buy), see there | |
+| `machines_to_buy[]`, `money_to_invest`, `planned_changes[]` | optional, and only with `money`: which [machines can be bought and sold](#machines-to-buy), see there | |
 | `map` | optional: where everything stands ([below](#the-map)) | see below |
 | `map.metres_per_square`, `map.metres_per_minute` | size of a square and pace of a cart, integers, 1 to 1000 | `6`, `60` |
 | `map.signs.<letter>` | the step that the letter stands for in the drawing; each step has one, A to Z | `{"C": "Cut", ...}` |
@@ -1132,8 +1132,9 @@ uv run bikefactory run --week 3 --days 20 --factory data/factory-with-machines-t
 | `moving_takes_hours` | how long such a machine stands still when it is moved, integer, 1 to 1000 |
 | `where_from` | where these numbers were found, or "invented" |
 
-Beside the list, optional and invented in `data/`: `money_to_invest`, what you can spend on machines in a run. A sale adds
-to it.
+Beside the list, both optional: `money_to_invest`, what you can spend on machines in a run (a sale adds to it; invented in
+`data/`), and `planned_changes`, the same sentences as after `--change`. They happen in every run in this factory. "My factory"
+on the website writes them into the file, so the website and `bikefactory run --pool website --week 1` play the same.
 
 A method that learned in a factory is still made for it when these offers change, because no method buys a machine
 ([D-059](../kb/04-decisions.md)).

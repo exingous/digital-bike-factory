@@ -1301,6 +1301,15 @@
       "title": "People May Wait",
       "type": "boolean"
     },
+    "planned_changes": {
+      "default": [],
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Planned Changes",
+      "type": "array"
+    },
     "reputation": {
       "anyOf": [
         {

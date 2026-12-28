@@ -87,6 +87,8 @@ class Runs:
     def started(self, numbers: Iterable[int], kind: Kind = "normal") -> list[Simulation]:
         """The runs with these numbers, each at its first choice: `run(number, kind).start()`, but
         without giving everything a name first. That takes much longer than making the run."""
+        if self.factory.planned_changes:  # their machines need names too
+            return [self.run(number, kind).start() for number in numbers]
         factory, days = factory_for_rust(self.factory), WEEKS * WORKING_DAYS
 
         def started(number: int) -> Simulation:

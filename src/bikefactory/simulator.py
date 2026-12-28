@@ -528,11 +528,12 @@ class Simulation:
         """Whoever chooses knows that only the first `days_with_orders` days can bring orders.
         `None`: all of them can, also those that turn out to bring none.
 
-        `changes`: what the boss buys, moves and sells, like "day 6: sell weld-2". A DataError if
-        one can't be done. A bought machine breaks down by the luck of that name."""
+        `changes`: what the boss buys, moves and sells, like "day 6: sell weld-2", on top of what
+        the factory file plans. A DataError if one can't be done. A bought machine breaks down by
+        the luck of that name."""
         numbers = run_for_rust(factory, days, variation, breakdowns, season, days_with_orders)
         of_the_boss = None
-        if changes:
+        if changes := (*factory.planned_changes, *changes):
             of_plan = numbers["plan"]["days"], numbers["plan"]["days_with_orders"]
             file = factory.model_dump(mode="json")
             try:

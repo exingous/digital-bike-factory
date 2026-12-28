@@ -421,6 +421,8 @@ class Factory(_Record):
     machines_to_buy: tuple[Offer, ...] = Field(default=(), exclude_if=lambda offers: not offers)
     # What the boss can spend on them in a run (rust/src/changes.rs). Not written out if left out.
     money_to_invest: float | None = Field(default=None, exclude_if=lambda money: money is None)
+    # What the boss buys, moves and sells in each run: "day 6: sell weld-2". Not written if empty.
+    planned_changes: tuple[Name, ...] = Field(default=(), exclude_if=lambda lines: not lines)
     # Without a map the field is not written out, for the same reason.
     map: FactoryMap | None = Field(default=None, exclude_if=lambda drawn: drawn is None)
     # Without carts a bike is at its next step as soon as there is a place for it, map or not.

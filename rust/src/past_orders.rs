@@ -280,6 +280,7 @@ impl PastOrders {
             ),
             days: days + DAYS_TO_FINISH,
             season: USUAL,
+            whose: format!("own orders {luck}"), // of the machines that are bought
             orders: self.orders.clone(),
         }
     }
