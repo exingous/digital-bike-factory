@@ -19,7 +19,7 @@ use crate::buying::{self, Purchase};
 use crate::call_in::{Call, possible_call};
 use crate::carts::{Carts, Ride, next_ride, who_rides_along};
 use crate::choices::{
-    Jobs, Repair, Trio, free_mechanics, possible_additions, possible_jobs, possible_repairs,
+    Jobs, Repair, Trio, free_mechanics, list_additions, list_jobs, possible_repairs,
 };
 use crate::conversion::{Conversion, possible_conversions};
 use crate::express::{ExpressPart, possible_express_part};
@@ -934,9 +934,10 @@ impl Simulation {
     fn list_choices(&mut self) {
         self.repairs = Vec::new();
         self.conversions = Vec::new();
-        self.jobs = Jobs::default();
+        self.jobs.clear();
         if let Some(loading) = &self.floor.loading {
-            self.jobs = possible_additions(&self.inputs.factory, &self.floor, loading);
+            let factory = &self.inputs.factory;
+            list_additions(factory, &self.floor, loading, &mut self.jobs);
             if !self.jobs.trios.is_empty() {
                 return;
             }
@@ -963,7 +964,7 @@ impl Simulation {
         }
         let is_all = self.conversions.is_empty() && self.repairs.is_empty();
         if is_all && !self.waiting.no_more_jobs {
-            self.jobs = possible_jobs(factory, &self.floor);
+            list_jobs(factory, &self.floor, &mut self.jobs);
         }
     }
 
