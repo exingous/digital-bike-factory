@@ -132,7 +132,8 @@ def test_python_and_the_browser_refuse_the_same_factories_with_the_same_words(
     tmp_path: Path,
 ) -> None:
     one = read_factory("factory-with-stock.json")
-    for more in ("factory-with-reputation.json", "factory-with-seasons.json"):
+    others = "reputation", "seasons", "machines-to-buy"
+    for more in (f"factory-with-{other}.json" for other in others):
         one |= read_factory(more) | {"stock": one["stock"]}
     one["machines"][13] |= {"bikes": 4, "people": 2, "minutes": 40}  # a paint booth: a large one
     five_ways = deepcopy(one)

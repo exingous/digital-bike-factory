@@ -62,6 +62,9 @@ const ABOVE_0: Kind = Number(&[Above(0.0)]);
 /// The limit catches a slip of the keyboard, and keeps every sum exact.
 const AMOUNT: Kind = Number(&[AtLeast(0.0), AtMost(1_000_000.0), WholeCents]);
 const PRICE: Kind = Number(&[Above(0.0), AtMost(1_000_000.0), WholeCents]);
+/// Of a machine: a whole paint line can cost more than a million.
+const LARGE_AMOUNT: Kind = Number(&[AtLeast(0.0), AtMost(100_000_000.0), WholeCents]);
+const LARGE_PRICE: Kind = Number(&[Above(0.0), AtMost(100_000_000.0), WholeCents]);
 const CUBIC_METRES: Kind = Number(&[AtLeast(0.000_001), AtMost(1_000_000.0)]);
 
 pub const FACTORY: Kind = Fields(&[
@@ -78,6 +81,7 @@ pub const FACTORY: Kind = Fields(&[
     Field("steps", Needed, List(1, &Name)),
     Field("waiting_places_per_machine", Optional, Named(0, &COUNT)),
     Field("machines", Needed, List(0, &MACHINE)),
+    Field("machines_to_buy", Optional, List(0, &OFFER)),
     Field("map", OrNull, MAP),
     Field("carts", OrNull, CARTS),
     Field("models", Needed, Named(1, &MODEL)),
@@ -103,6 +107,22 @@ const MACHINE: Kind = Fields(&[
     Field("people", Optional, FEW),
     Field("minutes", OrNull, COUNT),
     Field("colour_change_minutes", OrNull, COUNT),
+]);
+
+/// The entries of a machine, and what it costs.
+const OFFER: Kind = Fields(&[
+    Field("id", Needed, Name),
+    Field("step", Needed, Name),
+    Field("also", Optional, List(0, &Name)),
+    Field("in_one_go", Optional, YesOrNo),
+    Field("bikes", Optional, FEW),
+    Field("people", Optional, FEW),
+    Field("minutes", OrNull, COUNT),
+    Field("colour_change_minutes", OrNull, COUNT),
+    Field("price", Needed, LARGE_PRICE),
+    Field("sold_for", Needed, LARGE_AMOUNT),
+    Field("there_after_working_days", Needed, FEW),
+    Field("where_from", Needed, Name),
 ]);
 
 const MODEL: Kind = Fields(&[Field("minutes", Needed, Named(1, &COUNT))]);

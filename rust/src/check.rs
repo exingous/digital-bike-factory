@@ -49,7 +49,7 @@ impl Found {
     }
 }
 
-const RULES: [fn(&Value, &mut Found); 14] = [
+const RULES: [fn(&Value, &mut Found); 15] = [
     names_that_are_there_twice,
     unknown_steps,
     unknown_shifts,
@@ -64,6 +64,7 @@ const RULES: [fn(&Value, &mut Found); 14] = [
     wrong_stock,
     wrong_reputation,
     wrong_ups_and_downs,
+    impossible_offers,
 ];
 
 /// These work something out. For that, all the names must be known.
@@ -425,12 +426,39 @@ fn wrong_ups_and_downs(factory: &Value, found: &mut Found) {
     }
 }
 
-/// See `large.rs` for what these machines do.
+/// Of machines to buy. Whether people can work at a large one: `wrong_large_machines`.
+fn impossible_offers(factory: &Value, found: &mut Found) {
+    let offers = factory.at("machines_to_buy").list();
+    if !offers.is_empty() && !factory.has("money") {
+        say!(found, "machines_to_buy" => "needs `money`, because a machine is paid with it");
+    }
+    let steps = factory.at("steps").texts();
+    for (n, offer) in offers.iter().enumerate() {
+        let id = offer.at("id").text();
+        if offers[..n].iter().any(|other| other.at("id").text() == id) {
+            say!(found, "machines_to_buy.{id}" => "two offers have this name");
+        }
+        for step in steps_of(offer).iter().filter(|step| !steps.contains(step)) {
+            let known = steps.join(", ");
+            say!(found, "machines_to_buy.{id}" => "unknown step '{step}' (known: {known})");
+        }
+        let (price, sold_for) = (offer.at("price").number(), offer.at("sold_for").number());
+        if price < sold_for {
+            say!(found, "machines_to_buy.{id}.sold_for" =>
+                "one gets {sold_for} for it and it costs only {price}, so the factory could earn \
+                 money by buying and selling it");
+        }
+    }
+}
+
+/// See `large.rs` for what these machines do. Those to buy must make sense in the same way.
 fn wrong_large_machines(factory: &Value, found: &mut Found) {
     let steps = factory.at("steps").texts();
     let place_of = |step: &str| steps.iter().position(|known| *known == step);
     let painted = factory.at("paint_change").at("step").text();
-    for machine in factory.at("machines").list() {
+    let lists = ["machines", "machines_to_buy"].into_iter();
+    let machines = lists.flat_map(|list| factory.at(list).list().iter().map(move |it| (list, it)));
+    for (list, machine) in machines {
         if is_ordinary(machine) {
             continue;
         }
@@ -438,7 +466,7 @@ fn wrong_large_machines(factory: &Value, found: &mut Found) {
         let (own, also) = (machine.at("step").text(), machine.at("also").texts());
         for (n, step) in also.iter().enumerate() {
             if *step == own || also[..n].contains(step) {
-                say!(found, "machines.{id}.also" => "it does '{step}' already");
+                say!(found, "{list}.{id}.also" => "it does '{step}' already");
             }
         }
         let mut all = steps_of(machine);
@@ -448,11 +476,11 @@ fn wrong_large_machines(factory: &Value, found: &mut Found) {
         let in_one_go = machine.at("in_one_go").is_yes();
         if in_one_go {
             if also.is_empty() {
-                say!(found, "machines.{id}.in_one_go" =>
+                say!(found, "{list}.{id}.in_one_go" =>
                     "needs `also`, the other steps that it does");
             }
             if first != own {
-                say!(found, "machines.{id}.step" =>
+                say!(found, "{list}.{id}.step" =>
                     "must be '{first}', the first one that it does in one go");
             }
             // A bike could not have what comes between them.
@@ -460,12 +488,12 @@ fn wrong_large_machines(factory: &Value, found: &mut Found) {
             let mut between = from_first.take_while(|step| **step != last);
             if let Some(step) = between.find(|step| !all.contains(step)) {
                 let names = quoted(&all);
-                say!(found, "machines.{id}.in_one_go" =>
+                say!(found, "{list}.{id}.in_one_go" =>
                     "{names} don't follow each other, '{step}' comes between them");
             }
         }
         if machine.has("colour_change_minutes") && !all.contains(&painted) {
-            say!(found, "machines.{id}.colour_change_minutes" => "it doesn't do '{painted}'");
+            say!(found, "{list}.{id}.colour_change_minutes" => "it doesn't do '{painted}'");
         }
         // In one go everybody must know all of it, and else whoever is there for that step.
         let people = machine.at("people").whole().max(1); // 1 if the file doesn't say
@@ -473,7 +501,7 @@ fn wrong_large_machines(factory: &Value, found: &mut Found) {
             let most = most_people_who_know(factory, job);
             if most < people {
                 let names = quoted(job);
-                say!(found, "machines.{id}.people" =>
+                say!(found, "{list}.{id}.people" =>
                     "a job needs {people} who know {names}, and never more than {most} are there \
                      at the same time");
             }

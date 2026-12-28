@@ -1,5 +1,5 @@
-"""Command line: `bikefactory show factory|floor|money|day|genetic`, `run`, `money`, `compare`,
-`tune`, `train genetic|network|all`, `studio`, `publish`, `judge` and `schema` (D-012).
+"""Command line: `bikefactory show factory|floor|machines|money|day|genetic`, `run`, `money`,
+`compare`, `tune`, `train genetic|network|all`, `studio`, `publish`, `judge` and `schema` (D-012).
 
 Every number comes from the loaders, workload.py, the Rust code, results.py, comparison.py,
 genetic.py, learning.py and final.py: this module, report.py, money_report.py and final_report.py
@@ -12,6 +12,7 @@ import shlex
 import sys
 import textwrap
 import time
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import nullcontext
 from functools import partial
@@ -36,6 +37,7 @@ from bikefactory.factory import (
     DataError,
     Factory,
     FactoryMap,
+    Machine,
     _load,
     floor_map,
     load_factory,
@@ -72,7 +74,7 @@ from bikefactory.learning import (
     play_unseen_weeks,
 )
 from bikefactory.learning import UNSEEN_WEEKS as UNSEEN_BY_THE_NETWORK
-from bikefactory.money import money_of
+from bikefactory.money import cents, money_of
 from bikefactory.money_report import earned, paid_for, price_list
 from bikefactory.orders import WORKING_DAYS, Day, day_text, load_day
 from bikefactory.records import (
@@ -124,12 +126,13 @@ from bikefactory.simulator import (
 )
 from bikefactory.stock import kinds
 from bikefactory.studio import training_room
-from bikefactory.text import clock, count, table
+from bikefactory.text import amount, clock, count, table
 from bikefactory.training_file import alone, let_others_go_first, save_training
 from bikefactory.tuning import ROUNDS, ROUNDS_FOR_BUYING, RUNS_A_ROUND, tune
 from bikefactory.workload import eligible_workers, raw_load
 
 DEFAULT_FACTORY = Path("data/factory.json")
+WITH_OFFERS = Path("data/factory-with-machines-to-buy.json")
 
 Handler = Callable[[argparse.Namespace], str]
 
@@ -244,30 +247,34 @@ def _steps(factory: Factory) -> str:
     return table(["Step", "Machines", *factory.shifts], rows)
 
 
-def _large_machines(factory: Factory) -> str:
+def _does(factory: Factory, machine: Machine) -> str:
+    steps = sorted(machine.steps, key=factory.steps.index)
+    return (" and " if machine.in_one_go else " or ").join(steps)
+
+
+def _large_machines(factory: Factory, machines: Iterable[Machine]) -> str:
     """Empty if there is none."""
-    if not factory.has_large_machines:
-        return ""
     rows = []
     # Several in a row that are the same get one line.
-    for _, same in groupby(factory.machines, lambda it: it.model_copy(update={"id": ""})):
+    for _, same in groupby(machines, lambda it: it.model_copy(update={"id": ""})):
         machine, *others = same
         if not machine.is_large:
             continue
-        steps = sorted(machine.steps, key=factory.steps.index)
         change = "-"
-        if factory.paint_change.step in steps:
+        if factory.paint_change.step in machine.steps:
             change = f"{machine.colour_change_minutes or factory.paint_change.minutes} min"
         rows.append(
             [
                 f"{machine.id} to {others[-1].id}" if others else machine.id,
-                (" and " if machine.in_one_go else " or ").join(steps),
+                _does(factory, machine),
                 machine.bikes,
                 machine.people,
                 "as below" if machine.minutes is None else f"{machine.minutes} min",
                 change,
             ]
         )
+    if not rows:
+        return ""
     headers = ["Machine", "Does", "Bikes", "People", "A job takes", "Colour change"]
     return (
         "Large machines. The bikes of a job start and end together, all in one colour, and its\n"
@@ -359,7 +366,7 @@ def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
         f"{len(factory.mechanics)} mechanics",
         _shifts(factory),
         "Steps, in order, and how many workers of each shift can do them:\n" + _steps(factory),
-        *filter(None, [_large_machines(factory)]),
+        *filter(None, [_large_machines(factory, factory.machines)]),
         _room(factory),
         _carts(factory),
         _material(factory),
@@ -392,12 +399,16 @@ def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
             "Minutes per bike for each worker, speed included:\n" + _worker_minutes(factory)
         )
     if factory.where_from:
-        said = [
-            textwrap.fill(f"{what}: {where}", 80, initial_indent="- ", subsequent_indent="  ")
-            for what, where in factory.where_from.items()
-        ]
-        parts.append("WHERE THE NUMBERS COME FROM\n" + "\n".join(said))
+        parts.append(_where_from(factory.where_from))
     return "\n\n".join(parts)
+
+
+def _where_from(said: Mapping[str, str]) -> str:
+    lines = [
+        textwrap.fill(f"{what}: {where}", 80, initial_indent="- ", subsequent_indent="  ")
+        for what, where in said.items()
+    ]
+    return "WHERE THE NUMBERS COME FROM\n" + "\n".join(lines)
 
 
 def _show_factory(args: argparse.Namespace) -> str:
@@ -455,6 +466,48 @@ def _legend(factory: Factory, drawn: FactoryMap) -> str:
         "IN   door where frames come in\nOUT  door where finished bikes leave\n\n"
         "Capitals are machines, small letters the areas where bikes wait for the step:\n"
         + table(["Step", "Area", "Machines"], rows)
+    )
+
+
+def _show_machines(args: argparse.Namespace) -> str:
+    factory = load_factory(args.factory)
+    offers = factory.machines_to_buy
+    if not offers:
+        raise DataError(
+            f'{args.factory}: no machine is offered (no "machines_to_buy" in the file). '
+            f"{WITH_OFFERS} shows what that looks like"
+        )
+
+    def shown(price: float) -> str:
+        return amount(cents(price), money_of(factory).currency)
+
+    there = Counter(machine.model_copy(update={"id": ""}) for machine in factory.machines)
+    rows = [
+        [
+            offer.id,
+            _does(factory, offer),
+            shown(offer.price),
+            shown(offer.sold_for),
+            count(offer.there_after_working_days, "day"),
+            there[offer.machine.model_copy(update={"id": ""})],
+        ]
+        for offer in offers
+    ]
+    headers = ["Machine", "Does", "Price", "Sold for", "Delivery", "You have"]
+    notes = (
+        "Sold for: what one gets for such a machine. Delivery: in working days. You have: "
+        "machines of this kind in the factory now.",
+        "The prices in the files of data/ are examples, not real offers. Type in your own: "
+        '"machines_to_buy" in the file. Nothing can be bought or sold in a run yet.',
+    )
+    return "\n\n".join(
+        [
+            f"Machines that can be bought and sold, in {args.factory}:\n"
+            + table(headers, rows, right=(2, 3, 4, 5)),
+            *(textwrap.fill(note, 80) for note in notes),
+            *filter(None, [_large_machines(factory, [offer.machine for offer in offers])]),
+            _where_from({offer.id: offer.where_from for offer in offers}),
+        ]
     )
 
 
@@ -1136,12 +1189,12 @@ def _weeks_to_compare(text: str) -> int:
     return int(text)
 
 
-def _add_factory_option(command: argparse.ArgumentParser) -> None:
+def _add_factory_option(command: argparse.ArgumentParser, default: Path = DEFAULT_FACTORY) -> None:
     command.add_argument(
         "--factory",
-        default=DEFAULT_FACTORY,
+        default=default,
         metavar="PATH",
-        help="factory file (default: data/factory.json)",
+        help=f"factory file (default: {default})",
     )
 
 
@@ -1236,6 +1289,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="show the metres from this sign of the map, like C1, to everything else",
     )
     floor.set_defaults(handler=_show_floor)
+
+    machines = what.add_parser(
+        "machines", help="print the machines that can be bought and sold, with their prices"
+    )
+    _add_factory_option(machines, WITH_OFFERS)
+    machines.set_defaults(handler=_show_machines)
 
     money = what.add_parser("money", help="print what everything brings and costs")
     _add_factory_option(money)

@@ -382,6 +382,7 @@ def _fingerprint(content: str) -> str:
 
 def _factory_fingerprint(factory: Factory) -> str:
     """Of what the file says, not of its spaces and line breaks, nor of where its numbers are from.
+    Nor of the machines to buy, because no method buys one (D-059): only those that are there count.
     The prices themselves count: everybody plays for profit. Only not that of something that this
     factory can't do."""
     says_nothing = {"where_from"}
@@ -392,7 +393,9 @@ def _factory_fingerprint(factory: Factory) -> str:
     if not factory.mechanics_can_be_called_in:
         says_nothing.add("hour_of_a_mechanic_called_in")
     return _fingerprint(
-        factory.model_dump_json(exclude={"money": says_nothing, "where_from": True})
+        factory.model_dump_json(
+            exclude={"money": says_nothing, "where_from": True, "machines_to_buy": True}
+        )
     )
 
 
