@@ -1,0 +1,136 @@
+"""What the page says about the warehouse (D-065)."""
+
+import json
+from collections import Counter
+from pathlib import Path
+
+import pytest
+from test_money import a_day, one_worker
+from test_stock import FRAMES
+from test_web_page import ask_node, for_page
+
+from bikefactory.factory import Factory, load_factory
+from bikefactory.orders import MINUTES_PER_DAY, Day, bikes_in_a_row
+from bikefactory.runs import Run, Runs
+from bikefactory.simulator import DeliveryEvent, UsedEvent
+from bikefactory.stock import kinds
+
+ROOT = Path(__file__).parents[1]
+WITH_STOCK = load_factory(ROOT / "data/factory-with-stock.json")
+
+ASK_ABOUT_STOCK = """
+import { inDays, daysOf, fullOf, linesOf, roomOf, trouble } from "./src/stock.ts";
+
+const { week, numbers, minutes, materials } = asked;
+const run = await playWeek(openWeek({ numbers }, week), { rule: "closest-deadline" });
+for (const minute of minutes) {
+  const now = run.warehouseAt(minute);
+  const { short, rest } = linesOf({ materials }, now);
+  const said = ({ name, bikes, first }) => [name, Math.round(bikes), inDays(daysOf(first))];
+  console.log(JSON.stringify({
+    full: fullOf(now),
+    room: roomOf(now),
+    short: short.map((line) => [...said(line), trouble(line.first)]),
+    rest: rest.map(said),
+    shelves: now.shelves,
+    byExpress: now.byExpress,
+  }));
+}
+"""
+
+
+def at(day: int, minute: int = 0) -> int:
+    return (day - 1) * MINUTES_PER_DAY + minute
+
+
+@pytest.mark.usefixtures("browser_version")
+def test_the_warehouse_agrees_with_an_example_worked_out_by_hand() -> None:
+    """Ana builds a bike in an hour, from one frame. A usual day needs one, the warehouse holds 3
+    and is full at first. 3 bikes are ordered on day 1, one on day 2 and two on day 3.
+
+    Day 1 uses all 3. On day 2 two are bought by express for the next day, $450 and 30% more each,
+    and a third one that comes on day 6. On day 3 the two frames are used at 08:00 and 09:00, and
+    the last bike waits. On day 4 two more are bought by express, and on day 5 it is built."""
+    content = json.loads(one_worker(60).model_dump_json())
+    content |= {"bikes_per_day": 1, "breakdowns": {}, "stock": FRAMES}
+    content["money"]["repair_parts"] = {}
+    factory = Factory.model_validate(content)
+    bike = {"model": "City", "deadline": "24:00"}
+    days = tuple(
+        Day.model_validate(a_day(*[bike] * bikes), context={"factory": factory})
+        for bikes in (3, 1, 2, 0, 0, 0)
+    )
+    exactly = {bike.id: {"Paint": 100} for bike in bikes_in_a_row(days)}
+    minutes = [at(1, 30), at(2, 60), at(3, 30), at(3, 90), at(5, 90)]
+    asked = {"minutes": minutes, "materials": [{"name": "Frames", "colour": None}]}
+    run = Run(factory, days, exactly, ())
+    first, waits, soon, waits_again, last = map(
+        json.loads, ask_node(ASK_ABOUT_STOCK, for_page(run) | asked)
+    )
+
+    # How long: what was used in the last 5 working days, and one a day before the run. After half
+    # an hour of 16, that is 1 frame and 4.97 more, so 1.19 a day.
+    assert (first["full"], first["short"], first["rest"]) == (
+        "67%",
+        [],
+        [["Frames", 2, "1.7 days"]],
+    )
+    assert (waits["full"], waits["rest"]) == ("0%", [])
+    # Three frames of 0.4 m3 are on their way, so there is no place for another one.
+    assert waits["room"] == pytest.approx({"there": 0, "coming": 1.2, "free": 0})
+    assert waits["short"] == [["Frames", 0, "0 days", "1 bike waits for it."]]
+    [shelf] = waits["shelves"]
+    assert [(it["arrives"], round(it["bikes"]), it["paid"]) for it in shelf["coming"]] == [
+        (at(3), 2, 1_170_00),
+        (at(6), 1, 450_00),
+    ]
+    # 4 frames were used, and 2.97 before the run. One is there, and two bikes need one.
+    early = "Used up before more is there, if things go on like this."
+    assert soon["short"] == [["Frames", 1, "0.7 days", early]]
+    assert waits_again["short"][0][3] == "1 bike waits for it."
+    assert (last["short"], last["rest"][0][:2]) == ([], ["Frames", 1])  # no order needs it any more
+    express = [(it["minute"], round(it["bikes"]), it["more"]) for it in last["byExpress"]]
+    assert express == [(at(2), 2, 270_00), (at(4), 2, 270_00)]
+
+
+@pytest.mark.usefixtures("browser_version")
+def test_every_material_of_the_large_factory_is_there_as_pythons_log_says() -> None:
+    run = Runs(WITH_STOCK, "website").run(1)
+    played = run.start()
+    played.play("closest-deadline")
+    all_kinds = kinds(WITH_STOCK)
+    minutes = [at(day, minute) for day in (1, 2, 4, 9, 16) for minute in (0, 200, 700)]
+    names = [{"name": "Paint" if it.colour else it.name, "colour": it.colour} for it in all_kinds]
+    answers = ask_node(ASK_ABOUT_STOCK, for_page(run) | {"minutes": minutes, "materials": names})
+    pages = list(map(json.loads, answers))
+    for now, page in zip(minutes, pages, strict=True):
+        there, coming = Counter[str](), Counter[tuple[str, int]]()
+        for event in played.log():
+            if event.minute > now:
+                break
+            if isinstance(event, UsedEvent):
+                there[event.material] -= event.amount
+            if isinstance(event, DeliveryEvent) and event.what == "bought":
+                one = event.delivery
+                if one.arrives > now:
+                    coming[one.material, one.arrives] += one.amount
+                else:
+                    there[one.material] += one.amount
+        for kind, shelf in zip(all_kinds, page["shelves"], strict=True):
+            assert shelf["m3"] == pytest.approx(there[kind.name] * kind.m3_for_1, abs=1e-5)
+            by_day = Counter[int]()
+            for one in shelf["coming"]:
+                by_day[one["arrives"]] += one["m3"]
+            expected = {
+                day: amount * kind.m3_for_1
+                for (name, day), amount in coming.items()
+                if name == kind.name
+            }
+            assert by_day == pytest.approx(expected, abs=1e-5)
+
+    # It begins with what the factory file buys for, less the first jobs. The five colours of paint
+    # are one line while none of them is short.
+    assert WITH_STOCK.stock
+    begins = {name: about.buy_for_days for name, about in WITH_STOCK.stock.materials.items()}
+    lasts = {name: float(days.split()[0]) for name, _, days in pages[0]["rest"]}
+    assert lasts == pytest.approx({"Paint, 5 colours": begins.pop("Paint"), **begins}, abs=0.15)
