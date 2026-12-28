@@ -13,7 +13,7 @@ from bikefactory_core import Training, facts, minutes_for_job, network_scores, p
 
 from bikefactory.factory import FactoryError, load_factory
 from bikefactory.generations import play_generations
-from bikefactory.genetic import JUDGING_WEEKS
+from bikefactory.genetic import JUDGING_WEEKS, begin_evolution
 from bikefactory.learning import begin
 from bikefactory.rules import new_network
 from bikefactory.runs import luck_for_rust, training
@@ -232,7 +232,7 @@ def test_the_network_gives_the_same_scores_to_the_last_digit_in_python_and_in_th
 
 
 @pytest.mark.usefixtures("browser_version")
-@pytest.mark.parametrize("who", ["neural network"])
+@pytest.mark.parametrize("who", ["neural network", "genetic algorithm"])
 def test_a_method_learns_the_same_in_python_and_in_the_browser_and_each_goes_on_for_the_other(
     who: str, small_file: Path
 ) -> None:
@@ -241,7 +241,7 @@ def test_a_method_learns_the_same_in_python_and_in_the_browser_and_each_goes_on_
 
     def in_python(about: Any = None, now: Any = None, learned: int = 0) -> list[Any]:
         """The first four generations, or those of them that are missing."""
-        begun = begin(small, seed=3)
+        begun: Any = begin(small, seed=3) if who == "neural network" else begin_evolution(small, 3)
         start = now or begun.now.model_dump()
         played = play_generations(small, about or begun.about, start, learned, JUDGING_WEEKS, 3)
         return list(islice(played, 4 - learned))
@@ -264,13 +264,13 @@ def test_a_method_learns_the_same_in_python_and_in_the_browser_and_each_goes_on_
     assert in_the_browser(2, file, learned=2)["now"] == there["now"]
 
 
-@pytest.mark.parametrize("who", ["neural network"])
+@pytest.mark.parametrize("who", ["neural network", "genetic algorithm"])
 def test_a_generation_that_is_not_over_is_not_saved_and_a_hole_in_the_answers_is_refused(
     who: str, small_file: Path
 ) -> None:
     """A web page can be closed at any moment, and a Web Worker can fail."""
     small = load_factory(small_file)
-    begun = begin(small, seed=3)
+    begun: Any = begin(small, seed=3) if who == "neural network" else begin_evolution(small, 3)
     file: Any = {"about": dict(begun.about), "now": begun.now.model_dump()}
     numbers = factory_for_rust(small), luck_for_rust(small)
     with training(small):

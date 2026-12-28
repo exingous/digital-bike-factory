@@ -1,49 +1,41 @@
-"""The genetic algorithm: it finds how much each fact counts (D-029) by letting many candidates
-compete, keeping the best, and mixing them with small random changes, again and again. In 150
-generations it plays 54,000 weeks of orders, as many as the neural network (D-037).
+"""A training of the genetic algorithm: what is kept of it, how it begins and goes on, and what it
+has found.
+
+It lets many candidates compete and mixes the best ones. How it does that is in rust/src/genetic.rs,
+for the terminal and for a web page. In 150 generations it plays 54,000 weeks of orders, as many as
+the neural network (D-037).
 
 A run is three weeks of orders. Three kinds of runs, never the same ones: it learns on training
 runs, picks the best generation on tuning runs 641 to 674, and is compared on tuning runs from 1001
 on. The expert rule was tuned on 1 to 240. The test runs are out of reach in here.
 """
 
-import random
 import statistics
-import time
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import bikefactory_core
 from pydantic import model_validator
 
 from bikefactory.aim import aim, refuse_what_played_for_points
 from bikefactory.comparison import FIRST_WEEK, Difference, difference
 from bikefactory.factory import DataError, Factory, _load, _Record
-from bikefactory.rules import (
-    ALL_FACTS,
-    Rule,
-    Weights,
-    _with_fingerprints,
-    facts_in,
-)
-from bikefactory.runs import Runs, runs_fingerprint, runs_for, training
-from bikefactory.simulator import HALF_OF_THE_CORES, Simulation, average, play_many
+from bikefactory.generations import check_seed, play_generations
+from bikefactory.rules import ALL_FACTS, Rule, Weights, _with_fingerprints
+from bikefactory.runs import Runs, luck_for_rust, runs_fingerprint
+from bikefactory.simulator import HALF_OF_THE_CORES, factory_for_rust, play_many
 from bikefactory.training_file import refuse_another
 
-GENERATIONS = 150
-CANDIDATES = 60
-PARENTS = 12  # the best ones, whose weights go on
-SURVIVORS = 4  # the very best, which also stay as they are
-WEEKS = 6  # of orders that each candidate gets, new ones for each generation
-# How much a weight changes at random: large steps to explore, then small ones to settle.
-FIRST_CHANGE, LAST_CHANGE = 0.3, 0.07
+GENERATIONS = bikefactory_core.GENERATIONS
+WEEKS = bikefactory_core.WEEKS_A_CANDIDATE  # of orders, new ones for each generation
 
-# Tuning runs. `bikefactory tune` fits the expert rule to 1 to 240.
-JUDGING_WEEKS = range(641, 675)
+# Tuning runs, 641 to 674. `bikefactory tune` fits the expert rule to 1 to 240.
+JUDGING_WEEKS = range(*bikefactory_core.JUDGING_RUNS)
 UNSEEN_WEEKS = range(FIRST_WEEK["tuning"], FIRST_WEEK["tuning"] + 200)  # met by neither
 
-Candidate = tuple[float, ...]  # one weight per fact, in the order of `facts_in`
+Candidate = tuple[float, ...]  # one weight per fact, in the order of `ALL_FACTS`
 
 
 class Leader(_Record):
@@ -54,18 +46,27 @@ class Leader(_Record):
     weights: Candidate
 
 
+class Population(_Record):
+    candidates: tuple[Candidate, ...]  # who plays the next generation
+
+
 class Evolution(_Record):
     """A training: all that is needed to go on with it, and what it has found so far."""
 
     about: Mapping[str, str | int | float]  # what decides how it goes: all the rest follows
-    luck: tuple[int, tuple[int, ...], float | None]  # which random numbers come next
-    candidates: tuple[Candidate, ...]  # who plays the next generation
+    now: Population
     generations: tuple[Leader, ...] = ()
 
     @model_validator(mode="before")
     @classmethod
-    def _not_for_points(cls, data: Any) -> Any:
+    def _from_todays_program(cls, data: Any) -> Any:
         refuse_what_played_for_points(data)
+        if isinstance(data, dict) and "luck" in data:
+            raise ValueError(
+                "this training is from an earlier version of the program, which drew its random "
+                "numbers in another way, so it can't go on as if it had not been stopped. Move "
+                "its file away and train again, or give the new training another file"
+            )
         return data
 
     @property
@@ -102,30 +103,11 @@ def begin_evolution(
 ) -> Evolution:
     """A new training, with random candidates. How many generations it gets is fixed here, because
     the changes get smaller towards the last one."""
-    luck = random.Random(f"genetic algorithm {seed}")
-    # Like a new network, they begin without converting a machine or paying to have one back sooner,
-    # they fill up a large one, and nobody waits on purpose: see `first_sizes` in
-    # rust/src/network.rs. Nor does the season change anything at first.
-    lets_be = {"conversion", "sooner for money", "goes in too", "job later", "repair later"}
-    lets_be |= {"season"}
-    sizes = [0.0 if group in lets_be else 1.0 for group in facts_in(factory).values()]
-    candidates = tuple(
-        tuple(round(luck.gauss(0, size), 3) for size in sizes) for _ in range(CANDIDATES)
-    )
-    about: dict[str, str | int | float] = {
-        "seed": seed,
-        "generations": generations,
-        "candidates": CANDIDATES,
-        "weeks_a_candidate": weeks,
-        "parents": PARENTS,
-        "survivors": SURVIVORS,
-        "first_change": FIRST_CHANGE,
-        "last_change": LAST_CHANGE,
-        "runs_fingerprint": runs_fingerprint(factory),
-    }
-    return Evolution(
-        about=_with_fingerprints(about, factory), luck=luck.getstate(), candidates=candidates
-    )
+    check_seed(seed)
+    numbers = factory_for_rust(factory), luck_for_rust(factory)
+    new = bikefactory_core.begin_genetic(*numbers, seed, generations, weeks)
+    about = {**new["about"], "runs_fingerprint": runs_fingerprint(factory)}
+    return Evolution(about=_with_fingerprints(about, factory), now=Population(**new["now"]))
 
 
 def evolve(
@@ -135,40 +117,16 @@ def evolve(
     cores: int = HALF_OF_THE_CORES,
 ) -> Iterator[Evolution]:
     """Goes on until the last generation, and gives the whole training after each one: it can be
-    saved and stopped at any of them.
-
-    In each generation all the candidates play the same weeks, so that nobody wins by luck, and
-    the next generation gets new ones, so that nobody learns a week by heart."""
-    generations, weeks = int(so_far.about["generations"]), int(so_far.about["weeks_a_candidate"])
-    luck = random.Random()
-    luck.setstate(so_far.luck)
-    with training(factory) as runs:  # from here on, no test week can be made
-        judging = Runs(factory, "tuning").started(judging_weeks)
-        for number in range(so_far.learned, generations):
-            began = time.perf_counter()
-            candidates = so_far.candidates
-            met = runs.started(luck.randrange(10**9) for _ in range(runs_for(weeks)))
-            won = _average_profits(met, [_weights(each) for each in candidates], cores)
-            ranking = sorted(range(CANDIDATES), key=lambda place: -won[place])
-            parents = [candidates[place] for place in ranking[:PARENTS]]
-
-            # Playing 6 weeks well can be luck. The best one of each generation plays 34 other runs,
-            # always the same, and these profits can be compared from generation to generation.
-            [profit] = _average_profits(judging, [_weights(parents[0])], cores)
-            change = FIRST_CHANGE * (LAST_CHANGE / FIRST_CHANGE) ** (number / generations)
-            children = [
-                _changed(_mixed(luck.choice(parents), luck.choice(parents), luck), change, luck)
-                for _ in range(CANDIDATES - SURVIVORS)
-            ]
-            seconds = round(time.perf_counter() - began, 1)
-            leader = Leader(profit=profit, seconds=seconds, weights=parents[0])
-            so_far = Evolution(
-                about=so_far.about,
-                luck=luck.getstate(),
-                candidates=(*parents[:SURVIVORS], *children),
-                generations=(*so_far.generations, leader),
-            )
-            yield so_far
+    saved and stopped at any of them."""
+    about, start, learned = so_far.about, so_far.now.model_dump(), so_far.learned
+    played = play_generations(factory, about, start, learned, judging_weeks, cores)
+    missing = range(learned, int(about["generations"]))
+    for _, (now, judged, seconds) in zip(missing, played, strict=False):
+        leader = Leader(profit=judged["profit"], seconds=seconds, weights=judged["numbers"])
+        so_far = Evolution(
+            about=about, now=Population(**now), generations=(*so_far.generations, leader)
+        )
+        yield so_far
 
 
 def load_evolution(path: Path, asked: Evolution) -> Evolution:
@@ -178,24 +136,9 @@ def load_evolution(path: Path, asked: Evolution) -> Evolution:
     return saved
 
 
-def _mixed(one: Candidate, other: Candidate, luck: random.Random) -> list[float]:
-    """Each weight comes from one of the two parents."""
-    return [luck.choice(pair) for pair in zip(one, other, strict=True)]
-
-
-def _changed(weights: Sequence[float], typical_change: float, luck: random.Random) -> Candidate:
-    """Three decimals are enough, and can be read. They are also what plays, so the file holds
-    exactly what was judged."""
-    return tuple(round(weight + luck.gauss(0, typical_change), 3) for weight in weights)
-
-
 def _weights(candidate: Candidate) -> Weights:
     # Not strict: one that learned where no machine can be converted has no weights for that.
     return Weights(dict(zip(ALL_FACTS, candidate, strict=False)))
-
-
-def _average_profits(runs: Sequence[Simulation], rules: Sequence[Rule], cores: int) -> list[float]:
-    return [aim(average(played)) for played in play_many(runs, rules, cores)]
 
 
 def _profits(

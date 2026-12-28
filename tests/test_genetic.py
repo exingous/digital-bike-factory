@@ -5,8 +5,7 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 import bikefactory_core
@@ -18,7 +17,6 @@ from bikefactory.factory import Factory, load_factory
 from bikefactory.genetic import (
     JUDGING_WEEKS,
     UNSEEN_WEEKS,
-    Evolution,
     begin_evolution,
     evolve,
     lost_without,
@@ -28,7 +26,6 @@ from bikefactory.rules import (
     GENETIC_FILE,
     MORE_FACTS,
     SOONER_FACTS,
-    Rule,
     RuleName,
     Weights,
     facts_in,
@@ -38,8 +35,8 @@ from bikefactory.rules import (
     save_genetic,
     trained_method,
 )
-from bikefactory.runs import PoolError, Runs
-from bikefactory.simulator import Simulation, Summary, play_many
+from bikefactory.runs import Runs
+from bikefactory.simulator import play_many
 from bikefactory.tuning import ROUNDS, RUNS_A_ROUND
 
 ROOT = Path(__file__).parents[1]
@@ -72,65 +69,19 @@ def test_many_weeks_played_at_once_end_like_one_after_the_other() -> None:
     assert play_many(runs, rules, cores=3) == at_once
 
 
-@dataclass
-class Watched:
-    """A training, with everything that was played in it."""
-
-    evolved: Evolution
-    # One pair per call: how many candidates played, and which weeks. A week is known by the score
-    # of a simple rule on it.
-    played: list[tuple[int, tuple[float, ...]]]
-
-
 GENERATIONS = 4
 
 
-@pytest.fixture(scope="module")
-def watched() -> Iterator[Watched]:
-    played, generations = [], []
-
-    def test_weeks_are_closed() -> None:
-        with pytest.raises(PoolError):
-            Runs(LARGE, "test").run(1)
-
-    def judging_weeks() -> Iterator[int]:
-        for number in (641, 642):
-            test_weeks_are_closed()  # already while the judging weeks are made
-            yield number
-
-    def watch(runs: Sequence[Simulation], rules: Sequence[Rule], cores: int) -> list[list[Summary]]:
-        *results, weeks = play_many(runs, [*rules, "quickest-first"], cores)
-        played.append((len(rules), tuple(week.score for week in weeks)))
-        return results
-
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr("bikefactory.genetic.play_many", watch)
-        for evolved in evolve(LARGE, begin_evolution(LARGE, 2, GENERATIONS, 3), judging_weeks()):
-            test_weeks_are_closed()
-            generations.append(evolved)
-    yield Watched(generations[-1], played)
-
-
-def test_the_profit_rises_because_the_best_candidates_go_on(watched: Watched) -> None:
-    profits = watched.evolved.profits
+def test_the_profit_rises_because_the_best_candidates_go_on() -> None:
+    begun = begin_evolution(LARGE, 2, GENERATIONS, 3)
+    *_, evolved = evolve(LARGE, begun, judging_weeks=(641, 642))
+    profits = evolved.profits
     assert len(profits) == GENERATIONS
-    assert profits[watched.evolved.best - 1] == max(profits)
-    # From $24,175 a week to $29,116; seed 1 ends with $25,916. Mixing any candidates instead of the
-    # best ones ends at -$600,693: then nearly all convert machine after machine.
-    assert profits[-1] > 27_000
-
-
-def test_candidates_meet_the_same_weeks_and_each_generation_new_ones(watched: Watched) -> None:
-    learning = [weeks for candidates, weeks in watched.played if candidates > 1]
-    judging = {weeks for candidates, weeks in watched.played if candidates == 1}
-    assert [candidates for candidates, _ in watched.played if candidates > 1] == [60] * GENERATIONS
-    met = [week for weeks in learning for week in weeks]
-    assert len(set(met)) == len(met) == GENERATIONS
-
-    met_by_judges = Runs(LARGE, "tuning").started((641, 642))
-    judges = [week.score for week in play_many(met_by_judges, ["quickest-first"])[0]]
-    assert judging == {tuple(judges)}  # the same two for every generation
-    assert not set(met) & set(judges)
+    assert profits[evolved.best - 1] == max(profits)
+    # From $27,449 a week to $41,935. Seed 3 ends at $38,165, and seed 1 stays at about $25,000.
+    # Mixing any candidates instead of the best ones ends at -$646,788: then nearly all convert
+    # machine after machine.
+    assert profits[-1] > 35_000
 
 
 def test_what_picks_the_best_and_what_compares_it_were_met_by_nobody_before() -> None:
