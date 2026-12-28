@@ -273,3 +273,23 @@ fn average(played: &[Played], kept: usize) -> f64 {
     let sum: f64 = played.iter().map(|game| game[kept]).sum();
     sum / played.len() as f64
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn going_on_is_worth_it_until_30_generations_have_brought_less_than_1_percent() {
+        // From a loss of 9,000 to 1,000 of profit, 100 more in each generation. Then so much more in each.
+        let and_then = |more: f64| -> Vec<f64> {
+            let fast = (0..=100).map(|n| -9000.0 + 100.0 * f64::from(n));
+            fast.chain((1..=30).map(|n| 1000.0 + more * f64::from(n)))
+                .collect()
+        };
+        assert_eq!(still_learns(&and_then(5.0)[..30]), None);
+        assert_eq!(still_learns(&and_then(5.0)[..31]), Some(true));
+        assert_eq!(still_learns(&and_then(0.5)), Some(true)); // 15 more is 1.5%
+        assert_eq!(still_learns(&and_then(0.3)), Some(false)); // 9 more is 0.9%
+        assert_eq!(still_learns(&and_then(-20.0)), Some(false)); // the best one is kept
+    }
+}
