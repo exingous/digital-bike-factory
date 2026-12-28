@@ -11,6 +11,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cached_property
+from pathlib import Path
 from typing import Literal, get_args
 
 import bikefactory_core
@@ -78,16 +79,7 @@ class Runs:
         if days < 1:
             raise ValueError(f"a run needs at least 1 day of orders, not {days}")
         made = self._made_up(number, kind, days)
-        all_days = self._days(made, number, kind, days)
-        bikes = [bike for order in orders_in_a_row(all_days) for bike in order.bikes]
-        return Run(
-            self.factory,
-            all_days,
-            named_variation(self.factory, bikes, made.percents()),
-            tuple(named_breakdown(self.factory, numbers) for numbers in made.breakdowns()),
-            made.season(),
-            days,
-        )
+        return _named(self.factory, made, self._days(made, number, kind, days), days)
 
     def started(self, numbers: Iterable[int], kind: Kind = "normal") -> list[Simulation]:
         """The runs with these numbers, each at its first choice: `run(number, kind).start()`, but
@@ -121,37 +113,76 @@ class Runs:
         kind: Kind,
         with_orders: int,
     ) -> tuple[Day, ...]:
-        """The orders with their names, day by day, and the days to finish them."""
-        assert self.factory.new_orders is not None
-        models, colours = list(self.factory.models), self.factory.new_orders.colours
-        days: list[list[dict[str, object]]] = [[] for _ in range(with_orders + DAYS_TO_FINISH)]
-        orders = zip(made.orders(), made.needs_reputation(), strict=True)
-        for (quantity, model, release, deadline, colour, rush), needs_reputation in orders:
-            place, release_that_day = divmod(release, MINUTES_PER_DAY)
-            days[place].append(
-                {
-                    "id": f"O{len(days[place]) + 1}",
-                    "model": models[model],
-                    "quantity": quantity,
-                    "release": release_that_day,
-                    "deadline": deadline - place * MINUTES_PER_DAY,
-                    "colour": None if colour is None else colours[colour],
-                    "rush": rush,
-                    # Else it would only puzzle whoever reads the days.
-                    "needs_reputation": needs_reputation if self.factory.reputation else 0,
-                }
-            )
-        return tuple(
-            Day.model_validate(
-                {
-                    "id": f"{self.pool}-{number}-{kind}-day-{day}",
-                    "seed": number,
-                    "orders": that_day,
-                },
-                context={"factory": self.factory},
-            )
-            for day, that_day in enumerate(days, start=1)
+        name = f"{self.pool}-{number}-{kind}"
+        return _days(self.factory, made, with_orders, {"seed": number}, name)
+
+
+def past_orders(factory: Factory, file: Path, seed: int) -> tuple[Run, bikefactory_core.PastOrders]:
+    """The weeks of this table with orders that a company really had. How long the jobs take and
+    what breaks is luck, as in the made-up weeks. The website plays them in the same way."""
+    luck, text = luck_for_rust(factory), file.read_text("utf-8", errors="replace")
+    try:
+        past = bikefactory_core.PastOrders(text, factory.model_dump(mode="json"))
+    except ValueError as error:
+        raise DataError(f"{file}: these orders can't be played.\n{error}") from None
+    factory = factory.model_copy(update={"bikes_per_day": past.bikes_per_day()})
+    made, with_orders = past.run(luck, str(seed)), past.weeks() * WORKING_DAYS
+    days = _days(factory, made, with_orders, {"source": file.name}, "my-orders")
+    return _named(factory, made, days, with_orders), past
+
+
+def _named(
+    factory: Factory, made: bikefactory_core.MadeUpRun, days: tuple[Day, ...], with_orders: int
+) -> Run:
+    bikes = [bike for order in orders_in_a_row(days) for bike in order.bikes]
+    return Run(
+        factory,
+        days,
+        named_variation(factory, bikes, made.percents()),
+        tuple(named_breakdown(factory, numbers) for numbers in made.breakdowns()),
+        made.season(),
+        with_orders,
+    )
+
+
+def _days(
+    factory: Factory,
+    made: bikefactory_core.MadeUpRun,
+    with_orders: int,
+    where_from: Mapping[str, object],
+    name: str,
+) -> tuple[Day, ...]:
+    """The orders with their names, day by day, and the days to finish them."""
+    assert factory.new_orders is not None
+    models, colours = list(factory.models), factory.new_orders.colours
+    days: list[list[dict[str, object]]] = [[] for _ in range(with_orders + DAYS_TO_FINISH)]
+    orders = zip(made.orders(), made.needs_reputation(), strict=True)
+    for (quantity, model, release, deadline, colour, rush), needs_reputation in orders:
+        place, release_that_day = divmod(release, MINUTES_PER_DAY)
+        days[place].append(
+            {
+                "id": f"O{len(days[place]) + 1}",
+                "model": models[model],
+                "quantity": quantity,
+                "release": release_that_day,
+                "deadline": deadline - place * MINUTES_PER_DAY,
+                "colour": None if colour is None else colours[colour],
+                "rush": rush,
+                # Else it would only puzzle whoever reads the days.
+                "needs_reputation": needs_reputation if factory.reputation else 0,
+            }
         )
+    return tuple(
+        Day.model_validate(
+            {
+                "id": f"{name}-day-{day}",
+                **where_from,
+                "orders": that_day,
+            },
+            context={"factory": factory},
+        )
+        for day, that_day in enumerate(days, start=1)
+    )
 
 
 def runs_fingerprint(factory: Factory) -> str:

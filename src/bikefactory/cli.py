@@ -112,7 +112,17 @@ from bikefactory.rules import (
     save_genetic,
     save_network,
 )
-from bikefactory.runs import DAYS_TO_FINISH, WEEKS, Kind, Pool, PoolError, Run, Runs, training
+from bikefactory.runs import (
+    DAYS_TO_FINISH,
+    WEEKS,
+    Kind,
+    Pool,
+    PoolError,
+    Run,
+    Runs,
+    past_orders,
+    training,
+)
 from bikefactory.schema import SCHEMA_DIR, stale_schemas, write_schemas
 from bikefactory.simulator import (
     HALF_OF_THE_CORES,
@@ -1083,13 +1093,13 @@ def _played(
     method = method_called(args.rule)
     played.play(method.rule)
     if args.order is not None:
-        text = about_one_order(factory, run.days, played, args.order)
+        text = about_one_order(run.factory, run.days, played, args.order)
     else:
         text = (
             f"{title}\n"
             f"Jobs, {ABOUT[args.rule].title}: {ABOUT[args.rule].jobs}.\n"
             f"Mechanic: {ABOUT[args.rule].repairs}.\n\n"
-        ) + about_the_run(factory, run.days, played)
+        ) + about_the_run(run.factory, run.days, played)
     return _warning(factory, [method]) + _beginner(method) + text, run, played, method
 
 
@@ -1119,6 +1129,8 @@ def _own_run(factory: Factory, args: argparse.Namespace) -> tuple[Run, str]:
         raise UsageError("nothing to run: give day files, or --week 3 for a made-up week")
     _refuse(args, ["pool", "kind", "days", "save"], "goes with --week, not with day files")
     seed = 1 if args.seed is None else args.seed
+    if any(file.lower().endswith(".csv") for file in args.files):
+        return _past_run(factory, args, seed)
     days = tuple(load_day(file, factory) for file in args.files)
     run = Run(
         factory,
@@ -1128,6 +1140,18 @@ def _own_run(factory: Factory, args: argparse.Namespace) -> tuple[Run, str]:
     )
     what = f"Day {days[0].id}" if len(days) == 1 else f"{len(days)} days in a row"
     return run, f"{what}, in the factory of {args.factory}, seed {seed}."
+
+
+def _past_run(factory: Factory, args: argparse.Namespace, seed: int) -> tuple[Run, str]:
+    """The weeks of a table with orders."""
+    if len(args.files) > 1:
+        raise UsageError("give one file with orders (.csv), and nothing else beside it")
+    file = Path(args.files[0])
+    run, past = past_orders(factory, file, seed)
+    left_out = f"\n{past.left_out()}." if past.left_out() else ""
+    return run, (
+        f"{past.in_words()},\nfrom {file} in the factory of {args.factory}, seed {seed}.{left_out}"
+    )
 
 
 def _made_up_run(factory: Factory, args: argparse.Namespace) -> tuple[Run, str]:
@@ -1233,7 +1257,10 @@ def _add_cores_option(command: argparse.ArgumentParser) -> None:
 def _add_playing_options(command: argparse.ArgumentParser) -> None:
     """The same for `run` and `money`: what is played, and by whom."""
     command.add_argument(
-        "files", nargs="*", metavar="FILE", help="day file; several are days in a row"
+        "files",
+        nargs="*",
+        metavar="FILE",
+        help="day file; several are days in a row. Or a table with your orders (.csv)",
     )
     command.add_argument(
         "--week",
