@@ -449,6 +449,7 @@ class Simulation:
     def entries(self) -> list[_Entry] | None: ...
     def log(
         self,
+        since: int = 0,
     ) -> list[
         _JobEvent
         | _BlockedEvent

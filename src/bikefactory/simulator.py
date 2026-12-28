@@ -627,10 +627,11 @@ class Simulation:
         twin._core = self._core.copy()
         return twin
 
-    def log(self) -> list[Event]:
-        """Everything that happened so far, in order."""
+    def log(self, since: int = 0) -> list[Event]:
+        """Everything that happened so far, in order. Without the first `since` events, for whoever
+        has read them already: a log gets long, and each call copies it."""
         events: list[Event] = []
-        for event in self._core.log():
+        for event in self._core.log(since):
             if event[1] == "breakdown":
                 minute, what, breakdown, _ = event
                 events.append(

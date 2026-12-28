@@ -34,6 +34,15 @@ pub struct Jobs {
     pub bikes: Vec<(usize, usize)>,
 }
 
+impl Jobs {
+    /// Empties the lists. Their memory stays for the next ones: asking the computer for new memory
+    /// before each choice takes longer than to fill it.
+    pub fn clear(&mut self) {
+        self.trios.clear();
+        self.bikes.clear();
+    }
+}
+
 /// A broken machine that a mechanic could go to now.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Repair {
@@ -47,11 +56,11 @@ pub struct Repair {
 }
 
 /// Every job that could start now (D-021). A bike without the material for its step is none (D-065).
-pub fn possible_jobs(factory: &Factory, floor: &Floor) -> Jobs {
-    let mut jobs = Jobs::default();
+/// The list is written into `jobs`, which has to be empty.
+pub fn list_jobs(factory: &Factory, floor: &Floor, jobs: &mut Jobs) {
     let workers = free_workers(factory, floor);
     if workers.is_empty() {
-        return jobs;
+        return;
     }
     let machines = different_free_machines(factory, floor);
     // Who could work at which free machine, one step after the other. Looked up once, and not again for
@@ -76,9 +85,9 @@ pub fn possible_jobs(factory: &Factory, floor: &Floor) -> Jobs {
             start..pairs.len()
         })
         .collect();
-    // Room for a usual choice, so that the lists rarely have to move while they grow.
-    jobs.trios.reserve(64);
-    jobs.bikes.reserve(32);
+    if pairs.is_empty() {
+        return;
+    }
     let low = stock::low(factory, floor);
     for &place in &floor.unfinished {
         let bike = &floor.bikes[place];
@@ -129,9 +138,8 @@ pub fn possible_jobs(factory: &Factory, floor: &Floor) -> Jobs {
         }
     }
     if factory.has_large_machines() {
-        count_who_fits(factory, floor, &mut jobs);
+        count_who_fits(factory, floor, jobs);
     }
-    jobs
 }
 
 /// Says of each job at a large machine how many bikes could go in. That can be too many if material is
@@ -152,8 +160,9 @@ fn count_who_fits(factory: &Factory, floor: &Floor, jobs: &mut Jobs) {
         let kind = (machine, step, colour_of(trio.bike));
         let place = kinds.iter().position(|other| *other == kind);
         let place = place.unwrap_or_else(|| {
-            let fits =
-                |bike: usize| waits_for(floor, bike) == Some(step) && colour_of(bike) == kind.2;
+            let fits = |bike: usize| {
+                waits_for(&floor.bikes[bike]) == Some(step) && colour_of(bike) == kind.2
+            };
             let bikes = jobs.bikes.iter().map(|(bike, _)| *bike);
             kinds.push(kind);
             counts.push(bikes.filter(|&bike| fits(bike)).count());
@@ -164,8 +173,8 @@ fn count_who_fits(factory: &Factory, floor: &Floor, jobs: &mut Jobs) {
 }
 
 /// The step that this bike waits for, also if it was stopped there.
-fn waits_for(floor: &Floor, bike: usize) -> Option<usize> {
-    match floor.bikes[bike].state {
+fn waits_for(bike: &Bike) -> Option<usize> {
+    match bike.state {
         BikeState::WaitingFor { step } | BikeState::Paused { step, .. } => Some(step),
         _ => None,
     }
@@ -174,9 +183,8 @@ fn waits_for(floor: &Floor, bike: usize) -> Option<usize> {
 /// Who or what can still come to the job at a large machine that is being put together (D-063). First
 /// the other people: each that is free and knows the job, with the bike that is there already. Then
 /// the bikes that wait for the same step now and get the same colour, if there is room and material.
-/// Nothing: then it starts.
-pub fn possible_additions(factory: &Factory, floor: &Floor, loading: &Loading) -> Jobs {
-    let mut jobs = Jobs::default();
+/// Nothing: then it starts. The list is written into `jobs`, which has to be empty.
+pub fn list_additions(factory: &Factory, floor: &Floor, loading: &Loading, jobs: &mut Jobs) {
     let first = loading.trio;
     let Trio { machine, step, .. } = first;
     if loading.needs_people(factory) {
@@ -191,10 +199,10 @@ pub fn possible_additions(factory: &Factory, floor: &Floor, loading: &Loading) -
             }
         }
         jobs.bikes.push((first.bike, 0));
-        return jobs;
+        return;
     }
     if !loading.has_room(factory) {
-        return jobs;
+        return;
     }
     let colour_of = |bike: &Bike| factory.colour_from(machine, step, &bike.order);
     let colour = colour_of(&floor.bikes[first.bike]);
@@ -202,7 +210,7 @@ pub fn possible_additions(factory: &Factory, floor: &Floor, loading: &Loading) -
     let last = factory.last_step(machine, step);
     for &place in &floor.unfinished {
         let bike = &floor.bikes[place];
-        if waits_for(floor, place) != Some(step)
+        if waits_for(bike) != Some(step)
             || loading.bikes().any(|other| other == place)
             || colour_of(bike) != colour
             || (low.iter()).any(|&one| stock::is_missing(factory, floor, one, bike, last))
@@ -231,7 +239,6 @@ pub fn possible_additions(factory: &Factory, floor: &Floor, loading: &Loading) -
     for trio in &mut jobs.trios {
         trio.together = together;
     }
-    jobs
 }
 
 fn free_workers(factory: &Factory, floor: &Floor) -> Vec<usize> {
@@ -319,4 +326,19 @@ pub fn different_free_mechanics(factory: &Factory, floor: &Floor) -> Vec<usize> 
         is_new
     });
     mechanics
+}
+
+/// For the tests: each list on its own.
+#[cfg(test)]
+pub fn possible_jobs(factory: &Factory, floor: &Floor) -> Jobs {
+    let mut jobs = Jobs::default();
+    list_jobs(factory, floor, &mut jobs);
+    jobs
+}
+
+#[cfg(test)]
+pub fn possible_additions(factory: &Factory, floor: &Floor, loading: &Loading) -> Jobs {
+    let mut jobs = Jobs::default();
+    list_additions(factory, floor, loading, &mut jobs);
+    jobs
 }

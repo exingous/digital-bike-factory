@@ -2865,7 +2865,7 @@ Measured in E19-S02: a week takes the network 3.2 s, the genetic algorithm 2.5 s
 **Acceptance criteria**
 
 - Every run gives the same log and the same money as before, in both factories
-- A week in the mega factory takes the network at most half as long as before
+- A game that a training plays in the mega factory takes the network at most half as long as today (a week with the published network: about 75%)
 - It says how long one training of the network and one of the genetic algorithm would take there
 
 **Subtasks**

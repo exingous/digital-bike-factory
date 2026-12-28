@@ -19,9 +19,10 @@ use crate::choices::{Jobs, Repair, Trio};
 use crate::conversion::{Conversion, Exchange};
 use crate::factory::Factory;
 use crate::facts::{
-    BUYING_FACTS, BUYING_FACTS_WITH_SEASON, CONVERSION_FACTS, CONVERSION_FACTS_WITH_SEASON, Fact,
-    JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK, JOB_LATER_FACTS, Job, Mending, Moment,
-    NEXT_BIKE_FACTS, REPAIR_FACTS, REPAIR_LATER_FACTS, SOONER_FACTS, Shelves,
+    AT_ONCE, BUYING_FACTS, BUYING_FACTS_WITH_SEASON, CONVERSION_FACTS,
+    CONVERSION_FACTS_WITH_SEASON, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK,
+    JOB_LATER_FACTS, Job, Lasts, Mending, Moment, NEXT_BIKE_FACTS, NextBike, REPAIR_FACTS,
+    REPAIR_LATER_FACTS, SOONER_FACTS, Shelves,
 };
 use crate::floor::Floor;
 use crate::later::{Ahead, repair_later};
@@ -221,8 +222,12 @@ impl Network {
         if trios.len() == 1 {
             return 0; // nothing to compare: saves time
         }
-        let (order, scores) =
-            self.scores_of_jobs(factory, floor, &Moment::new(factory, floor), jobs);
+        let (order, scores) = self.scores_of_jobs(
+            factory,
+            floor,
+            &Moment::of_jobs(factory, floor, &jobs.trios),
+            jobs,
+        );
         order[first_highest(&scores)]
     }
 
@@ -232,19 +237,18 @@ impl Network {
         if self.job_later_facts.is_empty() {
             return Some(self.choose_job(factory, floor, jobs));
         }
-        let moment = Moment::new(factory, floor);
+        let moment = Moment::of_jobs(factory, floor, &jobs.trios);
         let ahead = Ahead::new(factory, floor, &moment);
         let (order, scores) = self.scores_of_jobs(factory, floor, &moment, jobs);
         first_highest_now(&scores, |place| {
             let later = ahead.job(&jobs.trios[order[place]]);
-            self.is_later(&self.job_later_facts, JOB_LATER_FACTS, &later)
+            self.is_later(&self.job_later_facts, JOB_LATER_FACTS, later)
         })
         .map(|place| order[place])
     }
 
-    fn is_later<Of>(&self, counts: &[Units], facts: &[Fact<Of>], option: &Of) -> bool {
-        let facts: Vec<f32> = facts.iter().map(|fact| fact.of(option) as f32).collect();
-        self.read_options(&[0.0; UNITS], counts, &facts)[0] > LATER
+    fn is_later<Of>(&self, counts: &[Units], facts: &'static [Fact<Of>], option: Of) -> bool {
+        self.scores_of(&[0.0; UNITS], counts, facts, &[option])[0] > LATER
     }
 
     /// The jobs in the order of their names, and the score of each.
@@ -257,23 +261,21 @@ impl Network {
     ) -> (Vec<usize>, Vec<f32>) {
         let trios = &jobs.trios;
         let order = in_order_of(trios, |trio| (trio.bike, trio.worker, trio.machine));
-        let known = self.knows().0;
         let shelves = self.can_buy().then(|| Shelves::new(factory, floor));
-        let about_large = if self.next_bike_facts.is_empty() {
-            &[]
-        } else {
-            JOB_FACTS_WITH_LARGE
-        };
-        let mut facts = Vec::with_capacity(trios.len() * self.job_facts.len());
-        for &place in &order {
-            let job = moment.job(&trios[place]);
-            facts.extend(known.iter().map(|fact| fact.of(&job) as f32));
+        let known = self.knows().0;
+        // It has a row of numbers for each fact that it learned from, and `read_facts` stops after the last.
+        let (counts, more) = self.job_facts.split_at(known.len());
+        let (of_material, of_large) = more.split_at(more.len().min(JOB_FACTS_WITH_STOCK.len()));
+        let mut units = vec![self.job_start; trios.len()];
+        for (places, units) in order.chunks(AT_ONCE).zip(units.chunks_mut(AT_ONCE)) {
+            let trios: Vec<Trio> = places.iter().map(|&place| trios[place]).collect();
+            let jobs = moment.jobs(&trios);
+            read_facts(units, known, counts, &jobs);
             if let Some(shelves) = &shelves {
-                let lasts = shelves.lasts(&trios[place]);
-                let about = JOB_FACTS_WITH_STOCK.iter();
-                facts.extend(about.map(|fact| fact.of(&lasts) as f32));
+                let lasts: Vec<Lasts> = trios.iter().map(|trio| shelves.lasts(trio)).collect();
+                read_facts(units, JOB_FACTS_WITH_STOCK, of_material, &lasts);
             }
-            facts.extend(about_large.iter().map(|fact| fact.of(&job) as f32));
+            read_facts(units, JOB_FACTS_WITH_LARGE, of_large, &jobs);
         }
         // Equal bikes are offered once, but each of them counts in the average.
         let mut all: Vec<Range<usize>> = Vec::with_capacity(jobs.bikes.len());
@@ -289,8 +291,7 @@ impl Network {
             }
             all.push(start..end);
         }
-        let scores = self.read_equal_options(&self.job_start, &self.job_facts, &facts, &all);
-        (order, scores)
+        (order, self.compare(units, &all))
     }
 
     /// Which bike goes into a large machine too. `None` if it never learned that. `Some(None)`: no more.
@@ -307,14 +308,11 @@ impl Network {
         if self.next_bike_facts.is_empty() {
             return None;
         }
-        let moment = Moment::new(factory, floor);
         let order = in_order_of(trios, |trio| trio.bike);
-        let mut facts = Vec::with_capacity(trios.len() * NEXT_BIKE_FACTS.len());
-        for &place in &order {
-            let bike = moment.next_bike(&trios[place], loading);
-            facts.extend(NEXT_BIKE_FACTS.iter().map(|fact| fact.of(&bike) as f32));
-        }
-        let scores = self.read_options(&[0.0; UNITS], &self.next_bike_facts, &facts);
+        let in_order: Vec<Trio> = order.iter().map(|&place| trios[place]).collect();
+        let bikes = NextBike::all(factory, floor, &in_order, loading);
+        let counts = &self.next_bike_facts;
+        let scores = self.scores_of(&[0.0; UNITS], counts, NEXT_BIKE_FACTS, &bikes);
         let best = first_highest(&scores);
         Some((scores[best] >= -YES).then_some(order[best]))
     }
@@ -323,7 +321,8 @@ impl Network {
         if repairs.len() == 1 {
             return 0;
         }
-        let (order, scores) = self.scores_of_repairs(&Moment::new(factory, floor), repairs);
+        let (order, scores) =
+            self.scores_of_repairs(&Moment::of_repairs(factory, floor, repairs), repairs);
         order[first_highest(&scores)]
     }
 
@@ -337,24 +336,22 @@ impl Network {
         if self.repair_later_facts.is_empty() {
             return Some(self.choose_repair(factory, floor, repairs));
         }
-        let moment = Moment::new(factory, floor);
+        let moment = Moment::of_repairs(factory, floor, repairs);
         let (order, scores) = self.scores_of_repairs(&moment, repairs);
         first_highest_now(&scores, |place| {
             let later = repair_later(factory, floor, &moment, &repairs[order[place]]);
-            self.is_later(&self.repair_later_facts, REPAIR_LATER_FACTS, &later)
+            self.is_later(&self.repair_later_facts, REPAIR_LATER_FACTS, later)
         })
         .map(|place| order[place])
     }
 
     fn scores_of_repairs(&self, moment: &Moment, repairs: &[Repair]) -> (Vec<usize>, Vec<f32>) {
         let order = in_order_of(repairs, |repair| (repair.machine, repair.mechanic));
-        let known = self.knows().1;
-        let mut facts = Vec::with_capacity(repairs.len() * known.len());
-        for &place in &order {
-            let repair = moment.repair(&repairs[place]);
-            facts.extend(known.iter().map(|fact| fact.of(&repair) as f32));
-        }
-        (order, self.scores(true, &facts))
+        let repair = |&place: &usize| moment.repair(&repairs[place]);
+        let repairs: Vec<Mending> = order.iter().map(repair).collect();
+        let (start, counts) = (&self.repair_start, &self.repair_facts);
+        let scores = self.scores_of(start, counts, self.knows().1, &repairs);
+        (order, scores)
     }
 
     pub fn choose_conversion(
@@ -366,23 +363,16 @@ impl Network {
         if self.conversion_facts.is_empty() || conversions.is_empty() {
             return None;
         }
-        let exchanges = Exchange::all(factory, floor, conversions);
         let order = in_order_of(conversions, |one| (one.to, one.machine, one.mechanic));
+        let in_order: Vec<Conversion> = order.iter().map(|&place| conversions[place]).collect();
+        let exchanges = Exchange::all(factory, floor, &in_order);
         let known: &[Fact<Exchange>] = if self.learned_from_few() {
             &FACTS_ABOUT_CONVERSIONS_THEN
         } else {
             CONVERSION_FACTS
         };
-        // It has a row of numbers for each fact that it learned from, so `take` leaves out the season if it
-        // never met one.
         let known = known.iter().chain(CONVERSION_FACTS_WITH_SEASON);
-        let known = known.take(self.conversion_facts.len());
-        let mut facts = Vec::with_capacity(conversions.len() * self.conversion_facts.len());
-        for &place in &order {
-            let of_one = known.clone().map(|fact| fact.of(&exchanges[place]) as f32);
-            facts.extend(of_one);
-        }
-        let scores = self.read_options(&[0.0; UNITS], &self.conversion_facts, &facts);
+        let scores = self.scores_of(&[0.0; UNITS], &self.conversion_facts, known, &exchanges);
         let best = first_highest(&scores);
         (scores[best] > self.yes_above()).then_some(order[best])
     }
@@ -392,8 +382,8 @@ impl Network {
             return false;
         }
         let sooner = Sooner::new(factory, floor, help);
-        let facts: Vec<f32> = SOONER_FACTS.iter().map(|f| f.of(&sooner) as f32).collect();
-        self.read_options(&[0.0; UNITS], &self.sooner_facts, &facts)[0] > self.yes_above()
+        let score = self.scores_of(&[0.0; UNITS], &self.sooner_facts, SOONER_FACTS, &[sooner])[0];
+        score > self.yes_above()
     }
 
     /// Whether it learned where material has to be bought.
@@ -408,15 +398,7 @@ impl Network {
         }
         let ways = Supply::both_ways(factory, floor, material)?;
         let known = BUYING_FACTS.iter().chain(BUYING_FACTS_WITH_SEASON);
-        let known = known.take(self.buying_facts.len()); // as for a conversion
-        let of_a_way = |way| {
-            known
-                .clone()
-                .map(move |fact: &Fact<Supply>| fact.of(way) as f32)
-        };
-        let facts = ways.iter().flat_map(of_a_way);
-        let facts: Vec<f32> = facts.collect();
-        let scores = self.read_options(&[0.0; UNITS], &self.buying_facts, &facts);
+        let scores = self.scores_of(&[0.0; UNITS], &self.buying_facts, known, &ways);
         let scores = [scores[0], scores[1]].map(f64::from);
         Some(buying::from_scores(factory, floor, material, scores))
     }
@@ -430,29 +412,36 @@ impl Network {
         } else {
             (&self.job_start, &self.job_facts)
         };
-        self.read_options(start, counts, facts)
+        let options = facts.chunks_exact(counts.len());
+        let units: Vec<Units> = options.map(|option| read(start, option, counts)).collect();
+        let each_once = 0..units.len();
+        self.compare(units, &[each_once])
     }
 
-    /// `start` and `counts` are the first layer for this kind of option.
-    fn read_options(&self, start: &Units, counts: &[Units], facts: &[f32]) -> Vec<f32> {
-        let each_once = 0..facts.len() / counts.len();
-        self.read_equal_options(start, counts, facts, &[each_once])
-    }
-
-    /// `all` says which options the average is made of, in the order in which they are added up. The
-    /// options of a bike that stands for three equal ones are in there three times.
-    fn read_equal_options(
+    /// The same for any kind of options, straight from their facts. `start` and `counts` are the first
+    /// layer for this kind. It has a row of `counts` for each fact that it learned from: those that come
+    /// after them, like the season for whoever never met one, are not read.
+    fn scores_of<Of: 'static>(
         &self,
         start: &Units,
         counts: &[Units],
-        facts: &[f32],
-        all: &[Range<usize>],
+        facts: impl IntoIterator<Item = &'static Fact<Of>, IntoIter: Clone>,
+        options: &[Of],
     ) -> Vec<f32> {
-        let first: Vec<Units> = facts
-            .chunks_exact(counts.len())
-            .map(|option| bend(read(start, option, counts)))
-            .collect();
+        let mut units = vec![*start; options.len()];
+        read_facts(&mut units, facts, counts, options);
+        let each_once = 0..options.len();
+        self.compare(units, &[each_once])
+    }
 
+    /// The rest, from what the units of the first layer have after reading each option.
+    ///
+    /// `all` says which options the average is made of, in the order in which they are added up. The
+    /// options of a bike that stands for three equal ones are in there three times.
+    fn compare(&self, mut first: Vec<Units>, all: &[Range<usize>]) -> Vec<f32> {
+        for units in &mut first {
+            *units = bend(*units);
+        }
         let mut average = [0.0; UNITS];
         let share = 1.0 / all.iter().map(Range::len).sum::<usize>() as f32;
         for options in all {
@@ -462,12 +451,25 @@ impl Network {
         }
         // The average is the same for all the options, so the second layer reads it only once.
         let start = read(&self.second_start, &average, &self.average);
-        let score = |own: &Units| -> f32 {
-            let second = bend(read(&start, own, &self.own));
-            let parts = second.iter().zip(&self.last);
+        let score = |second: Units| -> f32 {
+            let parts = bend(second).into_iter().zip(&self.last);
             parts.map(|(value, count)| value * count).sum()
         };
-        first.iter().map(score).collect()
+        let mut scores = Vec::with_capacity(first.len());
+        // Four options side by side, as in `read_facts`.
+        let (fours, others) = first.as_chunks::<4>();
+        for four in fours {
+            let mut second = [start; 4];
+            for (unit, counts) in self.own.iter().enumerate() {
+                for (second, first) in second.iter_mut().zip(four) {
+                    add(second, first[unit], counts);
+                }
+            }
+            scores.extend(second.map(score));
+        }
+        let of_one = |first: &Units| score(read(&start, first, &self.own));
+        scores.extend(others.iter().map(of_one));
+        scores
     }
 }
 
@@ -513,6 +515,49 @@ fn read(start: &Units, values: &[f32], counts: &[Units]) -> Units {
         add(&mut units, value, counts);
     }
     units
+}
+
+/// The same for the units of many options, straight from their facts. It takes one fact after the other,
+/// for all the options: see `Fact::of_each`. Each unit still adds up its facts in their order, so not even
+/// the last digit is another one.
+fn read_facts<Of: 'static>(
+    units: &mut [Units],
+    facts: impl IntoIterator<Item = &'static Fact<Of>, IntoIter: Clone>,
+    counts: &[Units],
+    options: &[Of],
+) {
+    let facts = facts.into_iter().zip(counts);
+    let mut known: Vec<([f32; AT_ONCE], &Units)> = Vec::with_capacity(counts.len());
+    for (options, units) in options.chunks(AT_ONCE).zip(units.chunks_mut(AT_ONCE)) {
+        known.clear();
+        for (fact, counts) in facts.clone() {
+            let values = fact.of_each(options).map(|value| value as f32);
+            // A fact that is 0 for all of them adds nothing. About half of them are.
+            if values.iter().any(|&value| value != 0.0) {
+                known.push((values, counts));
+            }
+        }
+        // Four options side by side: the computer adds up their sums at once, in less time than one after
+        // the other.
+        let (fours, others) = units.as_chunks_mut::<4>();
+        let mut at = 0;
+        for four in fours {
+            let mut sums = *four;
+            for (values, counts) in &known {
+                for (place, sum) in sums.iter_mut().enumerate() {
+                    add(sum, values[at + place], counts);
+                }
+            }
+            *four = sums;
+            at += 4;
+        }
+        for unit in others {
+            for (values, counts) in &known {
+                add(unit, values[at], counts);
+            }
+            at += 1;
+        }
+    }
 }
 
 fn add(units: &mut Units, value: f32, counts: &Units) {
@@ -579,4 +624,49 @@ pub fn first_sizes(
     rows.into_iter()
         .flat_map(|(rows, size)| vec![size; rows * UNITS])
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::luck::Luck;
+
+    /// Many options are read at once, four of them side by side, and a fact that is 0 for all of them is
+    /// left out. That saves time, and may never change a score, not even in its last digit.
+    #[test]
+    fn many_options_read_at_once_give_exactly_what_each_gives_alone() {
+        let mut luck = Luck::of("options");
+        let mut way = |by_express| Supply {
+            by_express,
+            delivery_days: 10.0 * luck.share(),
+            there: 40.0 * luck.share(),
+            comes_before: 0.0,
+            comes_later: 0.0,
+            needed_on_the_floor: 10.0 * luck.share(),
+            needed_by_then: 20.0 * luck.share(),
+            needed: 0.0,
+            days_with_orders: 5.0 * luck.share(),
+            express_costs: 0.0,
+            bikes_a_day: 1000.0 * luck.share(),
+            free_room: luck.share(),
+            room_for_a_day: 0.2 * luck.share(),
+            season: 100,
+        };
+        // 39 are more than are read at once, and the last 3 are no four.
+        let options: Vec<Supply> = (0..39).map(|n| way(n % 3 == 0)).collect();
+        let mut row = || [(); UNITS].map(|()| luck.share() as f32 - 0.5);
+        let start = row();
+        let counts: Vec<Units> = BUYING_FACTS.iter().map(|_| row()).collect();
+
+        let mut at_once = vec![start; options.len()];
+        read_facts(&mut at_once, BUYING_FACTS, &counts, &options);
+
+        let alone = |option: &Supply| {
+            let value = |fact: &Fact<Supply>| fact.of_each(std::slice::from_ref(option))[0] as f32;
+            let facts: Vec<f32> = BUYING_FACTS.iter().map(value).collect();
+            read(&start, &facts, &counts)
+        };
+        let alone: Vec<Units> = options.iter().map(alone).collect();
+        assert_eq!(at_once, alone);
+    }
 }

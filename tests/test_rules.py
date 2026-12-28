@@ -9,6 +9,7 @@ from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
 from bikefactory.rules import (
     FACTS,
+    LARGE_FACTS,
     MORE_FACTS,
     SOONER_FACTS,
     STOCK_FACTS,
@@ -409,17 +410,19 @@ def network(
     more: bool = False,
     sooner: bool = False,
     stock: bool = False,
+    large: bool = False,
 ) -> Network:
     """The one that has these numbers and 0 everywhere else, to work its scores out by hand. Each
     number says how much something counts for one of the 16 units that read it. `more`: it also
-    reads the facts about conversions, `sooner`: those about express parts, and `stock`: all of
-    these and those about material."""
+    reads the facts about conversions, `sooner`: those about express parts, `stock`: all of these
+    and those about material, and `large`: all of these and those about large machines."""
+    stock = stock or large
     read_first = [*FACTS, "a repair", "start"]
     read_second = [f"{of} {unit}" for of in ("own", "average") for unit in range(16)]
     rows = [*read_first, *read_second, "second start", "last"]  # as in rust/src/network.rs
     rows += [*MORE_FACTS] * (more or stock) + [*SOONER_FACTS] * (sooner or stock)
-    rows += [*STOCK_FACTS] * stock
-    all_numbers = [0.0] * len(new_network(1, more, sooner, stock).numbers)
+    rows += [*STOCK_FACTS] * stock + [*LARGE_FACTS] * large
+    all_numbers = [0.0] * len(new_network(1, more, sooner, stock, large).numbers)
     assert len(all_numbers) == 16 * len(rows)
     for (what, unit), number in numbers.items():
         all_numbers[16 * rows.index(what) + unit] = number

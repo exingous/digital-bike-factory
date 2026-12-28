@@ -674,20 +674,22 @@ def test_the_rules_of_the_floor_hold_on_many_random_days(seeds: range) -> None:
         help_offered: list[Help] = []
         picks = []
         noes = Counter[str]()  # "nothing more now", to these questions
+        log: list[Event] = []  # read bit by bit: the whole one at each choice would take minutes
         while (help := played.help()) or played.repairs() or played.conversions() or played.trios():
             options = played.repairs() or played.conversions() or played.trios()
             made = len(offers) + len(help_offered)
+            log += played.log(since=len(log))
             if help:
                 assert not options
                 assert {ExpressPart: can_hurry, Call: can_call, Repair: can_stay}[type(help)]
-                now, before = played.now, len(played.log())
+                now = played.now
                 if seed % 2:
                     played.pay_for_help(luck.random() < 0.5)
                 else:
                     played.play(rules[seed // 2 % 4], stop_at=made + 1)
                 paid = any(
                     event.what in ("express part", "called in", "stays")
-                    for event in played.log()[before : before + 1]
+                    for event in played.log(since=len(log))[:1]
                 )
                 help_offered.append((now, help, paid))
                 continue
@@ -696,9 +698,10 @@ def test_the_rules_of_the_floor_hold_on_many_random_days(seeds: range) -> None:
             asked = [bool(played.repairs()), bool(played.conversions()), bool(played.trios())]
             assert sum(asked) == 1 and (can_convert or not played.conversions())
             if seed % 2 == 0:
-                before, may_wait = len(played.log()), played.may_wait() and asked[2]
+                may_wait = played.may_wait() and asked[2]
                 played.play(rules[seed // 2 % 4], stop_at=made + 1)
-                starts = any(event.what == "choice" for event in played.log()[before:])
+                new = played.log(since=len(log))
+                starts = any(event.what == "choice" for event in new)
                 noes["jobs"] += may_wait and not starts
             elif played.conversions() and luck.random() < 0.6:
                 played.convert(None)
@@ -713,7 +716,8 @@ def test_the_rules_of_the_floor_hold_on_many_random_days(seeds: range) -> None:
                 picks.append(options[place])
                 choose = played.send_mechanic if played.repairs() else played.choose
                 (played.convert if played.conversions() else choose)(place)
-        log = played.log()
+        log += played.log(since=len(log))
+        assert log == played.log()
         chose = Counter(type(options[0]).__name__ for _, options in offers)
         paid_for = Counter(type(help).__name__ for _, help, _ in help_offered)
         happened = Counter(event.what for event in log)

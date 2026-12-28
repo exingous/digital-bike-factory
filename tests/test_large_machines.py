@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from test_rules import network
 
 from bikefactory.factory import Factory, FactoryError, load_factory
 from bikefactory.orders import Day, bikes_in_a_row
@@ -246,7 +247,12 @@ def test_whoever_chooses_says_which_bikes_go_in_and_when_it_is_enough() -> None:
     assert first_job(with_booth, half_full) == "tunnel, Ben: O1, O2, O3"
     assert first_job(with_booth, weights(together=1)) == "tunnel, Ben: O1, O2, O3, O4"
     assert first_job(with_booth, weights(together=-1)) == "booth, Ben: O1"
-    # A network can say it too. These have numbers by chance.
+    # A network can say it too. Here only how many bikes go in counts for the first of them.
+    for counts, machine in (1, "tunnel"), (-1, "booth"):
+        together = ("bikes that can be on the machine together", 0)
+        reads_it = network({together: 1, ("own 0", 0): 1, ("last", 0): counts}, large=True)
+        assert first_job(with_booth, reads_it).startswith(machine)
+    # These have numbers by chance.
     sizes = set()
     for seed in range(20):
         luck = random.Random(seed)

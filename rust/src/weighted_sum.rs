@@ -8,9 +8,10 @@ use crate::choices::{Repair, Trio};
 use crate::conversion::{Conversion, Exchange};
 use crate::factory::Factory;
 use crate::facts::{
-    BUYING_FACTS, BUYING_FACTS_WITH_SEASON, CONVERSION_FACTS, CONVERSION_FACTS_WITH_SEASON, Fact,
-    JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK, JOB_LATER_FACTS, Job, Mending, Moment,
-    NEXT_BIKE_FACTS, NextBike, REPAIR_FACTS, REPAIR_LATER_FACTS, SOONER_FACTS, Shelves,
+    AT_ONCE, BUYING_FACTS, BUYING_FACTS_WITH_SEASON, CONVERSION_FACTS,
+    CONVERSION_FACTS_WITH_SEASON, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK,
+    JOB_LATER_FACTS, Job, Lasts, Mending, Moment, NEXT_BIKE_FACTS, NextBike, REPAIR_FACTS,
+    REPAIR_LATER_FACTS, SOONER_FACTS, Shelves,
 };
 use crate::floor::Floor;
 use crate::later::{Ahead, repair_later};
@@ -161,15 +162,12 @@ pub fn choose_conversion(
         return None;
     }
     let exchanges = Exchange::all(factory, floor, conversions);
-    let facts = known(weights).conversion;
-    let sum = |exchange: &Exchange| {
-        sum(&weights.conversion, facts, exchange)
-            + sum(
-                &weights.conversion_in_season,
-                CONVERSION_FACTS_WITH_SEASON,
-                exchange,
-            )
-    };
+    let mut all = sums(&weights.conversion, known(weights).conversion, &exchanges);
+    let of_the_season = &weights.conversion_in_season;
+    add_to(
+        &mut all,
+        sums(of_the_season, CONVERSION_FACTS_WITH_SEASON, &exchanges),
+    );
     let names = |exchange: &Exchange| {
         let Conversion {
             to,
@@ -179,8 +177,8 @@ pub fn choose_conversion(
         } = exchange.conversion;
         (to, machine, mechanic)
     };
-    let best = highest(&exchanges, sum, names);
-    (sum(&exchanges[best]) > 0.0).then_some(best)
+    let best = highest(&exchanges, &all, names);
+    (all[best] > 0.0).then_some(best)
 }
 
 pub fn pays_for(weights: &Weights, factory: &Factory, floor: &Floor, help: &Help) -> bool {
@@ -188,7 +186,7 @@ pub fn pays_for(weights: &Weights, factory: &Factory, floor: &Floor, help: &Help
         return false;
     }
     let sooner = Sooner::new(factory, floor, help);
-    sum(&weights.sooner, SOONER_FACTS, &sooner) > 0.0
+    sum(&weights.sooner, SOONER_FACTS, sooner) > 0.0
 }
 
 /// `None` if they never learned to buy.
@@ -202,20 +200,32 @@ pub fn buys(
         return None;
     }
     let ways = Supply::both_ways(factory, floor, material)?;
-    let scores = ways.map(|way| {
-        sum(&weights.buying, BUYING_FACTS, &way)
-            + sum(&weights.buying_in_season, BUYING_FACTS_WITH_SEASON, &way)
-    });
-    Some(buying::from_scores(factory, floor, material, scores))
+    let mut all = sums(&weights.buying, BUYING_FACTS, &ways);
+    let of_the_season = &weights.buying_in_season;
+    add_to(
+        &mut all,
+        sums(of_the_season, BUYING_FACTS_WITH_SEASON, &ways),
+    );
+    Some(buying::from_scores(
+        factory,
+        floor,
+        material,
+        [all[0], all[1]],
+    ))
 }
 
 pub fn choose_job(weights: &Weights, factory: &Factory, floor: &Floor, trios: &[Trio]) -> usize {
     if trios.len() == 1 {
         return 0; // nothing to compare: saves time
     }
-    let sum = sum_of_a_job(weights, factory, floor);
-    let moment = Moment::new(factory, floor);
-    highest(trios, |trio| sum(trio, &moment.job(trio)), names_of_a_job)
+    let sums = sums_of_jobs(
+        weights,
+        factory,
+        floor,
+        &Moment::of_jobs(factory, floor, trios),
+        trios,
+    );
+    highest(trios, &sums, names_of_a_job)
 }
 
 /// The best job that is not better started later. `None`: all of them are.
@@ -228,38 +238,42 @@ pub fn job_or_wait(
     if weights.job_later.is_empty() {
         return Some(choose_job(weights, factory, floor, trios)); // nobody waits
     }
-    let sum_of_a_job = sum_of_a_job(weights, factory, floor);
-    let moment = Moment::new(factory, floor);
+    let moment = Moment::of_jobs(factory, floor, trios);
     let ahead = Ahead::new(factory, floor, &moment);
-    let is_later = |trio: &Trio| sum(&weights.job_later, JOB_LATER_FACTS, &ahead.job(trio)) > 0.0;
-    let sum = |trio: &Trio| sum_of_a_job(trio, &moment.job(trio));
-    highest_now(trios, sum, names_of_a_job, is_later)
+    let is_later = |trio: &Trio| sum(&weights.job_later, JOB_LATER_FACTS, ahead.job(trio)) > 0.0;
+    let sums = sums_of_jobs(weights, factory, floor, &moment, trios);
+    highest_now(trios, &sums, names_of_a_job, is_later)
 }
 
 fn names_of_a_job(trio: &Trio) -> (usize, usize, usize) {
     (trio.bike, trio.worker, trio.machine)
 }
 
-/// Gives a function back: it adds up all that is known about one job.
-fn sum_of_a_job<'a>(
-    weights: &'a Weights,
-    factory: &'a Factory,
-    floor: &'a Floor,
-) -> impl Fn(&Trio, &Job) -> f64 + 'a {
-    let facts = known(weights).job;
-    let shelves = (!weights.material.is_empty()).then(|| Shelves::new(factory, floor));
-    move |trio, job| {
-        let of_its_material = match &shelves {
-            Some(shelves) => sum(
-                &weights.material,
-                JOB_FACTS_WITH_STOCK,
-                &shelves.lasts(trio),
-            ),
-            None => 0.0,
-        };
-        let of_the_job =
-            sum(&weights.job, facts, job) + sum(&weights.large, JOB_FACTS_WITH_LARGE, job);
-        of_the_job + of_its_material
+/// Adds up all that is known about each job.
+fn sums_of_jobs(
+    weights: &Weights,
+    factory: &Factory,
+    floor: &Floor,
+    moment: &Moment,
+    trios: &[Trio],
+) -> Vec<f64> {
+    let jobs = moment.jobs(trios);
+    let mut all = sums(&weights.job, known(weights).job, &jobs);
+    add_to(&mut all, sums(&weights.large, JOB_FACTS_WITH_LARGE, &jobs));
+    if !weights.material.is_empty() {
+        let shelves = Shelves::new(factory, floor);
+        let lasts: Vec<Lasts> = trios.iter().map(|trio| shelves.lasts(trio)).collect();
+        add_to(
+            &mut all,
+            sums(&weights.material, JOB_FACTS_WITH_STOCK, &lasts),
+        );
+    }
+    all
+}
+
+fn add_to(all: &mut [f64], more: Vec<f64>) {
+    for (sum, more) in all.iter_mut().zip(more) {
+        *sum += more;
     }
 }
 
@@ -275,13 +289,10 @@ pub fn choose_next_bike(
     if weights.next_bike.is_empty() {
         return None;
     }
-    let moment = Moment::new(factory, floor);
-    let sum = |trio: &Trio| {
-        let bike: NextBike = moment.next_bike(trio, loading);
-        sum(&weights.next_bike, NEXT_BIKE_FACTS, &bike)
-    };
-    let best = highest(trios, sum, |trio| trio.bike);
-    Some((sum(&trios[best]) >= 0.0).then_some(best))
+    let bikes = NextBike::all(factory, floor, trios, loading);
+    let sums = sums(&weights.next_bike, NEXT_BIKE_FACTS, &bikes);
+    let best = highest(trios, &sums, |trio| trio.bike);
+    Some((sums[best] >= 0.0).then_some(best))
 }
 
 pub fn choose_repair(
@@ -293,13 +304,12 @@ pub fn choose_repair(
     if repairs.len() == 1 {
         return 0;
     }
-    let moment = Moment::new(factory, floor);
-    let facts = known(weights).repair;
-    highest(
+    let sums = sums_of_repairs(
+        weights,
+        &Moment::of_repairs(factory, floor, repairs),
         repairs,
-        |repair| sum(&weights.repair, facts, &moment.repair(repair)),
-        names_of_a_repair,
-    )
+    );
+    highest(repairs, &sums, names_of_a_repair)
 }
 
 /// The same as `job_or_wait`, for the repairs.
@@ -312,40 +322,49 @@ pub fn repair_or_wait(
     if weights.repair_later.is_empty() {
         return Some(choose_repair(weights, factory, floor, repairs));
     }
-    let moment = Moment::new(factory, floor);
+    let moment = Moment::of_repairs(factory, floor, repairs);
     let is_later = |repair: &Repair| {
         let later = repair_later(factory, floor, &moment, repair);
-        sum(&weights.repair_later, REPAIR_LATER_FACTS, &later) > 0.0
+        sum(&weights.repair_later, REPAIR_LATER_FACTS, later) > 0.0
     };
-    let sum = |repair: &Repair| {
-        let facts = known(weights).repair;
-        sum(&weights.repair, facts, &moment.repair(repair))
-    };
-    highest_now(repairs, sum, names_of_a_repair, is_later)
+    let sums = sums_of_repairs(weights, &moment, repairs);
+    highest_now(repairs, &sums, names_of_a_repair, is_later)
+}
+
+fn sums_of_repairs(weights: &Weights, moment: &Moment, repairs: &[Repair]) -> Vec<f64> {
+    let repairs: Vec<_> = repairs.iter().map(|repair| moment.repair(repair)).collect();
+    sums(&weights.repair, known(weights).repair, &repairs)
 }
 
 fn names_of_a_repair(repair: &Repair) -> (usize, usize) {
     (repair.machine, repair.mechanic)
 }
 
-fn sum<Of>(weights: &[f64], facts: &[Fact<Of>], option: &Of) -> f64 {
-    let parts = weights.iter().zip(facts);
-    parts.map(|(weight, fact)| weight * fact.of(option)).sum()
+fn sum<Of>(weights: &[f64], facts: &[Fact<Of>], option: Of) -> f64 {
+    sums(weights, facts, &[option])[0]
+}
+
+/// The sum of each option: it takes one fact after the other, for all of them. See `Fact::of_each`.
+fn sums<Of>(weights: &[f64], facts: &[Fact<Of>], options: &[Of]) -> Vec<f64> {
+    let mut sums = vec![0.0; options.len()];
+    for (options, sums) in options.chunks(AT_ONCE).zip(sums.chunks_mut(AT_ONCE)) {
+        for (weight, fact) in weights.iter().zip(facts) {
+            for (sum, value) in sums.iter_mut().zip(fact.of_each(options)) {
+                *sum += weight * value;
+            }
+        }
+    }
+    sums
 }
 
 /// The place of the one with the highest sum. Of equal ones, the one whose names come first: the
 /// bike that arrived first, then the first worker and machine of the factory file. So the order of
 /// the list changes nothing.
-fn highest<T, Names: Ord>(
-    list: &[T],
-    sum: impl Fn(&T) -> f64,
-    names: impl Fn(&T) -> Names,
-) -> usize {
+fn highest<T, Names: Ord>(list: &[T], sums: &[f64], names: impl Fn(&T) -> Names) -> usize {
     let mut best = 0;
     let mut most = f64::NEG_INFINITY; // so that the first one beats it
-    for (place, option) in list.iter().enumerate() {
-        let sum = sum(option);
-        if sum > most || (sum == most && names(option) < names(&list[best])) {
+    for (place, &sum) in sums.iter().enumerate() {
+        if sum > most || (sum == most && names(&list[place]) < names(&list[best])) {
             best = place;
             most = sum;
         }
@@ -354,23 +373,19 @@ fn highest<T, Names: Ord>(
 }
 
 /// The same among those that are not better started later. `None`: all of them are.
-fn highest_now<T, Names: Ord>(
+fn highest_now<T: Copy, Names: Ord>(
     list: &[T],
-    sum: impl Fn(&T) -> f64,
+    sums: &[f64],
     names: impl Fn(&T) -> Names,
     is_later: impl Fn(&T) -> bool,
 ) -> Option<usize> {
-    let best = highest(list, &sum, &names);
+    let best = highest(list, sums, &names);
     if !is_later(&list[best]) {
         return Some(best); // mostly: this saves asking about all the others
     }
-    let now: Vec<usize> = (0..list.len())
-        .filter(|&place| !is_later(&list[place]))
-        .collect();
-    let best = highest(
-        &now,
-        |&place| sum(&list[place]),
-        |&place| names(&list[place]),
-    );
+    let mut now: Vec<usize> = (0..list.len()).collect();
+    now.retain(|&place| !is_later(&list[place]));
+    let theirs: Vec<f64> = now.iter().map(|&place| sums[place]).collect();
+    let best = highest(&now, &theirs, |&place| names(&list[place]));
     now.get(best).copied()
 }
