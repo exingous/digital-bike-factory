@@ -129,68 +129,40 @@ impl Surprises {
             Some((when, what)) => (Some(when), what.trim()),
             None => (None, line.trim()),
         };
-        let (day, clock) = when
-            .map_or(Some((USUAL_DAY, None)), day_and_clock)
-            .ok_or(HOW_TO_SAY_IT)?;
+        let when = when.map_or(Some((USUAL_DAY, None)), day_and_clock);
+        let (day, clock) = when.ok_or(HOW_TO_SAY_IT)?;
         if !(1..=days).contains(&day) {
             return Err(format!(
                 "orders come on day 1 to {days}, so choose one of these"
             ));
         }
-        let at = Value::from(clock.unwrap_or(USUAL_CLOCK));
+        if what.ends_with(" leaves") || what.contains(" is ill") {
+            let said = self.miss_somebody(file, day, clock, what)?;
+            self.in_words.push(format!("day {day}: {said}"));
+            return Ok(());
+        }
         let opens = opens(file);
         let since_opening = match clock {
             // Some factories open later than the usual clock.
-            None => minute(&at).saturating_sub(opens),
-            Some(clock) => (minute(&at).checked_sub(opens))
+            None => minute(&USUAL_CLOCK.into()).saturating_sub(opens),
+            Some(clock) => (minute(&clock.into()).checked_sub(opens))
                 .ok_or_else(|| format!("the factory is closed at {clock}"))?,
         };
         let this_minute = (day - 1) * MINUTES_PER_DAY + since_opening;
-
-        let missing = if let Some(name) = what.strip_suffix(" leaves") {
-            Some((name, None))
-        } else if let Some((name, how_long)) = what.split_once(" is ill") {
-            Some((name, Some(days_ill(how_long).ok_or(HOW_TO_SAY_IT)?)))
+        let said = if what.contains(" rush order") {
+            self.order_more(this_minute, what)?
         } else {
-            None
+            self.take_down(file, this_minute, what)?
         };
-        if let Some((name, days)) = missing {
-            if clock.is_some() {
-                return Err("people are missing from the opening on, so leave the time out".into());
-            }
-            self.missing.push(Missing {
-                person: person_called(file, name)?,
-                first_day: day - 1,
-                days,
-                saves_a_day: days.map_or(wage_a_day(file, name), |_| 0),
-            });
-            self.in_words.push(match days {
-                Some(days) => format!("day {day}: {name} is ill for {}", count(days, "day")),
-                None => format!("day {day}: {name} leaves"),
-            });
-            return Ok(());
-        }
+        let (hour, minute) = ((opens + since_opening) / 60, (opens + since_opening) % 60);
+        self.in_words
+            .push(format!("day {day} at {hour:02}:{minute:02}: {said}"));
+        Ok(())
+    }
 
-        let hour = |minute: u64| {
-            let of_the_day = minute + opens;
-            format!("day {day} at {:02}:{:02}", of_the_day / 60, of_the_day % 60)
-        };
-        let when = hour(since_opening);
-        if let [number, "more", "rush", "order" | "orders"] = words(what)[..] {
-            let how_many = up_to_the_most(number).ok_or(HOW_TO_SAY_IT)?;
-            self.rush_orders.push(RushOrders {
-                minute: this_minute,
-                how_many,
-            });
-            let orders = count(how_many, "more rush order");
-            self.in_words.push(format!("{when}: {orders}"));
-            return Ok(());
-        }
+    fn take_down(&mut self, file: &Value, from: u64, what: &str) -> Result<String, String> {
         let (which, how_long) = what.split_once(" down for ").ok_or(HOW_TO_SAY_IT)?;
-        let which = which
-            .trim_end_matches(" is")
-            .trim_end_matches(" are")
-            .trim();
+        let which = which.trim_end_matches(" is").trim_end_matches(" are");
         let [number, unit] = words(how_long)[..] else {
             return Err(HOW_TO_SAY_IT.into());
         };
@@ -201,19 +173,55 @@ impl Surprises {
             _ => return Err(HOW_TO_SAY_IT.into()),
         };
         let machines = machines_called(file, which)?;
-        let names: Vec<&str> = machines.iter().map(|&(_, name)| name).collect();
-        let are = if names.len() == 1 { "is" } else { "are" };
         self.down.extend(machines.iter().map(|&(machine, _)| Down {
             machine,
-            from: this_minute,
-            until: this_minute + minutes,
+            from,
+            until: from + minutes,
         }));
-        self.in_words.push(format!(
-            "{when}: {} {are} down for {}",
-            in_a_row(&names),
-            count(number, unit)
-        ));
-        Ok(())
+        let names: Vec<&str> = machines.iter().map(|&(_, name)| name).collect();
+        let are = if names.len() == 1 { "is" } else { "are" };
+        let (names, how_long) = (in_a_row(&names), count(number, unit));
+        Ok(format!("{names} {are} down for {how_long}"))
+    }
+
+    fn miss_somebody(
+        &mut self,
+        file: &Value,
+        day: u64,
+        clock: Option<&str>,
+        what: &str,
+    ) -> Result<String, String> {
+        if clock.is_some() {
+            return Err("people are missing from the opening on, so leave the time out".into());
+        }
+        let (name, days) = match what.split_once(" is ill") {
+            Some((name, how_long)) => (name, Some(days_ill(how_long).ok_or(HOW_TO_SAY_IT)?)),
+            None => (what.trim_end_matches(" leaves"), None),
+        };
+        let person = person_called(file, name)?;
+        let mut before = self.missing.iter();
+        if before.any(|it| it.person == person && it.days.is_none()) {
+            return Err(format!("{name} has left already"));
+        }
+        self.missing.push(Missing {
+            person,
+            first_day: day - 1,
+            days,
+            saves_a_day: days.map_or(wage_a_day(file, name), |_| 0),
+        });
+        Ok(match days {
+            Some(days) => format!("{name} is ill for {}", count(days, "day")),
+            None => format!("{name} leaves"),
+        })
+    }
+
+    fn order_more(&mut self, minute: u64, what: &str) -> Result<String, String> {
+        let [number, "more", "rush", "order" | "orders"] = words(what)[..] else {
+            return Err(HOW_TO_SAY_IT.into());
+        };
+        let how_many = up_to_the_most(number).ok_or(HOW_TO_SAY_IT)?;
+        self.rush_orders.push(RushOrders { minute, how_many });
+        Ok(count(how_many, "more rush order"))
     }
 }
 
