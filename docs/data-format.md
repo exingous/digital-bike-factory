@@ -30,7 +30,8 @@ Run both from the repository root: without a `schemas/` folder they exit 2.
 that one. `data/factory-with-stock.json` is the large factory with [material that is used up](#material-and-the-warehouse),
 `data/factory-with-reputation.json` the one where [late orders cost reputation](#reputation), and
 `data/factory-with-waiting.json` the one where people may [wait on purpose](#waiting-on-purpose). `data/factory-with-seasons.json`
-and `data/mega-factory-with-seasons.json` are the two where [orders go up and down](#orders-that-go-up-and-down).
+and `data/mega-factory-with-seasons.json` are the two where [orders go up and down](#orders-that-go-up-and-down). `data/factory-with-machines-to-buy.json` and
+`data/mega-factory-with-machines-to-buy.json` say which [machines can be bought and sold](#machines-to-buy).
 [`data/mega-factory.json`](#the-mega-factory) is another factory: 5 times the bikes, with large machines.
 
 `"same_as": "factory.json"` makes a file that only says what differs: everything else is taken from that other file, in the
@@ -70,6 +71,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `machines[].id` | machine name, unique | `"cut-1"` |
 | `machines[].step` | the step it performs; a step may have several machines | `"Cut"` |
 | `machines[].also`, `.in_one_go`, `.bikes`, `.people`, `.minutes`, `.colour_change_minutes` | optional: a [large machine](#large-machines) | see there |
+| `machines_to_buy[]` | optional, and only with `money`: which [machines can be bought and sold](#machines-to-buy), see there | |
 | `map` | optional: where everything stands ([below](#the-map)) | see below |
 | `map.metres_per_square`, `map.metres_per_minute` | size of a square and pace of a cart, integers, 1 to 1000 | `6`, `60` |
 | `map.signs.<letter>` | the step that the letter stands for in the drawing; each step has one, A to Z | `{"C": "Cut", ...}` |
@@ -1003,6 +1005,33 @@ playing: [what that changed in the first plan](../research_notes/mega-factory/RE
   missing (3 tuning runs, expert rule). The reputation needs no other numbers.
 - **The settings of the expert rule** and the published network and genetic algorithm were made for the small factory. They can run this one, and `run` says so.
 
+## Machines to buy
+
+```sh
+uv run bikefactory show machines                                                         # the examples
+uv run bikefactory show machines --factory data/mega-factory-with-machines-to-buy.json   # with large machines
+```
+
+Each entry of the list `machines_to_buy` is one machine that the factory can buy ([D-058](../kb/04-decisions.md)). **The prices in
+`data/` are examples.** To see your own, copy the file inside `data/`, change them, and name it with `--factory`.
+Nothing is bought or sold in a run yet.
+
+```json
+{ "id": "Paint booth", "step": "Paint", "price": 35000, "sold_for": 10500, "there_after_working_days": 40, "where_from": "our supplier" }
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | what you call it; no two have the same name |
+| `step`, and for a large one `also`, `in_one_go`, `bikes`, `people`, `minutes`, `colour_change_minutes` | what it does, as for the [machines of the factory](#large-machines) |
+| `price` | in the currency of `money`, > 0, at most 100,000,000 |
+| `sold_for` | what one gets for such a machine, 0 or more, never above `price` |
+| `there_after_working_days` | from the order to the delivery, integer, 1 to 1000 |
+| `where_from` | where these numbers were found, or "invented" |
+
+A method that learned in a factory is still made for it when these offers change, because no method buys a machine
+([D-059](../kb/04-decisions.md)).
+
 ## Waiting on purpose
 
 ```sh
@@ -1214,6 +1243,8 @@ A file can pass its schema and still be refused by the loader.
 
 Factory file:
 
+- in `machines_to_buy` no name is there twice, each step exists, enough people can work at a large machine, and none
+  is sold for more than it costs
 - names are not only whitespace, and stay unique after NFC normalisation
 - a shift ends after it starts, and does not go past midnight
 - every step named by a machine, model, worker, `paint_change` or `waiting_places_per_machine` is
@@ -1232,7 +1263,7 @@ Factory file:
 - `new_orders.colours` has no duplicates
 - what `stock` names exists, each bike that costs material needs some of it, and the warehouse holds all that is bought up
   to `buy_for_days`
-- `stock` and `reputation` need `money`, and a `where_from` for each of their numbers
+- `stock`, `reputation` and `machines_to_buy` need `money`, and `where_from` says where their numbers are from
 
 Day file:
 
