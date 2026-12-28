@@ -71,7 +71,8 @@ The expert rule waits there for a machine in the right colour (E15-S14): $4,088 
 The mega factory exists (E19-S02, D-062), `show factory --factory data/mega-factory.json`: 1,250 bikes a day with 32 machines, and it says where each number is from. The
 published methods can play it, and the week earns money only when it is run well. A week takes the network 3.2 s there, 0.3 s in the small one.
 The small factory gets 250 bikes a day and builds about 210 (measured in E19-S02): 500 to 750 bikes are left after 3 weeks. "100% on time" hides that, because orders are due in
-14 to 21 days and none come after the third week. Leo, 2026-12-27: fewer orders, and they go up and down (D-072, E21-S06, before the big training).
+14 to 21 days and none come after the third week. So orders go up and down now (E21-S06, D-072), in data/factory-with-seasons.json: 200 bikes a day on average, 510 to 1,590 a week, and
+the report says for each week what was ordered, built and left. A quiet season loses about $20,000 a week, whoever runs it. The genetic algorithm of that night fails with few orders.
 A late bike loses 5% of its price for each working day, on the website too (E21-S05, D-071): the published methods earn the same.
 Leo, 2026-12-27: all the rules first, then one training. So stock, reputation, large machines, learned speeds, illness, lessons, waiting and buying machines are
 built one by one, each switched off in data/factory.json, and all go on together for the big training (E15-S10, E11-S05). Every rule ends up in Rust (D-068).
@@ -79,6 +80,8 @@ built one by one, each switched off in data/factory.json, and all go on together
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-28 · "Nobody knows the future" needs a test that takes the future away, not only one that changes it: with no orders at all in the last week the learners bought
+  differently in the first one, because they could see when the last order comes.
 - 2026-12-27 · For each new rule, let a reviewer play against it on purpose. Reputation as a share of the bikes due in a week looked right and every test agreed, but being late on
   purpose earned $126,322 a run; with the same cost for each late bike it is a tie.
 - 2026-12-27 · A fallback that never tries again looks like a second, worse product: Leo saw the page flat for good after one failure of the 3D. Say why, and offer a way back.

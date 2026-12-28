@@ -4440,7 +4440,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory run` with the example file, for a quiet and a busy run",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       105
+      ],
+      "model": "opus",
+      "tokens": 305569
+     }
     }
    ]
   },
