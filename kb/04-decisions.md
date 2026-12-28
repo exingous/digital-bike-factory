@@ -892,7 +892,7 @@ Decision: A.
 - An order is 1 to 12 bikes of one model and one colour. 70% of the week's bikes arrive on Monday morning, the others at any moment.
 - It is due in 14 to 21 days, which is 10 to 15 working days. 1 order in 10 is express, due in 7 to 14 days, and pays more. (Leo first said 7 to 14 and express in 1 to 3.)
 - Nobody refuses an order. The network decides when to build what. A late bike costs its penalty, as today, and reputation (D-066).
-- 250 bikes a day in the small factory instead of 220: with these dates it can build that many.
+- 250 bikes a day in the small factory instead of 220, until D-072 is built. It builds only about 210 (measured in E19-S02).
 - Each bike still moves by itself through the factory.
 Example: 8 blue City bikes, ordered on Monday, due on Thursday in two weeks. The network may paint them next Wednesday, together with other blue ones.
 Why: that is how a factory works, and it gives the network a real decision: if changing colour cost nothing, a week would earn $13,282 ± 330 more (measured with 7 to 14 days).
@@ -1050,3 +1050,20 @@ Example: a City bike costs the shop $320 and leaves $80. A day late it leaves $6
 Why: orders are due in weeks (D-061). By the hour, the most was reached in less than a day, and after that nobody had a reason to finish the bike soon.
 Rejected: A, see the Why.
 Consequences: + a late bike is worth finishing for two weeks / − a short delay hurts less; the reputation (D-066) punishes it · Revisit if: a trained method is late on purpose because it is cheap.
+
+## D-072 · Orders go up and down, like in real life
+Status: accepted · 2026-12-27 · Decided by: Leo (fewer orders, not constant, realistic), Claude (the numbers) · Changes: D-061 (250 a day, the same every week), D-062 (1,250 ordered a day)
+Context: every week brought exactly the same number of bikes, and more than the small factory can build. So buying material was the same every week, and an order never failed to come.
+Options: A) fewer bikes, still the same every week  B) seasons and chance around an average that the factory can build  C) the real orders of a company
+Decision: B.
+- On average 200 bikes a day in the small factory, 1,000 in the mega factory. The season is drawn for each run and makes it 60% to 140% of that. Each week adds up to 15% more or less.
+- What is asked for changes too: in a week some models are asked for up to twice as often as usual, others half as often. So no week needs the same material as the last one.
+- It is all drawn before the run, so every method meets the same orders. A method knows the season and the orders that have come, never those that will come.
+- With too few orders for its size, selling a machine or working with fewer people can be right (Leo). The advice then says how many people a step and a shift need, never who has to go (D-064).
+Example: spring at 130%: a week brings about 1,300 bikes, and the small factory builds about 1,050. The pile grows, and dates in 2 to 3 weeks give time. In winter at 70% it brings 700, and
+people stand around.
+Why: Leo wants it as in real life. With the same orders every week a network learns one answer by heart, and neither buying ahead nor selling a machine is a real question.
+Rejected: A, buying stays the same every week; C, there are none, but a visitor can type in their own later (E18-S04).
+Where from: in the shops of the United States June brings 14% of a year's bikes for adults (PeopleForBikes, 2022 and 2023), where 8% would be a usual month, and January 3 to 5% (a shopping
+site, weak). A factory feels it less than a shop: the numbers here are invented.
+Consequences: + buying and the size of the factory become real choices / − runs differ more, so comparisons need more of them · Revisit if: the margins of error get too wide to say who is better.
