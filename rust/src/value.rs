@@ -75,6 +75,14 @@ impl Value {
     pub fn has(&self, name: &str) -> bool {
         self.at(name).is_there()
     }
+
+    /// The same entries, but for this one.
+    pub fn with(&self, name: &str, value: impl Into<Value>) -> Value {
+        let others = self.entries().iter().filter(|(known, _)| known != name);
+        let mut entries: Vec<_> = others.cloned().collect();
+        entries.push((name.to_string(), value.into()));
+        Value::Entries(entries)
+    }
 }
 
 /// `entries! { "start": 0, "end": 480 }`

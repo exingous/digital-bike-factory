@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use std::ops::Range;
 
 const WALL: &str = "#";
-const AISLE: &str = ".";
+pub const AISLE: &str = ".";
 const ENTRANCE: &str = "IN";
 const EXIT: &str = "OUT";
 

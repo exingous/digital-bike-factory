@@ -91,6 +91,11 @@ impl Pool {
             Pool::Website => "website",
         }
     }
+
+    /// The name of all the luck of this run.
+    pub fn whose(self, number: u64) -> String {
+        format!("{} {number}", self.name())
+    }
 }
 
 /// How much time the customers give.
@@ -169,7 +174,7 @@ impl MadeUpRun {
         }
         // Each week of orders has luck of its own, and so have the reputations that they need. The
         // step times have one for the whole run, and so has each size of breakdown.
-        let whose = format!("{} {number}", pool.name());
+        let whose = pool.whose(number);
         let vary = numbers.orders_vary.as_ref();
         let season = vary.map_or(seasons::USUAL, |vary| vary.season(&whose));
         let usual = WORKING_DAYS * numbers.bikes_per_day;
