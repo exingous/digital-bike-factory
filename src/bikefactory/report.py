@@ -61,7 +61,8 @@ def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     log = run.log()
     numbers = run_numbers(factory, days, run)
     at = partial(clock, day_start=factory.opens, several_days=len(days) > 1)
-    parts = [_headline(factory, numbers, days), *_bikes(factory, numbers, log, at)]
+    parts = [_headline(factory, numbers, days), *_weeks(factory, numbers, run)]
+    parts += _bikes(factory, numbers, log, at)
     parts += _reputation(factory, numbers, run, len(days))
     parts.append(_steps(factory, numbers))
     parts += _jams(factory, numbers, at)
@@ -353,6 +354,26 @@ def wages_go_on_until(
         return f"until the end of day {last_day}"
     at = clock(last_bike, factory.opens, several_days=True)
     return f"until the last bike was finished, {at}"
+
+
+def _weeks(factory: Factory, numbers: RunNumbers, run: Simulation) -> list[str]:
+    """Nothing about a run of one week."""
+    if len(numbers.weeks) < 2:
+        return []
+    text = "Week by week"
+    if vary := factory.orders_vary:
+        season = "busy" if run.season > 110 else "quiet" if run.season < 90 else "usual"
+        text = (
+            f"Orders go up and down. This is a {season} season: {run.season}% of the "
+            f"{factory.bikes_per_day * WORKING_DAYS:,} bikes of an\naverage week, and each week up "
+            f"to {vary.week_percent}% more or less than that"
+        )
+    rows = [
+        [number, f"{week.ordered:,}", f"{week.built:,}", f"{week.left:,}"]
+        for number, week in enumerate(numbers.weeks, start=1)
+    ]
+    weeks = table(["Week", "Ordered", "Built", "Left"], rows, right=range(1, 4))
+    return [f"{text}:\n{weeks}\nLeft: ordered by the end of that week, and not built yet."]
 
 
 def _bikes(

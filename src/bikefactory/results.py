@@ -2,6 +2,7 @@
 the journey of one order. Numbers only; report.py writes them out. Score and lateness come from the
 simulator."""
 
+import math
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -9,6 +10,7 @@ from dataclasses import dataclass, replace
 from bikefactory.factory import Factory
 from bikefactory.orders import (
     MINUTES_PER_DAY,
+    WORKING_DAYS,
     Day,
     Order,
     bikes_in_a_row,
@@ -190,9 +192,17 @@ class Waited:
 
 
 @dataclass(frozen=True)
+class WeekOfBikes:
+    ordered: int
+    built: int
+    left: int  # when the week is over: ordered by then, and not built
+
+
+@dataclass(frozen=True)
 class RunNumbers:
     summary: Summary | None  # None: no orders
     bikes: tuple[BikeResult, ...]  # without those that were never ordered
+    weeks: tuple[WeekOfBikes, ...]  # until no bike is left, or the run is over
     average_minutes_late: float  # over all bikes: 0 for one on time
     busy: Busy
     jams: tuple[Jam, ...]  # the one that cost the most first
@@ -204,6 +214,23 @@ class RunNumbers:
     calls: tuple[CallEvent, ...]  # each one that was made
     warehouse: Warehouse | None  # None: all material is always there
     reputation: tuple[Week, ...] | None  # until it is back at 100. None: it can't be lost
+
+
+def _weeks(
+    days: int, bikes: Sequence[Order], finished: Mapping[str, int | None]
+) -> list[WeekOfBikes]:
+    """Of a run of so many days."""
+    a_week = WORKING_DAYS * MINUTES_PER_DAY
+    ordered = Counter(bike.release // a_week for bike in bikes)
+    built = Counter(end // a_week for end in finished.values() if end is not None)
+    weeks: list[WeekOfBikes] = []
+    left = 0
+    for week in range(math.ceil(days / WORKING_DAYS)):
+        if left == 0 and week > max(ordered, default=0):
+            break
+        left += ordered[week] - built[week]
+        weeks.append(WeekOfBikes(ordered[week], built[week], left))
+    return weeks
 
 
 def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNumbers:
@@ -222,6 +249,7 @@ def run_numbers(factory: Factory, days: Sequence[Day], run: Simulation) -> RunNu
         tuple(
             BikeResult(bike, finished[bike.id], on_time[bike.id], late[bike.id]) for bike in bikes
         ),
+        tuple(_weeks(len(days), bikes, finished)),
         sum(late.values()) / max(len(bikes), 1),
         _busy_shares(factory, busy_days, log, blocks, downtimes, end),
         _jams(factory, len(days), blocks),

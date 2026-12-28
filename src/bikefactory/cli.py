@@ -114,6 +114,7 @@ from bikefactory.runs import DAYS_TO_FINISH, WEEKS, Kind, Pool, PoolError, Run, 
 from bikefactory.schema import SCHEMA_DIR, stale_schemas, write_schemas
 from bikefactory.simulator import (
     HALF_OF_THE_CORES,
+    USUAL_SEASON,
     Simulation,
     Summary,
     average,
@@ -181,6 +182,7 @@ def _material(factory: Factory) -> str:
     if factory.stock is None:
         return "All material is always there."
     each_colour = len(factory.new_orders.colours) if factory.new_orders else 1
+    vary = factory.orders_vary is not None
     rows = []
     for name, material in factory.stock.materials.items():
         a_day = sum(kind.m3_on_a_usual_day for kind in kinds(factory) if kind.about is material)
@@ -205,6 +207,7 @@ def _material(factory: Factory) -> str:
         )
         + "\nBought for: the simple rule buys each morning, up to so many usual days of work, for\n"
         "every method that never learned to. By express only if it would run out before."
+        + ("\nIn a busy season a day needs more than that, and it buys more." if vary else "")
     )
 
 
@@ -334,10 +337,23 @@ def _mechanic_called_in(factory: Factory) -> str:
     )
 
 
+def _new_bikes(factory: Factory) -> str:
+    vary = factory.orders_vary
+    if vary is None:
+        return f"{factory.bikes_per_day} new bikes a day"
+    return textwrap.fill(
+        f"{factory.bikes_per_day} new bikes a day on average. Each run has a season of its own: up "
+        f"to {vary.season_percent}% more or less. A week brings up to {vary.week_percent}% more or "
+        f"less than its season, and in it a model is asked for up to {vary.model_times:g} times as "
+        "often as usual, or as seldom.",
+        80,
+    )
+
+
 def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
     models = {name: model.minutes for name, model in factory.models.items()}
     parts = [
-        f"{factory.bikes_per_day} new bikes a day\n"
+        f"{_new_bikes(factory)}\n"
         f"{len(factory.steps)} steps, {len(factory.machines)} machines, "
         f"{len(factory.models)} models, {len(factory.workers)} workers, "
         f"{len(factory.mechanics)} mechanics",
@@ -1037,7 +1053,8 @@ def _save(run: Run, folder: Path) -> str:
         (folder / f"{day.id}.json").write_text(day_text(day), encoding="utf-8")
     return (
         f"Wrote the {len(run.days)} days to {folder}/: the orders only,\n"
-        "not the step times and breakdowns."
+        "not the step times and breakdowns"
+        + ("." if run.season == USUAL_SEASON else ", nor what season it is.")
     )
 
 
