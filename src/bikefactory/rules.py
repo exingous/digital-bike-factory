@@ -66,6 +66,10 @@ LARGE_FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory
 WAITING_FACTS: Mapping[str, str] = {
     name: group for name, group, *_ in bikefactory_core.waiting_facts()
 }
+# And of the season, for a conversion and for what to buy, where orders go up and down (D-072).
+SEASON_FACTS: Mapping[str, str] = {
+    name: group for name, group, *_ in bikefactory_core.season_facts()
+}
 # In the order in which Rust wants their weights.
 ALL_FACTS: Mapping[str, str] = {
     **FACTS,
@@ -74,6 +78,7 @@ ALL_FACTS: Mapping[str, str] = {
     **STOCK_FACTS,
     **LARGE_FACTS,
     **WAITING_FACTS,
+    **SEASON_FACTS,
 }
 
 # The genetic algorithm and the network in data/ learned before these facts were there. That is
@@ -93,7 +98,8 @@ _PUBLISHED_WITH = "ab59f4e35a3b"
 def facts_in(factory: Factory) -> Mapping[str, str]:
     """What the AI sees in this factory. Each of these groups comes with all those before it, also
     where there is nothing to see for one of them: then its facts say 0."""
-    waits = factory.people_may_wait
+    varies = factory.orders_vary is not None
+    waits = factory.people_may_wait or varies
     fills_up = factory.has_large_machines or waits
     buys = bool(factory.stock) or fills_up
     return {
@@ -103,6 +109,7 @@ def facts_in(factory: Factory) -> Mapping[str, str]:
         **(STOCK_FACTS if buys else {}),
         **(LARGE_FACTS if fills_up else {}),
         **(WAITING_FACTS if waits else {}),
+        **(SEASON_FACTS if varies else {}),
     }
 
 
@@ -115,7 +122,8 @@ class Weights(RootModel[Mapping[str, _Weight]]):
     rust/src/weighted_sum.rs does the sum. Without `MORE_FACTS` no machine is
     converted. Without `SOONER_FACTS` nobody pays for a machine to work again sooner. Without
     `STOCK_FACTS` the simple rule buys. Without `LARGE_FACTS` every large machine is filled up.
-    Without `WAITING_FACTS` nobody waits on purpose."""
+    Without `WAITING_FACTS` nobody waits on purpose. Without `SEASON_FACTS` it doesn't see the
+    season."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -128,7 +136,8 @@ class Weights(RootModel[Mapping[str, _Weight]]):
         with_stock = with_sooner | STOCK_FACTS.keys()
         with_large = with_stock | LARGE_FACTS.keys()
         with_waiting = with_large | WAITING_FACTS.keys()
-        known = (more, with_sooner, with_stock, with_large, with_waiting, published)
+        with_season = with_waiting | SEASON_FACTS.keys()
+        known = (more, with_sooner, with_stock, with_large, with_waiting, with_season, published)
         if odd and odd not in known:
             raise ValueError(f"missing or unknown: {', '.join(sorted(odd))}. {_OTHER_FACTS}")
         return self
@@ -153,14 +162,16 @@ def new_network(
     with_stock: bool = False,
     with_large: bool = False,
     with_waiting: bool = False,
+    with_season: bool = False,
 ) -> Network:
     """Random numbers: it has learned nothing. `with_more`: for a factory that has more choices.
     `with_sooner`: for one with express parts, or with mechanics who are called in or stay.
     `with_stock`: for one that has to buy its material. `with_large`: for one that has large
-    machines. `with_waiting`: for one where people may wait on purpose."""
+    machines. `with_waiting`: for one where people may wait on purpose. `with_season`: for one where
+    orders go up and down."""
     luck = random.Random(f"new network {seed}")
     sizes = bikefactory_core.network_first_sizes(
-        with_more, with_sooner, with_stock, with_large, with_waiting
+        with_more, with_sooner, with_stock, with_large, with_waiting, with_season
     )
     return Network(tuple(round(luck.gauss(0, size), 4) for size in sizes))
 
@@ -191,10 +202,16 @@ def can_wait(network: Network) -> bool:
     return len(network.numbers) > len(bikefactory_core.network_first_sizes(*_first(4)))
 
 
-def _first(kinds: int) -> tuple[bool, bool, bool, bool, bool]:
+def sees_the_season(network: Network) -> bool:
+    """Whether it has numbers for `SEASON_FACTS`. If not, it chooses as if every season were a usual
+    one, but for what it sees of the orders that have come."""
+    return len(network.numbers) > len(bikefactory_core.network_first_sizes(*_first(5)))
+
+
+def _first(kinds: int) -> tuple[bool, bool, bool, bool, bool, bool]:
     """That it has the first so many of `MORE_FACTS`, `SOONER_FACTS`, `STOCK_FACTS`, `LARGE_FACTS`,
-    `WAITING_FACTS`: each comes with all those before it."""
-    return kinds > 0, kinds > 1, kinds > 2, kinds > 3, kinds > 4
+    `WAITING_FACTS`, `SEASON_FACTS`: each comes with all those before it."""
+    return kinds > 0, kinds > 1, kinds > 2, kinds > 3, kinds > 4, kinds > 5
 
 
 def learned_from_few(rule: "Rule") -> bool:
@@ -380,10 +397,16 @@ def _factory_fingerprint(factory: Factory) -> str:
 
 
 def _facts_fingerprint(
-    with_more: bool, with_sooner: bool, with_stock: bool, with_large: bool, with_waiting: bool
+    with_more: bool,
+    with_sooner: bool,
+    with_stock: bool,
+    with_large: bool,
+    with_waiting: bool,
+    with_season: bool,
 ) -> str:
     """Of the names, groups, scales and limits. A fact that gets another meaning needs another
     name: that can't be seen from here."""
+    with_waiting = with_waiting or with_season
     with_large = with_large or with_waiting
     with_stock = with_stock or with_large
     more = bikefactory_core.more_facts() if with_more else []
@@ -391,6 +414,7 @@ def _facts_fingerprint(
     more += bikefactory_core.stock_facts() if with_stock else []
     more += bikefactory_core.large_facts() if with_large else []
     more += bikefactory_core.waiting_facts() if with_waiting else []
+    more += bikefactory_core.season_facts() if with_season else []
     return _fingerprint(json.dumps(bikefactory_core.facts() + more))
 
 
@@ -404,7 +428,7 @@ def learned_in(factory: Factory, trained: Mapping[str, str | int | float]) -> bo
 
 
 def _knows_todays_facts(trained: Mapping[str, str | int | float]) -> bool:
-    known = [_facts_fingerprint(*_first(kinds)) for kinds in range(6)]
+    known = [_facts_fingerprint(*_first(kinds)) for kinds in range(7)]
     return trained.get("facts_fingerprint") in [*known, _PUBLISHED_WITH]
 
 
@@ -516,6 +540,7 @@ def _with_fingerprints(
             bool(factory.stock),
             factory.has_large_machines,
             factory.people_may_wait,
+            factory.orders_vary is not None,
         ),
     }
 

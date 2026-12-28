@@ -2,7 +2,7 @@
 
 The dicts are the structs of src/factory.rs, src/call_in.rs, src/carts.rs, src/conversion.rs,
 src/express.rs, src/large.rs, src/made_up.rs, src/map.rs, src/money.rs, src/reputation.rs,
-src/score.rs, src/stays.rs and src/stock.rs, which explain each key.
+src/score.rs, src/seasons.rs, src/stays.rs and src/stock.rs, which explain each key.
 """
 
 from collections.abc import Mapping, Sequence
@@ -147,7 +147,12 @@ class _Run(TypedDict):
     percents: Sequence[Sequence[int]]
     breakdowns: Sequence[_BreakdownToCome]
     needs_reputation: Sequence[float]
+    plan: _Plan
+
+class _Plan(TypedDict):
     days: int
+    days_with_orders: int
+    season: int
 
 class _BreakdownSize(TypedDict):
     average_per_day: float
@@ -159,6 +164,11 @@ class _DueAfter(TypedDict):
     normal: tuple[float, float]
     hard: tuple[float, float]
     rush: tuple[float, float]
+
+class _OrdersVary(TypedDict):
+    season_percent: int
+    week_percent: int
+    model_times: float
 
 class _Luck(TypedDict):
     models: int
@@ -174,6 +184,7 @@ class _Luck(TypedDict):
     due_after_working_days: _DueAfter
     step_time_variation_percent: float
     breakdowns: Sequence[_BreakdownSize]
+    orders_vary: NotRequired[_OrdersVary]
 
 # How many bikes, model, release, deadline, colour, rush.
 _MadeUpOrder = tuple[int, int, int, int, int | None, bool]
@@ -260,7 +271,8 @@ class _Network(TypedDict):
 
 # A name, the settings of the expert rule (src/expert.rs), one weight for each of `facts()`,
 # maybe of `more_facts()`, then maybe of `sooner_facts()`, then maybe of `stock_facts()`, then maybe
-# of `large_facts()` and then maybe of `waiting_facts()`, or a network.
+# of `large_facts()`, then maybe of `waiting_facts()` and then maybe of `season_facts()`, or a
+# network.
 _Rule = str | Mapping[str, float] | Sequence[float] | _Network
 
 def facts() -> list[tuple[str, str, float, float, float]]:
@@ -286,6 +298,10 @@ def waiting_facts() -> list[tuple[str, str, float, float, float]]:
     """The same for a job that could also start later, then for a repair. They only count where
     people may wait on purpose."""
 
+def season_facts() -> list[tuple[str, str, float, float, float]]:
+    """What the season says about a conversion, then about buying. They only count where orders go
+    up and down."""
+
 def wrong_large_machines(
     factory: _Factory, steps: Sequence[str], machines: Sequence[str]
 ) -> list[str]:
@@ -297,13 +313,19 @@ def play_games(runs: Sequence[Simulation], rules: Sequence[_Rule], cores: int) -
     of the runs, on several cores at once."""
 
 def network_first_sizes(
-    with_more: bool, with_sooner: bool, with_stock: bool, with_large: bool, with_waiting: bool
+    with_more: bool,
+    with_sooner: bool,
+    with_stock: bool,
+    with_large: bool,
+    with_waiting: bool,
+    with_season: bool,
 ) -> list[float]:
     """How large each number of a new network should typically be (src/network.rs). `with_more`:
     for a factory where machines can be converted. `with_sooner`: also for one
     with express parts, or with mechanics who are called in or stay. `with_stock`: also for one that
     has to buy its material. `with_large`: also for one with large machines. `with_waiting`: also
-    for one where people may wait on purpose."""
+    for one where people may wait on purpose. `with_season`: also for one where orders go up and
+    down."""
 
 def network_scores(
     numbers: Sequence[float],
@@ -316,6 +338,7 @@ def network_scores(
 WORKING_DAYS: int  # in a week
 WEEKS: int  # with new orders, one after the other, in each made-up run
 DAYS_TO_FINISH: int  # after them, without new orders
+USUAL_SEASON: int  # what it brings, in percent: 100
 OPEN_TRAININGS: str  # the environment variable that says how many trainings are open
 
 class PoolError(RuntimeError):
@@ -329,6 +352,8 @@ class MadeUpRun:
         """By time, with minutes from the first morning."""
     def needs_reputation(self) -> list[float]:
         """Of each of these orders."""
+    def season(self) -> int:
+        """What it brings, in percent of what is usual (src/seasons.rs)."""
     def percents(self) -> list[list[int]]: ...
     def breakdowns(self) -> list[_Breakdown]: ...
     def start(self, factory: _Factory) -> Simulation: ...
@@ -368,10 +393,12 @@ class Simulation:
         percents: Sequence[Sequence[int]],
         breakdowns: Sequence[_BreakdownToCome],
         needs_reputation: Sequence[float],
-        days: int,
+        plan: _Plan,
     ) -> None: ...
     def copy(self) -> Simulation: ...
     def now(self) -> int: ...
+    def season(self) -> int:
+        """What it brings, in percent of what is usual."""
     def repairs(self) -> list[_Repair]: ...
     def to_buy(self) -> int | None:
         """The material that can be bought now, by its place in the factory file."""

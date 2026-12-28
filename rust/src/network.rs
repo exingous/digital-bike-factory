@@ -19,9 +19,9 @@ use crate::choices::{Jobs, Repair, Trio};
 use crate::conversion::{Conversion, Exchange};
 use crate::factory::Factory;
 use crate::facts::{
-    BUYING_FACTS, CONVERSION_FACTS, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK,
-    JOB_LATER_FACTS, Job, Mending, Moment, NEXT_BIKE_FACTS, REPAIR_FACTS, REPAIR_LATER_FACTS,
-    SOONER_FACTS, Shelves,
+    BUYING_FACTS, BUYING_FACTS_WITH_SEASON, CONVERSION_FACTS, CONVERSION_FACTS_WITH_SEASON, Fact,
+    JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK, JOB_LATER_FACTS, Job, Mending, Moment,
+    NEXT_BIKE_FACTS, REPAIR_FACTS, REPAIR_LATER_FACTS, SOONER_FACTS, Shelves,
 };
 use crate::floor::Floor;
 use crate::later::{Ahead, repair_later};
@@ -63,12 +63,14 @@ pub struct Network {
     /// then those of `JOB_FACTS_WITH_LARGE`, if it learned with large machines.
     job_facts: Vec<Units>,
     repair_facts: Vec<Units>,
-    /// Empty if it learned where there is nothing to convert: then it leaves every machine as it is.
+    /// Empty if it learned where there is nothing to convert: then it leaves every machine as it is. Those
+    /// of `CONVERSION_FACTS_WITH_SEASON` come after the others, if it learned where orders go up and
+    /// down.
     conversion_facts: Vec<Units>,
     /// Empty if it learned where nothing makes a machine work again sooner: then it never pays for
     /// that.
     sooner_facts: Vec<Units>,
-    /// Empty if it learned where all material is always there.
+    /// Empty if it learned where all material is always there. `BUYING_FACTS_WITH_SEASON` as above.
     buying_facts: Vec<Units>,
     /// Which bike goes into a large machine too. Empty if it learned without any.
     next_bike_facts: Vec<Units>,
@@ -102,14 +104,16 @@ impl Network {
     ///   buying, a row per fact, which starts at 0 too;
     /// - after them maybe a row per fact about a job where there are large machines, and the first layer
     ///   for the next bike that goes in, which starts at 0 too;
-    /// - after them maybe two first layers that start at 0: for a job that could start later, and for a repair.
+    /// - after them maybe two first layers that start at 0: for a job that could start later, and for a repair;
+    /// - after them maybe a row per fact about the season, for a conversion and then for buying.
     pub fn new(numbers: &[f32]) -> Result<Network, String> {
-        let needed = first_sizes(false, false, false, false, false).len();
-        let with_more = first_sizes(true, false, false, false, false).len();
-        let with_sooner = first_sizes(true, true, false, false, false).len();
-        let with_stock = first_sizes(true, true, true, false, false).len();
-        let with_large = first_sizes(true, true, true, true, false).len();
-        let with_waiting = first_sizes(true, true, true, true, true).len();
+        let needed = first_sizes(false, false, false, false, false, false).len();
+        let with_more = first_sizes(true, false, false, false, false, false).len();
+        let with_sooner = first_sizes(true, true, false, false, false, false).len();
+        let with_stock = first_sizes(true, true, true, false, false, false).len();
+        let with_large = first_sizes(true, true, true, true, false, false).len();
+        let with_waiting = first_sizes(true, true, true, true, true, false).len();
+        let with_season = first_sizes(true, true, true, true, true, true).len();
         let published = with_more - NEW_FACTS * UNITS;
         let known = [
             needed,
@@ -118,13 +122,15 @@ impl Network {
             with_stock,
             with_large,
             with_waiting,
+            with_season,
             published,
         ];
         if !known.contains(&numbers.len()) {
             return Err(format!(
                 "{} numbers for a network of {needed}, or {with_more} with conversions, or \
                  {with_sooner} with express parts and calls too, or {with_stock} with stock too, or \
-                 {with_large} with large machines too, or {with_waiting} with waiting too",
+                 {with_large} with large machines too, or {with_waiting} with waiting too, or \
+                 {with_season} with seasons too",
                 numbers.len()
             ));
         }
@@ -155,18 +161,20 @@ impl Network {
         let average = take(UNITS);
         let ends = take(2);
         // None are left without them.
-        let conversion_facts = take(if is_published {
+        let mut conversion_facts = take(if is_published {
             CONVERSION_FACTS_THEN
         } else {
             CONVERSION_FACTS.len()
         });
         let sooner_facts = take(SOONER_FACTS.len());
         job_facts.extend(take(JOB_FACTS_WITH_STOCK.len()));
-        let buying_facts = take(BUYING_FACTS.len());
+        let mut buying_facts = take(BUYING_FACTS.len());
         job_facts.extend(take(JOB_FACTS_WITH_LARGE.len()));
         let next_bike_facts = take(NEXT_BIKE_FACTS.len());
         let job_later_facts = take(JOB_LATER_FACTS.len());
         let repair_later_facts = take(REPAIR_LATER_FACTS.len());
+        conversion_facts.extend(take(CONVERSION_FACTS_WITH_SEASON.len()));
+        buying_facts.extend(take(BUYING_FACTS_WITH_SEASON.len()));
 
         let job_start = for_all[1];
         let mut repair_start = job_start;
@@ -365,9 +373,14 @@ impl Network {
         } else {
             CONVERSION_FACTS
         };
-        let mut facts = Vec::with_capacity(conversions.len() * known.len());
+        // It has a row of numbers for each fact that it learned from, so `take` leaves out the season if it
+        // never met one.
+        let known = known.iter().chain(CONVERSION_FACTS_WITH_SEASON);
+        let known = known.take(self.conversion_facts.len());
+        let mut facts = Vec::with_capacity(conversions.len() * self.conversion_facts.len());
         for &place in &order {
-            facts.extend(known.iter().map(|fact| fact.of(&exchanges[place]) as f32));
+            let of_one = known.clone().map(|fact| fact.of(&exchanges[place]) as f32);
+            facts.extend(of_one);
         }
         let scores = self.read_options(&[0.0; UNITS], &self.conversion_facts, &facts);
         let best = first_highest(&scores);
@@ -394,9 +407,14 @@ impl Network {
             return None;
         }
         let ways = Supply::both_ways(factory, floor, material)?;
-        let facts = ways
-            .iter()
-            .flat_map(|way| BUYING_FACTS.iter().map(|fact| fact.of(way) as f32));
+        let known = BUYING_FACTS.iter().chain(BUYING_FACTS_WITH_SEASON);
+        let known = known.take(self.buying_facts.len()); // as for a conversion
+        let of_a_way = |way| {
+            known
+                .clone()
+                .map(move |fact: &Fact<Supply>| fact.of(way) as f32)
+        };
+        let facts = ways.iter().flat_map(of_a_way);
         let facts: Vec<f32> = facts.collect();
         let scores = self.read_options(&[0.0; UNITS], &self.buying_facts, &facts);
         let scores = [scores[0], scores[1]].map(f64::from);
@@ -518,15 +536,17 @@ fn bend(units: Units) -> Units {
 ///
 /// `with_more`: for a factory where machines can be converted. `with_sooner`: also for one
 /// with express parts or mechanics who are called in, and these rows are never without the ones before them.
-/// The same goes for `with_stock`, for `with_large` and for `with_waiting`.
+/// The same goes for `with_stock`, for `with_large`, for `with_waiting` and for `with_season`.
 pub fn first_sizes(
     with_more: bool,
     with_sooner: bool,
     with_stock: bool,
     with_large: bool,
     with_waiting: bool,
+    with_season: bool,
 ) -> Vec<f64> {
     let inputs = JOB_FACTS.len() + REPAIR_FACTS.len() + 1;
+    let with_waiting = with_waiting || with_season;
     let with_large = with_large || with_waiting;
     let with_stock = with_stock || with_large;
     let with_sooner = with_sooner || with_stock;
@@ -534,6 +554,7 @@ pub fn first_sizes(
     let if_sooner = if with_sooner { SOONER_FACTS.len() } else { 0 };
     let if_stock = |facts: usize| if with_stock { facts } else { 0 };
     let if_large = |facts: usize| if with_large { facts } else { 0 };
+    let if_season = |facts: usize| if with_season { facts } else { 0 };
     let later = JOB_LATER_FACTS.len() + REPAIR_LATER_FACTS.len();
     let one_of = |n: usize| 1.0 / (n as f64).sqrt();
     let rows = [
@@ -549,6 +570,11 @@ pub fn first_sizes(
         (if_large(JOB_FACTS_WITH_LARGE.len()), one_of(inputs)),
         (if_large(NEXT_BIKE_FACTS.len()), 0.0),
         (if with_waiting { later } else { 0 }, 0.0),
+        (if_season(CONVERSION_FACTS_WITH_SEASON.len()), 0.0),
+        (
+            if_season(BUYING_FACTS_WITH_SEASON.len()),
+            one_of(BUYING_FACTS.len()),
+        ),
     ];
     rows.into_iter()
         .flat_map(|(rows, size)| vec![size; rows * UNITS])

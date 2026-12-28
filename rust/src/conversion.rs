@@ -115,6 +115,8 @@ pub struct Exchange {
     pub repairs_wait: f64,
     /// The old step keeps another machine that works.
     pub keeps_one: bool,
+    /// See `Floor::season`: how much is still to come after the next week.
+    pub season: u64,
 }
 
 impl Exchange {
@@ -141,6 +143,7 @@ impl Exchange {
                 repairs_wait: waiting_repairs(floor).count() as f64,
                 // This one is free, so it counts too.
                 keeps_one: how_many_work(factory, floor, conversion.from) > 1,
+                season: floor.season,
             }
         };
         conversions.iter().map(of).collect()

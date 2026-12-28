@@ -57,7 +57,7 @@ def played(
     exactly = {
         f"day {day} O1": dict.fromkeys(factory.steps, 100) for day in range(1, days_with_orders + 1)
     }
-    run = Simulation(factory, days, exactly, breakdowns)
+    run = Simulation(factory, days, exactly, breakdowns, days_with_orders=days_with_orders)
     run.play(rule)
     text = summary(factory, days, run) + "\n" + earned(factory, days, run)
     return run, "\n".join(" ".join(line.split()) for line in text.splitlines())

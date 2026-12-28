@@ -11,6 +11,7 @@ use crate::large::Loading;
 use crate::later::{Later, RepairLater};
 use crate::outlook::minutes_out;
 use crate::score::open_minutes_until;
+use crate::seasons::USUAL;
 use crate::sooner::Sooner;
 use crate::stock::MaterialNumbers;
 use std::cell::Cell;
@@ -307,7 +308,7 @@ pub static JOB_FACTS_WITH_STOCK: &[Fact<Lasts>] = &[
 ];
 
 /// What is known about a material on a morning, for each way to buy it (D-065). Most are in days:
-/// for how many usual days it would be enough.
+/// for how many days of this season it would be enough. So "a usual day" is one of this season.
 #[rustfmt::skip]
 pub static BUYING_FACTS: &[Fact<Supply>] = &[
     fact("buying", "there", |of| of.there, 10.0, (0.0, 4.0)),
@@ -325,6 +326,23 @@ pub static BUYING_FACTS: &[Fact<Supply>] = &[
     fact("buying", "share of the warehouse for a usual day", |of| of.room_for_a_day, 0.1, (0.0, 4.0)),
     fact("buying", "buying: always 1", |_| 1.0, 1.0, YES_OR_NO),
 ];
+
+/// How much there is to do in this season (D-072), where orders go up and down. Only for the choices whose
+/// result shows weeks later. In days of this season, a busy one looks like any other: it is the machines
+/// that are not more. And what there is to do now can already be seen on the floor.
+#[rustfmt::skip]
+pub static CONVERSION_FACTS_WITH_SEASON: &[Fact<Exchange>] = &[
+    fact("season", "season, for a conversion: how much more it brings than usual", |of| more_than_usual(of.season), 0.5, (-2.0, 2.0)),
+];
+#[rustfmt::skip]
+pub static BUYING_FACTS_WITH_SEASON: &[Fact<Supply>] = &[
+    fact("season", "season, for buying: how much more it brings than usual", |of| more_than_usual(of.season), 0.5, (-2.0, 2.0)),
+];
+
+/// 0.3 with 130%, and -0.3 with 70%.
+fn more_than_usual(season: u64) -> f64 {
+    season as f64 / USUAL as f64 - 1.0
+}
 
 fn yes(it_is: bool) -> f64 {
     if it_is { 1.0 } else { 0.0 }
@@ -386,7 +404,8 @@ pub struct NextBike {
     places_left: f64,
 }
 
-/// How long material lasts, for one bike that could start a job. In usual days, or in working days.
+/// How long material lasts, for one bike that could start a job. In days of this season, which use more or
+/// less than on average, or in working days.
 #[derive(Clone, Copy)]
 pub struct Lasts {
     /// The paint of its colour that is there.
@@ -904,7 +923,7 @@ impl Shelves<'_> {
                 continue;
             }
             let of_the_others = on_the_floor - if is_begun { need } else { 0 };
-            let a_day = about.used_on_a_usual_day as f64;
+            let a_day = about.used_a_day(self.floor.season) as f64;
             let left = (here.there as f64 - of_the_others as f64) / a_day;
             lasts.scarcest = lasts.scarcest.min(left);
             if about.colour.is_some() {
@@ -1072,6 +1091,7 @@ mod tests {
             now: NOW,
             orders_end: 2 * 1440 + 960,
             closes: 3 * 1440 + 960,
+            season: 100,
             reputation: 100.0,
             bikes: bikes.collect(),
             unfinished: vec![0, 1, 2, 3, 4, 6, 7, 8, 9, 10],
@@ -2210,6 +2230,48 @@ mod tests {
             let of_this_way = expected.map(|(name, values)| (name, values[way]));
             check(BUYING_FACTS, supply, &of_this_way);
         }
+    }
+
+    /// A day needs twice as much, so what is there lasts half as long as in the tests above, and the
+    /// work of a day keeps the other machines busy for twice as long.
+    #[test]
+    fn in_a_season_that_brings_twice_as_much_a_day_is_a_day_of_that_season() {
+        let (factory, mut floor) = with_stock();
+        floor.season = 200;
+        let [by_express, _] = Supply::both_ways(&factory, &floor, 0).unwrap();
+        // 500,000 are there and 650,000 are needed on the floor, of 400,000 a day.
+        let expected = [
+            ("there", 1.25 / 10.0),
+            ("needed by the bikes on the floor", 1.625 / 10.0),
+        ];
+        check(BUYING_FACTS, &by_express, &expected);
+
+        let trios = possible_jobs(&factory, &floor).trios;
+        let paint = trios.iter().find(|trio| trio.bike == 0).unwrap();
+        let lasts = Shelves::new(&factory, &floor).lasts(paint);
+        // 60,000 of 80,000 a day. Of the parts, 50,000 too little.
+        let expected = [
+            ("how long the paint of its colour lasts", 0.75 / 5.0),
+            (
+                "how long the scarcest material that it still needs lasts, after the bikes on the floor",
+                -0.125 / 5.0,
+            ),
+        ];
+        check(JOB_FACTS_WITH_STOCK, &lasts, &expected);
+
+        // Machine 5 breaks, and machine 4 works 960 minutes a day.
+        let mut numbers = factory.numbers;
+        numbers.usual_work = vec![0.0, 0.0, 480.0, 0.0];
+        numbers.express_parts = Some(ExpressRules {
+            minutes: 360,
+            price: 1500_00,
+        });
+        floor.machines[5].state = breaks_now(NOW + 26 * 60, 90, None);
+        let factory = Factory::new(numbers).unwrap();
+        let part = possible_express_part(&factory, &floor, 5).unwrap();
+        let sooner = Sooner::new(&factory, &floor, &Help::Express(part));
+        let others = "how busy a usual day keeps the other machines of its step";
+        check(SOONER_FACTS, &sooner, &[(others, 960.0 / 960.0)]);
     }
 
     fn breaks_now(

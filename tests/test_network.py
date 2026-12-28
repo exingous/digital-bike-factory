@@ -52,7 +52,9 @@ def test_without_a_trained_network_a_new_one_plays_and_says_so(capsys: Output) -
 def test_a_new_ai_lets_everything_be_and_a_small_change_is_not_enough_for_a_yes() -> None:
     kinds = "express_parts", "mechanic_called_in", "mechanic_stays"
     allowed = {kind: getattr(LARGE, kind).model_copy(update={"allowed": True}) for kind in kinds}
-    factory = LARGE.model_copy(update=allowed | {"people_may_wait": True})
+    with_seasons = load_factory(ROOT / "data/factory-with-seasons.json").orders_vary
+    more = {"people_may_wait": True, "orders_vary": with_seasons}
+    factory = LARGE.model_copy(update=allowed | more)
 
     asked = {"converting", "express part", "called in", "stays", "waits"}
 
@@ -63,7 +65,7 @@ def test_a_new_ai_lets_everything_be_and_a_small_change_is_not_enough_for_a_yes(
 
     names = list(ALL_FACTS)
     assert names == list(facts_in(factory))
-    with_all = [True] * 5
+    with_all = [True] * 6
     # Ten of each, because some would say no by luck.
     for candidate in begin_evolution(factory, 1).candidates[:10]:
         assert said_yes_to(Weights(dict(zip(names, candidate, strict=True)))) == set()

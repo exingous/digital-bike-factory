@@ -18,9 +18,9 @@ mod bikefactory_core {
     use crate::express::ExpressPart;
     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
     use crate::facts::{
-        BUYING_FACTS, CONVERSION_FACTS, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE,
-        JOB_FACTS_WITH_STOCK, JOB_LATER_FACTS, NEXT_BIKE_FACTS, REPAIR_FACTS, REPAIR_LATER_FACTS,
-        SOONER_FACTS,
+        BUYING_FACTS, BUYING_FACTS_WITH_SEASON, CONVERSION_FACTS, CONVERSION_FACTS_WITH_SEASON,
+        Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK, JOB_LATER_FACTS,
+        NEXT_BIKE_FACTS, REPAIR_FACTS, REPAIR_LATER_FACTS, SOONER_FACTS,
     };
     use crate::large;
     use crate::made_up::{self, BreakdownSize, Kind, LuckNumbers, Pool};
@@ -30,6 +30,7 @@ mod bikefactory_core {
     use crate::play_many::Game;
     use crate::rules::Rule;
     use crate::score::Summary;
+    use crate::seasons;
     use crate::simulator::{self, BlockedBike, What};
     use crate::sooner::Help;
     use crate::stock::{Delivery, Used};
@@ -44,6 +45,8 @@ mod bikefactory_core {
     const WEEKS: u64 = made_up::WEEKS;
     #[pymodule_export]
     const DAYS_TO_FINISH: u64 = made_up::DAYS_TO_FINISH;
+    #[pymodule_export]
+    const USUAL_SEASON: u64 = seasons::USUAL;
     /// How many `with training` blocks are open. An environment variable, because the processes
     /// started inside a block get a copy of it: their test runs are closed too.
     #[pymodule_export]
@@ -108,6 +111,16 @@ mod bikefactory_core {
             .collect()
     }
 
+    /// What the season says about a conversion, then about buying. They only count where orders go up and
+    /// down.
+    #[pyfunction]
+    fn season_facts() -> Vec<FactNumbers> {
+        let conversions = CONVERSION_FACTS_WITH_SEASON.iter().map(fact_numbers);
+        conversions
+            .chain(BUYING_FACTS_WITH_SEASON.iter().map(fact_numbers))
+            .collect()
+    }
+
     /// What makes no sense about the large machines of this factory, see large.rs. The names are those
     /// of the steps and of the machines.
     #[pyfunction]
@@ -132,8 +145,16 @@ mod bikefactory_core {
         with_stock: bool,
         with_large: bool,
         with_waiting: bool,
+        with_season: bool,
     ) -> Vec<f64> {
-        network::first_sizes(with_more, with_sooner, with_stock, with_large, with_waiting)
+        network::first_sizes(
+            with_more,
+            with_sooner,
+            with_stock,
+            with_large,
+            with_waiting,
+            with_season,
+        )
     }
 
     /// The score the network gives each option of one choice, see `Network::scores`.
@@ -360,6 +381,10 @@ mod bikefactory_core {
             orders.map(|order| order.needs_reputation).collect()
         }
 
+        fn season(&self) -> u64 {
+            self.0.season
+        }
+
         fn percents(&self) -> Vec<Vec<u64>> {
             self.0.percents.clone()
         }
@@ -410,11 +435,11 @@ mod bikefactory_core {
             percents: Vec<Vec<u64>>,
             breakdowns: Vec<Breakdown>,
             needs_reputation: Vec<f64>,
-            days: u64,
+            plan: simulator::Plan,
         ) -> PyResult<Simulation> {
             let factory = Factory::new(factory).map_err(PyValueError::new_err)?;
             let needs = needs_reputation;
-            simulator::Simulation::new(factory, orders, percents, breakdowns, needs, days)
+            simulator::Simulation::new(factory, orders, percents, breakdowns, needs, plan)
                 .map(Simulation)
                 .map_err(PyValueError::new_err)
         }
@@ -425,6 +450,10 @@ mod bikefactory_core {
 
         fn now(&self) -> u64 {
             self.0.floor().now
+        }
+
+        fn season(&self) -> u64 {
+            self.0.floor().season
         }
 
         /// The kind of help, as the log names it, and the numbers of the part, the call or the

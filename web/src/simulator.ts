@@ -16,7 +16,9 @@ export type Factory = {
   areas: { sign: string; step: string }[]; // one before each step
   models: string[];
   colours: string[];
-  luck: unknown; // what Rust needs to make up weeks for it
+  /** What Rust needs to make up weeks for it. `orders_vary` is missing if every week brings as many
+   * orders (D-072). */
+  luck: { orders_vary?: object };
   currency: string; // "$"
   numbers: {
     machine_steps: number[]; // as the week begins. A machine can be converted: see `stepAt`

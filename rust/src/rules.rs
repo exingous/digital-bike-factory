@@ -339,7 +339,7 @@ mod tests {
 
     /// Row, unit, number; see `Network::new`. The others are 0.
     fn network(numbers: &[(usize, usize, f32)]) -> Network {
-        let mut all = vec![0.0; first_sizes(false, false, false, false, false).len()];
+        let mut all = vec![0.0; first_sizes(false, false, false, false, false, false).len()];
         for (row, unit, number) in numbers {
             all[row * 16 + unit] = *number;
         }
@@ -429,6 +429,7 @@ mod tests {
             now: 2 * 1440,
             orders_end: 2 * 1440 + 960,
             closes: 2 * 1440 + 960,
+            season: 100,
             reputation: 100.0,
             bikes: bikes.collect(),
             unfinished: (0..15).collect(),

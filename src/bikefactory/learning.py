@@ -38,6 +38,7 @@ from bikefactory.rules import (
     has_more_choices,
     learned_from_few,
     new_network,
+    sees_the_season,
 )
 from bikefactory.runs import Runs, runs_fingerprint, runs_for, training
 from bikefactory.simulator import (
@@ -132,6 +133,15 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
     knows = here = ""
     if start and learned_from_few(start):
         knows, here = "learned when only a few conversions were offered", "all of them are"
+    elif start and sees_the_season(start) != (factory.orders_vary is not None):
+        knows, here = (
+            ("learned with orders that go up and down", "every week brings as many")
+            if sees_the_season(start)
+            else ("never learned with orders that go up and down", "they do")
+        )
+    # Whoever sees the season has numbers for all that follows, even where it isn't there.
+    elif start and sees_the_season(start):
+        pass
     elif start and can_wait(start) != factory.people_may_wait:
         knows, here = (
             ("learned to let people wait on purpose", "nobody may")
@@ -185,6 +195,7 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
         bool(factory.stock),
         factory.has_large_machines,
         factory.people_may_wait,
+        factory.orders_vary is not None,
     )
     numbers = tuple((start or new).numbers)
     about: dict[str, str | int | float] = {

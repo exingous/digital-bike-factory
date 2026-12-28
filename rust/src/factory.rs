@@ -38,7 +38,7 @@ pub struct FactoryNumbers {
     pub paint_step: usize,
     pub paint_change_minutes: u64,
     pub score: ScoreRules,
-    /// What a usual day brings to each step, in base minutes.
+    /// What an average day brings to each step, in base minutes. A season brings more or less (D-072).
     pub usual_work: Vec<f64>,
     /// `None`: no machine can be converted.
     pub conversions: Option<ConversionRules>,

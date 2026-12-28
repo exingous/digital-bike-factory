@@ -893,7 +893,7 @@ Decision: A.
 - An order is 1 to 12 bikes of one model and one colour. 70% of the week's bikes arrive on Monday morning, the others at any moment.
 - It is due in 14 to 21 days, which is 10 to 15 working days. 1 order in 10 is express, due in 7 to 14 days, and pays more. (Leo first said 7 to 14 and express in 1 to 3.)
 - Nobody refuses an order. The network decides when to build what. A late bike costs its penalty, as today, and reputation (D-066).
-- 250 bikes a day in the small factory instead of 220, until D-072 is built. It builds only about 210 (measured in E19-S02).
+- 250 bikes a day in the small factory instead of 220, until D-072 is switched on (E15-S10). It builds only about 210 (measured in E19-S02).
 - Each bike still moves by itself through the factory.
 Example: 8 blue City bikes, ordered on Monday, due on Thursday in two weeks. The network may paint them next Wednesday, together with other blue ones.
 Why: that is how a factory works, and it gives the network a real decision: if changing colour cost nothing, a week would earn $13,282 ± 330 more (measured with 7 to 14 days).
@@ -1068,3 +1068,7 @@ Rejected: A, buying stays the same every week; C, there are none, but a visitor 
 Where from: in the shops of the United States June brings 14% of a year's bikes for adults (PeopleForBikes, 2022 and 2023), where 8% would be a usual month, and January 3 to 5% (a shopping
 site, weak). A factory feels it less than a shop: the numbers here are invented.
 Consequences: + buying and the size of the factory become real choices / − runs differ more, so comparisons need more of them · Revisit if: the margins of error get too wide to say who is better.
+Built (E21-S06): switched off in data/factory.json until the big training (E15-S10), and on in data/factory-with-seasons.json and data/mega-factory-with-seasons.json. A method also knows how many
+days can bring orders, never that the last of them happen to bring none. On tuning runs a quiet season costs money in both factories, about $20,000 a week in the small one, whoever runs it.
+The mega factory loses about $16,000 a week on average with 1,000 a day (12 runs, wide margins): it was built for 1,250, and making it smaller is for the method to learn.
+The simple rule and the expert rule never buy for less than a usual day: what is left over costs nothing (D-065), and buying for exactly a quiet season lost $6,000 a week.

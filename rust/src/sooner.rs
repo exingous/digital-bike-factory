@@ -15,6 +15,7 @@ use crate::mechanics::without_help;
 use crate::money::minutes_at;
 use crate::outlook::{Outlook, minutes_out};
 use crate::score::open_minutes_between;
+use crate::seasons::USUAL;
 
 /// What money can do now for a broken machine.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -44,8 +45,8 @@ pub struct Sooner {
     pub price: f64,
     /// How busy its step is without it, for a day: see `Outlook::busy`.
     pub busy: f64,
-    /// How busy a usual day keeps the other machines of its step that work when the help comes. No
-    /// other machine counts as a quarter of one, as in `Outlook::busy`.
+    /// How busy a usual day of this season keeps the other machines of its step that work when the
+    /// help comes. No other machine counts as a quarter of one, as in `Outlook::busy`.
     pub others_on_a_usual_day: f64,
     /// A machine of another step can be converted to its step.
     pub can_be_converted_to: bool,
@@ -90,6 +91,8 @@ impl Sooner {
         let count_for: f64 =
             (others.map(|(place, (other, _))| factory.counts_for(place, other, step))).sum();
         let others_can_do = count_for.max(0.25) * numbers.open_minutes as f64;
+        // The division first: in a usual season that is exactly 1, and nothing changes.
+        let usual_work = numbers.usual_work[step] * (floor.season as f64 / USUAL as f64);
         let outlook = Outlook::if_out_for(factory, floor, &minutes_out);
         let others_wait = waiting_repairs(floor).filter(|&(other, _)| other != machine);
         // The machine that it is made of is an ordinary one.
@@ -105,7 +108,7 @@ impl Sooner {
             minutes_won: open_minutes_between(from, until, numbers.open_minutes) as f64,
             price: price.unwrap_or(0) as f64 / 100.0,
             busy: outlook.busy(step, [0.0; 2])[0],
-            others_on_a_usual_day: numbers.usual_work[step] / others_can_do,
+            others_on_a_usual_day: usual_work / others_can_do,
             can_be_converted_to: families.any(can_become_one),
             other_repairs_wait: others_wait.count() as f64,
         }

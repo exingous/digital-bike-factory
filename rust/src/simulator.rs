@@ -196,6 +196,16 @@ struct Inputs {
     closes: u64,
 }
 
+/// All that is known of the orders of a run before it begins.
+#[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
+pub struct Plan {
+    pub days: u64,
+    /// Only the first so many of them can bring orders. Whether each of them does, nobody knows.
+    pub days_with_orders: u64,
+    /// See `Floor::season`.
+    pub season: u64,
+}
+
 /// The kinds of choices. docs/data-format.md says who takes which.
 #[derive(Clone, Copy)]
 pub enum Choice {
@@ -255,14 +265,14 @@ pub struct Simulation {
 }
 
 impl Simulation {
-    /// Opens the factory for a run of `days` days and goes to the first choice.
+    /// Opens the factory and goes to the first choice.
     pub fn new(
         factory: Factory,
         orders: Vec<Order>,
         percents: Vec<Vec<u64>>,
         mut breakdowns: Vec<Breakdown>,
         needs_reputation: Vec<f64>,
-        days: u64,
+        plan: Plan,
     ) -> Result<Simulation, String> {
         let rules = factory.numbers.reputation.as_ref();
         if rules.is_some() && needs_reputation.len() != orders.len() {
@@ -270,7 +280,8 @@ impl Simulation {
         }
         let starts_at = rules.map_or(reputation::BEST, |rules| rules.starts_at);
         let open_minutes = factory.numbers.open_minutes;
-        let closes = days.saturating_sub(1) * MINUTES_PER_DAY + open_minutes;
+        let closing_of = |day: u64| day.saturating_sub(1) * MINUTES_PER_DAY + open_minutes;
+        let closes = closing_of(plan.days);
         for &Breakdown { minute, .. } in &breakdowns {
             if minute % MINUTES_PER_DAY >= open_minutes || minute >= closes {
                 return Err(format!(
@@ -303,8 +314,9 @@ impl Simulation {
         let coming = in_order_of_arrival(&factory, orders);
         let floor = Floor {
             now: 0,
-            orders_end: last_day_with_orders(&coming, closes) * MINUTES_PER_DAY + open_minutes,
+            orders_end: closing_of(plan.days_with_orders).min(closes),
             closes,
+            season: plan.season,
             reputation: starts_at,
             bikes: Vec::new(),
             unfinished: Vec::new(),
@@ -1640,7 +1652,16 @@ mod tests {
     use crate::large::LargeNumbers;
     use crate::map::Drawing;
     use crate::score::ScoreRules;
+    use crate::seasons::USUAL;
     use crate::stock::{MaterialNumbers, StockNumbers};
+
+    fn usual_days(days: u64) -> Plan {
+        Plan {
+            days,
+            days_with_orders: days,
+            season: USUAL,
+        }
+    }
 
     #[test]
     fn whoever_chooses_sees_neither_real_times_nor_orders_and_breakdowns_to_come() {
@@ -1654,7 +1675,8 @@ mod tests {
             let breakdowns = [vec![breakdown(0, 0)], later].concat();
             let percents = vec![vec![percent]; 3];
             let mut run =
-                Simulation::new(factory, orders, percents, breakdowns, vec![], 1).unwrap();
+                Simulation::new(factory, orders, percents, breakdowns, vec![], usual_days(1))
+                    .unwrap();
             run.send_mechanic(Some(0)).unwrap();
             run.choose(Some(0)).unwrap();
             run
@@ -1695,7 +1717,8 @@ mod tests {
             let today = [0, 0, 0, MINUTES_PER_DAY].map(order).to_vec();
             let orders = [today, later].concat();
             let percents = vec![vec![100]; orders.len()];
-            let mut run = Simulation::new(factory, orders, percents, vec![], vec![], 5).unwrap();
+            let mut run =
+                Simulation::new(factory, orders, percents, vec![], vec![], usual_days(5)).unwrap();
             run.buy(Purchase::default()).unwrap(); // the warehouse is full
             for _ in 0..3 {
                 run.choose(Some(0)).unwrap();
@@ -1727,8 +1750,15 @@ mod tests {
         let factory = factory(vec![0, 0, 0, 1], steps, vec![None, Some(1)], 5);
         let percents = vec![vec![100, 100]; 4];
         let orders = vec![order(0), order(0), order(0), order(0)];
-        let mut run =
-            Simulation::new(factory, orders, percents, vec![breakdown(15, 3)], vec![], 1).unwrap();
+        let mut run = Simulation::new(
+            factory,
+            orders,
+            percents,
+            vec![breakdown(15, 3)],
+            vec![],
+            usual_days(1),
+        )
+        .unwrap();
         let area = |run: &Simulation, step: usize| {
             let area = &run.floor().areas[step];
             (area.places, area.taken, area.blocked.clone())
@@ -1792,7 +1822,8 @@ mod tests {
         factory.carts = Some(Carts::new(&carts).unwrap());
         let percents = vec![vec![100, 100]; 2];
         let orders = vec![order(0), order(0)];
-        let mut run = Simulation::new(factory, orders, percents, vec![], vec![], 1).unwrap();
+        let mut run =
+            Simulation::new(factory, orders, percents, vec![], vec![], usual_days(1)).unwrap();
 
         // At minute 10 bike 0 is done, and bike 1 can be started on the same machine.
         run.choose(Some(0)).unwrap();
@@ -1831,7 +1862,8 @@ mod tests {
         let orders = vec![order(0), order(0), order(5)];
         let percents = vec![vec![100]; 3];
         let factory = Factory::new(numbers).unwrap();
-        let mut run = Simulation::new(factory, orders, percents, vec![], vec![], 1).unwrap();
+        let mut run =
+            Simulation::new(factory, orders, percents, vec![], vec![], usual_days(1)).unwrap();
         run.choose(Some(0)).unwrap(); // the first bike goes to the large machine
         run.choose(Some(0)).unwrap(); // the second one too, and nobody else is there: it starts
 

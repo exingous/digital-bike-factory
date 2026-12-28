@@ -672,6 +672,50 @@
       "title": "NewOrders",
       "type": "object"
     },
+    "OrdersVary": {
+      "additionalProperties": false,
+      "description": "Orders go up and down (D-072), and `bikes_per_day` is the average. Each number goes as far up\nas down, so it stays the average. rust/src/seasons.rs draws them.",
+      "properties": {
+        "model_times": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Model Times",
+          "type": "number"
+        },
+        "season_percent": {
+          "maximum": 90,
+          "minimum": 0,
+          "title": "Season Percent",
+          "type": "integer"
+        },
+        "week_percent": {
+          "maximum": 90,
+          "minimum": 0,
+          "title": "Week Percent",
+          "type": "integer"
+        },
+        "where_from": {
+          "additionalProperties": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Where From",
+          "type": "object"
+        }
+      },
+      "required": [
+        "season_percent",
+        "week_percent",
+        "model_times",
+        "where_from"
+      ],
+      "title": "OrdersVary",
+      "type": "object"
+    },
     "PaintChange": {
       "additionalProperties": false,
       "description": "Time a machine of this step loses when the next bike has another colour.",
@@ -1060,6 +1104,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/NewOrders"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "orders_vary": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OrdersVary"
         },
         {
           "type": "null"
