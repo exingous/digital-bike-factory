@@ -28,7 +28,7 @@ use crate::later::{machines_free_in, right_colour_in};
 use crate::outlook::minutes_out;
 use crate::score::open_minutes_until;
 use crate::sooner::{Help, Sooner};
-use crate::stock::MaterialNumbers;
+use crate::stock::{MaterialNumbers, buys_for};
 
 /// How much each thing counts, in marks. Found by `bikefactory tune`, in `data/expert-rule.json`.
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
@@ -65,8 +65,8 @@ pub struct ExpertSettings {
     /// free within so many times the minutes of the change. See `job_or_wait`. Not tuned.
     pub waits_times_the_colour_change: f64,
 
-    /// Of a material that 100 bikes a day need, it wants enough for so many more usual days than a
-    /// delivery takes: see `buys`. `None`: the simple rule buys for it.
+    /// Of a material that 100 bikes a day need, it wants enough for so many more days than a delivery
+    /// takes: see `buys`. `None`: the simple rule buys for it.
     pub days_to_spare: Option<f64>,
     /// The same for what it buys by express, because a normal delivery would come too late.
     pub express_days_to_spare: Option<f64>,
@@ -75,7 +75,8 @@ pub struct ExpertSettings {
 /// What to buy this morning of this material (D-065): enough for the days until the next delivery
 /// can be there, and some to spare. The fewer bikes need it, the more its use goes up and down:
 /// with a quarter of the bikes, it wants twice as many days to spare. So more of one colour of
-/// paint than of wheels.
+/// paint than of wheels. A day is one of this season (D-072), and never less than a usual one: see
+/// `buys_for`.
 ///
 /// If the warehouse can't hold all that, there is less of everything, by the same share.
 pub fn buys(
@@ -85,18 +86,19 @@ pub fn buys(
     material: usize,
 ) -> Option<Purchase> {
     let stock = factory.numbers.stock.as_ref()?;
+    let season = buys_for(floor.season);
     let (normal, express) = (settings.days_to_spare?, settings.express_days_to_spare?);
     let enough = |about: &MaterialNumbers, by_express: bool| {
         let to_spare = if by_express { express } else { normal };
         let days = (about.delivery_days(by_express) + 1) as f64; // today is a day too
-        days + to_spare * (100.0 / about.bikes_on_a_usual_day()).sqrt()
+        days + to_spare * (100.0 / about.bikes_a_day(season)).sqrt()
     };
     let room: u64 = (stock.materials.iter())
-        .map(|about| about.cm3(about.for_days(enough(about, false))))
+        .map(|about| about.cm3(about.for_days(enough(about, false), season)))
         .sum();
     let share = (stock.warehouse_cm3 as f64 / room as f64).min(1.0);
     let about = &stock.materials[material];
-    let level = |by_express| about.for_days(share * enough(about, by_express));
+    let level = |by_express| about.for_days(share * enough(about, by_express), season);
     let levels = Purchase {
         by_express: level(true),
         normally: level(false),
@@ -174,7 +176,7 @@ pub fn choose_conversion(
 /// wage.
 ///
 /// A van or a mechanic from home is only paid for when the machine has just broken, if that wins
-/// enough and the other machines of the step can't do the usual work alone. And no van if the
+/// enough and the other machines of the step can't do the usual work of this season alone. And no van if the
 /// machine will be missed for so long that another one can be converted instead: that is cheaper,
 /// and nearly as quick.
 pub fn pays_for(settings: &ExpertSettings, factory: &Factory, floor: &Floor, help: &Help) -> bool {

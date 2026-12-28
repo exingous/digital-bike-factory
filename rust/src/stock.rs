@@ -6,6 +6,14 @@
 
 use crate::factory::{Factory, MINUTES_PER_DAY, Order};
 use crate::floor::{Bike, BikeState, Floor};
+use crate::seasons::{USUAL, in_season};
+
+/// The season that the simple rule and the expert rule buy for. Never less than for usual days: in a
+/// quiet season the warehouse has room, and what lies in it costs nothing (D-065). To buy less then
+/// would only mean to run out sooner.
+pub fn buys_for(season: u64) -> u64 {
+    season.max(USUAL)
+}
 
 /// The part of the factory file about material.
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
@@ -13,6 +21,28 @@ pub struct StockNumbers {
     pub warehouse_cm3: u64,
     pub express_percent_more: u64,
     pub materials: Vec<MaterialNumbers>,
+}
+
+impl StockNumbers {
+    /// Up to where the simple rule fills a material up in this season: for as many days as the factory
+    /// file says. If the warehouse can't hold that much of everything, there is less of everything, by
+    /// the same share. For usual days there is always room: the factory file is checked for that.
+    pub fn filled_up(&self, material: usize, season: u64) -> u64 {
+        let full = |about: &MaterialNumbers, season| about.used_a_day(season) * about.buy_for_days;
+        let season = buys_for(season);
+        let rooms = self
+            .materials
+            .iter()
+            .map(|about| about.cm3(full(about, season)));
+        let room: u64 = rooms.sum();
+        let about = &self.materials[material];
+        let wanted = full(about, season);
+        if room <= self.warehouse_cm3 {
+            return wanted;
+        }
+        let share = self.warehouse_cm3 as f64 / room as f64;
+        ((share * wanted as f64) as u64).max(full(about, USUAL))
+    }
 }
 
 /// One kind of material. Each colour of paint is one of its own.
@@ -43,12 +73,19 @@ impl MaterialNumbers {
         self.needs[order.model]
     }
 
-    /// How many bikes of a usual day need it. Few for one colour of paint, so its use goes up and
-    /// down more.
-    pub fn bikes_on_a_usual_day(&self) -> f64 {
+    /// What a day of this season uses, if all models are ordered equally. At least what one bike needs,
+    /// or it could never be built.
+    pub fn used_a_day(&self, season: u64) -> u64 {
+        let one_bike = self.needs.iter().copied().max().unwrap_or(0);
+        in_season(self.used_on_a_usual_day, season).max(one_bike)
+    }
+
+    /// How many bikes of such a day need it. Few for one colour of paint, so its use goes up and down
+    /// more.
+    pub fn bikes_a_day(&self, season: u64) -> f64 {
         let that_need_it = self.needs.iter().filter(|&&need| need > 0).count() as f64;
         let all = self.needs.iter().sum::<u64>() as f64;
-        self.used_on_a_usual_day as f64 * that_need_it / all
+        self.used_a_day(season) as f64 * that_need_it / all
     }
 
     pub fn delivery_days(&self, by_express: bool) -> u64 {
@@ -59,9 +96,9 @@ impl MaterialNumbers {
         }
     }
 
-    /// What so many usual days use up.
-    pub fn for_days(&self, days: f64) -> u64 {
-        (days * self.used_on_a_usual_day as f64) as u64
+    /// What so many days of this season use up.
+    pub fn for_days(&self, days: f64, season: u64) -> u64 {
+        (days * self.used_a_day(season) as f64) as u64
     }
 
     pub fn cm3(&self, amount: u64) -> u64 {
@@ -202,7 +239,7 @@ pub fn use_up(
     used
 }
 
-/// Every material as a run begins: filled up, and all of it is there.
+/// Every material as a run begins: filled up for this season, and all of it is there.
 pub fn first_morning(factory: &Factory, floor: &mut Floor) -> Vec<Delivery> {
     let Some(numbers) = &factory.numbers.stock else {
         return Vec::new();
@@ -210,8 +247,8 @@ pub fn first_morning(factory: &Factory, floor: &mut Floor) -> Vec<Delivery> {
     floor.stock = vec![InStock::default(); numbers.materials.len()];
     let now = floor.now;
     let mut bought = Vec::new();
-    for (material, about) in numbers.materials.iter().enumerate() {
-        let up_to = about.used_on_a_usual_day * about.buy_for_days;
+    for material in 0..numbers.materials.len() {
+        let up_to = numbers.filled_up(material, floor.season);
         bought.extend(buy(factory, floor, material, up_to, false, now)); // none is there yet
     }
     bought

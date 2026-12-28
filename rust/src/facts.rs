@@ -307,7 +307,7 @@ pub static JOB_FACTS_WITH_STOCK: &[Fact<Lasts>] = &[
 ];
 
 /// What is known about a material on a morning, for each way to buy it (D-065). Most are in days:
-/// for how many usual days it would be enough.
+/// for how many days of this season it would be enough. So "a usual day" is one of this season.
 #[rustfmt::skip]
 pub static BUYING_FACTS: &[Fact<Supply>] = &[
     fact("buying", "there", |of| of.there, 10.0, (0.0, 4.0)),
@@ -386,7 +386,8 @@ pub struct NextBike {
     places_left: f64,
 }
 
-/// How long material lasts, for one bike that could start a job. In usual days, or in working days.
+/// How long material lasts, for one bike that could start a job. In days of this season, which use more or
+/// less than on average, or in working days.
 #[derive(Clone, Copy)]
 pub struct Lasts {
     /// The paint of its colour that is there.
@@ -904,7 +905,7 @@ impl Shelves<'_> {
                 continue;
             }
             let of_the_others = on_the_floor - if is_begun { need } else { 0 };
-            let a_day = about.used_on_a_usual_day as f64;
+            let a_day = about.used_a_day(self.floor.season) as f64;
             let left = (here.there as f64 - of_the_others as f64) / a_day;
             lasts.scarcest = lasts.scarcest.min(left);
             if about.colour.is_some() {

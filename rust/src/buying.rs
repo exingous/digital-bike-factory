@@ -1,9 +1,12 @@
 //! Buying material (D-065). Each morning, when the deliveries of the day are in the warehouse, the
 //! game asks for one material after the other: how much of it to buy, by express and normally?
 //!
-//! Everybody but the simple rule thinks in usual days: fill it up until there is enough for so many of
+//! Everybody but the simple rule thinks in days: fill it up until there is enough for so many of
 //! them, once for each of the two ways. So the same answer fits tubes and paint, and "nothing" is
 //! any number of days for which there is enough already.
+//!
+//! **A day is one of this season** (D-072): in a busy one it needs more than on average, and everybody
+//! knows what season it is. So the same answer also fits a busy season and a quiet one.
 
 use crate::factory::{Factory, MINUTES_PER_DAY};
 use crate::floor::{Bike, BikeState, Floor};
@@ -23,7 +26,8 @@ pub struct Purchase {
 /// delivery is there, today included, with what is on its way.
 ///
 /// A share, as in the answer of a learner, and not the days that are missing: paint for 2 of 3 days is
-/// closer to running out than wheels for 7 of 9, though more days of wheels are missing.
+/// closer to running out than wheels for 7 of 9, though more days of wheels are missing. In days of an
+/// average season: another one changes all the shares alike.
 pub fn who_is_first(factory: &Factory, floor: &Floor) -> Vec<usize> {
     let materials = factory
         .numbers
@@ -106,7 +110,8 @@ pub fn from_scores(
     let [by_express, normally] = [(true, scores[0]), (false, scores[1])].map(|(express, score)| {
         // At most 64 times: more than anybody needs, and the amounts stay small enough to add up.
         let times = libm::exp2(score.min(6.0));
-        about.for_days(times * (about.delivery_days(express) + 1) as f64)
+        let days = times * (about.delivery_days(express) + 1) as f64;
+        about.for_days(days, floor.season)
     });
     let levels = Purchase {
         by_express,
@@ -115,19 +120,21 @@ pub fn from_scores(
     fill_up(factory, floor, material, levels)
 }
 
-/// The simple rule, for whoever never learned to buy. It only knows what a usual day needs.
+/// The simple rule, for whoever never learned to buy. It only knows what a day of this season needs.
 ///
-/// It fills up each material for as many days as the factory file says. All of them together fit in
-/// the warehouse, so none takes the place of another one. It buys by express what would be missing
-/// before the next express delivery could be there, and the rest at the normal price.
+/// It fills up each material for as many days as the factory file says, see
+/// `StockNumbers::filled_up`. All of them together fit in the warehouse, so none takes the place of
+/// another one. It buys by express what would be missing before the next express delivery could be
+/// there, and the rest at the normal price.
 pub fn simple_rule(factory: &Factory, floor: &Floor, material: usize) -> Purchase {
     let Some(numbers) = &factory.numbers.stock else {
         return Purchase::default();
     };
     let about = &numbers.materials[material];
-    let full = about.used_on_a_usual_day * about.buy_for_days;
+    let full = numbers.filled_up(material, floor.season);
     // Today is a day too.
-    let needed_until_then = about.used_on_a_usual_day * (about.express_days + 1);
+    let a_day = about.used_a_day(stock::buys_for(floor.season));
+    let needed_until_then = a_day * (about.express_days + 1);
     let has = floor.stock[material].with_what_is_on_the_way();
     let levels = Purchase {
         by_express: needed_until_then,
@@ -140,7 +147,7 @@ pub fn simple_rule(factory: &Factory, floor: &Floor, material: usize) -> Purchas
 }
 
 /// What is known about a material on a morning, for one of the two ways to buy it. Most of it says
-/// for how many usual days it would be enough. Nobody knows which orders are still to come.
+/// for how many days of this season it would be enough. Nobody knows which orders are still to come.
 pub struct Supply {
     pub by_express: bool,
     /// Until a delivery bought now is there.
@@ -158,13 +165,14 @@ pub struct Supply {
     pub needed: f64,
     /// Working days that bring new orders, until a delivery bought tomorrow could be there.
     pub days_with_orders: f64,
-    /// The hurry, for a usual day of it, in the currency of the factory file. 0 for the normal way.
+    /// The hurry, for a day of it, in the currency of the factory file. 0 for the normal way.
     pub express_costs: f64,
-    /// How many bikes of a usual day need it.
+    /// How many bikes of a day need it.
     pub bikes_a_day: f64,
-    /// Of the warehouse: what is free, and what a usual day of it takes.
+    /// Of the warehouse: what is free, and what a day of it takes.
     pub free_room: f64,
     pub room_for_a_day: f64,
+    pub season: u64,
 }
 
 impl Supply {
@@ -173,7 +181,8 @@ impl Supply {
         let stock = factory.numbers.stock.as_ref()?;
         let about = &stock.materials[material];
         let here = &floor.stock[material];
-        let days = |amount: u64| amount as f64 / about.used_on_a_usual_day as f64;
+        let a_day = about.used_a_day(floor.season);
+        let days = |amount: u64| amount as f64 / a_day as f64;
         let need = Need::new(factory, floor, about);
         let today = floor.now / MINUTES_PER_DAY;
         let days_with_orders = (floor.orders_end / MINUTES_PER_DAY + 1).saturating_sub(today);
@@ -187,7 +196,7 @@ impl Supply {
             let on_the_way = here.on_the_way.iter();
             let (before, later) = on_the_way.partition::<Vec<_>, _>(|one| one.arrives <= arrives);
             let sum = |all: Vec<&Delivery>| all.iter().map(|one| one.amount).sum();
-            let more = stock.express_percent_more * about.used_on_a_usual_day;
+            let more = stock.express_percent_more * a_day;
             Supply {
                 by_express,
                 delivery_days: delivery_days as f64,
@@ -203,9 +212,10 @@ impl Supply {
                 } else {
                     0.0
                 },
-                bikes_a_day: about.bikes_on_a_usual_day(),
+                bikes_a_day: about.bikes_a_day(floor.season),
                 free_room: (warehouse - taken as f64).max(0.0) / warehouse,
-                room_for_a_day: about.cm3(about.used_on_a_usual_day) as f64 / warehouse,
+                room_for_a_day: about.cm3(a_day) as f64 / warehouse,
+                season: floor.season,
             }
         }))
     }
