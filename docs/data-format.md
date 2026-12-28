@@ -29,6 +29,7 @@ Run both from the repository root: without a `schemas/` folder they exit 2.
 that one. `data/factory-with-stock.json` is the large factory with [material that is used up](#material-and-the-warehouse),
 `data/factory-with-reputation.json` the one where [late orders cost reputation](#reputation), and
 `data/factory-with-waiting.json` the one where people may [wait on purpose](#waiting-on-purpose).
+[`data/mega-factory.json`](#the-mega-factory) is another factory: 5 times the bikes, with large machines.
 
 `"same_as": "factory.json"` makes a file that only says what differs: everything else is taken from that other file, in the
 same folder. Each field that is written replaces the whole field of the other file. The schema doesn't know `same_as`.
@@ -83,6 +84,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `money` | optional: what everything [brings and costs](#the-money); without it the factory plays the same | see below |
 | `stock` | optional, and only with `money`: [material that has to be bought](#material-and-the-warehouse); without it all material is always there | see there |
 | `reputation` | optional, and only with `money`: [late orders bring fewer orders](#reputation); without it every order comes | see there |
+| `where_from.<entry>` | optional, for the reader: where the numbers of an entry were found, or "invented". Changes nothing in a run, nor for whom a method was made | see [the mega factory](#the-mega-factory) |
 
 A large breakdown lasts 1 to 3 days in total: 22 to 70 hours of waiting plus 2 hours of work.
 The wait runs on the clock, also while the factory is closed: 70 hours from Monday 10:00 end on
@@ -941,6 +943,24 @@ in 40 minutes, where one bike takes 25 in a booth, like 7.5 booths.
 The genetic algorithm and the network get 4 facts more about a job, and 8 about the next bike that could go in. It
 goes in unless the sum or score is below 0 (for the network: below -0.1). So a new network fills every machine up, until it learns when not to. One that
 learned without these facts always does, and `run` says so.
+
+## The mega factory
+
+```sh
+uv run bikefactory show factory --factory data/mega-factory.json               # its machines, its people, and where each number is from
+uv run bikefactory run --week 3 --pool tuning --factory data/mega-factory.json --rule expert
+```
+
+`data/mega-factory.json` builds 1,250 bikes a day, 5 times the small factory, with about as many machines: 32 instead of 30
+([D-062](../kb/04-decisions.md)). All but the tables for decals are [large machines](#large-machines). The file only says what
+differs from `data/factory.json`. `where_from` says for each of these entries whether its numbers were found somewhere, come from the small
+factory, or are invented, and `money.where_from` does it for the prices. How many machines, places and carts it needs was found by
+playing: [what that changed in the first plan](../research_notes/mega-factory/README.md#what-playing-changed).
+
+- **With material that is used up**, the numbers of `data/factory-with-stock.json` don't do. Its 240 m³ are refused. With 1,200 m³, 5 times as
+  many, material runs out and a week earns less than half. With 1,550 m³ and `buy_for_days` 2 days longer for each material, nothing is
+  missing (3 tuning runs, expert rule). The reputation needs no other numbers.
+- **The settings of the expert rule** and the published network and genetic algorithm were made for the small factory. They can run this one, and `run` says so.
 
 ## Waiting on purpose
 

@@ -908,6 +908,8 @@ Decision: B, and the small one stays. A switch chooses. The mega factory builds 
 Why: the difference has to be big: a small company, and one that builds bikes almost on a chain. Gazelle aims at 1,000 a day, so the size exists (research_notes/mega-factory).
 Rejected: A, it was tried in the prototype and looks like the same factory again.
 Consequences: + shows that it works for very different companies / − new machines in the simulator (Q25) and in 3D, and a training that may take a night · Revisit if: training it takes longer than a night.
+Built (E19-S02): 32 machines, 120 workers, data/mega-factory.json. It keeps up with 1,250 bikes a day and not with 1,500. One training of the network would take about 8 hours
+(an estimate), so E19-S04 makes it quicker first.
 
 ## D-063 · A machine has a list of steps and three numbers
 Status: accepted · 2026-12-26 · Decided by: Leo (no lines, large machines, some do two things), Claude (the rest, handed over by Leo) · Resolves: Q25 · Changes: D-062

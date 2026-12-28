@@ -1137,6 +1137,17 @@
       "title": "Waiting Places Per Machine",
       "type": "object"
     },
+    "where_from": {
+      "additionalProperties": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "propertyNames": {
+        "minLength": 1
+      },
+      "title": "Where From",
+      "type": "object"
+    },
     "workers": {
       "additionalProperties": {
         "$ref": "#/$defs/Worker"
