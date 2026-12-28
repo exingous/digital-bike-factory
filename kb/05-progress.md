@@ -77,6 +77,8 @@ A late bike loses 5% of its price for each working day, on the website too (E21-
 Leo, 2026-12-27: all the rules first, then one training. So stock, reputation, large machines, learned speeds, illness, lessons, waiting and buying machines are
 built one by one, each switched off in data/factory.json, and all go on together for the big training (E15-S10, E11-S05). Every rule ends up in Rust (D-068).
 What a factory file may say is checked in Rust now (E18-S10): the terminal and a web page refuse the same factories with the same words, which "create my factory" (E18-S04) needs.
+A visitor can make a factory of their own on the website (E18-S04): "Create my factory", from today's one or an empty hall, and watch it play with the expert rule. The network and the genetic
+algorithm don't run it, because every factory needs its own training (D-056). Money, room and past orders come next (E18-S12).
 A quiet season must earn money too (Leo, 2026-12-28): seasonal people and lower fixed costs come next (D-073, E20-S05).
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
