@@ -28,11 +28,13 @@ Run both from the repository root: without a `schemas/` folder they exit 2.
 `data/tiny-factory.json` is small enough to check by hand; `sample-day.json` is a day of
 that one. `data/factory-with-stock.json` is the large factory with [material that is used up](#material-and-the-warehouse),
 `data/factory-with-reputation.json` the one where [late orders cost reputation](#reputation), and
-`data/factory-with-waiting.json` the one where people may [wait on purpose](#waiting-on-purpose).
+`data/factory-with-waiting.json` the one where people may [wait on purpose](#waiting-on-purpose). `data/factory-with-seasons.json`
+and `data/mega-factory-with-seasons.json` are the two where [orders go up and down](#orders-that-go-up-and-down).
 [`data/mega-factory.json`](#the-mega-factory) is another factory: 5 times the bikes, with large machines.
 
 `"same_as": "factory.json"` makes a file that only says what differs: everything else is taken from that other file, in the
-same folder. Each field that is written replaces the whole field of the other file. The schema doesn't know `same_as`.
+same folder, and that one can name another. Each field that is written replaces the whole field of the other file. The schema doesn't
+know `same_as`.
 
 ```sh
 uv run bikefactory show factory
@@ -45,7 +47,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | Field | Type and unit | Example |
 |---|---|---|
 | `shifts.<shift>.start`, `.end` | `"HH:MM"`, 24-hour clock; midnight at closing is `"24:00"` | `"16:00"`, `"24:00"` |
-| `bikes_per_day` | integer, > 0: a made-up week brings 5 times as many bikes | `250` |
+| `bikes_per_day` | integer, > 0: a made-up week brings 5 times as many bikes, on average with `orders_vary` | `250` |
 | `new_orders` | optional: what [made-up weeks](#made-up-weeks) look like; without it none can be made | see below |
 | `new_orders.orders_by_size.<bikes>` | how many of 100 orders are for so many bikes; together 100 | `{"1": 30, "2": 18, ...}` |
 | `new_orders.percent_on_monday_morning` | how many of 100 orders of a week wait when the factory opens on Monday; the others arrive at any minute of the 5 days, until `last_arrival` | `70` |
@@ -53,6 +55,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `new_orders.colours` | paint colours, each as likely | `["red", "blue", ...]` |
 | `new_orders.rush_percent` | how many orders are rush orders, on average, 0 to 100 | `10` |
 | `new_orders.due_after_working_days.calm`, `.normal`, `.hard`, `.rush` | an order is due so many working days after it came, from `shortest` to `longest`, each moment as likely | `{"shortest": 10, "longest": 15}` |
+| `orders_vary` | optional: how much [the orders go up and down](#orders-that-go-up-and-down), see there | |
 | `conversions` | optional: which machines a mechanic can [turn into which](#converting-a-machine), see there | |
 | `express_parts` | optional: when a van can [bring a part sooner](#an-express-part), see there | |
 | `mechanic_stays` | optional: when a mechanic [stays to end a repair](#a-mechanic-who-stays), see there | |
@@ -315,7 +318,7 @@ to buy.
   All of them know only the orders that have arrived, and what is there and on its way.
   - **The simple rule** buys for whoever has no answer: the simple rules, and an AI that never learned it, like the published
     ones. It fills up every material, with what is on its way, to `buy_for_days` usual days (`bikes_per_day`, with each model
-    and colour as likely). If what is there, or comes in time, wouldn't last until an express delivery is there, it buys
+    and colour as likely), and to more in a [busy season](#orders-that-go-up-and-down). If what is there, or comes in time, wouldn't last until an express delivery is there, it buys
     that by express first. A run begins with a warehouse that was filled up the same way. In `data/factory-with-stock.json`
     these days are plain, and nobody tuned them: the normal delivery time and one day more where that fits in the warehouse,
     so for paint, drivetrains and motors, and only the delivery time for the others.
@@ -405,8 +408,8 @@ breakdowns, to finish what is left ([D-061](../kb/04-decisions.md)). The factory
 the same run. `calm`, `normal` and `hard` have the same orders, step times and breakdowns: only
 the days when they are due differ, and those of the rush orders don't. Money is shown for each week of orders: that of the run, divided by 3.
 
-An order is for 1 to 12 bikes of one model and one colour. Each week brings the same number of bikes, 1,250, in about
-340 orders; the last order is made smaller if it would be too many. Only working days exist, and only the hours when the
+An order is for 1 to 12 bikes of one model and one colour. Each week brings the same number of bikes, 1,250, unless
+[orders go up and down](#orders-that-go-up-and-down), in about 340 orders; the last order is made smaller if it would be too many. Only working days exist, and only the hours when the
 factory is open count: an order of Tuesday at 11:00 that is due after 10 working days is due on the Tuesday
 two weeks later at 11:00.
 
@@ -421,6 +424,39 @@ generator, and are the same on every computer.
 
 A saved day holds the orders only. Played from its file, the step times and breakdowns come from
 `--seed`, so the result is not that of the run.
+
+### Orders that go up and down
+
+```sh
+uv run bikefactory run --week 1 --pool tuning --rule expert --factory data/factory-with-seasons.json   # a quiet season
+uv run bikefactory run --week 3 --pool tuning --rule expert --factory data/factory-with-seasons.json   # a busy one
+```
+
+With `orders_vary`, `bikes_per_day` is only the average ([D-072](../kb/04-decisions.md)). `data/factory.json` and `data/mega-factory.json` have none
+yet, because the published network never learned with it, and play exactly as if this didn't exist. `data/factory-with-seasons.json` has it, with 200
+bikes a day on average, and `data/mega-factory-with-seasons.json` with 1,000.
+
+| Field of `orders_vary` | Meaning | Example |
+|---|---|---|
+| `season_percent` | each run is in a season of its own, which brings up to so many percent more or less than usual, 0 to 90. Each whole percent is as likely | `40` |
+| `week_percent` | each week brings up to so many percent more or less than its season, 0 to 90 | `15` |
+| `model_times` | in a week, a model is asked for up to so many times as often as usual, or as seldom, 1 to 10. Each model has its own luck, and the week still brings as many bikes | `2` |
+| `where_from.<entry>` | "invented", or where the number was found, as for `money` | |
+
+- **All of it is drawn before the run**, from luck of its own. So every method meets the same orders, and the run has the same breakdowns as without all
+  this. The number of orders, and so their step times, are others.
+- **What a method knows**: what season it is, in percent of what is usual, and every order that has come. Not what next week brings, nor which models.
+- **Who buys** [material](#material-and-the-warehouse) reckons with a day of this season, so with 130% of a usual one if the season brings 130%. The simple rule and the
+  expert rule never reckon with less than a usual day: in a quiet season the warehouse has room, and what is left at the end costs nothing. To buy for a smaller day only
+  means to run out sooner. If the warehouse can't hold what a busy season needs, there is less of everything, by the same share.
+- **The first morning** finds a warehouse that was filled up by the simple rule, for this season.
+- **The genetic algorithm and the network** answer in days of this season too, and all facts in days about material mean such days. If they learn in a factory with
+  `orders_vary`, they get two facts more, the same number twice: 0.3 with 130%, -0.3 with 70%. One is about [a conversion](#converting-a-machine) and one about
+  [a purchase](#buying-material). Those that learned without them play on, and don't see it.
+- **What stays average**: a usual week of the [reputation](#reputation), what a lost customer would have left, whether the factory file has a warehouse that is large enough, and which
+  material is asked about first, because a season changes the shares of all of them alike.
+
+The report says for every run of more than a week what each week brought, what was built, and what was left when it was over.
 
 ## How a run is scored
 
@@ -548,7 +584,7 @@ conversion, and choose the one with the highest sum or score, if that is above 0
 - for a van or a mechanic from home only in the minute when the machine breaks, if that wins 1 opening hour or more and the
   other machines of the step can't do the usual work alone. Hours after the closing of the last day that brings orders don't
   count: a factory knows on Friday that nothing new comes on Saturday. The usual work is that of a day with `bikes_per_day`
-  bikes, each model as often as the others;
+  bikes, each model as often as the others, or of this [season](#orders-that-go-up-and-down);
 - for no van if the machine will be missed and another one can be converted to its step: that is cheaper and nearly as quick;
 - for a mechanic who stays unless one of the others is free and has no other machine to repair: then that one goes on with it,
   at the usual wage.
@@ -581,7 +617,7 @@ same seed gives the same file.
 | `conversion_must_ease` | not marks: how much less busy the busier of the two steps must get for a [conversion](#converting-a-machine) |
 | `help_must_win_hours` | not marks: opening hours that a van or a mechanic from home must win. Not tuned: 1 |
 | `waits_times_the_colour_change` | not marks: where people may [wait on purpose](#waiting-on-purpose), so many times the minutes of a change of colour, for a machine in the right colour. `tune` leaves it at 2 |
-| `days_to_spare` | not marks: of [a material](#material-and-the-warehouse) that 100 bikes a day need, it wants enough for so many usual days more than a delivery takes. With a quarter of the bikes, twice as many. Without this setting the simple rule buys |
+| `days_to_spare` | not marks: of [a material](#material-and-the-warehouse) that 100 bikes a day need, it wants enough for so many days ([of this season](#orders-that-go-up-and-down)) more than a delivery takes. With a quarter of the bikes, twice as many. Without this setting the simple rule buys |
 | `express_days_to_spare` | the same for what it buys by express |
 
 In `data/factory.json` nobody buys, so the last two were tuned on their own, where somebody does. This keeps all the others as they
@@ -645,7 +681,7 @@ bike, and how many days until there is enough. An AI that doesn't see this begin
 
 **About a purchase**, for each material and each of the two ways, in usual days: what is there, what comes before such a
 delivery and what later, what the bikes on the floor need, what the orders need that can't wait for this delivery, and what all
-known orders need. Then how many days still bring new orders, how long the delivery takes, whether it is by express and what that
+known orders need. With [seasons](#orders-that-go-up-and-down) a day is one of this season. Then how many days still bring new orders, how long the delivery takes, whether it is by express and what that
 costs, how many bikes a day need the material, how much of the warehouse is free, how much a usual day takes, and one that is
 always 1.
 
@@ -669,7 +705,8 @@ The published one has 48 numbers fewer, because it learned from three facts fewe
 [parts can come by van](#an-express-part) or mechanics can [come from home](#a-mechanic-who-is-called-in) or
 [stay](#a-mechanic-who-stays) has 112 more after them, and one that learns to [buy material](#buying-material) has these and 304
 more. One that learns with [large machines](#large-machines) has all of them and 192 more, and
-one that learns to let people [wait](#waiting-on-purpose) these and 336 more:
+one that learns to let people [wait](#waiting-on-purpose) these and 336 more. One that learns where [orders go up and down](#orders-that-go-up-and-down)
+has all of them and 32 more:
 
 1. A first layer of 16 units reads each job alone: the same facts as the genetic algorithm, and whether
    it is a repair.
