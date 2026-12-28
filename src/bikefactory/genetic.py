@@ -22,10 +22,10 @@ from pydantic import model_validator
 from bikefactory.aim import aim, refuse_what_played_for_points
 from bikefactory.comparison import FIRST_WEEK, Difference, difference
 from bikefactory.factory import DataError, Factory, _load, _Record
-from bikefactory.generations import check_seed, play_generations
-from bikefactory.rules import ALL_FACTS, Rule, Weights, _with_fingerprints
-from bikefactory.runs import Runs, luck_for_rust, runs_fingerprint
-from bikefactory.simulator import HALF_OF_THE_CORES, factory_for_rust, play_many
+from bikefactory.generations import check_seed, play_generations, refusals_are_explained
+from bikefactory.rules import ALL_FACTS, Rule, Weights
+from bikefactory.runs import Runs
+from bikefactory.simulator import HALF_OF_THE_CORES, play_many
 from bikefactory.training_file import refuse_another
 
 GENERATIONS = bikefactory_core.GENERATIONS
@@ -86,7 +86,9 @@ class Evolution(_Record):
     @property
     def best(self) -> int:
         """The generation whose leader is kept, counted from 1."""
-        return self.profits.index(max(self.profits)) + 1
+        best = bikefactory_core.best_generation(self.profits)
+        assert best is not None, "nobody has learned anything yet"
+        return best + 1
 
     @property
     def best_weights(self) -> Weights:
@@ -104,10 +106,10 @@ def begin_evolution(
     """A new training, with random candidates. How many generations it gets is fixed here, because
     the changes get smaller towards the last one."""
     check_seed(seed)
-    numbers = factory_for_rust(factory), luck_for_rust(factory)
-    new = bikefactory_core.begin_genetic(*numbers, seed, generations, weeks)
-    about = {**new["about"], "runs_fingerprint": runs_fingerprint(factory)}
-    return Evolution(about=_with_fingerprints(about, factory), now=Population(**new["now"]))
+    with refusals_are_explained():
+        file = factory.model_dump(mode="json")
+        new = bikefactory_core.begin_genetic(file, seed, generations, weeks)
+    return Evolution.model_validate(new)
 
 
 def evolve(
@@ -122,7 +124,7 @@ def evolve(
     played = play_generations(factory, about, start, learned, judging_weeks, cores)
     missing = range(learned, int(about["generations"]))
     for _, (now, judged, seconds) in zip(missing, played, strict=False):
-        leader = Leader(profit=judged["profit"], seconds=seconds, weights=judged["numbers"])
+        leader = Leader(**judged, seconds=seconds)
         so_far = Evolution(
             about=about, now=Population(**now), generations=(*so_far.generations, leader)
         )

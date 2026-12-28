@@ -5,7 +5,6 @@ results, and "website" for the weeks that visitors watch. Number 3 of a pool is 
 here and in the browser: rust/src/made_up.rs draws them all. This file gives them their names.
 """
 
-import json
 import os
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
@@ -18,7 +17,7 @@ import bikefactory_core
 
 from bikefactory.factory import DataError, Factory
 from bikefactory.orders import MINUTES_PER_DAY, WORKING_DAYS, Day, orders_in_a_row
-from bikefactory.rules import _fingerprint, learned_in
+from bikefactory.rules import learned_in
 from bikefactory.simulator import (
     USUAL_SEASON,
     Breakdown,
@@ -214,13 +213,7 @@ def _days(
 def runs_fingerprint(factory: Factory) -> str:
     """Of what is drawn for one run. So it changes by itself when a number of a pool becomes another
     run, and a training remembers it: it can't go on with other runs than it began with."""
-    made = Runs(factory, "tuning")._made_up(1, "normal", WEEKS * WORKING_DAYS)
-    drawn = [made.orders(), made.percents(), made.breakdowns()]
-    if factory.reputation:  # without it nobody looks at these
-        drawn.append(made.needs_reputation())
-    if factory.illness:
-        drawn.append(made.illnesses())
-    return _fingerprint(json.dumps(drawn))
+    return bikefactory_core.runs_fingerprint(luck_for_rust(factory), factory.reputation is not None)
 
 
 def played_todays_runs(factory: Factory, about: Mapping[str, str | int | float]) -> bool:

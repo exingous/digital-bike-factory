@@ -35,7 +35,8 @@ pub struct Evolution {
     candidates: Vec<Vec<f64>>,
 }
 
-/// How large each weight of a first candidate should typically be. `choices`: see `kinds_of_choices`.
+/// How large each weight of a first candidate should typically be. `choices`: see `kinds_of_choices` in
+/// training_file.rs.
 ///
 /// Like a new network, they begin without converting a machine or paying to have one back sooner, they
 /// fill up a large one, and nobody waits on purpose: see `first_sizes` in network.rs. Nor does the
@@ -155,6 +156,10 @@ impl Learner for Evolution {
     /// To play 6 weeks well can be luck, so the best one of each lesson is judged on other runs.
     fn leader(&self) -> &[f64] {
         &self.candidates[0]
+    }
+
+    fn generation(&self, averages: Value) -> Value {
+        entries! { "profit": averages.at("profit").number(), "weights": self.leader() }
     }
 
     fn rule(&self, numbers: &[f64]) -> Result<Rule, String> {

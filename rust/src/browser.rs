@@ -21,7 +21,8 @@ use crate::rules::Rule;
 use crate::simulator::{self, BlockedBike, Event, What};
 use crate::stock::Delivery;
 use crate::training::{self, Played};
-use crate::value::Value;
+use crate::training_file::FactoryToLearn;
+use crate::value::{Value, entries};
 use crate::waiting::Person;
 use crate::weighted_sum::Weights;
 use wasm_bindgen::prelude::*;
@@ -193,31 +194,43 @@ impl Halls {
     }
 }
 
-/// `about` and `now` in the file of a new training, of the "neural network" or the "genetic algorithm".
-/// The same as in Python. `factory` and `luck`: see `pageNumbers`.
+/// The factory that somebody learns to run, from its file.
+fn to_learn(file: &JsValue) -> Result<FactoryToLearn, JsError> {
+    let file = FromJs::from_js(file).map_err(js_error)?;
+    let numbers = FromJs::from_js(&to_js(numbers::of_factory(&file))).map_err(js_error)?;
+    let luck = FromJs::from_js(&to_js(numbers::of_luck(&file))).map_err(js_error)?;
+    Ok(FactoryToLearn {
+        file,
+        numbers,
+        luck,
+    })
+}
+
+/// The file of a new training, of the "neural network" or the "genetic algorithm": the same as in Python.
+/// `factory`: its whole file, without mistakes.
 #[wasm_bindgen(js_name = beginTraining)]
-pub fn begin_training(
-    who: &str,
-    factory: &JsValue,
-    luck: &JsValue,
-    seed: &JsValue,
-) -> Result<JsValue, JsError> {
-    let factory = FromJs::from_js(factory).map_err(js_error)?;
-    let luck = FromJs::from_js(luck).map_err(js_error)?;
+pub fn begin_training(who: &str, factory: &JsValue, seed: &JsValue) -> Result<JsValue, JsError> {
+    let factory = to_learn(factory)?;
     let seed = FromJs::from_js(seed).map_err(js_error)?;
-    let choices = training::kinds_of_choices(&factory, &luck);
+    let choices = factory.kinds_of_choices();
     let file = match who {
         "neural network" => {
             let numbers = learning::new_network(seed, choices);
-            training::new_file(&LearningNetwork::new(seed, "nothing".into(), numbers))
+            factory.new_file(&LearningNetwork::new(seed, "nothing".into(), numbers))
         }
         "genetic algorithm" => {
             let (generations, weeks) = (training::GENERATIONS, genetic::WEEKS);
-            training::new_file(&Evolution::new(seed, choices, generations, weeks))
+            factory.new_file(&Evolution::new(seed, choices, generations, weeks))
         }
-        _ => return Err(js_error(format!("nobody called '{who}' learns"))),
+        _ => Err(format!("nobody called '{who}' learns")),
     };
-    Ok(to_js(file))
+    file.map(to_js).map_err(js_error)
+}
+
+/// The place of the generation whose leader is kept, by the `profit` of each of them.
+#[wasm_bindgen(js_name = bestGeneration)]
+pub fn best_generation(profits: &[f64]) -> Option<usize> {
+    training::best(profits)
 }
 
 /// A JavaScript class around a training that goes on: see training.rs. Each Web Worker can have one of
@@ -227,19 +240,15 @@ pub struct Training(training::Training);
 
 #[wasm_bindgen]
 impl Training {
-    /// `file` has at least `about` and `now`, and `generations` are over in it.
+    /// `factory`: its whole file. `file`: that of the training. Only `about` and `now` are read, and
+    /// `generations` are over in it. An Error if it can't go on in this factory: it says why.
     #[wasm_bindgen(constructor)]
-    pub fn new(
-        factory: &JsValue,
-        luck: &JsValue,
-        file: &JsValue,
-        generations: u32,
-    ) -> Result<Training, JsError> {
-        let factory = FromJs::from_js(factory).map_err(js_error)?;
-        let luck = FromJs::from_js(luck).map_err(js_error)?;
-        let file = FromJs::from_js(file).map_err(js_error)?;
+    pub fn new(factory: &JsValue, file: &JsValue, generations: u32) -> Result<Training, JsError> {
+        let (about, now) = (key(file, "about"), key(file, "now"));
+        let (about, now): (Value, Value) = (about.unwrap_or_default(), now.unwrap_or_default());
+        let file = entries! { "about": about, "now": now };
         let judging_runs = training::JUDGING_RUNS.collect();
-        training::Training::new(factory, luck, judging_runs, &file, generations.into())
+        training::Training::new(to_learn(factory)?, judging_runs, &file, generations.into())
             .map(Training)
             .map_err(js_error)
     }
@@ -256,7 +265,7 @@ impl Training {
     }
 
     /// `played` has the numbers of all games, in the order of their places. Gives the generation when it
-    /// is over, else `undefined`.
+    /// is over, for the `generations` of the file once it has its `seconds`. Else `undefined`.
     #[wasm_bindgen(js_name = goOn)]
     pub fn go_on(&mut self, played: &[f64]) -> Result<JsValue, JsError> {
         let (games, _) = played.as_chunks();

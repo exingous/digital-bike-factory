@@ -2,9 +2,10 @@
 //! web page hand a factory over like this, see `python.rs` and `from_js.rs`.
 
 /// One value of a JSON file, whatever it is.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub enum Value {
     /// `null`, or not there at all.
+    #[default]
     Nothing,
     YesOrNo(bool),
     Number(f64),

@@ -326,6 +326,7 @@ _Played = tuple[float, float, float, float, float]
 class _TrainingFile(TypedDict):
     about: dict[str, Any]
     now: dict[str, Any]
+    generations: NotRequired[Sequence[Any]]
 
 class _Network(TypedDict):
     numbers: Sequence[float]  # in the order of src/network.rs
@@ -449,19 +450,37 @@ def network_scores(
 
 def new_network(seed: int, choices: int) -> list[float]:
     """Random numbers: it has learned nothing (src/learning.rs). `choices`: for how many of
-    the six kinds in `kinds_of_choices` (src/training.rs) it gets numbers, from the first one on."""
+    the kinds in `kinds_of_choices` (src/training_file.rs) it gets numbers, from the first one on."""
+
+def factory_fingerprint(factory: object) -> str:
+    """Another one as soon as anything in the factory is another that can change a choice
+    (src/fingerprint.rs). `factory` as `json` has read its file, without mistakes."""
+
+def facts_fingerprint(factory: object) -> str:
+    """The same for the facts that whoever learns in this factory gets to see."""
+
+def are_todays_facts(fingerprint: str) -> bool:
+    """Whether the program still shows them, in this factory or in another."""
+
+def runs_fingerprint(luck: _Luck, has_reputation: bool) -> str:
+    """The same for what is drawn for one made-up run."""
+
+def differences(was: dict[str, Any], wanted: dict[str, Any]) -> list[str]:
+    """Why a training is not the wanted one, a sentence for each reason (src/training_file.rs). Of
+    both: what they are `about`."""
+
+def best_generation(profits: Sequence[float]) -> int | None:
+    """The place of the one whose leader is kept."""
 
 def begin_network(
-    factory: _Factory, luck: _Luck, seed: int, start: tuple[str, Sequence[float]] | None
+    factory: object, seed: int, start: tuple[str, Sequence[float]] | None
 ) -> _TrainingFile:
-    """A new training. `start`: what to call the network that it goes on with, and its numbers.
-    `None`: from nothing."""
+    """The file of a new training. `start`: what to call the network that it goes on with, and its
+    numbers. `None`: from nothing. Raises ValueError if no weeks can be made up for the factory."""
 
-def begin_genetic(
-    factory: _Factory, luck: _Luck, seed: int, generations: int, weeks: int
-) -> _TrainingFile:
-    """A new training of the genetic algorithm. Each candidate gets so many `weeks` of orders in
-    each generation."""
+def begin_genetic(factory: object, seed: int, generations: int, weeks: int) -> _TrainingFile:
+    """The same of the genetic algorithm. Each candidate gets so many `weeks` of orders in each
+    generation."""
 
 GENERATIONS: int  # of a training, if nobody says otherwise
 WEEKS_A_CANDIDATE: int  # of orders in each generation, the same
@@ -535,13 +554,13 @@ class FloorMap:
         """Along the aisles, between two signs of the map, like "C1" and "w"."""
 
 class Training:
-    """One that goes on (src/training.rs). Raises ValueError if it can't. `generations`: so many are
-    over. A lesson is played, then the judging runs, then the next lesson, and so on."""
+    """One that goes on (src/training.rs). Raises ValueError if it can't in this factory, and says
+    why. `factory`: as `json` has read its file. `generations`: so many are over. A lesson is
+    played, then the judging runs, then the next lesson, and so on."""
 
     def __init__(
         self,
-        factory: _Factory,
-        luck: _Luck,
+        factory: object,
         judging_runs: Sequence[int],
         file: _TrainingFile,
         generations: int,
@@ -549,8 +568,8 @@ class Training:
     def play(self, cores: int) -> list[_Played]:
         """All the games that it needs now. Raises PoolError outside of a training."""
     def go_on(self, played: Sequence[_Played]) -> dict[str, Any] | None:
-        """Learns from these games. Gives its averages on the judging runs and the `numbers` of
-        whoever played them, if the generation is over now."""
+        """Learns from these games. If the generation is over now, gives it as it stands in the
+        file, but for the `seconds`."""
     def now(self) -> dict[str, Any]: ...
 
 class Advice:
