@@ -42,6 +42,7 @@ from bikefactory.simulator import (
     BlockedEvent,
     DeliveryEvent,
     Event,
+    IllEvent,
     JobEvent,
     MachineEvent,
     RepairEvent,
@@ -65,6 +66,7 @@ def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     at = partial(clock, day_start=factory.opens, several_days=len(days) > 1)
     parts = [_headline(factory, numbers, days), *_weeks(factory, numbers, run)]
     parts += _seasonal_people(factory, run, log)
+    parts += _ill_people(days, numbers, log)
     parts += _machines(factory, log, at)
     parts += _learned_speeds(run)
     parts += _bikes(factory, numbers, log, at)
@@ -357,12 +359,21 @@ def wages_go_on_until(
     if never:
         was = "was" if never == 1 else "were"
         return f"until the end of the run, because {count(never, 'bike')} {was} never finished"
-    last_day = max((n for n, day in enumerate(days, start=1) if day.orders), default=len(days))
-    last_bike = max((end for end in finished.values() if end is not None), default=0)
-    if last_bike <= last_day * MINUTES_PER_DAY:
+    until = _paid_until(days, finished)
+    last_day = _last_day_with_orders(days)
+    if until == last_day * MINUTES_PER_DAY:
         return f"until the end of day {last_day}"
-    at = clock(last_bike, factory.opens, several_days=True)
+    at = clock(until, factory.opens, several_days=True)
     return f"until the last bike was finished, {at}"
+
+
+def _paid_until(days: Sequence[Day], finished: Mapping[str, int | None]) -> int:
+    ends = [len(days) * MINUTES_PER_DAY if end is None else end for end in finished.values()]
+    return max([_last_day_with_orders(days) * MINUTES_PER_DAY, *ends])
+
+
+def _last_day_with_orders(days: Sequence[Day]) -> int:
+    return max((n for n, day in enumerate(days, start=1) if day.orders), default=len(days))
 
 
 def _weeks(factory: Factory, numbers: RunNumbers, run: Simulation) -> list[str]:
@@ -414,6 +425,31 @@ def _seasonal_people(factory: Factory, run: Simulation, log: Sequence[Event]) ->
         f"Seasonal people, who only come in the weeks when they are asked for, at {each} an hour:\n"
         + table(["Week", *shifts, "Cost"], rows, right=range(1, len(shifts) + 2))
     ]
+
+
+def _ill_people(days: Sequence[Day], numbers: RunNumbers, log: Sequence[Event]) -> list[str]:
+    """Who was missing and when, by the first day (D-070). Nobody is once all is done. No total for
+    anybody (D-064)."""
+    until = _paid_until(days, {result.bike.id: result.finished for result in numbers.bikes})
+    times: list[tuple[str, list[int]]] = []  # who, and the days in a row
+    for event in log:
+        if not isinstance(event, IllEvent) or event.minute >= until:
+            continue
+        today = event.minute // MINUTES_PER_DAY + 1
+        since_yesterday = [
+            days for who, days in times if (who, days[-1]) == (event.worker, today - 1)
+        ]
+        if since_yesterday:
+            since_yesterday[0].append(today)
+        else:
+            times.append((event.worker, [today]))
+    if not times:
+        return []
+    said = [
+        f"{who} (day {days[0]})" if len(days) == 1 else f"{who} (days {days[0]} to {days[-1]})"
+        for who, days in times
+    ]
+    return [fill(f"Ill, and paid all the same: {', '.join(said)}.", 88)]
 
 
 def _machines(factory: Factory, log: Sequence[Event], at: partial[str]) -> list[str]:

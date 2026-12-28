@@ -30,7 +30,8 @@ Run both from the repository root: without a `schemas/` folder they exit 2.
 that one. `data/factory-with-stock.json` is the large factory with [material that is used up](#material-and-the-warehouse),
 `data/factory-with-reputation.json` the one where [late orders cost reputation](#reputation), and
 `data/factory-with-waiting.json` the one where people may [wait on purpose](#waiting-on-purpose), and
-`data/factory-with-learned-speeds.json` the one where [nobody knows how fast people are](#learned-speeds). `data/factory-with-seasons.json`
+`data/factory-with-learned-speeds.json` the one where [nobody knows how fast people are](#learned-speeds).
+`data/factory-with-ill-people.json` is the one where [people are ill now and then](#ill-people). `data/factory-with-seasons.json`
 and `data/mega-factory-with-seasons.json` are the two where [orders go up and down](#orders-that-go-up-and-down), and machines are on offer. `data/factory-with-machines-to-buy.json` and
 `data/mega-factory-with-machines-to-buy.json` say which [machines can be bought and sold](#machines-to-buy).
 [`data/mega-factory.json`](#the-mega-factory) is another factory: 5 times the bikes, with large machines.
@@ -61,6 +62,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `orders_vary` | optional: how much [the orders go up and down](#orders-that-go-up-and-down), see there | |
 | `seasonal_people` | optional: who only works [in the weeks when they are asked for](#seasonal-people), see there | |
 | `learned_speeds` | optional: nobody knows how fast people are, it is [learned from their finished jobs](#learned-speeds), see there | |
+| `illness` | optional: everybody is [ill now and then](#ill-people), see there | |
 | `conversions` | optional: which machines a mechanic can [turn into which](#converting-a-machine), see there | |
 | `express_parts` | optional: when a van can [bring a part sooner](#an-express-part), see there | |
 | `mechanic_stays` | optional: when a mechanic [stays to end a repair](#a-mechanic-who-stays), see there | |
@@ -1063,6 +1065,29 @@ Adam,Cut,City,2026-03-02,7
   than a fifth. Then the clock was not stopped, or somebody else had begun the job.
 - **Also left out: every step that a [large machine](#large-machines) does.** The table doesn't say who worked together, and on how many bikes. So it is of little use to the mega
   factory, where only Decals has no large machine.
+
+## Ill people
+
+```sh
+uv run bikefactory run --week 1 --pool tuning --rule expert --factory data/factory-with-ill-people.json
+```
+
+Every worker is ill now and then ([D-070](../kb/04-decisions.md)): with 40 people about one is missing each day. `data/factory.json` doesn't have it, because the
+published network never learned with it, and plays exactly as if this didn't exist.
+
+| Field of `illness` | Meaning | Example |
+|---|---|---|
+| `days_a_year` | working days that each worker is ill, on average; a year has 260 of them, because nobody goes on holiday here. At most 100 | `7` |
+| `working_days` | how long each time, from `shortest` to `longest`, each as likely | `{"shortest": 1, "longest": 5}` |
+| `where_from.<entry>` | "invented", or where it was found, as for `money` | |
+
+- **Drawn before the run**, for each person with luck of their own. So every method meets the same ill people on the same days.
+- **Known when the factory opens**, for all shifts of that day. Nobody is told how long it lasts, so no plan counts on somebody ill before that person is back.
+- **Whoever is ill does nothing**: no job, no help at a large machine, no [waiting on purpose](#waiting-on-purpose). The wage is paid all the same, also to a
+  [seasonal person](#seasonal-people) who was asked for.
+- **The report says who was missing, and when.** It never adds up the days of a person ([D-064](../kb/04-decisions.md)). Not missing: a seasonal person who was not asked for, and
+  anybody once all bikes are finished.
+- **Mechanics are never ill here.** With one in each shift, a real factory makes sure that somebody takes over, from the other shift or from another firm.
 
 ## Large machines
 
