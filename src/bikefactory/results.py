@@ -348,17 +348,20 @@ def _converted(log: Sequence[Event]) -> tuple[Converted, ...]:
 def _steps_of_machines(
     factory: Factory, log: Sequence[Event], end_of_run: int
 ) -> Mapping[str, Sequence[tuple[str | None, Span]]]:
-    """Which step each machine is at, from when until when. None while it is being converted. One
-    that is bought only counts from its delivery on."""
+    """Which step each machine is at, from when until when. None while it is being converted, and
+    nothing at all while it is moved or not there."""
     news = [event for event in log if isinstance(event, MachineEvent)]
-    there_from = {machine.id: 0 for machine in factory.machines}
-    there_from |= {event.machine: end_of_run for event in news}
-    there_from |= {event.machine: event.minute for event in news if event.price is None}
-    since: dict[str, tuple[str | None, int]] = {
-        machine.id: (machine.step, there_from[machine.id]) for machine in factory.machines
-    }
-    steps: dict[str, list[tuple[str | None, Span]]] = {machine: [] for machine in since}
+    bought = {event.machine for event in news if event.what == "machine ordered"}
+    its_step: dict[str, str | None] = {machine.id: machine.step for machine in factory.machines}
+    since = {machine: (step, 0) for machine, step in its_step.items() if machine not in bought}
+    steps: dict[str, list[tuple[str | None, Span]]] = {machine: [] for machine in its_step}
     for event in log:
+        if isinstance(event, MachineEvent):
+            if event.what in ("machine delivered", "machine moved"):
+                since[event.machine] = its_step[event.machine], event.minute
+            elif event.what in ("machine taken down", "machine sold"):
+                its_step[event.machine], start = since.pop(event.machine)
+                steps[event.machine].append((its_step[event.machine], (start, event.minute)))
         if isinstance(event, ConversionEvent):
             this = event.conversion
             step, start = since[this.machine]

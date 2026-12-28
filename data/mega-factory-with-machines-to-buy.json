@@ -1,6 +1,7 @@
 {
   "same_as": "mega-factory.json",
   "money_to_invest": 1000000,
+  "moving_takes_hours": 8,
   "machines_to_buy": [
     { "id": "Tube cutter", "step": "Cut", "price": 45000, "sold_for": 18000, "there_after_working_days": 40,
       "where_from": "as in factory-with-machines-to-buy.json" },

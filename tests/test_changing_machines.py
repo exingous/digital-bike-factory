@@ -1,4 +1,4 @@
-"""The boss buys machines while the factory works (D-058, D-059)."""
+"""The boss buys, moves and sells machines while the factory works (D-058, D-059)."""
 
 import json
 from pathlib import Path
@@ -42,10 +42,10 @@ def hall(factory: Factory) -> Factory:
     }
     more = {"there_after_working_days": 1, "where_from": "invented"}
     data["machines_to_buy"] = [offer | more for offer in OFFERS]
-    return Factory.model_validate(data | {"money_to_invest": 700})
+    return Factory.model_validate(data | {"money_to_invest": 700, "moving_takes_hours": 2})
 
 
-def play(factory: Factory, *changes: str, days: int = 2) -> Simulation:
+def start(factory: Factory, *changes: str, days: int = 2) -> Simulation:
     """Two City bikes are ordered each morning."""
     order = {"model": "City", "quantity": 1, "deadline": "16:00"}
     orders = [order | {"id": "O1"}, order | {"id": "O2"}]
@@ -58,7 +58,11 @@ def play(factory: Factory, *changes: str, days: int = 2) -> Simulation:
     ]
     bikes = [bike.id for bike in bikes_in_a_row(all_days)]
     as_planned = {bike: dict.fromkeys(factory.steps, 100) for bike in bikes}
-    played = Simulation(factory, all_days, as_planned, changes=changes)
+    return Simulation(factory, all_days, as_planned, changes=changes)
+
+
+def play(factory: Factory, *changes: str, days: int = 2) -> Simulation:
+    played = start(factory, *changes, days=days)
     played.play()
     return played
 
@@ -84,12 +88,15 @@ def metres_to_welding(played: Simulation, machine: str) -> set[int]:
 
 
 def machine_money(played: Simulation) -> list[tuple[int, str, int]]:
-    about_machines = ("machine bought", "worth of a bought machine")
+    about_machines = ("machine bought", "worth of a bought machine") + (
+        "machine sold",
+        "worth of a sold machine",
+    )
     entries = [entry for entry in played.entries() or () if entry.reason in about_machines]
     return [(entry.minute, entry.reason, entry.cents) for entry in entries]
 
 
-DAY_2 = MINUTES_PER_DAY
+DAY_2, DAY_3 = MINUTES_PER_DAY, 2 * MINUTES_PER_DAY
 MIDNIGHT = 16 * 60  # the factory opens at 08:00
 
 
@@ -112,6 +119,58 @@ def test_a_bought_machine_is_delivered_and_used_and_the_run_pays_what_it_wears_o
     ]
 
 
+def test_a_moved_machine_stands_still_first_and_then_works_at_its_new_place(hall: Factory) -> None:
+    played = play(hall, "day 2: move C1 to row 3, column 7")
+    assert news(played) == [(DAY_2, "cut", "taken down"), (DAY_2 + 120, "cut", "moved")]
+    assert cuts(played) == [(0, "cut"), (20, "cut"), (DAY_2 + 120, "cut"), (DAY_2 + 140, "cut")]
+    assert metres_to_welding(played, "cut") == {18, 30}
+    assert machine_money(played) == []
+
+
+def test_a_sold_machine_leaves_its_square_for_another_one_and_a_sale_costs_more_than_it_brings(
+    hall: Factory,
+) -> None:
+    changes = [BUY, "day 3: sell cut", "day 3: move Saw to row 3, column 3"]
+    played = play(hall, *changes, days=3)
+    assert news(played)[2:] == [
+        (DAY_3, "cut", "on sale"),
+        (DAY_3, "cut", "sold"),
+        (DAY_3, "Saw", "taken down"),
+        (DAY_3 + 120, "Saw", "moved"),
+    ]
+    assert cuts(played)[4:] == [(DAY_3 + 120, "Saw"), (DAY_3 + 140, "Saw")]
+    # A new one costs $400, and it lost 3 x $6 since the first day.
+    assert machine_money(played)[1:] == [
+        (DAY_3, "machine sold", 100_00),
+        (DAY_3 + MIDNIGHT, "worth of a bought machine", 388_00),
+        (DAY_3 + MIDNIGHT, "worth of a sold machine", -382_00),
+    ]
+
+
+def test_a_sold_machine_stays_until_another_one_works_at_its_step(hall: Factory) -> None:
+    played = play(hall, BUY, "day 3: move Saw to row 4, column 7", "day 3: sell cut", days=3)
+    assert news(played)[-2:] == [(DAY_3 + 120, "Saw", "moved"), (DAY_3 + 120, "cut", "sold")]
+    assert cuts(played)[4:] == [(DAY_3, "cut"), (DAY_3 + 20, "cut")]
+
+
+def test_nobody_converts_the_last_machine_of_a_step_after_a_sale(hall: Factory) -> None:
+    # Else nobody could cut any more, and no bike of day 3 would ever be finished. The genetic
+    # algorithm did that with the last test bench, and every place filled up with bikes.
+    data = json.loads(hall.model_dump_json()) | {"mechanics": {"Max": {"shift": "Day"}}}
+    data["conversions"] = {"allowed": True, "families": [["Cut", "Weld"]], "minutes": 60}
+    data["conversions"]["missed_after_hours"] = 12
+    played = start(Factory.model_validate(data), BUY, "day 3: sell cut", days=3)
+    while played.conversions() or played.trios():
+        cutters = [n for n, it in enumerate(played.conversions()) if it.old_step == "Cut"]
+        if played.now >= DAY_3 and cutters:
+            played.convert(cutters[0])
+        elif played.conversions():
+            played.convert(None)
+        else:
+            played.choose(0)
+    assert None not in played.finished().values()
+
+
 @pytest.mark.parametrize(
     ("changes", "reason"),
     [
@@ -124,6 +183,11 @@ def test_a_bought_machine_is_delivered_and_used_and_the_run_pays_what_it_wears_o
         (["day 3: buy Saw for row 3, column 7"], "the run ends on day 2"),
         (["buy a saw"], 'write it like "day 6: buy Paint booth for row 4, column 8"'),
         (["day 1: buy Saw"], "say where"),
+        ([BUY, "day 1: move Saw to row 4, column 7"], "it is only delivered on day 2"),
+        ([BUY, "day 1: sell cut"], "then no machine could do 'Cut'"),
+        ([BUY, "day 2: sell cut", "day 2: sell cut"], "it is sold already"),
+        (["day 1: sell cut-7"], "no machine is called 'cut-7'"),
+        (["day 1: sell paint"], "nobody knows what one gets for it"),
         ([BUY, "day 2: buy Torch for row 3, column 7"], "machine Saw (C2) stands at row 3, colu"),
     ],
 )
@@ -157,7 +221,7 @@ def test_a_boss_plays_a_month_and_buys_a_machine_in_week_2(
     assert main([*month, "--change", "day 6: buy Gear bench for row 4, column 8"]) == 0
     shown = capsys.readouterr().out
     assert "day 6 08:00  Gear bench is bought for $5,000. It is delivered on day 16 08:00." in shown
-    assert "day 16 08:00  Gear bench is delivered. It stands at row 4, column 8. Until" in shown
+    assert "day 16 08:00  Gear bench is delivered. It stands at row 4, column 8. From" in shown
     assert "Left to invest: $45,000" in shown
 
     assert main([*month, "--change", "day 6: buy Paint booth for row 4, column 9"]) == 2
