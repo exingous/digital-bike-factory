@@ -553,10 +553,8 @@ def test_a_lost_3d_comes_back_at_the_same_moment_until_it_is_lost_again_and_agai
     assert back["now"] == lost["now"] == asked["now"] == "Thursday of week 1 15:45"
 
 
-def test_a_visitor_makes_a_factory_and_watches_it_play_as_in_python(
-    website: Path, tmp_path: Path
-) -> None:
-    steps = """
+# To make a factory.
+MAKER = """
       const buttons = () => [...document.querySelectorAll("button")];
       const named = (text) => buttons().find((one) => one.textContent.trim().startsWith(text));
       const press = async (text) => {
@@ -571,6 +569,15 @@ def test_a_visitor_makes_a_factory_and_watches_it_play_as_in_python(
         field.blur();
         await pause(0.1);
       };
+"""
+
+
+def test_a_visitor_makes_a_factory_and_watches_it_play_as_in_python(
+    website: Path, tmp_path: Path
+) -> None:
+    steps = (
+        MAKER
+        + """
       const open = async (name, content) => {
         const files = new DataTransfer();
         files.items.add(new File([content], name));
@@ -615,6 +622,7 @@ def test_a_visitor_makes_a_factory_and_watches_it_play_as_in_python(
       await until(() => one(".clock strong").textContent === "15:45");
       look();
     """
+    )
 
     empty, made, refused, opened, begins, watched = visit(website, "?week=1&view=3d", steps)
 
@@ -696,3 +704,85 @@ def test_while_it_trains_the_newest_network_takes_over_and_an_earlier_one_plays_
     assert earlier["rows"][0] == newer["rows"][1]
     assert earlier["title"].startswith("Generation 0 ")
     assert earlier["about"].startswith("It knows nothing yet: whatever it chooses is pure luck.")
+
+
+def test_a_plan_made_by_clicking_plays_as_in_python(website: Path, tmp_path: Path) -> None:
+    steps = (
+        MAKER
+        + """
+      const pick = async (row, column) => {
+        const at = () => one(".about").dataset.of.split(",").map(Number);
+        const go = async (key) => {
+          one(".about").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+          await pause(0.05);
+        };
+        while (at()[0] !== row) await go(at()[0] < row ? "ArrowDown" : "ArrowUp");
+        while (at()[1] !== column) await go(at()[1] < column ? "ArrowRight" : "ArrowLeft");
+        one(".about").click();
+        await pause(0.1);
+      };
+      const later = async (day, offer) => {
+        await press(offer ? "Or buy one later" : "Later");
+        if (offer) choose(".plan select", offer);
+        await pause(0.1);
+        choose("select[aria-label='On which day']", day);
+        await pause(0.1);
+      };
+      const plan = () => seen.push({ file: localStorage.getItem("my-factory"),
+        lines: [...document.querySelectorAll(".later li > span")].map((one) => one.innerText),
+        why: one(".plan .mistake")?.textContent, canWatch: !named("Watch a week").disabled,
+        wrong: [...document.querySelectorAll(".side .mistake")].map((one) => one.textContent),
+        left: one(".later + .about")?.textContent });
+
+      await until(isPlayed);
+      await press("Create my factory");
+      await press("Today’s factory");
+      await until(() => one(".about"));
+      await press("Use my prices");
+      await write("Gear bench, price", "5,500");
+      await pick(3, 7);
+      await later(1, "Gear bench");
+      await press("Buy");
+      await pick(1, 8);
+      await later(3);
+      await press("Move");
+      await pick(6, 7);
+      await pick(3, 2);
+      await later(9);
+      await press("Sell");
+      plan();
+      await pick(3, 7);  // where the new machine will stand
+      await later(12, "Decals table");
+      await press("Buy");
+      plan();
+      await write("Money for machines", "5,000");
+      plan();
+      await press("Undo");
+      plan();
+      await press("Watch a week");
+      await until(() => one(".clock") && one(".about"));
+      choose(".clock select", "25");
+      await pause(0.1);
+      setTime(960);
+      await until(() => one(".clock strong").textContent === "24:00");
+      look();
+    """
+    )
+
+    made, refused, poor, undone, watched = visit(website, "?week=1", steps, "--disable-3d-apis")
+
+    assert made["lines"] == [
+        *("Day 1: buy Gear bench, $5,500\nComes on day 11", "Day 3: move Weld 2"),
+        "Day 9: sell Cut 3, $18,000",
+    ]
+    assert (made["left"], made["canWatch"]) == ("$62,500 is left for machines.", True)
+    assert "stands at row 4, column 8" in refused["why"]
+    assert refused["file"] == made["file"] == undone["file"]  # refused, or taken back
+    assert "costs $5,500" in poor["wrong"][0]
+    assert (poor["canWatch"], undone["canWatch"]) == (False, True)
+
+    (tmp_path / "my-factory.json").write_text(made["file"], "utf-8")
+    this = play(Runs(load_factory(tmp_path / "my-factory.json"), "website").run(1), "expert")
+    the_end = 25 * MINUTES_PER_DAY + 960
+    assert watched["now"] == "Monday of week 6 24:00"
+    assert watched["rows"][0][:2] == [EXPERT, amount(money_at(this, the_end).total(), "$", 0)]

@@ -3590,7 +3590,7 @@ Moving is not free: the machine stands still while it is moved and set up again.
 
 > As the boss of a bike factory, I want to know which machine to buy first, so that my money goes where it earns the most.
 
-D-059: play the same tuning weeks once with each purchase or sale, keep the best, and try again with it. Weeks that chose nothing then judge the result. Judge over all seasons (D-072), not only quiet or busy ones. A purchase or a sale has to pay over a whole year of seasons, with what is lost by selling and the days until delivery.
+D-059: play the same tuning weeks once with each purchase or sale, keep the best, and try again with it. Weeks that chose nothing then judge the result. Judge over all seasons (D-072), not only quiet or busy ones. A purchase or a sale has to pay over a whole year of seasons, with what is lost by selling and the days until delivery. Simplest way: compare weeks with the machine there from the first day with the same weeks without it, take off its wear, and add the days until delivery to the time until it is paid back. So no long runs are needed for a paint booth that takes 40 days to come.
 
 **Acceptance criteria**
 

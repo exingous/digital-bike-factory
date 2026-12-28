@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Watch } from "../App.tsx";
+import { squareName } from "../focus.ts";
 import type { View } from "../hall/view.ts";
 import { CameraButtons } from "../Page.tsx";
 import { PANEL_WIDTH } from "../SidePanel.tsx";
@@ -13,18 +14,22 @@ import {
   addMachine,
   type FactoryFile,
   factoryOf,
+  inPlan,
   machineAt,
   mistakesOf,
   move,
+  planMore,
   planOf,
   signAt,
   takeAway,
   unreachable,
   withPlan,
+  withPrices,
 } from "./file.ts";
 import { keep, kept, keptOrders, readFile, readOrders, saveFile } from "./keep.ts";
+import { Later, OnALaterDay } from "./Later.tsx";
 import { Orders } from "./Orders.tsx";
-import { nameOf, Plan } from "./Plan.tsx";
+import { type Mark, nameOf, Plan } from "./Plan.tsx";
 import { Start } from "./Start.tsx";
 import { Table } from "./Table.tsx";
 import "./create.css";
@@ -43,12 +48,17 @@ export function Create(props: {
   onBack: () => void;
 }) {
   const { today, onWatch, onBack } = props;
-  const [made, setMade] = useState<Made>(() => ({ file: kept() ?? today, orders: keptOrders() }));
+  const [made, setMade] = useState<Made>(() => {
+    return { file: withPrices(kept() ?? today, today), orders: keptOrders() };
+  });
   const [before, setBefore] = useState<Made[]>([]);
   const { file, orders } = made;
   const [dragged, setDragged] = useState<FactoryFile>(); // while somebody holds a machine
   const [picked, setPicked] = useState<Square>();
   const [isMoving, setMoving] = useState(false); // the next click is where the picked one goes
+  const [isLater, setLater] = useState(false); // what one does with the picked one is for a later day
+  const [chosen, setChosen] = useState<{ day: number; offer?: string }>({ day: 2 });
+  const [why, setWhy] = useState<string>(); // the last wish for a later day can't be done
   const [isStarting, setStarting] = useState(() => kept() === undefined);
   const [refused, setRefused] = useState<string[]>();
   const [playing, setPlaying] = useState<Factory>(); // it is played before one can watch it
@@ -62,7 +72,10 @@ export function Create(props: {
   const usable = Array.isArray(past) ? undefined : past;
   const factory = useMemo(() => factoryOf(shown, usable), [shown, usable]);
   const mistakes = useMemo(() => mistakesOf(shown), [shown]);
-  const canPlay = mistakes.length === 0 && !isRefused;
+  const plan = useMemo(() => planOf(file, usable), [file, usable]);
+  const planned = mistakes.length > 0 ? [] : plan.changes; // first the hall has to work
+  const impossible = planned.filter(({ why }) => why !== null).length;
+  const canPlay = mistakes.length === 0 && !isRefused && impossible === 0;
   useEffect(() => {
     // Who only looked in has made nothing yet.
     if (file !== today || orders !== undefined || kept()) keep(file, orders);
@@ -75,17 +88,28 @@ export function Create(props: {
   };
   const change = (next: FactoryFile, pick?: Square) => {
     remember({ file: next, orders });
+    leave(pick);
+    setRefused(undefined);
+  };
+  /** One is done with the picked square, and has maybe picked another one. */
+  const leave = (pick?: Square) => {
     setPicked(pick);
     setMoving(false);
-    setRefused(undefined);
+    setLater(false);
+    setWhy(undefined);
+  };
+  const doLater = (what: string) => {
+    const next = planMore(file, `day ${chosen.day}: ${what}`, usable);
+    setMoving(false);
+    if (typeof next === "string") setWhy(next);
+    else change(next);
   };
   const undo = () => {
     const last = before.at(-1);
     if (last === undefined) return;
     setBefore(before.slice(0, -1));
     setMade(last);
-    setPicked(undefined);
-    setMoving(false);
+    leave();
   };
   const begin = (next: FactoryFile) => {
     change(next);
@@ -94,16 +118,17 @@ export function Create(props: {
   const open = async (chosen: File) => {
     const answer = await readFile(chosen);
     if (Array.isArray(answer)) setRefused(answer);
-    else begin(answer);
+    else begin(withPrices(answer, today));
   };
   const isFree = (square: Square) => signAt(file, square) === ".";
   const pick = (square?: Square) => {
     if (isMoving && picked && square) {
-      if (isFree(square)) change(move(file, picked, square), square);
+      if (!isFree(square)) return;
+      if (isLater) doLater(`move ${machineAt(file, picked)?.id} to ${inPlan(square)}`);
+      else change(move(file, picked, square), square);
       return;
     }
-    setMoving(false);
-    setPicked(square);
+    leave(square);
   };
   const drag = (from: Square, to: Square, isLetGo: boolean) => {
     const next = isFree(to) ? move(file, from, to) : undefined;
@@ -126,8 +151,7 @@ export function Create(props: {
     setBroken(false);
     if (isPlaying) return;
     try {
-      const planned = withPlan(factory, file, planOf(file, usable));
-      await onWatch(planned, usable, () => wanted.current === factory);
+      await onWatch(withPlan(factory, file, plan), usable, () => wanted.current === factory);
     } catch (error) {
       console.error(error);
       setPlaying(undefined);
@@ -140,6 +164,8 @@ export function Create(props: {
       if (event.key === "Escape") {
         setPicked(undefined);
         setMoving(false);
+        setLater(false);
+        setWhy(undefined);
       }
     };
     document.addEventListener("keydown", press);
@@ -148,7 +174,15 @@ export function Create(props: {
 
   const cutOff = mistakes.flatMap((mistake) => unreachable(mistake) ?? []);
   const sayIt = cutOff.length > FEW ? "!" : "No way to it";
+  const marks: Mark[] = cutOff.map((sign) => ({ sign, text: sayIt }));
+  for (const { square, day, arrives, why } of planned) {
+    if (square === null || why !== null) continue;
+    marks.push({ sign: squareName(square), text: `Day ${arrives ?? day}`, isLater: true });
+  }
   const people = factory.numbers.workers.length;
+  const { machines_to_buy: offers = [] } = file;
+  const canPlan = offers.length > 0 && mistakes.length === 0;
+  const own = picked && machineAt(file, picked);
   return (
     <main className={`create ${hall === undefined ? "flat" : "in-3d"} has-panel`}>
       <header>
@@ -167,23 +201,37 @@ export function Create(props: {
       ) : (
         <Plan
           {...{ factory, picked, hall, view }}
-          marks={cutOff.map((sign) => ({ sign, text: sayIt }))}
+          marks={marks}
           covered={PANEL_WIDTH + 90} // the whole hall has to be seen
           edges={EDGES}
           onPick={pick}
           onDrag={drag}
           onLost={lose}
         >
-          {picked && (
+          {picked && isLater && !isMoving && (
+            <OnALaterDay
+              {...{ factory, chosen, why }}
+              name={nameOf(factory, picked)}
+              days={plan.days}
+              offers={own ? undefined : offers}
+              onChoose={(next) => {
+                setChosen(next);
+                setWhy(undefined);
+              }}
+              onBuy={(offer) => doLater(`buy ${offer} for ${inPlan(picked)}`)}
+              onMove={() => setMoving(true)}
+              onSell={() => doLater(`sell ${own?.id}`)}
+            />
+          )}
+          {picked && (!isLater || isMoving) && (
             <Above
               name={isMoving ? "Click on a free square" : nameOf(factory, picked)}
               steps={isFree(picked) ? file.steps : []}
               onAdd={(step) => change(addMachine(file, step, picked), picked)}
               onMove={isMoving || isFree(picked) ? undefined : () => setMoving(true)}
-              onTakeAway={
-                isMoving || !machineAt(file, picked)
-                  ? undefined
-                  : () => change(takeAway(file, picked))
+              onTakeAway={isMoving || !own ? undefined : () => change(takeAway(file, picked))}
+              onLater={
+                isMoving || !canPlan || !(own || isFree(picked)) ? undefined : () => setLater(true)
               }
             />
           )}
@@ -199,6 +247,13 @@ export function Create(props: {
           onChange={(next) => change(next)}
           onOrders={(text) => remember({ file, orders: text })}
         />
+        {offers.length > 0 && (
+          <Later
+            {...{ file, factory, plan, mistakes }}
+            examples={today.machines_to_buy ?? []}
+            onChange={(next) => change(next)}
+          />
+        )}
         <Table {...{ file, factory, mistakes }} onChange={(next) => change(next)} />
       </aside>
       <footer className="panel">
@@ -211,7 +266,7 @@ export function Create(props: {
         <p className="status" role="status">
           {isPlaying && "Your browser plays the week. Many bikes take it longer."}
           {isBroken && "This week could not be played. Please try to reload the page."}
-          {!isPlaying && !isBroken && inWords(mistakes.length + Number(isRefused))}
+          {!isPlaying && !isBroken && inWords(mistakes.length + Number(isRefused) + impossible)}
         </p>
         <button type="button" disabled={before.length === 0} onClick={undo}>
           Undo
@@ -262,8 +317,9 @@ function Above(props: {
   onAdd: (step: string) => void;
   onMove?: () => void;
   onTakeAway?: () => void;
+  onLater?: () => void;
 }) {
-  const { name, steps, onAdd, onMove, onTakeAway } = props;
+  const { name, steps, onAdd, onMove, onTakeAway, onLater } = props;
   return (
     <div className="panel">
       <strong>{steps.length > 0 ? "Put a machine here" : name}</strong>
@@ -284,6 +340,11 @@ function Above(props: {
       {onTakeAway && (
         <button type="button" onClick={onTakeAway}>
           Take away
+        </button>
+      )}
+      {onLater && (
+        <button type="button" onClick={onLater}>
+          {steps.length > 0 ? "Or buy one later" : "Later"}
         </button>
       )}
     </div>

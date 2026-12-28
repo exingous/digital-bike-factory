@@ -88,6 +88,7 @@ copy of the learning (E18-S05). The random numbers are other ones than before: a
 A quiet season earns money (Leo, D-073, E20-S05 part 1): some people are seasonal and only come in the weeks when they are asked for. With the expert rule the small factory earns
 $11,731 ± 2,282 a week in one, where it lost about $20,000. The network and the genetic algorithm learn by themselves how many come (part 2), and whoever was
 promised a week is paid all of it. On in the example files with seasons until the big training.
+Machines are bought, moved and sold while the factory works (E13-S04), as the boss planned it: "My factory" has the money, the prices and the plan, and one watches the machine arrive on its day.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 

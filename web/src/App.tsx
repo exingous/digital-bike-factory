@@ -2,6 +2,7 @@
 
 import { lazy, Suspense, useState } from "react";
 import todayFile from "../../data/factory.json?url";
+import offersFile from "../../data/factory-with-machines-to-buy.json?url";
 import type { PastOrders } from "../../rust/web/pkg/bikefactory_core.js";
 import type { FactoryFile } from "./create/file.ts";
 import { Page } from "./Page.tsx";
@@ -13,11 +14,13 @@ import { type Game, read, Weeks } from "./weeks.ts";
 // Only for those who make one.
 const Create = lazy(async () => {
   try {
-    const [page, today] = await Promise.all([
+    const [page, file, { money_to_invest, machines_to_buy }] = await Promise.all([
       import("./create/Create.tsx"),
       read<FactoryFile>(todayFile),
+      read<FactoryFile>(offersFile),
     ]);
     const { Create } = page;
+    const today = { ...file, money_to_invest, machines_to_buy };
     return { default: (props: Leave) => <Create {...props} today={today} /> };
   } catch {
     return { default: () => <NotLoaded /> };

@@ -42,8 +42,9 @@ const ARROWS: Record<string, Square> = {
   ArrowRight: [0, 1],
 };
 
-/** A few words above the square of this machine, area or door. */
-export type Mark = { sign: string; text: string };
+/** A few words above the square of this machine, area or door, or above a square with this name. `isLater`: what
+ * will stand there. Else it says what is wrong. */
+export type Mark = { sign: string; text: string; isLater?: boolean };
 
 type PlanProps = {
   factory: Factory;
@@ -178,8 +179,8 @@ export function Plan(props: PlanProps) {
         {hall ? <Hall {...{ hall, view, covered, edges, onLost }} {...picturing} /> : null}
         {hall ? null : <FlatPicture {...picturing} />}
         <div className="signs" ref={signs}>
-          {marks.map(({ sign, text }) => (
-            <div key={sign} className="sign broken" data-of={sign}>
+          {marks.map(({ sign, text, isLater }) => (
+            <div key={sign} className={`sign ${isLater ? "" : "broken"}`} data-of={sign}>
               <span>{text}</span>
             </div>
           ))}
