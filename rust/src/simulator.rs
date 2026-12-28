@@ -1,6 +1,7 @@
 //! Plays one or several days, from event to event. No randomness and no files in here (D-020).
 //!
-//! The run stops at every choice. `to_buy()` is the material that can be bought this morning, and
+//! The run stops at every choice. `to_plan()` is a week and a shift for which seasonal people can be asked
+//! this morning, and `ask_for()` says how many come. Or `to_buy()` is the material that can be bought this morning, and
 //! `buy()` says how much of it. Or `help()` is what money can do now for a broken machine: a van
 //! with its part, a mechanic from home, or one who stays after his shift, and `pay_for_help()` says
 //! yes or no, if this factory has any of them. Or `conversions()` lists the machines that can be turned into one for another step, and `convert()` picks one, or none.
@@ -35,6 +36,7 @@ use crate::published;
 use crate::reputation::{self, MINUTES_PER_WEEK, Week};
 use crate::rules::Rule;
 use crate::score::{self, Outcome, Summary};
+use crate::seasonal::{self, WeekOfShift};
 use crate::sooner::Help;
 use crate::stays::{cut_short, end_shift, may_stay};
 use crate::stock::{self, Delivery, Used};
@@ -121,6 +123,11 @@ pub enum What {
     },
     /// No bike waits for this material any more.
     ThereAgain(usize),
+    /// So many seasonal people come in this week, to this shift (D-073).
+    AskedFor {
+        when: WeekOfShift,
+        people: usize,
+    },
     /// This person could have started something, and waits on purpose from now on.
     Waits(Person),
     /// Until now: the person starts something, goes home, or could not start anything any more.
@@ -220,9 +227,11 @@ pub enum Choice {
     Helper,
     /// Which bike goes in too, or does the job start with those that are in?
     NextBike,
+    /// How many seasonal people come?
+    SeasonalPeople,
 }
 
-const KINDS_OF_CHOICES: usize = 9;
+const KINDS_OF_CHOICES: usize = 10;
 
 /// A run being played. `clone()` copies it, and the copy goes its own way.
 #[derive(Clone)]
@@ -236,6 +245,9 @@ pub struct Simulation {
     /// What this minute brings is not over: the shifts of mechanics end now, and somebody may have
     /// to say who of them stays.
     shifts_end: bool,
+    /// The weeks and shifts for which somebody still has to say how many seasonal people come. The
+    /// first one is asked about now.
+    to_plan: Vec<WeekOfShift>,
     /// The materials that somebody still has to buy this morning, or not, by their places in the
     /// factory file. The first one is asked about now.
     to_buy: Vec<usize>,
@@ -322,6 +334,7 @@ impl Simulation {
             unfinished: Vec::new(),
             machines: factory.numbers.machine_steps.iter().map(machine).collect(),
             worker_is_busy: vec![false; factory.numbers.workers.len()],
+            works: [(); 2].map(|()| seasonal::all_but_seasonal(&factory)),
             worker_until: vec![0; factory.numbers.workers.len()],
             worked_until: vec![None; factory.numbers.mechanics.len()],
             areas: factory.numbers.places.iter().map(empty_area).collect(),
@@ -343,6 +356,7 @@ impl Simulation {
             running: Vec::new(),
             breakdowns_past: 0,
             shifts_end: false,
+            to_plan: Vec::new(),
             to_buy: Vec::new(),
             look_at: 0,
             help: None,
@@ -366,8 +380,14 @@ impl Simulation {
         &self.floor
     }
 
+    /// The week and the shift for which seasonal people can be asked now (D-073). Asked before everything
+    /// else: each Monday morning, one shift after the other. Always `None` in a factory without them.
+    pub fn to_plan(&self) -> Option<WeekOfShift> {
+        self.to_plan.first().copied()
+    }
+
     /// The material that can be bought now (D-065), by its place in the factory file. Asked before
-    /// everything else: each morning, when the deliveries are in and the new orders of that minute
+    /// everything that follows: each morning, when the deliveries are in and the new orders of that minute
     /// are known, one material after the other. Always `None` in a factory without stock.
     pub fn to_buy(&self) -> Option<usize> {
         self.to_buy.first().copied()
@@ -390,7 +410,8 @@ impl Simulation {
 
     /// Nothing is left to choose. Then the run is over.
     pub fn is_over(&self) -> bool {
-        self.to_buy.is_empty()
+        self.to_plan.is_empty()
+            && self.to_buy.is_empty()
             && self.help.is_none()
             && self.repairs.is_empty()
             && self.conversions.is_empty()
@@ -637,6 +658,30 @@ impl Simulation {
         self.unseen
     }
 
+    /// So many seasonal people come in the week and to the shift that `to_plan()` names, those who are the
+    /// first in the factory file. Then it runs to the next choice.
+    pub fn ask_for(&mut self, people: usize) -> Result<(), String> {
+        let rules = self.inputs.factory.numbers.seasonal.as_ref();
+        let (Some(when), Some(rules)) = (self.to_plan(), rules) else {
+            return Err("no seasonal people can be asked now".into());
+        };
+        let all = &rules.shifts[when.shift].people;
+        let Some(who) = all.get(..people) else {
+            let there_are = all.len();
+            return Err(format!("{people} people asked for: there are {there_are}"));
+        };
+        // 0 is this week, and 1 the next one.
+        let week = (when.week - self.floor.now / MINUTES_PER_WEEK) as usize;
+        for &person in who {
+            self.floor.works[week][person] = true;
+        }
+        self.record(What::AskedFor { when, people });
+        self.made[Choice::SeasonalPeople as usize] += 1;
+        self.to_plan.remove(0);
+        self.run_to_next_choice();
+        Ok(())
+    }
+
     /// Buys this much of the material that `to_buy()` names, or what of it still fits in the
     /// warehouse, then runs to the next choice.
     pub fn buy(&mut self, purchase: Purchase) -> Result<(), String> {
@@ -870,7 +915,9 @@ impl Simulation {
     pub fn play(&mut self, rule: &Rule, stop_at: Option<usize>) -> Result<(), String> {
         while stop_at.is_none_or(|stop| self.made.iter().sum::<usize>() < stop) {
             let factory = &self.inputs.factory;
-            if let Some(material) = self.to_buy() {
+            if let Some(when) = self.to_plan() {
+                self.ask_for(rule.seasonal_people(factory, &self.floor, when))?;
+            } else if let Some(material) = self.to_buy() {
                 self.buy(rule.buys(factory, &self.floor, material))?;
             } else if let Some(help) = &self.help {
                 self.pay_for_help(rule.pays_for(factory, &self.floor, help))?;
@@ -943,7 +990,7 @@ impl Simulation {
             }
             self.start_what_is_loaded(); // it is full, or nothing more fits
         }
-        if !self.to_buy.is_empty() {
+        if !(self.to_plan.is_empty() && self.to_buy.is_empty()) {
             return; // the rest of the morning has to wait for the answer
         }
         if self.floor.now >= self.inputs.closes {
@@ -1017,6 +1064,9 @@ impl Simulation {
         self.receive_orders();
         self.send_carts();
         let Floor { now, closes, .. } = self.floor;
+        if now.is_multiple_of(MINUTES_PER_WEEK) {
+            self.begin_the_week();
+        }
         if now.is_multiple_of(MINUTES_PER_DAY) && now < closes {
             self.open_the_warehouse();
         }
@@ -1036,6 +1086,16 @@ impl Simulation {
             let (_, late) = reputation::due_in(last_week, bikes, numbers.open_minutes);
             self.floor.reputation = rules.after(self.floor.reputation, late);
         }
+    }
+
+    /// The seasonal people who were asked for a week ago are here now. For the week after this one somebody
+    /// has to say how many come.
+    fn begin_the_week(&mut self) {
+        let factory = &self.inputs.factory;
+        let not_known_yet = seasonal::all_but_seasonal(factory);
+        self.floor.works.swap(0, 1);
+        self.floor.works[1] = not_known_yet;
+        self.to_plan = seasonal::to_plan(factory, &self.floor);
     }
 
     /// Each morning: what was bought for today arrives, then somebody has to say what to buy.
@@ -1094,7 +1154,7 @@ impl Simulation {
             .chain(arrival.map(|bike| bike.order.release))
             .chain(breakdown.map(|breakdown| breakdown.minute))
             .chain((!self.floor.stock.is_empty()).then_some(morning))
-            .chain(numbers.reputation.as_ref().map(|_| monday))
+            .chain((numbers.reputation.is_some() || numbers.seasonal.is_some()).then_some(monday))
             // The others are asked again when somebody who waits goes home.
             .chain(waits_end)
             .filter(|&minute| minute <= self.inputs.closes);
@@ -1913,6 +1973,7 @@ mod tests {
             reputation: None,
             large_machines: None,
             people_may_wait: false,
+            seasonal: None,
             money: None,
         };
         Factory::new(numbers).unwrap()

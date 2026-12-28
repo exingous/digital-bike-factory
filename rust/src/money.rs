@@ -3,6 +3,7 @@
 
 use crate::factory::{FactoryNumbers, MINUTES_PER_DAY, Order};
 use crate::floor::Bike;
+use crate::made_up::WORKING_DAYS;
 use crate::reputation::Week;
 use crate::score::open_minutes_until;
 use crate::simulator::{Event, What};
@@ -84,6 +85,9 @@ pub enum Reason {
     /// What the customers would have left who stay away after the last week with orders, because bikes
     /// were late (D-066). At the end of the run.
     LostCustomers,
+    /// The wages of those who only come in the weeks when they are asked for (D-073). The other wages are
+    /// without them.
+    SeasonalPeople,
 }
 
 /// One amount, and what it is for.
@@ -140,6 +144,11 @@ impl MoneyNumbers {
         let paid_until = last_bike.map_or(orders_end, |end| end.max(orders_end));
         let paid_until = paid_until.min(now.unwrap_or(closes));
         entries.extend(self.of_each_day(paid_until, factory.open_minutes));
+        entries.extend(of_the_seasonal_people(
+            factory,
+            &log[..happened],
+            paid_until,
+        ));
         entries
     }
 
@@ -345,13 +354,44 @@ impl MoneyNumbers {
             (Reason::InsuranceAndOffice, each_day.insurance_and_office),
         ];
         let on = |day| {
-            let morning = day * MINUTES_PER_DAY;
-            let open = open_minutes_until(until - morning, open_minutes).min(open_minutes);
-            in_a_day.map(|(why, cents)| goes_out(morning, why, divided(cents * open, open_minutes)))
+            let part = |cents| of_a_day(cents, day, until, open_minutes);
+            in_a_day.map(|(why, cents)| goes_out(day * MINUTES_PER_DAY, why, part(cents)))
         };
         let days = until.div_ceil(MINUTES_PER_DAY);
         (0..days).flat_map(on).collect()
     }
+}
+
+/// What is paid until this minute for a day that has begun, of what costs so many cents a day.
+fn of_a_day(cents: u64, day: u64, until: u64, open_minutes: u64) -> u64 {
+    let open = open_minutes_until(until - day * MINUTES_PER_DAY, open_minutes).min(open_minutes);
+    divided(cents * open, open_minutes)
+}
+
+/// The wages of the seasonal people of each shift, for each day of the weeks in which they come. Paid as
+/// long as those of everybody else.
+fn of_the_seasonal_people(factory: &FactoryNumbers, log: &[Event], until: u64) -> Vec<Entry> {
+    let mut entries = Vec::new();
+    let Some(rules) = &factory.seasonal else {
+        return entries;
+    };
+    for event in log {
+        let What::AskedFor { when, people } = event.what else {
+            continue;
+        };
+        let shift = &rules.shifts[when.shift].shift;
+        let a_day = people as u64 * minutes_at(shift.end - shift.start, rules.price_of_an_hour);
+        let monday = when.week * WORKING_DAYS;
+        for day in (monday..monday + WORKING_DAYS).take_while(|day| day * MINUTES_PER_DAY < until) {
+            let cents = of_a_day(a_day, day, until, factory.open_minutes);
+            entries.push(goes_out(
+                day * MINUTES_PER_DAY,
+                Reason::SeasonalPeople,
+                cents,
+            ));
+        }
+    }
+    entries
 }
 
 /// Material is paid when it is bought (D-065). What is left of it at this minute counts with the normal

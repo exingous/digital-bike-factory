@@ -49,7 +49,7 @@ impl Found {
     }
 }
 
-const RULES: [fn(&Value, &mut Found); 15] = [
+const RULES: [fn(&Value, &mut Found); 16] = [
     names_that_are_there_twice,
     unknown_steps,
     unknown_shifts,
@@ -64,6 +64,7 @@ const RULES: [fn(&Value, &mut Found); 15] = [
     wrong_stock,
     wrong_reputation,
     wrong_ups_and_downs,
+    wrong_seasonal_people,
     impossible_offers,
 ];
 
@@ -452,6 +453,37 @@ fn wrong_ups_and_downs(factory: &Value, found: &mut Found) {
     }
 }
 
+/// In a week when none of them comes, somebody of each shift must still know each step.
+fn wrong_seasonal_people(factory: &Value, found: &mut Found) {
+    let seasonal = factory.at("seasonal_people");
+    if !seasonal.is_there() {
+        return;
+    }
+    unknown_sources("seasonal_people", seasonal, &format::SEASONAL_PEOPLE, found);
+    if !factory.has("money") {
+        say!(found, "seasonal_people" => "needs `money`, or nobody can say what a run costs");
+    }
+    let (names, workers) = (seasonal.at("people").texts(), factory.at("workers"));
+    found.duplicates("seasonal_people.people", &names);
+    for name in names.iter().filter(|name| !workers.has(name)) {
+        say!(found, "seasonal_people.people" => "no worker is called '{name}'");
+    }
+    for shift in factory.at("shifts").names() {
+        let in_shift = workers.entries().iter();
+        let in_shift = in_shift.filter(|(_, it)| it.at("shift").text() == shift);
+        let in_shift: Vec<_> = in_shift.collect();
+        for step in factory.at("steps").texts() {
+            let mut who = in_shift.iter().filter(|(_, it)| it.at("speed").has(step));
+            let knows_it = who.clone().next().is_some();
+            if knows_it && who.all(|(name, _)| names.contains(&&**name)) {
+                say!(found, "seasonal_people.people" =>
+                    "only seasonal people can do '{step}' in the shift '{shift}', so nobody could \
+                     in a week when none of them comes");
+            }
+        }
+    }
+}
+
 /// Of machines to buy. Whether people can work at a large one: `wrong_large_machines`.
 fn impossible_offers(factory: &Value, found: &mut Found) {
     let offers = factory.at("machines_to_buy").list();
@@ -527,9 +559,14 @@ fn wrong_large_machines(factory: &Value, found: &mut Found) {
             let most = most_people_who_know(factory, job);
             if most < people {
                 let names = quoted(job);
+                let who = if factory.has("seasonal_people") {
+                    " without the seasonal people"
+                } else {
+                    ""
+                };
                 say!(found, "{list}.{id}.people" =>
                     "a job needs {people} who know {names}, and never more than {most} are there \
-                     at the same time");
+                     at the same time{who}");
             }
         }
     }
@@ -552,9 +589,12 @@ fn quoted(names: &[&str]) -> String {
     names.join(" and ")
 }
 
-/// How many workers who know all these steps are there together, at the best moment of a day.
+/// How many workers who know all these steps are there together, at the best moment of a day in a week
+/// without any seasonal people.
 fn most_people_who_know(factory: &Value, steps: &[&str]) -> u64 {
+    let seasonal = factory.at("seasonal_people").at("people").texts();
     let workers = factory.at("workers").entries().iter();
+    let workers = workers.filter(|(name, _)| !seasonal.contains(&&**name));
     let who_know = workers.filter(|(_, it)| steps.iter().all(|step| it.at("speed").has(step)));
     let hours = who_know.map(|(_, it)| {
         let shift = factory.at("shifts").at(it.at("shift").text());

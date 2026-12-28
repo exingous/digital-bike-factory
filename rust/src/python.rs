@@ -373,6 +373,9 @@ mod bikefactory_core {
     /// Is it a worker? If not, it is a mechanic. Then the place in the list of those.
     type PersonNumbers = (bool, usize);
 
+    /// The week, the shift of `SeasonalNumbers`, and how many people come.
+    type AskedForNumbers = (u64, usize, usize);
+
     /// There, and what is on its way.
     type InStockNumbers = (u64, Vec<DeliveryNumbers>);
 
@@ -406,6 +409,8 @@ mod bikefactory_core {
         Missing(MissingNumbers),
         #[pyo3(transparent)]
         Person(PersonNumbers),
+        #[pyo3(transparent)]
+        AskedFor(AskedForNumbers),
     }
 
     /// How Python says who chooses: a name, the settings of the expert rule, one weight per fact, or
@@ -598,6 +603,14 @@ mod bikefactory_core {
         }
 
         /// By its place in the factory file.
+        fn to_plan(&self) -> Option<(u64, usize)> {
+            self.0.to_plan().map(|when| (when.week, when.shift))
+        }
+
+        fn ask_for(&mut self, people: usize) -> PyResult<()> {
+            self.0.ask_for(people).map_err(PyValueError::new_err)
+        }
+
         fn to_buy(&self) -> Option<usize> {
             self.0.to_buy()
         }
@@ -784,6 +797,10 @@ mod bikefactory_core {
                     }
                     What::Waits(who) => ("waits", person(who), None),
                     What::WaitsNoMore(who) => ("waits no more", person(who), None),
+                    What::AskedFor { when, people } => {
+                        let about = (when.week, when.shift, *people);
+                        ("asked for", Subject::AskedFor(about), None)
+                    }
                 };
                 events.push((event.minute, what, subject, options));
             }
@@ -851,6 +868,7 @@ mod bikefactory_core {
             Reason::ExpressMaterial => "express material",
             Reason::MaterialLeft => "material left",
             Reason::LostCustomers => "lost customers",
+            Reason::SeasonalPeople => "seasonal people",
         }
     }
 

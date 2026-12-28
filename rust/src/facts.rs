@@ -706,11 +706,12 @@ impl Moment<'_> {
 
     fn count_workers(&mut self) {
         let busy = &self.floor.worker_is_busy;
-        for (worker, &is_busy) in self.factory.numbers.workers.iter().zip(busy) {
-            if is_busy || !worker.shift.includes(self.floor.now) {
+        for (worker, &is_busy) in busy.iter().enumerate() {
+            if is_busy || !self.floor.is_there(self.factory, worker) {
                 continue;
             }
-            for (step, speed) in self.steps.iter_mut().zip(&worker.speeds) {
+            let speeds = &self.factory.numbers.workers[worker].speeds;
+            for (step, speed) in self.steps.iter_mut().zip(speeds) {
                 if let &Some(speed) = speed {
                     step.free_workers += 1.0;
                     step.best_free_speed = step.best_free_speed.max(speed);
@@ -1195,6 +1196,7 @@ mod tests {
             reputation: None,
             large_machines: None,
             people_may_wait: false,
+            seasonal: None,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -1293,6 +1295,7 @@ mod tests {
                 machine(3, MachineState::Free, None),
             ],
             worker_is_busy: vec![false, false, true, true, false],
+            works: [vec![true; 5], vec![true; 5]],
             worker_until: vec![0; 5],
             worked_until: vec![None],
             areas: vec![
@@ -1502,6 +1505,38 @@ mod tests {
                 let name = fact.name;
                 assert_eq!(fact.of_each(jobs), fact.of_each(one_by_one), "{name}");
             }
+        }
+    }
+
+    #[test]
+    fn seasonal_people_who_do_not_come_are_in_no_fact() {
+        // Worker 0 is free, worker 2 should be done in 10 minutes and worker 3 in hours. Then one of them doesn't come, this
+        // week and in the next one (D-073). That must look as if that person knew nothing: the same jobs, and
+        // the same number for each fact about them.
+        let seen = |factory: &Factory, floor: &Floor| -> Vec<(Trio, Vec<f64>)> {
+            let trios = possible_jobs(factory, floor).trios;
+            let moment = Moment::of_jobs(factory, floor, &trios);
+            let ahead = Ahead::new(factory, floor, &moment);
+            let facts_of = |trio: &Trio| {
+                let (now, later) = ([moment.job(trio)], [ahead.job(trio)]);
+                let of_now = JOB_FACTS.iter().chain(JOB_FACTS_WITH_LARGE);
+                let of_now = of_now.map(|fact| fact.of_each(&now)[0]);
+                let of_later = JOB_LATER_FACTS.iter().map(|fact| fact.of_each(&later)[0]);
+                (*trio, of_now.chain(of_later).collect())
+            };
+            trios.iter().map(facts_of).collect()
+        };
+        let mut floor = floor();
+        floor.worker_until = vec![0, 0, NOW + 10, NOW + 300, 0];
+        for person in [0, 2] {
+            let (mut away, mut knows_nothing) = (floor.clone(), factory().numbers);
+            away.works = [(); 2].map(|()| (0..5).map(|worker| worker != person).collect());
+            knows_nothing.workers[person].speeds = vec![None; 4];
+            let knows_nothing = Factory::new(knows_nothing).unwrap();
+            let without = seen(&factory(), &away);
+            assert!(!without.is_empty());
+            assert!(without == seen(&knows_nothing, &floor), "person {person}");
+            assert!(without != seen(&factory(), &floor), "person {person}");
         }
     }
 

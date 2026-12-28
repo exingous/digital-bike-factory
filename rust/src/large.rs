@@ -216,6 +216,22 @@ impl Factory {
         self.large(place).map_or(1, |large| large.numbers.people)
     }
 
+    /// Does it do this step in the factory file, before anybody converts it?
+    pub fn usually_does(&self, place: usize, step: usize) -> bool {
+        match self.large(place) {
+            Some(large) => large.does(step),
+            None => self.numbers.machine_steps[place] == step,
+        }
+    }
+
+    /// The minutes of a job that begins with this step, at speed 1.0. `None` if the bike skips it.
+    pub fn usual_job(&self, place: usize, model: usize, step: usize) -> Option<f64> {
+        match self.large(place) {
+            Some(large) => large.at_speed_1[model][step],
+            None => self.numbers.base_minutes[model][step],
+        }
+    }
+
     /// How fast this worker is in such a job. `None` if he can't do it.
     pub fn speed_at(&self, place: usize, worker: usize, step: usize) -> Option<f64> {
         let speeds = &self.numbers.workers[worker].speeds;

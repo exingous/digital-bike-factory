@@ -10,6 +10,7 @@ use crate::facts::work_left;
 use crate::floor::Floor;
 use crate::network::Network;
 use crate::published;
+use crate::seasonal::{self, WeekOfShift};
 use crate::sooner::Help;
 use crate::weighted_sum::{self, Weights};
 use std::cmp::Ordering;
@@ -40,6 +41,15 @@ impl Rule {
             "closest-deadline" => Ok(Rule::ClosestDeadline),
             "quickest-first" => Ok(Rule::QuickestFirst),
             _ => Err(format!("unknown rule '{name}'")),
+        }
+    }
+
+    /// How many seasonal people come in this week, to this shift (D-073). For those who learn everybody
+    /// comes: none of them has learned to answer this yet.
+    pub fn seasonal_people(&self, factory: &Factory, floor: &Floor, when: WeekOfShift) -> usize {
+        match self {
+            Rule::WeightedSum(_) | Rule::Network(_) => seasonal::everybody(factory, when),
+            _ => seasonal::enough_people(factory, floor, when),
         }
     }
 
@@ -377,6 +387,7 @@ mod tests {
             reputation: None,
             large_machines: None,
             people_may_wait: false,
+            seasonal: None,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -440,6 +451,7 @@ mod tests {
                 machine(1, broken, None),
             ],
             worker_is_busy: vec![false; 2],
+            works: [vec![true; 2], vec![true; 2]],
             worker_until: vec![0; 2],
             worked_until: vec![None; 2],
             // No place is free before the second step, and two bikes are blocked because of it.

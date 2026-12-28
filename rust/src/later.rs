@@ -100,14 +100,8 @@ impl<'a> Ahead<'a> {
             } else {
                 now
             };
-            let shift = &factory.numbers.workers[worker].shift;
-            let is_there = shift.includes(then);
-            let then = if is_there {
-                then
-            } else {
-                shift.next_start(then)
-            };
-            (then - now) as f64
+            let there = floor.next_there(factory, worker, then);
+            there.map_or(NEVER, |then| (then - now) as f64)
         };
         let mut ahead = Ahead {
             factory,

@@ -82,7 +82,8 @@ algorithm don't run it, because every factory needs its own training (D-056). Mo
 The mega factory plays faster (E19-S04): a training game takes 4.8 s instead of 9.6 s, a week with the published network 75% of the time. A training there would take about 7 hours for the
 network and 4.5 for the genetic algorithm, on 6 cores (worked out, not trained): each fits in a night, both together don't. Learned: a stored answer has to be stored with everything it
 depends on. The days until material is there were kept by bike, but they depend on the machine too. An independent reviewer found it; it would have disturbed the big training.
-A quiet season must earn money too (Leo, 2026-12-28): seasonal people and lower fixed costs come next (D-073, E20-S05).
+A quiet season earns money (Leo, D-073, E20-S05 part 1): some people are seasonal and only come in the weeks when they are asked for. With the expert rule the small factory earns
+$11,731 ± 2,282 a week in one, where it lost about $20,000. Part 2 lets the network and the genetic algorithm choose how many come.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 

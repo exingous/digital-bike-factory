@@ -10,6 +10,7 @@ use crate::large::{self, Large, LargeNumbers, Usual};
 use crate::money::MoneyNumbers;
 use crate::reputation::ReputationRules;
 use crate::score::ScoreRules;
+use crate::seasonal::SeasonalNumbers;
 use crate::stays::StayRules;
 use crate::stock::StockNumbers;
 
@@ -65,6 +66,10 @@ pub struct FactoryNumbers {
     /// out of those files too if not.
     #[cfg_attr(feature = "python", pyo3(default))]
     pub people_may_wait: bool,
+    /// Those who only work in the weeks when they are asked for (D-073). `None`: everybody always works.
+    /// Left out of those files too.
+    #[cfg_attr(feature = "python", pyo3(default))]
+    pub seasonal: Option<SeasonalNumbers>,
     /// `None`: the factory file has no money, so nobody can say what a run earns.
     pub money: Option<MoneyNumbers>,
 }
