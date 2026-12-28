@@ -125,6 +125,7 @@ pub struct MadeUpRun {
 }
 
 /// What one customer wants: some bikes that are all the same.
+#[derive(Clone)]
 pub struct BikesOrdered {
     pub quantity: u64,
     pub each: Order,

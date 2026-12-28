@@ -222,7 +222,7 @@ fn list<From, To: Into<Value>>(all: &[From], each: impl Fn(&From) -> To) -> Vec<
 }
 
 /// The minute of the day when the first shift begins.
-fn opens(file: &Value) -> u64 {
+pub fn opens(file: &Value) -> u64 {
     let shifts = file.at("shifts").entries().iter();
     let starts = shifts.map(|(_, shift)| minute(shift.at("start")));
     starts.min().unwrap_or(0)
