@@ -9,14 +9,14 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from bikefactory_core import facts, minutes_for_job, network_scores, play_games
+from bikefactory_core import Training, facts, minutes_for_job, network_scores, play_games
 
 from bikefactory.factory import FactoryError, load_factory
 from bikefactory.generations import play_generations
 from bikefactory.genetic import JUDGING_WEEKS
 from bikefactory.learning import begin
 from bikefactory.rules import new_network
-from bikefactory.runs import luck_for_rust
+from bikefactory.runs import luck_for_rust, training
 from bikefactory.simulator import factory_for_rust
 from bikefactory.website_files import factory_for_page
 
@@ -262,6 +262,26 @@ def test_a_method_learns_the_same_in_python_and_in_the_browser_and_each_goes_on_
     assert in_python(begun["about"], begun["now"], learned=2)[-1].now == last.now
     file = {"about": begun["about"], "now": second.now}
     assert in_the_browser(2, file, learned=2)["now"] == there["now"]
+
+
+@pytest.mark.parametrize("who", ["neural network"])
+def test_a_generation_that_is_not_over_is_not_saved_and_a_hole_in_the_answers_is_refused(
+    who: str, small_file: Path
+) -> None:
+    """A web page can be closed at any moment, and a Web Worker can fail."""
+    small = load_factory(small_file)
+    begun = begin(small, seed=3)
+    file: Any = {"about": dict(begun.about), "now": begun.now.model_dump()}
+    numbers = factory_for_rust(small), luck_for_rust(small)
+    with training(small):
+        going_on = Training(*numbers, [641], file, 1)
+        lesson = going_on.play(2)
+        with pytest.raises(ValueError, match="game 5 ended with something that is not a number"):
+            going_on.go_on([*lesson[:5], (float("nan"), *lesson[5][1:]), *lesson[6:]])
+        assert going_on.go_on(lesson) is None  # it has learned, but was not judged yet
+        assert going_on.now() == file["now"]
+        assert going_on.go_on(going_on.play(2))
+        assert going_on.now() != file["now"]
 
 
 def test_weights_that_are_not_numbers_are_refused_instead_of_played() -> None:

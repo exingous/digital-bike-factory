@@ -79,6 +79,8 @@ pub struct Training {
     luck: LuckNumbers,
     judging_runs: Vec<u64>,
     learner: Box<dyn Learner>, // a `Box<dyn ...>` holds any type that keeps the promise
+    /// Where it stood after the last generation that is over.
+    now: Value,
     generation: u64,
     is_judged: bool,
     /// Those who play now, and each game: the place of the player, and the run.
@@ -100,11 +102,13 @@ impl Training {
                 "this factory file has no \"money\", so nobody can play for profit in it".into(),
             );
         }
+        let learner = learner_of(file)?;
         let mut training = Training {
             factory,
             luck,
             judging_runs,
-            learner: learner_of(file)?,
+            now: learner.now(),
+            learner,
             generation: generations,
             is_judged: false,
             players: Vec::new(),
@@ -148,12 +152,23 @@ impl Training {
             let (came, needed) = (played.len(), self.games.len());
             return Err(format!("{came} games were played, but {needed} are needed"));
         }
+        // `NaN`, "not a number", would count as more than any profit. A web page has it where an answer
+        // is missing.
+        if let Some(place) = played
+            .iter()
+            .position(|game| !game.iter().all(|n| n.is_finite()))
+        {
+            return Err(format!(
+                "game {place} ended with something that is not a number"
+            ));
+        }
         if self.is_judged {
             let averages = (0..KEPT.len()).map(|kept| average(played, kept).into());
             let names = KEPT.map(String::from).into_iter();
             let mut over = Value::Entries(names.zip(averages).collect());
             over.add_if_there("numbers", Some(self.learner.leader()));
             self.generation += 1;
+            self.now = self.learner.now();
             self.begin_generation()?;
             return Ok(Some(over));
         }
@@ -165,8 +180,10 @@ impl Training {
         Ok(None)
     }
 
+    /// For the file. In the middle of a generation it still is what it was before it: whoever stops
+    /// there plays this generation again, and learns from it only once.
     pub fn now(&self) -> Value {
-        self.learner.now()
+        self.now.clone()
     }
 
     fn begin_generation(&mut self) -> Result<(), String> {

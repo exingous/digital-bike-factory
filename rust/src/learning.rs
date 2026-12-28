@@ -215,4 +215,14 @@ mod tests {
         met.dedup();
         assert_eq!(met.len(), 2 * 60);
     }
+
+    #[test]
+    fn another_seed_draws_other_changes_and_other_runs() {
+        let [one, other] = [1, 2].map(|seed| {
+            let network = LearningNetwork::new(seed, "nothing".into(), new_network(1, 0));
+            network.lesson(1).swap_remove(0)
+        });
+        assert!(one.numbers != other.numbers);
+        assert!(one.runs != other.runs);
+    }
 }
