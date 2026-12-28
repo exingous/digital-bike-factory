@@ -1250,6 +1250,20 @@
       ],
       "default": null
     },
+    "money_to_invest": {
+      "anyOf": [
+        {
+          "maximum": 100000000,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Money To Invest"
+    },
     "new_orders": {
       "anyOf": [
         {

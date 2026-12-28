@@ -13,7 +13,7 @@ from typing import Literal
 
 import bikefactory_core
 
-from bikefactory.factory import Factory
+from bikefactory.factory import DataError, Factory
 from bikefactory.money import Entry
 from bikefactory.orders import (
     Day,
@@ -252,6 +252,18 @@ class AskedForEvent:
 
 
 @dataclass(frozen=True)
+class MachineEvent:
+    """The boss buys a machine (rust/src/changes.rs)."""
+
+    minute: int
+    what: Literal["machine ordered", "machine delivered"]
+    machine: str
+    square: tuple[int, int] | None  # row and column from 0, where it stands or will stand
+    price: int | None  # in cents, for "ordered"
+    arrives: int | None  # the minute when it is delivered, for "ordered"
+
+
+@dataclass(frozen=True)
 class InStock:
     """One material at one moment."""
 
@@ -288,6 +300,7 @@ Event = (
     | MissingEvent
     | WaitEvent
     | AskedForEvent
+    | MachineEvent
 )
 
 
@@ -502,11 +515,31 @@ class Simulation:
         breakdowns: Sequence[Breakdown] = (),
         season: int = USUAL_SEASON,
         days_with_orders: int | None = None,
+        changes: Sequence[str] = (),
+        whose_luck: str = "",
     ) -> None:
         """Whoever chooses knows that only the first `days_with_orders` days can bring orders.
-        `None`: all of them can, also those that turn out to bring none."""
+        `None`: all of them can, also those that turn out to bring none.
+
+        `changes`: what the boss buys, like "day 6: buy Paint booth for row 4, column 8". A
+        DataError if one can't be done. A bought machine breaks down by the luck of that name."""
         numbers = run_for_rust(factory, days, variation, breakdowns, season, days_with_orders)
-        core = bikefactory_core.Simulation(**numbers)
+        of_the_boss = None
+        if changes:
+            of_plan = numbers["plan"]["days"], numbers["plan"]["days_with_orders"]
+            file = factory.model_dump(mode="json")
+            try:
+                of_the_boss = bikefactory_core.Changes(file, changes, of_plan, whose_luck)
+            except ValueError as error:
+                raise DataError(f"nothing was played, because of this:\n{error}") from None
+        core = bikefactory_core.Simulation(**numbers, changes=of_the_boss)
+        if of_the_boss is not None:
+            offers = {offer.id: offer.machine for offer in factory.machines_to_buy}
+            bought = (
+                offers[offer].model_copy(update={"id": name})
+                for name, offer in of_the_boss.bought()
+            )
+            factory = factory.model_copy(update={"machines": (*factory.machines, *bought)})
         self._begin(factory, core, weeks_of_orders(days), lambda: days)
 
     @classmethod
@@ -544,6 +577,11 @@ class Simulation:
     def _orders(self) -> list[str]:
         """The ids of the bikes. What follows calls each of them an order, as Rust does: D-061."""
         return [bike for order in orders_in_a_row(self._days()) for bike in order.bikes]
+
+    @property
+    def factory(self) -> Factory:
+        """With the machines that are bought during the run, whether they are there yet or not."""
+        return self._factory
 
     @property
     def now(self) -> int:
@@ -706,6 +744,10 @@ class Simulation:
                 events.append(
                     AskedForEvent(event[0], event[1], week + 1, self._seasonal[shift], people)
                 )
+            elif event[1] in ("machine ordered", "machine delivered"):
+                machine, square, price, arrives = event[2]
+                name = self._factory.machines[machine].id
+                events.append(MachineEvent(event[0], event[1], name, square, price, arrives))
             elif event[1] in ("converting", "converted", "not converted"):
                 conversion = self._named_conversion(event[2])
                 events.append(ConversionEvent(event[0], event[1], conversion, event[3]))

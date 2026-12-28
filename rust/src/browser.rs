@@ -454,6 +454,7 @@ impl Simulation {
             What::AskedFor { when, people } => {
                 (28, 0, vec![when.week, when.shift as u64, *people as u64])
             }
+            What::Machine(_) => (29, 0, vec![]), // can't be yet
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;

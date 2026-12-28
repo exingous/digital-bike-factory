@@ -1,6 +1,7 @@
 //! What a run earns and spends (D-045), entry by entry. Every number comes from the factory file.
 //! All amounts are whole numbers of cents, so they add up to the same everywhere.
 
+use crate::changes::{self, Change};
 use crate::factory::{FactoryNumbers, MINUTES_PER_DAY, Order};
 use crate::floor::Bike;
 use crate::made_up::WORKING_DAYS;
@@ -90,6 +91,10 @@ pub enum Reason {
     /// The wages of those who only come in the weeks when they are asked for (D-073). The other wages are
     /// without them.
     SeasonalPeople,
+    /// The price, when it is ordered (D-058).
+    MachineBought,
+    /// What a bought machine is still worth at the end: `changes.rs`.
+    WorthOfBought,
 }
 
 /// One amount, and what it is for.
@@ -121,6 +126,7 @@ impl MoneyNumbers {
     pub fn entries(
         &self,
         factory: &FactoryNumbers,
+        changes: &[Change],
         bikes: &[Bike],
         log: &[Event],
         came: &[bool],
@@ -145,6 +151,13 @@ impl MoneyNumbers {
         let orders_end = (last_day_with_orders(bikes, closes) + 1) * MINUTES_PER_DAY;
         let paid_until = last_bike.map_or(orders_end, |end| end.max(orders_end));
         let paid_until = paid_until.min(now.unwrap_or(closes));
+        let open_minutes = factory.open_minutes;
+        entries.extend(changes::entries(
+            changes,
+            &log[..happened],
+            paid_until,
+            open_minutes,
+        ));
         entries.extend(self.of_each_day(paid_until, factory.open_minutes));
         entries.extend(of_the_seasonal_people(
             factory,
@@ -474,6 +487,6 @@ fn share(cents: u64, place: usize, of: usize) -> u64 {
 }
 
 /// To the nearest whole cent; a half goes up.
-fn divided(cents: u64, by: u64) -> u64 {
+pub fn divided(cents: u64, by: u64) -> u64 {
     (cents + by / 2) / by
 }
