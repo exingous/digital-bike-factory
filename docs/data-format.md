@@ -29,7 +29,8 @@ Run both from the repository root: without a `schemas/` folder they exit 2.
 `data/tiny-factory.json` is small enough to check by hand; `sample-day.json` is a day of
 that one. `data/factory-with-stock.json` is the large factory with [material that is used up](#material-and-the-warehouse),
 `data/factory-with-reputation.json` the one where [late orders cost reputation](#reputation), and
-`data/factory-with-waiting.json` the one where people may [wait on purpose](#waiting-on-purpose). `data/factory-with-seasons.json`
+`data/factory-with-waiting.json` the one where people may [wait on purpose](#waiting-on-purpose), and
+`data/factory-with-learned-speeds.json` the one where [nobody knows how fast people are](#learned-speeds). `data/factory-with-seasons.json`
 and `data/mega-factory-with-seasons.json` are the two where [orders go up and down](#orders-that-go-up-and-down). `data/factory-with-machines-to-buy.json` and
 `data/mega-factory-with-machines-to-buy.json` say which [machines can be bought and sold](#machines-to-buy).
 [`data/mega-factory.json`](#the-mega-factory) is another factory: 5 times the bikes, with large machines.
@@ -59,6 +60,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `new_orders.due_after_working_days.calm`, `.normal`, `.hard`, `.rush` | an order is due so many working days after it came, from `shortest` to `longest`, each moment as likely | `{"shortest": 10, "longest": 15}` |
 | `orders_vary` | optional: how much [the orders go up and down](#orders-that-go-up-and-down), see there | |
 | `seasonal_people` | optional: who only works [in the weeks when they are asked for](#seasonal-people), see there | |
+| `learned_speeds` | optional: nobody knows how fast people are, it is [learned from their finished jobs](#learned-speeds), see there | |
 | `conversions` | optional: which machines a mechanic can [turn into which](#converting-a-machine), see there | |
 | `express_parts` | optional: when a van can [bring a part sooner](#an-express-part), see there | |
 | `mechanic_stays` | optional: when a mechanic [stays to end a repair](#a-mechanic-who-stays), see there | |
@@ -1012,6 +1014,31 @@ described above; `settings` says so.
   minutes left are known. Another worker needs `ceil(minutes left x old speed / new speed)`:
   10 minutes left at speed 1.0 take 13 at 0.8. If the colour was still being changed, the work
   had not begun: the bike and the colour of the machine are as they were before.
+
+## Learned speeds
+
+```sh
+uv run bikefactory run --week 1 --pool tuning --days 10 --rule expert --factory data/factory-with-learned-speeds.json
+```
+
+In a real factory nobody knows how fast each person is. In `data/factory-with-learned-speeds.json` nobody does here either: it is learned from the jobs that they
+finished. `data/factory.json` doesn't have it yet, because the published network never learned with it, and plays exactly as if this didn't exist.
+
+| Field of `learned_speeds` | Meaning | Example |
+|---|---|---|
+| `usual_jobs_at_the_start` | as if everybody had done so many jobs of each step before the first one, in the usual time | `3` |
+| `jobs_that_count` | a new job counts at least one part in so many | `30` |
+| `where_from.<entry>` | "invented", or where it was found, as for `money` | |
+
+- **Which steps somebody can do is given**, and how fast is not: everybody starts as average, speed 1.0. `workers.<worker>.speed` is then the true speed. It only says when a
+  job really ends, and no method, no plan and no fact ever sees it.
+- **The number** is an average: how many times the usual minutes the jobs of this person at this step took. The first real job counts one part in 4, the next one in 5, and from
+  the 27th on each counts one part in 30. So old jobs are forgotten, and the number follows somebody who gets faster or slower. The speed is 1 divided by it, with two decimals.
+- **Rounding up**: a job that took 10 minutes on the clock counts as 9.5, because its minutes [were rounded up](#how-long-a-step-takes).
+- **Several people** at a large machine: the job takes as long as the slowest needs, so it only counts for whoever everybody took for the slowest until then. For all of them if
+  they were taken to be equal. The same for several steps in one go.
+- **A stopped job** says nothing about speeds. How much of the work is left can be seen, in minutes at speed 1.0, and not how long the person who began would still have needed.
+- **To give out work, never to judge** ([D-064](../kb/04-decisions.md)): the report only says how far the learned speeds are from the true ones on average, and names nobody.
 
 ## Large machines
 

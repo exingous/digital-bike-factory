@@ -259,6 +259,41 @@
       "title": "LatePenalty",
       "type": "object"
     },
+    "LearnedSpeeds": {
+      "additionalProperties": false,
+      "description": "Nobody knows how fast each person is: it is found out from finished jobs (E20).\nrust/src/learned_speeds.rs has the rules. `Worker.speed` then only says when a job ends.",
+      "properties": {
+        "jobs_that_count": {
+          "exclusiveMinimum": 0,
+          "title": "Jobs That Count",
+          "type": "integer"
+        },
+        "usual_jobs_at_the_start": {
+          "exclusiveMinimum": 0,
+          "title": "Usual Jobs At The Start",
+          "type": "integer"
+        },
+        "where_from": {
+          "additionalProperties": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Where From",
+          "type": "object"
+        }
+      },
+      "required": [
+        "usual_jobs_at_the_start",
+        "jobs_that_count",
+        "where_from"
+      ],
+      "title": "LearnedSpeeds",
+      "type": "object"
+    },
     "Machine": {
       "additionalProperties": false,
       "description": "One that only says its step does it for 1 bike, with 1 person, in the minutes of the bike.\n\nWhat it says besides makes it a large machine (D-063): rust/src/large.rs has the rules. None of\nthat is written out if it isn't there, for the reason that `waiting_places_per_machine` gives.",
@@ -1170,6 +1205,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/ExpressParts"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "learned_speeds": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LearnedSpeeds"
         },
         {
           "type": "null"
