@@ -16,6 +16,10 @@ use crate::stock::StockNumbers;
 
 pub const MINUTES_PER_DAY: u64 = 24 * 60;
 
+/// The step of a machine that is not in the hall: bought and not delivered yet (`changes.rs`). It keeps its
+/// place in all lists, and since it does no step, whoever counts machines never counts it.
+pub const NO_STEP: usize = usize::MAX;
+
 // The `cfg_attr` lines only count when building for Python: PyO3 then writes the code that
 // fills the struct from a Python dict with the same keys.
 
@@ -153,6 +157,7 @@ pub struct Breakdown {
 }
 
 /// The factory, ready to be used: the planned minutes are worked out once, at the start.
+#[derive(Clone)]
 pub struct Factory {
     pub numbers: FactoryNumbers,
     pub carts: Option<Carts>,
@@ -172,9 +177,18 @@ pub struct Factory {
 }
 
 impl Factory {
-    pub fn new(mut numbers: FactoryNumbers) -> Result<Factory, String> {
-        // `take` leaves `None` behind: from here on they are in `large`.
-        let large = numbers.large_machines.take().unwrap_or_default();
+    pub fn new(numbers: FactoryNumbers) -> Result<Factory, String> {
+        // `transpose` turns "maybe a result" into "a result, maybe of nothing", so that `?` can pass
+        // a mistake on.
+        let carts = numbers.carts.as_ref().map(Carts::new).transpose()?;
+        Factory::with_carts(numbers, carts)
+    }
+
+    pub(crate) fn with_carts(
+        numbers: FactoryNumbers,
+        carts: Option<Carts>,
+    ) -> Result<Factory, String> {
+        let large = numbers.large_machines.clone().unwrap_or_default();
         let large = large::ready(&numbers, large)?;
         let usual = Usual::new(&numbers, &large);
         let mut planned = Vec::new();
@@ -194,9 +208,6 @@ impl Factory {
             let steps = 0..minutes.len();
             steps.map(|step| after(&minutes[step + 1..])).collect()
         };
-        // `transpose` turns "maybe a result" into "a result, maybe of nothing", so that `?` can pass
-        // a mistake on.
-        let carts = numbers.carts.as_ref().map(Carts::new).transpose()?;
         let ways_of = |minutes: &Vec<Option<f64>>| {
             ways_by_step(minutes, &numbers.machine_steps, &large, carts.as_ref())
         };
@@ -280,6 +291,7 @@ fn ways_by_step(
         if base_minutes[step].is_some() {
             if let Some(next) = next {
                 let is_here = |&machine: &usize| match large.get(machine) {
+                    _ if machine_steps[machine] == NO_STEP => false,
                     Some(Some(large)) => large.does(step),
                     _ => machine_steps[machine] == step,
                 };

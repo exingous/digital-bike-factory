@@ -244,6 +244,8 @@ pub enum MachineState {
         conversion: Conversion,
         until: u64,
     },
+    /// Bought, and not delivered yet (`changes.rs`). Its step is `NO_STEP`.
+    Away,
 }
 
 impl MachineState {

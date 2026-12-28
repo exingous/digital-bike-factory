@@ -24,7 +24,7 @@
 
 use crate::choices::Trio;
 use crate::durations::{ExactSpeed, minutes_for_job, minutes_for_share};
-use crate::factory::{Factory, FactoryNumbers, Order};
+use crate::factory::{Factory, FactoryNumbers, NO_STEP, Order};
 use crate::floor::{Bike, BikeState, Floor, Machine};
 use crate::stock::Used;
 
@@ -47,6 +47,7 @@ pub struct LargeNumbers {
 }
 
 /// A large machine, ready to be used.
+#[derive(Clone)]
 pub struct Large {
     pub numbers: LargeNumbers,
     /// Its own step and the others, in production order.
@@ -182,6 +183,7 @@ impl Factory {
     /// The steps that a machine can do now. An ordinary one can be converted, so it is asked itself.
     pub fn steps_of<'a>(&'a self, place: usize, machine: &'a Machine) -> &'a [usize] {
         match self.large(place) {
+            _ if machine.step == NO_STEP => &[],
             Some(large) => &large.steps,
             None => std::slice::from_ref(&machine.step),
         }
@@ -428,6 +430,7 @@ impl Loading {
 }
 
 /// How long the steps take in this factory, and how much its large machines can do.
+#[derive(Clone)]
 pub struct Usual {
     /// How long a step keeps a bike, at speed 1.0: `minutes[model][step]`, `None` if the model skips
     /// it. The base minutes where all machines are ordinary. Else the average over the machines of the

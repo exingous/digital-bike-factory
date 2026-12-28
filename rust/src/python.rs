@@ -461,7 +461,7 @@ mod bikefactory_core {
         /// Of the machines as in the factory file, then of the waiting area of each step, then
         /// IN and OUT.
         fn signs(&self) -> Vec<String> {
-            self.0.signs.clone()
+            self.0.signs().map(String::from).collect()
         }
 
         /// Between two signs of the map.

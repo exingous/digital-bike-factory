@@ -698,7 +698,8 @@ impl Moment<'_> {
                     // One that is being converted is not broken either: it works again within the hour.
                     MachineState::InWork
                     | MachineState::Blocked
-                    | MachineState::Converting { .. } => {}
+                    | MachineState::Converting { .. }
+                    | MachineState::Away => {}
                 }
             }
         }
