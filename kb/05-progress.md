@@ -89,10 +89,14 @@ A quiet season earns money (Leo, D-073, E20-S05 part 1): some people are seasona
 $11,731 ± 2,282 a week in one, where it lost about $20,000. The network and the genetic algorithm learn by themselves how many come (part 2), and whoever was
 promised a week is paid all of it. On in the example files with seasons until the big training.
 Machines are bought, moved and sold while the factory works (E13-S04), as the boss planned it: "My factory" has the money, the prices and the plan, and one watches the machine arrive on its day.
+How fast people are is found out from the jobs that they finish (E20-S01), in data/factory-with-learned-speeds.json: everybody starts as average, and after two weeks half of the speeds are less than
+4% off. No method can see a true one. Not knowing them costs the expert rule $632 ± 274 a week, the network $642 ± 136, and in the mega factory the expert rule $6,191 ± 1,744. A boss can give a table
+of finished jobs (`--past-jobs`), but it earns nothing that one can measure.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-28 · Before calling something a tie, look whether the margin is small enough to see what matters. 24 runs said -$64 ± 190 (and that was a third of the real amount); 96 said -$632 ± 274.
 - 2026-12-28 · An answer that can't go below nobody or above everybody is a trap for learning: past the edge all copies answer the same. Test a new choice with several seeds, and count how
   many copies answer differently at the end. One seed looked fine; five of six were stuck.
 - 2026-12-28 · "Nobody knows the future" needs a test that takes the future away, not only one that changes it: with no orders at all in the last week the learners bought
