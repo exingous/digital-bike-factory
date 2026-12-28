@@ -1,9 +1,60 @@
 //! What Python sees: `import bikefactory_core`. No rules here, only the passage.
 
-use pyo3::exceptions::PyRuntimeError;
+use crate::value::Value;
+use pyo3::exceptions::{PyRuntimeError, PyTypeError};
 use pyo3::prelude::*;
+use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple};
 
 pyo3::create_exception!(bikefactory_core, PoolError, PyRuntimeError);
+
+/// What Python has read from a JSON file, as it is.
+impl<'a, 'py> FromPyObject<'a, 'py> for Value {
+    type Error = PyErr;
+
+    fn extract(object: Borrowed<'a, 'py, PyAny>) -> PyResult<Value> {
+        if object.is_none() {
+            return Ok(Value::Nothing);
+        }
+        // Before the numbers: for Python, True is one of them.
+        if let Ok(yes) = object.cast::<PyBool>() {
+            return Ok(Value::YesOrNo(yes.is_true()));
+        }
+        if object.is_instance_of::<PyInt>() || object.is_instance_of::<PyFloat>() {
+            // Python has whole numbers of any size. One that doesn't fit is as good as endless.
+            return Ok(Value::Number(object.extract().unwrap_or(f64::INFINITY)));
+        }
+        if let Ok(text) = object.cast::<PyString>() {
+            return Ok(Value::Text(one_spelling(&text)?));
+        }
+        if object.is_instance_of::<PyList>() || object.is_instance_of::<PyTuple>() {
+            return Ok(Value::List(object.extract()?));
+        }
+        if let Ok(entries) = object.cast::<PyDict>() {
+            let entry = |(name, value): (Bound<PyAny>, Bound<PyAny>)| {
+                Ok((one_spelling(name.cast()?)?, value.extract()?))
+            };
+            let entries: PyResult<_> = entries.iter().map(entry).collect();
+            return Ok(Value::Entries(entries?));
+        }
+        let message = format!("no JSON file has a {}", object.get_type());
+        Err(PyTypeError::new_err(message))
+    }
+}
+
+/// There are two ways to write "é", which look the same: one sign, or an "e" and an accent. Here both
+/// become the first one (Unicode calls it NFC), so that they are one name. Half a sign becomes `\u{FFFD}`.
+fn one_spelling(text: &Bound<PyString>) -> PyResult<String> {
+    if let Ok(text) = text.to_str()
+        && text.is_ascii()
+    {
+        return Ok(text.to_string()); // nearly always
+    }
+    let unicode = text.py().import("unicodedata")?;
+    let text = unicode.call_method1("normalize", ("NFC", text))?;
+    let text = text.cast::<PyString>()?.to_string_lossy();
+    // Python gives three for half a sign, and a browser one.
+    Ok(text.replace("\u{FFFD}\u{FFFD}\u{FFFD}", "\u{FFFD}"))
+}
 
 // `#[...]` lines ask PyO3 to write the code that connects the function to Python.
 #[pymodule]
@@ -11,6 +62,7 @@ mod bikefactory_core {
     use crate::buying::Purchase;
     use crate::call_in::Call;
     use crate::carts::Ride;
+    use crate::check;
     use crate::choices::{Repair, Trio};
     use crate::conversion::Conversion;
     use crate::durations;
@@ -22,6 +74,7 @@ mod bikefactory_core {
         Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK, JOB_LATER_FACTS,
         NEXT_BIKE_FACTS, REPAIR_FACTS, REPAIR_LATER_FACTS, SOONER_FACTS,
     };
+    use crate::format;
     use crate::large;
     use crate::made_up::{self, BreakdownSize, Kind, LuckNumbers, Pool};
     use crate::map;
@@ -34,6 +87,7 @@ mod bikefactory_core {
     use crate::simulator::{self, BlockedBike, What};
     use crate::sooner::Help;
     use crate::stock::{Delivery, Used};
+    use crate::value::Value;
     use crate::waiting::Person;
     use crate::weighted_sum::Weights;
     use pyo3::exceptions::PyValueError;
@@ -47,6 +101,8 @@ mod bikefactory_core {
     const DAYS_TO_FINISH: u64 = made_up::DAYS_TO_FINISH;
     #[pymodule_export]
     const USUAL_SEASON: u64 = seasons::USUAL;
+    #[pymodule_export]
+    const MOST_BIKES_IN_AN_ORDER: u64 = check::MOST_BIKES_IN_AN_ORDER;
     /// How many `with training` blocks are open. An environment variable, because the processes
     /// started inside a block get a copy of it: their test runs are closed too.
     #[pymodule_export]
@@ -119,6 +175,19 @@ mod bikefactory_core {
         conversions
             .chain(BUYING_FACTS_WITH_SEASON.iter().map(fact_numbers))
             .collect()
+    }
+
+    /// All that can't work in this factory, as its file describes it: where, and a sentence.
+    #[pyfunction]
+    fn factory_mistakes(factory: Value) -> Vec<(String, String)> {
+        let mistakes = check::mistakes(&factory).into_iter();
+        mistakes.map(|it| (it.place, it.sentence)).collect()
+    }
+
+    /// See `Kind::limits`.
+    #[pyfunction]
+    fn factory_limits() -> Vec<format::PlaceAndLimit> {
+        format::FACTORY.limits(&[])
     }
 
     /// What makes no sense about the large machines of this factory, see large.rs. The names are those
