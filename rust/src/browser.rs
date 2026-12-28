@@ -10,6 +10,7 @@ use crate::factory::Factory;
 use crate::from_js::{FromJs, key, to_js};
 use crate::genetic::{self, Evolution};
 use crate::learning::{self, LearningNetwork};
+use crate::hall;
 use crate::made_up::{self, Kind, Pool, WEEKS, WORKING_DAYS};
 use crate::money::Entry;
 use crate::network::Network;
@@ -56,6 +57,28 @@ pub fn factory_mistakes(factory: &JsValue) -> Result<Vec<Mistake>, JsError> {
     let mistakes = check::mistakes(&factory).into_iter();
     let passed_on = |check::Mistake { place, sentence }| Mistake { place, sentence };
     Ok(mistakes.map(passed_on).collect())
+}
+
+/// The hall of this factory in another size, see `hall.rs`.
+#[wasm_bindgen(getter_with_clone)]
+pub struct Hall {
+    /// As in the file: `map.squares`.
+    pub squares: Vec<String>,
+    #[wasm_bindgen(js_name = inTheWay)]
+    pub in_the_way: Option<String>,
+}
+
+#[wasm_bindgen(js_name = hallOfSize)]
+pub fn hall_of_size(factory: &JsValue, rows: usize, columns: usize) -> Result<Hall, JsError> {
+    let factory = FromJs::from_js(factory).map_err(js_error)?;
+    let drawing = check::drawing_of(&factory);
+    let drawing = drawing.ok_or_else(|| js_error("this factory has no hall".into()))?;
+    let hall = hall::of_size(&drawing, rows, columns);
+    let (squares, in_the_way) = (hall.squares, hall.in_the_way);
+    Ok(Hall {
+        squares,
+        in_the_way,
+    })
 }
 
 /// What the page draws of a factory, as its file describes it, and the numbers for the simulator: `Factory`
