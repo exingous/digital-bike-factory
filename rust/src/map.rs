@@ -31,7 +31,7 @@ pub type Square = (usize, usize);
 /// door.
 #[derive(Clone)]
 struct Thing {
-    /// Empty for a machine that is not in the hall: not delivered yet (`changes.rs`).
+    /// Empty for a machine that is not in the hall: not delivered yet, or sold (`changes.rs`).
     sign: String,
     name: String,
 }
@@ -41,7 +41,7 @@ struct Thing {
 pub struct FloorMap {
     /// The machines as in the factory file, then the waiting area of each step, then IN and OUT.
     things: Vec<Thing>,
-    machines: usize,
+    pub machines: usize,
     metres_per_square: u64,
     /// `metres[from][to]` between any two of them, along the aisles.
     pub metres: Vec<Vec<u64>>,
@@ -137,8 +137,8 @@ impl FloorMap {
         self.measure();
     }
 
-    /// Puts a machine on this square. Or says why it can't stand there, and then the map is only good to be
-    /// thrown away.
+    /// Puts a machine on this square, and its old one becomes an aisle. Or says why it can't stand there,
+    /// and then the map is only good to be thrown away.
     pub fn put(&mut self, machine: usize, sign: &str, square: Square) -> Result<(), String> {
         let place = place_name(square);
         let rows = signs_in(&self.rows);
@@ -155,6 +155,7 @@ impl FloorMap {
                 return Err(format!("the hall ends at row {high}, column {wide}"));
             }
         }
+        self.take_away(machine);
         self.write(square, sign);
         self.squares[machine] = square;
         self.things[machine].sign = sign.to_string();
@@ -164,6 +165,14 @@ impl FloorMap {
         let mistakes = out_of_reach(&rows, &self.things, &self.squares, entrance);
         let first = mistakes.into_iter().next();
         first.map_or(Ok(()), |mistake| Err(format!("then {}", mistake.sentence)))
+    }
+
+    /// Its square becomes an aisle. The way from there is still known, for a bike that stands beside it.
+    pub fn take_away(&mut self, machine: usize) {
+        if !std::mem::take(&mut self.things[machine].sign).is_empty() {
+            self.write(self.squares[machine], AISLE);
+            self.measure();
+        }
     }
 
     fn write(&mut self, (row, column): Square, sign: &str) {

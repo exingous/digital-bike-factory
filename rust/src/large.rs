@@ -63,6 +63,7 @@ impl Large {
     fn new(numbers: LargeNumbers, factory: &FactoryNumbers) -> Result<Large, String> {
         let mut steps = vec![factory.machine_steps[numbers.machine]];
         steps.extend(&numbers.also);
+        steps.retain(|&step| step != NO_STEP); // one that was sold: see `Factory::without`
         steps.sort_unstable();
         let mut large = Large {
             numbers,
@@ -193,6 +194,7 @@ impl Factory {
     /// step, and 0 for one that doesn't do it. See `Usual::counts_for`.
     pub fn counts_for(&self, place: usize, machine: &Machine, step: usize) -> f64 {
         match self.large(place) {
+            _ if machine.step == NO_STEP => 0.0,
             Some(_) => self.usual.counts_for[place][step],
             None => f64::from(u8::from(machine.step == step)),
         }
@@ -221,9 +223,9 @@ impl Factory {
 
     /// Does it do this step in the factory file, before anybody converts it?
     pub fn usually_does(&self, place: usize, step: usize) -> bool {
-        match self.large(place) {
-            Some(large) => large.does(step),
-            None => self.numbers.machine_steps[place] == step,
+        match (self.large(place), self.numbers.machine_steps[place]) {
+            (Some(large), own_step) if own_step != NO_STEP => large.does(step),
+            (_, own_step) => own_step == step,
         }
     }
 
@@ -454,8 +456,10 @@ impl Usual {
         let steps = 0..factory.places.len();
         for (large, own_step) in large.iter().zip(&factory.machine_steps) {
             let counts_for = |step| match large {
-                Some(large) => large.counts_for(&factory.base_minutes, step),
-                None => f64::from(u8::from(step == *own_step)),
+                Some(large) if *own_step != NO_STEP => {
+                    large.counts_for(&factory.base_minutes, step)
+                }
+                _ => f64::from(u8::from(step == *own_step)),
             };
             usual
                 .counts_for

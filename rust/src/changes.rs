@@ -1,16 +1,23 @@
-//! Machines that are bought while the factory works. The boss decides all of it before the run, and no
-//! method ever does (D-059, D-072).
+//! Machines that are bought, moved and sold while the factory works. The boss decides all of it before the
+//! run, and no method ever does (D-059, D-072).
 //!
-//! A machine is paid on the morning when it is ordered. It is delivered some working days later, stands in
-//! the hall from then on, and whoever knows its step can use it. It breaks down as often as the others.
+//! - **Bought**: paid on the morning when it is ordered. It is delivered some working days later, stands in
+//!   the hall from then on, and whoever knows its step can use it. It breaks down as often as the others.
+//! - **Moved**: it ends its job, then it stands still while it is taken down and set up again.
+//! - **Sold**: it ends its job and leaves, and then the money is there. If it is broken it is repaired first,
+//!   and it waits as long as no other machine works at its step. The last one made for a step stays with
+//!   that step from then on: a method may no longer convert it to another one (D-048). It could, and then
+//!   nobody could do that step any more, all places before it were full, and every bike was stuck.
 //!
-//! `read` checks the whole list before the first day. Each purchase meets the factory as those before it
+//! `read` checks the whole list before the first day. Each change meets the factory as those before it
 //! leave it. If one can't be done, there is a reason, and nothing is changed at all.
 //!
 //! **What it costs.** A run has only some weeks, and a machine lasts much longer. So a run pays the price,
 //! and what the machine is still worth at the end counts as money, like the material that is left. It
 //! loses its worth like the machines that are there already: the file says what all of them wear off in a
-//! day (D-045), and each has a share of that by its price.
+//! day (D-045), and each has a share of that by its price. A machine that is sold takes its worth with it.
+//! Nobody knows how old it is, so it counts as new on the first day: that is what it costs to have it again.
+//! So a sale brings less than it costs, however short the run is.
 
 use crate::check::{drawing_of, is_ordinary, steps_of};
 use crate::factory::{Breakdown, Factory, FactoryNumbers, MINUTES_PER_DAY, NO_STEP};
@@ -24,21 +31,32 @@ use crate::score::open_minutes_between;
 use crate::simulator::{Event, What};
 use crate::value::Value;
 
-/// A machine that the boss buys.
+/// Something that the boss does with one machine.
 #[derive(Clone)]
 pub struct Change {
-    /// The morning when it is ordered.
+    /// The morning when it begins.
     pub minute: u64,
-    pub arrives: u64,
+    pub doing: Doing,
     /// Its place among the machines. Those that are bought come after those of the file.
     pub machine: usize,
     pub name: String,
-    /// The name of the offer.
-    pub offer: String,
-    /// Where it will stand, and its sign on the map. `None` in a factory without a map.
+    /// Where it will stand, and its sign on the map. `None` if it leaves, or in a factory without a map.
     pub spot: Option<(Square, String)>,
     pub about: Kind,
-    pub breakdowns: Vec<Breakdown>,
+}
+
+#[derive(Clone)]
+pub enum Doing {
+    Buy {
+        arrives: u64,
+        /// The name of the offer.
+        offer: String,
+        breakdowns: Vec<Breakdown>,
+    },
+    /// So many minutes while the factory is open.
+    Move { minutes: u64 },
+    /// `stay`: other machines that are now the last ones made for their step.
+    Sell { stay: Vec<usize> },
 }
 
 /// What such a machine does, and what it costs. In cents.
@@ -50,6 +68,7 @@ pub struct Kind {
     /// The step, and how many more bikes can wait before it when this machine is there.
     places: Vec<(usize, usize)>,
     pub price: u64,
+    pub sold_for: u64,
     wears_off_in_a_day: u64,
 }
 
@@ -65,9 +84,22 @@ pub struct MachineNews {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Now {
     /// The price is paid.
-    Ordered { price: u64, arrives: u64 },
+    Ordered {
+        price: u64,
+        arrives: u64,
+    },
     /// It stands in the hall and can be used.
     Delivered,
+    TakenDown {
+        ready: u64,
+    },
+    Moved,
+    /// It leaves as soon as it can.
+    OnSale,
+    /// It has left, and the money is there.
+    Sold {
+        price: u64,
+    },
 }
 
 impl Change {
@@ -80,7 +112,7 @@ impl Change {
     }
 }
 
-/// The factory with one machine more.
+/// The factory with one machine more, less, or on another square.
 impl Factory {
     /// Before a run in which it is bought: it has its place in all lists, and is not there yet.
     pub fn expect(&self, change: &Change) -> Result<Factory, String> {
@@ -93,10 +125,10 @@ impl Factory {
         })
     }
 
-    /// It is there now.
+    /// It is there now. An error if its square is not free yet.
     pub fn with(&self, change: &Change) -> Result<Factory, String> {
         let Change { machine, about, .. } = change;
-        self.changed(|numbers, map| {
+        self.moved(change)?.changed(|numbers, _| {
             numbers.machine_steps[*machine] = about.step;
             if let Some(large) = about.large.clone() {
                 let machine = *machine;
@@ -106,10 +138,33 @@ impl Factory {
             for &(step, more) in &about.places {
                 numbers.places[step] = numbers.places[step].map(|places| places + more);
             }
-            match (map, &change.spot) {
-                (Some(map), Some((square, sign))) => map.put(*machine, sign, *square),
-                _ => Ok(()), // without a map nothing has a place
+            Ok(())
+        })
+    }
+
+    pub fn moved(&self, change: &Change) -> Result<Factory, String> {
+        self.changed(|_, map| match (map, &change.spot) {
+            (Some(map), Some((square, sign))) => map.put(change.machine, sign, *square),
+            _ => Ok(()), // without a map nothing has a place
+        })
+    }
+
+    pub fn without(&self, change: &Change) -> Result<Factory, String> {
+        let Change { machine, about, .. } = change;
+        self.changed(|numbers, map| {
+            numbers.machine_steps[*machine] = NO_STEP;
+            // A bike whose job stopped here still has to know what a job was here.
+            let mut large = numbers.large_machines.iter_mut().flatten();
+            if let Some(large) = large.find(|large| large.machine == *machine) {
+                large.also.push(about.step);
             }
+            for &(step, less) in &about.places {
+                numbers.places[step] = numbers.places[step].map(|places| places - less);
+            }
+            if let Some(map) = map {
+                map.take_away(*machine);
+            }
+            Ok(())
         })
     }
 
@@ -119,30 +174,41 @@ impl Factory {
     ) -> Result<Factory, String> {
         let (mut numbers, mut carts) = (self.numbers.clone(), self.carts.clone());
         change(&mut numbers, carts.as_mut().map(|carts| &mut carts.map))?;
-        Factory::with_carts(numbers, carts)
+        let mut factory = Factory::with_carts(numbers, carts)?;
+        factory.stay.clone_from(&self.stay);
+        Ok(factory)
     }
 }
 
-/// What was paid for machines until now, and what they are worth. Rent and wages are paid `until` then,
-/// and the machines wear off as long, from their delivery on.
+/// What was paid for machines and what came in until now, and what they are worth. Rent and wages are paid `until` then,
+/// and the machines wear off as long: from the first day, or from their delivery on.
 pub fn entries(changes: &[Change], log: &[Event], until: u64, open_minutes: u64) -> Vec<Entry> {
     let mut entries = Vec::new();
     for Event { minute, what } in log {
         let What::Machine(MachineNews { machine, now, .. }) = *what else {
             continue;
         };
-        let (Now::Ordered { price, arrives }, Some(change)) =
-            (now, changes.iter().find(|change| change.machine == machine))
-        else {
+        let Some(change) = changes.iter().find(|change| change.machine == machine) else {
             continue;
         };
-        let open = open_minutes_between(arrives.min(until), until, open_minutes);
+        let since = match change.doing {
+            Doing::Buy { arrives, .. } => arrives.min(until),
+            _ => 0,
+        };
+        let open = open_minutes_between(since, until, open_minutes);
         let worn_off = divided(change.about.wears_off_in_a_day * open, open_minutes);
-        let worth = price.saturating_sub(worn_off) as i64;
-        let both = [
-            (*minute, Reason::MachineBought, -(price as i64)),
-            (until, Reason::WorthOfBought, worth),
-        ];
+        let worth = change.about.price.saturating_sub(worn_off) as i64;
+        let both = match now {
+            Now::Ordered { price, .. } => [
+                (*minute, Reason::MachineBought, -(price as i64)),
+                (until, Reason::WorthOfBought, worth),
+            ],
+            Now::Sold { price } => [
+                (*minute, Reason::MachineSold, price as i64),
+                (until, Reason::WorthOfSold, -worth),
+            ],
+            _ => continue,
+        };
         entries.extend(both.map(|(minute, reason, cents)| Entry {
             minute,
             reason,
@@ -157,17 +223,25 @@ pub fn entries(changes: &[Change], log: &[Event], until: u64, open_minutes: u64)
 /// "day 6: buy Welding station for row 4, column 8". Rows and columns count from 1, as in `show floor`.
 struct Said<'a> {
     day: u64,
+    verb: &'a str,
     name: &'a str,
     square: Option<Square>,
 }
 
-const HOW_TO_SAY_IT: &str = "write it like \"day 6: buy Paint booth for row 4, column 8\"";
+const HOW_TO_SAY_IT: &str = "write it like \"day 6: buy Paint booth for row 4, column 8\", \
+    \"day 6: move weld-2 to row 4, column 8\" or \"day 6: sell weld-2\"";
 
 fn understand(line: &str) -> Option<Said<'_>> {
     let (day, what) = line.split_once(':')?;
     let day = day.trim().strip_prefix("day ")?.trim().parse().ok()?;
-    let what = what.trim().strip_prefix("buy ")?;
-    let (name, square) = match what.rsplit_once(" for row ") {
+    let (verb, what) = what.trim().split_once(' ')?;
+    let place = match verb {
+        "buy" => what.rsplit_once(" for row "),
+        "move" => what.rsplit_once(" to row "),
+        "sell" => None,
+        _ => return None,
+    };
+    let (name, square) = match place {
         Some((name, square)) => {
             let (row, column) = square.split_once(',')?;
             let column = column.trim().strip_prefix("column ")?;
@@ -177,7 +251,12 @@ fn understand(line: &str) -> Option<Said<'_>> {
         None => (what, None),
     };
     let name = name.trim();
-    (day > 0).then_some(Said { day, name, square })
+    (day > 0 && !name.is_empty()).then_some(Said {
+        day,
+        verb,
+        name,
+        square,
+    })
 }
 
 /// What the boss wants, in the order in which it begins, for a run of so many days. New orders only come
@@ -196,35 +275,55 @@ pub fn read(
         said.push((line, one));
     }
     said.sort_by_key(|(_, one)| one.day); // those of the same day keep their order
+    let machines = file.at("machines").list().iter();
+    let machines = machines.map(|entry| Planned {
+        name: entry.at("id").text().into(),
+        entry,
+        there_from_day: 0,
+        is_sold: false,
+    });
     let mut plan = Plan {
         file,
         days_with_orders,
         whose,
         map: drawing_of(file).and_then(|it| FloorMap::new(&it).ok()),
+        machines: machines.collect(),
         money_left: in_cents(file.at("money_to_invest")),
-        changes: Vec::new(),
     };
+    let mut changes = Vec::new();
     for (line, one) in &said {
         let change = if one.day > days {
             Err(format!("the run ends on day {days}"))
         } else {
-            plan.buy(one)
+            match one.verb {
+                "buy" => plan.buy(one),
+                "move" => plan.move_one(one),
+                _ => plan.sell(one),
+            }
         };
         let change = change.map_err(|why| format!("\"{line}\": {why}"))?;
-        plan.changes.push(change);
+        changes.push(change);
     }
-    Ok(plan.changes)
+    Ok(changes)
 }
 
-/// The factory as it will be after the purchases so far.
+/// The factory as it will be after the changes so far.
 struct Plan<'a> {
     file: &'a Value,
     days_with_orders: u64,
     whose: &'a str,
     map: Option<FloorMap>,
+    machines: Vec<Planned<'a>>,
     /// In cents.
     money_left: u64,
-    changes: Vec<Change>,
+}
+
+struct Planned<'a> {
+    name: String,
+    /// What the file says about it, or about the one that is bought.
+    entry: &'a Value,
+    there_from_day: u64,
+    is_sold: bool,
 }
 
 impl Plan<'_> {
@@ -245,28 +344,113 @@ impl Plan<'_> {
                 "it costs {price}, and {left} is left of `money_to_invest`"
             ));
         }
-        let machine = self.file.at("machines").list().len() + self.changes.len();
-        let name = self.new_name(said.name);
-        let spot = self.place(machine, &name, about.step, said.square)?;
+        let machine = self.machines.len();
+        let there_from_day = said.day + offer.at("there_after_working_days").whole();
+        self.machines.push(Planned {
+            name: self.new_name(said.name),
+            entry: offer,
+            there_from_day,
+            is_sold: false,
+        });
+        let spot = self.place(machine, about.step, said.square)?;
         self.money_left -= about.price;
-        let arrives = morning_of(said.day + offer.at("there_after_working_days").whole());
-        Ok(Change {
-            minute: morning_of(said.day),
+        let arrives = morning_of(there_from_day);
+        let doing = Doing::Buy {
             arrives,
-            machine,
-            name,
             offer: said.name.into(),
+            breakdowns: self.breakdowns_of(machine, arrives),
+        };
+        Ok(self.change(said, doing, machine, spot, about))
+    }
+
+    fn move_one(&mut self, said: &Said) -> Result<Change, String> {
+        let machine = self.find(said)?;
+        let minutes = self.file.at("moving_takes_hours").whole() * 60;
+        if minutes == 0 {
+            return Err("the factory file has no `moving_takes_hours`".into());
+        }
+        let about = self.kind_of(self.machines[machine].entry);
+        let spot = self.place(machine, about.step, said.square)?;
+        Ok(self.change(said, Doing::Move { minutes }, machine, spot, about))
+    }
+
+    fn sell(&mut self, said: &Said) -> Result<Change, String> {
+        let machine = self.find(said)?;
+        let entry = self.machines[machine].entry;
+        if !entry.has("price") && self.offer_like(entry).is_none() {
+            return Err(
+                "nobody knows what one gets for it: there is no such machine in \
+                        `machines_to_buy`"
+                    .into(),
+            );
+        }
+        self.machines[machine].is_sold = true;
+        let mut stay = Vec::new();
+        let models = self.file.at("models").entries();
+        for step in steps_of(entry) {
+            let does_it = |(place, it): (usize, &Planned)| {
+                let is_there = !it.is_sold && it.there_from_day <= said.day;
+                (is_there && steps_of(it.entry).contains(&step)).then_some(place)
+            };
+            let others: Vec<usize> = self
+                .machines
+                .iter()
+                .enumerate()
+                .filter_map(does_it)
+                .collect();
+            let is_needed = models
+                .iter()
+                .any(|(_, model)| model.at("minutes").has(step));
+            match others[..] {
+                [] if is_needed => return Err(format!("then no machine could do '{step}'")),
+                [last] => stay.push(last),
+                _ => {}
+            }
+        }
+        let about = self.kind_of(entry);
+        self.money_left += about.sold_for;
+        if let Some(map) = &mut self.map {
+            map.take_away(machine);
+        }
+        Ok(self.change(said, Doing::Sell { stay }, machine, None, about))
+    }
+
+    fn change(
+        &self,
+        said: &Said,
+        doing: Doing,
+        machine: usize,
+        spot: Option<(Square, String)>,
+        about: Kind,
+    ) -> Change {
+        Change {
+            minute: morning_of(said.day),
+            doing,
+            machine,
+            name: self.machines[machine].name.clone(),
             spot,
             about,
-            breakdowns: self.breakdowns_of(machine, arrives),
-        })
+        }
+    }
+
+    /// The machine with this name, or with this sign on the map, if it is there on that day.
+    fn find(&self, said: &Said) -> Result<usize, String> {
+        let by_sign = || self.map.as_ref()?.place(said.name);
+        let mut names = self.machines.iter().map(|it| &*it.name);
+        let machine = names.position(|name| name == said.name).or_else(by_sign);
+        match machine.and_then(|machine| Some((machine, self.machines.get(machine)?))) {
+            None => Err(format!("no machine is called '{}'", said.name)),
+            Some((_, it)) if it.is_sold => Err("it is sold already".into()),
+            Some((_, it)) if it.there_from_day > said.day => {
+                Err(format!("it is only delivered on day {}", it.there_from_day))
+            }
+            Some((machine, _)) => Ok(machine),
+        }
     }
 
     /// The offer's own name, or "Gear bench 2" for the second one.
     fn new_name(&self, offer: &str) -> String {
-        let of_the_file = self.file.at("machines").list().iter();
-        let mut taken: Vec<&str> = of_the_file.map(|it| it.at("id").text()).collect();
-        taken.extend(self.changes.iter().map(|change| &*change.name));
+        let taken: Vec<&str> = self.machines.iter().map(|it| &*it.name).collect();
         let mut name = offer.to_string();
         let mut number = 1;
         while taken.contains(&&*name) {
@@ -276,11 +460,11 @@ impl Plan<'_> {
         name
     }
 
-    /// Puts it on the map of the plan. Its sign goes on from its neighbours: W6 after W5.
+    /// Puts it on the map of the plan. The sign of a new one goes on from its neighbours: W6 after W5, also
+    /// if W5 is sold.
     fn place(
         &mut self,
         machine: usize,
-        name: &str,
         step: usize,
         square: Option<Square>,
     ) -> Result<Option<(Square, String)>, String> {
@@ -289,10 +473,16 @@ impl Plan<'_> {
             (None, Some(_)) => Err("this factory has no map, so leave the place out".into()),
             (Some(_), None) => Err(format!("say where: {HOW_TO_SAY_IT}")),
             (Some(map), Some(square)) => {
-                let letter = map.letter(step);
-                let number = map.signs().filter(|sign| sign.starts_with(&letter)).count() + 1;
-                let sign = format!("{letter}{number}");
-                map.expect_a_machine(name);
+                let mut sign = map.signs().nth(machine).unwrap_or_default().to_string();
+                if self.machines.len() > map.machines {
+                    let its_step = self.machines[machine].entry.at("step");
+                    let of_its_step = self
+                        .machines
+                        .iter()
+                        .filter(|it| it.entry.at("step") == its_step);
+                    sign = format!("{}{}", map.letter(step), of_its_step.count());
+                    map.expect_a_machine(&self.machines[machine].name);
+                }
                 map.put(machine, &sign, square)?;
                 Ok(Some((square, sign)))
             }
@@ -311,32 +501,38 @@ impl Plan<'_> {
         offers.find(|offer| what_it_does(offer) == what_it_does(machine))
     }
 
-    fn kind_of(&self, offer: &Value) -> Kind {
+    /// Of a machine or an offer. The prices of a machine are those of the offer for such a one.
+    fn kind_of(&self, machine: &Value) -> Kind {
+        let offer = match machine.has("price") {
+            true => machine,
+            false => self.offer_like(machine).unwrap_or(&Value::Nothing),
+        };
         let steps = self.file.at("steps").texts();
         let place_of = |step: &str| steps.iter().position(|known| *known == step);
-        let or_1 = |entry| offer.at(entry).whole().max(1) as usize;
+        let or_1 = |entry| machine.at(entry).whole().max(1) as usize;
         let waiting = self.file.at("waiting_places_per_machine");
         let more_places = |step: &str| {
             let places = waiting.at(step).whole() as usize * or_1("bikes");
             Some((place_of(step)?, places))
         };
-        let places = steps_of(offer).into_iter().filter_map(more_places);
-        let if_there = |entry| Some(offer.at(entry)).filter(|it| it.is_there());
-        let also = offer.at("also").texts().into_iter();
+        let places = steps_of(machine).into_iter().filter_map(more_places);
+        let if_there = |entry| Some(machine.at(entry)).filter(|it| it.is_there());
+        let also = machine.at("also").texts().into_iter();
         let large = LargeNumbers {
             machine: 0, // `Factory::with` knows it
             also: also.filter_map(place_of).collect(),
-            in_one_go: offer.at("in_one_go").is_yes(),
+            in_one_go: machine.at("in_one_go").is_yes(),
             bikes: or_1("bikes"),
             people: or_1("people"),
             minutes: if_there("minutes").map(Value::number),
             paint_change_minutes: if_there("colour_change_minutes").map(Value::whole),
         };
         Kind {
-            step: place_of(offer.at("step").text()).unwrap_or(0), // `check.rs` has seen that it exists
-            large: (!is_ordinary(offer)).then_some(large),
+            step: place_of(machine.at("step").text()).unwrap_or(0), // `check.rs` has seen that it exists
+            large: (!is_ordinary(machine)).then_some(large),
             places: places.collect(),
             price: in_cents(offer.at("price")),
+            sold_for: in_cents(offer.at("sold_for")),
             wears_off_in_a_day: self.wears_off_in_a_day(offer.at("price").number()),
         }
     }

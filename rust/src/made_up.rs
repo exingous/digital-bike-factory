@@ -282,7 +282,7 @@ fn size_of_an_order(orders_by_size: &[(u64, u64)], luck: &mut Luck) -> u64 {
 ///
 /// Nights don't count (D-028): 120 minutes from 23:00 is 09:00 the next day. A wait that ends just at
 /// closing ends at midnight, not the next morning.
-fn after_open_minutes(open_each_day: u64, minute: u64, wait: u64) -> u64 {
+pub(crate) fn after_open_minutes(open_each_day: u64, minute: u64, wait: u64) -> u64 {
     let (day, today) = (minute / MINUTES_PER_DAY, minute % MINUTES_PER_DAY);
     let last = today + wait - 1;
     (day + last / open_each_day) * MINUTES_PER_DAY + last % open_each_day + 1

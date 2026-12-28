@@ -250,6 +250,10 @@ _MachineEvent = tuple[
     Literal[
         "machine ordered",
         "machine delivered",
+        "machine taken down",
+        "machine moved",
+        "machine on sale",
+        "machine sold",
     ],
     tuple[int, tuple[int, int] | None, int | None, int | None],
     None,
@@ -491,7 +495,7 @@ class Training:
     def now(self) -> dict[str, Any]: ...
 
 class Changes:
-    """What the boss buys during a run, in sentences. rust/src/changes.rs reads
+    """What the boss buys, moves and sells during a run, in sentences. rust/src/changes.rs reads
     them. `days`: all of them, and those that can bring orders."""
 
     def __init__(

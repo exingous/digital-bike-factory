@@ -93,8 +93,11 @@ pub enum Reason {
     SeasonalPeople,
     /// The price, when it is ordered (D-058).
     MachineBought,
+    MachineSold,
     /// What a bought machine is still worth at the end: `changes.rs`.
     WorthOfBought,
+    /// What a sold one would still be worth. It goes out: the factory doesn't have it any more.
+    WorthOfSold,
 }
 
 /// One amount, and what it is for.

@@ -244,16 +244,20 @@ pub enum MachineState {
         conversion: Conversion,
         until: u64,
     },
-    /// Bought, and not delivered yet (`changes.rs`). Its step is `NO_STEP`.
+    /// Taken down, and set up on another square until this minute (`changes.rs`).
+    Moving {
+        until: u64,
+    },
+    /// Not in the hall: bought and not delivered yet, or sold. Its step is `NO_STEP`.
     Away,
 }
 
 impl MachineState {
-    /// It doesn't work: broken, or still being converted.
+    /// It doesn't work: broken, or still being converted or moved.
     pub fn is_out(&self) -> bool {
         matches!(
             self,
-            MachineState::Broken(_) | MachineState::Converting { .. }
+            MachineState::Broken(_) | MachineState::Converting { .. } | MachineState::Moving { .. }
         )
     }
 }

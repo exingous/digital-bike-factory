@@ -408,7 +408,7 @@ def _factory_fingerprint(factory: Factory) -> str:
         says_nothing.add("hour_of_a_mechanic_who_stays")
     if not factory.mechanics_can_be_called_in:
         says_nothing.add("hour_of_a_mechanic_called_in")
-    for_the_boss = dict.fromkeys(["machines_to_buy", "money_to_invest"], True)
+    for_the_boss = dict.fromkeys(["machines_to_buy", "money_to_invest", "moving_takes_hours"], True)
     return _fingerprint(
         factory.model_dump_json(exclude={"money": says_nothing, "where_from": True, **for_the_boss})
     )

@@ -36,7 +36,7 @@ pub fn without_help(factory: &Factory, floor: &Floor) -> WithoutHelp {
                 MachineState::Broken(broken) if broken.mechanic.is_some() => {
                     comes[place].get_or_insert(now);
                 }
-                MachineState::Broken(_) | MachineState::Converting { .. } => {}
+                state if state.is_out() => {}
                 _ => {
                     works_again[place].get_or_insert(now);
                 }
@@ -74,7 +74,7 @@ fn do_what_is_due(factory: &Factory, ahead: &mut Floor) {
     for machine in &mut ahead.machines {
         let is_done = match machine.state {
             MachineState::Broken(broken) => broken.mechanic.is_some() && broken.work_left(now) == 0,
-            MachineState::Converting { until, .. } => until <= now,
+            MachineState::Converting { until, .. } | MachineState::Moving { until } => until <= now,
             _ => false,
         };
         if is_done {
@@ -144,7 +144,7 @@ pub fn next_change(factory: &Factory, floor: &Floor) -> Option<u64> {
         .machines
         .iter()
         .filter_map(|machine| match machine.state {
-            MachineState::Converting { until, .. } => Some(until),
+            MachineState::Converting { until, .. } | MachineState::Moving { until } => Some(until),
             _ => None,
         });
     let shifts = mechanics.iter().map(|shift| shift.next_start(now));

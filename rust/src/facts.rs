@@ -718,6 +718,7 @@ impl Moment<'_> {
                     MachineState::InWork
                     | MachineState::Blocked
                     | MachineState::Converting { .. }
+                    | MachineState::Moving { .. }
                     | MachineState::Away => {}
                 }
             }

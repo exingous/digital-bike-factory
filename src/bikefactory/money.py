@@ -30,7 +30,9 @@ Choice = Literal[
     "mechanic called in",
     "conversion",
     "machine bought",
+    "machine sold",
     "worth of a bought machine",
+    "worth of a sold machine",
 ]
 EveryDay = Literal["wages", "rent", "wear of the machines", "insurance and office"]
 Reason = Literal["sale"] | Choice | EveryDay
