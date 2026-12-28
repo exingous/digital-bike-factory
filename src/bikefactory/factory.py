@@ -467,6 +467,11 @@ class Factory(_Record):
     stock: Stock | None = Field(default=None, exclude_if=lambda stock: stock is None)
     # Without it every order comes, however late the others were. Not written out then, as above.
     reputation: Reputation | None = Field(default=None, exclude_if=lambda it: it is None)
+    # For the reader: where the numbers of an entry were found, or that they are invented. `money`,
+    # `stock` and `reputation` have their own. Not written out if empty, as above.
+    where_from: FrozenOrEmpty[Name] = Field(
+        default_factory=lambda: FrozenMap({}), exclude_if=lambda said: not said
+    )
 
     def models_that_need(self, material: Material) -> list[str]:
         return [

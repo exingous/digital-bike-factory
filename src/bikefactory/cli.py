@@ -15,6 +15,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import nullcontext
 from functools import partial
+from itertools import groupby
 from pathlib import Path
 from typing import get_args
 
@@ -245,7 +246,9 @@ def _large_machines(factory: Factory) -> str:
     if not factory.has_large_machines:
         return ""
     rows = []
-    for machine in factory.machines:
+    # Several in a row that are the same get one line.
+    for _, same in groupby(factory.machines, lambda it: it.model_copy(update={"id": ""})):
+        machine, *others = same
         if not machine.is_large:
             continue
         steps = sorted(machine.steps, key=factory.steps.index)
@@ -254,7 +257,7 @@ def _large_machines(factory: Factory) -> str:
             change = f"{machine.colour_change_minutes or factory.paint_change.minutes} min"
         rows.append(
             [
-                machine.id,
+                f"{machine.id} to {others[-1].id}" if others else machine.id,
                 (" and " if machine.in_one_go else " or ").join(steps),
                 machine.bikes,
                 machine.people,
@@ -372,6 +375,12 @@ def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
         parts.append(
             "Minutes per bike for each worker, speed included:\n" + _worker_minutes(factory)
         )
+    if factory.where_from:
+        said = [
+            textwrap.fill(f"{what}: {where}", 80, initial_indent="- ", subsequent_indent="  ")
+            for what, where in factory.where_from.items()
+        ]
+        parts.append("WHERE THE NUMBERS COME FROM\n" + "\n".join(said))
     return "\n\n".join(parts)
 
 
