@@ -7,7 +7,7 @@
 //! everything that helped. This is known as evolution strategies.
 
 use crate::luck::Luck;
-use crate::network::{Network, first_sizes};
+use crate::network::{Network, about_seasonal_people, first_sizes};
 use crate::rules::Rule;
 use crate::training::{Learner, Player, new_runs, numbers_in, rounded};
 use crate::value::{Value, entries};
@@ -20,6 +20,10 @@ const WEEKS: u64 = 3;
 const CHANGE: f64 = 0.05;
 /// How far a number moves in one generation, at most or nearly.
 const STEP: f64 = 0.02;
+/// How much of the numbers about seasonal people melts away in each generation. Fewer than nobody can't come:
+/// far below that, every copy asks for nobody too, and there is nothing to learn from. This way a network
+/// that isn't sure comes back to where a small change makes a difference.
+const MELTS: f64 = 0.05;
 /// Of each number of the network.
 const DECIMALS: u32 = 4;
 
@@ -39,7 +43,7 @@ pub struct LearningNetwork {
 /// Random numbers: it has learned nothing. `choices`: see `kinds_of_choices`.
 pub fn new_network(seed: u64, choices: usize) -> Vec<f64> {
     let has = |kind: usize| choices >= kind;
-    let sizes = first_sizes(has(1), has(2), has(3), has(4), has(5), has(6));
+    let sizes = first_sizes(has(1), has(2), has(3), has(4), has(5), has(6), has(7));
     let luck = Luck::of(&format!("new network {seed}")).distances(sizes.len());
     let numbers = luck.iter().zip(&sizes);
     numbers
@@ -89,14 +93,17 @@ impl LearningNetwork {
 
 impl Learner for LearningNetwork {
     fn about(&self) -> Value {
-        entries! {
+        let mut about = entries! {
             "seed": self.seed,
             "started_from": &*self.started_from,
             "pairs": PAIRS,
             "weeks_a_pair": WEEKS,
             "size_of_a_change": CHANGE,
             "size_of_a_step": STEP,
-        }
+        };
+        let has_some = !about_seasonal_people(self.numbers.len()).is_empty();
+        about.add_if_there("seasonal_people_melt", has_some.then_some(MELTS));
+        about
     }
 
     fn now(&self) -> Value {
@@ -144,12 +151,15 @@ impl Learner for LearningNetwork {
         // The memory began with zeros. This makes up for them as long as they still count.
         let fill = |kept: f64| 1.0 / (1.0 - libm::pow(kept, generation as f64));
         let (fill, fill_square) = (fill(0.9), fill(0.99));
+        let melting = about_seasonal_people(self.numbers.len());
         for (place, sum) in helped.into_iter().enumerate() {
             let helped = sum / typical / PAIRS as f64;
             let direction = 0.9 * self.direction[place] + 0.1 * helped;
             let square = 0.99 * self.square[place] + 0.01 * (helped * helped);
             let step = STEP * fill * direction / ((fill_square * square).sqrt() + 1e-8);
-            self.numbers[place] = rounded(self.numbers[place] + step, DECIMALS);
+            let melts = if melting.contains(&place) { MELTS } else { 0.0 };
+            let before = self.numbers[place] * (1.0 - melts);
+            self.numbers[place] = rounded(before + step, DECIMALS);
             self.direction[place] = direction;
             self.square[place] = square;
         }

@@ -504,7 +504,10 @@ Some people only work in the weeks when they are asked for, so that a quiet seas
 - **Only a number**: whoever runs the factory says how many come, and never who.
 - **A week ahead**: on Monday morning, when the orders of that minute are known, the game asks for each shift how many come in the week after this one. So nobody
   is called or sent home from one day to the next. The first week of a run has no Monday before it: that morning asks for this week too.
-- **After the last week with orders** the game goes on asking, and they are paid like everybody else until the last bike is finished.
+- **After the last week with orders** the game goes on asking until every bike is finished.
+- **A promise is kept**: whoever was asked for a week is paid all of it, also if the last bike is finished on its Tuesday. Everybody else is paid [until the last bike](#what-a-run-earns).
+- **Each shift gets the same share** of its seasonal people from the simple rules, because nothing that is known about a week is about one shift. The genetic algorithm and the network see
+  nothing about the shift either, so for a week they answer the same for both.
 - **Who doesn't come** gets no job and no wage, and is in no fact: not among the free workers, nor among those who will be there later. The report counts how busy the
   others were.
 - **Without any of them** somebody of each shift must still know each step, and a large machine must have enough people. Else the file is refused.
@@ -512,9 +515,17 @@ Some people only work in the weeks when they are asked for, so that a quiet seas
   - what this season usually brings, or nothing after the last week with orders,
   - and what this week should leave: all bikes that were ordered and are not finished, and those that this season should still bring this week, less what everybody can do in it.
 
-  They reckon that everybody has something to do 90% of the time, at speed 1.0. What the others can't do in that week is for the seasonal people, the same share of them in
-  each shift, rounded up. (On tuning runs 100% earned 2% more in the small factory, and 80% 3% more in the mega factory.)
-- **The genetic algorithm and the network** have not learned to answer this yet, so for them everybody comes.
+  They reckon that everybody has something to do 90% of the time, at speed 1.0. What the others can't do in that week is for the seasonal people, rounded up
+  in each shift. (On tuning runs 100% earned 2% more in the small factory, and 80% 3% more in the mega factory.)
+- **The genetic algorithm and the network** learn to answer it, if they learn in a factory with seasonal people. They see nine things about the week in question: how much more
+  work it has than those who always come can do, or how much less; how much of it even everybody couldn't do; the work of the orders that are known; the season; the share of the bikes that are
+  too late already; whether it is next week or this one; whether no new orders come then; and one that is always 1. The work of a week is what the simple rules reckon with too.
+- **Their answer is a share**, straight from the sum or the score: 0 or more is everybody, half of the way down is half of them. Nobody comes at -1 for the genetic algorithm and
+  at -0.1 for the network, whose first changes are much smaller. So a small change sends one person home and not all of them, and learning can go step by step. To give each number of
+  people a score of its own would need facts about each number, and a small change could jump from everybody to nobody.
+- **The network counts only what these facts add** to its score. Its last layer is shared by all choices, and what it learns about jobs would send people home by accident. Without this,
+  and without the numbers that melt (see [the neural network](#the-neural-network)), 4 of 6 small trainings ended at "nobody, ever", also where helpers earn more than they cost in a busy season.
+- **A new one begins with everybody**, so nobody writes down for it when people can stay at home. Those that learned without these facts play on, everybody comes, and `run` says so.
 
 The fixed costs of a day are lower in these two files than in the ones that they are the same as: those were set for 250 and 1,250 bikes a day, not for 200 and 1,000.
 
@@ -564,7 +575,7 @@ Each amount belongs to one event of the run and is rounded to whole cents (a hal
 | Repair parts | when the machine breaks |
 | Express parts | when they are ordered, on top of the repair parts |
 | Converted machines | when the mechanic begins, also if a breakdown then stops it |
-| Seasonal people | only with [seasonal people](#seasonal-people): their wages, each day of the weeks in which they come, until the last bike is finished |
+| Seasonal people | only with [seasonal people](#seasonal-people): when they are asked for, their wages for that whole week |
 | Work after the shift | for the minutes a worker needs to end a job after the shift, on top of the wages |
 | Mechanics who stay | when their shift ends, for all the minutes they stay, on top of the wages |
 | Mechanics called in | when somebody calls, for the whole repair, on top of the wages |
@@ -701,7 +712,7 @@ weight, and the highest sum wins. Of equal ones, the bike that arrived first. Th
 names, groups and scales, is in [`rust/src/facts.rs`](../rust/src/facts.rs).
 
 Nobody writes the weights. Each of the 60 candidates is a set of weights, at first random. Only the weights for converting a
-machine and for paying to have one back sooner begin at 0, [as in a new network](#how-it-learns):
+machine, for paying to have one back sooner and for seasonal people begin at 0, [as in a new network](#how-it-learns):
 
 1. All candidates play the same 2 training runs, 6 weeks of orders. The 12 best become parents.
 2. The 4 best stay. 56 children are made: each weight comes from one of two parents, plus a small
@@ -768,7 +779,7 @@ The published one has 48 numbers fewer, because it learned from three facts fewe
 [stay](#a-mechanic-who-stays) has 112 more after them, and one that learns to [buy material](#buying-material) has these and 304
 more. One that learns with [large machines](#large-machines) has all of them and 192 more, and
 one that learns to let people [wait](#waiting-on-purpose) these and 336 more. One that learns where [orders go up and down](#orders-that-go-up-and-down)
-has all of them and 32 more:
+has all of them and 32 more, and one that learns how many [seasonal people](#seasonal-people) to ask for these and 144 more:
 
 1. A first layer of 16 units reads each job alone: the same facts as the genetic algorithm, and whether
    it is a repair.
@@ -806,6 +817,9 @@ In each generation:
    60 together say in which direction to go. Each counts by its place: 1 for the one that made the smallest difference, 60
    for the one that made the largest. In dollars, 5 of the 60 often decided nearly alone, because a copy that converts all the time
    loses so much. The network takes one small step that way, at most about 0.02 per number.
+3. Where it learns how many [seasonal people](#seasonal-people) to ask for, 5% of the numbers about them melts away. Fewer than nobody
+   can't come, so far below that all copies answer the same, and none shows what is better. This way it comes back to where a small
+   change makes a difference.
 
 [`rust/src/learning.rs`](../rust/src/learning.rs) does this, and [`rust/src/training.rs`](../rust/src/training.rs) says which
 games a generation needs, for both ways of learning. Any core can play any of them, on a computer or in a browser: the numbers

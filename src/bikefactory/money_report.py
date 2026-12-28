@@ -125,7 +125,7 @@ def _seasonal(factory: Factory) -> dict[str, str]:
     an_hour = amount(cents(factory.seasonal_people.wage_an_hour), money_of(factory).currency)
     return {
         "Seasonal people": f"{an_hour} an hour, for all of the shift, for each of "
-        f"{len(factory.seasonal_people.people)} people in the weeks when they are asked for"
+        f"{len(factory.seasonal_people.people)} people, for each week for which they are asked"
     }
 
 
@@ -220,7 +220,7 @@ def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
         "repair parts": count(sums.times["repair parts"], "breakdown"),
         "express part": count(sums.times["express part"], "van"),
         "work after the shift": count(sums.times["work after the shift"], "job"),
-        "seasonal people": "in the weeks when they came",
+        "seasonal people": "for all the weeks for which they were asked",
         "mechanic who stays": count(sums.times["mechanic who stays"], "repair"),
         "mechanic called in": count(sums.times["mechanic called in"], "call"),
         "conversion": count(sums.times["conversion"], "conversion"),

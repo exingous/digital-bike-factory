@@ -44,13 +44,17 @@ impl Rule {
         }
     }
 
-    /// How many seasonal people come in this week, to this shift (D-073). For those who learn everybody
-    /// comes: none of them has learned to answer this yet.
+    /// How many seasonal people come in this week, to this shift (D-073). Of an AI that never learned to
+    /// answer this, everybody comes.
     pub fn seasonal_people(&self, factory: &Factory, floor: &Floor, when: WeekOfShift) -> usize {
-        match self {
-            Rule::WeightedSum(_) | Rule::Network(_) => seasonal::everybody(factory, when),
-            _ => seasonal::enough_people(factory, floor, when),
-        }
+        let learned = match self {
+            Rule::WeightedSum(weights) => {
+                weighted_sum::seasonal_people(weights, factory, floor, when)
+            }
+            Rule::Network(network) => network.seasonal_people(factory, floor, when),
+            _ => return seasonal::enough_people(factory, floor, when),
+        };
+        learned.unwrap_or_else(|| seasonal::everybody(factory, when))
     }
 
     /// What to buy this morning of this material (D-065). Whoever never learned it leaves it to the
@@ -349,7 +353,7 @@ mod tests {
 
     /// Row, unit, number; see `Network::new`. The others are 0.
     fn network(numbers: &[(usize, usize, f32)]) -> Network {
-        let mut all = vec![0.0; first_sizes(false, false, false, false, false, false).len()];
+        let mut all = vec![0.0; first_sizes(false, false, false, false, false, false, false).len()];
         for (row, unit, number) in numbers {
             all[row * 16 + unit] = *number;
         }

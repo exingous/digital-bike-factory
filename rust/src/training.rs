@@ -242,7 +242,7 @@ fn learner_of(file: &Value) -> Result<Box<dyn Learner>, String> {
     Ok(learner)
 }
 
-/// What there is to choose in a factory beside the next job and the next repair, as one number. The six
+/// What there is to choose in a factory beside the next job and the next repair, as one number. The seven
 /// kinds are in the order of this list. Whoever learns where there is one of them also gets numbers for
 /// all those before it.
 pub fn kinds_of_choices(factory: &FactoryNumbers, luck: &LuckNumbers) -> usize {
@@ -255,6 +255,7 @@ pub fn kinds_of_choices(factory: &FactoryNumbers, luck: &LuckNumbers) -> usize {
         factory.large_machines.is_some(),
         factory.people_may_wait,
         luck.orders_vary.is_some(),
+        factory.seasonal.is_some(),
     ];
     let last = there.iter().rposition(|&is_there| is_there);
     last.map_or(0, |place| place + 1)

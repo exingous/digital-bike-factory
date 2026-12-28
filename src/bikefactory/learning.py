@@ -25,6 +25,7 @@ from bikefactory.rules import (
     Network,
     _fingerprint,
     _with_fingerprints,
+    can_ask_for_people,
     can_buy,
     can_fill_up,
     can_pay_for_sooner,
@@ -114,6 +115,15 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
     knows = here = ""
     if start and learned_from_few(start):
         knows, here = "learned when only a few conversions were offered", "all of them are"
+    elif start and can_ask_for_people(start) != (factory.seasonal_people is not None):
+        knows, here = (
+            ("learned with seasonal people", "there are none")
+            if can_ask_for_people(start)
+            else ("never learned how many seasonal people to ask for", "it has to decide that")
+        )
+    # Whoever knows that has numbers for all that follows, even where it isn't there.
+    elif start and can_ask_for_people(start):
+        pass
     elif start and sees_the_season(start) != (factory.orders_vary is not None):
         knows, here = (
             ("learned with orders that go up and down", "every week brings as many")

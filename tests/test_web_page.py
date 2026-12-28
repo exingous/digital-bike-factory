@@ -468,10 +468,12 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
         new_network(1, with_large=True),  # it also says which bikes go into a large machine
         new_network(1, with_waiting=True),  # it also lets people wait on purpose
         new_network(1, with_season=True),  # it also sees what season it is
+        new_network(1, with_seasonal=True),  # it also says how many seasonal people come
     ):
         rules.append(Network([number or luck.gauss(0, 0.3) for number in new.numbers]))
     hard = shorter(Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, "hard"))
-    runs = [website_week(1), hard, *_awkward_runs()]
+    seasonal = shorter(Runs(load_factory(ROOT / "data/factory-with-seasons.json"), "tuning").run(3))
+    runs = [website_week(1), hard, *_awkward_runs(), seasonal]
     runs[::3] = [with_waiting(run) for run in runs[::3]]
     runs[::2] = [replace(run, season=130) for run in runs[::2]]
     asked = [for_page(run) | {"rules": [rule_for_rust(rule) for rule in rules]} for run in runs]
@@ -499,7 +501,7 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
                 summary.colour_changes * weeks,
                 sum(entry.cents for entry in entries) / 100,
             )
-    assert len(seen) == 28  # every kind of event was compared
+    assert len(seen) == 29  # every kind of event was compared
     assert stayed_away > 1_000
 
 
@@ -766,6 +768,70 @@ def test_the_reason_why_a_machine_stands_still_is_true_at_every_minute(
     }
     assert kinds["a mechanic on purpose"] > 0
     assert longest >= 4  # jams that go through several steps were compared too
+
+
+ASK_WHO_IS_THERE = """
+import { floorAt } from "./src/day.ts";
+import { movesOf } from "./src/moves.ts";
+import { reasonOf } from "./src/why.ts";
+
+const { week, numbers, minutes, rule } = asked;
+const factory = { ...JSON.parse(readFileSync("src/files/factory.json", "utf8")), numbers };
+const start = openWeek(factory, week);
+const moves = movesOf(factory, week, await playWeek(start, { rule }), waysOf(start));
+for (const minute of minutes) {
+  const floor = floorAt(factory, moves, minute);
+  const there = floor.workers.flatMap(({ onShift }, worker) => (onShift ? [worker] : []));
+  const know = floor.machines.flatMap(({ step }, machine) => {
+    const reason = reasonOf(factory, moves, floor, machine);
+    return reason.why === "nobody" ? [[step, reason.know]] : [];
+  });
+  console.log(JSON.stringify({ there, know }));
+}
+"""
+
+
+@pytest.mark.usefixtures("browser_version")
+def test_seasonal_people_are_only_in_the_hall_in_the_weeks_when_they_were_asked_for() -> None:
+    """Nor does a machine without a worker count them among those who are busy elsewhere."""
+    factory = load_factory(ROOT / "data/factory-with-seasons.json")
+    run = replace(Runs(factory, "tuning").run(3), season=100)
+    played = run.start()
+    played.play("closest-deadline")
+    workers = list(factory.workers.items())
+    come = {}
+    for event in played.log():
+        if isinstance(event, AskedForEvent):
+            come[event.week, event.shift] = factory.seasonal_in(event.shift)[: event.people]
+    # Some weeks need more of them than others, or this would compare nothing.
+    assert len({len(names) for names in come.values()}) > 1
+
+    # Each day of these weeks at 11:00 and at 19:00.
+    weeks = max(week for week, _ in come)
+    times = [
+        (day // 5 + 1, shift, day * 24 * 60 + minute)
+        for day in range(5 * weeks)
+        for shift, minute in (("Morning", 3 * 60), ("Evening", 11 * 60))
+    ]
+    question = for_page(run) | {
+        "minutes": [minute for *_, minute in times],
+        "rule": "closest-deadline",
+    }
+    without_worker = 0
+    for (week, shift, _), line in zip(times, ask_node(ASK_WHO_IS_THERE, question), strict=True):
+        page = json.loads(line)
+        there = {
+            name: worker
+            for name, worker in workers
+            if worker.shift == shift
+            and (name not in factory.seasonal_in(shift) or name in come[week, shift])
+        }
+        assert [workers[number][0] for number in page["there"]] == list(there), (week, shift)
+        for step, know in page["know"]:
+            name = list(factory.steps)[step]
+            assert know == sum(name in worker.speed for worker in there.values())
+            without_worker += 1
+    assert without_worker > 0
 
 
 ASK_WHERE_SOMEBODY_WAITS = """

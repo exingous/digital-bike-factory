@@ -51,6 +51,9 @@ export type Factory = {
     stock?: { warehouse_cm3: number; express_percent_more: number };
     /** For several steps, bikes or people at once (D-063). Missing: there are none. */
     large_machines?: { machine: number; in_one_go: boolean; people: number }[];
+    /** Who only comes in the weeks for which somebody asked, the first ones first (D-073). Missing: all
+     * of them always come. */
+    seasonal?: { shifts: { people: number[] }[] };
     /** Late orders cost reputation, and with it future orders (D-066). Missing: every order comes. */
     reputation?: { falls_if_all_are_late: number };
     /** In cents. Rust works with it; the page only says how much something costs. */

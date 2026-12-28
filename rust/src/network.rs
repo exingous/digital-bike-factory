@@ -22,7 +22,7 @@ use crate::facts::{
     AT_ONCE, BUYING_FACTS, BUYING_FACTS_WITH_SEASON, CONVERSION_FACTS,
     CONVERSION_FACTS_WITH_SEASON, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK,
     JOB_LATER_FACTS, Job, Lasts, Mending, Moment, NEXT_BIKE_FACTS, NextBike, REPAIR_FACTS,
-    REPAIR_LATER_FACTS, SOONER_FACTS, Shelves,
+    REPAIR_LATER_FACTS, SEASONAL_FACTS, SOONER_FACTS, Shelves,
 };
 use crate::floor::Floor;
 use crate::later::{Ahead, repair_later};
@@ -30,6 +30,7 @@ use crate::published::{
     CONVERSION_FACTS_THEN, FACTS_ABOUT_CONVERSIONS_THEN, JOB_FACTS_KNOWN_THEN, JOB_FACTS_THEN,
     NEW_FACTS, REPAIR_FACTS_THEN,
 };
+use crate::seasonal::{self, WeekOfShift, WeekToCome};
 use crate::sooner::{Help, Sooner};
 use std::ops::Range;
 
@@ -79,6 +80,8 @@ pub struct Network {
     /// purpose: then nobody does.
     job_later_facts: Vec<Units>,
     repair_later_facts: Vec<Units>,
+    /// How many seasonal people come. Empty if it learned without any: then everybody comes.
+    seasonal_facts: Vec<Units>,
     /// What the units have before they read any fact: their own start, and the things that are
     /// the same for all the options of a choice.
     job_start: Units,
@@ -106,15 +109,17 @@ impl Network {
     /// - after them maybe a row per fact about a job where there are large machines, and the first layer
     ///   for the next bike that goes in, which starts at 0 too;
     /// - after them maybe two first layers that start at 0: for a job that could start later, and for a repair;
-    /// - after them maybe a row per fact about the season, for a conversion and then for buying.
+    /// - after them maybe a row per fact about the season, for a conversion and then for buying;
+    /// - after them maybe the first layer for the seasonal people, which starts at 0 too.
     pub fn new(numbers: &[f32]) -> Result<Network, String> {
-        let needed = first_sizes(false, false, false, false, false, false).len();
-        let with_more = first_sizes(true, false, false, false, false, false).len();
-        let with_sooner = first_sizes(true, true, false, false, false, false).len();
-        let with_stock = first_sizes(true, true, true, false, false, false).len();
-        let with_large = first_sizes(true, true, true, true, false, false).len();
-        let with_waiting = first_sizes(true, true, true, true, true, false).len();
-        let with_season = first_sizes(true, true, true, true, true, true).len();
+        let needed = first_sizes(false, false, false, false, false, false, false).len();
+        let with_more = first_sizes(true, false, false, false, false, false, false).len();
+        let with_sooner = first_sizes(true, true, false, false, false, false, false).len();
+        let with_stock = first_sizes(true, true, true, false, false, false, false).len();
+        let with_large = first_sizes(true, true, true, true, false, false, false).len();
+        let with_waiting = first_sizes(true, true, true, true, true, false, false).len();
+        let with_season = first_sizes(true, true, true, true, true, true, false).len();
+        let with_seasonal = first_sizes(true, true, true, true, true, true, true).len();
         let published = with_more - NEW_FACTS * UNITS;
         let known = [
             needed,
@@ -124,6 +129,7 @@ impl Network {
             with_large,
             with_waiting,
             with_season,
+            with_seasonal,
             published,
         ];
         if !known.contains(&numbers.len()) {
@@ -131,7 +137,7 @@ impl Network {
                 "{} numbers for a network of {needed}, or {with_more} with conversions, or \
                  {with_sooner} with express parts and calls too, or {with_stock} with stock too, or \
                  {with_large} with large machines too, or {with_waiting} with waiting too, or \
-                 {with_season} with seasons too",
+                 {with_season} with seasons too, or {with_seasonal} with seasonal people too",
                 numbers.len()
             ));
         }
@@ -176,6 +182,7 @@ impl Network {
         let repair_later_facts = take(REPAIR_LATER_FACTS.len());
         conversion_facts.extend(take(CONVERSION_FACTS_WITH_SEASON.len()));
         buying_facts.extend(take(BUYING_FACTS_WITH_SEASON.len()));
+        let seasonal_facts = take(SEASONAL_FACTS.len());
 
         let job_start = for_all[1];
         let mut repair_start = job_start;
@@ -189,6 +196,7 @@ impl Network {
             next_bike_facts,
             job_later_facts,
             repair_later_facts,
+            seasonal_facts,
             job_start,
             repair_start,
             own,
@@ -403,6 +411,33 @@ impl Network {
         Some(buying::from_scores(factory, floor, material, scores))
     }
 
+    /// How many seasonal people come. `None` if it never learned that. The week is the only option.
+    ///
+    /// A new network scores 0, and everybody comes. A clear no, -`YES`, is nobody, and between the two it
+    /// goes evenly. So about half of the copies that a training tries send somebody home, with some seeds
+    /// more and with others fewer. If -1 were nobody, 1 in 20 did, and with half of the seeds a small
+    /// training never found out that this can be better.
+    ///
+    /// Only what the facts add counts. The last layer is shared by all choices, so learning which job is
+    /// next also moves the score of a week without any facts, and would send people home by accident.
+    pub fn seasonal_people(
+        &self,
+        factory: &Factory,
+        floor: &Floor,
+        asked: WeekOfShift,
+    ) -> Option<usize> {
+        if self.seasonal_facts.is_empty() {
+            return None;
+        }
+        let week = WeekToCome::new(factory, floor, asked)?;
+        let counts = &self.seasonal_facts;
+        let score = self.scores_of(&[0.0; UNITS], counts, SEASONAL_FACTS, &[week])[0];
+        let one_week = 0..1;
+        let without_facts = self.compare(vec![[0.0; UNITS]], &[one_week])[0];
+        let score = f64::from((score - without_facts) / YES);
+        Some(seasonal::from_score(factory, asked, score))
+    }
+
     /// The score of each option of one choice: all jobs, or all repairs. `facts` holds those of
     /// the first option, then those of the second, and so on. The facts of the other kind are 0,
     /// and 0 times anything adds nothing, so they are left out.
@@ -581,7 +616,8 @@ fn bend(units: Units) -> Units {
 ///
 /// `with_more`: for a factory where machines can be converted. `with_sooner`: also for one
 /// with express parts or mechanics who are called in, and these rows are never without the ones before them.
-/// The same goes for `with_stock`, for `with_large`, for `with_waiting` and for `with_season`.
+/// The same goes for `with_stock`, `with_large`, `with_waiting`, `with_season` and `with_seasonal`. The rows
+/// about seasonal people begin at 0 too: then everybody comes.
 pub fn first_sizes(
     with_more: bool,
     with_sooner: bool,
@@ -589,8 +625,10 @@ pub fn first_sizes(
     with_large: bool,
     with_waiting: bool,
     with_season: bool,
+    with_seasonal: bool,
 ) -> Vec<f64> {
     let inputs = JOB_FACTS.len() + REPAIR_FACTS.len() + 1;
+    let with_season = with_season || with_seasonal;
     let with_waiting = with_waiting || with_season;
     let with_large = with_large || with_waiting;
     let with_stock = with_stock || with_large;
@@ -620,10 +658,24 @@ pub fn first_sizes(
             if_season(BUYING_FACTS_WITH_SEASON.len()),
             one_of(BUYING_FACTS.len()),
         ),
+        (
+            if with_seasonal {
+                SEASONAL_FACTS.len()
+            } else {
+                0
+            },
+            0.0,
+        ),
     ];
     rows.into_iter()
         .flat_map(|(rows, size)| vec![size; rows * UNITS])
         .collect()
+}
+
+/// Where the rows about seasonal people are, in a network of so many numbers. Nowhere if it learned without.
+pub fn about_seasonal_people(numbers: usize) -> Range<usize> {
+    let before = first_sizes(true, true, true, true, true, true, false).len();
+    before.min(numbers)..numbers
 }
 
 #[cfg(test)]

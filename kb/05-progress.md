@@ -86,11 +86,14 @@ depends on. The days until material is there were kept by bike, but they depend 
 Both methods learn in Rust now (E18-S02), number for number the same in the terminal and in the browser, and each goes on from the file of the other. So the website can train without a second
 copy of the learning (E18-S05). The random numbers are other ones than before: a training from before can't go on. The published methods are the same.
 A quiet season earns money (Leo, D-073, E20-S05 part 1): some people are seasonal and only come in the weeks when they are asked for. With the expert rule the small factory earns
-$11,731 ± 2,282 a week in one, where it lost about $20,000. Part 2 lets the network and the genetic algorithm choose how many come.
+$11,731 ± 2,282 a week in one, where it lost about $20,000. The network and the genetic algorithm learn by themselves how many come (part 2), and whoever was
+promised a week is paid all of it. On in the example files with seasons until the big training.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-28 · An answer that can't go below nobody or above everybody is a trap for learning: past the edge all copies answer the same. Test a new choice with several seeds, and count how
+  many copies answer differently at the end. One seed looked fine; five of six were stuck.
 - 2026-12-28 · "Nobody knows the future" needs a test that takes the future away, not only one that changes it: with no orders at all in the last week the learners bought
   differently in the first one, because they could see when the last order comes.
 - 2026-12-27 · For each new rule, let a reviewer play against it on purpose. Reputation as a share of the bikes due in a week looked right and every test agreed, but being late on

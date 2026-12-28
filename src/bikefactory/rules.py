@@ -69,6 +69,10 @@ WAITING_FACTS: Mapping[str, str] = {
 SEASON_FACTS: Mapping[str, str] = {
     name: group for name, group, *_ in bikefactory_core.season_facts()
 }
+# And of a week for which seasonal people can be asked (D-073).
+SEASONAL_FACTS: Mapping[str, str] = {
+    name: group for name, group, *_ in bikefactory_core.seasonal_facts()
+}
 # In the order in which Rust wants their weights.
 ALL_FACTS: Mapping[str, str] = {
     **FACTS,
@@ -78,6 +82,7 @@ ALL_FACTS: Mapping[str, str] = {
     **LARGE_FACTS,
     **WAITING_FACTS,
     **SEASON_FACTS,
+    **SEASONAL_FACTS,
 }
 
 # The genetic algorithm and the network in data/ learned before these facts were there. That is
@@ -97,7 +102,8 @@ _PUBLISHED_WITH = "ab59f4e35a3b"
 def facts_in(factory: Factory) -> Mapping[str, str]:
     """What the AI sees in this factory. Each of these groups comes with all those before it, also
     where there is nothing to see for one of them: then its facts say 0."""
-    varies = factory.orders_vary is not None
+    seasonal = factory.seasonal_people is not None
+    varies = factory.orders_vary is not None or seasonal
     waits = factory.people_may_wait or varies
     fills_up = factory.has_large_machines or waits
     buys = bool(factory.stock) or fills_up
@@ -109,6 +115,7 @@ def facts_in(factory: Factory) -> Mapping[str, str]:
         **(LARGE_FACTS if fills_up else {}),
         **(WAITING_FACTS if waits else {}),
         **(SEASON_FACTS if varies else {}),
+        **(SEASONAL_FACTS if seasonal else {}),
     }
 
 
@@ -122,7 +129,7 @@ class Weights(RootModel[Mapping[str, _Weight]]):
     converted. Without `SOONER_FACTS` nobody pays for a machine to work again sooner. Without
     `STOCK_FACTS` the simple rule buys. Without `LARGE_FACTS` every large machine is filled up.
     Without `WAITING_FACTS` nobody waits on purpose. Without `SEASON_FACTS` it doesn't see the
-    season."""
+    season. Without `SEASONAL_FACTS` all seasonal people come."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -136,7 +143,9 @@ class Weights(RootModel[Mapping[str, _Weight]]):
         with_large = with_stock | LARGE_FACTS.keys()
         with_waiting = with_large | WAITING_FACTS.keys()
         with_season = with_waiting | SEASON_FACTS.keys()
-        known = (more, with_sooner, with_stock, with_large, with_waiting, with_season, published)
+        with_seasonal = with_season | SEASONAL_FACTS.keys()
+        first = more, with_sooner, with_stock, with_large
+        known = *first, with_waiting, with_season, with_seasonal, published
         if odd and odd not in known:
             raise ValueError(f"missing or unknown: {', '.join(sorted(odd))}. {_OTHER_FACTS}")
         return self
@@ -162,13 +171,14 @@ def new_network(
     with_large: bool = False,
     with_waiting: bool = False,
     with_season: bool = False,
+    with_seasonal: bool = False,
 ) -> Network:
     """Random numbers: it has learned nothing. `with_more`: for a factory that has more choices.
     `with_sooner`: for one with express parts, or with mechanics who are called in or stay.
     `with_stock`: for one that has to buy its material. `with_large`: for one that has large
     machines. `with_waiting`: for one where people may wait on purpose. `with_season`: for one where
-    orders go up and down."""
-    has = with_more, with_sooner, with_stock, with_large, with_waiting, with_season
+    orders go up and down. `with_seasonal`: for one with seasonal people."""
+    has = with_more, with_sooner, with_stock, with_large, with_waiting, with_season, with_seasonal
     kinds = max((kind for kind, yes in enumerate(has, start=1) if yes), default=0)
     return Network(tuple(bikefactory_core.new_network(seed, kinds)))
 
@@ -205,10 +215,15 @@ def sees_the_season(network: Network) -> bool:
     return len(network.numbers) > len(bikefactory_core.network_first_sizes(*_first(5)))
 
 
-def _first(kinds: int) -> tuple[bool, bool, bool, bool, bool, bool]:
+def can_ask_for_people(network: Network) -> bool:
+    """Whether it has numbers for `SEASONAL_FACTS`. If not, all seasonal people come."""
+    return len(network.numbers) > len(bikefactory_core.network_first_sizes(*_first(6)))
+
+
+def _first(kinds: int) -> tuple[bool, bool, bool, bool, bool, bool, bool]:
     """That it has the first so many of `MORE_FACTS`, `SOONER_FACTS`, `STOCK_FACTS`, `LARGE_FACTS`,
-    `WAITING_FACTS`, `SEASON_FACTS`: each comes with all those before it."""
-    return kinds > 0, kinds > 1, kinds > 2, kinds > 3, kinds > 4, kinds > 5
+    `WAITING_FACTS`, `SEASON_FACTS`, `SEASONAL_FACTS`: each comes with all those before it."""
+    return kinds > 0, kinds > 1, kinds > 2, kinds > 3, kinds > 4, kinds > 5, kinds > 6
 
 
 def learned_from_few(rule: "Rule") -> bool:
@@ -233,12 +248,10 @@ Rule = (
 def can_choose(rule: Rule, facts: str) -> bool:
     """Whether it has an answer of its own to the questions about these facts: "conversion",
     "sooner for money", "buying", "goes in too", "job later", "repair later" or "seasonal people".
-    Those who learn can't answer the last one yet, so all these people come. Whoever has none
-    converts no machine, pays for no help and lets nobody wait: no other rule answers instead. Only
-    what to buy is then left to the simple rule, and a large machine is filled up. The rules that
-    learn nothing always do that last one."""
-    if facts == "seasonal people":
-        return not isinstance(rule, Weights | Network)
+    Whoever has none converts no machine, pays for no help, lets nobody wait and has all seasonal
+    people come: no other rule answers instead. Only what to buy is then left to the simple rule,
+    and a large machine is filled up. The rules that learn nothing always do that last one, and ask
+    for enough people."""
     match rule:
         case Weights():
             return facts in {ALL_FACTS[name] for name in rule.root}
@@ -249,6 +262,7 @@ def can_choose(rule: Rule, facts: str) -> bool:
                 "goes in too": can_fill_up,
                 "job later": can_wait,
                 "repair later": can_wait,
+                "seasonal people": can_ask_for_people,
             }
             return answers.get(facts, has_more_choices)(rule)
         case ExpertSettings() if facts == "repair later":
@@ -256,7 +270,7 @@ def can_choose(rule: Rule, facts: str) -> bool:
         case ExpertSettings():
             return facts != "buying" or rule.days_to_spare is not None
         case _:
-            return facts == "goes in too"
+            return facts in ("goes in too", "seasonal people")
 
 
 def what_it_cant_choose(rule: Rule, factory: Factory) -> str:
@@ -408,9 +422,11 @@ def _facts_fingerprint(
     with_large: bool,
     with_waiting: bool,
     with_season: bool,
+    with_seasonal: bool,
 ) -> str:
     """Of the names, groups, scales and limits. A fact that gets another meaning needs another
     name: that can't be seen from here."""
+    with_season = with_season or with_seasonal
     with_waiting = with_waiting or with_season
     with_large = with_large or with_waiting
     with_stock = with_stock or with_large
@@ -420,6 +436,7 @@ def _facts_fingerprint(
     more += bikefactory_core.large_facts() if with_large else []
     more += bikefactory_core.waiting_facts() if with_waiting else []
     more += bikefactory_core.season_facts() if with_season else []
+    more += bikefactory_core.seasonal_facts() if with_seasonal else []
     return _fingerprint(json.dumps(bikefactory_core.facts() + more))
 
 
@@ -433,7 +450,7 @@ def learned_in(factory: Factory, trained: Mapping[str, str | int | float]) -> bo
 
 
 def _knows_todays_facts(trained: Mapping[str, str | int | float]) -> bool:
-    known = [_facts_fingerprint(*_first(kinds)) for kinds in range(7)]
+    known = [_facts_fingerprint(*_first(kinds)) for kinds in range(8)]
     return trained.get("facts_fingerprint") in [*known, _PUBLISHED_WITH]
 
 
@@ -546,6 +563,7 @@ def _with_fingerprints(
             factory.has_large_machines,
             factory.people_may_wait,
             factory.orders_vary is not None,
+            factory.seasonal_people is not None,
         ),
     }
 

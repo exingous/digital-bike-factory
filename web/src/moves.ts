@@ -14,6 +14,7 @@ export type Moves = {
   rides: Ride[][]; // of each cart
   blocks: Block[];
   waits: { workers: Wait[][]; mechanics: Wait[][] }; // on purpose, of each person
+  seasonal: Map<number, number[]>; // of each seasonal worker, the weeks in which they come, from 0
   closes: number; // for the last time
 };
 
@@ -168,7 +169,17 @@ export function movesOf(
     mechanics: factory.numbers.mechanics.map(() => []),
   };
 
+  const seasonalShifts = factory.numbers.seasonal?.shifts ?? [];
+  const seasonal: Moves["seasonal"] = new Map(
+    seasonalShifts.flatMap(({ people }) => people.map((worker) => [worker, []])),
+  );
+
   for (const event of events) {
+    if (event.what === "asked for") {
+      const come = seasonalShifts[event.shift].people.slice(0, event.people);
+      for (const worker of come) seasonal.get(worker)?.push(event.week);
+      continue;
+    }
     if ("isWorker" in event) {
       const own = waits[event.isWorker ? "workers" : "mechanics"][event.person];
       if (event.what === "waits") own.push({ from: event.minute, until: NEVER });
@@ -337,7 +348,7 @@ export function movesOf(
   giveSlots(orders, factory.areas.length);
   const closes = (week.days - 1) * MINUTES_PER_DAY + factory.numbers.open_minutes; // for the last time
   const blocks = blocksOf(orders, closes);
-  return { orders, jobs, repairs, conversions, rides, blocks, waits, closes };
+  return { orders, jobs, repairs, conversions, rides, blocks, waits, seasonal, closes };
 }
 
 /** What a machine is for at this minute. During a conversion already its new step, as in Rust. */
