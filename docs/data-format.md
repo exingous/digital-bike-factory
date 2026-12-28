@@ -580,6 +580,7 @@ same seed gives the same file.
 | `blocked_machine_wins` | won per machine that is blocked because the area where this bike stands is full, 3 at most |
 | `conversion_must_ease` | not marks: how much less busy the busier of the two steps must get for a [conversion](#converting-a-machine) |
 | `help_must_win_hours` | not marks: opening hours that a van or a mechanic from home must win. Not tuned: 1 |
+| `waits_times_the_colour_change` | not marks: where people may [wait on purpose](#waiting-on-purpose), so many times the minutes of a change of colour, for a machine in the right colour. `tune` leaves it at 2 |
 | `days_to_spare` | not marks: of [a material](#material-and-the-warehouse) that 100 bikes a day need, it wants enough for so many usual days more than a delivery takes. With a quarter of the bikes, twice as many. Without this setting the simple rule buys |
 | `express_days_to_spare` | the same for what it buys by express |
 
@@ -979,7 +980,20 @@ A tunnel that needs 4 people never gets them if everybody who comes free is sent
 - **It counts until something changes**: a job or a repair ends, a bike arrives, a cart fetches one, a machine breaks, a part is there,
   a shift begins, or somebody who waits goes home. Then the same question comes again, never twice in one minute.
 - **A run always ends.** Whoever never starts anything reaches the last evening, and pays for every bike that is not finished.
-- **Who waits.** A method that never learned it never does, and neither do the simple rules. The expert rule learns it in E15-S14.
+- **Who waits.** A method that never learned it never does, and neither do the simple rules.
+- **When the expert rule waits**: it doesn't change the colour of a machine if another one that has the right colour already should be free
+  within 2 times the minutes that the change takes. That is 16 minutes in the small factory, and 30 before a tunnel of the mega factory. The
+  bike waits for that machine, and whoever could paint it takes another job, or waits too. A machine is free when the plan says so: it can
+  take longer. Its mechanics never wait.
+
+What that brings the expert rule, in dollars a week, on normal tuning runs that chose nothing (small: 7001 to 7100, mega: 7001 to 7024):
+
+| Orders | Small factory | Mega factory |
+|---|---|---|
+| few: 130 bikes a day, 650 in the mega factory | +3,935 ± 145 | +6,241 ± 311 |
+| 200, 1,000 | +4,556 ± 332 | +2,642 ± 248 |
+| as in the files: 250, 1,250 | +3,845 ± 450 | +2,791 ± 1,095 |
+| many: 270, 1,350 | +4,014 ± 293 | +2,433 ± 1,417 |
 
 **What an AI knows about it**: 15 facts more about a job and 6 about a repair. Only plans count, as anybody in the factory
 could know them: how long a job really takes, what will break and which orders come is in none of them.
