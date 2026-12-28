@@ -49,7 +49,7 @@ export function Table(props: {
     const [first, second] = place.split(".");
     return first === "steps" ? second : first;
   };
-  const known = [...file.steps, "bikes_per_day", "mechanics"];
+  const known = [...file.steps, "bikes_per_day", "mechanics", "machines_to_buy"];
   const why = (what: string, more: Mistake[] = []) => (
     <Why mistakes={[...mistakes.filter((one) => about(one) === what), ...more]} />
   );
@@ -199,20 +199,41 @@ export function Why({ mistakes }: { mistakes: Mistake[] }) {
   ));
 }
 
-/** A number with − and +, that can also be typed. It counts when the visitor is done with it. */
-export function Count(props: {
+type NumberProps = {
   name: string;
   value: number;
   least?: number;
   most: number;
-  step?: number;
   onChange: (value: number) => void;
-}) {
+};
+
+/** A number that can be typed. It counts when the visitor is done with it, as near as the limits allow. */
+export function Typed({ name, value, least = 0, most, onChange }: NumberProps) {
+  const shown = value.toLocaleString("en-US");
+  return (
+    <input
+      key={value} // what was typed goes when the number changes
+      inputMode="numeric"
+      aria-label={name}
+      defaultValue={shown}
+      onFocus={({ target }) => target.select()}
+      onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
+      onBlur={({ target }) => {
+        const typed = Number(target.value.replaceAll(",", ""));
+        if (target.value.trim() !== "" && Number.isFinite(typed)) {
+          const next = Math.min(Math.max(Math.round(typed), least), most);
+          if (next !== value) onChange(next);
+        }
+        target.value = shown;
+      }}
+    />
+  );
+}
+
+/** The same between − and +. */
+export function Count(props: NumberProps & { step?: number }) {
   const { name, value, least = 0, most, step = 1, onChange } = props;
-  const set = (wanted: number) => {
-    const next = Math.min(Math.max(Math.round(wanted), least), most);
-    if (next !== value) onChange(next);
-  };
+  const set = (wanted: number) => onChange(Math.min(Math.max(wanted, least), most));
   return (
     <span className="count">
       <button
@@ -223,19 +244,7 @@ export function Count(props: {
       >
         −
       </button>
-      <input
-        key={value} // what was typed goes when the number changes
-        inputMode="numeric"
-        aria-label={name}
-        defaultValue={value}
-        onFocus={({ target }) => target.select()}
-        onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
-        onBlur={({ target }) => {
-          const typed = Number(target.value);
-          if (target.value.trim() !== "" && Number.isFinite(typed)) set(typed);
-          target.value = String(value);
-        }}
-      />
+      <Typed {...{ name, value, least, most, onChange }} />
       <button
         type="button"
         aria-label={`${name}: more`}
