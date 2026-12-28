@@ -61,7 +61,7 @@ from bikefactory.rules import (
     method_called,
     new_network,
 )
-from bikefactory.runs import Kind, Pool, Run, Runs, training
+from bikefactory.runs import Kind, Pool, Run, Runs, luck_for_rust, training
 from bikefactory.simulator import (
     Breakdown,
     BreakdownEvent,
@@ -122,9 +122,10 @@ import { playWeek, waysOf } from "./src/simulator.ts";
 initSync({ module: readFileSync("../rust/web/pkg/bikefactory_core_bg.wasm") });
 const asked = JSON.parse(readFileSync(0, "utf8"));
 // The weeks of these tests are not only those that the page makes up by itself.
-const openWeek = ({ numbers }, { orders, percents, breakdowns, needs_reputation, days }) => {
+const openWeek = ({ numbers }, week) => {
+  const { orders, percents, breakdowns, needs_reputation, days, season } = week;
   const bikes = orders.flatMap(({ quantity, ...bike }) => Array(quantity).fill(bike));
-  return new Simulation(numbers, bikes, percents, breakdowns, needs_reputation, days);
+  return new Simulation(numbers, bikes, percents, breakdowns, needs_reputation, days, season);
 };
 """
 
@@ -396,7 +397,7 @@ def shorter(run: Run) -> Run:
 
 def for_page(run: Run) -> dict[str, Any]:
     """The week as the page has it, and what the page must not see of it."""
-    numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns)
+    numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns, run.season)
     orders, bikes = [], iter(numbers["orders"])
     for order in orders_in_a_row(run.days):
         first, *_ = [next(bikes) for _ in order.bikes]
@@ -464,11 +465,13 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
         new_network(1, with_stock=True),  # it also buys the material
         new_network(1, with_large=True),  # it also says which bikes go into a large machine
         new_network(1, with_waiting=True),  # it also lets people wait on purpose
+        new_network(1, with_season=True),  # it also sees what season it is
     ):
         rules.append(Network([number or luck.gauss(0, 0.3) for number in new.numbers]))
     hard = shorter(Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, "hard"))
     runs = [website_week(1), hard, *_awkward_runs()]
     runs[::3] = [with_waiting(run) for run in runs[::3]]
+    runs[::2] = [replace(run, season=130) for run in runs[::2]]
     asked = [for_page(run) | {"rules": [rule_for_rust(rule) for rule in rules]} for run in runs]
     answers = iter(ask_node(PLAY_WEEKS, asked))
 
@@ -503,11 +506,11 @@ import { openWeek as makeUp } from "./src/simulator.ts";
 
 const factory = JSON.parse(readFileSync("src/files/factory.json", "utf8"));
 const method = { rule: "quickest-first" };
-for (const [pool, number, kind, reputation] of asked) {
-  const run = new MadeUpRun(factory.luck, pool, number, kind);
-  const start = run.start({ ...factory.numbers, reputation });
+for (const [pool, number, kind, luck, numbers] of asked) {
+  const run = new MadeUpRun(luck, pool, number, kind);
+  const start = run.start(numbers);
   const { events, profit } = await playWeek(start, method);
-  const { week } = makeUp(factory, number);
+  const { week } = makeUp({ ...factory, luck, numbers }, number);
   const orders = [...run.orders()];
   console.log(JSON.stringify({ days: run.days(), orders, events, profit, week }));
 }
@@ -526,14 +529,19 @@ for (const [pool, number] of [["test", 1], ["website", 1.5], ["holidays", 1]]) {
 def test_the_browser_makes_up_the_same_runs_as_python_but_never_a_test_run() -> None:
     factory = load_factory(ROOT / "data/factory.json")
     with_rule = load_factory(ROOT / "data/factory-with-reputation.json")
+    stock = load_factory(ROOT / "data/factory-with-stock.json").stock
+    with_seasons = load_factory(ROOT / "data/factory-with-seasons.json")
+    with_seasons = with_seasons.model_copy(update={"stock": stock})
     asked: list[tuple[Pool, int, Kind, Factory]] = [
         ("website", 12, "normal", factory),
         ("tuning", 1, "hard", factory),
         ("tuning", 1, "hard", with_rule),  # many are late, so some orders never come
         ("training", 999_999_999, "calm", factory),
+        # What the simple rule buys says whether the browser knows the season too.
+        ("website", 5, "normal", with_seasons),
     ]
     *answers, test_run, half, unknown = ask_node(
-        MAKE_UP, [(*which, factory_for_rust(it).get("reputation")) for *which, it in asked]
+        MAKE_UP, [(*which, luck_for_rust(it), factory_for_rust(it)) for *which, it in asked]
     )
     assert "Test runs are only for the results" in test_run
     assert "not a whole number" in half

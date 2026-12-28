@@ -25,7 +25,10 @@ export function Help(props: {
   isFlat: boolean;
 }) {
   const { factory, players, week, isFlat } = props;
-  const { numbers, machines, bikesPerDay } = factory;
+  const { numbers, machines, bikesPerDay, luck } = factory;
+  const onAverage = luck.orders_vary
+    ? " on average, in busy times more and in quiet ones fewer"
+    : "";
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <>
@@ -53,11 +56,11 @@ export function Help(props: {
         </form>
         <p>
           A simulated bike factory: {machines.length} machines, {numbers.workers.length} workers in
-          two shifts, orders for {bikesPerDay} bikes a day. An order is up to a dozen equal bikes,
-          due in one to three weeks. Most orders come on a Monday, and the factory has to take them
-          all. A worker can only do some of the ten steps, and only a few bikes can wait before each
-          one. Whoever runs the factory decides which worker makes which bike next, which machine is
-          repaired first, and whether a machine becomes one for another step.
+          two shifts, orders for {bikesPerDay} bikes a day{onAverage}. An order is up to a dozen
+          equal bikes, due in one to three weeks. Most orders come on a Monday, and the factory has
+          to take them all. A worker can only do some of the ten steps, and only a few bikes can
+          wait before each one. Whoever runs the factory decides which worker makes which bike next,
+          which machine is repaired first, and whether a machine becomes one for another step.
         </p>
         {players.map(
           ({ name, title, cant, waits }) =>
