@@ -3584,7 +3584,8 @@
             "E15-S14",
             "E20-S03",
             "E20-S04",
-            "E21-S05"
+            "E21-S05",
+            "E19-S04"
           ],
           "priority": "must",
           "size": "L",
@@ -4475,7 +4476,14 @@
           },
           "tags": [],
           "check": "`bikefactory show factory` with the new file",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              103
+            ],
+            "model": "opus",
+            "tokens": 128119
+          }
         },
         {
           "id": "E19-S03",
@@ -4504,6 +4512,35 @@
           },
           "tags": [],
           "check": "`make demo`, then switch to the mega factory",
+          "status": "todo"
+        },
+        {
+          "id": "E19-S04",
+          "title": "Play the mega factory faster",
+          "type": "feature",
+          "user_story": "As Leo, I want a week in the mega factory to play much faster, so that its training fits in a night.",
+          "description": "Measured in E19-S02: a week takes the network 3.2 s, the genetic algorithm 2.5 s, the expert rule 0.8 s (small factory: network 0.3 s). Half of the time goes to scoring options, a quarter to collecting the facts about all unfinished bikes at every choice, a fifth to listing the options. First idea: keep the collected facts while a machine is being loaded. The build setting `lto` brought only 3%.",
+          "acceptance_criteria": [
+            "Every run gives the same log and the same money as before, in both factories",
+            "A week in the mega factory takes the network at most half as long as before",
+            "It says how long one training of the network and one of the genetic algorithm would take there"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E19-S02"
+          ],
+          "priority": "must",
+          "size": "M",
+          "estimate": {
+            "tokens": 150000,
+            "model": "opus",
+            "why": "touches the simulator, the AI or the published numbers",
+            "effort": "xhigh"
+          },
+          "tags": [],
+          "check": "the same runs before and after, with their seconds",
           "status": "todo"
         }
       ]
