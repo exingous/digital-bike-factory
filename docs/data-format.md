@@ -58,6 +58,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `new_orders.rush_percent` | how many orders are rush orders, on average, 0 to 100 | `10` |
 | `new_orders.due_after_working_days.calm`, `.normal`, `.hard`, `.rush` | an order is due so many working days after it came, from `shortest` to `longest`, each moment as likely | `{"shortest": 10, "longest": 15}` |
 | `orders_vary` | optional: how much [the orders go up and down](#orders-that-go-up-and-down), see there | |
+| `seasonal_people` | optional: who only works [in the weeks when they are asked for](#seasonal-people), see there | |
 | `conversions` | optional: which machines a mechanic can [turn into which](#converting-a-machine), see there | |
 | `express_parts` | optional: when a van can [bring a part sooner](#an-express-part), see there | |
 | `mechanic_stays` | optional: when a mechanic [stays to end a repair](#a-mechanic-who-stays), see there | |
@@ -139,6 +140,7 @@ lists them for a run: how often it was asked, how often there was nothing to cho
 | [Pay the mechanic to stay and finish?](#a-mechanic-who-stays) | when a shift ends in the middle of a repair | 12 | the next mechanic does the rest |
 | [Who else comes to a large machine?](#large-machines) | when a job needs more people, once for each | none in this factory | it can't say no: the job has begun |
 | [Which bike goes in too, or start?](#large-machines) | while there is room in the machine and a bike that fits | none in this factory | the machine starts with room left |
+| [How many seasonal people come?](#seasonal-people) | on Monday morning, for each shift and the week after | none in this factory | it is a number, from 0 to all of them |
 
 (The expert rule in 20 tuning runs, with everything allowed. In `data/factory.json` the last three are switched off, and the
 game doesn't ask them. Nobody may wait there either. For 1 job in 11 and 9 repairs in 10 only one was possible, so there was nothing to choose.)
@@ -463,6 +465,40 @@ bikes a day on average, and `data/mega-factory-with-seasons.json` with 1,000.
 
 The report says for every run of more than a week what each week brought, what was built, and what was left when it was over.
 
+### Seasonal people
+
+```sh
+uv run bikefactory run --week 1 --pool tuning --rule expert --factory data/factory-with-seasons.json   # a quiet season: nobody of them comes
+uv run bikefactory run --week 3 --pool tuning --rule expert --factory data/factory-with-seasons.json   # a busy one: all of them come
+```
+
+Some people only work in the weeks when they are asked for, so that a quiet season has fewer wages to pay
+([D-073](../kb/04-decisions.md)). `data/factory.json` and `data/mega-factory.json` have none, and play exactly as if this didn't exist. In
+`data/factory-with-seasons.json` 8 of the 40 workers are seasonal, 4 in each shift, and in `data/mega-factory-with-seasons.json` 24 of the 120.
+
+| Field of `seasonal_people` | Meaning | Example |
+|---|---|---|
+| `people` | names of `workers`. Of each shift, the first ones in this list come first | `["Karim", "Nora", ...]` |
+| `wage_an_hour` | what each of them costs for all the hours of the shift, in the weeks when they come | `33` |
+| `where_from.<entry>` | "invented", or where it was found, as for `money` | |
+
+- **Only a number**: whoever runs the factory says how many come, and never who.
+- **A week ahead**: on Monday morning, when the orders of that minute are known, the game asks for each shift how many come in the week after this one. So nobody
+  is called or sent home from one day to the next. The first week of a run has no Monday before it: that morning asks for this week too.
+- **After the last week with orders** the game goes on asking, and they are paid like everybody else until the last bike is finished.
+- **Who doesn't come** gets no job and no wage, and is in no fact: not among the free workers, nor among those who will be there later. The report counts how busy the
+  others were.
+- **Without any of them** somebody of each shift must still know each step, and a large machine must have enough people. Else the file is refused.
+- **The simple rules and the expert rule** ask for enough people for the work. For the week after this one that is
+  - what this season usually brings, or nothing after the last week with orders,
+  - and what this week should leave: all bikes that were ordered and are not finished, and those that this season should still bring this week, less what everybody can do in it.
+
+  They reckon that everybody has something to do 90% of the time, at speed 1.0. What the others can't do in that week is for the seasonal people, the same share of them in
+  each shift, rounded up. (On tuning runs 100% earned 2% more in the small factory, and 80% 3% more in the mega factory.)
+- **The genetic algorithm and the network** have not learned to answer this yet, so for them everybody comes.
+
+The fixed costs of a day are lower in these two files than in the ones that they are the same as: those were set for 250 and 1,250 bikes a day, not for 200 and 1,000.
+
 ## How a run is scored
 
 Everybody plays for [profit](#what-a-run-earns) ([D-046](../kb/04-decisions.md)). `bikefactory run` starts with it, and
@@ -509,6 +545,7 @@ Each amount belongs to one event of the run and is rounded to whole cents (a hal
 | Repair parts | when the machine breaks |
 | Express parts | when they are ordered, on top of the repair parts |
 | Converted machines | when the mechanic begins, also if a breakdown then stops it |
+| Seasonal people | only with [seasonal people](#seasonal-people): their wages, each day of the weeks in which they come, until the last bike is finished |
 | Work after the shift | for the minutes a worker needs to end a job after the shift, on top of the wages |
 | Mechanics who stay | when their shift ends, for all the minutes they stay, on top of the wages |
 | Mechanics called in | when somebody calls, for the whole repair, on top of the wages |

@@ -80,6 +80,7 @@ def price_list(factory: Factory, factory_file: str | Path) -> str:
         "Express part": f"{shown(money.express_part)} on top of that, if a van brings the part",
         "Work after the shift": f"{shown(money.hour_of_work_after_the_shift)} an hour, to end a "
         "job that was started in time",
+        **_seasonal(factory),
         "Mechanic who stays": f"{shown(money.hour_of_a_mechanic_who_stays)} an hour, to end a "
         "repair after the shift",
         "Mechanic called in": _call(factory, shown(money.hour_of_a_mechanic_called_in)),
@@ -92,7 +93,8 @@ def price_list(factory: Factory, factory_file: str | Path) -> str:
         "Wear of the machines": each_day.wear_of_the_machines,
         "Insurance and office": each_day.insurance_and_office,
     }
-    people = f"{len(factory.workers)} workers at {shown(money.wages_an_hour.worker)} an hour"
+    always_there = len(factory.workers) - sum(map(len, map(factory.seasonal_in, factory.shifts)))
+    people = f"{always_there} workers at {shown(money.wages_an_hour.worker)} an hour"
     if factory.mechanics:
         people += f", {len(factory.mechanics)} mechanics at {shown(money.wages_an_hour.mechanic)}"
     always = {
@@ -115,6 +117,16 @@ def price_list(factory: Factory, factory_file: str | Path) -> str:
             + _lines({_TITLES[name]: where for name, where in money.where_from.items()}),
         ]
     )
+
+
+def _seasonal(factory: Factory) -> dict[str, str]:
+    if factory.seasonal_people is None:
+        return {}
+    an_hour = amount(cents(factory.seasonal_people.wage_an_hour), money_of(factory).currency)
+    return {
+        "Seasonal people": f"{an_hour} an hour, for all of the shift, for each of "
+        f"{len(factory.seasonal_people.people)} people in the weeks when they are asked for"
+    }
 
 
 def _customers_lost(factory: Factory) -> dict[str, str]:
@@ -153,6 +165,7 @@ _REASONS: dict[Reason, str] = {
     "repair parts": "Repair parts",
     "express part": "Express parts",
     "work after the shift": "Work after the shift",
+    "seasonal people": "Seasonal people",
     "mechanic who stays": "Mechanics who stay",
     "mechanic called in": "Mechanics called in",
     "conversion": "Converted machines",
@@ -207,6 +220,7 @@ def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
         "repair parts": count(sums.times["repair parts"], "breakdown"),
         "express part": count(sums.times["express part"], "van"),
         "work after the shift": count(sums.times["work after the shift"], "job"),
+        "seasonal people": "in the weeks when they came",
         "mechanic who stays": count(sums.times["mechanic who stays"], "repair"),
         "mechanic called in": count(sums.times["mechanic called in"], "call"),
         "conversion": count(sums.times["conversion"], "conversion"),
@@ -244,6 +258,7 @@ def _reason_by_reason(sums: Accounts, shown: _Shown, details: Mapping[Reason, st
         "lost customers",
         "conversion",
         "express part",
+        "seasonal people",
         "mechanic who stays",
         "mechanic called in",
     )
