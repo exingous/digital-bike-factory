@@ -72,7 +72,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `machines[].id` | machine name, unique | `"cut-1"` |
 | `machines[].step` | the step it performs; a step may have several machines | `"Cut"` |
 | `machines[].also`, `.in_one_go`, `.bikes`, `.people`, `.minutes`, `.colour_change_minutes` | optional: a [large machine](#large-machines) | see there |
-| `machines_to_buy[]` | optional, and only with `money`: which [machines can be bought and sold](#machines-to-buy), see there | |
+| `machines_to_buy[]`, `money_to_invest` | optional, and only with `money`: which [machines can be bought](#machines-to-buy), see there | |
 | `map` | optional: where everything stands ([below](#the-map)) | see below |
 | `map.metres_per_square`, `map.metres_per_minute` | size of a square and pace of a cart, integers, 1 to 1000 | `6`, `60` |
 | `map.signs.<letter>` | the step that the letter stands for in the drawing; each step has one, A to Z | `{"C": "Cut", ...}` |
@@ -1081,7 +1081,22 @@ uv run bikefactory show machines --factory data/mega-factory-with-machines-to-bu
 
 Each entry of the list `machines_to_buy` is one machine that the factory can buy ([D-058](../kb/04-decisions.md)). **The prices in
 `data/` are examples.** To see your own, copy the file inside `data/`, change them, and name it with `--factory`.
-Nothing is bought or sold in a run yet.
+No method buys anything. You decide it before a run, one sentence for each machine:
+
+```sh
+uv run bikefactory run --week 3 --days 20 --factory data/factory-with-machines-to-buy.json \
+  --change "day 6: buy Gear bench for row 4, column 8"
+```
+
+- It is paid that morning. It is delivered `there_after_working_days` later, stands on the map from then on, and whoever
+  knows its step uses it. It breaks down as often as the others.
+- `show floor` shows rows and columns. Without a map, leave out the place.
+- If one can't be done, nothing is played, and you read why: the square is taken, a machine or a door could not be reached
+  any more, or the money is not enough.
+- **The money**: a machine lasts much longer than a run. So the price goes out, and what the machine is still worth at the end
+  comes in. All machines together lose `wear_of_the_machines` a day, and each has a share of that by its price. In the small
+  factory a new Gear bench for $5,000 loses about $30 a day.
+- Nothing can be moved or sold in a run yet.
 
 ```json
 { "id": "Paint booth", "step": "Paint", "price": 35000, "sold_for": 10500, "there_after_working_days": 40, "where_from": "our supplier" }
@@ -1095,6 +1110,8 @@ Nothing is bought or sold in a run yet.
 | `sold_for` | what one gets for such a machine, 0 or more, never above `price` |
 | `there_after_working_days` | from the order to the delivery, integer, 1 to 1000 |
 | `where_from` | where these numbers were found, or "invented" |
+
+Beside the list, optional and invented in `data/`: `money_to_invest`, what you can spend on machines in a run.
 
 A method that learned in a factory is still made for it when these offers change, because no method buys a machine
 ([D-059](../kb/04-decisions.md)).

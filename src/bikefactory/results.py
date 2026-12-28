@@ -27,6 +27,7 @@ from bikefactory.simulator import (
     Event,
     ExpressEvent,
     JobEvent,
+    MachineEvent,
     MissingEvent,
     RepairEvent,
     Ride,
@@ -347,9 +348,14 @@ def _converted(log: Sequence[Event]) -> tuple[Converted, ...]:
 def _steps_of_machines(
     factory: Factory, log: Sequence[Event], end_of_run: int
 ) -> Mapping[str, Sequence[tuple[str | None, Span]]]:
-    """Which step each machine is at, from when until when. None while it is being converted."""
+    """Which step each machine is at, from when until when. None while it is being converted. One
+    that is bought only counts from its delivery on."""
+    news = [event for event in log if isinstance(event, MachineEvent)]
+    there_from = {machine.id: 0 for machine in factory.machines}
+    there_from |= {event.machine: end_of_run for event in news}
+    there_from |= {event.machine: event.minute for event in news if event.price is None}
     since: dict[str, tuple[str | None, int]] = {
-        machine.id: (machine.step, 0) for machine in factory.machines
+        machine.id: (machine.step, there_from[machine.id]) for machine in factory.machines
     }
     steps: dict[str, list[tuple[str | None, Span]]] = {machine: [] for machine in since}
     for event in log:
@@ -448,14 +454,13 @@ def _busy_shares(
         if isinstance(event, AskedForEvent):  # they are only there in the weeks when they come
             days_there = min(max(days - (event.week - 1) * WORKING_DAYS, 0), WORKING_DAYS)
             on_shift += event.people * days_there * factory.shifts[event.shift].minutes
-    each_machine = days * sum(end - start for start, end in somebody_here)
     at_step = Counter[str | None]()  # minutes, of all its machines
     for steps in steps_of.values():
         for step, span in steps:
             at_step[step] += _minutes_within(span, somebody_here, days)
     return Busy(
         days,
-        machines=busy.total() / (len(factory.machines) * each_machine),
+        machines=busy.total() / at_step.total(),
         workers=workers / on_shift,
         steps={
             step: MachineTime(*(did[step] / at_step[step] for did in (busy, blocked, broken)))

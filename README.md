@@ -30,6 +30,8 @@ uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.jso
 uv run bikefactory run --week 3 --rule expert                 # 3 made-up weeks of orders, and their jams
 uv run bikefactory run --week 3 --rule network                # a neural network that learned from nothing
 uv run bikefactory money --week 3 --rule network              # what those weeks earned, and what they cost
+uv run bikefactory run --week 3 --days 20 --factory data/factory-with-machines-to-buy.json \
+  --change "day 6: buy Gear bench for row 4, column 8"        # a month, with a machine more from day 16 on
 uv run bikefactory compare --weeks 50                         # six ways to choose, side by side
 uv run bikefactory show genetic                               # what the genetic algorithm learned
 make bench        # how long a run takes to make up and to play
