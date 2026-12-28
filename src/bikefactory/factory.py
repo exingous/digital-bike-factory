@@ -362,6 +362,16 @@ class OrdersVary(_Record):
     where_from: Frozen[Name]
 
 
+class SeasonalPeople(_Record):
+    """Some workers only come in the weeks when they are asked for (D-073). rust/src/seasonal.rs has
+    the rules."""
+
+    people: tuple[Name, ...]  # the first ones come first
+    wage_an_hour: float
+    # One for each entry above: "invented", or where it was found.
+    where_from: Frozen[Name]
+
+
 class Reputation(_Record):
     """Late orders cost reputation, and with it future orders (D-066). In points: with 100 every
     customer orders, with 95 only 95%. rust/src/reputation.rs has the rules."""
@@ -426,8 +436,10 @@ class Factory(_Record):
     reputation: Reputation | None = Field(default=None, exclude_if=lambda it: it is None)
     # Without it every week brings as many orders. Not written out then, as above.
     orders_vary: OrdersVary | None = Field(default=None, exclude_if=lambda it: it is None)
+    # Without it everybody always works. Not written out then, as above.
+    seasonal_people: SeasonalPeople | None = Field(default=None, exclude_if=lambda it: it is None)
     # For the reader: where the numbers of an entry were found, or that they are invented. `money`,
-    # `stock`, `reputation` and `orders_vary` have their own. Not written out if empty, as above.
+    # `stock` and the three after it have their own. Not written out if empty, as above.
     where_from: Frozen[Name] = Field(
         default_factory=lambda: FrozenMap({}), exclude_if=lambda said: not said
     )
@@ -477,6 +489,11 @@ class Factory(_Record):
             or self.people_may_wait
             or self.orders_vary is not None
         )
+
+    def seasonal_in(self, shift: str) -> tuple[str, ...]:
+        """The seasonal people of this shift, in the order in which they come."""
+        people = self.seasonal_people.people if self.seasonal_people else ()
+        return tuple(name for name in people if self.workers[name].shift == shift)
 
     def steps_of_a_job(self, machine_id: str, first: str, model: str) -> tuple[str, ...]:
         """The steps that a job does which begins with this one: several on a machine that does them

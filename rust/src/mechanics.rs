@@ -58,6 +58,7 @@ fn only_machines(floor: &Floor) -> Floor {
         bikes: Vec::new(),
         unfinished: Vec::new(),
         worker_is_busy: Vec::new(),
+        works: [Vec::new(), Vec::new()],
         worker_until: Vec::new(),
         areas: Vec::new(),
         loading: None,

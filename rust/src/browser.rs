@@ -377,6 +377,9 @@ impl Simulation {
             What::GoesInToo { trio, options } => (25, *options, self.trio_numbers(trio)),
             What::Waits(person) => (26, 0, person_numbers(person)),
             What::WaitsNoMore(person) => (27, 0, person_numbers(person)),
+            What::AskedFor { when, people } => {
+                (28, 0, vec![when.week, when.shift as u64, *people as u64])
+            }
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;

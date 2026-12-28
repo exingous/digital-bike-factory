@@ -28,6 +28,7 @@ from bikefactory.orders import Day, bikes_in_a_row
 from bikefactory.rules import ExpertSettings, Rule, load_expert, load_genetic, load_network
 from bikefactory.runs import Runs
 from bikefactory.simulator import (
+    AskedForEvent,
     BlockedEvent,
     Breakdown,
     BreakdownEvent,
@@ -123,7 +124,9 @@ def story_of(machine: str, played: Simulation) -> list[tuple[int, str]]:
             where = event.part.machine
         elif isinstance(event, CallEvent):
             where = event.call.machine
-        elif isinstance(event, DeliveryEvent | UsedEvent | MissingEvent | WaitEvent):
+        elif isinstance(
+            event, DeliveryEvent | UsedEvent | MissingEvent | WaitEvent | AskedForEvent
+        ):
             continue
         else:
             where = (event.breakdown if event.what == "breakdown" else event.repair).machine
@@ -733,6 +736,7 @@ def test_the_rules_of_the_floor_hold_on_many_random_days(seeds: range) -> None:
             happened["helps"],
             # No more bikes: not in the log.
             chose["Trio"] - happened["choice"] - noes["jobs"] - happened["helps"],
+            0,  # nobody is seasonal here
         ]
 
         finished = played.finished()

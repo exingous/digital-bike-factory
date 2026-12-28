@@ -934,6 +934,46 @@
       "title": "Score",
       "type": "object"
     },
+    "SeasonalPeople": {
+      "additionalProperties": false,
+      "description": "Some workers only come in the weeks when they are asked for (D-073). rust/src/seasonal.rs has\nthe rules.",
+      "properties": {
+        "people": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "People",
+          "type": "array"
+        },
+        "wage_an_hour": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Wage An Hour",
+          "type": "number"
+        },
+        "where_from": {
+          "additionalProperties": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Where From",
+          "type": "object"
+        }
+      },
+      "required": [
+        "people",
+        "wage_an_hour",
+        "where_from"
+      ],
+      "title": "SeasonalPeople",
+      "type": "object"
+    },
     "Shift": {
       "additionalProperties": false,
       "properties": {
@@ -1253,6 +1293,17 @@
     },
     "score": {
       "$ref": "#/$defs/Score"
+    },
+    "seasonal_people": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SeasonalPeople"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "shifts": {
       "additionalProperties": {

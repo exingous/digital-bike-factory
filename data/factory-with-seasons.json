@@ -10,5 +10,59 @@
       "week_percent": "invented",
       "model_times": "invented"
     }
+  },
+  "seasonal_people": {
+    "people": [
+      "Karim", "Nora", "Hugo", "Tom", "Julia", "Nadia", "Gabriel", "Zoe"
+    ],
+    "wage_an_hour": 33,
+    "where_from": {
+      "people": "invented: 8 of 40, 4 in each shift. Without them somebody of each shift still knows each step",
+      "wage_an_hour": "invented: a tenth more than the others, because they only come for some weeks"
+    }
+  },
+  "money": {
+    "currency": "$",
+    "bikes": {
+      "City":       { "price":  320, "materials": 240 },
+      "Kids":       { "price":  160, "materials": 125 },
+      "Road":       { "price":  600, "materials": 450 },
+      "Gravel":     { "price":  560, "materials": 410 },
+      "Mountain":   { "price":  540, "materials": 400 },
+      "E-City":     { "price":  780, "materials": 590 },
+      "E-Mountain": { "price": 1200, "materials": 900 },
+      "Cargo":      { "price":  840, "materials": 635 },
+      "Folding":    { "price":  400, "materials": 300 },
+      "Tandem":     { "price":  680, "materials": 540 },
+      "BMX":        { "price":  210, "materials": 155 },
+      "Race":       { "price": 1000, "materials": 720 }
+    },
+    "rush_order_pays_percent_more": 15,
+    "late_order_costs_percent": { "each_day": 5, "at_most": 50 },
+    "paint_for_a_colour_change": 30,
+    "energy_for_a_machine_hour": 4.80,
+    "repair_parts": { "small": 100, "medium": 400, "large": 2500 },
+    "express_part": 1500,
+    "hour_of_work_after_the_shift": 45,
+    "hour_of_a_mechanic_who_stays": 54,
+    "hour_of_a_mechanic_called_in": 54,
+    "conversion_of_a_machine": 400,
+    "wages_an_hour": { "worker": 30, "mechanic": 36 },
+    "each_day": { "rent": 3000, "wear_of_the_machines": 2000, "insurance_and_office": 4000 },
+    "where_from": {
+      "bikes": "invented: sold to shops, and about a quarter of the price is left after the materials",
+      "rush_order_pays_percent_more": "invented",
+      "late_order_costs_percent": "invented: 5 working days late, and an average bike has nothing left",
+      "paint_for_a_colour_change": "invented",
+      "energy_for_a_machine_hour": "invented",
+      "repair_parts": "invented",
+      "express_part": "30% more for the hurry is $750 (Intralox), and a van that drives 300 miles in 6 hours costs as much (Warp, AirFreight). Links in research_notes/choices",
+      "hour_of_work_after_the_shift": "invented: one and a half times the wage",
+      "hour_of_a_mechanic_who_stays": "one and a half times the wage, as US law asks after 40 hours a week (Department of Labor). At most 4 hours: invented, and 12 hours of rest are left before the next shift, where the European Union asks for 11. Links in research_notes/choices",
+      "hour_of_a_mechanic_called_in": "4 hours at least at one and a half times the wage is a usual clause (Law Insider). There within the hour: invented. 11 hours of rest between two days of work, as in the European Union. Links in research_notes/choices",
+      "conversion_of_a_machine": "invented: as much as the parts of a medium repair",
+      "wages_an_hour": "invented: what an hour costs the factory, with all that comes on top of the pay",
+      "each_day": "invented: for a factory that builds 200 bikes a day and no longer 250, so that a quiet season earns money when it is run well (D-073)"
+    }
   }
 }

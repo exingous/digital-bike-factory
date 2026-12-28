@@ -84,7 +84,8 @@ network and 4.5 for the genetic algorithm, on 6 cores (worked out, not trained):
 depends on. The days until material is there were kept by bike, but they depend on the machine too. An independent reviewer found it; it would have disturbed the big training.
 Both methods learn in Rust now (E18-S02), number for number the same in the terminal and in the browser, and each goes on from the file of the other. So the website can train without a second
 copy of the learning (E18-S05). The random numbers are other ones than before: a training from before can't go on. The published methods are the same.
-A quiet season must earn money too (Leo, 2026-12-28): seasonal people and lower fixed costs come next (D-073, E20-S05).
+A quiet season earns money (Leo, D-073, E20-S05 part 1): some people are seasonal and only come in the weeks when they are asked for. With the expert rule the small factory earns
+$11,731 ± 2,282 a week in one, where it lost about $20,000. Part 2 lets the network and the genetic algorithm choose how many come.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
