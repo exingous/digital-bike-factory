@@ -7,23 +7,23 @@ import type { Factory, Square } from "./simulator.ts";
 
 /** In squares, from the upper left corner of the map: the middle of the first square is 0.5, 0.5. */
 export type Point = [x: number, y: number];
-export type Cart = { at: Point; carries?: number }; // the number of the order
+export type Cart = { at: Point; carries: number[] }; // the numbers of the bikes
 
 /** Every cart at this moment. */
 export function cartsAt(factory: Factory, rides: Ride[][], now: number): Cart[] {
   return rides.map((own, cart) => {
     const ride = latest(own, now, ({ sent }) => sent);
-    if (ride === undefined) return { at: standsAt(factory, "IN", cart) };
-    const { sent, arrives, order, empty, loaded } = ride;
+    if (ride === undefined) return { at: standsAt(factory, "IN", cart), carries: [] };
+    const { sent, arrives, orders, empty, loaded } = ride;
     const fetches = fetchedAt(ride);
     if (now < fetches) {
-      return { at: along(factory, empty, (now - sent) / (fetches - sent), cart) };
+      return { at: along(factory, empty, (now - sent) / (fetches - sent), cart), carries: [] };
     }
     if (now < arrives) {
       const share = (now - fetches) / (arrives - fetches);
-      return { at: along(factory, loaded, share, cart), carries: order };
+      return { at: along(factory, loaded, share, cart), carries: orders };
     }
-    return { at: along(factory, loaded, 1, cart) };
+    return { at: along(factory, loaded, 1, cart), carries: [] };
   });
 }
 
@@ -100,15 +100,18 @@ function standsAt(factory: Factory, sign: string, cart: number): Point {
   }
   if (factory.areas.some((area) => area.sign === sign)) {
     const [x, y] = inFrontOf(factory, sign);
-    return [x + 0.24 * ((cart % 4) - 1.5), y]; // side by side
+    const apart = factory.numbers.large_machines ? 0.32 : 0.24; // there they are wider: hall/carts.ts
+    return [x + apart * ((cart % 4) - 1.5), y]; // side by side
   }
   return exitSpot(factory, sign);
 }
 
-/** Beside a machine, where a finished bike waits for its cart. */
-export function exitSpot(factory: Factory, sign: string): Point {
+/** Beside a machine, where a finished bike waits for its cart. Those of a large machine stand in two
+ * rows, each on its place. */
+export function exitSpot(factory: Factory, sign: string, place = 0): Point {
   const [x, y] = inFrontOf(factory, sign);
-  return [x + 0.22, y];
+  const back = Math.floor(place / 2);
+  return [x + 0.22 - 0.38 * (place % 2), y + 0.08 * Math.ceil(back / 2) * (back % 2 ? 1 : -1)];
 }
 
 /** The point in the aisle next to a machine, an area or a door. */

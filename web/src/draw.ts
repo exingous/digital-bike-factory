@@ -29,7 +29,7 @@ import {
   WALL,
 } from "./figures.ts";
 import { type Focus, spotOf, tracksOf } from "./focus.ts";
-import { MINUTES_PER_DAY, type Moves, madeFor } from "./moves.ts";
+import { MINUTES_PER_DAY, type Moves, madeFor, type Order } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 
 // The outer ring of the map is wall. Only a strip of it is shown, so that the squares are larger.
@@ -111,7 +111,7 @@ export function drawFloor(pen: Pen, factory: Factory, floor: Floor, width: numbe
   factory.machines.forEach(({ sign, name }, number) => {
     const machine = floor.machines[number];
     if (machine.state === "away") return;
-    const worker = machine.job && floor.workers[machine.job.worker];
+    const worker = machine.job && floor.workers[machine.job.workers[0]];
     const isOther = machine.step !== madeFor(factory, number);
     const label = isOther ? `\u2192${factory.areas[machine.step].step}` : name; // it was converted
     drawMachine(pen, ...corner(sign), size, label, machine, floor.minute, worker);
@@ -246,7 +246,7 @@ function drawMachine(
   y: number,
   size: number,
   name: string, // "Weld 4", "→Weld" after a conversion, or nothing in the legend
-  { state, bike, job, partArrives }: Machine,
+  { state, bikes, job, partArrives }: Machine,
   minute: number,
   worker?: Person,
 ): void {
@@ -274,8 +274,10 @@ function drawMachine(
   const wide = size * (named ? 0.5 : 0.54);
   if (state === "changes colour" && job?.newColour) {
     drawNewColour(pen, x, middle, size, job.newColour, named);
-  } else if (bike) {
-    drawBike(pen, x + size * (worker ? 0.39 : 0.49), middle, wide, bike);
+  } else if (bikes.length > 0) {
+    const bikeX = x + size * (worker ? 0.39 : 0.49);
+    drawBike(pen, bikeX, middle, wide, bikes[0]);
+    if (bikes.length > 1) drawNumber(pen, bikeX, middle + size * 0.02, size, bikes.length);
   }
   if (worker) {
     drawPerson(pen, x + size * 0.79, middle + size * 0.02, size * 0.38, !worker.onShift);
@@ -299,6 +301,20 @@ function drawMachine(
     pen.fillStyle = INK;
     pen.fillText(`${Math.ceil((partArrives - minute) / 60)} h`, side, y + size * 0.88);
   }
+}
+
+/** How many bikes are here together: in a small circle, on the picture of the first one. */
+function drawNumber(pen: Pen, x: number, y: number, size: number, bikes: number): void {
+  pen.beginPath();
+  pen.arc(x, y, size * 0.15, 0, 7);
+  pen.fillStyle = INK;
+  pen.fill();
+  pen.font = font(size * 0.22, 700);
+  pen.textAlign = "center";
+  pen.textBaseline = "middle";
+  pen.fillStyle = DEEP;
+  pen.fillText(String(bikes), x, y + size * 0.01);
+  pen.textBaseline = "alphabetic";
 }
 
 /** From which colour to which, in words where there is room for them. */
@@ -417,17 +433,20 @@ export function drawMotion(
   });
 
   const carts = cartsAt(factory, moves.rides, now);
-  const riding = new Set(carts.map((cart) => cart.carries));
+  const riding = new Set(carts.flatMap(({ carries }) => carries));
   factory.machines.forEach(({ sign }, number) => {
-    const { beside } = floor.machines[number];
-    if (beside === undefined || riding.has(beside.number)) return;
+    const beside = floor.machines[number].beside.filter((bike) => !riding.has(bike.number));
+    if (beside.length === 0) return;
     const [x, y] = exitSpot(factory, sign);
-    drawBike(pen, x * size, y * size, size * 0.4, beside);
+    drawBike(pen, x * size, y * size, size * 0.4, beside[0]);
+    if (beside.length > 1) drawNumber(pen, x * size, y * size, size, beside.length);
   });
   drawTrails(pen, factory, moves, now, speed, size);
   for (const { at, carries } of carts) {
-    const bike = carries === undefined ? undefined : bikeOf(moves.orders[carries], floor.minute);
-    drawCart(pen, at[0] * size, at[1] * size, size * 0.44, bike);
+    const [bike] = carries.map((order) => bikeOf(moves.orders[order], floor.minute));
+    const [x, y] = [at[0] * size, at[1] * size];
+    drawCart(pen, x, y, size * 0.44, bike);
+    if (carries.length > 1) drawNumber(pen, x, y, size, carries.length);
   }
   if (focus?.heat) drawHeat(pen, factory, focus, size);
   else if (focus) drawFocus(pen, factory, moves, focus, now, size);
@@ -536,7 +555,7 @@ function drawTrails(
     for (let piece = pieces; piece > 0; piece--) {
       const [from, to] = [places[piece][cart], places[piece - 1][cart]];
       if (from.at[0] === to.at[0] && from.at[1] === to.at[1]) continue;
-      const order = to.carries === undefined ? undefined : moves.orders[to.carries];
+      const order: Order | undefined = moves.orders[to.carries[0]];
       const colour = order ? bikeOf(order, now).colour : null;
       pen.strokeStyle = colour === null || colour === "black" ? LINE : paint(colour);
       pen.globalAlpha = (order ? 0.6 : 0.25) * (1 - piece / (pieces + 1));
@@ -553,7 +572,7 @@ function drawTrails(
 const plain: Look = { colour: null, rush: false, late: false };
 const bare = { ...plain, number: 0 };
 const machine = (pen: Pen, state: State, more?: Partial<Machine>) =>
-  drawMachine(pen, 1, -3, 34, "", { step: 0, state, ...more }, 0);
+  drawMachine(pen, 1, -3, 34, "", { step: 0, state, bikes: [], beside: [], ...more }, 0);
 const area = (pen: Pen, slots: Area["slots"], full: boolean) =>
   drawArea(pen, 1, -3, 34, "", { onPaper: 0, lacking: 0, slots, full }, 4);
 /** One small picture for the legend: `drawing` gets a pen and works on 36 by 34 pixels, from -3 down to 31. */
@@ -579,13 +598,14 @@ export const SIGNS: { text: string; drawing: (pen: Pen) => void }[] = [
     text: "changing the paint colour",
     drawing: (pen) => {
       const newColour = { from: "red", to: "green", until: 8 };
-      const job = { from: 0, until: 8, minutes: 8, planned: 8, worker: 0, newColour };
+      const takes = { from: 0, until: 8, minutes: 8, planned: 8 };
+      const job = { ...takes, workers: [0], bikes: 1, step: 0, lastStep: 0, newColour };
       machine(pen, "changes colour", { job });
     },
   },
   {
     text: "blocked: done, but no room to leave",
-    drawing: (pen) => machine(pen, "blocked", { bike: bare }),
+    drawing: (pen) => machine(pen, "blocked", { bikes: [bare] }),
   },
   { text: "broken, waits for a part", drawing: (pen) => machine(pen, "waits for part") },
   {

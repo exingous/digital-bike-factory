@@ -94,7 +94,7 @@ export class Machinery {
     const isOut = isBroken || conversion !== undefined || state === "moving";
     const tint = isOut ? BROKEN : undefined;
     // It moves as soon as its worker is there.
-    const walk = job && walks.workers[job.worker];
+    const walk = job && walks.workers[job.workers[0]];
     const works = state === "works" && walk !== undefined && now - floor.minute >= walk.minutes;
 
     crowds.add(`machine ${step}`, place, tint);

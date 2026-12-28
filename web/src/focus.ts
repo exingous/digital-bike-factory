@@ -92,7 +92,7 @@ export function heatOf(factory: Factory, waits: Waits): Focus {
 
 /** Where the bike is, in squares. Nowhere: only on paper, or finished. */
 export function spotOf(factory: Factory, moves: Moves, bike: number, now: number) {
-  const cart = cartsAt(factory, moves.rides, now).find(({ carries }) => carries === bike);
+  const cart = cartsAt(factory, moves.rides, now).find(({ carries }) => carries.includes(bike));
   if (cart) return cart.at;
   const order = moves.orders[bike];
   const move = latest(order.moves, now, ({ minute }) => minute);
@@ -101,7 +101,7 @@ export function spotOf(factory: Factory, moves: Moves, bike: number, now: number
     case "stuck":
       return middleOf(factory, factory.machines[move.machine].sign);
     case "beside":
-      return exitSpot(factory, factory.machines[move.machine].sign);
+      return exitSpot(factory, factory.machines[move.machine].sign, move.place);
     case "waits": {
       const place = latest(order.places, now, ({ from }) => from);
       return place && middleOf(factory, factory.areas[place.area].sign);
@@ -126,7 +126,7 @@ export const squareName = ([row, column]: Square): string => `${row},${column}`;
 export const tracksOf = (factory: Factory, moves: Moves, bike: number, now: number): Point[][] =>
   moves.rides.flatMap((own, cart) =>
     own
-      .filter(({ order, fetches }) => order === bike && fetches <= now)
+      .filter(({ orders, fetches }) => orders.includes(bike) && fetches <= now)
       .map(({ loaded }) => laneOf(factory, loaded, cart)),
   );
 
@@ -138,13 +138,13 @@ export function thingAt(
   if (sign === undefined || sign === "#") return undefined;
   if (![".", "IN", "OUT"].includes(sign)) return sign;
   const bikes = [
-    ...cartsAt(factory, moves.rides, now).map(({ carries }) => carries),
-    ...floor.machines.map(({ beside }) => beside?.number),
+    ...cartsAt(factory, moves.rides, now).flatMap(({ carries }) => carries),
+    ...floor.machines.flatMap(({ beside }) => beside.map(({ number }) => number)),
   ];
   let [nearest, distance] = [undefined as string | undefined, 0.45];
   for (const bike of bikes) {
-    const at = bike === undefined ? undefined : spotOf(factory, moves, bike, now);
-    if (bike === undefined || at === undefined) continue;
+    const at = spotOf(factory, moves, bike, now);
+    if (at === undefined) continue;
     const far = Math.hypot(at[0] - x, at[1] - y);
     if (far < distance) [nearest, distance] = [thingOf(bike), far];
   }

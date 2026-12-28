@@ -56,7 +56,7 @@ export type Factory = {
     /** Material that has to be bought (D-065). Missing: all of it is always there. */
     stock?: { warehouse_cm3: number; express_percent_more: number };
     /** For several steps, bikes or people at once (D-063). Missing: there are none. */
-    large_machines?: { machine: number; in_one_go: boolean; people: number }[];
+    large_machines?: LargeMachine[];
     /** Who only comes in the weeks for which somebody asked, the first ones first (D-073). Missing: all
      * of them always come. */
     seasonal?: { shifts: { people: number[] }[] };
@@ -72,6 +72,15 @@ export type Factory = {
       conversion_of_a_machine: number;
     };
   };
+};
+
+/** `also`: the steps that it does besides its own one, for a bike in one go or for one step in each job. */
+export type LargeMachine = {
+  machine: number;
+  also: number[];
+  in_one_go: boolean;
+  bikes: number; // so many fit in it
+  people: number; // that it needs
 };
 
 /** Minutes after the opening, on every day. */
@@ -130,8 +139,8 @@ export type Event = { minute: number } & (
 // `order` is one bike in all of them: to Rust each bike is an order of its own. Those of
 // one order follow each other, here and in `movesOf`.
 type JobEvent = {
-  // Helps, goes in too: before the job at a large machine starts (D-063). The page doesn't draw that
-  // yet: it shows the first worker, and each bike as if it were alone.
+  // Helps, goes in too: before the job at a large machine starts (D-063). Then each of its bikes has a
+  // start and an end of its own, in the same minute, and all of them name the first worker.
   what: "choice" | "helps" | "goes in too" | "start" | "pause" | "end";
   order: number;
   worker: number;
