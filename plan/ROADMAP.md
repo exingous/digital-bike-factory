@@ -2386,7 +2386,7 @@ The 3D factory of E16 in the training room. A new week each time, so nothing is 
 | [E18-S01](#e18-s01) Make up weeks in Rust, with orders in batches | feature | must | L | Opus 5.6 | 250k |
 | [E18-S02](#e18-s02) Learn in Rust | feature | must | L | Opus 5.6 | 250k |
 | [E18-S04](#e18-s04) Create my factory | feature | must | L | Opus 5.6 | 250k |
-| [E18-S12](#e18-s12) My factory: money, room, and what really happened | feature | must | L | Opus 5.6 | 200k |
+| [E18-S12](#e18-s12) My factory: the hall and the past orders | feature | must | L | Opus 5.6 | 200k |
 | [E18-S05](#e18-s05) Train in the browser | feature | must | L | Opus 5.6 | 250k |
 | [E18-S06](#e18-s06) See everything about a training | feature | must | L | Opus 5.6 | 200k |
 | [E18-S07](#e18-s07) Run it live, order by order | feature | must | M | Opus 5.6 | 150k |
@@ -2503,18 +2503,18 @@ D-056, step 1. A clickable sketch exists. A typical factory is filled in.
 **Check:** Take away a paint booth, add a welding machine, and watch a week in that factory  
 
 <a id="e18-s12"></a>
-#### E18-S12 · My factory: money, room, and what really happened
+#### E18-S12 · My factory: the hall and the past orders
 
 `feature` · priority **must** · size **L** · ~200k tokens on **Opus 5.6** (well-defined feature)
 
-> As the boss of a bike factory, I want to add my money, my hall and my past orders, so that the advice is about my factory and not about usual numbers.
+> As the boss of a bike factory, I want to add my hall and my past orders, so that what I see is about my factory and not about usual numbers.
 
-D-056, step 1, second part of E18-S04. In two PRs: money to invest and the size of the hall with `machines_to_buy` (E13-S03), then past orders and finished jobs from a file. The mega factory is a third start once it has its 3D models (E19-S03). Later the seasons, the stock and the seasonal people of the example files belong here too: one short table each, filled in with usual numbers.
+D-056, step 1, second part of E18-S04. Built in three PRs. Split on 2026-12-28, because nothing uses the rest yet: money to invest and the prices of machines went to E13-S04, finished jobs to E20-S01. The mega factory is a third start once it has its 3D models (E19-S03). Later the seasons, the stock and the seasonal people of the example files belong on this page too: one short table each, filled in with usual numbers.
 
 **Acceptance criteria**
 
-- Money to invest, the prices of the machines and the size of the hall can be set
-- Past orders and finished jobs can be given as a file, and are optional: without them the page starts with usual numbers and says so
+- The size of the hall can be set
+- Past orders can be given as a file, and are optional: without them the page starts with usual numbers and says so
 - A file that makes no sense is refused with the line and the reason, and changes nothing
 
 **Subtasks**
@@ -2895,12 +2895,12 @@ Measured in E19-S02: a week takes the network 3.2 s, the genetic algorithm 2.5 s
 
 > As the boss of a bike factory, I want the system to find out who is good at what, so that I type in nothing.
 
-research_notes/people: a week is enough for a first picture. Steps that somebody can do are given, speeds are learned.
+research_notes/people: a week is enough for a first picture. Steps that somebody can do are given, speeds are learned. From E18-S12: finished jobs as a file, beside the past orders (rust/src/past_orders.rs reads those, with the same rules for a file that makes no sense).
 
 **Acceptance criteria**
 
 - Every method decides with the learned speeds, never with the true ones
-- Without past jobs everybody starts as average; with a file of past jobs from there
+- Without past jobs everybody starts as average; with a file of finished jobs, in the terminal or on the page, from there
 - When a person gets faster or slower, the number follows
 
 **Subtasks**
@@ -3567,7 +3567,7 @@ D-058, D-059. One machine for each of the 10 steps, no more. Prices are examples
 
 > As Leo, I want the factory to change from week to week, so that a run is a story of growth.
 
-Moving is not free: the machine stands still while it is moved and set up again. A run of 3 weeks sees only one season (D-072): a machine sold in a quiet one must not look free because the run ends before the busy one. Count at the end what it is worth to still have it. Leo, 2026-12-28: no machine is sold for a quiet season and bought back for a busy one, so a method never sells one during a run (D-072).
+Moving is not free: the machine stands still while it is moved and set up again. A run of 3 weeks sees only one season (D-072): a machine sold in a quiet one must not look free because the run ends before the busy one. Count at the end what it is worth to still have it. Leo, 2026-12-28: no machine is sold for a quiet season and bought back for a busy one, so a method never sells one during a run (D-072). From E18-S12: on the page "My factory", the money to invest and the prices of the machines can be set, once they do something.
 
 **Acceptance criteria**
 
@@ -3575,6 +3575,7 @@ Moving is not free: the machine stands still while it is moved and set up again.
 - A move takes time and stops the machine; a sale frees its room
 - What doesn't fit, can't be reached or can't be paid is refused with the reason, and nothing changes
 - Several weeks run in a row, with the factory each week left behind
+- Money to invest and the prices of the machines can be set on the page of the own factory
 
 **Subtasks**
 

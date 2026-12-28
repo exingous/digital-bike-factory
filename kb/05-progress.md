@@ -78,7 +78,8 @@ Leo, 2026-12-27: all the rules first, then one training. So stock, reputation, l
 built one by one, each switched off in data/factory.json, and all go on together for the big training (E15-S10, E11-S05). Every rule ends up in Rust (D-068).
 What a factory file may say is checked in Rust now (E18-S10): the terminal and a web page refuse the same factories with the same words, which "create my factory" (E18-S04) needs.
 A visitor can make a factory of their own on the website (E18-S04): "Create my factory", from today's one or an empty hall, and watch it play with the expert rule. The network and the genetic
-algorithm don't run it, because every factory needs its own training (D-056). Money, room and past orders come next (E18-S12).
+algorithm don't run it, because every factory needs its own training (D-056). The hall can get its real size, and a table (`.csv`) with the orders
+that a company really had plays with its dates, on the page and in the terminal with the same cents (E18-S12): at most the last 8 weeks, and a file that makes no sense is refused with the line.
 The mega factory plays faster (E19-S04): a training game takes 4.8 s instead of 9.6 s, a week with the published network 75% of the time. A training there would take about 7 hours for the
 network and 4.5 for the genetic algorithm, on 6 cores (worked out, not trained): each fits in a night, both together don't. Learned: a stored answer has to be stored with everything it
 depends on. The days until material is there were kept by bike, but they depend on the machine too. An independent reviewer found it; it would have disturbed the big training.
