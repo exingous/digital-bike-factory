@@ -383,19 +383,17 @@ def _weeks(factory: Factory, numbers: RunNumbers, run: Simulation) -> list[str]:
 
 
 def _seasonal_people(factory: Factory, run: Simulation, log: Sequence[Event]) -> list[str]:
-    """How many came each week, as long as somebody was paid (D-073), and what they cost."""
+    """How many were asked for each week (D-073), and what they cost."""
     rules, entries = factory.seasonal_people, run.entries()
     if rules is None or entries is None or factory.money is None:
         return []
-    came = {(it.week, it.shift): it.people for it in log if isinstance(it, AskedForEvent)}
+    asked = [event for event in log if isinstance(event, AskedForEvent)]
+    came = {(event.week, event.shift): event.people for event in asked}
+    # One amount for each time that somebody was asked.
+    amounts = [-entry.cents for entry in entries if entry.reason == "seasonal people"]
     paid = Counter[int]()
-    for entry in entries:
-        paid[entry.minute // (WORKING_DAYS * MINUTES_PER_DAY) + 1] += (
-            -entry.cents if entry.reason == "seasonal people" else 0
-        )
-    # Everybody is paid until the last bike is finished.
-    last = max(entry.minute for entry in entries if entry.reason == "rent")
-    weeks = last // (WORKING_DAYS * MINUTES_PER_DAY) + 1
+    for event, cost in zip(asked, amounts, strict=True):
+        paid[event.week] += cost
     currency = factory.money.currency
     shifts = {shift: len(factory.seasonal_in(shift)) for shift in factory.shifts}
     shifts = {shift: people for shift, people in shifts.items() if people}
@@ -405,7 +403,7 @@ def _seasonal_people(factory: Factory, run: Simulation, log: Sequence[Event]) ->
             *(f"{came[week, shift]} of {people}" for shift, people in shifts.items()),
             amount(paid[week], currency),
         ]
-        for week in range(1, weeks + 1)
+        for week in sorted(paid)
     ]
     rows.append(["All", *("" for _ in shifts), amount(paid.total(), currency)])
     each = amount(round(rules.wage_an_hour * 100), currency)

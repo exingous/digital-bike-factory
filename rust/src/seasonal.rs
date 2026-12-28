@@ -2,12 +2,14 @@
 //! fewer wages to pay.
 //!
 //! - **The factory file** says who they are. The first ones in its list come first: whoever runs the
-//!   factory only says how many, never who.
+//!   factory only says how many, never who. The question is asked for each shift, but what is known about a
+//!   week is the same for all of them, so each gets the same share of its people.
 //! - **Known a week ahead**: on Monday morning the game asks for each shift how many of them come in the
 //!   week after this one. Nobody is called or sent home from one day to the next.
 //! - **The first week of a run** has no Monday before it. So the first morning asks for that week too.
-//! - **After the last week with orders** it goes on like that. They are paid as everybody else, until the
-//!   last bike is finished (D-067).
+//! - **After the last week with orders** it goes on like that, until every bike is finished.
+//! - **A promise is kept**: whoever was asked for a week is paid all of it, also if there is nothing left to
+//!   do after its Tuesday. Everybody else is paid until the last bike is finished (D-067).
 //! - **Whoever doesn't come** gets no job and no wage, and no fact counts that person:
 //!   `Floor::is_there` and `Floor::next_there`.
 
@@ -54,11 +56,14 @@ pub fn all_but_seasonal(factory: &Factory) -> Vec<bool> {
     works
 }
 
-/// What is asked on a Monday morning.
+/// What is asked on a Monday morning. Nothing, if no orders come any more and every bike is finished.
 pub fn to_plan(factory: &Factory, floor: &Floor) -> Vec<WeekOfShift> {
     let Some(rules) = &factory.numbers.seasonal else {
         return Vec::new();
     };
+    if floor.now >= floor.orders_end && floor.unfinished.is_empty() {
+        return Vec::new();
+    }
     let this_week = floor.now / MINUTES_PER_WEEK;
     let first = if this_week == 0 { 0 } else { this_week + 1 };
     let is_open = |week: &u64| week * MINUTES_PER_WEEK < floor.closes;
@@ -143,7 +148,7 @@ pub fn enough_people(factory: &Factory, floor: &Floor, asked: WeekOfShift) -> us
     (share.clamp(0.0, 1.0) * everybody(factory, asked) as f64).ceil() as usize
 }
 
-/// The answer of whoever learned one, by a score. 0 or more is everybody, where they all begin. From there
+/// The answer of whoever learned one, by a sum or score. 0 or more is everybody, where they all begin. From there
 /// it goes down evenly: -0.5 is half of them, and -1 nobody. So a small change of a number sends one
 /// person home and not all of them, and learning can go step by step.
 pub fn from_score(factory: &Factory, asked: WeekOfShift, score: f64) -> usize {

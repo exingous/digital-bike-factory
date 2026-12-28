@@ -79,8 +79,8 @@ def a_run(
 def test_seasonal_people_work_and_are_paid_only_in_the_weeks_when_they_are_asked_for() -> None:
     # 49 bikes come on Monday of week 3. Three people build 48 that day, and one more by 09:00 on
     # day 12.
-    run = a_run({1: 40, 6: 10, 11: 49}, days=20, days_with_orders=11, season=100)
-    asked, answers = [], {1: 1, 2: 0, 3: 2, 4: 2}
+    run = a_run({1: 40, 6: 10, 11: 49}, days=25, days_with_orders=11, season=100)
+    asked, answers = [], {1: 1, 2: 0, 3: 2, 4: 1}
     while question := run.to_plan():
         week, shift = question
         asked.append((run.now // MINUTES_PER_DAY + 1, week, shift))
@@ -89,7 +89,8 @@ def test_seasonal_people_work_and_are_paid_only_in_the_weeks_when_they_are_asked
         run.ask_for(answers[week])
         while run.trios():
             run.choose(0)
-    # A week ahead, on Monday morning. Only the first week of a run has no Monday before it.
+    # A week ahead, on Monday morning. Only the first week of a run has no Monday before it. On day
+    # 16 nothing is left to do, so nobody is asked for week 5.
     assert asked == [(1, 1, "Day"), (1, 2, "Day"), (6, 3, "Day"), (11, 4, "Day")]
 
     worked = defaultdict(set)
@@ -101,10 +102,11 @@ def test_seasonal_people_work_and_are_paid_only_in_the_weeks_when_they_are_asked
     paid: defaultdict[str, int] = defaultdict(int)
     for entry in run.entries() or []:
         paid[entry.reason] -= entry.cents
-    # 16 hours a day. Ana for 11 days and the first hour of day 12: 177 x $30. Ben for 5 days, then
-    # he and Cleo for one day and that hour: 80 x $33 and 2 x 17 x $33.
+    # 16 hours a day. Ana for 11 days and the first hour of day 12: 177 x $30. A seasonal person
+    # costs 80 x $33 = $2,640 a week. Ben for week 1. Both for all of week 3, although nothing is
+    # left to do on its second day. And Ben for week 4, which was promised to him before.
     assert paid["wages"] == 5_310_00
-    assert paid["seasonal people"] == 2_640_00 + 1_122_00
+    assert paid["seasonal people"] == 4 * 2_640_00
 
 
 def test_the_built_in_rules_ask_for_enough_people_for_the_work_that_is_known() -> None:
@@ -256,8 +258,8 @@ def test_the_report_says_how_many_came_each_week_and_what_they_cost(
     assert main(["run", *files, "--factory", str(tmp_path / "factory.json")]) == 0
     text = "\n".join(" ".join(line.split()) for line in capsys.readouterr().out.splitlines())
     # 100 bikes in week 1, and 80 that week 2 could bring: more than the 72 that Ana can build in a
-    # week, so one person helps her. For 5 days of 16 hours at $33, and for the last bike's day.
-    assert "Week Day Cost\n1 1 of 2 $2,640\n2 1 of 2 $528\nAll $3,168\n" in text
+    # week, so one person helps her. 5 days of 16 hours at $33, also in week 2 with its one bike.
+    assert "Week Day Cost\n1 1 of 2 $2,640\n2 1 of 2 $2,640\nAll $5,280\n" in text
 
 
 @pytest.mark.parametrize("file", [FILES[0], pytest.param(FILES[1], marks=pytest.mark.long)])

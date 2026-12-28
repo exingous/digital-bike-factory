@@ -504,7 +504,10 @@ Some people only work in the weeks when they are asked for, so that a quiet seas
 - **Only a number**: whoever runs the factory says how many come, and never who.
 - **A week ahead**: on Monday morning, when the orders of that minute are known, the game asks for each shift how many come in the week after this one. So nobody
   is called or sent home from one day to the next. The first week of a run has no Monday before it: that morning asks for this week too.
-- **After the last week with orders** the game goes on asking, and they are paid like everybody else until the last bike is finished.
+- **After the last week with orders** the game goes on asking until every bike is finished.
+- **A promise is kept**: whoever was asked for a week is paid all of it, also if the last bike is finished on its Tuesday. Everybody else is paid [until the last bike](#what-a-run-earns).
+- **Each shift gets the same share** of its seasonal people from the simple rules, because nothing that is known about a week is about one shift. The genetic algorithm and the network see
+  nothing about the shift either, so for a week they answer the same for both.
 - **Who doesn't come** gets no job and no wage, and is in no fact: not among the free workers, nor among those who will be there later. The report counts how busy the
   others were.
 - **Without any of them** somebody of each shift must still know each step, and a large machine must have enough people. Else the file is refused.
@@ -570,7 +573,7 @@ Each amount belongs to one event of the run and is rounded to whole cents (a hal
 | Repair parts | when the machine breaks |
 | Express parts | when they are ordered, on top of the repair parts |
 | Converted machines | when the mechanic begins, also if a breakdown then stops it |
-| Seasonal people | only with [seasonal people](#seasonal-people): their wages, each day of the weeks in which they come, until the last bike is finished |
+| Seasonal people | only with [seasonal people](#seasonal-people): when they are asked for, their wages for that whole week |
 | Work after the shift | for the minutes a worker needs to end a job after the shift, on top of the wages |
 | Mechanics who stay | when their shift ends, for all the minutes they stay, on top of the wages |
 | Mechanics called in | when somebody calls, for the whole repair, on top of the wages |

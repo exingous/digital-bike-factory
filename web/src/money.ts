@@ -144,7 +144,9 @@ function kindsOf(factory: Factory, moves: Moves): Kind[] {
       partOf: ({ reason, minute }) =>
         reason === "work after the shift"
           ? "Work after a shift"
-          : `Week ${weekOf(factory, dayOf(minute))}`,
+          : reason === "seasonal people" // paid when they are asked for, a week ahead
+            ? "Seasonal people"
+            : `Week ${weekOf(factory, dayOf(minute))}`,
     },
     {
       name: "Rent, wear and office",
