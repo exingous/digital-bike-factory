@@ -3318,7 +3318,7 @@ window.BACKLOG = {
      "title": "Say what to do next",
      "type": "feature",
      "user_story": "As a factory owner, I want to ask 'this is what I have, what can I do next?', so that the simulator is useful to me.",
-     "description": "D-056, step 3: the advice for the factory that was described. It tries one change at a time in the simulator: a machine converted for good, one more worker able to do a step, one more cart, one more machine. Not learning, but measuring; E13 later lets the brain buy. What was measured and does not pay (overtime, Saturdays, temporary workers, another firm: research_notes/choices) is worth a line too, and so is what does for good: a third mechanic from 12:00 to 20:00 brings $1,904 a week and costs $1,440.",
+     "description": "D-056, step 3: the advice for the factory that was described. It tries one change at a time in the simulator: a machine converted for good, one more worker able to do a step, one more cart, one more machine. Not learning, but measuring; E13 later lets the brain buy. What was measured and does not pay (overtime, Saturdays, temporary workers, another firm: research_notes/choices) is worth a line too, and so is what does for good: a third mechanic from 12:00 to 20:00 brings $1,904 a week and costs $1,440. Also one person fewer at a step and shift, when there are too few orders for long (Leo, D-072): how many are needed, never who (D-064).",
      "acceptance_criteria": [
       "One command and one panel on the page list the best changes, each with the extra profit a week and its margin of error",
       "Changes that don't clearly pay are said not to",
@@ -3585,7 +3585,8 @@ window.BACKLOG = {
       "E20-S03",
       "E20-S04",
       "E21-S05",
-      "E19-S04"
+      "E19-S04",
+      "E21-S06"
      ],
      "priority": "must",
      "size": "L",
@@ -4400,6 +4401,39 @@ window.BACKLOG = {
       "model": "opus",
       "tokens": 301000
      }
+    },
+    {
+     "id": "E21-S06",
+     "title": "Orders go up and down",
+     "type": "feature",
+     "user_story": "As a boss, I want the orders to change with the season and by chance, so that the factory has to plan like a real one.",
+     "description": "D-072. Made in rust/src/made_up.rs, numbers in the factory file. Switched off in data/factory.json until the big training, with an example file, like the other new rules. Calm, normal and hard are about dates and stay. The usual week of the reputation (D-066) stays the average, not the season. The buying facts and the expert's buying reckon with a usual day: they must use what is known now, not the average. The learners need a fact about how much there is to do in this season. Published numbers don't change.",
+     "acceptance_criteria": [
+      "Over many runs the small factory gets 200 bikes a day on average and the mega factory 1,000; single weeks go from about half to about one and a half times that",
+      "Models are asked for unevenly, and no two weeks of a run need the same material",
+      "No method can know orders that have not come",
+      "Switched off, every run stays the same as before",
+      "The report says how many bikes were ordered each week, how many were built, and how many are left"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E21-S03",
+      "E18-S01",
+      "E19-S02"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 200000,
+      "model": "opus",
+      "why": "touches the simulator, the AI or the published numbers",
+      "effort": "xhigh"
+     },
+     "tags": [],
+     "check": "`bikefactory run` with the example file, for a quiet and a busy run",
+     "status": "todo"
     }
    ]
   },
@@ -5947,7 +5981,7 @@ window.BACKLOG = {
      "title": "Buy, move and sell machines",
      "type": "feature",
      "user_story": "As Leo, I want the factory to change from week to week, so that a run is a story of growth.",
-     "description": "Moving is not free: the machine stands still while it is moved and set up again.",
+     "description": "Moving is not free: the machine stands still while it is moved and set up again. A run of 3 weeks sees only one season (D-072): a machine sold in a quiet one must not look free because the run ends before the busy one. Count at the end what it is worth to still have it.",
      "acceptance_criteria": [
       "A machine is bought, delivered some days later, put on the map and used, and the log says so",
       "A move takes time and stops the machine; a sale frees its room",
@@ -5979,7 +6013,7 @@ window.BACKLOG = {
      "title": "Say which machine to buy",
      "type": "feature",
      "user_story": "As the boss of a bike factory, I want to know which machine to buy first, so that my money goes where it earns the most.",
-     "description": "D-059: play the same tuning weeks once with each purchase or sale, keep the best, and try again with it. Weeks that chose nothing then judge the result.",
+     "description": "D-059: play the same tuning weeks once with each purchase or sale, keep the best, and try again with it. Weeks that chose nothing then judge the result. Judge over all seasons (D-072), not only quiet or busy ones.",
      "acceptance_criteria": [
       "Each purchase and sale has its extra profit a week, the margin of error and the weeks until it is paid back",
       "The gain that is shown comes from weeks that did not choose the machine; a tie is a tie",
