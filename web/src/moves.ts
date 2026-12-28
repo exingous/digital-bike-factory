@@ -13,6 +13,7 @@ export type Moves = {
   conversions: Conversion[][]; // of each machine
   rides: Ride[][]; // of each cart
   blocks: Block[];
+  waits: { workers: Wait[][]; mechanics: Wait[][] }; // on purpose, of each person
   closes: number; // for the last time
 };
 
@@ -105,6 +106,9 @@ export type Conversion = {
   isLost: boolean; // it broke before that, so it stays what it was
 };
 
+/** A job or a repair could start, but this person waits for something better. */
+export type Wait = { from: number; until: number };
+
 export type Ride = {
   sent: number;
   fetches: number;
@@ -153,7 +157,18 @@ export function movesOf(
   const keepPlace = (order: Order, area: number, from: number) =>
     order.places.push({ area, from, until: NEVER, slot: 0 });
 
+  const waits: Moves["waits"] = {
+    workers: factory.numbers.workers.map(() => []),
+    mechanics: factory.numbers.mechanics.map(() => []),
+  };
+
   for (const event of events) {
+    if ("isWorker" in event) {
+      const own = waits[event.isWorker ? "workers" : "mechanics"][event.person];
+      if (event.what === "waits") own.push({ from: event.minute, until: NEVER });
+      else own[own.length - 1].until = event.minute;
+      continue;
+    }
     if (!("machine" in event)) continue; // about material, which nothing here shows yet
     const { minute, what, machine } = event;
     switch (what) {
@@ -302,7 +317,8 @@ export function movesOf(
   }
   giveSlots(orders, factory.areas.length);
   const closes = (week.days - 1) * MINUTES_PER_DAY + factory.numbers.open_minutes; // for the last time
-  return { orders, jobs, repairs, conversions, rides, blocks: blocksOf(orders, closes), closes };
+  const blocks = blocksOf(orders, closes);
+  return { orders, jobs, repairs, conversions, rides, blocks, waits, closes };
 }
 
 /** What a machine is for at this minute. During a conversion already its new step, as in Rust. */

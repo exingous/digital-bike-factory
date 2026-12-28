@@ -51,7 +51,16 @@ from bikefactory.orders import (
     weeks_of_orders,
 )
 from bikefactory.results import run_numbers
-from bikefactory.rules import ExpertSettings, Network, Rule, RuleName, method_called, new_network
+from bikefactory.rules import (
+    ALL_FACTS,
+    ExpertSettings,
+    Network,
+    Rule,
+    RuleName,
+    Weights,
+    method_called,
+    new_network,
+)
 from bikefactory.runs import Kind, Pool, Run, Runs, training
 from bikefactory.simulator import (
     Breakdown,
@@ -64,6 +73,7 @@ from bikefactory.simulator import (
     JobEvent,
     RepairEvent,
     RideEvent,
+    WaitEvent,
     colours_of,
     draw_variation,
     factory_for_rust,
@@ -322,6 +332,17 @@ CONVERTS = EXPERT.model_copy(update={"conversion_must_ease": 1.0})
 
 VANS, STAYS, CALLS = "express_parts", "mechanic_stays", "mechanic_called_in"
 
+# The genetic algorithm, if it had learned to put off a job that needs another colour, and a repair
+# of more than two hours.
+GENETIC = method_called("genetic").rule
+assert isinstance(GENETIC, Weights)
+WAITS = Weights(
+    dict.fromkeys(ALL_FACTS, 0.0)
+    | dict(GENETIC.root)
+    | {"later: length of its colour change": 1, "later: always 1": -0.2}
+    | {"repair later: length of the repair": 1, "repair later: always 1": -1}
+)
+
 
 def website_week(
     week: int,
@@ -344,6 +365,10 @@ def website_week(
         factory = factory.model_copy(update={name: switched_on})
     run = shorter(Runs(factory, "website").run(week))
     return run if breakdowns is None else replace(run, breakdowns=tuple(breakdowns))
+
+
+def with_waiting(run: Run) -> Run:
+    return replace(run, factory=run.factory.model_copy(update={"people_may_wait": True}))
 
 
 def shorter(run: Run) -> Run:
@@ -386,7 +411,7 @@ def played(browser_version: None) -> list[PlayedTwice]:
     reputation, and it begins with 70 points, so some never come. In a third week machines are
     converted, and the first one breaks meanwhile. In a fourth one a van brings a part, and in a
     fifth one mechanics stay after the shift twice. In the sixth one all three are possible, and a
-    mechanic is called in twice."""
+    mechanic is called in twice. In the last one people wait on purpose."""
     by: dict[RuleName, Rule] = {name: method_called(name).rule for name in get_args(RuleName)}
     games: list[tuple[Run, dict[RuleName, Rule]]] = [
         (website_week(1), by),
@@ -395,6 +420,7 @@ def played(browser_version: None) -> list[PlayedTwice]:
         (website_week(3, VANS, breakdowns=FOR_A_VAN), {"expert": by["expert"]}),
         (website_week(4, STAYS, breakdowns=FOR_STAYS), {"expert": by["expert"]}),
         (website_week(5, VANS, STAYS, CALLS, breakdowns=FOR_CALLS), {"expert": by["expert"]}),
+        (with_waiting(website_week(6)), {"genetic": WAITS}),
     ]
     asked = []
     for run, rules in games:
@@ -436,10 +462,12 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
         *(new_network(seed, with_more=True, with_sooner=True) for seed in (1, 2)),
         new_network(1, with_stock=True),  # it also buys the material
         new_network(1, with_large=True),  # it also says which bikes go into a large machine
+        new_network(1, with_waiting=True),  # it also lets people wait on purpose
     ):
         rules.append(Network([number or luck.gauss(0, 0.3) for number in new.numbers]))
     hard = shorter(Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, "hard"))
     runs = [website_week(1), hard, *_awkward_runs()]
+    runs[::3] = [with_waiting(run) for run in runs[::3]]
     asked = [for_page(run) | {"rules": [rule_for_rust(rule) for rule in rules]} for run in runs]
     answers = iter(ask_node(PLAY_WEEKS, asked))
 
@@ -465,7 +493,7 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
                 summary.colour_changes * weeks,
                 sum(entry.cents for entry in entries) / 100,
             )
-    assert len(seen) == 26  # every kind of event was compared
+    assert len(seen) == 28  # every kind of event was compared
     assert stayed_away > 1_000
 
 
@@ -606,6 +634,10 @@ def _in_numbers(run: Run, log: list[Event]) -> Iterator[dict[str, Any]]:
         for key, value in vars(about).items():
             if value is None:  # no bike waits for a material that is there again
                 continue
+            if key == "person":
+                assert isinstance(event, WaitEvent)
+                numbers[key] = places["worker" if event.is_worker else "mechanic"][value]
+                continue
             first, *others = key.split("_")
             name = first + "".join(word.capitalize() for word in others)
             numbers[name] = places[key][value] if key in places else value
@@ -704,6 +736,7 @@ def test_the_reason_why_a_machine_stands_still_is_true_at_every_minute(
             on_page = _each_minute(this.page["screen"].get(thing, []), minutes)
             _compare(this, thing, on_page, reasons)
             kinds.update(reason.split(",")[0] for reason in reasons)
+            kinds["a mechanic on purpose"] += "waits for mechanic, waits true" in reasons
             # From one full area to the next, and at the end are machines that are not blocked.
             for minute, reason in enumerate(reasons):
                 if "chain" not in reason:
@@ -712,9 +745,11 @@ def test_the_reason_why_a_machine_stands_still_is_true_at_every_minute(
                 longest = max(longest, len(chain))
                 assert all(this.happened[f"area {step}"][minute].endswith("true") for step in chain)
     assert kinds.keys() == {
-        *("works", "changes colour", "blocked", "nobody", "no bike", "closed"),
+        *("works", "changes colour", "blocked", "nobody", "on purpose", "no bike", "closed"),
         *("waits for part", "waits for mechanic", "in repair", "in conversion"),
+        "a mechanic on purpose",
     }
+    assert kinds["a mechanic on purpose"] > 0
     assert longest >= 4  # jams that go through several steps were compared too
 
 

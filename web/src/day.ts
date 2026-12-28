@@ -12,6 +12,7 @@ import {
   type Results,
   type Stuck,
   stepAt,
+  type Wait,
 } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 
@@ -56,7 +57,11 @@ export type Area = {
 };
 
 /** A worker or a mechanic. Not on shift and at no machine: at home. */
-export type Person = { onShift: boolean; machine?: number };
+export type Person = {
+  onShift: boolean;
+  machine?: number;
+  waits: boolean; // on purpose: there is something to do
+};
 
 export type Floor = {
   minute: number;
@@ -71,8 +76,9 @@ export type Floor = {
 export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
   const { workers, mechanics, places } = factory.numbers;
   const minuteOfDay = minute % MINUTES_PER_DAY;
-  const person = ({ start, end }: { start: number; end: number }): Person => ({
+  const person = ({ start, end }: { start: number; end: number }, waits: Wait[]): Person => ({
     onShift: start <= minuteOfDay && minuteOfDay < end,
+    waits: minute < (latest(waits, minute, ({ from }) => from)?.until ?? 0),
   });
   const floor: Floor = {
     minute,
@@ -81,8 +87,8 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
       state: "idle",
     })),
     areas: factory.areas.map(() => ({ onPaper: 0, slots: [], full: false })),
-    workers: workers.map(({ shift }) => person(shift)),
-    mechanics: mechanics.map(person),
+    workers: workers.map(({ shift }, number) => person(shift, moves.waits.workers[number])),
+    mechanics: mechanics.map((shift, number) => person(shift, moves.waits.mechanics[number])),
   };
 
   floor.machines.forEach((machine, number) => {
