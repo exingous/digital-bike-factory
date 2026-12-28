@@ -1,13 +1,17 @@
 // Where a factory is kept: on this device, and as a file that can be sent to somebody.
 
-import { pageNumbers } from "../../../rust/web/pkg/bikefactory_core.js";
+import { PastOrders, pageNumbers } from "../../../rust/web/pkg/bikefactory_core.js";
 import { type FactoryFile, mistakesOf } from "./file.ts";
 
 const NAME = "my-factory";
+const ORDERS = "my-orders";
 
-export function keep(file: FactoryFile): void {
+/** `orders`: the text of the file with the past orders, if there is one. */
+export function keep(file: FactoryFile, orders?: string): void {
   try {
     localStorage.setItem(NAME, JSON.stringify(file));
+    if (orders === undefined) localStorage.removeItem(ORDERS);
+    else localStorage.setItem(ORDERS, orders);
   } catch {
     // A browser may forbid it, or be full. The file on the disk still works.
   }
@@ -24,10 +28,27 @@ export function kept(): FactoryFile | undefined {
   }
 }
 
-export function saveFile(file: FactoryFile): void {
+export function keptOrders(): string | undefined {
+  try {
+    return localStorage.getItem(ORDERS) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** What is in this table, or why it can't be played: a sentence for each line that makes no sense. */
+export function readOrders(text: string, factory: FactoryFile): PastOrders | string[] {
+  try {
+    return new PastOrders(text, factory);
+  } catch (error) {
+    return (error as Error).message.split("\n");
+  }
+}
+
+export function saveFile(name: string, text: string): void {
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)]));
-  link.download = "my-factory.json";
+  link.href = URL.createObjectURL(new Blob([text]));
+  link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }

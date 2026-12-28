@@ -189,9 +189,22 @@ export function numbersAt(results: Results, minute: number): Numbers {
 }
 
 /** "Thursday", or "Thursday of week 3" with the week. There is no Saturday: day 5 is a Monday. */
-export function dayName({ workingDays }: Factory, day: number, withWeek = true): string {
+export function dayName(factory: Factory, day: number, withWeek = true): string {
+  const { workingDays } = factory;
   const name = workingDays[day % workingDays.length];
-  return withWeek ? `${name} of week ${weekOf({ workingDays }, day)}` : name;
+  if (!withWeek) return name;
+  const date = dateOf(factory, day);
+  return date === undefined
+    ? `${name} of week ${weekOf(factory, day)}`
+    : `${name.slice(0, 3)} ${date}`;
+}
+/** "9 March". Made-up weeks have no dates. */
+export function dateOf({ workingDays, firstMonday }: Factory, day: number): string | undefined {
+  if (firstMonday === undefined) return undefined;
+  const date = new Date(firstMonday); // at midnight in Greenwich, and read there again
+  const week = Math.floor(day / workingDays.length);
+  date.setUTCDate(date.getUTCDate() + 7 * week + (day % workingDays.length));
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
 }
 export const weekOf = ({ workingDays }: Pick<Factory, "workingDays">, day: number) =>
   Math.floor(day / workingDays.length) + 1;

@@ -2,7 +2,7 @@
 // can't work is said beside it, by the same Rust code that would refuse the file.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { pageNumbers } from "../../../rust/web/pkg/bikefactory_core.js";
+import type { Watch } from "../App.tsx";
 import type { View } from "../hall/view.ts";
 import { CameraButtons } from "../Page.tsx";
 import { PANEL_WIDTH } from "../SidePanel.tsx";
@@ -12,7 +12,7 @@ import { type Coming, useHall } from "../useHall.tsx";
 import {
   addMachine,
   type FactoryFile,
-  type Mistake,
+  factoryOf,
   machineAt,
   mistakesOf,
   move,
@@ -20,7 +20,8 @@ import {
   takeAway,
   unreachable,
 } from "./file.ts";
-import { keep, kept, readFile, saveFile } from "./keep.ts";
+import { keep, kept, keptOrders, readFile, readOrders, saveFile } from "./keep.ts";
+import { Orders } from "./Orders.tsx";
 import { nameOf, Plan } from "./Plan.tsx";
 import { Start } from "./Start.tsx";
 import { Table } from "./Table.tsx";
@@ -30,15 +31,19 @@ const EDGES: Edges = { top: 96, bottom: 96 };
 
 const FEW = 3; // more signs with words would lie on each other
 
+/** `orders`: the text of a file with past orders. Without it they are made up. */
+type Made = { file: FactoryFile; orders?: string };
+
 export function Create(props: {
   hall?: Coming;
   today: FactoryFile;
-  onWatch: (factory: Factory, isWanted: () => boolean) => Promise<void>;
+  onWatch: Watch;
   onBack: () => void;
 }) {
   const { today, onWatch, onBack } = props;
-  const [file, setFile] = useState(() => kept() ?? today);
-  const [past, setPast] = useState<FactoryFile[]>([]);
+  const [made, setMade] = useState<Made>(() => ({ file: kept() ?? today, orders: keptOrders() }));
+  const [before, setBefore] = useState<Made[]>([]);
+  const { file, orders } = made;
   const [dragged, setDragged] = useState<FactoryFile>(); // while somebody holds a machine
   const [picked, setPicked] = useState<Square>();
   const [isMoving, setMoving] = useState(false); // the next click is where the picked one goes
@@ -50,26 +55,33 @@ export function Create(props: {
   const view = useRef<View>(null);
 
   const shown = dragged ?? file;
-  const factory = useMemo(() => pageNumbers(shown) as Factory, [shown]);
+  const past = useMemo(() => (orders ? readOrders(orders, file) : undefined), [orders, file]);
+  const isRefused = Array.isArray(past); // the orders are of another factory
+  const usable = Array.isArray(past) ? undefined : past;
+  const factory = useMemo(() => factoryOf(shown, usable), [shown, usable]);
   const mistakes = useMemo(() => mistakesOf(shown), [shown]);
+  const canPlay = mistakes.length === 0 && !isRefused;
   useEffect(() => {
-    if (file !== today || kept()) keep(file); // who only looked in has made nothing yet
-  }, [file, today]);
+    // Who only looked in has made nothing yet.
+    if (file !== today || orders !== undefined || kept()) keep(file, orders);
+  }, [file, orders, today]);
 
+  const remember = (next: Made) => {
+    if (next.file === file && next.orders === orders) return;
+    setBefore([...before.slice(-99), made]);
+    setMade(next);
+  };
   const change = (next: FactoryFile, pick?: Square) => {
-    if (next !== file) {
-      setPast([...past.slice(-99), file]);
-      setFile(next);
-    }
+    remember({ file: next, orders });
     setPicked(pick);
     setMoving(false);
     setRefused(undefined);
   };
   const undo = () => {
-    const before = past.at(-1);
-    if (before === undefined) return;
-    setPast(past.slice(0, -1));
-    setFile(before);
+    const last = before.at(-1);
+    if (last === undefined) return;
+    setBefore(before.slice(0, -1));
+    setMade(last);
     setPicked(undefined);
     setMoving(false);
   };
@@ -112,7 +124,7 @@ export function Create(props: {
     setBroken(false);
     if (isPlaying) return;
     try {
-      await onWatch(factory, () => wanted.current === factory);
+      await onWatch(factory, usable, () => wanted.current === factory);
     } catch (error) {
       console.error(error);
       setPlaying(undefined);
@@ -179,10 +191,15 @@ export function Create(props: {
         style={{ "--width": `${PANEL_WIDTH}px` } as React.CSSProperties}
         aria-label="Machines, people and orders"
       >
+        <Orders
+          {...{ file, factory, past, mistakes }}
+          onChange={(next) => change(next)}
+          onOrders={(text) => remember({ file, orders: text })}
+        />
         <Table {...{ file, factory, mistakes }} onChange={(next) => change(next)} />
       </aside>
       <footer className="panel">
-        <button type="button" className="main" disabled={mistakes.length > 0} onClick={watch}>
+        <button type="button" className="main" disabled={!canPlay} onClick={watch}>
           <svg viewBox="0 0 18 18" aria-hidden="true">
             <path d={isPlaying ? "M4 4h10v10H4z" : "M5 2.5v13l10.5-6.5z"} />
           </svg>
@@ -191,16 +208,16 @@ export function Create(props: {
         <p className="status" role="status">
           {isPlaying && "Your browser plays the week. Many bikes take it longer."}
           {isBroken && "This week could not be played. Please try to reload the page."}
-          {!isPlaying && !isBroken && inWords(mistakes)}
+          {!isPlaying && !isBroken && inWords(mistakes.length + Number(isRefused))}
         </p>
-        <button type="button" disabled={past.length === 0} onClick={undo}>
+        <button type="button" disabled={before.length === 0} onClick={undo}>
           Undo
         </button>
         <button
           type="button"
           disabled={mistakes.length > 0} // so whatever was saved can be opened
           title="As a file, to open it again or to send it"
-          onClick={() => saveFile(file)}
+          onClick={() => saveFile("my-factory.json", JSON.stringify(file, null, 2))}
         >
           Save
         </button>
@@ -230,7 +247,7 @@ export function Create(props: {
 const count = (number: number, one: string, more: string) =>
   `${number.toLocaleString("en-US")} ${number === 1 ? one : more}`;
 
-function inWords({ length }: Mistake[]): string {
+function inWords(length: number): string {
   if (length === 0) return "";
   return length === 1 ? "One thing can’t work yet." : `${length} things can’t work yet.`;
 }

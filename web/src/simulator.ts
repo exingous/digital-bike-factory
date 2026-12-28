@@ -1,7 +1,11 @@
 // The passage to the simulator, which is written in Rust and is the one that Python uses too (D-020).
 // It only knows numbers: a machine, an order or a worker is its place in a list.
 
-import { MadeUpRun, type Simulation } from "../../rust/web/pkg/bikefactory_core.js";
+import {
+  MadeUpRun,
+  type PastOrders,
+  type Simulation,
+} from "../../rust/web/pkg/bikefactory_core.js";
 
 // Two files, written by src/bikefactory/website_files.py. What Rust gets of them (`numbers`, `luck`
 // and `rule`) goes there as it is. rust/src/factory.rs and made_up.rs explain it; here is only what
@@ -16,6 +20,8 @@ export type Factory = {
   areas: { sign: string; step: string }[]; // one before each step
   models: string[];
   colours: string[];
+  /** Like "2026-03-02", if the weeks are not made up: the orders are those that a company had. */
+  firstMonday?: string;
   /** What Rust needs to make up weeks for it. `orders_vary` is missing if every week brings as many
    * orders (D-072). */
   luck: { orders_vary?: object };
@@ -211,9 +217,15 @@ const NUMBERS_PER_ORDER = 6;
 
 /** Makes up the weeks with this number, the same as `--pool website` in Python. `start`: the first
  * Monday morning, before the first choice. Rust knows there how long each step will take and what
- * will break; the page doesn't get to see it. */
-export function openWeek(factory: Factory, number: number): { week: Week; start: Simulation } {
-  const run = new MadeUpRun(factory.luck, "website", number, "normal");
+ * will break; the page doesn't get to see it. With `past` the orders are always these, and only the rest
+ * is made up. */
+export function openWeek(
+  factory: Factory,
+  number: number,
+  past?: PastOrders,
+): { week: Week; start: Simulation } {
+  const { luck } = factory;
+  const run = past?.run(luck, number) ?? new MadeUpRun(luck, "website", number, "normal");
   const numbers = run.orders();
   const orders = Array.from({ length: numbers.length / NUMBERS_PER_ORDER }, (_, n) => {
     const first = n * NUMBERS_PER_ORDER;

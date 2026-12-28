@@ -15,6 +15,7 @@ use crate::made_up::{self, Kind, Pool, WEEKS, WORKING_DAYS};
 use crate::money::Entry;
 use crate::network::Network;
 use crate::numbers;
+use crate::past_orders;
 use crate::rules::Rule;
 use crate::simulator::{self, BlockedBike, Event, What};
 use crate::stock::Delivery;
@@ -220,6 +221,56 @@ impl Training {
     pub fn now(&self) -> JsValue {
         to_js(self.0.now())
     }
+}
+
+/// The orders of a file that somebody has opened, see `past_orders.rs`.
+#[wasm_bindgen]
+pub struct PastOrders(past_orders::PastOrders);
+
+#[wasm_bindgen]
+impl PastOrders {
+    /// An Error with one line for each thing that makes no sense.
+    #[wasm_bindgen(constructor)]
+    pub fn new(text: &str, factory: &JsValue) -> Result<PastOrders, JsError> {
+        let factory = FromJs::from_js(factory).map_err(js_error)?;
+        let read = past_orders::read(text, &factory);
+        read.map(PastOrders).map_err(|why| js_error(why.join("\n")))
+    }
+
+    #[wasm_bindgen(js_name = inWords)]
+    pub fn in_words(&self) -> String {
+        self.0.in_words()
+    }
+
+    #[wasm_bindgen(js_name = leftOut)]
+    pub fn left_out(&self) -> Option<String> {
+        self.0.left_out.clone()
+    }
+
+    #[wasm_bindgen(js_name = bikesPerDay)]
+    pub fn bikes_per_day(&self) -> u32 {
+        self.0.bikes_per_day() as u32
+    }
+
+    /// Like "2026-03-02".
+    #[wasm_bindgen(js_name = firstMonday)]
+    pub fn first_monday(&self) -> String {
+        self.0.first_monday.in_numbers()
+    }
+
+    /// The same as `bikefactory run <file> --seed <number>` in Python.
+    pub fn run(&self, luck: &JsValue, number: u32) -> Result<MadeUpRun, JsError> {
+        let numbers = FromJs::from_js(luck).map_err(js_error)?;
+        Ok(MadeUpRun(self.0.run(&numbers, &number.to_string())))
+    }
+}
+
+/// The text of a file with orders for this factory, to see how it must be.
+#[wasm_bindgen(js_name = exampleOrders)]
+pub fn example_orders(factory: &JsValue, luck: &JsValue) -> Result<String, JsError> {
+    let factory = FromJs::from_js(factory).map_err(js_error)?;
+    let numbers = FromJs::from_js(luck).map_err(js_error)?;
+    past_orders::example(&factory, &numbers).map_err(js_error)
 }
 
 /// A JavaScript class around the simulator, the twin of the Python class in `python.rs`.
