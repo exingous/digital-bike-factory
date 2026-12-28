@@ -8,6 +8,7 @@ use crate::durations::{ExactSpeed, divide_rounding_up, minutes_for_job, minutes_
 use crate::express::ExpressRules;
 use crate::large::{self, Large, LargeNumbers, Usual};
 use crate::learned_speeds::LearningNumbers;
+use crate::lessons::LessonRules;
 use crate::money::MoneyNumbers;
 use crate::reputation::ReputationRules;
 use crate::score::ScoreRules;
@@ -80,6 +81,10 @@ pub struct FactoryNumbers {
     /// everybody knows it. Left out of those files too.
     #[cfg_attr(feature = "python", pyo3(default))]
     pub learned_speeds: Option<LearningNumbers>,
+    /// One person can teach another, see lessons.rs. `None`: what people can do never changes. Left out of
+    /// those files too.
+    #[cfg_attr(feature = "python", pyo3(default))]
+    pub lessons: Option<LessonRules>,
     /// `None`: the factory file has no money, so nobody can say what a run earns.
     pub money: Option<MoneyNumbers>,
 }

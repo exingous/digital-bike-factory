@@ -113,6 +113,11 @@ impl Learning {
         Some(learning)
     }
 
+    /// This worker is really so fast from now on, after lessons and jobs of this step (lessons.rs).
+    pub fn gets_faster(&mut self, worker: usize, step: usize, speed: f64) {
+        self.true_speeds[worker][step] = Some(speed);
+    }
+
     /// How long this worker really takes, before chance makes it longer or shorter.
     pub fn true_minutes(
         &self,

@@ -204,6 +204,10 @@ impl MoneyNumbers {
                     at_work[trio.machine].people.push(trio.worker); // before the start of the job
                     continue;
                 }
+                What::Lesson { trio, learner, .. } => {
+                    at_work[trio.machine].people.push(learner);
+                    continue;
+                }
                 What::Start(trio) => {
                     let job = &mut at_work[trio.machine];
                     if job.bikes.is_empty() {

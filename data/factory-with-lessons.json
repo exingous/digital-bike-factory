@@ -1,0 +1,15 @@
+{
+  "same_as": "factory-with-ill-people.json",
+  "lessons": {
+    "lessons_needed": 20,
+    "takes_percent_longer": 50,
+    "first_speed": 0.7,
+    "jobs_to_usual_speed": 100,
+    "where_from": {
+      "lessons_needed": "invented (D-069)",
+      "takes_percent_longer": "invented (D-069). That work gets slower for a while when somebody is trained is known, how much is not",
+      "first_speed": "invented (D-069): as fast as the slowest people of this factory",
+      "jobs_to_usual_speed": "invented (D-069)"
+    }
+  }
+}

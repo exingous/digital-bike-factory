@@ -60,6 +60,7 @@ fn only_machines(floor: &Floor) -> Floor {
         worker_is_busy: Vec::new(),
         works: [Vec::new(), Vec::new()],
         is_ill: Vec::new(),
+        practice: Vec::new(),
         worker_until: Vec::new(),
         areas: Vec::new(),
         loading: None,

@@ -1219,6 +1219,7 @@ mod tests {
             people_may_wait: false,
             seasonal: None,
             learned_speeds: None,
+            lessons: None,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -1319,6 +1320,7 @@ mod tests {
             worker_is_busy: vec![false, false, true, true, false],
             works: [vec![true; 5], vec![true; 5]],
             is_ill: vec![false; 5],
+            practice: vec![],
             worker_until: vec![0; 5],
             worked_until: vec![None],
             areas: vec![
@@ -1863,6 +1865,7 @@ mod tests {
         let mut loading = Loading {
             trio: first,
             helpers: vec![],
+            learner: None,
             others: vec![],
             used: vec![],
         };

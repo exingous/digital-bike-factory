@@ -328,6 +328,56 @@
       "title": "LearnedSpeeds",
       "type": "object"
     },
+    "Lessons": {
+      "additionalProperties": false,
+      "description": "One person teaches another (D-069). rust/src/lessons.rs has the rules.",
+      "properties": {
+        "first_speed": {
+          "maximum": 1,
+          "minimum": 0.01,
+          "title": "First Speed",
+          "type": "number"
+        },
+        "jobs_to_usual_speed": {
+          "exclusiveMinimum": 0,
+          "title": "Jobs To Usual Speed",
+          "type": "integer"
+        },
+        "lessons_needed": {
+          "exclusiveMinimum": 0,
+          "maximum": 1000,
+          "title": "Lessons Needed",
+          "type": "integer"
+        },
+        "takes_percent_longer": {
+          "maximum": 1000,
+          "minimum": 0,
+          "title": "Takes Percent Longer",
+          "type": "integer"
+        },
+        "where_from": {
+          "additionalProperties": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Where From",
+          "type": "object"
+        }
+      },
+      "required": [
+        "lessons_needed",
+        "takes_percent_longer",
+        "first_speed",
+        "jobs_to_usual_speed",
+        "where_from"
+      ],
+      "title": "Lessons",
+      "type": "object"
+    },
     "Machine": {
       "additionalProperties": false,
       "description": "One that only says its step does it for 1 bike, with 1 person, in the minutes of the bike.\n\nWhat it says besides makes it a large machine (D-063): rust/src/large.rs has the rules. None of\nthat is written out if it isn't there, for the reason that `waiting_places_per_machine` gives.",
@@ -1261,6 +1311,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/LearnedSpeeds"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "lessons": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Lessons"
         },
         {
           "type": "null"

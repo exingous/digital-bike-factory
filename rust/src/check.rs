@@ -462,6 +462,7 @@ fn unknown_sources_about_people(factory: &Value, found: &mut Found) {
     let rules = [
         ("learned_speeds", &format::LEARNED_SPEEDS),
         ("illness", &format::ILLNESS),
+        ("lessons", &format::LESSONS),
     ];
     for (name, format) in rules {
         if factory.at(name).is_there() {

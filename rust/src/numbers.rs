@@ -118,6 +118,15 @@ pub fn of_factory(file: &Value) -> Value {
             "jobs_that_count": rules.at("jobs_that_count").whole(),
         }
     });
+    let lessons = Some(file.at("lessons")).filter(|rules| rules.is_there());
+    let lessons = lessons.map(|rules| {
+        entries! {
+            "lessons_needed": rules.at("lessons_needed").whole(),
+            "percent_longer": rules.at("takes_percent_longer").whole(),
+            "first_speed": rules.at("first_speed").number(),
+            "jobs_to_usual_speed": rules.at("jobs_to_usual_speed").whole(),
+        }
+    });
     numbers.add_if_there("express_parts", express_parts);
     numbers.add_if_there("mechanic_stays", stays);
     numbers.add_if_there("mechanic_called_in", called_in);
@@ -125,6 +134,7 @@ pub fn of_factory(file: &Value) -> Value {
     numbers.add_if_there("people_may_wait", may_wait.then_some(true));
     numbers.add_if_there("seasonal", seasonal);
     numbers.add_if_there("learned_speeds", learned);
+    numbers.add_if_there("lessons", lessons);
     numbers.add_if_there("stock", stock(file));
     numbers.add_if_there("reputation", reputation);
     numbers

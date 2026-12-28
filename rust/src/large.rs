@@ -475,6 +475,8 @@ pub struct Loading {
     pub trio: Trio,
     /// The other people.
     pub helpers: Vec<usize>,
+    /// Who learns along, only at an ordinary machine (lessons.rs).
+    pub learner: Option<usize>,
     /// The other bikes, as places in `Floor::bikes`.
     pub others: Vec<usize>,
     /// The material that was laid out for these bikes.

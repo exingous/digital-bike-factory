@@ -261,6 +261,28 @@ class IllEvent:
 
 
 @dataclass(frozen=True)
+class LessonEvent:
+    """Somebody learns along with the worker of this job (D-069). Lesson: chosen, just before the
+    job starts. Lesson over: the job has ended, so it counts. If the machine breaks before that, it
+    doesn't."""
+
+    minute: int
+    what: Literal["lesson", "lesson over"]
+    trio: Trio  # the worker is the teacher
+    learner: str
+    lesson: int  # its number, for this learner and this step
+    options: int | None  # for "lesson": this one was picked among so many who could learn
+
+
+@dataclass(frozen=True)
+class Taught:
+    learner: str
+    step: str
+    teacher: str
+    lessons: int
+
+
+@dataclass(frozen=True)
 class MachineEvent:
     """The boss buys, moves or sells a machine (rust/src/changes.rs)."""
 
@@ -317,6 +339,7 @@ Event = (
     | WaitEvent
     | AskedForEvent
     | IllEvent
+    | LessonEvent
     | MachineEvent
 )
 
@@ -550,6 +573,10 @@ class Simulation:
     until there are enough people, and then which bike can go in too. As soon as `may_start()`,
     `choose(None)` starts it with the bikes that are in.
 
+    Where people teach each other (D-069), a job that was chosen doesn't start at once if somebody
+    could learn along: `could_learn()` says who, and `teach(place)` picks one, or nobody. That comes
+    before everything else.
+
     If `may_wait()`, both `send_mechanic(None)` and `choose(None)` start nothing more now: whoever
     is free waits on purpose. The same question comes again as soon as something changes.
     """
@@ -723,6 +750,37 @@ class Simulation:
         """Start the conversion at this place in `conversions()`. None: change nothing."""
         self._core.convert(place)
 
+    def could_learn(self) -> tuple[Trio, list[str]] | None:
+        """The job that was just chosen, and who could learn along: free, of the same shift, and not
+        able to do it alone. None if nobody could, and always in a factory without lessons."""
+        asked = self._core.could_learn()
+        if asked is None:
+            return None
+        return self._named_trio(asked[0]), [self._workers[worker] for worker in asked[1]]
+
+    def teach(self, place: int | None) -> None:
+        """The one at this place in `could_learn()` learns along, or nobody. Then the job starts."""
+        self._core.teach(place)
+
+    def who_taught_whom(self) -> list[Taught]:
+        """So far, in the order of the factory file: by learner, step and teacher."""
+        steps, names = self._factory.steps, self._workers
+        return [
+            Taught(names[learner], steps[step], names[teacher], lessons)
+            for learner, step, teacher, lessons in self._core.who_taught_whom()
+        ]
+
+    def speeds(self) -> dict[str, dict[str, float]]:
+        """What each worker can do now, and how fast, as far as anybody knows."""
+        return {
+            name: {
+                step: speed
+                for step, speed in zip(self._factory.steps, speeds, strict=True)
+                if speed is not None
+            }
+            for name, speeds in zip(self._workers, self._core.speeds(), strict=True)
+        }
+
     def trios(self) -> list[Trio]:
         """The jobs that can start now; empty while there is something else to choose. Of several
         bikes that look the same (same order, same step), only the first is in here. While a job at
@@ -804,6 +862,10 @@ class Simulation:
                 events.append(WaitEvent(event[0], event[1], person, is_worker))
             elif event[1] == "ill":
                 events.append(IllEvent(event[0], event[1], self._workers[event[2]]))
+            elif event[1] in ("lesson", "lesson over"):
+                trio, learner, number = event[2]
+                about = self._named_trio(trio), self._workers[learner], number
+                events.append(LessonEvent(event[0], event[1], *about, event[3]))
             elif event[1] == "asked for":
                 week, shift, people = event[2]
                 events.append(

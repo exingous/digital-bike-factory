@@ -69,6 +69,7 @@ def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     parts += _ill_people(days, numbers, log)
     parts += _machines(factory, log, at)
     parts += _learned_speeds(run)
+    parts += _lessons(factory, run)
     parts += _bikes(factory, numbers, log, at)
     parts += _reputation(factory, numbers, run, len(days))
     parts.append(_steps(factory, numbers))
@@ -97,6 +98,7 @@ _CHOICES = (
     ("Who else comes to a large machine?", None, None),
     ("Which bike goes in too, or start?", "goes in too", "goes in too"),
     ("How many seasonal people come?", None, "seasonal people"),
+    ("Who learns along with this job?", "lesson", "lessons"),
 )
 
 
@@ -114,6 +116,7 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
         any(machine.people > 1 for machine in factory.machines),
         any(machine.bikes > 1 for machine in factory.machines),
         factory.seasonal_people,
+        factory.lessons,
     )
     log = run.log()
     happened = Counter[str](event.what for event in log if not isinstance(event, DeliveryEvent))
@@ -139,7 +142,7 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
         if factory.people_may_wait and can_choose(rule, facts)
     ]
     nothing = [0 if yes in says_no else only_one[yes] for yes in ("choice", "sent")]
-    nothing += [run.conversions_unseen(), 0, 0, 0, 0, only_one["helps"], 0, 0]
+    nothing += [run.conversions_unseen(), 0, 0, 0, 0, only_one["helps"], 0, 0, 0]
     rows = []
     kinds = zip(_CHOICES, exists, run.choices_made(), nothing, strict=True)
     for (question, yes, facts), there_is, asked, no_choice in kinds:
@@ -255,6 +258,8 @@ def _note(visit: Visit, at: partial[str]) -> str:
     notes = [f"no {event.material} from {at(event.minute)}" for event in visit.missed[:1]]
     if visit.rest:
         notes.append("the rest")
+    if visit.learner:
+        notes.append(f"{visit.learner} learns along")
     if visit.bikes > 1:
         notes.append(f"{visit.bikes} bikes together")
     if visit.paint_change_minutes:
@@ -501,6 +506,37 @@ def _learned_speeds(run: Simulation) -> list[str]:
         "of 10."
     )
     return [fill(text, 88)]
+
+
+def _lessons(factory: Factory, run: Simulation) -> list[str]:
+    """Who taught whom, and who can do these steps at the end (D-069). In the order of the factory
+    file: no ranking of anybody (D-064)."""
+    rules, taught = factory.lessons, run.who_taught_whom()
+    if rules is None:
+        return []
+    if not taught:
+        return ["Nobody taught anybody anything."]
+    now = run.speeds()
+    said = []
+    for learner, step in dict.fromkeys((it.learner, it.step) for it in taught):
+        by = {it.teacher: it.lessons for it in taught if (it.learner, it.step) == (learner, step)}
+        speed, had = now[learner].get(step), sum(by.values())
+        what = (
+            f"had {had} of the {rules.lessons_needed} lessons"
+            if speed is None
+            else f"can do it now, at {speed:.2f} of the usual speed, after {had} lessons"
+        )
+        teachers = ", ".join(f"{lessons} from {teacher}" for teacher, lessons in by.items())
+        said.append(f"- {step}, {learner}: {what}, {teachers}.")
+    steps = dict.fromkeys(step for step in factory.steps if step in {it.step for it in taught})
+    rows = [
+        [step, shift, ", ".join(who)]
+        for step in steps
+        for shift in factory.shifts
+        if (who := [n for n, it in factory.workers.items() if it.shift == shift and step in now[n]])
+    ]
+    head = "Lessons. Each is a job that took longer, because somebody learned along:"
+    return ["\n".join([head, *said]), table(["Step", "Shift", "Can do it at the end"], rows)]
 
 
 def _bikes(

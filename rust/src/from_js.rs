@@ -11,6 +11,7 @@ use crate::factory::{Breakdown, FactoryNumbers, Order, Shift, Worker};
 use crate::illness::{Illness, IllnessNumbers};
 use crate::large::LargeNumbers;
 use crate::learned_speeds::LearningNumbers;
+use crate::lessons::LessonRules;
 use crate::made_up::{BreakdownSize, DueAfter, LuckNumbers};
 use crate::map::Drawing;
 use crate::money::{EachDay, LatePenalty, MoneyNumbers};
@@ -102,7 +103,7 @@ by_name!(FactoryNumbers {
     usual_work,
     conversions,
     money
-} or none { express_parts, mechanic_stays, mechanic_called_in, stock, reputation, large_machines, people_may_wait, seasonal, learned_speeds });
+} or none { express_parts, mechanic_stays, mechanic_called_in, stock, reputation, large_machines, people_may_wait, seasonal, learned_speeds, lessons });
 by_name!(LargeNumbers {
     machine,
     also,
@@ -111,6 +112,12 @@ by_name!(LargeNumbers {
     people,
     minutes,
     paint_change_minutes
+});
+by_name!(LessonRules {
+    lessons_needed,
+    percent_longer,
+    first_speed,
+    jobs_to_usual_speed
 });
 by_name!(SeasonalNumbers {
     price_of_an_hour,

@@ -36,6 +36,9 @@ pub struct Floor {
     pub works: [Vec<bool>; 2],
     /// Who is ill today. For how long, nobody knows (D-070).
     pub is_ill: Vec<bool>,
+    /// How many jobs of each step somebody has done who didn't know it when the run began: the lessons, then
+    /// those alone (D-069). `practice[worker][step]`. Empty in a factory without lessons.
+    pub practice: Vec<Vec<u64>>,
     /// When the job of each busy worker should be over, as planned. It can take longer: then this is past.
     /// Means nothing for one who isn't busy.
     pub worker_until: Vec<u64>,

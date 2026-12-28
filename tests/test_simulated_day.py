@@ -41,6 +41,7 @@ from bikefactory.simulator import (
     ExpressPart,
     IllEvent,
     JobEvent,
+    LessonEvent,
     MachineEvent,
     MissingEvent,
     Repair,
@@ -129,7 +130,14 @@ def story_of(machine: str, played: Simulation) -> list[tuple[int, str]]:
         elif isinstance(event, MachineEvent):
             where = event.machine
         elif isinstance(
-            event, DeliveryEvent | UsedEvent | MissingEvent | WaitEvent | AskedForEvent | IllEvent
+            event,
+            DeliveryEvent
+            | UsedEvent
+            | MissingEvent
+            | WaitEvent
+            | AskedForEvent
+            | IllEvent
+            | LessonEvent,
         ):
             continue
         else:
@@ -741,6 +749,7 @@ def test_the_rules_of_the_floor_hold_on_many_random_days(seeds: range) -> None:
             # No more bikes: not in the log.
             chose["Trio"] - happened["choice"] - noes["jobs"] - happened["helps"],
             0,  # nobody is seasonal here
+            0,  # nobody can teach anybody here
         ]
 
         finished = played.finished()

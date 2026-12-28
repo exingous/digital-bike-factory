@@ -500,6 +500,17 @@ impl Simulation {
             }
             What::Machine(news) => machine_numbers(news),
             What::Ill(worker) => (35, 0, vec![*worker as u64]),
+            What::Lesson {
+                trio,
+                learner,
+                lesson,
+                options,
+            } => (36, *options, self.lesson_numbers(trio, *learner, *lesson)),
+            What::LessonOver {
+                trio,
+                learner,
+                lesson,
+            } => (37, 0, self.lesson_numbers(trio, *learner, *lesson)),
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;
@@ -525,6 +536,12 @@ impl Simulation {
             trio.planned_minutes,
             trio.paint_change_minutes,
         ]
+    }
+
+    fn lesson_numbers(&self, trio: &Trio, learner: usize, lesson: u64) -> Vec<u64> {
+        let mut numbers = self.trio_numbers(trio);
+        numbers.extend([learner as u64, lesson]);
+        numbers
     }
 
     fn blocked_numbers(&self, blocked: &BlockedBike) -> Vec<u64> {

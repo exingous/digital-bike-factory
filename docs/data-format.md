@@ -31,7 +31,8 @@ that one. `data/factory-with-stock.json` is the large factory with [material tha
 `data/factory-with-reputation.json` the one where [late orders cost reputation](#reputation), and
 `data/factory-with-waiting.json` the one where people may [wait on purpose](#waiting-on-purpose), and
 `data/factory-with-learned-speeds.json` the one where [nobody knows how fast people are](#learned-speeds).
-`data/factory-with-ill-people.json` is the one where [people are ill now and then](#ill-people). `data/factory-with-seasons.json`
+`data/factory-with-ill-people.json` is the one where [people are ill now and then](#ill-people), and in
+`data/factory-with-lessons.json` they can also [teach each other](#lessons). `data/factory-with-seasons.json`
 and `data/mega-factory-with-seasons.json` are the two where [orders go up and down](#orders-that-go-up-and-down), and machines are on offer. `data/factory-with-machines-to-buy.json` and
 `data/mega-factory-with-machines-to-buy.json` say which [machines can be bought and sold](#machines-to-buy).
 [`data/mega-factory.json`](#the-mega-factory) is another factory: 5 times the bikes, with large machines.
@@ -63,6 +64,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `seasonal_people` | optional: who only works [in the weeks when they are asked for](#seasonal-people), see there | |
 | `learned_speeds` | optional: nobody knows how fast people are, it is [learned from their finished jobs](#learned-speeds), see there | |
 | `illness` | optional: everybody is [ill now and then](#ill-people), see there | |
+| `lessons` | optional: people can [teach each other a step](#lessons), see there | |
 | `conversions` | optional: which machines a mechanic can [turn into which](#converting-a-machine), see there | |
 | `express_parts` | optional: when a van can [bring a part sooner](#an-express-part), see there | |
 | `mechanic_stays` | optional: when a mechanic [stays to end a repair](#a-mechanic-who-stays), see there | |
@@ -145,6 +147,7 @@ lists them for a run: how often it was asked, how often there was nothing to cho
 | [Who else comes to a large machine?](#large-machines) | when a job needs more people, once for each | none in this factory | it can't say no: the job has begun |
 | [Which bike goes in too, or start?](#large-machines) | while there is room in the machine and a bike that fits | none in this factory | the machine starts with room left |
 | [How many seasonal people come?](#seasonal-people) | on Monday morning, for each shift and the week after | none in this factory | it is a number, from 0 to all of them |
+| [Who learns along with this job?](#lessons) | right after a job was chosen, if somebody is free who could | none in this factory | nobody learns along |
 
 (The expert rule in 20 tuning runs, with everything allowed. In `data/factory.json` the last three are switched off, and the
 game doesn't ask them. Nobody may wait there either. For 1 job in 11 and 9 repairs in 10 only one was possible, so there was nothing to choose.)
@@ -1088,6 +1091,40 @@ published network never learned with it, and plays exactly as if this didn't exi
 - **The report says who was missing, and when.** It never adds up the days of a person ([D-064](../kb/04-decisions.md)). Not missing: a seasonal person who was not asked for, and
   anybody once all bikes are finished.
 - **Mechanics are never ill here.** With one in each shift, a real factory makes sure that somebody takes over, from the other shift or from another firm.
+
+## Lessons
+
+```sh
+uv run bikefactory show factory --factory data/factory-with-lessons.json
+```
+
+Somebody who knows a step can show it to somebody who doesn't ([D-069](../kb/04-decisions.md)). `data/factory.json` doesn't have it, and plays exactly as if this didn't
+exist. In `data/factory-with-lessons.json` people are ill too: that is when somebody more who can do a step helps most.
+
+| Field of `lessons` | Meaning | Example |
+|---|---|---|
+| `lessons_needed` | after so many the learner may do the step alone | `20` |
+| `takes_percent_longer` | a job with a learner, compared with the same job without | `50` |
+| `first_speed` | of the first job alone. Everybody else has a speed around 1.0 | `0.7` |
+| `jobs_to_usual_speed` | after so many jobs alone the speed is 1.0. It rises a little with each | `100` |
+| `where_from.<entry>` | "invented", or where it was found, as for `money` | |
+
+- **A lesson is a real job**, done by somebody who knows the step, with somebody of the same shift who doesn't. Both are busy until it ends. A job of 9 minutes takes 13.5, so 14.
+  A change of colour before it takes no longer than usual.
+- **Who learns along is a choice.** It is asked right after a job was chosen, if somebody is free who could learn, and nobody is always an answer. The simple rules and the
+  expert rule never teach anybody.
+- **After the last lesson** that person does the step alone from the next choice on, also at a large machine, and can show it to others. The first job is done at speed 0.7, the
+  second at 0.703, and the 101st at 1.0. A finished job counts, whoever began it.
+- **Only a whole job is a lesson.** If the machine breaks in the middle it doesn't count, and what is left is done without the learner: 7 minutes left are 5. Nobody learns
+  from such a rest either.
+- **Not at large machines**, which already need several people who know what they do. And mechanics learn nothing.
+- **At the end of a shift** a lesson goes on until the job is done, like every job. Both are paid for the time after the shift.
+- **What somebody has learned stays** during the run, also after an illness, after weeks for which a [seasonal person](#seasonal-people) was not asked, and when the machine
+  is converted or sold. The next run begins again with the factory file.
+- **With [learned speeds](#learned-speeds)** nobody knows how fast a beginner is either. Everybody takes a beginner to be average, until the jobs alone show more. A lesson
+  counts for nobody's speed.
+- **The report** says who taught whom, in how many lessons, and who can do these steps at the end, in the order of the factory file. It ranks nobody
+  ([D-064](../kb/04-decisions.md)).
 
 ## Large machines
 

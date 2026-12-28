@@ -28,6 +28,7 @@ from bikefactory.simulator import (
     ExpressEvent,
     IllEvent,
     JobEvent,
+    LessonEvent,
     MachineEvent,
     MissingEvent,
     RepairEvent,
@@ -63,6 +64,7 @@ class Visit:
     also: tuple[str, ...] = ()
     helpers: tuple[str, ...] = ()
     bikes: int = 1
+    learner: str | None = None  # who learned along (D-069)
     ride: Ride | None = None  # from here to the next step
     missed: tuple[MissingEvent, ...] = ()  # the material that it had to wait for before
 
@@ -279,7 +281,10 @@ def visits(bike: Order, log: Sequence[Event], factory: Factory | None = None) ->
     started: JobEvent | None = None
     begun: tuple[str, ...] | None = None  # the steps of a job that was stopped in the middle
     missed: list[MissingEvent] = []
+    learner: str | None = None  # in the job that starts next, or goes on
     for event in log:
+        if isinstance(event, LessonEvent) and event.trio.order == bike.id:
+            learner = event.learner if event.what == "lesson" else None
         if isinstance(event, MissingEvent) and event.order == bike.id:
             missed.append(event)
         if isinstance(event, BlockedEvent) and event.order == bike.id:
@@ -317,10 +322,11 @@ def visits(bike: Order, log: Sequence[Event], factory: Factory | None = None) ->
                     also=steps[1:],
                     helpers=tuple(helpers.get(trio.machine, ())),
                     bikes=together.get(trio.machine, 1),
+                    learner=learner,
                     missed=tuple(missed),
                 )
             )
-            missed = []
+            missed, learner = [], None
             # A machine that breaks during the colour change leaves the step as it was (D-026).
             if not broke:
                 begun = None
@@ -425,6 +431,8 @@ def _busy_shares(
     started: dict[str, int] = {}  # machine -> start of its job
     people: dict[str, list[str]] = {}  # machine -> all who are at its job
     for event in log:
+        if isinstance(event, LessonEvent) and event.what == "lesson":
+            people[event.trio.machine].append(event.learner)
         if not isinstance(event, JobEvent):
             continue
         trio = event.trio
