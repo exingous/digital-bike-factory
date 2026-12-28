@@ -91,6 +91,9 @@ impl Evolution {
                 "this training doesn't have {CANDIDATES} candidates"
             ));
         }
+        if evolution.generations == 0 || evolution.weeks == 0 {
+            return Err("nobody learns in 0 generations, or from 0 weeks of orders".into());
+        }
         Ok(evolution)
     }
 
@@ -190,6 +193,29 @@ mod tests {
         met.sort();
         met.dedup();
         assert_eq!(met.len(), 2 * 2); // 6 weeks are 2 runs
+    }
+
+    #[test]
+    fn another_seed_draws_other_runs_and_other_children() {
+        let first = Evolution::new(1, 0, 150, 6).candidates;
+        let [one, other] = [1, 2].map(|seed| {
+            let mut evolution = Evolution::new(seed, 0, 150, 6);
+            evolution.candidates = first.clone(); // so that only what comes after them can differ
+            let runs = evolution.lesson(0).swap_remove(0).runs;
+            evolution.learn(0, &[0.0; 60]);
+            (runs, evolution.candidates)
+        });
+        assert!(one.0 != other.0);
+        assert!(one.1 != other.1);
+    }
+
+    #[test]
+    fn a_file_with_0_generations_or_0_weeks_is_refused() {
+        for (generations, weeks, is_fine) in [(150, 6, true), (0, 6, false), (150, 0, false)] {
+            let saved = Evolution::new(1, 0, generations, weeks);
+            let read = Evolution::from_file(&saved.about(), &saved.now());
+            assert_eq!(read.is_ok(), is_fine);
+        }
     }
 
     #[test]

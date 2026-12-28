@@ -264,13 +264,13 @@ def test_a_method_learns_the_same_in_python_and_in_the_browser_and_each_goes_on_
     assert in_the_browser(2, file, learned=2)["now"] == there["now"]
 
 
-@pytest.mark.parametrize("who", ["neural network"])
+@pytest.mark.parametrize("who", ["neural network", "genetic algorithm"])
 def test_a_generation_that_is_not_over_is_not_saved_and_a_hole_in_the_answers_is_refused(
     who: str, small_file: Path
 ) -> None:
     """A web page can be closed at any moment, and a Web Worker can fail."""
     small = load_factory(small_file)
-    begun = begin(small, seed=3)
+    begun: Any = begin(small, seed=3) if who == "neural network" else begin_evolution(small, 3)
     file: Any = {"about": dict(begun.about), "now": begun.now.model_dump()}
     numbers = factory_for_rust(small), luck_for_rust(small)
     with training(small):
