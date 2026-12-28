@@ -6,6 +6,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { middleOf } from "../focus.ts";
 import type { Factory } from "../simulator.ts";
 import { FLOOR } from "./colours.ts";
+import { spotsOf } from "./names.ts";
 import { type Materials, Model, type Shape, type Spot, solidThing } from "./shapes.ts";
 
 export const WALL = 0.8; // height
@@ -157,34 +158,24 @@ function floorOf({ squares }: Factory, { left, right, back, front }: Bounds): TH
   ];
 }
 
-/** The name of each step, in the aisle where most of its machines are, and of both doors. */
+/** The name of each step, and of both doors. */
 function namesOf(factory: Factory): Name[] {
-  const { squares, areas, machines, numbers } = factory;
-  const names = areas.map(({ sign, step }, number) => {
-    const own = machines.filter((_, machine) => numbers.machine_steps[machine] === number);
-    const aisles = new Map<number, number[]>(); // row: where its machines and its area are
-    for (const { sign: one } of [...own, { sign }]) {
-      const [x, z] = middleOf(factory, one);
-      const isAisle = (row: number) => squares[Math.floor(row)]?.[Math.floor(x)] === ".";
-      const row = [z + 1, z - 1].find(isAisle) ?? z;
-      aisles.set(row, [...(aisles.get(row) ?? []), x]);
-    }
-    const [row, xs] = [...aisles].sort(([, some], [, others]) => others.length - some.length)[0];
-    const x = xs.reduce((sum, one) => sum + one, 0) / xs.length;
-    return written(`${number + 1} ${step}`, x, row);
+  const steps = factory.areas.map(({ step }, number) => `${number + 1} ${step}`);
+  const names = [...steps, "In", "Out"].map(written);
+  const spots = spotsOf(
+    factory,
+    names.map(({ wide }) => wide),
+  );
+  return names.map(({ mesh }, number) => {
+    const { x, row, size } = spots[number];
+    mesh.position.set(x, 0.008, row);
+    mesh.scale.set(size, 1, size);
+    return { mesh, middle: row };
   });
-  for (const [sign, text] of [
-    ["IN", "In"],
-    ["OUT", "Out"],
-  ]) {
-    const [x, z] = middleOf(factory, sign);
-    names.push(written(text, x + 0.85, z));
-  }
-  return names;
 }
 
 /** Letters painted on the floor. */
-function written(text: string, x: number, middle: number): Name {
+function written(text: string): { mesh: THREE.Mesh; wide: number } {
   const canvas = document.createElement("canvas");
   const pen = canvas.getContext("2d") as CanvasRenderingContext2D;
   const size = 160; // pixels: sharp also from near
@@ -200,14 +191,14 @@ function written(text: string, x: number, middle: number): Name {
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 16; // sharp when seen from the side
   const high = 0.4;
+  const wide = (canvas.width / canvas.height) * high;
   const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry((canvas.width / canvas.height) * high, high).rotateX(-Math.PI / 2),
+    new THREE.PlaneGeometry(wide, high).rotateX(-Math.PI / 2),
     new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 0.9, depthWrite: false }),
   );
-  mesh.position.set(x, 0.008, middle);
   mesh.receiveShadow = true;
   mesh.renderOrder = 1;
-  return { mesh, middle };
+  return { mesh, wide };
 }
 
 /** Benches and plants in front, where the free workers are. */

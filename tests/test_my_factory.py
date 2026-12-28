@@ -1,7 +1,9 @@
 """Whatever a visitor changes in "Create my factory", the file stays one that anybody can open. The
 page's own TypeScript makes the changes here."""
 
+import itertools
 import json
+import math
 import random
 import subprocess
 from pathlib import Path
@@ -19,6 +21,7 @@ CHANGE = """
 import { readFileSync } from "node:fs";
 import { initSync, pageNumbers } from "../rust/web/pkg/bikefactory_core.js";
 import * as change from "./src/create/file.ts";
+import { spotsOf } from "./src/hall/names.ts";
 
 initSync({ module: readFileSync("../rust/web/pkg/bikefactory_core_bg.wasm") });
 const today = JSON.parse(readFileSync("../data/factory.json", "utf8"));
@@ -33,7 +36,10 @@ for (const { isEmpty, changes } of JSON.parse(readFileSync(0, "utf8"))) {
       if (/^[a-zA-Z]\\d*$/.test(thing) && isFree(to)) file = change.move(file, from, to);
     } else if (what !== "addMachine" || isFree(to)) file = change[what](file, ...how);
   }
-  const { machines, squares } = pageNumbers(file); // so it can be drawn, whatever is wrong with it
+  const factory = pageNumbers(file); // so it can be drawn, whatever is wrong with it
+  const { machines, squares } = factory;
+  const names = [...file.steps.map((step, n) => `${n + 1} ${step}`), "In", "Out"];
+  const wide = names.map((name) => 0.17 * name.length); // about, in squares
   const count = (shift) => file.steps.map((step) => change.whoKnow(file, shift, step));
   console.log(JSON.stringify({
     file,
@@ -41,6 +47,7 @@ for (const { isEmpty, changes } of JSON.parse(readFileSync(0, "utf8"))) {
     machines: file.steps.map((step) => change.machinesFor(file, step)),
     know: Object.keys(file.shifts).map(count),
     mistakes: change.mistakesOf(file),
+    names: spotsOf(factory, wide).map((spot, n) => ({ ...spot, wide: wide[n] * spot.size })),
   }));
 }
 """
@@ -132,3 +139,34 @@ def test_a_number_that_a_visitor_types_is_the_one_that_the_factory_gets() -> Non
     # What is wrong with it is said about the step that it is wrong for.
     missing = {f"steps.{step}" for step, number in counted.items() if number == 0}
     assert missing <= {mistake["place"] for mistake in made["mistakes"]}
+
+
+@pytest.mark.usefixtures("browser_version")
+def test_each_name_on_the_floor_has_a_free_spot_of_its_own() -> None:
+    steps = json.loads((ROOT / "data/factory.json").read_text("utf-8"))["steps"]
+    luck = random.Random("names")
+    numbers = [
+        [3, 2, 4, 3, 3, 2, 3, 3, 4, 2],
+        *([luck.randint(0, 4) for _ in steps] for _ in range(30)),
+    ]
+    by_buttons = [
+        {
+            "isEmpty": True,
+            "changes": [["setMachines", *how] for how in zip(steps, each, strict=True)],
+        }
+        for each in numbers
+    ]
+
+    today, *others = changed([{"isEmpty": False, "changes": []}, *by_buttons])
+
+    assert {name["size"] for name in today["names"]} == {1}
+    for made in (today, *others):
+        rows = [row.split() for row in made["file"]["map"]["squares"]]
+        *of_steps, _, _ = made["names"]
+        for name in of_steps:
+            left, right = [name["x"] + side * name["wide"] / 2 for side in (-1, 1)]
+            below = rows[int(name["row"])][int(left) : math.ceil(right)]
+            assert set(below) == {"."}, name  # nothing stands on it
+        for one, other in itertools.combinations(made["names"], 2):
+            if one["row"] == other["row"]:
+                assert abs(one["x"] - other["x"]) > (one["wide"] + other["wide"]) / 2
