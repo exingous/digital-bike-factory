@@ -868,15 +868,18 @@ impl Simulation {
                 }
                 self.convert(rule.choose_conversion(factory, &self.floor, &self.conversions))?;
             } else if !self.repairs.is_empty() {
-                self.send_mechanic(Some(rule.choose_repair(
-                    factory,
-                    &self.floor,
-                    &self.repairs,
-                )))?;
+                let place = if self.may_wait() {
+                    rule.repair_or_wait(factory, &self.floor, &self.repairs)
+                } else {
+                    Some(rule.choose_repair(factory, &self.floor, &self.repairs))
+                };
+                self.send_mechanic(place)?;
             } else if self.jobs.trios.is_empty() {
                 break;
             } else if self.may_start() {
                 self.choose(rule.choose_next_bike(factory, &self.floor, &self.jobs))?;
+            } else if self.may_wait() {
+                self.choose(rule.job_or_wait(factory, &self.floor, &self.jobs))?;
             } else {
                 self.choose(Some(rule.choose_job(factory, &self.floor, &self.jobs)))?;
             }

@@ -86,6 +86,35 @@ impl Rule {
         }
     }
 
+    /// Like `choose_job`, where people may wait on purpose (see waiting.rs): whoever learned that goes through
+    /// the jobs from the best one to the worst, and starts the first that is not better started later.
+    /// `None`: all of them are, so nothing more now.
+    pub fn job_or_wait(&self, factory: &Factory, floor: &Floor, jobs: &Jobs) -> Option<usize> {
+        match self {
+            Rule::WeightedSum(weights) => {
+                weighted_sum::job_or_wait(weights, factory, floor, &jobs.trios)
+            }
+            Rule::Network(network) => network.job_or_wait(factory, floor, jobs),
+            _ => Some(self.choose_job(factory, floor, jobs)),
+        }
+    }
+
+    /// The same for the repairs.
+    pub fn repair_or_wait(
+        &self,
+        factory: &Factory,
+        floor: &Floor,
+        repairs: &[Repair],
+    ) -> Option<usize> {
+        match self {
+            Rule::WeightedSum(weights) => {
+                weighted_sum::repair_or_wait(weights, factory, floor, repairs)
+            }
+            Rule::Network(network) => network.repair_or_wait(factory, floor, repairs),
+            _ => Some(self.choose_repair(factory, floor, repairs)),
+        }
+    }
+
     /// The place in `Jobs::trios` of the bike that goes into a large machine too (D-063), or `None`: the
     /// job starts with those that are in. All of them can go in. Whoever never learned this fills the
     /// machine up with the bikes that it would start first, like all the rules.
@@ -308,7 +337,7 @@ mod tests {
 
     /// Row, unit, number; see `Network::new`. The others are 0.
     fn network(numbers: &[(usize, usize, f32)]) -> Network {
-        let mut all = vec![0.0; first_sizes(false, false, false, false).len()];
+        let mut all = vec![0.0; first_sizes(false, false, false, false, false).len()];
         for (row, unit, number) in numbers {
             all[row * 16 + unit] = *number;
         }

@@ -27,7 +27,8 @@ Run both from the repository root: without a `schemas/` folder they exit 2.
 `data/factory.json` is the large factory, used unless `--factory` says otherwise.
 `data/tiny-factory.json` is small enough to check by hand; `sample-day.json` is a day of
 that one. `data/factory-with-stock.json` is the large factory with [material that is used up](#material-and-the-warehouse),
-`data/factory-with-reputation.json` the one where [late orders cost reputation](#reputation).
+`data/factory-with-reputation.json` the one where [late orders cost reputation](#reputation), and
+`data/factory-with-waiting.json` the one where people may [wait on purpose](#waiting-on-purpose).
 
 `"same_as": "factory.json"` makes a file that only says what differs: everything else is taken from that other file, in the
 same folder. Each field that is written replaces the whole field of the other file. The schema doesn't know `same_as`.
@@ -55,6 +56,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `express_parts` | optional: when a van can [bring a part sooner](#an-express-part), see there | |
 | `mechanic_stays` | optional: when a mechanic [stays to end a repair](#a-mechanic-who-stays), see there | |
 | `mechanic_called_in` | optional: when the mechanic who is at home can be [called in for a repair](#a-mechanic-who-is-called-in), see there | |
+| `people_may_wait` | `true`: whoever is free may [wait on purpose](#waiting-on-purpose), although a job or a repair could start. Left out: `false` | `false` |
 | `step_time_variation_percent` | typical gap between a real step time and its average, 0 to 100 | `20` |
 | `paint_change.step` | the step where changing colour takes time | `"Paint"` |
 | `paint_change.minutes` | whole minutes, 0 or more | `8` |
@@ -121,8 +123,8 @@ lists them for a run: how often it was asked, how often there was nothing to cho
 
 | Choice | Asked | Times a run | A no means |
 |---|---|---|---|
-| Which bike, worker and machine next? | when a job can start | 31,600 | it can't say no yet, see below |
-| Which broken machine to repair next? | when a mechanic is free and a part is there | 92 | it can't say no yet, see below |
+| Which bike, worker and machine next? | when a job can start | 31,600 | whoever is free [waits](#waiting-on-purpose), where that is switched on |
+| Which broken machine to repair next? | when a mechanic is free and a part is there | 92 | the mechanics wait, where that is switched on |
 | [Convert a machine, and which one?](#converting-a-machine) | when one can be converted | 330 | all machines stay as they are |
 | [Pay for a van that brings the part?](#an-express-part) | when a van would be sooner | 105 | the machine waits for the usual part |
 | [Call in the mechanic who is at home?](#a-mechanic-who-is-called-in) | when a mechanic at home may come | 73 | the machine waits for the mechanics on shift |
@@ -131,7 +133,7 @@ lists them for a run: how often it was asked, how often there was nothing to cho
 | [Which bike goes in too, or start?](#large-machines) | while there is room in the machine and a bike that fits | none in this factory | the machine starts with room left |
 
 (The expert rule in 20 tuning runs, with everything allowed. In `data/factory.json` the last three are switched off, and the
-game doesn't ask them. For 1 job in 11 and 9 repairs in 10 only one was possible, so there was nothing to choose.)
+game doesn't ask them. Nobody may wait there either. For 1 job in 11 and 9 repairs in 10 only one was possible, so there was nothing to choose.)
 
 **No rule answers for a network or a genetic algorithm.** Where it never learned something it converts
 nothing and pays for nothing. `run` and the website say so. Only the expert rule judges what is wise, with rules made
@@ -157,9 +159,10 @@ by people: see [the rules](#the-rules).
     other machines may have to wait longer now;
   - about conversions, when one is possible that was not offered before.
 
-Three things are still decided by a rule of the game. Two have a story of their own:
+  A no to the jobs or the repairs only counts until [anything changes](#waiting-on-purpose).
 
-- **Nobody can wait on purpose**: while a job or a repair could start, one has to (E15-S13).
+Two things are still decided by a rule of the game:
+
 - **The carts** choose which bike they fetch, and a free place goes to the bike that has been blocked the longest (E15-S12).
 - **The published network and genetic algorithm** only get to choose among a few conversions, because that is all they
   learned ([below](#converting-a-machine)). It ends when they learn again (E11-S05).
@@ -662,7 +665,8 @@ The same network chooses the repairs. It is small: 1,232 numbers ([D-031](../kb/
 The published one has 48 numbers fewer, because it learned from three facts fewer. One that learns where
 [parts can come by van](#an-express-part) or mechanics can [come from home](#a-mechanic-who-is-called-in) or
 [stay](#a-mechanic-who-stays) has 112 more after them, and one that learns to [buy material](#buying-material) has these and 304
-more. One that learns with [large machines](#large-machines) has all of them and 192 more:
+more. One that learns with [large machines](#large-machines) has all of them and 192 more, and
+one that learns to let people [wait](#waiting-on-purpose) these and 336 more:
 
 1. A first layer of 16 units reads each job alone: the same facts as the genetic algorithm, and whether
    it is a repair.
@@ -687,6 +691,10 @@ seed 1 all 120 copies of the first generation converted machine after machine, s
 number would make the first generations better, but then a network may never find out that a yes can be worth it: with 0.5, 3 of 4
 trainings in the small factory never bought a cheap van, and with 0.1 all 6 did. In a small factory where a van costs $1, 8 generations are enough to
 learn to buy it (`tests/test_learning.py`). How much this start is worth in a full training is not measured yet.
+
+**To let somebody [wait](#waiting-on-purpose) it needs more than 0.3.** That is asked 30,000 times a run, and a copy that says it by
+habit builds nothing. Copies of new networks, changed as in the first generation: with 0.1, 14 of 24 did so. With 0.3 only 5 of
+84 did, and 10 more let somebody wait now and then. Whether that is enough to learn it, only a training can tell.
 
 In each generation:
 
@@ -922,7 +930,8 @@ A machine does one step for one bike with one person. One that does more says so
   the same steps still can be. Where a rule or a fact asks whether a step keeps a machine that works, a large one counts.
 
 **What the method decides**: which job starts, who else comes, then one bike after the other goes in, or the machine starts with
-room left. Nobody can wait for a bike that is not there yet (E15-S13).
+room left. It can also keep people for such a machine, or wait until more bikes are there, where people may
+[wait on purpose](#waiting-on-purpose).
 
 **What each method does.** The three simple rules add whoever is the quickest, and fill the machine up with the bikes that
 they would start first. The expert rule does too, with its marks. A large machine gets more marks, the more bikes go in for each person, and
@@ -932,6 +941,44 @@ in 40 minutes, where one bike takes 25 in a booth, like 7.5 booths.
 The genetic algorithm and the network get 4 facts more about a job, and 8 about the next bike that could go in. It
 goes in unless the sum or score is below 0 (for the network: below -0.1). So a new network fills every machine up, until it learns when not to. One that
 learned without these facts always does, and `run` says so.
+
+## Waiting on purpose
+
+```sh
+uv run bikefactory run --week 3 --rule network --factory data/factory-with-waiting.json
+```
+
+A tunnel that needs 4 people never gets them if everybody who comes free is sent to another job at once. With
+`"people_may_wait": true` there is one more answer beside the jobs: **start nothing more now**. In `data/factory.json` it is
+`false`, and then all play as if this didn't exist.
+
+- **One job after the other**: a method starts what it wants to start, and then says so. Everybody who is still free and could
+  do one of the jobs that are left waits on purpose. That is enough to keep people for a tunnel, or bikes: the
+  jobs of the tunnel are in the same list.
+- **The mechanics** are asked before the jobs, in the same way. When they wait, the jobs are still asked about.
+- **It counts until something changes**: a job or a repair ends, a bike arrives, a cart fetches one, a machine breaks, a part is there,
+  a shift begins, or somebody who waits goes home. Then the same question comes again, never twice in one minute.
+- **A run always ends.** Whoever never starts anything reaches the last evening, and pays for every bike that is not finished.
+- **Who waits.** A method that never learned it never does, and neither do the simple rules. The expert rule learns it in E15-S14.
+
+**What an AI knows about it**: 15 facts more about a job and 6 about a repair. Only plans count, as anybody in the factory
+could know them: how long a job really takes, what will break and which orders come is in none of them.
+
+- **The job itself**: the time that its bike can spare, its length, how much work waits at the step.
+- **A better machine or person**: the length of the colour change, when another machine in the right colour is free, when a bike
+  comes in the colour that would be lost, and how much faster somebody is who is free within the hour.
+- **Something more important**: how pressing the bikes are that come to this step within the hour.
+- **This large machine**: how empty it would run, how much of that the bikes on their way could fill, and when the first of them comes.
+- **Another large machine**, the one that this worker could start at the soonest: how many people it still lacks, when it could
+  start, and how full.
+- **The repair**: its length, how much of it is too long for the shift, how much work waits for the machine, when the part of another
+  machine comes, and how much work waits for that one.
+
+It answers for each job alone: is this one better started later? It goes down from the best job to the first one that is not. If there
+is none, nothing starts now. For the genetic algorithm more than 0 is a yes, for the network [more than 0.3](#how-it-learns).
+
+`run` says how often and how long people waited, all workers or all mechanics together. On the website, a machine that stands still
+says when somebody who could work there waits on purpose.
 
 ## Room between the steps
 

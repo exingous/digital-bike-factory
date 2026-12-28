@@ -104,8 +104,9 @@ def begin_evolution(
     the changes get smaller towards the last one."""
     luck = random.Random(f"genetic algorithm {seed}")
     # Like a new network, they begin without converting a machine or paying to have one back sooner,
-    # and they fill up a large one: see `first_sizes` in rust/src/network.rs.
-    lets_be = {"conversion", "sooner for money", "goes in too"}
+    # they fill up a large one, and nobody waits on purpose: see `first_sizes` in
+    # rust/src/network.rs.
+    lets_be = {"conversion", "sooner for money", "goes in too", "job later", "repair later"}
     sizes = [0.0 if group in lets_be else 1.0 for group in facts_in(factory).values()]
     candidates = tuple(
         tuple(round(luck.gauss(0, size), 3) for size in sizes) for _ in range(CANDIDATES)

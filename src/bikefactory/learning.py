@@ -34,6 +34,7 @@ from bikefactory.rules import (
     can_buy,
     can_fill_up,
     can_pay_for_sooner,
+    can_wait,
     has_more_choices,
     learned_from_few,
     new_network,
@@ -131,6 +132,15 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
     knows = here = ""
     if start and learned_from_few(start):
         knows, here = "learned when only a few conversions were offered", "all of them are"
+    elif start and can_wait(start) != factory.people_may_wait:
+        knows, here = (
+            ("learned to let people wait on purpose", "nobody may")
+            if can_wait(start)
+            else ("never learned to let people wait on purpose", "it has to decide that")
+        )
+    # Whoever knows how to wait has numbers for all that follows, even where it isn't there.
+    elif start and can_wait(start):
+        pass
     elif start and can_fill_up(start) != factory.has_large_machines:
         knows, here = (
             ("learned with large machines", "there is none")
@@ -174,6 +184,7 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
         factory.has_sooner_for_money,
         bool(factory.stock),
         factory.has_large_machines,
+        factory.people_may_wait,
     )
     numbers = tuple((start or new).numbers)
     about: dict[str, str | int | float] = {

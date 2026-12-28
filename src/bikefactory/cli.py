@@ -94,6 +94,7 @@ from bikefactory.rules import (
     NETWORK_FILE,
     SOONER_FACTS,
     STOCK_FACTS,
+    WAITING_FACTS,
     ExpertSettings,
     Method,
     Network,
@@ -918,6 +919,11 @@ def _show_genetic(args: argparse.Namespace) -> str:
         more += (
             "\nOne more bike goes into a large machine if the sum of the facts about that is 0 or "
             "more."
+        )
+    if WAITING_FACTS.keys() <= known:
+        more += (
+            "\nIt puts a job or a repair off if the sum of the facts about starting it later is "
+            "above 0."
         )
 
     def in_dollars(what: str) -> str:

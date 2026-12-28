@@ -19,7 +19,8 @@ mod bikefactory_core {
     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
     use crate::facts::{
         BUYING_FACTS, CONVERSION_FACTS, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE,
-        JOB_FACTS_WITH_STOCK, NEXT_BIKE_FACTS, REPAIR_FACTS, SOONER_FACTS,
+        JOB_FACTS_WITH_STOCK, JOB_LATER_FACTS, NEXT_BIKE_FACTS, REPAIR_FACTS, REPAIR_LATER_FACTS,
+        SOONER_FACTS,
     };
     use crate::large;
     use crate::made_up::{self, BreakdownSize, Kind, LuckNumbers, Pool};
@@ -98,6 +99,15 @@ mod bikefactory_core {
             .collect()
     }
 
+    /// Those about a job that could also start later, then those about a repair. They only count where
+    /// people may wait on purpose.
+    #[pyfunction]
+    fn waiting_facts() -> Vec<FactNumbers> {
+        let jobs = JOB_LATER_FACTS.iter().map(fact_numbers);
+        jobs.chain(REPAIR_LATER_FACTS.iter().map(fact_numbers))
+            .collect()
+    }
+
     /// What makes no sense about the large machines of this factory, see large.rs. The names are those
     /// of the steps and of the machines.
     #[pyfunction]
@@ -121,8 +131,9 @@ mod bikefactory_core {
         with_sooner: bool,
         with_stock: bool,
         with_large: bool,
+        with_waiting: bool,
     ) -> Vec<f64> {
-        network::first_sizes(with_more, with_sooner, with_stock, with_large)
+        network::first_sizes(with_more, with_sooner, with_stock, with_large, with_waiting)
     }
 
     /// The score the network gives each option of one choice, see `Network::scores`.

@@ -12,13 +12,12 @@ from bikefactory.cli import main
 from bikefactory.factory import DataError, load_factory
 from bikefactory.genetic import begin_evolution
 from bikefactory.rules import (
-    FACTS,
-    MORE_FACTS,
+    ALL_FACTS,
     NETWORK_FILE,
-    SOONER_FACTS,
     Network,
     Rule,
     Weights,
+    facts_in,
     load_network,
     new_network,
     save_network,
@@ -53,31 +52,33 @@ def test_without_a_trained_network_a_new_one_plays_and_says_so(capsys: Output) -
 def test_a_new_ai_lets_everything_be_and_a_small_change_is_not_enough_for_a_yes() -> None:
     kinds = "express_parts", "mechanic_called_in", "mechanic_stays"
     allowed = {kind: getattr(LARGE, kind).model_copy(update={"allowed": True}) for kind in kinds}
-    factory = LARGE.model_copy(update=allowed)
+    factory = LARGE.model_copy(update=allowed | {"people_may_wait": True})
 
-    asked = {"converting", "express part", "called in", "stays"}
+    asked = {"converting", "express part", "called in", "stays", "waits"}
 
     def said_yes_to(rule: Rule) -> set[str]:
         week = Runs(factory, "tuning").run(1001).start()
         week.play(rule)
         return asked & {event.what for event in week.log()}
 
-    names = [*FACTS, *MORE_FACTS, *SOONER_FACTS]
+    names = list(ALL_FACTS)
+    assert names == list(facts_in(factory))
+    with_all = [True] * 5
     # Ten of each, because some would say no by luck.
     for candidate in begin_evolution(factory, 1).candidates[:10]:
         assert said_yes_to(Weights(dict(zip(names, candidate, strict=True)))) == set()
     for seed in range(10):
-        assert said_yes_to(new_network(seed, with_more=True, with_sooner=True)) == set()
+        assert said_yes_to(new_network(seed, *with_all)) == set()
 
     # A training tries out changes of about 0.05, and makes the best ones larger with each
     # generation. Here one of the last rows, 16 numbers for each fact, gets one change. A small one
     # is not enough for a yes, or many copies would convert all the time and there would be nothing
     # to learn from.
-    new = new_network(1, with_more=True, with_sooner=True).numbers
+    new = new_network(1, *with_all).numbers
 
     def says_yes_after(change: float) -> set[str]:
         learned: set[str] = set()
-        for fact in "a conversion: always 1", "sooner for money: always 1":
+        for fact in "a conversion: always 1", "sooner for money: always 1", "later: always 1":
             row = len(new) - 16 * (len(names) - names.index(fact))
             for place in range(row, row + 5):
                 learned |= said_yes_to(Network([*new[:place], change, *new[place + 1 :]]))

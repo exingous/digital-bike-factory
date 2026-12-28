@@ -259,8 +259,8 @@ class _Network(TypedDict):
     numbers: Sequence[float]  # in the order of src/network.rs
 
 # A name, the settings of the expert rule (src/expert.rs), one weight for each of `facts()`,
-# maybe of `more_facts()`, then maybe of `sooner_facts()`, then maybe of `stock_facts()` and then
-# maybe of `large_facts()`, or a network.
+# maybe of `more_facts()`, then maybe of `sooner_facts()`, then maybe of `stock_facts()`, then maybe
+# of `large_facts()` and then maybe of `waiting_facts()`, or a network.
 _Rule = str | Mapping[str, float] | Sequence[float] | _Network
 
 def facts() -> list[tuple[str, str, float, float, float]]:
@@ -282,6 +282,10 @@ def large_facts() -> list[tuple[str, str, float, float, float]]:
     """The same for a job at a large machine, and for the next bike that could go in. They only
     count where there are such machines."""
 
+def waiting_facts() -> list[tuple[str, str, float, float, float]]:
+    """The same for a job that could also start later, then for a repair. They only count where
+    people may wait on purpose."""
+
 def wrong_large_machines(
     factory: _Factory, steps: Sequence[str], machines: Sequence[str]
 ) -> list[str]:
@@ -293,12 +297,13 @@ def play_games(runs: Sequence[Simulation], rules: Sequence[_Rule], cores: int) -
     of the runs, on several cores at once."""
 
 def network_first_sizes(
-    with_more: bool, with_sooner: bool, with_stock: bool, with_large: bool
+    with_more: bool, with_sooner: bool, with_stock: bool, with_large: bool, with_waiting: bool
 ) -> list[float]:
     """How large each number of a new network should typically be (src/network.rs). `with_more`:
     for a factory where machines can be converted. `with_sooner`: also for one
     with express parts, or with mechanics who are called in or stay. `with_stock`: also for one that
-    has to buy its material. `with_large`: also for one with large machines."""
+    has to buy its material. `with_large`: also for one with large machines. `with_waiting`: also
+    for one where people may wait on purpose."""
 
 def network_scores(
     numbers: Sequence[float],
