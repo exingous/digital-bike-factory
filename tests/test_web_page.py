@@ -4,6 +4,7 @@ here, with the Rust code that a browser gets."""
 import bisect
 import itertools
 import json
+import math
 import random
 import subprocess
 from collections import Counter
@@ -1156,6 +1157,33 @@ def test_a_large_machine_says_how_many_bikes_are_in_it_and_that_too_few_people_a
     know = why[too_few[0]].split("know ")[1].split(",")[0]
     assert "but it needs 2 people, and only 1 of" in says[2]
     assert says[2].endswith(f"only 1 of the {know} here who know Paint is free.")
+
+
+ASK_FOR_MODELS = """
+import { LARGE } from "./src/hall/large.ts";
+
+// Where each bike is on each large machine, from the start of its job to the end.
+for (const { step, bikes } of asked) {
+  const model = LARGE[step]();
+  const at = (place, share) => model.bikes(place, share, share * 40).at;
+  const shares = Array.from({ length: 101 }, (_, n) => n / 100);
+  const jobs = shares.map((share) => Array.from({ length: bikes }, (_, n) => at(n, share)));
+  console.log(JSON.stringify({ parts: model.movers.length, jobs }));
+}
+"""
+
+
+def test_each_large_machine_has_a_model_of_its_own_and_one_sees_all_the_bikes_in_it() -> None:
+    mega = load_factory(ROOT / "data/mega-factory.json")
+    large = {machine.step: machine for machine in mega.machines if machine.is_large}
+    asked = [{"step": step, "bikes": machine.bikes} for step, machine in large.items()]
+    for step, line in zip(large, ask_node(ASK_FOR_MODELS, asked), strict=True):
+        model = json.loads(line)
+        assert model["parts"] > 0, f"{step}: nothing moves"
+        for bikes in model["jobs"]:
+            assert all(max(abs(x), abs(z)) < 0.6 for x, _, z in bikes), f"{step}: outside"
+            for one, other in itertools.combinations(bikes, 2):
+                assert math.dist(one, other) > 0.1, f"{step}: two bikes at one place"
 
 
 def test_a_late_order_in_a_jam_costs_each_day_what_the_customer_takes_off(
