@@ -15,7 +15,7 @@ use crate::learning::{self, LearningNetwork};
 use crate::made_up::{self, DAYS_TO_FINISH, Kind, Pool, WEEKS, WORKING_DAYS};
 use crate::money::Entry;
 use crate::network::Network;
-use crate::numbers;
+use crate::numbers::{self, list};
 use crate::past_orders;
 use crate::rules::Rule;
 use crate::simulator::{self, BlockedBike, Event, What};
@@ -24,6 +24,7 @@ use crate::training::{self, Played};
 use crate::training_file::FactoryToLearn;
 use crate::value::{Value, entries};
 use crate::waiting::Person;
+use crate::warehouse::{Pile, Shelf, Warehouse};
 use crate::weighted_sum::Weights;
 use wasm_bindgen::prelude::*;
 
@@ -427,6 +428,13 @@ impl Simulation {
         numbers.collect()
     }
 
+    /// What was in the warehouse at this minute (D-065): `Warehouse` in web/src/simulator.ts. `undefined`
+    /// for a factory without stock.
+    pub fn warehouse(&self, now: u32) -> JsValue {
+        let warehouse = self.0.warehouse(now.into());
+        warehouse.map_or(JsValue::UNDEFINED, |one| to_js(in_warehouse(&one)))
+    }
+
     /// Of this run before its first choice: how the hall changed until `played`, a copy of it, was over.
     pub fn halls(&self, played: &Simulation) -> Result<Halls, JsError> {
         let (changes, log) = (played.0.changes(), played.0.log());
@@ -622,6 +630,43 @@ fn delivery_numbers(one: &Delivery) -> Vec<u64> {
         one.express.into(),
         one.arrives,
     ]
+}
+
+fn in_warehouse(warehouse: &Warehouse) -> Value {
+    let m3 = |cm3: u64| cm3 as f64 / 1e6;
+    let coming = |(one, pile): &(Delivery, Pile)| {
+        entries! {
+            "bikes": pile.bikes,
+            "m3": m3(pile.cm3),
+            "paid": one.paid,
+            "express": one.express,
+            "arrives": one.arrives,
+        }
+    };
+    let shelf = |shelf: &Shelf| {
+        entries! {
+            "bikes": shelf.there.bikes,
+            "m3": m3(shelf.there.cm3),
+            "bikesADay": shelf.bikes_a_day,
+            "isShort": shelf.is_short,
+            "waiting": shelf.waiting,
+            "coming": list(&shelf.on_the_way, coming),
+        }
+    };
+    let express = |(minute, one, pile): &(u64, Delivery, Pile)| {
+        entries! {
+            "minute": *minute,
+            "material": one.material,
+            "bikes": pile.bikes,
+            "paid": one.paid,
+            "more": one.paid - one.amount,
+        }
+    };
+    entries! {
+        "holds": m3(warehouse.holds_cm3),
+        "shelves": list(&warehouse.shelves, shelf),
+        "byExpress": list(&warehouse.by_express, express),
+    }
 }
 
 /// 1 for a worker or 0 for a mechanic, then the place in the list of those.
