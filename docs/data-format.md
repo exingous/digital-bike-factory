@@ -515,14 +515,16 @@ Some people only work in the weeks when they are asked for, so that a quiet seas
   - what this season usually brings, or nothing after the last week with orders,
   - and what this week should leave: all bikes that were ordered and are not finished, and those that this season should still bring this week, less what everybody can do in it.
 
-  They reckon that everybody has something to do 90% of the time, at speed 1.0. What the others can't do in that week is for the seasonal people, the same share of them in
-  each shift, rounded up. (On tuning runs 100% earned 2% more in the small factory, and 80% 3% more in the mega factory.)
-- **The genetic algorithm and the network** learn to answer it, if they learn in a factory with seasonal people. They see eight things about the week in question: its work,
-  compared with the hours of those who always come; how much of it even everybody couldn't do; the work of the orders that are known; the season; the share of the bikes that are
+  They reckon that everybody has something to do 90% of the time, at speed 1.0. What the others can't do in that week is for the seasonal people, rounded up
+  in each shift. (On tuning runs 100% earned 2% more in the small factory, and 80% 3% more in the mega factory.)
+- **The genetic algorithm and the network** learn to answer it, if they learn in a factory with seasonal people. They see nine things about the week in question: how much more
+  work it has than those who always come can do, or how much less; how much of it even everybody couldn't do; the work of the orders that are known; the season; the share of the bikes that are
   too late already; whether it is next week or this one; whether no new orders come then; and one that is always 1. The work of a week is what the simple rules reckon with too.
 - **Their answer is a share**, straight from the sum or the score: 0 or more is everybody, half of the way down is half of them. Nobody comes at -1 for the genetic algorithm and
   at -0.1 for the network, whose first changes are much smaller. So a small change sends one person home and not all of them, and learning can go step by step. To give each number of
   people a score of its own would need facts about each number, and a small change could jump from everybody to nobody.
+- **The network counts only what these facts add** to its score. Its last layer is shared by all choices, and what it learns about jobs would send people home by accident. Without this,
+  and without the numbers that melt (see [the neural network](#the-neural-network)), 4 of 6 small trainings ended at "nobody, ever", also where helpers earn more than they cost in a busy season.
 - **A new one begins with everybody**, so nobody writes down for it when people can stay at home. Those that learned without these facts play on, everybody comes, and `run` says so.
 
 The fixed costs of a day are lower in these two files than in the ones that they are the same as: those were set for 250 and 1,250 bikes a day, not for 200 and 1,000.
@@ -777,7 +779,7 @@ The published one has 48 numbers fewer, because it learned from three facts fewe
 [stay](#a-mechanic-who-stays) has 112 more after them, and one that learns to [buy material](#buying-material) has these and 304
 more. One that learns with [large machines](#large-machines) has all of them and 192 more, and
 one that learns to let people [wait](#waiting-on-purpose) these and 336 more. One that learns where [orders go up and down](#orders-that-go-up-and-down)
-has all of them and 32 more, and one that learns how many [seasonal people](#seasonal-people) to ask for these and 128 more:
+has all of them and 32 more, and one that learns how many [seasonal people](#seasonal-people) to ask for these and 144 more:
 
 1. A first layer of 16 units reads each job alone: the same facts as the genetic algorithm, and whether
    it is a repair.
@@ -815,6 +817,9 @@ In each generation:
    60 together say in which direction to go. Each counts by its place: 1 for the one that made the smallest difference, 60
    for the one that made the largest. In dollars, 5 of the 60 often decided nearly alone, because a copy that converts all the time
    loses so much. The network takes one small step that way, at most about 0.02 per number.
+3. Where it learns how many [seasonal people](#seasonal-people) to ask for, 5% of the numbers about them melts away. Fewer than nobody
+   can't come, so far below that all copies answer the same, and none shows what is better. This way it comes back to where a small
+   change makes a difference.
 
 [`rust/src/learning.rs`](../rust/src/learning.rs) does this, and [`rust/src/training.rs`](../rust/src/training.rs) says which
 games a generation needs, for both ways of learning. Any core can play any of them, on a computer or in a browser: the numbers

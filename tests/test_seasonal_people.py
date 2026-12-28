@@ -159,7 +159,8 @@ def test_those_who_learn_see_what_a_boss_would_look_at_and_answer_with_a_share()
     assert come(weighing(**{"always 1": -0.5})) == 50
     percent = {
         # 60 bikes are there and 64 more should come. Ana does 72, so 52 are left for her 80 hours.
-        "work of that week, for those who always come": 65,
+        "more work than those who always come can do": 0,
+        "less work than those who always come can do": 35,
         "more work than even everybody can do": 0,
         "work of the orders that are known, for those who always come": 75,
         "how much more the season brings than usual": 60,  # 30%, in steps of 50%
@@ -192,8 +193,8 @@ def test_a_new_ai_begins_with_everybody_and_a_small_change_can_send_somebody_hom
     for rule in Weights(before), new_network(1, with_season=True):
         assert not can_choose(rule, "seasonal people") and come(rule) == everybody
 
-    # A training of the network tries copies like these. With some seeds nearly all of them send
-    # somebody home, with others few do. If all or none did, there would be nothing to compare.
+    # A training of the network tries copies like these, and 6 to 17 of 20 send somebody home. If all
+    # or none did, there would be nothing to compare.
     luck, others = random.Random(1), []
     for seed in range(1, 7):
         numbers = new_network(seed, with_seasonal=True).numbers

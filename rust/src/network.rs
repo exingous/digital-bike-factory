@@ -417,6 +417,9 @@ impl Network {
     /// goes evenly. So about half of the copies that a training tries send somebody home, with some seeds
     /// more and with others fewer. If -1 were nobody, 1 in 20 did, and with half of the seeds a small
     /// training never found out that this can be better.
+    ///
+    /// Only what the facts add counts. The last layer is shared by all choices, so learning which job is
+    /// next also moves the score of a week without any facts, and would send people home by accident.
     pub fn seasonal_people(
         &self,
         factory: &Factory,
@@ -429,7 +432,10 @@ impl Network {
         let week = WeekToCome::new(factory, floor, asked)?;
         let counts = &self.seasonal_facts;
         let score = self.scores_of(&[0.0; UNITS], counts, SEASONAL_FACTS, &[week])[0];
-        Some(seasonal::from_score(factory, asked, f64::from(score / YES)))
+        let one_week = 0..1;
+        let without_facts = self.compare(vec![[0.0; UNITS]], &[one_week])[0];
+        let score = f64::from((score - without_facts) / YES);
+        Some(seasonal::from_score(factory, asked, score))
     }
 
     /// The score of each option of one choice: all jobs, or all repairs. `facts` holds those of
@@ -664,6 +670,12 @@ pub fn first_sizes(
     rows.into_iter()
         .flat_map(|(rows, size)| vec![size; rows * UNITS])
         .collect()
+}
+
+/// Where the rows about seasonal people are, in a network of so many numbers. Nowhere if it learned without.
+pub fn about_seasonal_people(numbers: usize) -> Range<usize> {
+    let before = first_sizes(true, true, true, true, true, true, false).len();
+    before.min(numbers)..numbers
 }
 
 #[cfg(test)]

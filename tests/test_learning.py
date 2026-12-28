@@ -141,9 +141,12 @@ def test_both_learn_to_pay_for_help_when_it_is_cheap_and_not_when_it_is_dear(
             assert (vans(factory, evolved.best_weights) > 0) == buys_some
 
 
-@pytest.mark.parametrize("who", ["neural network", "genetic algorithm"])
+@pytest.mark.parametrize(
+    ("who", "seed"),
+    [("neural network", 1), ("neural network", 2), ("neural network", 3), ("genetic algorithm", 1)],
+)
 def test_both_learn_to_have_fewer_seasonal_people_come_in_a_quiet_season(
-    who: str, small_file: Path, tmp_path: Path
+    who: str, seed: int, small_file: Path, tmp_path: Path
 ) -> None:
     """Ana and Ben can do the work of a usual season alone. In a busy one a helper is worth his
     wage. Everybody begins with all four of them."""
@@ -181,14 +184,14 @@ def test_both_learn_to_have_fewer_seasonal_people_come_in_a_quiet_season(
             came[run.season <= 80] += [event.people for event in asked if event.week <= 3]
         return fmean(came[True]), fmean(came[False])
 
-    # In so few generations, some seeds only learn to do without helpers in every season.
+    # Most seeds first send everybody home for good, and must find the way back from there.
     if who == "neural network":
-        start = begin(factory, seed=1)
+        start = begin(factory, seed)
         assert come(Network(start.now.numbers)) == (4, 4)
-        *_, training = learn(factory, start, generations=16, judging_weeks=range(641, 661))
+        *_, training = learn(factory, start, generations=30, judging_weeks=range(641, 661))
         quiet, busy = come(training.best_network)
     else:
-        *_, evolved = evolve(factory, begin_evolution(factory, 1, 16, 2), range(641, 661))
+        *_, evolved = evolve(factory, begin_evolution(factory, seed, 16, 2), range(641, 661))
         quiet, busy = come(evolved.best_weights)
     assert quiet < 0.2
     assert busy > 0.7
