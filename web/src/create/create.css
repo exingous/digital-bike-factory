@@ -349,6 +349,7 @@
   max-width: 270px;
   padding: 10px 14px 8px;
 }
-.plan > div {
+/* Words without a button around them begin where the others do. */
+.plan > div:not(:has(.main)) {
   margin-left: -8px;
 }
