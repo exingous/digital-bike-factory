@@ -161,7 +161,12 @@ impl FloorMap {
     }
 }
 
-fn signs_in(rows: &[String]) -> Vec<Vec<&str>> {
+/// Nothing stands there: an aisle, or a piece of wall.
+pub fn is_empty(sign: &str) -> bool {
+    sign == AISLE || sign == WALL
+}
+
+pub fn signs_in(rows: &[String]) -> Vec<Vec<&str>> {
     let signs = |row| str::split_whitespace(row).collect();
     rows.iter().map(|row| signs(row)).collect()
 }

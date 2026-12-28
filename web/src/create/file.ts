@@ -1,7 +1,7 @@
 // What a visitor changes in a factory: each function takes a factory file and gives another one. Whether
 // it can work is never decided here, only in Rust (rust/src/check.rs). No React here.
 
-import { factoryMistakes } from "../../../rust/web/pkg/bikefactory_core.js";
+import { factoryMistakes, hallOfSize } from "../../../rust/web/pkg/bikefactory_core.js";
 import type { Square } from "../simulator.ts";
 
 /** The entries of data/factory.json that the page changes. All others stay as they are. */
@@ -10,7 +10,7 @@ export type FactoryFile = {
   steps: string[];
   shifts: Record<string, unknown>;
   machines: { id: string; step: string }[];
-  map: { signs: Record<string, string>; squares: string[] };
+  map: { signs: Record<string, string>; squares: string[]; metres_per_square: number };
   workers: Record<string, { shift: string; speed: Record<string, number> }>;
   mechanics: Record<string, { shift: string }>;
 };
@@ -52,6 +52,27 @@ function drawn(file: FactoryFile, squares: string[][]): FactoryFile {
       .trimEnd(),
   );
   return { ...file, map: { ...file.map, squares: lines } };
+}
+
+/** Without the outer walls, in metres. */
+export function hallOf(file: FactoryFile): { length: number; width: number } {
+  const [rows, metres] = [signsOn(file), file.map.metres_per_square];
+  return { length: (rows[0].length - 2) * metres, width: (rows.length - 2) * metres };
+}
+
+/** As near to it as what stands in the hall allows. `why`: what is in the way (rust/src/hall.rs). */
+export function setHall(
+  file: FactoryFile,
+  { length, width }: { length: number; width: number },
+): { file: FactoryFile; why?: string } {
+  const squares = (metres: number) => Math.round(metres / file.map.metres_per_square) + 2;
+  const hall = hallOfSize(file, squares(width), squares(length));
+  const next = drawn(
+    file,
+    hall.squares.map((row) => row.split(" ")),
+  );
+  const isSame = signsOn(next).join() === signsOn(file).join();
+  return { file: isSame ? file : next, why: hall.inTheWay };
 }
 
 type Standing = { machine: FactoryFile["machines"][number]; at: Square };

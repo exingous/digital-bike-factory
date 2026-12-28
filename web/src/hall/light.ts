@@ -48,14 +48,10 @@ export class Light {
   private readonly shadow = new THREE.ShadowMaterial();
   private readonly scene: THREE.Scene;
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly ground: THREE.Mesh;
+  private far = 1; // how far away the sun is: farther from a larger hall
 
-  /** `middle` of the hall, `reach`: half of what the sun shines on, in squares. */
-  constructor(
-    scene: THREE.Scene,
-    renderer: THREE.WebGLRenderer,
-    middle: THREE.Vector3,
-    reach: [number, number],
-  ) {
+  constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     this.scene = scene;
     this.renderer = renderer;
     renderer.shadowMap.enabled = true;
@@ -65,23 +61,37 @@ export class Light {
     scene.environment = room.texture;
 
     const { sun } = this;
-    sun.target.position.copy(middle);
     sun.castShadow = true;
     sun.shadow.mapSize.set(4096, 4096);
     sun.shadow.radius = 3;
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.012;
-    const [wide, high] = reach;
-    const seen = { left: -wide, right: wide, top: high, bottom: -high, near: 1, far: 34 };
-    Object.assign(sun.shadow.camera, seen);
 
-    const ground = new THREE.Mesh(
+    this.ground = new THREE.Mesh(
       new THREE.PlaneGeometry(90, 90).rotateX(-Math.PI / 2),
       this.shadow,
     );
-    ground.position.set(middle.x, -0.1, middle.z);
-    ground.receiveShadow = true;
-    scene.add(sun, sun.target, this.air, ground);
+    this.ground.receiveShadow = true;
+    scene.add(sun, sun.target, this.air, this.ground);
+  }
+
+  /** On a hall of this size, in squares, around this middle. */
+  shineOn(columns: number, rows: number, middle: THREE.Vector3): void {
+    const { sun } = this;
+    const [wide, high] = [columns / 2 + 2.3, rows / 2 + 3.5];
+    this.far = Math.max(1, Math.hypot(wide, high) / 12.4);
+    const seen = {
+      left: -wide,
+      right: wide,
+      top: high,
+      bottom: -high,
+      near: 1,
+      far: 34 * this.far,
+    };
+    Object.assign(sun.shadow.camera, seen);
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.target.position.copy(middle);
+    this.ground.position.set(middle.x, -0.1, middle.z);
   }
 
   /** At this minute after midnight. */
@@ -95,7 +105,7 @@ export class Light {
     const { sun, air } = this;
     colour(sun.color, DAY.sun.colour, EVENING.sun.colour);
     sun.intensity = mix(DAY.sun.strength, EVENING.sun.strength);
-    const from = DAY.sun.from.map((one, axis) => mix(one, EVENING.sun.from[axis]));
+    const from = DAY.sun.from.map((one, axis) => mix(one, EVENING.sun.from[axis]) * this.far);
     sun.position.fromArray(from).add(sun.target.position);
     colour(air.color, DAY.air.above, EVENING.air.above);
     colour(air.groundColor, DAY.air.below, EVENING.air.below);

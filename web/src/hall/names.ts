@@ -60,10 +60,14 @@ function find(factory: Factory, wide: number[], doors: Spot[], order: number[]):
           ),
         ),
       );
-      const free = spots.filter((spot) => isFree(spot, wide[step]));
-      const [nearest] = free.sort((one, other) => cost(one) - cost(other));
-      best = nearest ?? { ...usual, size: SMALLER[SMALLER.length - 1] };
-      if (nearest === undefined) found.cost += 100; // no room is left at all
+      let least = Number.POSITIVE_INFINITY; // a large hall has many spots, so each is looked at once
+      best = { ...usual, size: SMALLER[SMALLER.length - 1] };
+      for (const spot of spots) {
+        const itsCost = cost(spot);
+        if (itsCost >= least || !isFree(spot, wide[step])) continue;
+        [best, least] = [spot, itsCost];
+      }
+      if (least === Number.POSITIVE_INFINITY) found.cost += 100; // no room is left at all
     }
     taken.push({ ...best, wide: wide[step] });
     found.spots[step] = best;

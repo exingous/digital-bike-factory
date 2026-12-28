@@ -22,16 +22,15 @@ export class Eye {
   readonly camera = new THREE.PerspectiveCamera(24, 1, 1, 120);
   isHome = true;
   private readonly controls: OrbitControls;
-  private readonly corners: THREE.Vector3[];
+  private corners: THREE.Vector3[] = [new THREE.Vector3()];
+  private farthest = 60;
   private covered: Covered = { left: 0, right: 0, top: 0, bottom: 0 };
   private size: [width: number, height: number] = [1, 1];
   private hasMoved = true; // since the last picture
   private isTouched = false;
   private flight?: { from: View; to: View; done: number };
 
-  /** `corners`: what has to be seen in the first view. */
-  constructor(canvas: HTMLCanvasElement, corners: THREE.Vector3[], middle: THREE.Vector3) {
-    this.corners = corners;
+  constructor(canvas: HTMLCanvasElement) {
     this.controls = new OrbitControls(this.camera, canvas);
     Object.assign(this.controls, {
       enableDamping: true,
@@ -39,14 +38,11 @@ export class Eye {
       minPolarAngle: STEEPEST,
       maxPolarAngle: FLATTEST,
       minDistance: 6,
-      maxDistance: 60,
       zoomToCursor: true,
       rotateSpeed: 0.55,
       zoomSpeed: 0.8,
       screenSpacePanning: false, // it moves along the floor
-      maxTargetRadius: 8, // and not away from the hall
     });
-    this.controls.cursor.copy(middle);
     // Only somebody who moves it leaves the first view, not somebody who clicks on a machine.
     this.controls.addEventListener("start", () => {
       this.isTouched = true;
@@ -67,6 +63,20 @@ export class Eye {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.cover(covered, false);
+  }
+
+  /** `corners`: what has to be seen in the first view. Around `middle` it moves, but not away from the
+   * hall. */
+  lookAt(corners: THREE.Vector3[], middle: THREE.Vector3): void {
+    this.corners = corners;
+    this.controls.cursor.copy(middle);
+    const large = Math.max(1, middle.length() / 8.7); // 1: the hall of today
+    this.farthest = 60 * large;
+    this.controls.maxDistance = this.farthest;
+    this.controls.maxTargetRadius = 8 * large;
+    this.camera.far = 2 * this.farthest;
+    this.camera.updateProjectionMatrix();
+    if (this.isHome) this.goHome(this.size[0] > 1);
   }
 
   /** The first view stays in the middle of what is not covered. */
@@ -93,7 +103,7 @@ export class Eye {
   zoom(by: number): void {
     this.leave();
     const arm = this.camera.position.clone().sub(this.target);
-    const long = Math.min(Math.max(arm.length() * by, 6), 60);
+    const long = Math.min(Math.max(arm.length() * by, 6), this.farthest);
     this.camera.position.copy(this.target).add(arm.setLength(long));
   }
 

@@ -27,10 +27,12 @@ initSync({ module: readFileSync("../rust/web/pkg/bikefactory_core_bg.wasm") });
 const today = JSON.parse(readFileSync("../data/factory.json", "utf8"));
 for (const { isEmpty, changes } of JSON.parse(readFileSync(0, "utf8"))) {
   let file = isEmpty ? change.emptyHall(today) : today;
+  let why = null;
   for (const [what, ...how] of changes) {
     const [from, to] = how;
     const isFree = (square) => change.signAt(file, square) === ".";
     if (what === "bikes") file = { ...file, bikes_per_day: from };
+    else if (what === "setHall") ({ file, why } = change.setHall(file, from));
     else if (what === "move") {
       const thing = change.signAt(file, from);
       if (/^[a-zA-Z]\\d*$/.test(thing) && isFree(to)) file = change.move(file, from, to);
@@ -47,6 +49,8 @@ for (const { isEmpty, changes } of JSON.parse(readFileSync(0, "utf8"))) {
     machines: file.steps.map((step) => change.machinesFor(file, step)),
     know: Object.keys(file.shifts).map(count),
     mistakes: change.mistakesOf(file),
+    hall: change.hallOf(file),
+    why: why ?? null,
     names: spotsOf(factory, wide).map((spot, n) => ({ ...spot, wide: wide[n] * spot.size })),
   }));
 }
@@ -83,6 +87,7 @@ def test_whatever_a_visitor_changes_the_file_is_one_that_python_opens_or_refuses
                 ["setWhoKnow", shift, step, luck.randint(0, 9)],
                 ["setPeople", shift, luck.randint(5, 30)],
                 ["setMechanics", shift, luck.randint(0, 3)],
+                ["setHall", {"length": luck.randint(36, 180), "width": luck.randint(18, 90)}],
             ]
         )
 
@@ -139,6 +144,34 @@ def test_a_number_that_a_visitor_types_is_the_one_that_the_factory_gets() -> Non
     # What is wrong with it is said about the step that it is wrong for.
     missing = {f"steps.{step}" for step, number in counted.items() if number == 0}
     assert missing <= {mistake["place"] for mistake in made["mistakes"]}
+
+
+@pytest.mark.usefixtures("browser_version")
+def test_the_hall_grows_and_shrinks_around_what_stands_in_it() -> None:
+    today, larger, smaller = changed(
+        [
+            {"isEmpty": False, "changes": [["setHall", size] for size in sizes]}
+            for sizes in (
+                [],
+                [{"length": 102, "width": 48}],
+                [{"length": 102, "width": 48}, {"length": 60, "width": 36}],
+            )
+        ]
+    )
+
+    def rows(made: dict[str, Any]) -> list[list[str]]:
+        return [row.split() for row in made["file"]["map"]["squares"]]
+
+    # Today: 13 squares of 6 m by 6, without the walls. So 4 columns and 2 rows more.
+    assert today["hall"] == {"length": 78, "width": 36}
+    assert larger["hall"] == {"length": 102, "width": 48}
+    assert [row[:14] for row in rows(larger)[:7]] == [row[:14] for row in rows(today)[:7]]
+    assert {sign for row in rows(larger)[1:-1] for sign in row[14:-1]} == {"."}
+    assert (larger["mistakes"], larger["why"]) == ([], None)
+    # Paint 1, 2, 3 and Decals 2 stand in column 12 of 13, so one column can go, and no more.
+    assert smaller["hall"] == {"length": 72, "width": 36}
+    assert [row[:13] for row in rows(smaller)] == [row[:13] for row in rows(today)]
+    assert "Paint 1 and 3 more" in smaller["why"]
 
 
 @pytest.mark.usefixtures("browser_version")

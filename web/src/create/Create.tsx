@@ -151,7 +151,6 @@ export function Create(props: {
         <div className="stage" />
       ) : (
         <Plan
-          key={factory.squares.map((row) => row.length).join()} // a hall of another size is a new one
           {...{ factory, picked, hall, view }}
           marks={cutOff.map((sign) => ({ sign, text: sayIt }))}
           covered={PANEL_WIDTH + 90} // the whole hall has to be seen

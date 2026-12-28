@@ -246,8 +246,8 @@ function outside(factory: Factory, { left, right, back, front }: Bounds): Shape 
   for (const [x, z, size] of [
     [left + 0.5, front + 0.85, 1.05],
     [left + 1.4, front + 1.25, 0.8],
-    [left + 7.5, front + 0.8, 0.8],
-    [left + 8.3, front + 1.2, 1.1],
+    [left + 0.553 * (right - left), front + 0.8, 0.8],
+    [left + 0.612 * (right - left), front + 1.2, 1.1],
     [right + 0.95, front - 1.4, 1],
     [right + 1.3, front - 2.3, 0.75],
   ]) {
