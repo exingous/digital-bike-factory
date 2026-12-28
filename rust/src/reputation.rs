@@ -16,6 +16,7 @@ pub const MINUTES_PER_WEEK: u64 = WORKING_DAYS * MINUTES_PER_DAY;
 pub const BEST: f64 = 100.0;
 
 /// The part of the factory file about reputation, in points.
+#[derive(Clone)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct ReputationRules {
     pub starts_at: f64,

@@ -9,6 +9,7 @@ use crate::floor::{Floor, MachineState};
 use crate::mechanics::repair_going_on;
 
 /// The part of the factory file about mechanics who stay.
+#[derive(Clone)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct StayRules {
     /// If more is missing, he has to go home.

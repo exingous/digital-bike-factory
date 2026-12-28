@@ -8,6 +8,7 @@ use crate::mechanics::without_help;
 use crate::money::minutes_at;
 
 /// The part of the factory file about mechanics who are called in.
+#[derive(Clone)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct CallRules {
     /// From the call until he is there.

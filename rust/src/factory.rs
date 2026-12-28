@@ -19,6 +19,7 @@ pub const MINUTES_PER_DAY: u64 = 24 * 60;
 // fills the struct from a Python dict with the same keys.
 
 /// The factory file (D-008). A step, a machine, a model or a worker is its place in the list.
+#[derive(Clone)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct FactoryNumbers {
     /// The usual step of each machine. One that was converted has another one: see `Machine::step`.
@@ -69,6 +70,7 @@ pub struct FactoryNumbers {
     pub money: Option<MoneyNumbers>,
 }
 
+#[derive(Clone)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct Worker {
     pub shift: Shift,
