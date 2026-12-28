@@ -222,7 +222,8 @@ def _weeks(
     """Of a run of so many days."""
     a_week = WORKING_DAYS * MINUTES_PER_DAY
     ordered = Counter(bike.release // a_week for bike in bikes)
-    built = Counter(end // a_week for end in finished.values() if end is not None)
+    # Midnight between two weeks is the end of the first one, where the factory never closes.
+    built = Counter((end - 1) // a_week for end in finished.values() if end is not None)
     weeks: list[WeekOfBikes] = []
     left = 0
     for week in range(math.ceil(days / WORKING_DAYS)):

@@ -111,28 +111,32 @@ def test_nobody_knows_the_orders_that_have_not_come() -> None:
 def test_the_report_says_for_each_week_what_was_ordered_built_and_left(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Ana builds a bike in an hour, so 16 a day and 80 a week."""
-    factory = json.loads(one_worker(60).model_dump_json()) | {"breakdowns": {}}
-    factory["money"]["repair_parts"] = {}
-    (tmp_path / "factory.json").write_text(json.dumps(factory), "utf-8")
-    ordered = {1: 100, 6: 70, 13: 5}  # day 13 is the Wednesday of week 3
-    files = []
-    for number in range(1, 21):
-        due = 15 * MINUTES_PER_DAY
-        orders = [{"model": "City", "quantity": ordered.get(number, 0), "deadline": due}]
-        files.append(str(tmp_path / f"day-{number}.json"))
-        day = a_day(*orders if number in ordered else [])
-        Path(files[-1]).write_text(json.dumps(day), "utf-8")
-
     def shown(*asked: str) -> str:
         assert main(["run", *asked]) == 0
         lines = capsys.readouterr().out.splitlines()
         return "\n".join(" ".join(line.split()) for line in lines)
 
-    # Week 4 brings nothing and nothing is left, so it is not in the table.
-    text = shown(*files, "--factory", str(tmp_path / "factory.json"))
+    def of_ana(opens: str, ordered: dict[int, int]) -> str:
+        """She builds a bike in an hour, from then until midnight. `ordered`: on which days."""
+        factory = json.loads(one_worker(60).model_dump_json()) | {"breakdowns": {}}
+        factory["shifts"]["Day"]["start"] = opens
+        factory["money"]["repair_parts"] = {}
+        (tmp_path / "factory.json").write_text(json.dumps(factory), "utf-8")
+        files = []
+        for number in range(1, 21):
+            bikes = {"model": "City", "quantity": ordered.get(number, 0)}
+            orders = [bikes | {"deadline": 15 * MINUTES_PER_DAY}] if number in ordered else []
+            files.append(str(tmp_path / f"day-{number}.json"))
+            Path(files[-1]).write_text(json.dumps(a_day(*orders)), "utf-8")
+        return shown(*files, "--factory", str(tmp_path / "factory.json"))
+
+    # 16 a day and 80 a week. Day 13 is the Wednesday of week 3. Week 4 brings nothing and nothing
+    # is left, so it is not in the table.
+    text = of_ana("08:00", {1: 100, 6: 70, 13: 5})
     assert "Week Ordered Built Left\n1 100 80 20\n2 70 80 10\n3 5 15 0\nLeft:" in text
     assert "season" not in text
+    # Day and night she builds 120 a week. The last one is done at midnight, when the week ends.
+    assert "Built Left\n1 130 120 10\n2 0 10 0\nLeft:" in of_ana("00:00", {1: 100, 2: 30})
 
     # In a made-up run it also says what season it is.
     runs = Runs(WITH_SEASONS, "tuning")
