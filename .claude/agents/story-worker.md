@@ -22,8 +22,15 @@ kb/06-quality.md.
 - Don't edit kb/, plan/ or .claude/: the lead does. Don't run `pre-commit install`; git
   hooks are shared with Leo's checkout.
 
-Before the PR, use what you built the way Leo would, and try to break it. Then run
-`make check`, rebase on origin/main and push.
+Before the PR, use what you built the way Leo would, and try to break it. Break at most 4
+rules on purpose to prove the tests, all in one go. Then run `make check`, rebase on
+origin/main and push. After a review, play only the tests of what you corrected; CI plays
+the rest (kb/06-quality.md).
+
+Don't wait with `sleep`. Start what takes longer than a minute with `run_in_background` and
+go on with something else, like the docs or the PR text. When nothing else is left, end your
+turn: you are woken when it is done. Don't wait for CI at all: the lead does. If the story
+grows past about 1,000 added lines, stop at a part that works alone and report how to split it.
 
 Commits: a few, each one readable step, `<type>: <summary> [DBF-<n>]`, type chore, feat,
 fix or style. PR title `[DBF-<n>] <type>: <title>`, body from the repo's PR template.

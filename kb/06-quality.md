@@ -24,7 +24,7 @@ protects no promise is an improvement. A bug fix adds a test only if the broken 
 had none and a user could really meet the bug.
 
 **Proof that a test works:** break the behaviour on purpose, see it fail, undo. The PR
-says which breaks were tried. Clear `__pycache__` before and after: Python can keep
+says which breaks were tried: at most 4 for a story, those that would cost Leo the most. Clear `__pycache__` before and after: Python can keep
 running the old version of a file you just changed.
 
 ## Reviewing a PR
@@ -63,3 +63,6 @@ Every PR has "See it work": one or two commands and what to expect. Then the tes
 which read as the list of promises, and the lead's verdict comment. `make check` runs
 all but the long tests: training, and the website against Python. Whoever changes one of those two plays `make test-all` once on the Mac before the PR is
 judged, because CI plays the long tests only for a release (D-016).
+
+After a review, only the tests of what was corrected are played again on the Mac, then CI plays the tests of the rules (Leo, 2026-12-27). `make test-all` again only if
+the correction changes the training or the page. Why: 40% of the time of the agents went into waiting for tests, and the same ones were played up to three times.
