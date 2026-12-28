@@ -2,10 +2,10 @@
 //! pay for help must know how it would go without (D-051).
 //!
 //! Nothing is added up here: a copy of the floor is played on by its own rules, the same functions
-//! that the simulator uses. So it is known who goes home at 16:00 and what waits in the queue. Two
+//! that the simulator uses. So it is known who goes home at 16:00 and what waits in the queue. Three
 //! things are a guess about whoever runs the factory, because he chooses them himself (D-052). Here
-//! the shortest repair always goes first, as for the simple rules, and nobody stays when his shift
-//! ends or is called in later on.
+//! the shortest repair always goes first, as for the simple rules, no mechanic waits on purpose, and
+//! nobody stays when his shift ends or is called in later on.
 
 use crate::choices::{Repair, broken_machines, possible_repairs};
 use crate::factory::Factory;
@@ -58,6 +58,7 @@ fn only_machines(floor: &Floor) -> Floor {
         bikes: Vec::new(),
         unfinished: Vec::new(),
         worker_is_busy: Vec::new(),
+        worker_until: Vec::new(),
         areas: Vec::new(),
         loading: None,
         carts: Vec::new(),

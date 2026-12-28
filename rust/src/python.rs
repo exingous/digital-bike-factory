@@ -32,6 +32,7 @@ mod bikefactory_core {
     use crate::simulator::{self, BlockedBike, What};
     use crate::sooner::Help;
     use crate::stock::{Delivery, Used};
+    use crate::waiting::Person;
     use crate::weighted_sum::Weights;
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
@@ -208,6 +209,9 @@ mod bikefactory_core {
     /// The order that waits, or `None` if none does any more, and the material.
     type MissingNumbers = (Option<usize>, usize);
 
+    /// Is it a worker? If not, it is a mechanic. Then the place in the list of those.
+    type PersonNumbers = (bool, usize);
+
     /// There, and what is on its way.
     type InStockNumbers = (u64, Vec<DeliveryNumbers>);
 
@@ -239,6 +243,8 @@ mod bikefactory_core {
         Used(UsedNumbers),
         #[pyo3(transparent)]
         Missing(MissingNumbers),
+        #[pyo3(transparent)]
+        Person(PersonNumbers),
     }
 
     /// How Python says who chooses: a name, the settings of the expert rule, one weight per fact, or
@@ -468,11 +474,15 @@ mod bikefactory_core {
             self.0.may_start()
         }
 
+        fn may_wait(&self) -> bool {
+            self.0.may_wait()
+        }
+
         fn choose(&mut self, place: Option<usize>) -> PyResult<()> {
             self.0.choose(place).map_err(PyValueError::new_err)
         }
 
-        fn send_mechanic(&mut self, place: usize) -> PyResult<()> {
+        fn send_mechanic(&mut self, place: Option<usize>) -> PyResult<()> {
             self.0.send_mechanic(place).map_err(PyValueError::new_err)
         }
 
@@ -556,6 +566,12 @@ mod bikefactory_core {
             let breakdown = |b: &Breakdown| Subject::Breakdown(breakdown_numbers(b));
             let conversion = |c: &Conversion| Subject::Conversion(conversion_numbers(c));
             let delivery = |one: &Delivery| Subject::Delivery(delivery_numbers(one));
+            let person = |person: &Person| {
+                Subject::Person(match *person {
+                    Person::Worker(place) => (true, place),
+                    Person::Mechanic(place) => (false, place),
+                })
+            };
             let mut events = Vec::new();
             for event in self.0.log() {
                 let (what, subject, options) = match &event.what {
@@ -593,6 +609,8 @@ mod bikefactory_core {
                     What::ThereAgain(material) => {
                         ("there again", Subject::Missing((None, *material)), None)
                     }
+                    What::Waits(who) => ("waits", person(who), None),
+                    What::WaitsNoMore(who) => ("waits no more", person(who), None),
                 };
                 events.push((event.minute, what, subject, options));
             }

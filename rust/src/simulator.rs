@@ -11,11 +11,16 @@
 //! At a large machine (D-063) the job doesn't start at once. `trios()` then lists who else can come,
 //! until there are enough people, and then which bike can go in too. `may_start()` says that there it
 //! can also be nothing: the job starts with the bikes that are in.
+//!
+//! Where people may wait on purpose, the answer to `repairs()` and to `trios()` can also be nothing, see
+//! waiting.rs. `may_wait()` says so.
 
 use crate::buying::{self, Purchase};
 use crate::call_in::{Call, possible_call};
 use crate::carts::{Carts, Ride, next_ride, who_rides_along};
-use crate::choices::{Jobs, Repair, Trio, possible_additions, possible_jobs, possible_repairs};
+use crate::choices::{
+    Jobs, Repair, Trio, free_mechanics, possible_additions, possible_jobs, possible_repairs,
+};
 use crate::conversion::{Conversion, possible_conversions};
 use crate::express::{ExpressPart, possible_express_part};
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
@@ -33,6 +38,7 @@ use crate::score::{self, Outcome, Summary};
 use crate::sooner::Help;
 use crate::stays::{cut_short, end_shift, may_stay};
 use crate::stock::{self, Delivery, Used};
+use crate::waiting::{Person, Waiting};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -115,6 +121,10 @@ pub enum What {
     },
     /// No bike waits for this material any more.
     ThereAgain(usize),
+    /// This person could have started something, and waits on purpose from now on.
+    Waits(Person),
+    /// Until now: the person starts something, goes home, or could not start anything any more.
+    WaitsNoMore(Person),
 }
 
 /// A bike that is stuck on a machine.
@@ -233,6 +243,8 @@ pub struct Simulation {
     repairs: Vec<Repair>,
     /// Empty as long as there is something else to choose.
     jobs: Jobs,
+    /// Who waits on purpose, and whether somebody has said "nothing more now".
+    waiting: Waiting,
     /// How many choices of each kind have been made, a no included. `Choice::Job as usize` is 0, its place
     /// in here, and so on.
     made: [usize; KINDS_OF_CHOICES],
@@ -275,6 +287,7 @@ impl Simulation {
             colour: None,
             exit_spot: Vec::new(),
             bikes_on_it: 0,
+            until: 0,
         };
         let cart = Cart {
             before_step: None,
@@ -297,6 +310,7 @@ impl Simulation {
             unfinished: Vec::new(),
             machines: factory.numbers.machine_steps.iter().map(machine).collect(),
             worker_is_busy: vec![false; factory.numbers.workers.len()],
+            worker_until: vec![0; factory.numbers.workers.len()],
             worked_until: vec![None; factory.numbers.mechanics.len()],
             areas: factory.numbers.places.iter().map(empty_area).collect(),
             loading: None,
@@ -324,6 +338,7 @@ impl Simulation {
             not_wanted: Vec::new(),
             conversions: Vec::new(),
             jobs: Jobs::default(),
+            waiting: Waiting::default(),
             made: [0; KINDS_OF_CHOICES],
             unseen: 0,
             log: Vec::new(),
@@ -395,6 +410,14 @@ impl Simulation {
     pub fn may_start(&self) -> bool {
         let loading = self.floor.loading.as_ref();
         loading.is_some_and(|loading| !loading.needs_people(&self.inputs.factory))
+    }
+
+    /// "Nothing more now" is an answer to `repairs()` and to `trios()`: whoever is still free waits on
+    /// purpose, until something changes. Not while a job at a large machine is put together.
+    pub fn may_wait(&self) -> bool {
+        self.inputs.factory.numbers.people_may_wait
+            && self.floor.loading.is_none()
+            && !(self.repairs.is_empty() && self.jobs.trios.is_empty())
     }
 
     pub fn log(&self) -> &[Event] {
@@ -656,7 +679,7 @@ impl Simulation {
     }
 
     /// Starts the trio at this place in the list, then runs to the next choice. At a large machine it
-    /// comes to the job that is put together. `None`: nothing more, if `may_start()`.
+    /// comes to the job that is put together. `None`: nothing more, if `may_start()` or `may_wait()`.
     pub fn choose(&mut self, place: Option<usize>) -> Result<(), String> {
         let options = self.jobs.trios.len();
         let trio = match place {
@@ -664,8 +687,17 @@ impl Simulation {
                 format!("no trio {place}: there are {options}") // only made if it is needed
             })?),
             None if self.may_start() && options > 0 => None,
+            None if self.may_wait() && options > 0 => {
+                let workers = self.jobs.trios.iter().map(|trio| trio.worker);
+                let workers = workers.map(Person::Worker).collect();
+                self.wait(Choice::Job, workers);
+                return Ok(());
+            }
             None => return Err("no job is waiting to start".into()),
         };
+        if let Some(trio) = trio {
+            self.waits_no_more(|person| person == Person::Worker(trio.worker));
+        }
         let may_start = self.may_start();
         let kind = match (&mut self.floor.loading, trio) {
             (None, Some(trio)) => {
@@ -736,18 +768,57 @@ impl Simulation {
         }
     }
 
-    /// Starts the repair at this place in the list, then runs to the next choice.
-    pub fn send_mechanic(&mut self, place: usize) -> Result<(), String> {
+    /// Starts the repair at this place in the list, then runs to the next choice. `None`: nothing more, if
+    /// `may_wait()`.
+    pub fn send_mechanic(&mut self, place: Option<usize>) -> Result<(), String> {
         let options = self.repairs.len();
+        let Some(place) = place else {
+            if !self.may_wait() || options == 0 {
+                return Err("no mechanic may wait now".into());
+            }
+            let mechanics = free_mechanics(&self.inputs.factory, &self.floor).into_iter();
+            self.wait(Choice::Repair, mechanics.map(Person::Mechanic).collect());
+            return Ok(());
+        };
         let Some(&repair) = self.repairs.get(place) else {
             return Err(format!("no repair {place}: there are {options}"));
         };
+        self.waits_no_more(|person| person == Person::Mechanic(repair.mechanic));
         self.made[Choice::Repair as usize] += 1;
         self.record(What::Sent { repair, options });
         mechanics::begin(&mut self.floor, &repair);
         self.look_at = 0;
         self.run_to_next_choice();
         Ok(())
+    }
+
+    /// "Nothing more now", to the jobs or to the repairs. These people could have started one.
+    fn wait(&mut self, no_more: Choice, people: Vec<Person>) {
+        self.made[no_more as usize] += 1;
+        let is_worker = matches!(no_more, Choice::Job);
+        if is_worker {
+            self.waiting.no_more_jobs = true;
+        } else {
+            self.waiting.no_more_repairs = true;
+        }
+        self.waits_no_more(|person| person.is_worker() == is_worker && !people.contains(&person));
+        for person in people {
+            if !self.waiting.people.contains(&person) {
+                self.waiting.people.push(person);
+                self.record(What::Waits(person));
+            }
+        }
+        self.run_to_next_choice();
+    }
+
+    fn waits_no_more(&mut self, is_one: impl Fn(Person) -> bool) {
+        for person in std::mem::take(&mut self.waiting.people) {
+            if is_one(person) {
+                self.record(What::WaitsNoMore(person));
+            } else {
+                self.waiting.people.push(person);
+            }
+        }
     }
 
     /// Starts the conversion at this place in the list, or none, then runs to the next choice.
@@ -766,6 +837,7 @@ impl Simulation {
             machine.step = conversion.to;
             machine.state = MachineState::Converting { conversion, until };
             self.look_at = 0;
+            self.waits_no_more(|person| person == Person::Mechanic(conversion.mechanic));
             self.record(What::Converting {
                 conversion,
                 options,
@@ -796,7 +868,11 @@ impl Simulation {
                 }
                 self.convert(rule.choose_conversion(factory, &self.floor, &self.conversions))?;
             } else if !self.repairs.is_empty() {
-                self.send_mechanic(rule.choose_repair(factory, &self.floor, &self.repairs))?;
+                self.send_mechanic(Some(rule.choose_repair(
+                    factory,
+                    &self.floor,
+                    &self.repairs,
+                )))?;
             } else if self.jobs.trios.is_empty() {
                 break;
             } else if self.may_start() {
@@ -823,6 +899,16 @@ impl Simulation {
             if !self.is_over() {
                 return;
             }
+            // Nothing can start, so whoever still waited has nothing to wait for.
+            let Waiting {
+                no_more_jobs,
+                no_more_repairs,
+                ..
+            } = self.waiting;
+            self.waits_no_more(|person| match person {
+                Person::Worker(_) => !no_more_jobs,
+                Person::Mechanic(_) => !no_more_repairs,
+            });
             let Some(minute) = self.next_change() else {
                 return;
             };
@@ -857,10 +943,11 @@ impl Simulation {
         if conversions.iter().any(is_new) {
             self.conversions = conversions;
         }
-        if self.conversions.is_empty() {
+        if self.conversions.is_empty() && !self.waiting.no_more_repairs {
             self.repairs = possible_repairs(factory, &self.floor);
         }
-        if self.conversions.is_empty() && self.repairs.is_empty() {
+        let is_all = self.conversions.is_empty() && self.repairs.is_empty();
+        if is_all && !self.waiting.no_more_jobs {
             self.jobs = possible_jobs(factory, &self.floor);
         }
     }
@@ -890,6 +977,8 @@ impl Simulation {
         if mechanics::next_change(&self.inputs.factory, &self.floor) == Some(minute) {
             self.ask_again();
         }
+        self.waiting.no_more_jobs = false;
+        self.waiting.no_more_repairs = false;
         self.floor.now = minute;
         self.move_carts();
         self.end_jobs();
@@ -979,6 +1068,8 @@ impl Simulation {
             .chain(breakdown.map(|breakdown| breakdown.minute))
             .chain((!self.floor.stock.is_empty()).then_some(morning))
             .chain(numbers.reputation.as_ref().map(|_| monday))
+            // The others are asked again when somebody who waits goes home.
+            .chain(self.waiting.first_end(&self.inputs.factory, now))
             .filter(|&minute| minute <= self.inputs.closes);
 
         let job_ends = self.running.iter().map(|job| job.end);
@@ -1059,9 +1150,13 @@ impl Simulation {
                 .collect(),
         };
         job.end += job.bikes().map(|(.., minutes)| minutes).max().unwrap_or(0);
+        let planned_end = work_starts + trio.planned_minutes;
+        for person in job.people() {
+            self.floor.worker_until[person] = planned_end;
+        }
         let machine = &mut self.floor.machines[trio.machine];
-
         machine.state = MachineState::InWork;
+        machine.until = planned_end;
         machine.bikes_on_it = 1 + job.others.len();
         if let Some(colour) = factory.colour_from(trio.machine, step, &first.order) {
             machine.colour = Some(colour);
@@ -1072,7 +1167,7 @@ impl Simulation {
             step: last,
             speed: job.slowest(factory).1,
             counts_for: count_for / machine.bikes_on_it as f64,
-            planned_end: work_starts + trio.planned_minutes,
+            planned_end,
         };
         for place in loading.bikes() {
             let bike = &mut self.floor.bikes[place];
@@ -1546,7 +1641,7 @@ mod tests {
             let percents = vec![vec![percent]; 3];
             let mut run =
                 Simulation::new(factory, orders, percents, breakdowns, vec![], 1).unwrap();
-            run.send_mechanic(0).unwrap();
+            run.send_mechanic(Some(0)).unwrap();
             run.choose(Some(0)).unwrap();
             run
         };
@@ -1770,6 +1865,7 @@ mod tests {
             stock: None,
             reputation: None,
             large_machines: None,
+            people_may_wait: false,
             money: None,
         };
         Factory::new(numbers).unwrap()

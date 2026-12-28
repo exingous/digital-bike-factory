@@ -436,6 +436,11 @@ class Factory(_Record):
     mechanic_called_in: MechanicCalledIn | None = Field(
         default=None, exclude_if=lambda called: not (called and called.allowed)
     )
+    # Whoever runs the factory may start nothing although a job or a repair could start
+    # (rust/src/waiting.rs). Not written out if not allowed, as above.
+    people_may_wait: Annotated[bool, Field(strict=True)] = Field(
+        default=False, exclude_if=lambda may: not may
+    )
     step_time_variation_percent: Annotated[float, Field(strict=True, ge=0, le=100)]
     paint_change: PaintChange
     steps: Annotated[tuple[Name, ...], Field(min_length=1)]  # in production order
@@ -511,6 +516,7 @@ class Factory(_Record):
             or self.has_sooner_for_money
             or buys
             or self.has_large_machines
+            or self.people_may_wait
         )
 
     def steps_of_a_job(self, machine_id: str, first: str, model: str) -> tuple[str, ...]:

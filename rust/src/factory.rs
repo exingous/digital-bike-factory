@@ -61,6 +61,10 @@ pub struct FactoryNumbers {
     /// out of those files too.
     #[cfg_attr(feature = "python", pyo3(default))]
     pub large_machines: Option<Vec<LargeNumbers>>,
+    /// Whoever runs the factory may start nothing although something could start, see waiting.rs. Left
+    /// out of those files too if not.
+    #[cfg_attr(feature = "python", pyo3(default))]
+    pub people_may_wait: bool,
     /// `None`: the factory file has no money, so nobody can say what a run earns.
     pub money: Option<MoneyNumbers>,
 }

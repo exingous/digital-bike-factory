@@ -124,6 +124,7 @@ class _Factory(TypedDict):
     stock: NotRequired[_Stock]
     reputation: NotRequired[_Reputation]
     large_machines: NotRequired[Sequence[_LargeMachine]]
+    people_may_wait: NotRequired[bool]
     money: _Money | None
 
 class _Order(TypedDict):
@@ -218,6 +219,8 @@ _DeliveryEvent = tuple[int, Literal["bought", "delivered"], _Delivery, None]
 _UsedEvent = tuple[int, Literal["used"], _Used, None]
 # The order that waits, or None if none does any more, and the material.
 _MissingEvent = tuple[int, Literal["missing", "there again"], tuple[int | None, int], None]
+# Is it a worker, or a mechanic? Then the place in the list of those.
+_WaitEvent = tuple[int, Literal["waits", "waits no more"], tuple[bool, int], None]
 
 # What money can do now for a broken machine, named as in the log.
 _Help = (
@@ -377,7 +380,8 @@ class Simulation:
     def trios(self) -> list[_Trio]: ...
     def may_start(self) -> bool: ...
     def choose(self, place: int | None) -> None: ...
-    def send_mechanic(self, place: int) -> None: ...
+    def may_wait(self) -> bool: ...
+    def send_mechanic(self, place: int | None) -> None: ...
     def play(self, rule: _Rule, stop_at: int | None) -> None: ...
     def stock(self) -> list[tuple[int, list[_Delivery]]]:
         """Each material, in the order of the factory file: what is there and what is on its way."""
@@ -405,4 +409,5 @@ class Simulation:
         | _DeliveryEvent
         | _UsedEvent
         | _MissingEvent
+        | _WaitEvent
     ]: ...

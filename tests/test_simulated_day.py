@@ -46,6 +46,7 @@ from bikefactory.simulator import (
     Simulation,
     UsedEvent,
     Variation,
+    WaitEvent,
     draw_breakdowns,
     draw_variation,
 )
@@ -122,7 +123,7 @@ def story_of(machine: str, played: Simulation) -> list[tuple[int, str]]:
             where = event.part.machine
         elif isinstance(event, CallEvent):
             where = event.call.machine
-        elif isinstance(event, DeliveryEvent | UsedEvent | MissingEvent):
+        elif isinstance(event, DeliveryEvent | UsedEvent | MissingEvent | WaitEvent):
             continue
         else:
             where = (event.breakdown if event.what == "breakdown" else event.repair).machine
@@ -659,6 +660,8 @@ def test_the_rules_of_the_floor_hold_on_many_random_days(seeds: range) -> None:
             factory = with_mechanics_who_stay(random.Random(f"stays {seed}"), factory)
         if can_call := seed % 13 < 9:
             factory = with_mechanics_called_in(random.Random(f"called in {seed}"), factory)
+        if can_wait := seed % 3 > 0:  # the rules made by people never do
+            factory = factory.model_copy(update={"people_may_wait": True})
         if seed % 7 < 2:  # one machine is out for long, and when another has replaced it, all are
             first, *_ = machines = luck.sample(factory.machines, len(factory.machines))
             breakdowns.append(Breakdown(10, first.id, "small", 30, 900))
@@ -670,6 +673,7 @@ def test_the_rules_of_the_floor_hold_on_many_random_days(seeds: range) -> None:
         offers: list[Offer] = []
         help_offered: list[Help] = []
         picks = []
+        noes = Counter[str]()  # "nothing more now", to these questions
         while (help := played.help()) or played.repairs() or played.conversions() or played.trios():
             options = played.repairs() or played.conversions() or played.trios()
             made = len(offers) + len(help_offered)
@@ -697,6 +701,10 @@ def test_the_rules_of_the_floor_hold_on_many_random_days(seeds: range) -> None:
                 played.convert(None)
             elif played.may_start() and luck.random() < 0.2:
                 played.choose(None)
+            elif played.may_wait() and luck.random() < 0.3:
+                assert can_wait
+                noes["repairs" if played.repairs() else "jobs"] += 1
+                (played.send_mechanic if played.repairs() else played.choose)(None)
             else:  # any choice at all must respect the rules
                 place = luck.randrange(len(options))
                 picks.append(options[place])
@@ -706,8 +714,9 @@ def test_the_rules_of_the_floor_hold_on_many_random_days(seeds: range) -> None:
         chose = Counter(type(options[0]).__name__ for _, options in offers)
         paid_for = Counter(type(help).__name__ for _, help, _ in help_offered)
         happened = Counter(event.what for event in log)
+        assert happened["sent"] == chose["Repair"] - noes["repairs"]
         assert played.choices_made() == [
-            happened["choice"],
+            happened["choice"] + noes["jobs"],
             chose["Repair"],
             chose["Conversion"],
             paid_for["ExpressPart"],
@@ -715,7 +724,8 @@ def test_the_rules_of_the_floor_hold_on_many_random_days(seeds: range) -> None:
             paid_for["Repair"],  # done by a mechanic who may stay
             0,  # nobody has to buy material here
             happened["helps"],
-            chose["Trio"] - happened["choice"] - happened["helps"],  # no more bikes: not in the log
+            # No more bikes: not in the log.
+            chose["Trio"] - happened["choice"] - noes["jobs"] - happened["helps"],
         ]
 
         finished = played.finished()
@@ -748,8 +758,8 @@ def test_the_rules_of_the_floor_hold_on_many_random_days(seeds: range) -> None:
         )
         met["machine broken at the end"] += bool(replay.broken)
         met["bike blocked at the end"] += bool(replay.blocked)
-    if len(seeds) > 4:  # all 68 rare situations were met, or the days are too easy to prove much
-        assert len(met) == 68 and min(met.values()) > 0, met.most_common()
+    if len(seeds) > 4:  # all 71 rare situations were met, or the days are too easy to prove much
+        assert len(met) == 71 and min(met.values()) > 0, met.most_common()
 
 
 def test_every_method_plays_as_if_each_of_several_equal_bikes_were_offered() -> None:

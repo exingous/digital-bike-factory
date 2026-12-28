@@ -31,6 +31,7 @@ pub mod simulator;
 pub mod sooner;
 pub mod stays;
 pub mod stock;
+pub mod waiting;
 pub mod weighted_sum;
 
 // `cfg` leaves a file out of the build unless its feature (see Cargo.toml) is switched on.

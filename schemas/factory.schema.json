@@ -1070,6 +1070,11 @@
     "paint_change": {
       "$ref": "#/$defs/PaintChange"
     },
+    "people_may_wait": {
+      "default": false,
+      "title": "People May Wait",
+      "type": "boolean"
+    },
     "reputation": {
       "anyOf": [
         {

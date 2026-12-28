@@ -1,5 +1,5 @@
 """Checks a finished run against the rules of the floor (D-021 to D-023, D-025, D-030, D-035,
-D-048, D-051, D-063).
+D-048, D-051, D-063), and against those of waiting on purpose.
 
 Independent of the simulator: it reads only what was asked and offered at each choice, the log, the
 factory, the orders, the variation and the breakdowns, and works everything out again, slowly:
@@ -35,6 +35,7 @@ from bikefactory.simulator import (
     RideEvent,
     Trio,
     Variation,
+    WaitEvent,
 )
 
 DAY = 24 * 60
@@ -58,6 +59,8 @@ def check_run(
 ) -> "Replay":
     """Fails at the first minute that breaks a rule."""
     replay = Replay(factory, days, variation, breakdowns, iter(help_offered))
+    waits = [event for event in log if isinstance(event, WaitEvent)]
+    log = [event for event in log if not isinstance(event, WaitEvent)]
     offers_left = iter(offers)
     # Every minute when something may have become possible.
     minutes = {event.minute for event in log} | {b.minute for b in breakdowns}
@@ -82,6 +85,8 @@ def check_run(
                 break
             happened.append(log[position])
             position += 1
+        if replay.asks_again(minute):
+            replay.no_more = set()
         expected = list(replay.without_a_choice(minute))
         assert Counter(happened) == Counter(expected), f"expected {expected}, got {happened}"
         position += replay.check_help(minute, log[position:])  # before all other choices
@@ -103,7 +108,11 @@ def check_run(
                     kinds = {replay.kind(*one) for one in replay.possible_conversions(minute)}
                     replay.not_wanted |= kinds
                 continue
-            if position == len(log) or log[position].minute > minute:
+            is_more = position < len(log) and log[position].minute == minute
+            if replay.says_no(minute, log[position] if is_more else None):
+                replay.wait(minute, *next(offers_left))
+                continue
+            if not is_more:
                 break
             event = log[position]
             now, options = next(offers_left)
@@ -114,10 +123,14 @@ def check_run(
                 assert event.repair in options, f"was not offered: {event}"
                 replay.repairs[event.repair.machine] = (event.repair, minute)
                 replay.looked_at.clear()
+                replay.wait_no_more(minute, {event.repair.mechanic})
                 position += 1
             else:  # a choice, the start of what was chosen, who gets the free place, and its cart
                 assert isinstance(event, JobEvent) and event.what == "choice", event
-                assert not replay.possible_repairs(minute), f"the mechanic comes first: {event}"
+                mechanics_wait = "repairs" in replay.no_more
+                assert mechanics_wait or not replay.possible_repairs(minute), (
+                    f"the mechanic comes first: {event}"
+                )
                 replay.check_trios(minute, [o for o in options if isinstance(o, Trio)])
                 assert event.trio in options, f"was not offered: {event}"
                 position += 1
@@ -140,16 +153,23 @@ def check_run(
                     else:
                         bikes.append(comes.trio.order)
                     position += 1
+                replay.wait_no_more(minute, set(people))
                 follows = replay.start(minute, event.trio, people, bikes)
                 follows += replay.send_carts(minute)
                 assert log[position : position + len(follows)] == follows
                 position += len(follows)
             assert event.options == len(options), f"{len(options)} were offered: {event}"
         replay.check_room(minute)
-        # D-021: never wait while a job or a repair could start.
-        assert not replay.possible_repairs(minute), f"minute {minute}: a mechanic is idle"
-        assert not replay.possible_trios(minute), f"minute {minute}: a job could still start"
+        # D-021: never wait while a job or a repair could start, but for a no since the last change.
+        if "repairs" not in replay.no_more:
+            assert not replay.possible_repairs(minute), f"minute {minute}: a mechanic is idle"
+            replay.wait_no_more(minute, set(factory.mechanics))
+        if "jobs" not in replay.no_more:
+            assert not replay.possible_trios(minute), f"minute {minute}: a job could still start"
+            replay.wait_no_more(minute, set(factory.workers))
     assert position == len(log)
+    wrong = (Counter(waits) - Counter(replay.waits)) + (Counter(replay.waits) - Counter(waits))
+    assert not wrong, f"only in one of the two: {min(wrong, key=lambda event: event.minute)}"
     assert next(offers_left, None) is None, "a choice is missing in the log"
     assert next(replay.help_left, None) is None, "it asked about help that is not possible"
     assert not replay.jobs, "a started job was not finished"
@@ -273,6 +293,9 @@ class Replay:
         self.conversions: dict[str, tuple[Conversion, int]] = {}  # going on: machine -> its end
         self.not_wanted: set[tuple[str, str, str]] = set()  # kinds of conversions
         self.colours: dict[str, str | None] = {}  # machine -> the last colour painted
+        self.no_more: set[str] = set()  # "jobs" and "repairs", since the last change
+        self.wait_now: set[str] = set()  # the people who wait on purpose
+        self.waits: list[WaitEvent] = []
         self.finished: dict[str, int | None] = dict.fromkeys(self.orders)
         self.seen: Counter[str] = Counter()  # rare situations, to know that they were met
 
@@ -290,6 +313,63 @@ class Replay:
             self.factory.opens,
         )
         return minute // DAY * DAY + parse_time(shift.end, opens)
+
+    # Waiting on purpose.
+
+    def asks_again(self, minute: int) -> bool:
+        """Has anything changed, for anybody?"""
+        shift_of = {name: it.shift for name, it in self.factory.workers.items()}
+        shift_of |= {name: it.shift for name, it in self.factory.mechanics.items()}
+        rides = [cart.ride for cart in self.carts if cart.ride]
+        return (
+            self.something_changes(minute)
+            or any(job.end == minute for job in self.jobs.values())
+            or any(order.release == minute for order in self.orders.values())
+            or any(breakdown.minute == minute for breakdown in self.breakdowns)
+            or any(minute in (ride.fetches, ride.arrives) for ride in rides)
+            or any(minute % DAY == self.hours(shift).start for shift in shift_of.values())
+            # And whoever waited is not there any more.
+            or any(minute % DAY == self.hours(shift_of[one]).stop for one in self.wait_now)
+        )
+
+    def says_no(self, minute: int, event: Event | None) -> bool:
+        """Something could start, and this event is not about it."""
+        if not self.factory.people_may_wait:
+            return False
+        if "repairs" not in self.no_more and self.possible_repairs(minute):
+            return not isinstance(event, RepairEvent)
+        return event is None and "jobs" not in self.no_more and bool(self.possible_trios(minute))
+
+    def wait(self, minute: int, now: int, options: Sequence[Trio | Repair | Conversion]) -> None:
+        assert now == minute, f"minute {minute}: asked at {now}"
+        if trios := [option for option in options if isinstance(option, Trio)]:
+            self.check_trios(minute, trios)
+            self.no_more.add("jobs")
+            could, all_of_them = {trio.worker for trio in trios}, set(self.factory.workers)
+        else:
+            self.check_repairs(minute, [it for it in options if isinstance(it, Repair)])
+            self.no_more.add("repairs")
+            all_of_them = set(self.factory.mechanics)
+            could = {
+                name
+                for name in all_of_them - self.mechanics_at_work()
+                if self.is_present(self.factory.mechanics[name].shift, minute)
+            }
+            self.seen["a mechanic waits, and is asked about jobs"] += bool(
+                self.possible_trios(minute)
+            )
+        self.seen["waits on, after a change"] += bool(could & self.wait_now)
+        self.wait_no_more(minute, all_of_them - could)
+        for person in could - self.wait_now:
+            self.waits.append(WaitEvent(minute, "waits", person, bool(trios)))
+        self.wait_now |= could
+
+    def wait_no_more(self, minute: int, people: set[str]) -> None:
+        for person in people & self.wait_now:
+            is_worker = person in self.factory.workers
+            self.waits.append(WaitEvent(minute, "waits no more", person, is_worker))
+            self.seen["waited in vain"] += minute >= self.last_midnight
+        self.wait_now -= people
 
     # What money can do for a broken machine (D-051).
 
@@ -383,6 +463,7 @@ class Replay:
     def convert(self, minute: int, conversion: Conversion) -> None:
         assert self.factory.conversions
         machine = conversion.machine
+        self.wait_no_more(minute, {conversion.mechanic})
         self.conversions[machine] = (conversion, minute + self.factory.conversions.minutes)
         self.looked_at.clear()
         self.step_of[machine] = conversion.new_step

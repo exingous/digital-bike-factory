@@ -935,6 +935,7 @@ mod tests {
             stock: None,
             reputation: None,
             large_machines: None,
+            people_may_wait: false,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -1003,6 +1004,7 @@ mod tests {
             colour,
             exit_spot: vec![],
             bikes_on_it: 0,
+            until: 0,
         };
         let broken = |since, minutes_left| {
             MachineState::Broken(Broken {
@@ -1031,6 +1033,7 @@ mod tests {
                 machine(3, MachineState::Free, None),
             ],
             worker_is_busy: vec![false, false, true, true, false],
+            worker_until: vec![0; 5],
             worked_until: vec![None],
             areas: vec![
                 area(None, 0, vec![]),

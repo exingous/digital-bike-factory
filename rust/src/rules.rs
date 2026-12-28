@@ -345,6 +345,7 @@ mod tests {
             stock: None,
             reputation: None,
             large_machines: None,
+            people_may_wait: false,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -379,6 +380,7 @@ mod tests {
             colour,
             exit_spot: vec![],
             bikes_on_it: 0,
+            until: 0,
         };
         let area = |places, blocked| Area {
             places,
@@ -406,6 +408,7 @@ mod tests {
                 machine(1, broken, None),
             ],
             worker_is_busy: vec![false; 2],
+            worker_until: vec![0; 2],
             worked_until: vec![None; 2],
             // No place is free before the second step, and two bikes are blocked because of it.
             areas: vec![area(None, vec![]), area(Some(3), vec![4, 9])],
