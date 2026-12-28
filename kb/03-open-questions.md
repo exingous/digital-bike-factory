@@ -2,9 +2,9 @@
 
 Each needs Leo's choice before the story named. Once decided, delete it here; its entry in kb/04-decisions.md records it (`Resolves: Q#`). Numbers are never reused.
 
-## Q29 · Which machines can really become another one? (before E15-S10)
-Today a mechanic turns any machine of a family into another one in 1 hour for $400 (D-048): Cut, Bend and Sand; Decals, Wheels, Drivetrain, Assemble and Test. So a decals table ($3,000) becomes a
-wheel machine ($25,000), and a tube cutter a bender. No real factory can do that, and whatever a method does must be a good choice in a real one (D-072).
-- A) Only workbenches become another one: Decals, Drivetrain, Assemble and Test. A cutter, a bender, a sander and a wheel machine stay what they are; one more is bought. Recommended.
-- B) All as today, but a conversion also costs the difference in price. One can still make a bender out of a cutter.
-- C) As today.
+## Q30 · How many trainings for the mega factory? (before E11-S05)
+Leo chose 10 of each for the final comparison (D-037). In the small factory that is about 36 hours. In the mega factory one network takes about 7 hours and one genetic algorithm 4.5, so 10 of
+each are about 115 hours, five days and nights at full load.
+- A) The small factory carries the comparison, with 10 of each. The mega factory gets one of each, and the page says that it is one training. About 12 hours more. Recommended.
+- B) 3 of each in the mega factory, about 35 hours more: a first idea of the luck, but a wide margin.
+- C) 10 of each there too.

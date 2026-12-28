@@ -486,7 +486,7 @@ Context: Trial trainings kept Leo's computer at full load for hours, and each ne
 every trained AI worthless.
 Options: A) train and judge in M2, then again after the floor  B) build everything first, train for real once
 Decision: B. M2 ends with one short training that proves that the network learns from nothing. The floor comes
-next (E12). Then one big training: 5 networks and 5 genetic algorithms, started once, then the test weeks,
+next (E12). Then one big training: 10 networks and 10 genetic algorithms (D-037), started once, then the test weeks,
 then the website shows the result.
 - No trainings to choose between options that are nearly equal: the simpler one wins.
 - Said again by Leo on 2026-12-26, more strictly: the whole product first, website included, with no training at all on the way, not even a short
@@ -553,10 +553,12 @@ Consequences: + easy to draw, check and rearrange / − all machines look equall
 sells machines of different sizes.
 
 ## D-037 · How the final comparison is judged, fixed before the training
-Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M3)
+Status: accepted · 2026-12-24 · Decided by: Claude (Leo handed over the choices of M3), Leo (10 trainings of each, 2026-12-28)
 Context: D-032 asks for one big training and one look at the test weeks. Whoever sees results first can always find a rule
 that flatters them, so this entry is older than the results.
-Decision:
+From the next big training on (E11-S05): 10 networks and 10 genetic algorithms, seeds 1 to 10, and 2.26 instead of 2.78 in the margin below (Student's t for 10). Why: with 5 the luck of a
+training makes the margin wide, and a real difference can end as a tie. One training of the small factory took about 1.8 hours on 2026-12-27, so all 20 take about 36: several nights, and it can be stopped.
+Decision (the numbers of the first one, E12-S07):
 - Who: 5 networks and 5 genetic algorithms, seeds 1 to 5, and the expert rule as tuned. Every one of them counts, also a bad one.
 - Same practice: both play 54,000 training weeks. For the genetic algorithm that is 150 generations instead of 60; no other
   setting changes. The network: 150 generations.
@@ -676,7 +678,7 @@ saving paint is gone (it was D-033): wasted paint is in the profit.
 ## D-047 · The headline: the network wins, by a little · accepted · 2026-12-24 · Decided by: Claude (rule fixed before in D-037) · Resolves: Q6 — "It beats the genetic algorithm by 0.70 ± 0.35 points and the expert rule by 2.40 ± 0.39; in calm weeks it only ties with the genetic algorithm." Why: that is what the test weeks say, and the tie belongs in the same sentence. Rejected: only the win. Revisit if: E11-S05 judges the brain that plays for profit; its result then becomes the headline.
 
 ## D-048 · The brain may refuse an order and convert a machine, but not move one
-Status: accepted, but refusing ends with E18-S09 (D-061) · 2026-12-24 · Decided by: Claude (Leo asked for changes of the factory that earn money, and not to be waited for)
+Status: accepted, but refusing ends with E18-S09 (D-061), and which machines with E15-S10 (D-074) · 2026-12-24 · Decided by: Claude (Leo asked for changes of the factory that earn money, and not to be waited for)
 Context: D-042 asks to build only changes that a measurement shows to be worth it. Measured in throwaway code (research_notes/layout), 300
 normal tuning weeks, simple rules by hand on top of the published network, which earns $8,540 a week (with 5% for each hour late; moving was measured before it):
 
@@ -1091,5 +1093,22 @@ Consequences: + a quiet season is worth playing, and the advice on people has a 
 Built, part 1 (E20-S05): on only in the two example files with seasons, 8 of 40 and 24 of 120 people, $33 an hour. On Monday the method answers for the week after, so nobody is called from one
 day to the next. The fixed costs of a day are $9,000 (was $12,800) and $40,800 in the mega factory (was $73,200): seasonal people alone save at most $10,560 a week in the small one, not enough.
 With the expert rule on tuning runs a quiet week (under 87% of the usual orders) earns $11,731 ± 2,282, in the mega factory $29,431 ± 14,984, and a usual one 5.8% and 7.2% of its sales. Seasons
-under 70% only break even. Checked on 24 fresh quiet runs: $13,976 ± 4,990 a week, and $9,235 ± 1,104 less if everybody always came.
-The simple rules reckon that people work 90% of the time. The network and the genetic algorithm learn to answer in part 2; until then everybody comes for them.
+under 70% only break even. Checked on 24 fresh quiet runs: $13,976 ± 4,990 a week.
+The simple rules reckon that people work 90% of the time.
+Built, part 2: the network and the genetic algorithm learn how many come, from nine facts, and begin with everybody. Those of today never learned it, so for them everybody comes until the big
+training. Whoever was promised a week is paid all of it, also if the last bike is finished on its Tuesday (changes D-067 for them): without it, asking everybody for the weeks after the last
+orders was nearly free. With whole weeks paid, asking everybody always costs $13,329 ± 1,169 a week more in a quiet season (24 fresh runs) and $3,884 ± 424 in a busy one.
+Learned: the network sent everybody home for good in 5 of 6 tiny trainings, because fewer than nobody can't come and all its copies then answered the same. 5% of what it knows about them melts
+away in each generation now, and all 12 seeds tried find the way back. Only the big training shows whether that works in the real factories.
+
+## D-074 · Only simple benches can become another one
+Status: accepted · 2026-12-28 · Decided by: Leo (realistic, a table can be used again), Claude (which ones) · Resolves: Q29 · Changes: D-048
+Context: a mechanic turned any machine of a family into another one in 1 hour for $400. So a decals table ($3,000) became a wheel machine ($25,000), and a tube cutter a bender.
+Options: A) only simple benches  B) all as before, but the difference in price is paid too  C) as before
+Decision: A. The decals table, the gear bench and the assembly bench can become each other: a table, with other tools and jigs on it. Everything else stays what it is, also the test bench,
+because it has rollers that measure brakes and motor. Whoever needs one more of those buys it (D-058). It is turned on with the big training (E15-S10), because the published methods learned with
+the old rule.
+Example: two assembly benches are broken until Friday. A gear bench gets their tools within the hour. A broken test bench needs an express part or a mechanic who is called in (D-051).
+Why: whatever a method does must be a good choice in a real factory (D-072), and nobody turns a cutter into a bender.
+Rejected: B, one could still make a bender out of a cutter; C, see the Why.
+Consequences: + every conversion is one that a boss would do / − it cures fewer breakdowns, so a broken test bench hurts more · Revisit if: a trained method never converts anything.
