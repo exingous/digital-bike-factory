@@ -231,6 +231,8 @@ struct Said<'a> {
 const HOW_TO_SAY_IT: &str = "write it like \"day 6: buy Paint booth for row 4, column 8\", \
     \"day 6: move weld-2 to row 4, column 8\" or \"day 6: sell weld-2\"";
 
+const NO_OFFER: &str = "no offer is for such a machine";
+
 fn understand(line: &str) -> Option<Said<'_>> {
     let (day, what) = line.split_once(':')?;
     let day = day.trim().strip_prefix("day ")?.trim().parse().ok()?;
@@ -340,9 +342,7 @@ impl Plan<'_> {
         let about = self.kind_of(offer);
         if about.price > self.money_left {
             let (price, left) = (self.shown(about.price), self.shown(self.money_left));
-            return Err(format!(
-                "it costs {price}, and {left} is left of `money_to_invest`"
-            ));
+            return Err(format!("it costs {price}, and {left} is left to invest"));
         }
         let machine = self.machines.len();
         let there_from_day = said.day + offer.at("there_after_working_days").whole();
@@ -365,11 +365,12 @@ impl Plan<'_> {
 
     fn move_one(&mut self, said: &Said) -> Result<Change, String> {
         let machine = self.find(said)?;
-        let minutes = self.file.at("moving_takes_hours").whole() * 60;
-        if minutes == 0 {
-            return Err("the factory file has no `moving_takes_hours`".into());
-        }
-        let about = self.kind_of(self.machines[machine].entry);
+        let entry = self.machines[machine].entry;
+        let Some(offer) = self.offer_for(entry) else {
+            return Err(format!("{NO_OFFER}, so nobody knows how long that takes"));
+        };
+        let minutes = offer.at("moving_takes_hours").whole() * 60;
+        let about = self.kind_of(entry);
         let spot = self.place(machine, about.step, said.square)?;
         Ok(self.change(said, Doing::Move { minutes }, machine, spot, about))
     }
@@ -377,12 +378,8 @@ impl Plan<'_> {
     fn sell(&mut self, said: &Said) -> Result<Change, String> {
         let machine = self.find(said)?;
         let entry = self.machines[machine].entry;
-        if !entry.has("price") && self.offer_like(entry).is_none() {
-            return Err(
-                "nobody knows what one gets for it: there is no such machine in \
-                        `machines_to_buy`"
-                    .into(),
-            );
+        if self.offer_for(entry).is_none() {
+            return Err(format!("{NO_OFFER}, so nobody knows what one gets for it"));
         }
         self.machines[machine].is_sold = true;
         let mut stay = Vec::new();
@@ -501,12 +498,17 @@ impl Plan<'_> {
         offers.find(|offer| what_it_does(offer) == what_it_does(machine))
     }
 
-    /// Of a machine or an offer. The prices of a machine are those of the offer for such a one.
+    /// The one by which it was bought. For a machine of the file, the offer for such a one.
+    fn offer_for<'a>(&'a self, machine: &'a Value) -> Option<&'a Value> {
+        match machine.has("price") {
+            true => Some(machine),
+            false => self.offer_like(machine),
+        }
+    }
+
+    /// Of a machine or an offer.
     fn kind_of(&self, machine: &Value) -> Kind {
-        let offer = match machine.has("price") {
-            true => machine,
-            false => self.offer_like(machine).unwrap_or(&Value::Nothing),
-        };
+        let offer = self.offer_for(machine).unwrap_or(&Value::Nothing);
         let steps = self.file.at("steps").texts();
         let place_of = |step: &str| steps.iter().position(|known| *known == step);
         let or_1 = |entry| machine.at(entry).whole().max(1) as usize;

@@ -136,6 +136,7 @@ class Offer(Machine):
     price: float
     sold_for: float  # what one gets for such a machine
     there_after_working_days: int
+    moving_takes_hours: int  # that it stands still, also for one that is in the factory already
     where_from: Name  # these numbers: "invented", or where they were found
 
     @property
@@ -418,10 +419,8 @@ class Factory(_Record):
     machines: tuple[Machine, ...]
     # Examples, or the offers that the factory really got. Not written out if empty, as above.
     machines_to_buy: tuple[Offer, ...] = Field(default=(), exclude_if=lambda offers: not offers)
-    # What the boss can spend on them in a run, and how long one stands still while it is moved
-    # (rust/src/changes.rs). Not written out if left out.
+    # What the boss can spend on them in a run (rust/src/changes.rs). Not written out if left out.
     money_to_invest: float | None = Field(default=None, exclude_if=lambda money: money is None)
-    moving_takes_hours: int | None = Field(default=None, exclude_if=lambda hours: hours is None)
     # Without a map the field is not written out, for the same reason.
     map: FactoryMap | None = Field(default=None, exclude_if=lambda drawn: drawn is None)
     # Without carts a bike is at its next step as soon as there is a place for it, map or not.

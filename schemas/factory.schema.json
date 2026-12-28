@@ -727,6 +727,12 @@
           "default": null,
           "title": "Minutes"
         },
+        "moving_takes_hours": {
+          "exclusiveMinimum": 0,
+          "maximum": 1000,
+          "title": "Moving Takes Hours",
+          "type": "integer"
+        },
         "people": {
           "default": 1,
           "exclusiveMinimum": 0,
@@ -769,6 +775,7 @@
         "price",
         "sold_for",
         "there_after_working_days",
+        "moving_takes_hours",
         "where_from"
       ],
       "title": "Offer",
@@ -1263,20 +1270,6 @@
       ],
       "default": null,
       "title": "Money To Invest"
-    },
-    "moving_takes_hours": {
-      "anyOf": [
-        {
-          "exclusiveMinimum": 0,
-          "maximum": 1000,
-          "type": "integer"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null,
-      "title": "Moving Takes Hours"
     },
     "new_orders": {
       "anyOf": [

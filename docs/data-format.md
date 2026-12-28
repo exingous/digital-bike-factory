@@ -72,7 +72,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `machines[].id` | machine name, unique | `"cut-1"` |
 | `machines[].step` | the step it performs; a step may have several machines | `"Cut"` |
 | `machines[].also`, `.in_one_go`, `.bikes`, `.people`, `.minutes`, `.colour_change_minutes` | optional: a [large machine](#large-machines) | see there |
-| `machines_to_buy[]`, `money_to_invest`, `moving_takes_hours` | optional, and only with `money`: which [machines can be bought and sold](#machines-to-buy), see there | |
+| `machines_to_buy[]`, `money_to_invest` | optional, and only with `money`: which [machines can be bought and sold](#machines-to-buy), see there | |
 | `map` | optional: where everything stands ([below](#the-map)) | see below |
 | `map.metres_per_square`, `map.metres_per_minute` | size of a square and pace of a cart, integers, 1 to 1000 | `6`, `60` |
 | `map.signs.<letter>` | the step that the letter stands for in the drawing; each step has one, A to Z | `{"C": "Cut", ...}` |
@@ -1105,7 +1105,8 @@ uv run bikefactory run --week 3 --days 20 --factory data/factory-with-machines-t
 
 - **Buy**: it is paid that morning. It is delivered `there_after_working_days` later, stands on the map from then on, and
   whoever knows its step uses it. It breaks down as often as the others.
-- **Move**: the machine ends its job, then stands still for `moving_takes_hours`, while the factory is open.
+- **Move**: the machine ends its job, then stands still for `moving_takes_hours`, while the factory is open: 2 for a
+  bench, 40 for a paint booth. A machine that no offer is for can't be moved or sold.
 - **Sell**: the machine ends its job and leaves as soon as another one works at its step. Then you get `sold_for`, and its
   square is free. If only one machine is left for a step, no method converts it to another step any more.
 - `show floor` shows rows, columns and the names of the machines. Without a map, leave out the place.
@@ -1117,7 +1118,8 @@ uv run bikefactory run --week 3 --days 20 --factory data/factory-with-machines-t
   what it lost since the first day. So a sale brings less than it costs, however short the run is.
 
 ```json
-{ "id": "Paint booth", "step": "Paint", "price": 35000, "sold_for": 10500, "there_after_working_days": 40, "where_from": "our supplier" }
+{ "id": "Paint booth", "step": "Paint", "price": 35000, "sold_for": 10500, "there_after_working_days": 40,
+  "moving_takes_hours": 40, "where_from": "our supplier" }
 ```
 
 | Field | Meaning |
@@ -1127,10 +1129,11 @@ uv run bikefactory run --week 3 --days 20 --factory data/factory-with-machines-t
 | `price` | in the currency of `money`, > 0, at most 100,000,000 |
 | `sold_for` | what one gets for such a machine, 0 or more, never above `price` |
 | `there_after_working_days` | from the order to the delivery, integer, 1 to 1000 |
+| `moving_takes_hours` | how long such a machine stands still when it is moved, integer, 1 to 1000 |
 | `where_from` | where these numbers were found, or "invented" |
 
-Beside the list, both optional and invented in `data/`: `money_to_invest`, what you can spend on machines in a run (a sale
-adds to it), and `moving_takes_hours`, 1 to 1000.
+Beside the list, optional and invented in `data/`: `money_to_invest`, what you can spend on machines in a run. A sale adds
+to it.
 
 A method that learned in a factory is still made for it when these offers change, because no method buys a machine
 ([D-059](../kb/04-decisions.md)).

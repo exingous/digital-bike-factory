@@ -40,9 +40,9 @@ def hall(factory: Factory) -> Factory:
         "Ana": {"shift": "Day", "speed": {"Cut": 1, "Assemble": 1}},
         "Ben": {"shift": "Day", "speed": {"Cut": 1, "Weld": 1, "Paint": 1}},
     }
-    more = {"there_after_working_days": 1, "where_from": "invented"}
+    more = {"there_after_working_days": 1, "moving_takes_hours": 2, "where_from": "invented"}
     data["machines_to_buy"] = [offer | more for offer in OFFERS]
-    return Factory.model_validate(data | {"money_to_invest": 700, "moving_takes_hours": 2})
+    return Factory.model_validate(data | {"money_to_invest": 700})
 
 
 def start(factory: Factory, *changes: str, days: int = 2) -> Simulation:
@@ -188,6 +188,7 @@ def test_nobody_converts_the_last_machine_of_a_step_after_a_sale(hall: Factory) 
         ([BUY, "day 2: sell cut", "day 2: sell cut"], "it is sold already"),
         (["day 1: sell cut-7"], "no machine is called 'cut-7'"),
         (["day 1: sell paint"], "nobody knows what one gets for it"),
+        (["day 1: move paint to row 3, column 7"], "nobody knows how long that takes"),
         ([BUY, "day 2: buy Torch for row 3, column 7"], "machine Saw (C2) stands at row 3, colu"),
     ],
 )
