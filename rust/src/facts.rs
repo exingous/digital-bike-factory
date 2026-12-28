@@ -927,12 +927,12 @@ impl Shelves<'_> {
 mod tests {
     use super::*;
     use crate::call_in::{CallRules, possible_call};
-    use crate::carts::CartNumbers;
+    use crate::carts::{CartNumbers, Ride};
     use crate::choices::{possible_additions, possible_jobs, possible_repairs};
     use crate::conversion::{Conversion, ConversionRules, possible_conversions};
     use crate::express::{ExpressPart, ExpressRules, possible_express_part};
     use crate::factory::{FactoryNumbers, Order, Shift, Worker};
-    use crate::floor::{Area, Broken, Leg, Machine, MechanicAtWork};
+    use crate::floor::{Area, Broken, Cart, Leg, Machine, MechanicAtWork};
     use crate::large::LargeNumbers;
     use crate::later::{Ahead, repair_later};
     use crate::map::Drawing;
@@ -1323,6 +1323,13 @@ mod tests {
                 ),
             ],
         );
+        // Without the free blue machine: another one is blocked, and nobody knows until when. The third is
+        // broken, and the mechanic needs 45 minutes for it.
+        floor.machines[2].colour = None;
+        let blue = "later: time until another machine in its colour is free";
+        let next = later(&factory, &floor, 0, 1, 1);
+        check(JOB_LATER_FACTS, &next, &[(blue, 45.0 / 60.0)]);
+        floor.machines[2].colour = BLUE;
         // Red on the red machine: no change, so there is no colour to wait for.
         check(
             JOB_LATER_FACTS,
@@ -1367,6 +1374,16 @@ mod tests {
                 ),
             ],
         );
+        // If there is no paint for one of the two, only the other can go in.
+        floor.stock = vec![InStock {
+            there: 0,
+            on_the_way: vec![],
+            missing_for: vec![4],
+        }];
+        let fill = "later: share of it that the bikes fill which wait there";
+        let next = later(&factory, &floor, 0, 1, 1);
+        check(JOB_LATER_FACTS, &next, &[(fill, 1.0 / 4.0)]);
+        floor.stock = vec![];
         // It is free, and so is everybody: nobody faster comes later. For the red bike 1 there is room
         // for 3 more. Bike 3 is red and at the saw, bikes 0 and 4 are blue.
         (floor.machines[6].state, floor.machines[6].colour) = (MachineState::Free, RED);
@@ -2389,6 +2406,43 @@ mod tests {
         let moment = Moment::new(&factory, &floor);
         let late = ("late bikes in the factory", 5.0 / 30.0);
         check(JOB_FACTS, &moment.job(&trios[0]), &[late]);
+
+        // Whoever would change the red machine to blue can know when red bike 3 is there: its cart arrives
+        // in 7 minutes. As long as no cart comes for it, the way from the saw counts, 2 minutes.
+        let is_change = |trio: &&Trio| (trio.bike, trio.machine) == (0, 1);
+        let change = trios.iter().find(is_change).unwrap();
+        let red_comes_in = |floor: &Floor, minutes: f64| {
+            let moment = Moment::new(&factory, floor);
+            let later = Ahead::new(&factory, floor, &moment).job(change);
+            let red = "later: time until a bike comes in the colour that is lost";
+            check(JOB_LATER_FACTS, &later, &[(red, minutes / 60.0)]);
+        };
+        let ride = Ride {
+            cart: 0,
+            bike: 3,
+            machine: 0,
+            next_step: 1,
+            empty_metres: 0,
+            loaded_metres: 18,
+            fetches: NOW - 1,
+            arrives: NOW + 7,
+        };
+        floor.carts = vec![Cart {
+            before_step: None,
+            ride: Some(ride),
+            others: vec![],
+        }];
+        red_comes_in(&floor, 7.0);
+        let leg = Leg::ExitSpot {
+            since: NOW,
+            cart: None,
+        };
+        floor.bikes[3].state = BikeState::OnTheWay {
+            machine: 0,
+            next_step: 1,
+            leg,
+        };
+        red_comes_in(&floor, 2.0);
     }
 
     #[test]
