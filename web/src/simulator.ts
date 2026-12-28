@@ -41,6 +41,8 @@ export type Factory = {
     mechanic_called_in?: { paid_at_least_minutes: number; price_of_an_hour: number };
     /** Material that has to be bought (D-065). Missing: all of it is always there. */
     stock?: { warehouse_cm3: number; express_percent_more: number };
+    /** For several steps, bikes or people at once (D-063). Missing: there are none. */
+    large_machines?: { machine: number; in_one_go: boolean; people: number }[];
     /** Late orders cost reputation, and with it future orders (D-066). Missing: every order comes. */
     reputation?: { falls_if_all_are_late: number };
     /** In cents. Rust works with it; the page only says how much something costs. */
@@ -100,6 +102,7 @@ export type Event = { minute: number } & (
   | ExpressEvent
   | CallEvent
   | MaterialEvent
+  | WaitEvent
 );
 // `order` is one bike in all of them: to Rust each bike is an order of its own. Those of
 // one order follow each other, here and in `movesOf`.
@@ -192,6 +195,9 @@ type MaterialEvent =
   | { what: "used"; order: number; material: number; amount: number }
   | { what: "missing"; order: number; material: number } // too little of it for this bike
   | { what: "there again"; material: number }; // no bike waits for it any more
+
+/** Somebody who could have started a job or a repair waits on purpose from now on, or no more. */
+type WaitEvent = { what: "waits" | "waits no more"; isWorker: boolean; person: number };
 
 const NUMBERS_PER_ORDER = 6;
 
@@ -367,6 +373,8 @@ const KINDS = [
   "there again",
   "helps",
   "goes in too",
+  "waits",
+  "waits no more",
 ] as const;
 const NUMBERS_PER_EVENT = 11;
 
@@ -396,6 +404,10 @@ function readEvents(log: Uint32Array): Event[] {
           paintChangeMinutes: about(5),
           options,
         });
+        break;
+      case "waits":
+      case "waits no more":
+        events.push({ minute, what, isWorker: about(0) === 1, person: about(1) });
         break;
       case "blocked":
       case "spot taken":

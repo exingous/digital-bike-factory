@@ -230,8 +230,9 @@ function aboutMachine(here: Here, machine: number): string {
     }
     case "waits for mechanic": {
       if (call) return `${name} is broken. ${aboutCall(here, call)}${leftOn(factory, bike, stuck)}`;
-      const mechanic =
-        reason.busyAt !== undefined
+      const mechanic = reason.waits
+        ? "A mechanic is free, and waits on purpose."
+        : reason.busyAt !== undefined
           ? `The mechanic is still busy at ${factory.machines[reason.busyAt].name}.`
           : reason.lastAt !== undefined
             ? `The mechanic only stays to finish ${factory.machines[reason.lastAt].name}, and then goes home.`
@@ -248,6 +249,8 @@ function aboutMachine(here: Here, machine: number): string {
     }
     case "in conversion":
       return `A mechanic turns ${name} into a machine for ${step} until ${when(here, reason.until)}.`;
+    case "on purpose":
+      return `${name} is free and ${bikesWait(here, number)}. Somebody who knows ${step} is free too, but waits on purpose.`;
     case "nobody": {
       const who =
         reason.know === 0
@@ -255,10 +258,7 @@ function aboutMachine(here: Here, machine: number): string {
           : reason.know === 1
             ? `the only worker here who knows ${step} is busy`
             : `${reason.know === 2 ? "both" : `all ${reason.know}`} workers here who know ${step} are busy`;
-      const { onPaper } = floor.areas[number];
-      const bikes = onPaper + waitingAt(floor, number).length;
-      const wait = `${count(bikes, "bike")} ${bikes === 1 ? "waits" : "wait"}`;
-      return `${name} is free and ${wait}, but ${who}.`;
+      return `${name} is free and ${bikesWait(here, number)}, but ${who}.`;
     }
     case "no bike": {
       if (reason.comes !== undefined) {
@@ -270,6 +270,12 @@ function aboutMachine(here: Here, machine: number): string {
     case "closed":
       return `${name} stands still: the factory is closed.`;
   }
+}
+
+/** "3 bikes wait", before this step. */
+function bikesWait({ floor }: Here, step: number): string {
+  const bikes = floor.areas[step].onPaper + waitingAt(floor, step).length;
+  return `${count(bikes, "bike")} ${bikes === 1 ? "waits" : "wait"}`;
 }
 
 /** How long the mechanic stays after the shift, and what that costs. */
@@ -371,8 +377,8 @@ export function whereItBegins(here: Here, first: number): string {
 }
 
 const ORDER = [
-  ...(["broken", "in conversion", "blocked", "no cart", "nobody", "no bike", "closed"] as const),
-  ...(["colour", "busy"] as const),
+  ...(["broken", "in conversion", "blocked", "no cart", "nobody", "on purpose"] as const),
+  ...(["no bike", "closed", "colour", "busy"] as const),
 ];
 type Kind = (typeof ORDER)[number];
 
@@ -444,6 +450,8 @@ function doing(here: Here, step: string, kind: Kind, until: number[]): string {
       return `can't get rid of ${isOne ? "its bike" : "their bikes"}, because no cart has come yet`;
     case "nobody":
       return `${isOne ? "has" : "have"} no free worker who knows ${step}`;
+    case "on purpose":
+      return `${isOne ? "stands" : "stand"} still, because whoever is free waits on purpose`;
     case "no bike":
       return `${isOne ? "waits" : "wait"} for bikes that are still on their way`;
     case "closed":
@@ -470,6 +478,7 @@ export function shortly(here: Here, reason: Reason): string {
     case "waits for part":
       return `broken, part comes ${when(here, reason.until, "at ")}`;
     case "waits for mechanic":
+      if (reason.waits) return "broken, the mechanic waits on purpose";
       if (reason.comesAt === undefined) return "broken, waits for the mechanic";
       return `broken, a mechanic comes ${when(here, reason.comesAt, "at ")}`;
     case "in repair":
@@ -478,6 +487,8 @@ export function shortly(here: Here, reason: Reason): string {
       return `being converted until ${when(here, reason.until)}`;
     case "nobody":
       return "free, but no worker for it is";
+    case "on purpose":
+      return "free, a worker waits on purpose";
     case "no bike":
       return reason.onTheWay > 0 ? "free, its bike is on the way" : "free, no bike here";
     case "closed":

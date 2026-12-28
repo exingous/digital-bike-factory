@@ -21,7 +21,15 @@ from bikefactory.orders import (
     open_minutes,
     weeks_of_orders,
 )
-from bikefactory.results import BikeResult, Downtime, RunNumbers, Visit, run_numbers, visits
+from bikefactory.results import (
+    BikeResult,
+    Downtime,
+    RunNumbers,
+    Visit,
+    run_numbers,
+    visits,
+    waited_on_purpose,
+)
 from bikefactory.rules import Rule, can_choose, learned_from_few, what_it_cant_choose
 from bikefactory.simulator import (
     BlockedEvent,
@@ -53,6 +61,7 @@ def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     parts += _jams(factory, numbers, at)
     parts += _material(factory, numbers, at)
     parts += _travel(factory, numbers)
+    parts += _waits(factory, log)
     parts += _breakdowns(factory, numbers, log, at)
     parts += _mechanics_who_stayed(factory, numbers, run, at)
     parts += _express_parts(factory, numbers, at)
@@ -64,8 +73,8 @@ def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
 # Each kind of choice, in the order of `Choice` in rust/src/simulator.rs: the question, what a yes
 # is called in the log, and the facts that one has to have learned from to answer it.
 _CHOICES = (
-    ("Which bike, worker and machine next?", None, None),
-    ("Which broken machine to repair next?", None, None),
+    ("Which bike, worker and machine next?", "choice", None),
+    ("Which broken machine to repair next?", "sent", None),
     ("Convert a machine, and which one?", "converting", "conversion"),
     ("Pay for a van that brings the part?", "express part", "sooner for money"),
     ("Call in the mechanic who is at home?", "called in", "sooner for money"),
@@ -109,12 +118,16 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
     )
     nothing = [only_one["choice"], only_one["sent"], run.conversions_unseen(), 0, 0, 0, 0]
     nothing += [only_one["helps"], 0]
+    waits = factory.people_may_wait and can_choose(rule, "job later")
+    if waits:  # then even one is a choice, and a no is an answer
+        nothing[:2] = [0, 0]
     rows = []
     kinds = zip(_CHOICES, exists, run.choices_made(), nothing, strict=True)
     for (question, yes, facts), there_is, asked, no_choice in kinds:
         if not there_is:
             continue
-        said_yes = happened[yes] if yes else ""
+        # Who can't wait can't say no to a job or to a repair.
+        said_yes = happened[yes] if yes and (facts or waits) else ""
         if facts is None or can_choose(rule, facts):
             rows.append([question, asked, no_choice, asked - no_choice, said_yes, who])
         elif facts == "buying":
@@ -127,6 +140,10 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
     why = "Nothing to choose: only one job or repair was possible"
     if learned_from_few(rule):
         why += ", or no conversion that it learned to choose from. Then no machine is converted"
+    if waits:
+        why = (
+            "With only one job or repair there is a choice too: to start it, or to wait on purpose"
+        )
     notes = filter(None, [why + ".", what_it_cant_choose(rule, factory)])
     text = "Who took the choices:\n" + table(headers, rows)
     return "\n".join([text, *(fill(note, 88) for note in notes)])
@@ -568,6 +585,26 @@ def _travel(factory: Factory, numbers: RunNumbers) -> list[str]:
         f"{travel.metres_of_a_bike:.0f} m on average.\n"
         f"Until its cart came, a bike waited {travel.waited:.1f} minutes on average, and "
         f"{duration(travel.longest_wait)} at most."
+    ]
+
+
+def _waits(factory: Factory, log: Sequence[Event]) -> list[str]:
+    """Only totals: the page and the report never say who waited the most (D-064)."""
+    if not factory.people_may_wait:
+        return []
+
+    def of(workers: bool) -> str:
+        waited = waited_on_purpose(log, workers)
+        if waited.times == 0:
+            return "never"
+        times, minutes = waited.times, waited.minutes
+        average = duration(round(minutes / times))
+        return f"{count(times, 'time')}, {duration(minutes)} in all, {average} on average"
+
+    return [
+        "Waited on purpose, although a job or a repair could start:\n"
+        f"  Workers    {of(workers=True)}\n"
+        f"  Mechanics  {of(workers=False)}"
     ]
 
 

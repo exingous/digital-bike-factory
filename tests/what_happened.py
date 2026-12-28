@@ -24,6 +24,7 @@ from bikefactory.simulator import (
     RepairEvent,
     RideEvent,
     Simulation,
+    WaitEvent,
 )
 
 
@@ -328,6 +329,10 @@ def why_at_each_minute(this: Played, happened: dict[str, list[str]]) -> dict[str
     came_in: set[tuple[str, int]] = (
         set()
     )  # mechanic and day: then there is no rest left to stay too
+    # Who waits on purpose, at each minute.
+    waiters: dict[bool, list[set[str]]] = {
+        is_worker: [set() for _ in range(minutes)] for is_worker in (True, False)
+    }
     stay = factory.mechanic_stays if factory.mechanics_can_stay else None
     for event in log:
         now = event.minute
@@ -335,6 +340,10 @@ def why_at_each_minute(this: Played, happened: dict[str, list[str]]) -> dict[str
             case JobEvent(what="start", trio=trio):
                 until = now + trio.planned_minutes + trio.paint_change_minutes
                 planned[machines[trio.machine]][now:] = [f"until {until}"] * (minutes - now)
+            case WaitEvent():
+                change = set.add if event.what == "waits" else set.discard
+                for they_wait in waiters[event.is_worker][now:]:
+                    change(they_wait, event.person)
             case BlockedEvent(what=what):
                 machine, step = machines[event.machine], steps.index(event.next_step)
                 if what == "blocked":
@@ -426,6 +435,8 @@ def why_at_each_minute(this: Played, happened: dict[str, list[str]]) -> dict[str
         on_paper, on_the_way, _ = happened[f"area {step}"][minute].split()
         if int(on_paper) + waiting[step][minute] > 0:
             able = [state for state, knows in here if step in knows]
+            if any(steps[step] in factory.workers[one].speed for one in waiters[True][minute]):
+                return "on purpose"
             assert "free" not in able  # nobody leaves a job undone that can start (D-021)
             return f"nobody, know {len(able)}"
         cart = comes[step][minute]
@@ -446,6 +457,8 @@ def why_at_each_minute(this: Played, happened: dict[str, list[str]]) -> dict[str
         for minute, state in enumerate(happened[f"machine {machine}"]):
             if state == "waits for mechanic" and "comesAt" in broken[machine][minute]:
                 reason = broken[machine][minute]
+            elif state == "waits for mechanic" and waiters[False][minute]:
+                reason = state + ", waits true"
             elif state == "waits for mechanic":
                 they = [happened[f"mechanic {n}"][minute] for n in range(len(factory.mechanics))]
                 on_shift = [it.split()[1] for it in they if it.startswith("at") and "," not in it]

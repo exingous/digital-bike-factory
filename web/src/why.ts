@@ -60,7 +60,14 @@ export type Reason =
   | { why: "waits for part"; until: number }
   // At this machine. Nowhere: nobody is on shift now. Then `lastAt` is where one still ends a repair.
   // `comesAt`: when the one is here who was called in for this machine.
-  | { why: "waits for mechanic"; busyAt?: number; lastAt?: number; comesAt?: number }
+  // Waits: a mechanic is free, and waits on purpose.
+  | {
+      why: "waits for mechanic";
+      busyAt?: number;
+      lastAt?: number;
+      comesAt?: number;
+      waits?: true;
+    }
   | {
       why: "in repair";
       until: number;
@@ -69,6 +76,7 @@ export type Reason =
       mayStay?: true; // somebody says so when the shift ends
     }
   | { why: "in conversion"; until: number }
+  | { why: "on purpose" } // bikes wait, and somebody who knows the step waits for something better
   | { why: "nobody"; know: number } // bikes wait, but of those here who know the step, nobody is free
   | { why: "no bike"; onTheWay: number; comes?: number } // comes: with a cart that has it, or fetches it
   | { why: "closed" };
@@ -90,6 +98,7 @@ export function reasonOf(factory: Factory, moves: Moves, floor: Floor, machine: 
       return { why: state, until: floor.machines[machine].partArrives ?? floor.minute };
     case "waits for mechanic": {
       if (call) return { why: state, comesAt: call.arrives };
+      if (floor.mechanics.some(({ waits }) => waits)) return { why: state, waits: true };
       const mechanic = floor.mechanics.find(({ onShift }) => onShift);
       if (mechanic) return { why: state, busyAt: mechanic.machine };
       const last = floor.mechanics.find(({ machine }) => machine !== undefined);
@@ -104,7 +113,7 @@ export function reasonOf(factory: Factory, moves: Moves, floor: Floor, machine: 
         const { since, waitsFor, nextStep } = stuck;
         return { why: "blocked", since, waitsFor, nextStep };
       }
-      return whyFree(factory, moves, floor, floor.machines[machine].step);
+      return whyFree(factory, moves, floor, machine);
   }
 }
 
@@ -132,14 +141,20 @@ function repairOf(factory: Factory, moves: Moves, floor: Floor, machine: number)
   };
 }
 
-/** Whoever runs the factory never leaves a job undone that can start (D-021). So a free machine has no
- * bike, or no worker. */
-function whyFree(factory: Factory, moves: Moves, floor: Floor, step: number): Reason {
+/** A free machine has no bike or no worker, or whoever could work there waits on purpose. */
+function whyFree(factory: Factory, moves: Moves, floor: Floor, machine: number): Reason {
+  const { step } = floor.machines[machine];
   if (!floor.workers.some(({ onShift }) => onShift)) return { why: "closed" };
-  const { onPaper, slots } = floor.areas[step];
-  if (onPaper + waitingAt(floor, step).length > 0) {
+  const { onPaper, lacking, slots } = floor.areas[step];
+  const bikes = onPaper + waitingAt(floor, step).length;
+  if (bikes > 0) {
     const knows = (worker: number) => factory.numbers.workers[worker].speeds[step] !== null;
     const know = floor.workers.filter(({ onShift }, worker) => onShift && knows(worker));
+    // Only if a job could start here. For several steps in one go the page can't tell: that also needs the
+    // skills and the material of the later ones.
+    const large = factory.numbers.large_machines?.find((one) => one.machine === machine);
+    const areEnough = know.filter(({ waits }) => waits).length >= (large?.people ?? 1);
+    if (areEnough && bikes > lacking && !large?.in_one_go) return { why: "on purpose" };
     return { why: "nobody", know: know.length };
   }
   const arrivals = ridesAt(moves, floor.minute)

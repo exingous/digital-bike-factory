@@ -44,12 +44,12 @@ pub fn key<T: FromJs>(object: &JsValue, name: &str) -> Result<T, String> {
     T::from_js(&value).map_err(|problem| format!("{name}: {problem}"))
 }
 
-/// The same, or `None` if there is no such name.
-fn key_or_none<T: FromJs>(object: &JsValue, name: &str) -> Result<Option<T>, String> {
+/// The same, or `None` if there is no such name. Of a yes or no: no.
+fn key_or_none<T: FromJs + Default>(object: &JsValue, name: &str) -> Result<T, String> {
     if JsValue::from_str(name).js_in(object) {
         key(object, name)
     } else {
-        Ok(None)
+        Ok(T::default())
     }
 }
 
@@ -83,7 +83,7 @@ by_name!(FactoryNumbers {
     usual_work,
     conversions,
     money
-} or none { express_parts, mechanic_stays, mechanic_called_in, stock, reputation, large_machines });
+} or none { express_parts, mechanic_stays, mechanic_called_in, stock, reputation, large_machines, people_may_wait });
 by_name!(LargeNumbers {
     machine,
     also,

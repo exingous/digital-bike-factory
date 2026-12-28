@@ -205,7 +205,8 @@ Options: A) a free worker picks a job  B) a free machine picks a job, then a rul
 worker  C) one brain picks worker, bike and machine together
 Decision: C. Whenever something changes (a job ends, an order arrives, a machine is repaired, a
 shift starts), the brain looks at every possible trio (worker, bike, machine), gives each a
-score, starts the best one, and repeats until nothing more can start. It also sends the mechanic
+score, starts the best one, and repeats until nothing more can start, or until it says "nothing more now"
+where people may wait on purpose (D-052). It also sends the mechanic
 (D-023). In the finished project the brain is the neural network; the expert rule and the
 genetic algorithm answer the same question, only to compare.
 Why: Leo's picture of the factory is one main system that runs everything. It sees the whole
@@ -213,8 +214,7 @@ floor, so it can keep a rare skill for where it is needed, and it makes worker p
 natural.
 Rejected: A because each worker would choose alone, in a fixed order; B because a second,
 unlearned rule would affect the result.
-Details chosen by Claude: a trio is never refused just to wait for a better one (kept for a
-later experiment); identical free machines count once, so only paint colour makes a
+Details chosen by Claude: identical free machines count once, so only paint colour makes a
 difference between them.
 Consequences: + one clear question, better use of skills / − more options per choice. The
 prototype used A, so its numbers must be measured again · Revisit if: training gets too slow,
@@ -764,6 +764,9 @@ Decision: B.
 - What a network never learned, it doesn't do. If it learns a choice badly, the page and the report say so. The cure is a better or longer training.
 - Leo, on the two last things: the network also chooses whether a free worker starts a job at once or waits (D-021 let nobody wait). The carts
   drive by themselves, but the network sets their rules, for example "bikes from here are put there, not here, because it is faster" (E15-S12).
+- Waiting on purpose (E15-S13, Claude, 2026-12-27) is one more answer beside the jobs and the repairs: start nothing more now. It counts until something
+  changes, so a run always ends. That is enough to keep 4 people for a paint tunnel. A network needs more than 0.3 for this yes, not 0.1: with 0.1, 14 of 24
+  new networks built nothing, with 0.3 it was 5 of 84. Whether they learn it, only the training can tell.
 - The genetic algorithm gets the same questions. The expert rule stays a rule: it is the opponent.
 - A step may lose its last machine to a conversion (Claude, 2026-12-26): it is possible, so it is the network's choice. The published methods only
   learned the narrow question of D-048, so until E11-S05 they answer only that one.

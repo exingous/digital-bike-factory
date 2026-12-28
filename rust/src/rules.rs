@@ -86,6 +86,35 @@ impl Rule {
         }
     }
 
+    /// Like `choose_job`, where people may wait on purpose (see waiting.rs): whoever learned that goes through
+    /// the jobs from the best one to the worst, and starts the first that is not better started later.
+    /// `None`: all of them are, so nothing more now.
+    pub fn job_or_wait(&self, factory: &Factory, floor: &Floor, jobs: &Jobs) -> Option<usize> {
+        match self {
+            Rule::WeightedSum(weights) => {
+                weighted_sum::job_or_wait(weights, factory, floor, &jobs.trios)
+            }
+            Rule::Network(network) => network.job_or_wait(factory, floor, jobs),
+            _ => Some(self.choose_job(factory, floor, jobs)),
+        }
+    }
+
+    /// The same for the repairs.
+    pub fn repair_or_wait(
+        &self,
+        factory: &Factory,
+        floor: &Floor,
+        repairs: &[Repair],
+    ) -> Option<usize> {
+        match self {
+            Rule::WeightedSum(weights) => {
+                weighted_sum::repair_or_wait(weights, factory, floor, repairs)
+            }
+            Rule::Network(network) => network.repair_or_wait(factory, floor, repairs),
+            _ => Some(self.choose_repair(factory, floor, repairs)),
+        }
+    }
+
     /// The place in `Jobs::trios` of the bike that goes into a large machine too (D-063), or `None`: the
     /// job starts with those that are in. All of them can go in. Whoever never learned this fills the
     /// machine up with the bikes that it would start first, like all the rules.
@@ -308,7 +337,7 @@ mod tests {
 
     /// Row, unit, number; see `Network::new`. The others are 0.
     fn network(numbers: &[(usize, usize, f32)]) -> Network {
-        let mut all = vec![0.0; first_sizes(false, false, false, false).len()];
+        let mut all = vec![0.0; first_sizes(false, false, false, false, false).len()];
         for (row, unit, number) in numbers {
             all[row * 16 + unit] = *number;
         }
@@ -345,6 +374,7 @@ mod tests {
             stock: None,
             reputation: None,
             large_machines: None,
+            people_may_wait: false,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -379,6 +409,7 @@ mod tests {
             colour,
             exit_spot: vec![],
             bikes_on_it: 0,
+            until: 0,
         };
         let area = |places, blocked| Area {
             places,
@@ -406,6 +437,7 @@ mod tests {
                 machine(1, broken, None),
             ],
             worker_is_busy: vec![false; 2],
+            worker_until: vec![0; 2],
             worked_until: vec![None; 2],
             // No place is free before the second step, and two bikes are blocked because of it.
             areas: vec![area(None, vec![]), area(Some(3), vec![4, 9])],

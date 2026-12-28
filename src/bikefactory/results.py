@@ -31,6 +31,7 @@ from bikefactory.simulator import (
     Simulation,
     Summary,
     UsedEvent,
+    WaitEvent,
     Week,
 )
 from bikefactory.stock import kinds
@@ -178,6 +179,14 @@ class Warehouse:
     average: float  # with what is on its way: its place is kept free
     fullest: float
     average_there: float  # only what is there
+
+
+@dataclass(frozen=True)
+class Waited:
+    """How often and how long somebody waited on purpose, all workers or all mechanics together."""
+
+    times: int
+    minutes: int
 
 
 @dataclass(frozen=True)
@@ -604,6 +613,14 @@ def _ran_out(
         for name, times in spans.items()
     ]
     return tuple(sorted(ran_out, key=lambda one: -one.minutes))
+
+
+def waited_on_purpose(log: Sequence[Event], workers: bool) -> Waited:
+    """Of the workers, or else of the mechanics."""
+    waits = [event for event in log if isinstance(event, WaitEvent) and event.is_worker == workers]
+    begins = [event.minute for event in waits if event.what == "waits"]
+    # Every wait ends, at the latest when the shift does.
+    return Waited(len(begins), sum(event.minute for event in waits) - 2 * sum(begins))
 
 
 def _add_span(spans: list[Span], span: Span) -> None:

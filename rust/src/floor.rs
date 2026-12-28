@@ -26,6 +26,9 @@ pub struct Floor {
     pub unfinished: Vec<usize>,
     pub machines: Vec<Machine>,
     pub worker_is_busy: Vec<bool>,
+    /// When the job of each busy worker should be over, as planned. It can take longer: then this is past.
+    /// Means nothing for one who isn't busy.
+    pub worker_until: Vec<u64>,
     /// Until when each mechanic last works outside the shift: stays, or was called in (D-051). `None`: never
     /// yet.
     pub worked_until: Vec<Option<u64>>,
@@ -194,6 +197,8 @@ pub struct Machine {
     pub exit_spot: Vec<usize>,
     /// How many bikes are on it: in work, or done and stuck. It can only start again with none.
     pub bikes_on_it: usize,
+    /// While it is `InWork`: when that should be over, like `Floor::worker_until`.
+    pub until: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

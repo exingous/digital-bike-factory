@@ -13,6 +13,7 @@ use crate::network::Network;
 use crate::rules::Rule;
 use crate::simulator::{self, BlockedBike, Event, What};
 use crate::stock::Delivery;
+use crate::waiting::Person;
 use crate::weighted_sum::Weights;
 use wasm_bindgen::prelude::*;
 
@@ -268,6 +269,8 @@ impl Simulation {
             What::ThereAgain(material) => (23, 0, vec![*material as u64]),
             What::Helps { trio, options } => (24, *options, self.trio_numbers(trio)),
             What::GoesInToo { trio, options } => (25, *options, self.trio_numbers(trio)),
+            What::Waits(person) => (26, 0, person_numbers(person)),
+            What::WaitsNoMore(person) => (27, 0, person_numbers(person)),
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;
@@ -345,6 +348,14 @@ fn delivery_numbers(one: &Delivery) -> Vec<u64> {
         one.express.into(),
         one.arrives,
     ]
+}
+
+/// 1 for a worker or 0 for a mechanic, then the place in the list of those.
+fn person_numbers(person: &Person) -> Vec<u64> {
+    match *person {
+        Person::Worker(place) => vec![1, place as u64],
+        Person::Mechanic(place) => vec![0, place as u64],
+    }
 }
 
 fn read_rule(rule: &JsValue) -> Result<Rule, String> {

@@ -8,6 +8,7 @@ use crate::conversion::Exchange;
 use crate::factory::Factory;
 use crate::floor::{Bike, BikeState, Floor, MachineState};
 use crate::large::Loading;
+use crate::later::{Later, RepairLater};
 use crate::outlook::minutes_out;
 use crate::score::open_minutes_until;
 use crate::sooner::Sooner;
@@ -226,6 +227,38 @@ pub static REPAIR_FACTS: &[Fact<Mending>] = &[
     fact("repair", "share of free machines at its step", |repair| repair.here.free_share(), 1.0, YES_OR_NO),
     fact("repair", "share of broken machines at its step, less if nearly repaired", |repair| repair.here.broken_share(), 1.0, YES_OR_NO),
     fact("repair", "blocked machines that wait for a place before its step", |repair| repair.here.blocked_before, 3.0, (0.0, 2.0)),
+];
+
+/// What is known about starting a job later than now, and nothing instead (D-052). A time without end stands for
+/// "there is nothing to wait for". The last one says how much is enough.
+#[rustfmt::skip]
+pub static JOB_LATER_FACTS: &[Fact<Later>] = &[
+    fact("job later", "later: time to spare after work and ways", |of| of.job.to_spare, WEEK, (-1.0, 3.0)),
+    fact("job later", "later: length of the job", |of| of.job.minutes, 10.0, (0.0, 4.0)),
+    fact("job later", "later: work waiting at its step", |of| of.job.here.work_waiting, HOUR, (0.0, 3.0)),
+    fact("job later", "later: length of its colour change", |of| of.colour_change, 10.0, (0.0, 3.0)),
+    fact("job later", "later: time until another machine in its colour is free", |of| of.right_colour_in, HOUR, (0.0, 2.0)),
+    fact("job later", "later: time until a bike comes in the colour that is lost", |of| of.lost_colour_in, HOUR, (0.0, 2.0)),
+    fact("job later", "later: how much faster somebody is who is free within the hour", |of| of.faster_colleague, 1.0, (0.0, 3.0)),
+    fact("job later", "later: pressing bikes that come within the hour", |of| of.pressing_soon, 3.0, (0.0, 3.0)),
+    fact("job later", "later: empty share of the machine", |of| of.empty, 1.0, YES_OR_NO),
+    fact("job later", "later: share of it that bikes on their way can fill", |of| of.can_be_filled, 1.0, YES_OR_NO),
+    fact("job later", "later: time until the first of them comes", |of| of.next_that_fits_in, HOUR, (0.0, 2.0)),
+    fact("job later", "later: people that another large machine lacks which the worker knows", |of| of.elsewhere.lacks, 4.0, (-2.0, 2.0)),
+    fact("job later", "later: time until that machine could start", |of| of.elsewhere.starts_in, HOUR, (0.0, 2.0)),
+    fact("job later", "later: share of it that the bikes fill which wait there", |of| of.elsewhere.filled, 1.0, YES_OR_NO),
+    fact("job later", "later: always 1", |_| 1.0, 1.0, YES_OR_NO),
+];
+
+/// The same for a repair.
+#[rustfmt::skip]
+pub static REPAIR_LATER_FACTS: &[Fact<RepairLater>] = &[
+    fact("repair later", "repair later: length of the repair", |of| of.repair.minutes, 2.0 * HOUR, (0.0, 3.0)),
+    fact("repair later", "repair later: part of it that is too long for the shift", |of| of.after_the_shift, 2.0 * HOUR, (0.0, 3.0)),
+    fact("repair later", "repair later: all the work still to come at its step", |of| of.repair.work_to_come, 32.0 * HOUR, (0.0, 4.0)),
+    fact("repair later", "repair later: time until the part of another machine is there", |of| of.next_part_in, 4.0 * HOUR, (0.0, 2.0)),
+    fact("repair later", "repair later: all the work still to come at the step of that one", |of| of.work_to_come_there, 32.0 * HOUR, (0.0, 4.0)),
+    fact("repair later", "repair later: always 1", |_| 1.0, 1.0, YES_OR_NO),
 ];
 
 /// What is known about a conversion that could start (D-048). The one that is always 1 says how much
@@ -455,6 +488,7 @@ pub struct Moment<'a> {
     go_to_paint: Vec<f64>,
     all_the_work: f64,
     late_bikes: f64,
+    minutes_out: Vec<f64>,
 }
 
 impl Moment<'_> {
@@ -468,6 +502,7 @@ impl Moment<'_> {
             go_to_paint: Vec::new(),
             all_the_work: 0.0,
             late_bikes: 0.0,
+            minutes_out: minutes_out(factory, floor),
         };
         moment.count_machines();
         moment.count_workers();
@@ -497,8 +532,8 @@ impl Moment<'_> {
     }
 
     fn count_machines(&mut self) {
-        let minutes_out = minutes_out(self.factory, self.floor);
-        for (place, (machine, minutes)) in self.floor.machines.iter().zip(minutes_out).enumerate() {
+        let machines = self.floor.machines.iter().zip(&self.minutes_out);
+        for (place, (machine, minutes)) in machines.enumerate() {
             for &step in self.factory.steps_of(place, machine) {
                 let counts_for = self.factory.counts_for(place, machine, step);
                 let step = &mut self.steps[step];
@@ -616,6 +651,25 @@ impl Moment<'_> {
         open_minutes_until(minute, self.factory.numbers.open_minutes) as f64 - self.open_until_now
     }
 
+    /// For how many opening minutes each machine is out, see `outlook::minutes_out`.
+    pub fn minutes_out(&self) -> &[f64] {
+        &self.minutes_out
+    }
+
+    /// The points of a bike when this step is done, less if it then has time to spare.
+    pub fn pressing_after(&self, bike: &Bike, step: usize) -> f64 {
+        let (factory, order) = (self.factory, &bike.order);
+        let left = factory.work_after(step, order) + factory.ways_after(step, order);
+        let points = factory.numbers.score.points(order.rush) as f64;
+        points * pressing(self.minutes_until(order.deadline) - left)
+    }
+
+    /// All the work still to come at the step of this machine, for each machine there.
+    pub fn work_to_come(&self, machine: usize) -> f64 {
+        let step = self.floor.machines[machine].step;
+        work_ahead(self.factory, self.floor)[step] / self.steps[step].capacity()
+    }
+
     pub fn job(&self, trio: &Trio) -> Job {
         let numbers = &self.factory.numbers;
         let bike = &self.floor.bikes[trio.bike];
@@ -713,13 +767,11 @@ impl Moment<'_> {
     }
 
     pub fn repair(&self, repair: &Repair) -> Mending {
-        let step = self.floor.machines[repair.machine].step;
-        let here = self.steps[step];
         Mending {
             minutes: repair.minutes_left as f64,
             broken_for: -self.minutes_until(repair.broken_since),
-            here,
-            work_to_come: work_ahead(self.factory, self.floor)[step] / here.capacity(),
+            here: self.steps[self.floor.machines[repair.machine].step],
+            work_to_come: self.work_to_come(repair.machine),
         }
     }
 
@@ -875,13 +927,14 @@ impl Shelves<'_> {
 mod tests {
     use super::*;
     use crate::call_in::{CallRules, possible_call};
-    use crate::carts::CartNumbers;
+    use crate::carts::{CartNumbers, Ride};
     use crate::choices::{possible_additions, possible_jobs, possible_repairs};
     use crate::conversion::{Conversion, ConversionRules, possible_conversions};
     use crate::express::{ExpressPart, ExpressRules, possible_express_part};
     use crate::factory::{FactoryNumbers, Order, Shift, Worker};
-    use crate::floor::{Area, Broken, Leg, Machine, MechanicAtWork};
+    use crate::floor::{Area, Broken, Cart, Leg, Machine, MechanicAtWork};
     use crate::large::LargeNumbers;
+    use crate::later::{Ahead, repair_later};
     use crate::map::Drawing;
     use crate::score::ScoreRules;
     use crate::sooner::Help;
@@ -935,6 +988,7 @@ mod tests {
             stock: None,
             reputation: None,
             large_machines: None,
+            people_may_wait: false,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -1003,6 +1057,7 @@ mod tests {
             colour,
             exit_spot: vec![],
             bikes_on_it: 0,
+            until: 0,
         };
         let broken = |since, minutes_left| {
             MachineState::Broken(Broken {
@@ -1031,6 +1086,7 @@ mod tests {
                 machine(3, MachineState::Free, None),
             ],
             worker_is_busy: vec![false, false, true, true, false],
+            worker_until: vec![0; 5],
             worked_until: vec![None],
             areas: vec![
                 area(None, 0, vec![]),
@@ -1203,6 +1259,198 @@ mod tests {
                 ("no free place before the next step", 0.0),
                 ("share of places taken before this step", 0.25),
             ],
+        );
+    }
+
+    #[test]
+    fn what_the_ai_sees_of_starting_later_is_what_anybody_could_know_now() {
+        // Until 09:10 the saw cuts bike 3, a red one. Worker 2 is at it. Worker 3 is late: he should
+        // have been done at 08:55.
+        let (mut numbers, mut floor) = (factory().numbers, floor());
+        (floor.machines[0].until, floor.worker_until) =
+            (NOW + 10, vec![0, 0, NOW + 10, NOW - 5, 0]);
+        let factory = Factory::new(numbers).unwrap();
+        let later = |factory: &Factory, floor: &Floor, bike, worker, machine| {
+            let trios = possible_jobs(factory, floor).trios;
+            let is_it =
+                |trio: &&Trio| (trio.bike, trio.worker, trio.machine) == (bike, worker, machine);
+            let moment = Moment::new(factory, floor);
+            Ahead::new(factory, floor, &moment).job(trios.iter().find(is_it).unwrap())
+        };
+        // Blue on the red machine. The blue one is free now, and the red bike comes in 10 minutes.
+        // Workers 2 and 3 paint at 1.3, and he at 0.8.
+        let rush = later(&factory, &floor, 0, 1, 1);
+        let at_an_ordinary_machine = [
+            ("later: empty share of the machine", 0.0),
+            ("later: share of it that bikes on their way can fill", 0.0),
+            ("later: time until the first of them comes", 2.0), // two hours or more: never
+            ("later: always 1", 1.0),
+        ];
+        check(JOB_LATER_FACTS, &rush, &at_an_ordinary_machine);
+        check(
+            JOB_LATER_FACTS,
+            &rush,
+            &[
+                ("later: time to spare after work and ways", 30.0 / 4800.0),
+                ("later: length of the job", 38.0 / 10.0),
+                ("later: work waiting at its step", 68.0 / 4.0 / 60.0),
+                ("later: length of its colour change", 8.0 / 10.0),
+                (
+                    "later: time until another machine in its colour is free",
+                    0.0,
+                ),
+                (
+                    "later: time until a bike comes in the colour that is lost",
+                    10.0 / 60.0,
+                ),
+                (
+                    "later: how much faster somebody is who is free within the hour",
+                    0.5,
+                ),
+                // Bike 3 has 75 - (30 + 40) minutes to spare then: x exp(-5 / 1920)
+                (
+                    "later: pressing bikes that come within the hour",
+                    0.997399 / 3.0,
+                ),
+                (
+                    "later: people that another large machine lacks which the worker knows",
+                    0.0,
+                ),
+                ("later: time until that machine could start", 2.0),
+                (
+                    "later: share of it that the bikes fill which wait there",
+                    0.0,
+                ),
+            ],
+        );
+        // Without the free blue machine: another one is blocked, and nobody knows until when. The third is
+        // broken, and the mechanic needs 45 minutes for it.
+        floor.machines[2].colour = None;
+        let blue = "later: time until another machine in its colour is free";
+        let next = later(&factory, &floor, 0, 1, 1);
+        check(JOB_LATER_FACTS, &next, &[(blue, 45.0 / 60.0)]);
+        floor.machines[2].colour = BLUE;
+        // Red on the red machine: no change, so there is no colour to wait for.
+        check(
+            JOB_LATER_FACTS,
+            &later(&factory, &floor, 1, 0, 1),
+            &[
+                ("later: length of its colour change", 0.0),
+                (
+                    "later: time until another machine in its colour is free",
+                    2.0,
+                ),
+                (
+                    "later: time until a bike comes in the colour that is lost",
+                    2.0,
+                ),
+            ],
+        );
+
+        // Now machine 6 is a tunnel for 4 bikes and 3 people, in work until 09:20. Worker 1 is free,
+        // the late one any minute, and worker 2 at 09:10. Worker 0 is free too, but doesn't know Paint
+        // any more. Two of the bikes that wait are blue.
+        numbers = factory.numbers;
+        numbers.workers[0].speeds[1] = None;
+        numbers.large_machines = Some(vec![LargeNumbers {
+            people: 3,
+            ..tunnels(None).pop().unwrap()
+        }]);
+        let factory = Factory::new(numbers).unwrap();
+        floor.machines[6].state = MachineState::InWork;
+        floor.machines[6].until = NOW + 20;
+        check(
+            JOB_LATER_FACTS,
+            &later(&factory, &floor, 0, 1, 1),
+            &[
+                (
+                    "later: people that another large machine lacks which the worker knows",
+                    2.0 / 4.0,
+                ),
+                ("later: time until that machine could start", 20.0 / 60.0),
+                (
+                    "later: share of it that the bikes fill which wait there",
+                    2.0 / 4.0,
+                ),
+            ],
+        );
+        // If there is no paint for one of the two, only the other can go in.
+        floor.stock = vec![InStock {
+            there: 0,
+            on_the_way: vec![],
+            missing_for: vec![4],
+        }];
+        let fill = "later: share of it that the bikes fill which wait there";
+        let next = later(&factory, &floor, 0, 1, 1);
+        check(JOB_LATER_FACTS, &next, &[(fill, 1.0 / 4.0)]);
+        floor.stock = vec![];
+        // It is free, and so is everybody: nobody faster comes later. For the red bike 1 there is room
+        // for 3 more. Bike 3 is red and at the saw, bikes 0 and 4 are blue.
+        (floor.machines[6].state, floor.machines[6].colour) = (MachineState::Free, RED);
+        floor.worker_is_busy = vec![false; 5];
+        check(
+            JOB_LATER_FACTS,
+            &later(&factory, &floor, 1, 1, 6),
+            &[
+                (
+                    "later: how much faster somebody is who is free within the hour",
+                    0.0,
+                ),
+                ("later: empty share of the machine", 3.0 / 4.0),
+                (
+                    "later: share of it that bikes on their way can fill",
+                    1.0 / 4.0,
+                ),
+                ("later: time until the first of them comes", 10.0 / 60.0),
+                ("later: time until that machine could start", 2.0), // it is this one
+            ],
+        );
+
+        // The mechanic goes home at 16:00, in 420 minutes. Of a repair of 450 minutes 30 are too many.
+        // The part for the machine at assemble comes in an hour. Paint has 98 base minutes to come.
+        let broken = |floor: &mut Floor, machine: usize, minutes: u64, part: u64| {
+            if let MachineState::Broken(broken) = &mut floor.machines[machine].state {
+                (broken.minutes_left, broken.part_arrives) = (minutes, part);
+            }
+        };
+        broken(&mut floor, 3, 450, NOW);
+        broken(&mut floor, 5, 90, NOW + 60);
+        let factory = self::factory();
+        let repairs = possible_repairs(&factory, &floor);
+        let moment = Moment::new(&factory, &floor);
+        check(
+            REPAIR_LATER_FACTS,
+            &repair_later(&factory, &floor, &moment, &repairs[0]),
+            &[
+                ("repair later: length of the repair", 3.0), // six hours or more
+                (
+                    "repair later: part of it that is too long for the shift",
+                    30.0 / 120.0,
+                ),
+                (
+                    "repair later: all the work still to come at its step",
+                    98.0 / 4.0 / 1920.0,
+                ),
+                (
+                    "repair later: time until the part of another machine is there",
+                    60.0 / 240.0,
+                ),
+                (
+                    "repair later: all the work still to come at the step of that one",
+                    300.0 / 2.0 / 1920.0,
+                ),
+                ("repair later: always 1", 1.0),
+            ],
+        );
+        broken(&mut floor, 5, 90, NOW); // its part is there too
+        let moment = Moment::new(&factory, &floor);
+        check(
+            REPAIR_LATER_FACTS,
+            &repair_later(&factory, &floor, &moment, &repairs[0]),
+            &[(
+                "repair later: time until the part of another machine is there",
+                2.0,
+            )],
         );
     }
 
@@ -2158,6 +2406,43 @@ mod tests {
         let moment = Moment::new(&factory, &floor);
         let late = ("late bikes in the factory", 5.0 / 30.0);
         check(JOB_FACTS, &moment.job(&trios[0]), &[late]);
+
+        // Whoever would change the red machine to blue can know when red bike 3 is there: its cart arrives
+        // in 7 minutes. As long as no cart comes for it, the way from the saw counts, 2 minutes.
+        let is_change = |trio: &&Trio| (trio.bike, trio.machine) == (0, 1);
+        let change = trios.iter().find(is_change).unwrap();
+        let red_comes_in = |floor: &Floor, minutes: f64| {
+            let moment = Moment::new(&factory, floor);
+            let later = Ahead::new(&factory, floor, &moment).job(change);
+            let red = "later: time until a bike comes in the colour that is lost";
+            check(JOB_LATER_FACTS, &later, &[(red, minutes / 60.0)]);
+        };
+        let ride = Ride {
+            cart: 0,
+            bike: 3,
+            machine: 0,
+            next_step: 1,
+            empty_metres: 0,
+            loaded_metres: 18,
+            fetches: NOW - 1,
+            arrives: NOW + 7,
+        };
+        floor.carts = vec![Cart {
+            before_step: None,
+            ride: Some(ride),
+            others: vec![],
+        }];
+        red_comes_in(&floor, 7.0);
+        let leg = Leg::ExitSpot {
+            since: NOW,
+            cart: None,
+        };
+        floor.bikes[3].state = BikeState::OnTheWay {
+            machine: 0,
+            next_step: 1,
+            leg,
+        };
+        red_comes_in(&floor, 2.0);
     }
 
     #[test]

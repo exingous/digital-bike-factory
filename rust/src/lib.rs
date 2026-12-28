@@ -15,6 +15,7 @@ pub mod factory;
 pub mod facts;
 pub mod floor;
 pub mod large;
+pub mod later;
 pub mod luck;
 pub mod made_up;
 pub mod map;
@@ -31,6 +32,7 @@ pub mod simulator;
 pub mod sooner;
 pub mod stays;
 pub mod stock;
+pub mod waiting;
 pub mod weighted_sum;
 
 // `cfg` leaves a file out of the build unless its feature (see Cargo.toml) is switched on.

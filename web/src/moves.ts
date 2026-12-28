@@ -13,6 +13,7 @@ export type Moves = {
   conversions: Conversion[][]; // of each machine
   rides: Ride[][]; // of each cart
   blocks: Block[];
+  waits: { workers: Wait[][]; mechanics: Wait[][] }; // on purpose, of each person
   closes: number; // for the last time
 };
 
@@ -29,6 +30,7 @@ export type Order = {
   steps: number[]; // that its model needs
   moves: Move[];
   places: Place[];
+  lacks: { material: number; from: number; until: number }[]; // too little of it for the next step
 };
 
 /** From this minute on, until the next move, the bike is there. */
@@ -105,6 +107,9 @@ export type Conversion = {
   isLost: boolean; // it broke before that, so it stays what it was
 };
 
+/** A job or a repair could start, but this person waits for something better. */
+export type Wait = { from: number; until: number };
+
 export type Ride = {
   sent: number;
   fetches: number;
@@ -117,6 +122,10 @@ export type Ride = {
 };
 
 const NEVER = Number.POSITIVE_INFINITY;
+
+function endAll(spans: { until: number }[], minute: number) {
+  for (const span of spans) span.until = Math.min(span.until, minute);
+}
 
 export function movesOf(
   factory: Factory,
@@ -143,6 +152,7 @@ export function movesOf(
     steps: stepsOf(order.model),
     moves: [],
     places: [],
+    lacks: [],
   }));
   for (const bike of neverOrdered) orders[bike].arrives = NEVER;
   const jobs: Job[][] = factory.machines.map(() => []);
@@ -153,8 +163,31 @@ export function movesOf(
   const keepPlace = (order: Order, area: number, from: number) =>
     order.places.push({ area, from, until: NEVER, slot: 0 });
 
+  const waits: Moves["waits"] = {
+    workers: factory.numbers.workers.map(() => []),
+    mechanics: factory.numbers.mechanics.map(() => []),
+  };
+
   for (const event of events) {
-    if (!("machine" in event)) continue; // about material, which nothing here shows yet
+    if ("isWorker" in event) {
+      const own = waits[event.isWorker ? "workers" : "mechanics"][event.person];
+      if (event.what === "waits") own.push({ from: event.minute, until: NEVER });
+      else own[own.length - 1].until = event.minute;
+      continue;
+    }
+    if (event.what === "missing") {
+      orders[event.order].lacks.push({
+        material: event.material,
+        from: event.minute,
+        until: NEVER,
+      });
+    } else if (event.what === "there again") {
+      for (const { lacks } of orders) {
+        const these = lacks.filter(({ material }) => material === event.material);
+        endAll(these, event.minute);
+      }
+    }
+    if (!("machine" in event)) continue; // the rest about material, which nothing here shows yet
     const { minute, what, machine } = event;
     switch (what) {
       case "start": {
@@ -169,6 +202,7 @@ export function movesOf(
           paint[machine] = to;
         }
         jobs[machine].push(job);
+        endAll(order.lacks, minute);
         order.moves.push({ minute, what: "works", machine });
         const place = order.places.at(-1);
         if (place) place.until = minute;
@@ -302,7 +336,8 @@ export function movesOf(
   }
   giveSlots(orders, factory.areas.length);
   const closes = (week.days - 1) * MINUTES_PER_DAY + factory.numbers.open_minutes; // for the last time
-  return { orders, jobs, repairs, conversions, rides, blocks: blocksOf(orders, closes), closes };
+  const blocks = blocksOf(orders, closes);
+  return { orders, jobs, repairs, conversions, rides, blocks, waits, closes };
 }
 
 /** What a machine is for at this minute. During a conversion already its new step, as in Rust. */

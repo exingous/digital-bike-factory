@@ -9,9 +9,11 @@ use crate::conversion::{Conversion, Exchange};
 use crate::factory::Factory;
 use crate::facts::{
     BUYING_FACTS, CONVERSION_FACTS, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK,
-    Job, Mending, Moment, NEXT_BIKE_FACTS, NextBike, REPAIR_FACTS, SOONER_FACTS, Shelves,
+    JOB_LATER_FACTS, Job, Mending, Moment, NEXT_BIKE_FACTS, NextBike, REPAIR_FACTS,
+    REPAIR_LATER_FACTS, SOONER_FACTS, Shelves,
 };
 use crate::floor::Floor;
+use crate::later::{Ahead, repair_later};
 use crate::published::{
     CONVERSION_FACTS_THEN, FACTS_ABOUT_CONVERSIONS_THEN, JOB_FACTS_KNOWN_THEN, JOB_FACTS_THEN,
     NEW_FACTS, REPAIR_FACTS_THEN,
@@ -34,13 +36,18 @@ pub struct Weights {
     /// learned without any.
     large: Vec<f64>,
     next_bike: Vec<f64>,
+    /// Which jobs and which repairs are better started later. Both empty if they were learned where nobody may
+    /// wait on purpose: then nobody does.
+    job_later: Vec<f64>,
+    repair_later: Vec<f64>,
 }
 
 impl Weights {
     /// One weight per fact: those of `JOB_FACTS`, then those of `REPAIR_FACTS`, and maybe those of
     /// `CONVERSION_FACTS`, after them maybe those of `SOONER_FACTS`, after them maybe those of
-    /// `JOB_FACTS_WITH_STOCK` and `BUYING_FACTS`, and after them maybe those of
-    /// `JOB_FACTS_WITH_LARGE` and `NEXT_BIKE_FACTS`. One too few would leave a fact out without a
+    /// `JOB_FACTS_WITH_STOCK` and `BUYING_FACTS`, after them maybe those of
+    /// `JOB_FACTS_WITH_LARGE` and `NEXT_BIKE_FACTS`, and after them maybe those of `JOB_LATER_FACTS` and
+    /// `REPAIR_LATER_FACTS`. One too few would leave a fact out without a
     /// word, so that is an error. So is a weight that is not a real number, as from a training gone
     /// wrong: such sums can't be compared.
     pub fn new(mut all: Vec<f64>) -> Result<Weights, String> {
@@ -49,6 +56,7 @@ impl Weights {
         let with_sooner = with_more + SOONER_FACTS.len();
         let with_stock = with_sooner + JOB_FACTS_WITH_STOCK.len() + BUYING_FACTS.len();
         let with_large = with_stock + JOB_FACTS_WITH_LARGE.len() + NEXT_BIKE_FACTS.len();
+        let with_waiting = with_large + JOB_LATER_FACTS.len() + REPAIR_LATER_FACTS.len();
         let published = with_more - NEW_FACTS;
         let known = [
             facts,
@@ -56,6 +64,7 @@ impl Weights {
             with_sooner,
             with_stock,
             with_large,
+            with_waiting,
             published,
         ];
         if !known.contains(&all.len()) {
@@ -63,7 +72,7 @@ impl Weights {
             return Err(format!(
                 "{given} weights for {facts} facts, or {with_more} with conversions, or \
                  {with_sooner} with express parts and calls too, or {with_stock} with stock too, or \
-                 {with_large} with large machines too"
+                 {with_large} with large machines too, or {with_waiting} with waiting too"
             ));
         }
         if let Some(place) = all.iter().position(|weight| !weight.is_finite()) {
@@ -79,7 +88,9 @@ impl Weights {
         let mut material = sooner.split_off(sooner.len().min(SOONER_FACTS.len()));
         let mut buying = material.split_off(material.len().min(JOB_FACTS_WITH_STOCK.len()));
         let mut large = buying.split_off(buying.len().min(BUYING_FACTS.len()));
-        let next_bike = large.split_off(large.len().min(JOB_FACTS_WITH_LARGE.len()));
+        let mut next_bike = large.split_off(large.len().min(JOB_FACTS_WITH_LARGE.len()));
+        let mut job_later = next_bike.split_off(next_bike.len().min(NEXT_BIKE_FACTS.len()));
+        let repair_later = job_later.split_off(job_later.len().min(JOB_LATER_FACTS.len()));
         let repair = all.split_off(job_facts);
         Ok(Weights {
             job: all,
@@ -90,6 +101,8 @@ impl Weights {
             buying,
             large,
             next_bike,
+            job_later,
+            repair_later,
         })
     }
 
@@ -174,24 +187,54 @@ pub fn choose_job(weights: &Weights, factory: &Factory, floor: &Floor, trios: &[
     if trios.len() == 1 {
         return 0; // nothing to compare: saves time
     }
+    let sum = sum_of_a_job(weights, factory, floor);
     let moment = Moment::new(factory, floor);
+    highest(trios, |trio| sum(trio, &moment.job(trio)), names_of_a_job)
+}
+
+/// The best job that is not better started later. `None`: all of them are.
+pub fn job_or_wait(
+    weights: &Weights,
+    factory: &Factory,
+    floor: &Floor,
+    trios: &[Trio],
+) -> Option<usize> {
+    if weights.job_later.is_empty() {
+        return Some(choose_job(weights, factory, floor, trios)); // nobody waits
+    }
+    let sum_of_a_job = sum_of_a_job(weights, factory, floor);
+    let moment = Moment::new(factory, floor);
+    let ahead = Ahead::new(factory, floor, &moment);
+    let is_later = |trio: &Trio| sum(&weights.job_later, JOB_LATER_FACTS, &ahead.job(trio)) > 0.0;
+    let sum = |trio: &Trio| sum_of_a_job(trio, &moment.job(trio));
+    highest_now(trios, sum, names_of_a_job, is_later)
+}
+
+fn names_of_a_job(trio: &Trio) -> (usize, usize, usize) {
+    (trio.bike, trio.worker, trio.machine)
+}
+
+/// Gives a function back: it adds up all that is known about one job.
+fn sum_of_a_job<'a>(
+    weights: &'a Weights,
+    factory: &'a Factory,
+    floor: &'a Floor,
+) -> impl Fn(&Trio, &Job) -> f64 + 'a {
     let facts = known(weights).job;
     let shelves = (!weights.material.is_empty()).then(|| Shelves::new(factory, floor));
-    let of_its_material = |trio: &Trio| match &shelves {
-        Some(shelves) => sum(
-            &weights.material,
-            JOB_FACTS_WITH_STOCK,
-            &shelves.lasts(trio),
-        ),
-        None => 0.0,
-    };
-    let of_the_job =
-        |job: &Job| sum(&weights.job, facts, job) + sum(&weights.large, JOB_FACTS_WITH_LARGE, job);
-    highest(
-        trios,
-        |trio| of_the_job(&moment.job(trio)) + of_its_material(trio),
-        |trio| (trio.bike, trio.worker, trio.machine),
-    )
+    move |trio, job| {
+        let of_its_material = match &shelves {
+            Some(shelves) => sum(
+                &weights.material,
+                JOB_FACTS_WITH_STOCK,
+                &shelves.lasts(trio),
+            ),
+            None => 0.0,
+        };
+        let of_the_job =
+            sum(&weights.job, facts, job) + sum(&weights.large, JOB_FACTS_WITH_LARGE, job);
+        of_the_job + of_its_material
+    }
 }
 
 /// Which bike goes into a large machine too. `None` if they never learned it. `Some(None)`: no more,
@@ -229,8 +272,34 @@ pub fn choose_repair(
     highest(
         repairs,
         |repair| sum(&weights.repair, facts, &moment.repair(repair)),
-        |repair| (repair.machine, repair.mechanic),
+        names_of_a_repair,
     )
+}
+
+/// The same as `job_or_wait`, for the repairs.
+pub fn repair_or_wait(
+    weights: &Weights,
+    factory: &Factory,
+    floor: &Floor,
+    repairs: &[Repair],
+) -> Option<usize> {
+    if weights.repair_later.is_empty() {
+        return Some(choose_repair(weights, factory, floor, repairs));
+    }
+    let moment = Moment::new(factory, floor);
+    let is_later = |repair: &Repair| {
+        let later = repair_later(factory, floor, &moment, repair);
+        sum(&weights.repair_later, REPAIR_LATER_FACTS, &later) > 0.0
+    };
+    let sum = |repair: &Repair| {
+        let facts = known(weights).repair;
+        sum(&weights.repair, facts, &moment.repair(repair))
+    };
+    highest_now(repairs, sum, names_of_a_repair, is_later)
+}
+
+fn names_of_a_repair(repair: &Repair) -> (usize, usize) {
+    (repair.machine, repair.mechanic)
 }
 
 fn sum<Of>(weights: &[f64], facts: &[Fact<Of>], option: &Of) -> f64 {
@@ -256,4 +325,26 @@ fn highest<T, Names: Ord>(
         }
     }
     best
+}
+
+/// The same among those that are not better started later. `None`: all of them are.
+fn highest_now<T, Names: Ord>(
+    list: &[T],
+    sum: impl Fn(&T) -> f64,
+    names: impl Fn(&T) -> Names,
+    is_later: impl Fn(&T) -> bool,
+) -> Option<usize> {
+    let best = highest(list, &sum, &names);
+    if !is_later(&list[best]) {
+        return Some(best); // mostly: this saves asking about all the others
+    }
+    let now: Vec<usize> = (0..list.len())
+        .filter(|&place| !is_later(&list[place]))
+        .collect();
+    let best = highest(
+        &now,
+        |&place| sum(&list[place]),
+        |&place| names(&list[place]),
+    );
+    now.get(best).copied()
 }

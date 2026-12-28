@@ -33,18 +33,23 @@ def changed(**changes: Any) -> Factory:
     return Factory.model_validate(json.loads(load_factory(FILE).model_dump_json()) | changes)
 
 
-def started(
-    factory: Factory, *lines: str, breakdowns: tuple[Breakdown, ...] = (), luck: int = 100
-) -> Simulation:
+def a_day(factory: Factory, *lines: str) -> Day:
     """An order for each line, like "City red 16:00": the time is the deadline. A second time says
-    when it comes, else that is 08:00. Every job takes `luck` percent of the planned time."""
+    when it comes, else that is 08:00."""
     orders = []
     for number, line in enumerate(lines, start=1):
         model, colour, deadline, *comes = line.split()
         order = {"id": f"O{number}", "model": model, "colour": colour, "deadline": deadline}
         orders.append(order | {"quantity": 1, "release": (comes or ["08:00"])[0]})
     day = {"id": "day", "source": "test", "orders": orders}
-    planned = Day.model_validate(day, context={"factory": factory})
+    return Day.model_validate(day, context={"factory": factory})
+
+
+def started(
+    factory: Factory, *lines: str, breakdowns: tuple[Breakdown, ...] = (), luck: int = 100
+) -> Simulation:
+    """`a_day` with these lines. Every job takes `luck` percent of the planned time."""
+    planned = a_day(factory, *lines)
     exactly = {bike.id: dict.fromkeys(factory.steps, luck) for bike in bikes_in_a_row(planned)}
     return Simulation(factory, planned, exactly, breakdowns)
 

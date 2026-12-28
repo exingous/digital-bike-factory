@@ -229,6 +229,17 @@ class MissingEvent:
 
 
 @dataclass(frozen=True)
+class WaitEvent:
+    """This person could have started a job or a repair, and waits on purpose from now on, or no
+    more (rust/src/waiting.rs)."""
+
+    minute: int
+    what: Literal["waits", "waits no more"]
+    person: str
+    is_worker: bool  # if not, it is a mechanic
+
+
+@dataclass(frozen=True)
 class InStock:
     """One material at one moment."""
 
@@ -263,6 +274,7 @@ Event = (
     | DeliveryEvent
     | UsedEvent
     | MissingEvent
+    | WaitEvent
 )
 
 
@@ -516,6 +528,8 @@ def factory_for_rust(factory: Factory) -> "bikefactory_core._Factory":
             for place, machine in enumerate(factory.machines)
             if machine.is_large
         ]
+    if factory.people_may_wait:
+        numbers["people_may_wait"] = True
     if stock := stock_for_rust(factory):
         numbers["stock"] = stock
     if rules := factory.reputation:
@@ -595,6 +609,9 @@ class Simulation:
     A job at a large machine (D-063) is put together first: `trios()` then lists who else can come,
     until there are enough people, and then which bike can go in too. As soon as `may_start()`,
     `choose(None)` starts it with the bikes that are in.
+
+    If `may_wait()`, both `send_mechanic(None)` and `choose(None)` start nothing more now: whoever
+    is free waits on purpose. The same question comes again as soon as something changes.
     """
 
     def __init__(
@@ -682,8 +699,14 @@ class Simulation:
         """Where a mechanic can go now. These choices come before the jobs of the same minute."""
         return [self._named_repair(repair) for repair in self._core.repairs()]
 
-    def send_mechanic(self, place: int) -> None:
-        """Start the repair at this place in `repairs()`."""
+    def may_wait(self) -> bool:
+        """Whether "nothing more now" is an answer to `repairs()` and to `trios()`, see
+        rust/src/waiting.rs. Only where the factory file says that people may wait."""
+        return self._core.may_wait()
+
+    def send_mechanic(self, place: int | None) -> None:
+        """Start the repair at this place in `repairs()`. None, if `may_wait()`: the mechanics
+        wait."""
         self._core.send_mechanic(place)
 
     def conversions(self) -> list[Conversion]:
@@ -708,7 +731,7 @@ class Simulation:
 
     def choose(self, place: int | None) -> None:
         """Start the trio at this place in `trios()`, or add it to the job that is put together.
-        None: start that job as it is."""
+        None: start that job as it is, or nothing more now if `may_wait()`."""
         self._core.choose(place)
 
     def play(self, rule: Rule = "closest-deadline", stop_at: int | None = None) -> None:
@@ -770,6 +793,10 @@ class Simulation:
                 bike = None if waits is None else self._orders[waits]
                 name = self._materials[material]
                 events.append(MissingEvent(event[0], event[1], name, bike))
+            elif event[1] in ("waits", "waits no more"):
+                is_worker, place = event[2]
+                person = (self._workers if is_worker else self._mechanics)[place]
+                events.append(WaitEvent(event[0], event[1], person, is_worker))
             elif event[1] in ("converting", "converted", "not converted"):
                 conversion = self._named_conversion(event[2])
                 events.append(ConversionEvent(event[0], event[1], conversion, event[3]))
