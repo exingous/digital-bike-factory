@@ -112,6 +112,7 @@ mod bikefactory_core {
     use crate::needs;
     use crate::network::{self, Network};
     use crate::numbers;
+    use crate::past_orders;
     use crate::play_many::{self, Game};
     use crate::rules::Rule;
     use crate::score::Summary;
@@ -622,6 +623,42 @@ mod bikefactory_core {
             let factory = Factory::new(factory).map_err(PyValueError::new_err)?;
             let started = self.0.start(factory).map_err(PyValueError::new_err)?;
             Ok(Simulation(started))
+        }
+    }
+
+    /// A Python class around the orders of a file, see `past_orders.rs`.
+    #[pyclass]
+    struct PastOrders(past_orders::PastOrders);
+
+    #[pymethods]
+    impl PastOrders {
+        /// A ValueError with one line for each thing that makes no sense.
+        #[new]
+        fn new(text: &str, factory: Value) -> PyResult<PastOrders> {
+            let read = past_orders::read(text, &factory);
+            read.map(PastOrders)
+                .map_err(|why| PyValueError::new_err(why.join("\n")))
+        }
+
+        fn in_words(&self) -> String {
+            self.0.in_words()
+        }
+
+        fn left_out(&self) -> Option<String> {
+            self.0.left_out.clone()
+        }
+
+        fn bikes_per_day(&self) -> u64 {
+            self.0.bikes_per_day()
+        }
+
+        /// Of new orders.
+        fn weeks(&self) -> u64 {
+            self.0.weeks
+        }
+
+        fn run(&self, numbers: LuckNumbers, seed: &str) -> MadeUpRun {
+            MadeUpRun(self.0.run(&numbers, seed))
         }
     }
 

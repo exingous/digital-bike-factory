@@ -418,6 +418,20 @@ class MadeUpRun:
     def breakdowns(self) -> list[_Breakdown]: ...
     def start(self, factory: _Factory) -> Simulation: ...
 
+class PastOrders:
+    """The orders of a table, as text (src/past_orders.rs). Raises ValueError, with one line for
+    each thing in it that makes no sense."""
+
+    def __init__(self, text: str, factory: object) -> None: ...
+    def in_words(self) -> str:
+        """How many orders, and from when to when."""
+    def left_out(self) -> str | None:
+        """What can't be played, and why."""
+    def bikes_per_day(self) -> int:
+        """On average."""
+    def weeks(self) -> int: ...
+    def run(self, numbers: _Luck, seed: str) -> MadeUpRun: ...
+
 def step_times(bikes: int, steps: int, typical_gap: float, seed: str) -> list[list[int]]:
     """For days that were not made up: the percents of each step of each bike."""
 

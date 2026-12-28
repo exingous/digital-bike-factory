@@ -400,6 +400,25 @@ A time is either whole minutes from the day start (`360`) or a clock text (`"14:
 The day starts when the factory opens: with `"08:00"`, both examples mean the same moment. The loader stores
 minutes. A deadline may be after the end of the day: the order is then simply late.
 
+## Past orders
+
+A table with the orders that a company really had, as every spreadsheet saves it (`.csv`): `bikefactory run orders.csv --rule expert`, or "Use my past
+orders" on the page, which also gives an example. One line is one order:
+
+```
+Came in,Model,Colour,Bikes,Due,Rush
+2026-03-02,City,red,6,2026-03-13,no
+```
+
+- The first line has the names of the columns, in any order. Other columns can stay, nobody reads them. Between two cells is a comma, a semicolon or a tab.
+- **A date** is `2026-03-02` or `2.3.2026`. `3/2/2026` works too, if some date of the table shows whether the month comes first, like `3/13/2026`.
+- **The factory is open from Monday to Friday.** What came in at a weekend is there on Monday morning, and what was due then is due on Friday at midnight.
+  An order comes when the factory opens, and is due at the end of its day.
+- **Not in the table**: how long the jobs take and what breaks. That is luck, another one with each `--seed`; the page begins with number 1 too.
+- `bikes_per_day` of the factory becomes the average of these weeks, so whoever runs it knows what is usual.
+- **At most the last 8 weeks and 12,000 bikes** are played, in whole weeks: a browser needs seconds for that. It says what was left out.
+- If one line makes no sense, nothing is played, and each such line is named with its reason.
+
 ## Made-up weeks
 
 ```sh
