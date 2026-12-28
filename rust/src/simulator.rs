@@ -977,7 +977,14 @@ impl Simulation {
     /// It stops half-way, where shifts end: `run_to_next_choice` goes on when it is known who
     /// stays.
     fn live_through(&mut self, minute: u64) {
-        if mechanics::next_change(&self.inputs.factory, &self.floor) == Some(minute) {
+        let factory = &self.inputs.factory;
+        // `mechanics` knows nothing of those who wait. When one goes home, another could be called in.
+        let mechanic_goes = |(who, end): (Person, u64)| !who.is_worker() && end == minute;
+        let one_goes = self
+            .waiting
+            .ends(factory, self.floor.now)
+            .any(mechanic_goes);
+        if one_goes || mechanics::next_change(factory, &self.floor) == Some(minute) {
             self.ask_again();
         }
         self.waiting.no_more_jobs = false;
@@ -1064,6 +1071,10 @@ impl Simulation {
         let monday = (now / MINUTES_PER_WEEK + 1) * MINUTES_PER_WEEK;
         let arrival = self.inputs.coming.get(self.floor.bikes.len());
         let breakdown = self.inputs.breakdowns.get(self.breakdowns_past);
+        let waits_end = self
+            .waiting
+            .ends(&self.inputs.factory, now)
+            .map(|(_, end)| end);
         let before_closing = shifts
             .map(|shift| shift.next_start(now))
             .chain(mechanics::next_change(&self.inputs.factory, &self.floor))
@@ -1072,7 +1083,7 @@ impl Simulation {
             .chain((!self.floor.stock.is_empty()).then_some(morning))
             .chain(numbers.reputation.as_ref().map(|_| monday))
             // The others are asked again when somebody who waits goes home.
-            .chain(self.waiting.first_end(&self.inputs.factory, now))
+            .chain(waits_end)
             .filter(|&minute| minute <= self.inputs.closes);
 
         let job_ends = self.running.iter().map(|job| job.end);

@@ -708,10 +708,12 @@ class Replay:
 
     def something_changes(self, minute: int) -> bool:
         """For the mechanics, if nothing breaks: one of them comes to work, begins, is done or has
-        to go home, or a part is there."""
+        to go home, also from waiting on purpose, or a part is there."""
         shifts = (self.hours(mechanic.shift) for mechanic in self.factory.mechanics.values())
         changes = {minute // DAY * DAY + shift.start for shift in shifts}
         changes |= {end for _, end in self.conversions.values()}
+        who_wait = self.wait_now & self.factory.mechanics.keys()
+        changes |= {self.end_of_shift(mechanic, minute - 1) for mechanic in who_wait}
         for machine, broken in self.broken.items():
             if machine not in self.repairs:
                 changes.add(broken.part_arrives)

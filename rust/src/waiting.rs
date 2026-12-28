@@ -37,12 +37,15 @@ pub struct Waiting {
 }
 
 impl Waiting {
-    /// When the first of those who wait goes home.
-    pub fn first_end(&self, factory: &Factory, now: u64) -> Option<u64> {
-        let ends = self.people.iter().map(|&person| match person {
-            Person::Worker(worker) => factory.numbers.workers[worker].shift.end_after(now),
-            Person::Mechanic(mechanic) => factory.numbers.mechanics[mechanic].end_after(now),
-        });
-        ends.filter(|&end| end > now).min() // never the same minute again
+    /// Everybody who waits, and when that person goes home. Whoever waits is on shift at `now`, so that is
+    /// always later.
+    pub fn ends(&self, factory: &Factory, now: u64) -> impl Iterator<Item = (Person, u64)> {
+        self.people.iter().map(move |&person| {
+            let shift = match person {
+                Person::Worker(worker) => &factory.numbers.workers[worker].shift,
+                Person::Mechanic(mechanic) => &factory.numbers.mechanics[mechanic],
+            };
+            (person, shift.end_after(now))
+        })
     }
 }
