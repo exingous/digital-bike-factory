@@ -75,10 +75,10 @@ mod bikefactory_core {
         NEXT_BIKE_FACTS, REPAIR_FACTS, REPAIR_LATER_FACTS, SOONER_FACTS,
     };
     use crate::format;
-    use crate::large;
     use crate::made_up::{self, BreakdownSize, Kind, LuckNumbers, Pool};
     use crate::map;
     use crate::money::Reason;
+    use crate::needs;
     use crate::network::{self, Network};
     use crate::play_many::Game;
     use crate::rules::Rule;
@@ -102,7 +102,7 @@ mod bikefactory_core {
     #[pymodule_export]
     const USUAL_SEASON: u64 = seasons::USUAL;
     #[pymodule_export]
-    const MOST_BIKES_IN_AN_ORDER: u64 = check::MOST_BIKES_IN_AN_ORDER;
+    const MOST_BIKES_IN_AN_ORDER: u64 = format::MOST_BIKES_IN_AN_ORDER;
     /// How many `with training` blocks are open. An environment variable, because the processes
     /// started inside a block get a copy of it: their test runs are closed too.
     #[pymodule_export]
@@ -190,15 +190,29 @@ mod bikefactory_core {
         format::FACTORY.limits(&[])
     }
 
-    /// What makes no sense about the large machines of this factory, see large.rs. The names are those
-    /// of the steps and of the machines.
+    /// Its place in the factory file, its colour, what a bike of each model needs, the place that it
+    /// takes, and what a usual day uses: see `MaterialNumbers`.
+    type NeedNumbers = (usize, Option<usize>, Vec<u64>, (u64, u64), u64);
+
+    /// What the bikes of this factory need of each material. It must be one without mistakes.
     #[pyfunction]
-    fn wrong_large_machines(
-        factory: FactoryNumbers,
-        steps: Vec<String>,
-        machines: Vec<String>,
-    ) -> Vec<String> {
-        large::mistakes(&factory, &steps, &machines)
+    fn materials(factory: Value) -> Vec<NeedNumbers> {
+        let materials = needs::materials(&factory).into_iter();
+        let numbers = materials.map(
+            |needs::Material {
+                 place_in_file,
+                 numbers,
+             }| {
+                (
+                    place_in_file,
+                    numbers.colour,
+                    numbers.needs,
+                    numbers.place,
+                    numbers.used_on_a_usual_day,
+                )
+            },
+        );
+        numbers.collect()
     }
 
     fn fact_numbers<Of>(fact: &Fact<Of>) -> FactNumbers {

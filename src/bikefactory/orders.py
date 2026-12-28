@@ -18,7 +18,6 @@ import bikefactory_core
 from pydantic import AfterValidator, BeforeValidator, Field, ValidationInfo, model_validator
 
 from bikefactory.factory import (
-    MOST_BIKES_IN_AN_ORDER,
     ClockTime,
     DataError,
     Factory,
@@ -103,7 +102,7 @@ class Order(_Record):
 
     id: Name
     model: Annotated[Name, AfterValidator(_known_model)]
-    quantity: Annotated[int, Field(strict=True, ge=1, le=MOST_BIKES_IN_AN_ORDER)]
+    quantity: Annotated[int, Field(strict=True, ge=1, le=bikefactory_core.MOST_BIKES_IN_AN_ORDER)]
     deadline: Time  # may be after the end of the day: the order can simply be late
     release: Time = 0  # when it arrives: nobody can start it before
     colour: Annotated[Name | None, AfterValidator(_known_paint)] = Field(

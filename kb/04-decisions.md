@@ -1060,7 +1060,10 @@ Decision: B.
 - On average 200 bikes a day in the small factory, 1,000 in the mega factory. The season is drawn for each run and makes it 60% to 140% of that. Each week adds up to 15% more or less.
 - What is asked for changes too: in a week some models are asked for up to twice as often as usual, others half as often. So no week needs the same material as the last one.
 - It is all drawn before the run, so every method meets the same orders. A method knows the season and the orders that have come, never those that will come.
-- With too few orders for its size, selling a machine or working with fewer people can be right (Leo). The advice then says how many people a step and a shift need, never who has to go (D-064).
+- A quiet season must still earn money when the factory is run well (Leo, 2026-12-28). How: D-073.
+- Nobody sells a machine for a quiet season to buy it back for a busy one: too much effort, and no real factory does it (Leo, 2026-12-28). A machine is bought or sold only if that pays
+  over all seasons (D-059). Working with fewer people can be right in a quiet one. The advice says how many a step and a shift need, never who has to go (D-064).
+- Whatever a method does must be a good choice in a real factory too (Leo, 2026-12-28). An action that only pays in the simulator is a wrong rule or a wrong price, and is corrected before the big training.
 Example: spring at 130%: a week brings about 1,300 bikes, and the small factory builds about 1,050. The pile grows, and dates in 2 to 3 weeks give time. In winter at 70% it brings 700, and
 people stand around.
 Why: Leo wants it as in real life. With the same orders every week a network learns one answer by heart, and neither buying ahead nor selling a machine is a real question.
@@ -1072,3 +1075,16 @@ Built (E21-S06): switched off in data/factory.json until the big training (E15-S
 days can bring orders, never that the last of them happen to bring none. On tuning runs a quiet season costs money in both factories, about $20,000 a week in the small one, whoever runs it.
 The mega factory loses about $16,000 a week on average with 1,000 a day (12 runs, wide margins): it was built for 1,250, and making it smaller is for the method to learn.
 The simple rule and the expert rule never buy for less than a usual day: what is left over costs nothing (D-065), and buying for exactly a quiet season lost $6,000 a week.
+
+## D-073 · Some people are seasonal, so a quiet season earns money too
+Status: accepted · 2026-12-28 · Decided by: Leo (a quiet season earns money, option A), Claude (the numbers and the details) · Resolves: Q28 · Changes: D-072
+Context: in a quiet season the small factory lost about $20,000 a week, whoever ran it. All 40 workers are paid, and rent, wear and office ($64,000 a week) were set for 220 orders a day, not 200.
+Options: A) some people are seasonal, and the fixed costs fit the size of the factory  B) only lower fixed costs  C) shallower seasons, 80% to 120%
+Decision: A.
+- About 8 of the 40 workers are seasonal, and the same share in the mega factory. They cost a little more an hour, and only in the weeks they come.
+- Before each week the method says how many come, for each shift. It is known a week ahead, so nobody is called or sent home on the same day. Who comes follows the order in the factory file: the method never picks a person (D-064).
+- The fixed costs go down to about $45,000 a week in the small factory, and in the same way in the mega factory. The exact amounts come from the measurement of the story.
+Example: at 72% of the usual orders the 40 people lose $17,800 a week and 32 lose $6,900 (8 tuning runs, about ± 5,000). With $19,000 less of fixed costs that is about $12,000 earned.
+Why: a real factory survives its quiet months, or it closes. Seasonal people are how such factories do it, not selling machines. And how many people to ask for is a real choice to learn.
+Rejected: B, it only just breaks even and people stand around; C, buying and planning would be nearly the same every week.
+Consequences: + a quiet season is worth playing, and the advice on people has a base / − one more choice to learn, and published numbers change with the big training · Revisit if: a trained method always asks for everybody or nobody.

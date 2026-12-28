@@ -23,6 +23,7 @@ pub mod made_up;
 pub mod map;
 pub mod mechanics;
 pub mod money;
+pub mod needs;
 pub mod network;
 pub mod outlook;
 pub mod play_many;

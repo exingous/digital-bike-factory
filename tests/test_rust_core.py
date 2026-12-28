@@ -8,13 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from bikefactory_core import (
-    factory_mistakes,
-    facts,
-    minutes_for_job,
-    network_scores,
-    play_games,
-)
+from bikefactory_core import facts, minutes_for_job, network_scores, play_games
 
 from bikefactory.factory import FactoryError, load_factory
 from bikefactory.rules import new_network
@@ -56,6 +50,17 @@ def ask_python(jobs: list[tuple[str, str]]) -> list[int | str]:
 def read_factory(name: str) -> dict[str, Any]:
     data: dict[str, Any] = json.loads((ROOT / "data" / name).read_text("utf-8"))
     return read_factory(data.pop("same_as")) | data if "same_as" in data else data
+
+
+def refusal(folder: Path, factory: object) -> list[str]:
+    """What Python says about a file with this factory, a line for each mistake."""
+    file = folder / "factory.json"
+    file.write_text(json.dumps(factory), "utf-8")
+    try:
+        load_factory(file)
+    except FactoryError as refused:
+        return [line.removeprefix("  ") for line in str(refused).splitlines()[1:]]
+    return []
 
 
 def break_somewhere(luck: random.Random, factory: Any) -> None:
@@ -123,43 +128,39 @@ def test_a_nonsense_job_is_refused_in_python_and_in_the_browser() -> None:
 
 
 @pytest.mark.usefixtures("browser_version")
-def test_python_and_the_browser_find_the_same_wrong_entries_with_the_same_words(
+def test_python_and_the_browser_refuse_the_same_factories_with_the_same_words(
     tmp_path: Path,
 ) -> None:
     one = read_factory("factory-with-stock.json")
     for more in ("factory-with-reputation.json", "factory-with-seasons.json"):
         one |= read_factory(more) | {"stock": one["stock"]}
+    one["machines"][13] |= {"bikes": 4, "people": 2, "minutes": 40}  # a paint booth: a large one
     five_ways = deepcopy(one)
     five_ways["bikes_per_day"] = 0
-    five_ways["shifts"]["Morning"]["end"] = "05:00"
+    five_ways["workers"]["Adam"]["shift"] = "Night"
     # The same name twice: "é" as one sign, and as an "e" and an accent.
     five_ways["workers"] |= dict.fromkeys(
-        ["Chlo\u00e9", "Chloe\u0301"], five_ways["workers"]["Adam"]
+        ["Chlo\u00e9", "Chloe\u0301"], five_ways["workers"]["Alice"]
     )
     five_ways["money"]["bikes"]["City"]["price"] = 4.999
-    del five_ways["score"]["late_order_wins"]
+    five_ways["stock"]["materials"]["Paint"]["express_days"] = 2  # no sooner than normally
     luck, broken = random.Random(1810), [one, five_ways]
     for number in range(400):
         broken.append(deepcopy(one))
         for _ in range(1 + number % 2):
             break_somewhere(luck, broken[-1])
 
-    answers = [[f"{place}: {why}" for place, why in factory_mistakes(it)] for it in broken]
+    answers = [refusal(tmp_path, factory) for factory in broken]
 
     assert ask_browser(FACTORY_MISTAKES, broken) == answers
     assert answers[0] == []
     assert {line.split(":")[0] for line in answers[1]} == {
         "bikes_per_day",
-        "shifts.Morning",
+        "workers.Adam.shift",
         "workers",
         "money.bikes.City.price",
-        "score.late_order_wins",
+        "stock.materials.Paint.express_days",
     }
-    file = tmp_path / "factory.json"
-    file.write_text(json.dumps(five_ways), "utf-8")
-    with pytest.raises(FactoryError) as refused:
-        load_factory(file)
-    assert [line.strip() for line in str(refused.value).splitlines()[1:]] == answers[1]
 
 
 @pytest.mark.usefixtures("browser_version")

@@ -14,7 +14,7 @@
 <p><output id="answer">(the Rust code is not loaded)</output></p>
 <p>The same Rust, called from Python:</p>
 <pre id="python"></pre>
-<h2>What is wrong in this factory file?</h2>
+<h2>Can this factory work?</h2>
 <p><label>One without <code>same_as</code>, like data/factory.json: <input id="factory" type="file" accept=".json"></label></p>
 <ul id="mistakes"></ul>
 <script type="module">
@@ -42,7 +42,7 @@
     } catch (error) {
       lines = [error.message];
     }
-    mistakes.replaceChildren(...(lines.length ? lines : ["No entry is wrong by itself."]).map((line) => {
+    mistakes.replaceChildren(...(lines.length ? lines : ["Yes."]).map((line) => {
       const item = document.createElement("li");
       item.textContent = line;
       return item;

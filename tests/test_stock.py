@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 from random_days import (
+    m3_when_full,
     small_breakdowns,
     small_day,
     small_factory,
@@ -32,7 +33,7 @@ from bikefactory.simulator import (
     UsedEvent,
     draw_variation,
 )
-from bikefactory.stock import kinds, m3_when_full
+from bikefactory.stock import kinds
 
 ROOT = Path(__file__).parents[1]
 WITH_STOCK = ROOT / "data/factory-with-stock.json"
