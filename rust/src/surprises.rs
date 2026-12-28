@@ -277,7 +277,7 @@ fn machines_called<'a>(file: &'a Value, which: &str) -> Result<Vec<(usize, &'a s
     if let Some((place, name, _)) = all.clone().find(|(_, name, _)| *name == which) {
         return Ok(vec![(place, name)]);
     }
-    let nobody_knows = || format!("no machine is called '{which}'. {HOW_TO_SAY_IT}");
+    let nobody_knows = || format!("no machine is called '{which}': {HOW_TO_SAY_IT}");
     let which_words = words(which);
     let (how_many, of, step) = match &which_words[..] {
         [how_many, "of", of, step @ .., "machine" | "machines"] => (*how_many, Some(*of), step),

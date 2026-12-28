@@ -65,11 +65,11 @@ def _rounded(profit: "bikefactory_core._Compared") -> tuple[int, int]:
 
 def _cost(factory: Factory, name: str, profit: "bikefactory_core._Compared") -> str:
     more, margin = _rounded(profit)
-    money = f"{amount(cents(abs(more)), money_of(factory).currency)} ± {margin:,} a week"
+    money = f"{amount(cents(abs(more)), money_of(factory).currency)} ± {margin:,}"
     if abs(more) <= margin:
         less = "less" if more < 0 else "more"
-        return f"with the {name} it makes no clear difference ({money} {less} profit)"
-    return f"with the {name} it {'costs' if more < 0 else 'brings'} {money}"
+        return f"with the {name} it makes no clear difference ({money} {less} profit a week)"
+    return f"with the {name} it {'costs' if more < 0 else 'brings'} {money} a week"
 
 
 def _table(factory: Factory, methods: Sequence[tuple[str, "bikefactory_core._OneMethod"]]) -> str:
