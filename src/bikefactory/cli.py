@@ -122,6 +122,7 @@ from bikefactory.runs import (
     PoolError,
     Run,
     Runs,
+    past_jobs,
     past_orders,
     training,
 )
@@ -1102,6 +1103,11 @@ def _played(
     """Plays what `run` and `money` were asked for, and writes one of the two texts about it."""
     run, title = _made_up_run(factory, args) if args.week is not None else _own_run(factory, args)
     run = dataclasses.replace(run, changes=tuple(args.change))
+    if args.past_jobs is not None:
+        jobs = past_jobs(factory, Path(args.past_jobs))
+        run = dataclasses.replace(run, past_jobs=jobs)
+        title += f"\nHow fast people are at the start: from {jobs.in_words()}, in {args.past_jobs}."
+        title += f"\n{jobs.left_out()}." if jobs.left_out() else ""
     played = run.start()
     method = method_called(args.rule)
     played.play(method.rule)
@@ -1299,6 +1305,12 @@ def _add_playing_options(command: argparse.ArgumentParser) -> None:
         help="buy, move or sell a machine during the run: 'day 6: buy Gear bench for row 4, "
         "column 8', 'day 6: move weld-2 to row 4, column 8' or 'day 6: sell weld-2'. Several times "
         "for several changes. `show machines` has the offers, `show floor` the places",
+    )
+    command.add_argument(
+        "--past-jobs",
+        metavar="TABLE.csv",
+        help="jobs that people really finished, for a factory where speeds are learned: everybody "
+        'starts from them, and not as average (see docs/data-format.md, "Past jobs")',
     )
     command.add_argument(
         "--rule",

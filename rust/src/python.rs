@@ -113,6 +113,7 @@ mod bikefactory_core {
     use crate::needs;
     use crate::network::{self, Network};
     use crate::numbers;
+    use crate::past_jobs;
     use crate::past_orders;
     use crate::play_many::{self, Game};
     use crate::rules::Rule;
@@ -726,6 +727,29 @@ mod bikefactory_core {
         }
     }
 
+    /// A Python class around the finished jobs of a table, see `past_jobs.rs`.
+    #[pyclass]
+    struct PastJobs(past_jobs::PastJobs);
+
+    #[pymethods]
+    impl PastJobs {
+        /// A ValueError with one line for each thing that makes no sense.
+        #[new]
+        fn new(text: &str, factory: Value) -> PyResult<PastJobs> {
+            let read = past_jobs::read(text, &factory);
+            read.map(PastJobs)
+                .map_err(|why| PyValueError::new_err(why.join("\n")))
+        }
+
+        fn in_words(&self) -> String {
+            self.0.in_words()
+        }
+
+        fn left_out(&self) -> Option<String> {
+            self.0.left_out.clone()
+        }
+    }
+
     /// A Python class around the simulator.
     #[pyclass]
     struct Simulation(simulator::Simulation);
@@ -733,6 +757,7 @@ mod bikefactory_core {
     #[pymethods]
     impl Simulation {
         #[new]
+        #[allow(clippy::too_many_arguments)] // Python gives each one by its name
         fn new(
             factory: FactoryNumbers,
             orders: Vec<Order>,
@@ -741,12 +766,22 @@ mod bikefactory_core {
             needs_reputation: Vec<f64>,
             plan: simulator::Plan,
             changes: Option<&Changes>,
+            past_jobs: Option<&PastJobs>,
         ) -> PyResult<Simulation> {
             let factory = Factory::new(factory).map_err(PyValueError::new_err)?;
             let needs = needs_reputation;
-            let changes = changes.map_or(Vec::new(), |changes| changes.0.clone());
-            simulator::Simulation::with_changes(
-                factory, changes, orders, percents, breakdowns, needs, plan,
+            let from_the_boss = simulator::FromTheBoss {
+                changes: changes.map_or(Vec::new(), |changes| changes.0.clone()),
+                past_jobs: past_jobs.map_or(Vec::new(), |jobs| jobs.0.finished.clone()),
+            };
+            simulator::Simulation::of_a_boss(
+                factory,
+                from_the_boss,
+                orders,
+                percents,
+                breakdowns,
+                needs,
+                plan,
             )
             .map(Simulation)
             .map_err(PyValueError::new_err)

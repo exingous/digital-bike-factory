@@ -513,6 +513,16 @@ class Changes:
     def bought(self) -> list[tuple[str, str]]:
         """The name of each machine, and that of the offer."""
 
+class PastJobs:
+    """The finished jobs of a table, as text (src/past_jobs.rs). Raises ValueError, with one line
+    for each thing in it that makes no sense."""
+
+    def __init__(self, text: str, factory: object) -> None: ...
+    def in_words(self) -> str:
+        """How many jobs, and from when to when."""
+    def left_out(self) -> str | None:
+        """What says nothing about the people here, and why."""
+
 class Simulation:
     """A run being played, in numbers. `bikefactory.simulator` is the same with names."""
 
@@ -525,6 +535,7 @@ class Simulation:
         needs_reputation: Sequence[float],
         plan: _Plan,
         changes: Changes | None,
+        past_jobs: PastJobs | None,
     ) -> None: ...
     def copy(self) -> Simulation: ...
     def now(self) -> int: ...

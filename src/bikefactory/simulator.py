@@ -524,13 +524,16 @@ class Simulation:
         days_with_orders: int | None = None,
         changes: Sequence[str] = (),
         whose_luck: str = "",
+        past_jobs: bikefactory_core.PastJobs | None = None,
     ) -> None:
         """Whoever chooses knows that only the first `days_with_orders` days can bring orders.
         `None`: all of them can, also those that turn out to bring none.
 
         `changes`: what the boss buys, moves and sells, like "day 6: sell weld-2", on top of what
         the factory file plans. A DataError if one can't be done. A bought machine breaks down by
-        the luck of that name."""
+        the luck of that name.
+
+        `past_jobs`: they show how fast people are, where nobody was told (`runs.past_jobs`)."""
         numbers = run_for_rust(factory, days, variation, breakdowns, season, days_with_orders)
         of_the_boss = None
         if changes := (*factory.planned_changes, *changes):
@@ -540,7 +543,7 @@ class Simulation:
                 of_the_boss = bikefactory_core.Changes(file, changes, of_plan, whose_luck)
             except ValueError as error:
                 raise DataError(f"nothing was played, because of this:\n{error}") from None
-        core = bikefactory_core.Simulation(**numbers, changes=of_the_boss)
+        core = bikefactory_core.Simulation(**numbers, changes=of_the_boss, past_jobs=past_jobs)
         if of_the_boss is not None:
             offers = {offer.id: offer.machine for offer in factory.machines_to_buy}
             bought = (
