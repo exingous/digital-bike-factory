@@ -27,6 +27,10 @@ export function FlatPicture(props: PictureProps) {
         const point = toMap(factory, width, [x, y]);
         return thingAt(factory, moves, floorOf(Math.floor(moment)), moment, point);
       },
+      squareAt: (x, y) => {
+        const [column, row] = toMap(factory, width, [x, y]);
+        return [Math.floor(row), Math.floor(column)];
+      },
       onScreen: (thing) => {
         const bike = bikeIn(thing);
         const at =

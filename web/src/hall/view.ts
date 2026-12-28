@@ -2,21 +2,21 @@
 // here it gets a shape. This file puts the parts together and draws one picture of them.
 
 import * as THREE from "three";
-import { cartsAt } from "../carts.ts";
+import { cartsAt, type Point } from "../carts.ts";
 import type { Floor } from "../day.ts";
-import { type Focus, spotOf, thingAt } from "../focus.ts";
+import { type Focus, middleOf, spotOf, thingAt } from "../focus.ts";
 import { MINUTES_PER_DAY, type Moves } from "../moves.ts";
-import type { Factory } from "../simulator.ts";
+import type { Factory, Square } from "../simulator.ts";
 import { type Walks, walksOf } from "../walks.ts";
 import { bikeIn } from "../why.ts";
 import { Areas } from "./areas.ts";
 import { Bikes } from "./bikes.ts";
-import { Building, boundsOf, middleOf } from "./building.ts";
+import { Building, boundsOf } from "./building.ts";
 import { type Covered, Eye } from "./camera.ts";
 import { Carts } from "./carts.ts";
 import { Light } from "./light.ts";
 import { Machinery } from "./machinery.ts";
-import { MACHINES, plainBench } from "./machines.ts";
+import { MACHINES, type MachineModel, plainBench } from "./machines.ts";
 import { type Moment, Places } from "./moment.ts";
 import { People } from "./people.ts";
 import { Crowd, type Materials, Model, placed } from "./shapes.ts";
@@ -27,6 +27,7 @@ const HEAD = 0.5; // above a machine: there its sign stands
 
 /** What the page shows now. */
 export type Scene = {
+  factory: Factory; // the hall stays, what stands in it can change
   now: number;
   speed: number;
   moves: Moves;
@@ -40,13 +41,15 @@ export class View {
   readonly light: Light;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly factory: Factory;
-  private readonly building: Building;
-  private readonly carts: Carts;
-  private readonly parts: { group: THREE.Group; draw(moment: Moment): void }[];
-  private readonly edge: Crowd; // around what is chosen
-  private readonly spotlight: Spotlight;
   private readonly materials: Materials;
+  private readonly edge: Crowd; // around what is chosen
+  private readonly models: Record<string, MachineModel> = {}; // of each step that was here
+  private factory!: Factory; // these five: see `furnish`
+  private inside = new THREE.Group();
+  private building!: Building;
+  private carts!: Carts;
+  private parts: { group: THREE.Group; draw(moment: Moment): void }[] = [];
+  private spotlight!: Spotlight;
   private walks: Walks = { workers: [], mechanics: [] };
   private worked = 3; // seconds that the machines have moved
   private last?: Scene;
@@ -55,7 +58,6 @@ export class View {
   private slow = 0; // pictures that came late
 
   constructor(factory: Factory, canvas: HTMLCanvasElement) {
-    this.factory = factory;
     this.renderer = new THREE.WebGLRenderer({
       ...{ canvas, antialias: true, alpha: true, stencil: true },
     });
@@ -72,7 +74,25 @@ export class View {
       light: new THREE.MeshBasicMaterial({ vertexColors: true }),
     };
     this.materials = materials;
-    const models = factory.areas.map(({ step }) => (MACHINES[step] ?? plainBench)());
+    this.edge = new Crowd(edge(), materials, 1, false);
+    this.scene.add(this.edge.group);
+    this.furnish(factory);
+
+    // At first all machines have to be seen, but not the whole building: so they are larger.
+    const [last, low] = [factory.squares[0].length - 2.2, factory.squares.length - 0.7];
+    const corners = [2.2, last].flatMap((x) => [0.9, low].map((z) => new THREE.Vector3(x, 0, z)));
+    this.eye = new Eye(canvas, corners, middle);
+  }
+
+  /** Puts everything in its place again, for another factory in a hall of the same size. The visitor
+   * goes on looking from where they were. */
+  private furnish(factory: Factory): void {
+    const { materials } = this;
+    this.factory = factory;
+    const models = factory.areas.map(({ step }) => {
+      this.models[step] ??= (MACHINES[step] ?? plainBench)();
+      return this.models[step];
+    });
     const places = new Places(factory, models);
     this.building = new Building(factory, materials);
     this.carts = new Carts(factory, materials);
@@ -83,15 +103,28 @@ export class View {
       new People(factory, models, materials),
       new Van(factory, materials),
     ];
-    this.edge = new Crowd(edge(), materials, 1, false);
     this.spotlight = new Spotlight(factory, materials);
-    this.scene.add(this.building.group, this.carts.group, this.edge.group, this.spotlight.group);
-    this.scene.add(...this.parts.map(({ group }) => group));
+    this.scene.remove(this.inside);
+    this.free(this.inside);
+    this.inside = new THREE.Group();
+    this.inside.add(this.building.group, this.carts.group, this.spotlight.group);
+    this.inside.add(...this.parts.map(({ group }) => group));
+    this.scene.add(this.inside);
+    this.last = undefined;
+  }
 
-    // At first all machines have to be seen, but not the whole building: so they are larger.
-    const last = factory.squares[0].length - 2.2;
-    const corners = [2.2, last].flatMap((x) => [0.9, 7.3].map((z) => new THREE.Vector3(x, 0, z)));
-    this.eye = new Eye(canvas, corners, middle);
+  /** The browser doesn't clean up the memory of the graphics chip by itself. */
+  private free(group: THREE.Group): void {
+    const shared = Object.values(this.materials);
+    group.traverse((thing) => {
+      if (!(thing instanceof THREE.Mesh)) return;
+      thing.geometry.dispose();
+      if (thing instanceof THREE.InstancedMesh) thing.dispose();
+      const { material } = thing;
+      if (shared.includes(material)) return;
+      material.map?.dispose();
+      material.dispose();
+    });
   }
 
   resize(width: number, height: number, covered: Covered): void {
@@ -104,6 +137,7 @@ export class View {
 
   /** Draws one picture, `seconds` after the one before. If nothing has changed, there is no need to. */
   draw(scene: Scene, seconds: number): void {
+    if (scene.factory !== this.factory) this.furnish(scene.factory);
     const { last } = this;
     const hasMoved = this.eye.move(seconds);
     const isSame =
@@ -189,6 +223,19 @@ export class View {
 
   /** The machine, the area or the bike at this point of the screen. */
   thingAt(x: number, y: number): string | undefined {
+    const at = this.floorAt(x, y);
+    if (at === undefined || this.last === undefined) return undefined;
+    const { moves, floorOf, now } = this.last;
+    return thingAt(this.factory, moves, floorOf(Math.floor(now)), now, at);
+  }
+
+  squareAt(x: number, y: number): Square | undefined {
+    const at = this.floorAt(x, y);
+    return at && [Math.floor(at[1]), Math.floor(at[0])];
+  }
+
+  /** Where on the map this point of the screen is. */
+  private floorAt(x: number, y: number): Point | undefined {
     const [width, height] = this.size;
     const ray = new THREE.Raycaster();
     const point = new THREE.Vector2((x / width) * 2 - 1, 1 - (y / height) * 2);
@@ -196,9 +243,7 @@ export class View {
     // Where the ray is at half the height of a machine.
     const table = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.16);
     const hit = ray.ray.intersectPlane(table, new THREE.Vector3());
-    if (hit === null || this.last === undefined) return undefined;
-    const { moves, floorOf, now } = this.last;
-    return thingAt(this.factory, moves, floorOf(Math.floor(now)), now, [hit.x, hit.z]);
+    return hit === null ? undefined : [hit.x, hit.z];
   }
 
   end(): void {

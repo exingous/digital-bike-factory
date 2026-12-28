@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { middleOf } from "../focus.ts";
 import type { Factory } from "../simulator.ts";
 import { FLOOR } from "./colours.ts";
 import { type Materials, Model, type Shape, type Spot, solidThing } from "./shapes.ts";
@@ -19,12 +20,6 @@ export const boundsOf = ({ squares }: Factory): Bounds => ({
   back: 0.7,
   front: squares.length - 0.28,
 });
-
-/** The middle of the square with this sign. */
-export function middleOf({ squares }: Factory, sign: string): [x: number, z: number] {
-  const row = squares.findIndex((signs) => signs.includes(sign));
-  return [squares[row].indexOf(sign) + 0.5, row + 0.5];
-}
 
 type Rectangle = [x: number, z: number, wide: number, deep: number];
 type Name = { mesh: THREE.Mesh; middle: number }; // middle of its aisle
@@ -133,7 +128,7 @@ function painted(colour: string, high: number, pieces: Rectangle[]): THREE.Mesh 
     new THREE.PlaneGeometry(wide, deep).rotateX(-Math.PI / 2).translate(x, high, z),
   );
   const material = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.85 });
-  const mesh = new THREE.Mesh(mergeGeometries(shapes), material);
+  const mesh = new THREE.Mesh(shapes.length > 0 ? mergeGeometries(shapes) : undefined, material);
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -170,8 +165,8 @@ function namesOf(factory: Factory): Name[] {
     const aisles = new Map<number, number[]>(); // row: where its machines and its area are
     for (const { sign: one } of [...own, { sign }]) {
       const [x, z] = middleOf(factory, one);
-      const isBelow = squares[Math.floor(z) + 1]?.[Math.floor(x)] === ".";
-      const row = isBelow ? z + 1 : z - 1;
+      const isAisle = (row: number) => squares[Math.floor(row)]?.[Math.floor(x)] === ".";
+      const row = [z + 1, z - 1].find(isAisle) ?? z;
       aisles.set(row, [...(aisles.get(row) ?? []), x]);
     }
     const [row, xs] = [...aisles].sort(([, some], [, others]) => others.length - some.length)[0];
