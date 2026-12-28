@@ -118,11 +118,11 @@ def test_the_network_scores_each_option_beside_the_average_of_all_as_decided() -
     numbers = [luck.gauss(0, 0.3) for _ in new_network(1).numbers]
     for are_repairs in (False, True):
         seen = sum((group == "repair") == are_repairs for _, group, *_ in bikefactory_core.facts())
-        options = [[luck.uniform(-2, 4) for _ in range(seen)] for _ in range(40)]
+        options = [[luck.uniform(-2, 4) for _ in range(seen)] for _ in range(43)]
         scores = bikefactory_core.network_scores(
             numbers, are_repairs, [f for facts in options for f in facts]
         )
-        assert len(set(scores)) == 40
+        assert len(set(scores)) == 43  # not a multiple of 4: it takes them four at a time
         by_hand = scores_by_hand(numbers, are_repairs, options)
         assert scores == pytest.approx(by_hand, rel=1e-4, abs=1e-4)
 
