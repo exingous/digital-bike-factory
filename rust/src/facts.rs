@@ -1046,8 +1046,9 @@ pub struct Shelves<'a> {
     floor: &'a Floor,
     /// Each material, and what the bikes on the floor still need of it.
     materials: Vec<(&'a MaterialNumbers, u64)>,
-    /// The bike that was asked about last. The next job is mostly one for the same bike.
-    last: Cell<Option<(usize, Lasts)>>,
+    /// The bike that was asked about last, and the last step of the job. The next job is mostly one for the
+    /// same bike, but another machine can do more of its steps in one go.
+    last: Cell<Option<((usize, usize), Lasts)>>,
 }
 
 impl Shelves<'_> {
@@ -1081,17 +1082,19 @@ impl Shelves<'_> {
     /// How long the material lasts that this bike still needs, the one for this job included.
     /// Endless for what it doesn't need, and in a factory without stock.
     pub fn lasts(&self, trio: &Trio) -> Lasts {
+        let last_step = self.factory.last_step(trio.machine, trio.step);
+        let asked = (trio.bike, last_step);
         match self.last.get() {
-            Some((bike, lasts)) if bike == trio.bike => lasts,
+            Some((before, lasts)) if before == asked => lasts,
             _ => {
-                let lasts = self.look_at(trio);
-                self.last.set(Some((trio.bike, lasts)));
+                let lasts = self.look_at(trio, last_step);
+                self.last.set(Some((asked, lasts)));
                 lasts
             }
         }
     }
 
-    fn look_at(&self, trio: &Trio) -> Lasts {
+    fn look_at(&self, trio: &Trio, last_step: usize) -> Lasts {
         let mut lasts = Lasts {
             paint: f64::INFINITY,
             paint_after_the_others: f64::INFINITY,
@@ -1114,8 +1117,7 @@ impl Shelves<'_> {
                 lasts.paint_after_the_others = left;
             }
             // The one for this job is there: otherwise nobody could start it.
-            let last = self.factory.last_step(trio.machine, trio.step);
-            if !(trio.step..=last).contains(&about.step) {
+            if !(trio.step..=last_step).contains(&about.step) {
                 let days = here.days_until(of_the_others + need, self.floor.now);
                 lasts.days_until_enough = lasts.days_until_enough.max(days);
             }
@@ -1472,7 +1474,10 @@ mod tests {
     /// digit: that can change a choice.
     #[test]
     fn a_job_looks_the_same_to_the_ai_as_if_everything_were_worked_out_for_it_alone() {
-        let (factory, mut floor) = (factory(), floor());
+        let (mut numbers, mut floor) = (factory().numbers, floor());
+        // The free red booth, and a tunnel instead of the free blue one.
+        numbers.large_machines = Some(vec![tunnels(None).remove(1)]);
+        let factory = Factory::new(numbers).unwrap();
         for _ in 0..5 {
             // One more of the same order as bike 4, which waits too.
             let place = floor.bikes.len();
@@ -1622,6 +1627,25 @@ mod tests {
         let next = later(&factory, &floor, 0, 1, 1);
         check(JOB_LATER_FACTS, &next, &[(fill, 1.0 / 4.0)]);
         floor.stock = vec![];
+        // The saw paints too, 4 bikes in one go. The two blue ones that wait for paint can go in together. A
+        // blue one that has to be sawn first can't, and neither can two with a colour on paper only: their
+        // model is never painted.
+        let mut numbers = self::factory().numbers;
+        numbers.large_machines = Some(vec![LargeNumbers {
+            machine: 0,
+            also: vec![1],
+            in_one_go: true,
+            ..tunnels(None).pop().unwrap()
+        }]);
+        let mut more = floor.clone();
+        (more.bikes[6].order.colour, more.bikes[10].order.colour) = (BLUE, BLUE);
+        more.bikes.push(Bike {
+            state: BikeState::WaitingFor { step: 0 },
+            ..more.bikes[4].clone()
+        });
+        more.unfinished.push(11);
+        let next = later(&Factory::new(numbers).unwrap(), &more, 0, 1, 1);
+        check(JOB_LATER_FACTS, &next, &[(fill, 2.0 / 4.0)]);
         // It is free, and so is everybody: nobody faster comes later. For the red bike 1 there is room
         // for 3 more. Bike 3 is red and at the saw, bikes 0 and 4 are blue.
         (floor.machines[6].state, floor.machines[6].colour) = (MachineState::Free, RED);
@@ -2384,6 +2408,29 @@ mod tests {
             (expected[3].0, 1.0),
         ];
         check(JOB_FACTS_WITH_STOCK, &shelves.lasts(saw), &expected);
+
+        // One machine paints and assembles in one go. There the parts are for this job, and they are there.
+        // The same bike at a booth still has to wait for them, whichever is asked about first.
+        let mut numbers = with_stock().0.numbers;
+        numbers.large_machines = Some(vec![LargeNumbers {
+            also: vec![2],
+            in_one_go: true,
+            ..tunnels(None).pop().unwrap()
+        }]);
+        let with_both = Factory::new(numbers).unwrap();
+        let both_steps = Trio {
+            machine: 6,
+            ..*paint
+        };
+        let shelves = Shelves::new(&with_both, &floor);
+        for (trio, too_little) in [(paint, 1.0), (&both_steps, 0.0), (paint, 1.0)] {
+            let fact = "too little of something is left for this bike";
+            check(
+                JOB_FACTS_WITH_STOCK,
+                &shelves.lasts(trio),
+                &[(fact, too_little)],
+            );
+        }
 
         // With 200,000 more there is enough for it, to the cent. With one less and nothing on its way,
         // nobody knows when: that counts as 10 days.
