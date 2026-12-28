@@ -235,10 +235,13 @@ Rule = (
 
 def can_choose(rule: Rule, facts: str) -> bool:
     """Whether it has an answer of its own to the questions about these facts: "conversion",
-    "sooner for money", "buying", "goes in too", "job later" or "repair later". Whoever has none
+    "sooner for money", "buying", "goes in too", "job later", "repair later" or "seasonal people".
+    Those who learn can't answer the last one yet, so all these people come. Whoever has none
     converts no machine, pays for no help and lets nobody wait: no other rule answers instead. Only
     what to buy is then left to the simple rule, and a large machine is filled up. The rules that
     learn nothing always do that last one."""
+    if facts == "seasonal people":
+        return not isinstance(rule, Weights | Network)
     match rule:
         case Weights():
             return facts in {ALL_FACTS[name] for name in rule.root}
@@ -282,6 +285,8 @@ def what_it_cant_choose(rule: Rule, factory: Factory) -> str:
     if cant:
         why = "It never learned to" if isinstance(rule, Weights | Network) else "It has no rule to"
         text.append(f"{why} {' or to '.join(cant)}, so it never does.")
+    if factory.seasonal_people and not can_choose(rule, "seasonal people"):
+        text.append("It never learned how many seasonal people to ask for, so they all come.")
     if factory.stock and not can_choose(rule, "buying"):
         text.append(
             "It never learned to buy material or to see how much is left, so the simple rule buys "

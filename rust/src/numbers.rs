@@ -102,11 +102,28 @@ pub fn of_factory(file: &Value) -> Value {
             "bikes_per_day": file.at("bikes_per_day").whole(),
         }
     });
+    let seasonal = Some(file.at("seasonal_people")).filter(|rules| rules.is_there());
+    let seasonal = seasonal.map(|rules| {
+        let names: Vec<&str> = people.iter().map(|(name, _)| &**name).collect();
+        let place_of = |name: &&str| names.iter().position(|known| known == name);
+        let shifts = file.at("shifts").names().into_iter();
+        let shifts = shifts.filter_map(|shift| {
+            let its_own = seasonal_people(file, shift);
+            let first = file.at("workers").at(its_own.first()?); // `?`: this shift has none
+            Some(entries! { "shift": shift_of(first), "people": list(&its_own, place_of) })
+        });
+        entries! {
+            "price_of_an_hour": cents(rules.at("wage_an_hour")),
+            "bikes_per_day": file.at("bikes_per_day").whole(),
+            "shifts": shifts.collect::<Vec<_>>(),
+        }
+    });
     numbers.add_if_there("express_parts", express_parts);
     numbers.add_if_there("mechanic_stays", stays);
     numbers.add_if_there("mechanic_called_in", called_in);
     numbers.add_if_there("large_machines", Some(large).filter(|all| !all.is_empty()));
     numbers.add_if_there("people_may_wait", may_wait.then_some(true));
+    numbers.add_if_there("seasonal", seasonal);
     numbers.add_if_there("stock", stock(file));
     numbers.add_if_there("reputation", reputation);
     numbers
@@ -302,12 +319,21 @@ fn in_cents(file: &Value) -> Option<Value> {
     })
 }
 
-/// For everybody's shift.
+/// Of this shift, in the order in which they come (D-073).
+pub(crate) fn seasonal_people<'a>(file: &'a Value, shift: &str) -> Vec<&'a str> {
+    let mut people = file.at("seasonal_people").at("people").texts();
+    people.retain(|name| file.at("workers").at(name).at("shift").text() == shift);
+    people
+}
+
+/// For everybody's shift, but without the seasonal people: money.rs adds them in the weeks when they come.
 fn wages_a_day(file: &Value) -> u64 {
+    let seasonal = file.at("seasonal_people").at("people").texts();
     let mut minutes_times_cents = 0;
     for (group, wage) in [("workers", "worker"), ("mechanics", "mechanic")] {
         let an_hour = cents(file.at("money").at("wages_an_hour").at(wage));
-        for (_, person) in file.at(group).entries() {
+        let people = file.at(group).entries().iter();
+        for (_, person) in people.filter(|(name, _)| !seasonal.contains(&&**name)) {
             let shift = file.at("shifts").at(person.at("shift").text());
             let minutes = minute(shift.at("end")).saturating_sub(minute(shift.at("start")));
             minutes_times_cents += minutes * an_hour;

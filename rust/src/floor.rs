@@ -4,6 +4,7 @@ use crate::carts::Ride;
 use crate::conversion::Conversion;
 use crate::factory::{Factory, Order};
 use crate::large::Loading;
+use crate::reputation::MINUTES_PER_WEEK;
 use crate::stock::InStock;
 
 /// Everything that whoever chooses may see. The real length of a job, the orders still to come
@@ -30,6 +31,9 @@ pub struct Floor {
     pub unfinished: Vec<usize>,
     pub machines: Vec<Machine>,
     pub worker_is_busy: Vec<bool>,
+    /// Who works here this week, and who next week: everybody but the seasonal people who are not asked for
+    /// (D-073), or not yet.
+    pub works: [Vec<bool>; 2],
     /// When the job of each busy worker should be over, as planned. It can take longer: then this is past.
     /// Means nothing for one who isn't busy.
     pub worker_until: Vec<u64>,
@@ -48,6 +52,27 @@ pub struct Floor {
 }
 
 impl Floor {
+    /// Is this worker here now, at work or free?
+    pub fn is_there(&self, factory: &Factory, worker: usize) -> bool {
+        self.works[0][worker] && factory.numbers.workers[worker].shift.includes(self.now)
+    }
+
+    /// The first minute from this one on when this worker is here, as far as anybody knows. `None`: not
+    /// this week, nor in the next one.
+    pub fn next_there(&self, factory: &Factory, worker: usize, minute: u64) -> Option<u64> {
+        let shift = &factory.numbers.workers[worker].shift;
+        let next = if shift.includes(minute) {
+            minute
+        } else {
+            shift.next_start(minute)
+        };
+        let monday = (self.now / MINUTES_PER_WEEK + 1) * MINUTES_PER_WEEK;
+        if next < monday && self.works[0][worker] {
+            return Some(next);
+        }
+        self.works[1][worker].then_some(next.max(monday + shift.start))
+    }
+
     /// The first bike that is done and still on this machine only because its exit spot was full.
     pub fn waits_for_the_spot(&self, here: usize) -> Option<usize> {
         let waits = |&bike: &usize| match self.bikes[bike].state {

@@ -18,6 +18,7 @@ from bikefactory.orders import (
     parse_time,
 )
 from bikefactory.simulator import (
+    AskedForEvent,
     BlockedEvent,
     BreakdownEvent,
     CallEvent,
@@ -437,9 +438,16 @@ def _busy_shares(
             blocked[step_at(block.machine, span[0])] += _minutes_within(span, somebody_here, days)
     for down in downtimes:
         broken[step_at(down.machine, down.broke)] += _minutes_within(down.span, somebody_here, days)
+    seasonal = [name for shift in factory.shifts for name in factory.seasonal_in(shift)]
     on_shift = days * sum(
-        factory.shifts[worker.shift].minutes for worker in factory.workers.values()
+        factory.shifts[worker.shift].minutes
+        for name, worker in factory.workers.items()
+        if name not in seasonal
     )
+    for event in log:
+        if isinstance(event, AskedForEvent):  # they are only there in the weeks when they come
+            days_there = min(max(days - (event.week - 1) * WORKING_DAYS, 0), WORKING_DAYS)
+            on_shift += event.people * days_there * factory.shifts[event.shift].minutes
     each_machine = days * sum(end - start for start, end in somebody_here)
     at_step = Counter[str | None]()  # minutes, of all its machines
     for steps in steps_of.values():
