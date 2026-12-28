@@ -1183,30 +1183,30 @@ midnight goes on the next morning; after the last day it stays unfinished.
 
 ## Who checks a factory
 
-What each entry can be is known in one place, [`rust/src/format.rs`](../rust/src/format.rs): whether it is needed, whether
-it is a number, a time or a name, and its limits. So the terminal and a web page find the same wrong entries, and say so with
-the same words ([D-068](../kb/04-decisions.md)). It gets a factory as its file describes it, and answers with every mistake:
-the place, and a sentence.
+Only the Rust code knows what makes sense in a factory, so the terminal and a web page refuse the same ones with the same
+words ([D-068](../kb/04-decisions.md)). It gets a factory as its file describes it, and answers with every mistake: the place,
+and a sentence.
 
 ```python
 bikefactory_core.factory_mistakes(factory)
-# [("shifts.Morning.end", "must be a time like 08:30, ...")]
+# [("workers.Ana.shift", "unknown shift 'Night' (known: Day)")]
 ```
 ```js
 factoryMistakes(factory)
-// [{ place: "shifts.Morning.end", sentence: "must be a time like 08:30, ..." }]
+// [{ place: "workers.Ana.shift", sentence: "unknown shift 'Night' (known: Day)" }]
 ```
 
-- **A new limit** goes beside its entry in `format.rs`. Then `uv run bikefactory schema` writes it into the schema, so that
-  an editor knows it too.
+- **A new rule** is a function in [`rust/src/check.rs`](../rust/src/check.rs), and its name in the list `RULES` there. That is
+  all.
+- **A new limit** goes beside its entry in [`rust/src/format.rs`](../rust/src/format.rs). Then `uv run bikefactory schema` writes
+  it into the schema, so that an editor knows it too.
 - **A new entry** needs its line in `format.rs`, and its name and type in `src/bikefactory/factory.py` for the Python code
   that uses it.
-- **A new rule about several entries**, like a shift that must end after it starts, is a function in
-  [`rust/src/check.rs`](../rust/src/check.rs) that `mistakes` calls. Those about names that must be known, like the step of a
-  machine, are still in `factory.py`: a web page doesn't find them yet.
 
-`make rust-page` opens a page that checks the entries of a file in the browser. It can't follow a `same_as`: reading the
-file is up to whoever asks.
+An entry that is missing, or a text where a number is needed, is said first, and the rules wait until the file can be read.
+What stays in Python is about reading the file: that it is JSON, that no key is there twice, and `same_as`.
+
+`make rust-page` opens a page that checks a file in the browser. It can't follow a `same_as`.
 
 ## What the schemas cannot check
 
