@@ -31,7 +31,7 @@ that one. `data/factory-with-stock.json` is the large factory with [material tha
 `data/factory-with-reputation.json` the one where [late orders cost reputation](#reputation), and
 `data/factory-with-waiting.json` the one where people may [wait on purpose](#waiting-on-purpose), and
 `data/factory-with-learned-speeds.json` the one where [nobody knows how fast people are](#learned-speeds). `data/factory-with-seasons.json`
-and `data/mega-factory-with-seasons.json` are the two where [orders go up and down](#orders-that-go-up-and-down). `data/factory-with-machines-to-buy.json` and
+and `data/mega-factory-with-seasons.json` are the two where [orders go up and down](#orders-that-go-up-and-down), and machines are on offer. `data/factory-with-machines-to-buy.json` and
 `data/mega-factory-with-machines-to-buy.json` say which [machines can be bought and sold](#machines-to-buy).
 [`data/mega-factory.json`](#the-mega-factory) is another factory: 5 times the bikes, with large machines.
 
@@ -1189,6 +1189,33 @@ on the website writes them into the file, so the website and `bikefactory run --
 
 A method that learned in a factory is still made for it when these offers change, because no method buys a machine
 ([D-059](../kb/04-decisions.md)).
+
+### Which one to buy first
+
+```sh
+uv run bikefactory advice                    # run by the expert rule, in data/factory-with-seasons.json: 2 minutes with 6 cores
+uv run bikefactory advice --rule network     # by the network: 4 minutes. --runs 256 halves the margin of error, and takes 4 times as long
+uv run bikefactory advice --runs 20 --factory data/mega-factory-with-seasons.json   # 11 minutes, and wide margins
+```
+
+Every purchase and every sale is tried ([D-059](../kb/04-decisions.md)): the same tuning runs are played with that machine and without
+it. The best one stays if it clearly pays, and then all are tried again with it there, until the money is spent or the best one
+doesn't clearly pay any more, 4 times at most. "Buy nothing" is an answer too. The rules are in `rust/src/advice.rs`.
+
+- **Extra profit a week** of a purchase: what the machine brings, less what it wears off. It is there from the first day, so how long
+  the delivery takes doesn't change it. More than nothing means: the price comes back before the machine is worn out.
+- **Extra profit a week** of a sale: the money for it, spread over the weeks that the machine would still last, less what it no
+  longer brings. The money alone, in a run of three weeks, would make every sale look good.
+- **Paid back in**: weeks from the order on. For a purchase, those until the delivery and then the price divided by what the machine
+  brings. For a sale, how long it takes until the wear that is saved, less what the machine no longer brings, makes up for what a new
+  one would cost more. That is also when `run --change "day 1: sell …"` starts to show a profit.
+- **Which runs**: some only choose the best one, and twice as many others judge if it clearly pays. Only what these say is shown.
+  Whoever tries 20 things finds a lucky one: so if another machine seems to pay in the table, ask again with more runs. Among both a
+  quiet season comes as often as a busy one.
+- **Who runs the factory** matters: what one method can use, another one can't. So ask with the one that you want to work with.
+- **What it doesn't see**: nobody is hired, so where people are missing a machine brings nothing. Nobody learns the new factory.
+  A run has three weeks of orders: where a busy season lasts longer, bikes pile up, and a machine that they wait for is worth more.
+- **The place**: the free square that is the closest to where the bikes wait for its step.
 
 ## Waiting on purpose
 

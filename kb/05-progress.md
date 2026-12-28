@@ -92,6 +92,7 @@ Machines are bought, moved and sold while the factory works (E13-S04), as the bo
 How fast people are is found out from the jobs that they finish (E20-S01), in data/factory-with-learned-speeds.json: everybody starts as average, and after two weeks half of the speeds are less than
 4% off. No method can see a true one. Not knowing them costs the expert rule $632 ± 274 a week, the network $642 ± 136, and in the mega factory the expert rule $6,191 ± 1,744. A boss can give a table
 of finished jobs (`--past-jobs`), but it earns nothing that one can measure.
+`bikefactory advice` tries every purchase and every sale and says what to buy first (E13-S05), in the terminal; the page gets it with E15-S05. Today: a paint booth with the expert rule, nothing with the network.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 

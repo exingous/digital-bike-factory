@@ -1,5 +1,6 @@
 """Command line: `bikefactory show factory|floor|machines|money|day|genetic`, `run`, `money`,
-`compare`, `tune`, `train genetic|network|all`, `studio`, `publish`, `judge` and `schema` (D-012).
+`compare`, `advice`, `tune`, `train genetic|network|all`, `studio`, `publish`, `judge` and
+`schema` (D-012).
 
 Every number comes from the loaders, workload.py, the Rust code, results.py, comparison.py,
 genetic.py, learning.py and final.py: this module, report.py, money_report.py and final_report.py
@@ -23,6 +24,7 @@ from typing import get_args
 
 from bikefactory_core import minutes_for_job
 
+from bikefactory.advice import advice_text, advise
 from bikefactory.aim import aim, in_words
 from bikefactory.comparison import (
     FEWEST_WEEKS,
@@ -146,6 +148,7 @@ from bikefactory.workload import eligible_workers, raw_load
 
 DEFAULT_FACTORY = Path("data/factory.json")
 WITH_OFFERS = Path("data/factory-with-machines-to-buy.json")
+WITH_SEASONS = Path("data/factory-with-seasons.json")
 
 Handler = Callable[[argparse.Namespace], str]
 
@@ -485,14 +488,18 @@ def _legend(factory: Factory, drawn: FactoryMap) -> str:
     )
 
 
+def _no_offers(file: str | Path) -> str:
+    return (
+        f'{file}: no machine is offered (no "machines_to_buy" in the file). '
+        f"{WITH_OFFERS} shows what that looks like"
+    )
+
+
 def _show_machines(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
     offers = factory.machines_to_buy
     if not offers:
-        raise DataError(
-            f'{args.factory}: no machine is offered (no "machines_to_buy" in the file). '
-            f"{WITH_OFFERS} shows what that looks like"
-        )
+        raise DataError(_no_offers(args.factory))
 
     def shown(price: float) -> str:
         return amount(cents(price), money_of(factory).currency)
@@ -683,6 +690,16 @@ def _check_folder_of(file: Path) -> None:
     """Better before a long search than after."""
     if not file.parent.is_dir():
         raise FileNotFoundError(f"no folder {file.parent}/ to write {file.name} in")
+
+
+def _advice(args: argparse.Namespace) -> str:
+    factory, method = load_factory(args.factory), method_called(args.rule)
+    if not factory.machines_to_buy:
+        raise DataError(_no_offers(args.factory))
+    advice = advise(factory, method.rule, args.runs, args.cores, say=_say)
+    # The answer comes first, also before a warning.
+    doubts = (_warning(factory, [method]) + _beginner(method)).rstrip()
+    return "\n\n".join(filter(None, [advice_text(factory, args.factory, advice), doubts]))
 
 
 def _tune(args: argparse.Namespace) -> str:
@@ -1445,6 +1462,27 @@ def build_parser() -> argparse.ArgumentParser:
     _add_cores_option(compare_)
     _add_factory_option(compare_)
     compare_.set_defaults(handler=_compare)
+
+    advice = commands.add_parser(
+        "advice", help="say which machine to buy or to sell first, and what that earns"
+    )
+    advice.add_argument(
+        "--rule",
+        choices=get_args(RuleName),
+        default="expert",
+        help="who runs the factory (default: expert)",
+    )
+    advice.add_argument(
+        "--runs",
+        type=_weeks_to_compare,
+        default=64,
+        metavar="N",
+        help=f"how many runs judge, {FEWEST_WEEKS} or more, and half as many others choose "
+        "(default: 64). 4 times as many take 4 times as long and halve the margins",
+    )
+    _add_cores_option(advice)
+    _add_factory_option(advice, default=WITH_SEASONS)
+    advice.set_defaults(handler=_advice)
 
     tune_ = commands.add_parser("tune", help="search for the settings of the expert rule")
     tune_.add_argument("--seed", type=int, default=1, help="same seed, same settings (default: 1)")

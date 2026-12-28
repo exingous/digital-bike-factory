@@ -1853,7 +1853,7 @@ No extra notes.
 
 > As Leo, I want to know what a brain that thinks about money earns, so that its value is an amount of money.
 
-As E12-S07 (train all, publish, judge), with profit as the goal (D-046) and new test weeks. The rules of D-037 stay, except that the headline is money. It comes when the product is finished; Claude tells Leo that it is ready, and Leo starts it (D-032). It turns all the choices on. No rule answers for the network (D-052). To keep learning and permission apart, the methods of E15-S04 also play with the new choices answered by the rule by hand (D-046). The report also says what aiming for profit costs in bikes on time, against the networks of E12-S07.
+As E12-S07 (train all, publish, judge), with profit as the goal (D-046) and new test weeks. The rules of D-037 stay, except that the headline is money. It comes when the product is finished; Claude tells Leo that it is ready, and Leo starts it (D-032). It turns all the choices on. No rule answers for the network (D-052). To keep learning and permission apart, the methods of E15-S04 also play with the new choices answered by the rule by hand (D-046). The report also says what aiming for profit costs in bikes on time, against the networks of E12-S07. For the best purchase of `bikefactory advice` it also says what training again for the new factory adds (left out of E13-S05, because nothing was to be trained).
 
 **Acceptance criteria**
 
@@ -2031,7 +2031,7 @@ Switches on in data/factory.json: refusing, converting, 220 orders a day (D-048,
 
 > As a factory owner, I want to ask 'this is what I have, what can I do next?', so that the simulator is useful to me.
 
-D-056, step 3: the advice for the factory that was described. It tries one change at a time in the simulator: a machine converted for good, one more worker able to do a step, one more cart, one more machine. Not learning, but measuring; E13 later lets the brain buy. What was measured and does not pay (overtime, Saturdays, temporary workers, another firm: research_notes/choices) is worth a line too, and so is what does for good: a third mechanic from 12:00 to 20:00 brings $1,904 a week and costs $1,440. Also one person fewer at a step and shift, when there are too few orders for long (Leo, D-072): how many are needed, never who (D-064).
+D-056, step 3: the advice for the factory that was described. It tries one change at a time in the simulator: a machine converted for good, one more worker able to do a step, one more cart, one more machine. Not learning, but measuring; E13 later lets the brain buy. What was measured and does not pay (overtime, Saturdays, temporary workers, another firm: research_notes/choices) is worth a line too, and so is what does for good: a third mechanic from 12:00 to 20:00 brings $1,904 a week and costs $1,440. Also one person fewer at a step and shift, when there are too few orders for long (Leo, D-072): how many are needed, never who (D-064). The search is there in rust/src/advice.rs (E13-S05), for machines only. It never plays by itself, so Web Workers can share the runs. Add conversions, one more or one fewer person and a cart as more kinds of `Try`, and call the command `advice`, which exists.
 
 **Acceptance criteria**
 
