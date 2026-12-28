@@ -1,0 +1,48 @@
+now 1440 unfinished 4489 rides 0
+step 0 places None taken 0 | paper 4047 waits 0 others 0 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 0 | 0:free/0on/0spot 1:free/0on/0spot 2:free/0on/0spot
+step 1 places Some(24) taken 20 | paper 0 waits 0 others 20 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 0 | 
+step 2 places Some(20) taken 20 | paper 0 waits 20 others 0 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 119 | 3:free/0on/0spot 4:free/0on/0spot 5:free/0on/0spot 6:free/0on/0spot 7:free/0on/0spot
+step 3 places Some(12) taken 12 | paper 0 waits 10 others 2 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 4 | 8:free/0on/0spot 9:free/0on/0spot 10:free/0on/0spot
+step 4 places Some(144) taken 143 | paper 0 waits 60 others 83 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 0 | 11:BLOCKED/11on/0spot 12:free/0on/0spot
+step 5 places Some(24) taken 21 | paper 0 waits 1 others 20 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 0 | 13:free/0on/0spot 14:free/0on/0spot 15:free/0on/0spot 16:free/0on/0spot
+step 6 places Some(36) taken 36 | paper 0 waits 10 others 26 place kept from elsewhere 0 coming 0 beside 0 | blocked before 11 elsewhere 8 | 17:free/0on/0spot 18:free/0on/0spot 19:free/0on/0spot
+step 7 places Some(72) taken 68 | paper 0 waits 51 others 17 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 0 | 20:free/0on/0spot 21:BLOCKED/3on/0spot 22:free/0on/0spot 23:BLOCKED/4on/0spot 24:BLOCKED/4on/0spot 25:BLOCKED/4on/0spot 26:free/0on/0spot 27:free/0on/0spot 28:free/0on/0spot
+step 8 places Some(72) taken 72 | paper 0 waits 72 others 0 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 48 | 
+step 9 places Some(24) taken 24 | paper 0 waits 9 others 15 place kept from elsewhere 0 coming 0 beside 0 | blocked before 15 elsewhere 4 | 29:free/0on/0spot 30:free/0on/0spot 31:free/0on/0spot
+
+now 2880 unfinished 4000 rides 0
+step 0 places None taken 0 | paper 3521 waits 0 others 0 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 0 | 0:BLOCKED/4on/0spot 1:BLOCKED/4on/0spot 2:BLOCKED/2on/0spot
+step 1 places Some(24) taken 20 | paper 0 waits 0 others 20 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 0 | 
+step 2 places Some(20) taken 20 | paper 0 waits 20 others 0 place kept from elsewhere 0 coming 0 beside 0 | blocked before 10 elsewhere 255 | 3:BLOCKED/1on/0spot 4:free/0on/0spot 5:BLOCKED/2on/0spot 6:BLOCKED/1on/0spot 7:free/0on/0spot
+step 3 places Some(12) taken 12 | paper 0 waits 4 others 8 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 0 | 8:free/0on/0spot 9:free/0on/0spot 10:free/0on/0spot
+step 4 places Some(144) taken 144 | paper 0 waits 99 others 45 place kept from elsewhere 0 coming 0 beside 0 | blocked before 4 elsewhere 0 | 11:BLOCKED/7on/0spot 12:BLOCKED/12on/0spot
+step 5 places Some(24) taken 24 | paper 0 waits 4 others 20 place kept from elsewhere 0 coming 0 beside 0 | blocked before 1 elsewhere 0 | 13:free/0on/0spot 14:free/0on/0spot 15:free/0on/0spot 16:free/0on/0spot
+step 6 places Some(36) taken 36 | paper 0 waits 6 others 30 place kept from elsewhere 0 coming 0 beside 0 | blocked before 18 elsewhere 1 | 17:BLOCKED/2on/0spot 18:BLOCKED/2on/0spot 19:BLOCKED/2on/0spot
+step 7 places Some(72) taken 72 | paper 0 waits 5 others 67 place kept from elsewhere 0 coming 0 beside 0 | blocked before 6 elsewhere 0 | 20:BLOCKED/4on/0spot 21:BLOCKED/4on/0spot 22:BLOCKED/4on/0spot 23:BLOCKED/4on/0spot 24:free/0on/0spot 25:free/0on/0spot 26:BLOCKED/1on/0spot 27:BLOCKED/1on/0spot 28:free/0on/0spot
+step 8 places Some(72) taken 70 | paper 0 waits 24 others 46 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 0 | 
+step 9 places Some(24) taken 24 | paper 0 waits 4 others 20 place kept from elsewhere 0 coming 0 beside 0 | blocked before 18 elsewhere 0 | 29:free/0on/0spot 30:free/0on/0spot 31:free/0on/0spot
+
+now 5760 unfinished 3317 rides 0
+step 0 places None taken 0 | paper 2836 waits 0 others 0 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 0 | 0:BLOCKED/4on/0spot 1:BLOCKED/4on/0spot 2:BLOCKED/4on/0spot
+step 1 places Some(24) taken 20 | paper 0 waits 0 others 20 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 0 | 
+step 2 places Some(20) taken 20 | paper 0 waits 20 others 0 place kept from elsewhere 0 coming 0 beside 0 | blocked before 12 elsewhere 329 | 3:BLOCKED/2on/0spot 4:BLOCKED/2on/0spot 5:BLOCKED/2on/0spot 6:BLOCKED/2on/0spot 7:BLOCKED/2on/0spot
+step 3 places Some(12) taken 12 | paper 0 waits 6 others 6 place kept from elsewhere 0 coming 0 beside 0 | blocked before 5 elsewhere 3 | 8:BLOCKED/2on/0spot 9:BLOCKED/2on/0spot 10:BLOCKED/2on/0spot
+step 4 places Some(144) taken 144 | paper 0 waits 43 others 101 place kept from elsewhere 0 coming 0 beside 0 | blocked before 11 elsewhere 1 | 11:BLOCKED/2on/0spot 12:BLOCKED/5on/0spot
+step 5 places Some(24) taken 23 | paper 0 waits 3 others 20 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 0 | 13:BLOCKED/1on/0spot 14:BLOCKED/1on/0spot 15:BLOCKED/1on/0spot 16:BLOCKED/1on/0spot
+step 6 places Some(36) taken 36 | paper 0 waits 5 others 31 place kept from elsewhere 0 coming 0 beside 0 | blocked before 11 elsewhere 0 | 17:BLOCKED/2on/0spot 18:BLOCKED/2on/0spot 19:BLOCKED/1on/0spot
+step 7 places Some(72) taken 72 | paper 0 waits 5 others 67 place kept from elsewhere 0 coming 0 beside 0 | blocked before 5 elsewhere 0 | 20:BLOCKED/2on/0spot 21:BLOCKED/4on/0spot 22:BLOCKED/3on/0spot 23:BLOCKED/4on/0spot 24:BLOCKED/4on/0spot 25:BLOCKED/1on/0spot 26:free/0on/0spot 27:free/0on/0spot 28:free/0on/0spot
+step 8 places Some(72) taken 68 | paper 0 waits 0 others 68 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 0 | 
+step 9 places Some(24) taken 24 | paper 0 waits 4 others 20 place kept from elsewhere 0 coming 0 beside 0 | blocked before 18 elsewhere 0 | 29:free/0on/0spot 30:free/0on/0spot 31:free/0on/0spot
+
+now 14400 unfinished 12577 rides 0
+step 0 places None taken 1 | paper 12118 waits 0 others 0 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 0 | 0:BLOCKED/4on/0spot 1:BLOCKED/4on/0spot 2:BLOCKED/4on/0spot
+step 1 places Some(24) taken 20 | paper 0 waits 0 others 20 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 0 | 
+step 2 places Some(20) taken 20 | paper 0 waits 20 others 0 place kept from elsewhere 0 coming 0 beside 0 | blocked before 12 elsewhere 371 | 3:BLOCKED/2on/0spot 4:BLOCKED/2on/0spot 5:BLOCKED/2on/0spot 6:BLOCKED/2on/0spot 7:BLOCKED/2on/0spot
+step 3 places Some(12) taken 9 | paper 0 waits 1 others 8 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 0 | 8:BLOCKED/1on/0spot 9:BLOCKED/2on/0spot 10:BLOCKED/2on/0spot
+step 4 places Some(144) taken 144 | paper 0 waits 7 others 137 place kept from elsewhere 0 coming 0 beside 0 | blocked before 15 elsewhere 2 | 11:BLOCKED/2on/0spot 12:BLOCKED/4on/0spot
+step 5 places Some(24) taken 20 | paper 0 waits 0 others 20 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 0 | 13:free/0on/0spot 14:free/0on/0spot 15:free/0on/0spot 16:out/0on/0spot
+step 6 places Some(36) taken 36 | paper 0 waits 4 others 32 place kept from elsewhere 0 coming 0 beside 0 | blocked before 6 elsewhere 0 | 17:free/0on/0spot 18:out/0on/0spot 19:free/0on/0spot
+step 7 places Some(72) taken 71 | paper 0 waits 3 others 68 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 0 | 20:BLOCKED/2on/0spot 21:BLOCKED/2on/0spot 22:BLOCKED/1on/0spot 23:BLOCKED/4on/0spot 24:BLOCKED/4on/0spot 25:free/0on/0spot 26:free/0on/0spot 27:free/0on/0spot 28:free/0on/0spot
+step 8 places Some(72) taken 68 | paper 0 waits 0 others 68 place kept from elsewhere 0 coming 0 beside 0 | blocked before 0 elsewhere 0 | 
+step 9 places Some(24) taken 24 | paper 0 waits 4 others 20 place kept from elsewhere 0 coming 0 beside 0 | blocked before 13 elsewhere 0 | 29:free/0on/0spot 30:free/0on/0spot 31:free/0on/0spot
+

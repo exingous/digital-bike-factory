@@ -377,6 +377,7 @@ impl Simulation {
             places,
             taken: 0,
             blocked: Vec::new(),
+            elsewhere: Vec::new(),
         };
         let coming = in_order_of_arrival(&factory, orders);
         let machines = factory.numbers.machine_steps.iter().copied().map(machine);
@@ -398,6 +399,8 @@ impl Simulation {
             loading: None,
             carts: vec![cart; how_many],
             stock: Vec::new(),
+            rules: crate::floor::CartRules::default(),
+            ever_elsewhere: false,
         };
         let inputs = Inputs {
             learning: Learning::begin(&mut factory, &past_jobs),
@@ -440,6 +443,11 @@ impl Simulation {
 
     pub fn floor(&self) -> &Floor {
         &self.floor
+    }
+
+    /// LAB: from now on the carts follow these rules.
+    pub fn follow(&mut self, rules: crate::floor::CartRules) {
+        self.floor.rules = rules;
     }
 
     /// The week and the shift for which seasonal people can be asked now (D-073). Asked before everything
@@ -1520,6 +1528,10 @@ impl Simulation {
     /// If there is a free place before this step, the bike that has been blocked the longest gets
     /// it. Called for each bike that starts, and that frees one place at most.
     fn let_one_in(&mut self, step: usize) {
+        if self.floor.ever_elsewhere {
+            self.let_one_in_from_anywhere(step);
+            return;
+        }
         let area = &mut self.floor.areas[step];
         if area.blocked.is_empty() || !area.has_room() {
             return;
@@ -1536,6 +1548,170 @@ impl Simulation {
         };
         if self.set_off(bike) {
             self.record(What::MovedOn(bike));
+        }
+    }
+
+    /// LAB: does a bike without a place stand on the exit spot? Then nobody passes.
+    fn no_way_out(&self, machine: usize) -> bool {
+        self.floor.machines[machine].exit_spot.iter().any(|&bike| {
+            matches!(self.floor.bikes[bike].state, BikeState::OnTheWay { leg: Leg::Beside, .. })
+        })
+    }
+
+    /// LAB: gives a free place before this step to who frees a machine by it, else to who has asked for the longest.
+    fn let_one_in_from_anywhere(&mut self, step: usize) -> bool {
+        if !self.floor.areas[step].has_room() {
+            return false;
+        }
+        let area = &self.floor.areas[step];
+        let mut best: Option<((u64, bool, u64, usize), usize)> = None;
+        for &bike in area.blocked.iter().chain(&area.elsewhere) {
+            let frees = match self.floor.bikes[bike].state {
+                BikeState::Blocked { machine, .. } if !self.no_way_out(machine) => true,
+                BikeState::OnTheWay { machine, leg: Leg::Beside, .. } => {
+                    self.floor.machines[machine].state == MachineState::Blocked
+                }
+                BikeState::OnTheWay { leg: Leg::Machine, .. } => true,
+                BikeState::OnTheWay { leg: Leg::ExitSpot { cart: None, .. }, .. }
+                | BikeState::OnTheWay { leg: Leg::Area { ready: false, .. }, .. } => false,
+                _ => continue, // it can't be told now
+            };
+            let rank = (self.gets_a_place(bike, step), !frees, self.floor.bikes[bike].asks_since, bike);
+            if best.is_none_or(|(first, _)| rank < first) {
+                best = Some((rank, bike));
+            }
+        }
+        let Some((_, place)) = best else {
+            return false;
+        };
+        self.floor.areas[step].taken += 1;
+        self.floor.areas[step].blocked.retain(|&bike| bike != place);
+        let now = self.floor.now;
+        let bike = &mut self.floor.bikes[place];
+        match &mut bike.state {
+            &mut BikeState::Blocked { machine, next_step, .. } => {
+                let bike = BlockedBike { bike: place, machine, next_step };
+                if self.set_off(bike) {
+                    self.record(What::MovedOn(bike));
+                }
+            }
+            BikeState::OnTheWay { leg, .. } => {
+                match leg {
+                    Leg::Beside => *leg = Leg::ExitSpot { since: now, cart: None },
+                    Leg::Area { ready, .. } => {
+                        *ready = true;
+                        return true; // it stays in the list until a cart takes it, so that carts find it
+                    }
+                    _ => {}
+                }
+                // It had not left yet: it goes to its own area at once.
+                let via = bike.via.take();
+                self.floor.areas[step].elsewhere.retain(|&bike| bike != place);
+                if let Some(area) = via {
+                    self.floor.areas[area].taken -= 1;
+                }
+            }
+            _ => {}
+        }
+        true
+    }
+
+    /// LAB: the lowest gets the free place.
+    fn gets_a_place(&self, bike: usize, step: usize) -> u64 {
+        let order = &self.floor.bikes[bike].order;
+        let paints = step == self.inputs.factory.numbers.paint_step;
+        match self.floor.rules.gets {
+            1 => order.deadline,
+            2 => !order.rush as u64,
+            5 => self.floor.bikes[bike].via.is_none() as u64,
+            3 if paints => {
+                let mut machines = self.floor.machines.iter().filter(|machine| machine.step == step);
+                !machines.any(|machine| machine.colour == order.colour) as u64
+            }
+            4 if paints => {
+                let there = |&&other: &&usize| {
+                    let other = &self.floor.bikes[other];
+                    let comes = match other.state {
+                        BikeState::WaitingFor { step: at } => at == step,
+                        BikeState::OnTheWay { next_step, leg, .. } => next_step == step && leg != Leg::Beside && other.via.is_none(),
+                        _ => false,
+                    };
+                    comes && other.order.colour == order.colour
+                };
+                u64::MAX - self.floor.unfinished.iter().filter(there).count() as u64
+            }
+            _ => 0,
+        }
+    }
+
+    /// LAB: the closest area with room for a bike of another step.
+    fn another_area(&self, machine: usize, step: usize) -> Option<usize> {
+        let map = &self.inputs.factory.carts.as_ref()?.map;
+        let keep = self.floor.rules.keep.max(1) as usize;
+        let metres = |other: usize| map.metres[machine][map.area(other)] + map.metres[map.area(other)][map.area(step)];
+        let has_room = |&other: &usize| {
+            let area = &self.floor.areas[other];
+            let keep = |places: usize| if keep > 100 { (places * (keep - 100)).div_ceil(100).max(1) } else { keep };
+            other != step && area.places.is_some_and(|places| area.taken + keep(places) < places)
+        };
+        (0..self.floor.areas.len()).filter(has_room).min_by_key(|&other| (metres(other), other))
+    }
+
+    /// LAB: bikes that are stuck on a machine go where the rules say, until nothing changes any more.
+    fn relieve(&mut self) {
+        let put = self.floor.rules.put;
+        self.floor.ever_elsewhere |= put > 0 || self.floor.rules.gets > 0;
+        if !self.floor.ever_elsewhere || self.floor.carts.is_empty() {
+            return;
+        }
+        let mut goes_on = true;
+        while goes_on {
+            goes_on = false;
+            for step in 0..self.floor.areas.len() {
+                while self.let_one_in_from_anywhere(step) {
+                    goes_on = true;
+                }
+                for place in self.floor.areas[step].blocked.clone() {
+                    let BikeState::Blocked { machine, next_step, .. } = self.floor.bikes[place].state else { continue };
+                    let spot_is_free = self.floor.machines[machine].exit_spot.len() < self.inputs.factory.bikes_at_once(machine);
+                    let bike = BlockedBike { bike: place, machine, next_step };
+                    if matches!(put, 1 | 3) && spot_is_free {
+                        self.floor.machines[machine].exit_spot.push(place);
+                        self.floor.bikes[place].state = BikeState::OnTheWay { machine, next_step, leg: Leg::Beside };
+                        self.one_is_off(machine);
+                    } else if put == 2 && !self.no_way_out(machine) && let Some(other) = self.another_area(machine, step) {
+                        self.floor.areas[other].taken += 1;
+                        self.floor.bikes[place].via = Some(other);
+                        self.set_off(bike);
+                    } else {
+                        continue;
+                    }
+                    self.floor.areas[step].blocked.retain(|&bike| bike != place);
+                    self.floor.areas[step].elsewhere.push(place);
+                    self.record(What::MovedOn(bike));
+                    goes_on = true;
+                }
+            }
+            if put < 2 {
+                continue;
+            }
+            // Who stands in the way beside a stuck machine is put elsewhere.
+            for machine in 0..self.floor.machines.len() {
+                if self.floor.machines[machine].state != MachineState::Blocked {
+                    continue;
+                }
+                for place in self.floor.machines[machine].exit_spot.clone() {
+                    let BikeState::OnTheWay { next_step, leg: Leg::Beside, .. } = self.floor.bikes[place].state else { continue };
+                    if let Some(other) = self.another_area(machine, next_step) {
+                        self.floor.areas[other].taken += 1;
+                        let since = self.floor.now;
+                        let bike = &mut self.floor.bikes[place];
+                        bike.via = Some(other);
+                        bike.state = BikeState::OnTheWay { machine, next_step, leg: Leg::ExitSpot { since, cart: None } };
+                        goes_on = true;
+                    }
+                }
+            }
         }
     }
 
@@ -1588,11 +1764,12 @@ impl Simulation {
 
     /// Sends idle carts to the bikes that wait for one, as long as there are both.
     fn send_carts(&mut self) {
+        self.relieve();
         while let Some(ride) = next_ride(&self.inputs.factory, &self.floor) {
             let others = who_rides_along(&self.floor, &ride);
             for bike in std::iter::once(ride.bike).chain(others.iter().copied()) {
                 if let BikeState::OnTheWay {
-                    leg: Leg::ExitSpot { cart, .. },
+                    leg: Leg::ExitSpot { cart, .. } | Leg::Area { cart, .. },
                     ..
                 } = &mut self.floor.bikes[bike].state
                 {
@@ -1622,8 +1799,15 @@ impl Simulation {
                         step: ride.next_step,
                     };
                 }
+                if ride.to_area != ride.next_step {
+                    self.floor.bikes[ride.bike].state = BikeState::OnTheWay {
+                        machine: ride.machine,
+                        next_step: ride.next_step,
+                        leg: Leg::Area { since: now, ready: false, cart: None },
+                    };
+                }
                 self.floor.carts[cart] = Cart {
-                    before_step: Some(ride.next_step),
+                    before_step: Some(ride.to_area),
                     ride: None,
                     others: Vec::new(),
                 };
@@ -1635,6 +1819,17 @@ impl Simulation {
     /// for the spot on the machine, also on a broken one, they move there.
     fn fetch(&mut self, ride: Ride) {
         let Ride { machine, .. } = ride;
+        if let Some(area) = ride.from_area {
+            let bike = &mut self.floor.bikes[ride.bike];
+            if let BikeState::OnTheWay { leg, .. } = &mut bike.state {
+                *leg = Leg::Cart(ride.cart);
+            }
+            bike.via = None;
+            self.floor.areas[ride.next_step].elsewhere.retain(|&bike| bike != ride.bike);
+            self.floor.areas[area].taken -= 1;
+            self.let_one_in(area);
+            return;
+        }
         let bikes = &mut self.floor.bikes;
         self.floor.machines[machine].exit_spot.retain(|&bike| {
             let BikeState::OnTheWay { leg, .. } = &mut bikes[bike].state else {
@@ -1733,8 +1928,11 @@ impl Simulation {
         };
         // Would it block a machine that itself has to empty that area?
         let is_put_aside = factory.does_one_from(machine, next_step);
+        bike.asks_since = now;
+        let no_way_out = self.floor.ever_elsewhere && self.no_way_out(machine);
+        let bike = &mut self.floor.bikes[place];
         let area = &mut self.floor.areas[next_step];
-        if area.has_room() || is_put_aside {
+        if !no_way_out && (area.has_room() || is_put_aside) {
             area.taken += 1;
             self.set_off(leaving);
             return;
@@ -1960,6 +2158,8 @@ fn in_order_of_arrival(factory: &Factory, orders: Vec<Order>) -> Vec<Bike> {
             same_order_before: None,
             has_material_until: 0,
             state,
+            via: None,
+            asks_since: 0,
         });
     }
     // Orders of the same minute keep the order of the file.

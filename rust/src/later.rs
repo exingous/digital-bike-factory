@@ -148,7 +148,7 @@ impl<'a> Ahead<'a> {
                         cart: Some(cart), ..
                     },
                 ..
-            } => self.floor.carts[cart].ride,
+            } if bike.via.is_none() => self.floor.carts[cart].ride,
             _ => None,
         };
         let ways = |step| self.factory.ways_after(step, &bike.order);

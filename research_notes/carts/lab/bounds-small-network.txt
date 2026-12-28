@@ -1,0 +1,8 @@
+small network today                   12,196        +0 ± 0   20s
+small network carts x0.75             12,201        +4 ± 26   21s
+small network carts x1.5              12,211       +15 ± 21   18s
+small network carts x5                12,222       +25 ± 26   18s
+small network places 1                11,308      -888 ± 167   17s
+small network no limit of places      11,003    -1,193 ± 166   19s
+small network both                    10,998    -1,199 ± 175   19s
+small network places 1, carts x5      11,343      -853 ± 161   20s

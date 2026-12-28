@@ -51,6 +51,29 @@ pub struct Floor {
     pub carts: Vec<Cart>,
     /// Each material of the factory file. Empty in a factory without stock.
     pub stock: Vec<InStock>,
+    /// LAB: the rules that the carts follow now.
+    pub rules: CartRules,
+    /// LAB: bikes were put elsewhere at least once in this run.
+    pub ever_elsewhere: bool,
+}
+
+/// LAB (DBF-1512). All 0 is the rule of D-035.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CartRules {
+    /// Which bike is fetched first, see `carts::priority`.
+    pub first: u8,
+    /// Where a bike goes whose area is full. 0: it stays on its machine. 1: beside its machine.
+    /// 2: into another area. 3: beside, and into another area as soon as it stands in the way there.
+    pub put: u8,
+    /// Another area must have more free places than this, after it. At least 1, or all could stand still.
+    /// 150: half of its places.
+    pub keep: u8,
+    /// Not 0: another order among equally close bikes. A rule that means nothing, to see what luck brings.
+    pub luck: u64,
+    /// Who gets a place that becomes free before a full step. 0: who has waited the longest. 1: the closest
+    /// deadline. 2: a rush order. 3, before Paint: a colour that a machine there has now. 4, before Paint: the
+    /// colour that most bikes there have. 5: a bike that stands in another area, before one that blocks its machine.
+    pub gets: u8,
 }
 
 impl Floor {
@@ -118,6 +141,8 @@ pub struct Area {
     /// The bikes that are blocked on a machine because no place here is free, as places in
     /// `Floor::bikes`. The first one gets the next place.
     pub blocked: Vec<usize>,
+    /// LAB: bikes that have to come here and have no place here yet, but are off their machine.
+    pub elsewhere: Vec<usize>,
 }
 
 impl Area {
@@ -139,6 +164,10 @@ pub struct Bike {
     /// factory without stock.
     pub has_material_until: usize,
     pub state: BikeState,
+    /// LAB: the area of another step where it has a place, or stands.
+    pub via: Option<usize>,
+    /// LAB: since when it wants a place before its next step.
+    pub asks_since: u64,
 }
 
 impl Bike {
@@ -210,6 +239,10 @@ pub enum Leg {
     ExitSpot { since: u64, cart: Option<usize> },
     /// On this cart. `Floor::carts` says when it arrives.
     Cart(usize),
+    /// LAB: on the exit spot, without a place anywhere. No cart comes.
+    Beside,
+    /// LAB: in the area `Bike::via`. `ready`: it has a place before its next step now.
+    Area { since: u64, ready: bool, cart: Option<usize> },
 }
 
 #[derive(Clone, Debug)]

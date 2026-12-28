@@ -1,0 +1,8 @@
+SAME
+fact {} expert   nearest                                      beside      0 elsewhere      0 unfinished (0, 0, 0, 0, 0, 0) blocked h 210 rides 7573 driven 10948 profit 25,860 2s
+fact {} expert   beside                                       beside 991821 elsewhere      0 unfinished (0, 0, 0, 0, 0, 0) blocked h 164 rides 7573 driven 11002 profit 26,865 2s
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/886233317136/scratchpad/carts/check.py", line 7, in <module>
+    t = time.time(); r = core.check_lab([x.with_rules(*RULES[label]) for x in runs], rule_for_rust(rule), 4)
+                         ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: minute 58: area 2 counts 3 and holds 2

@@ -339,6 +339,56 @@ mod bikefactory_core {
         Ok(played.into_iter().map(summary_numbers).collect())
     }
 
+    /// LAB: see `lab.rs`. For each run: its profit, and for each day what is known in the morning and the profit
+    /// of the whole run with each of the rules for that day.
+    #[pyfunction]
+    fn day_by_day(
+        py: Python<'_>,
+        runs: Vec<PyRef<'_, Simulation>>,
+        rule: PythonRule,
+        options: Vec<(u8, u8, u8, u64, u8)>,
+        greedy: bool,
+        cores: usize,
+    ) -> PyResult<Vec<(f64, Vec<(Vec<f64>, Vec<f64>)>)>> {
+        let rule = rule.into_rule().map_err(PyValueError::new_err)?;
+        let starts: Vec<_> = runs.iter().map(|run| &run.0).collect();
+        let options: Vec<_> = options
+            .into_iter()
+            .map(|(first, put, keep, luck, gets)| crate::floor::CartRules { first, put, keep, luck, gets })
+            .collect();
+        py.detach(|| {
+            play_many::on_many_cores(starts.len(), cores, |n| {
+                crate::lab::day_by_day(starts[n], &rule, &options, greedy)
+            })
+        })
+        .map_err(PyValueError::new_err)
+    }
+
+    /// LAB: hours in which machines were blocked, minutes that carts drove, rides.
+    #[pyfunction]
+    fn jams(py: Python<'_>, runs: Vec<PyRef<'_, Simulation>>, rule: PythonRule, cores: usize) -> PyResult<Vec<(f64, f64, f64)>> {
+        let rule = rule.into_rule().map_err(PyValueError::new_err)?;
+        let starts: Vec<_> = runs.iter().map(|run| &run.0).collect();
+        py.detach(|| play_many::on_many_cores(starts.len(), cores, |n| crate::lab::jams(starts[n], &rule)))
+            .map_err(PyValueError::new_err)
+    }
+
+    /// LAB
+    #[pyfunction]
+    fn dump_lab(run: PyRef<'_, Simulation>, rule: PythonRule, minute: u64) -> PyResult<String> {
+        let rule = rule.into_rule().map_err(PyValueError::new_err)?;
+        crate::lab::dump(&run.0, &rule, minute).map_err(PyValueError::new_err)
+    }
+
+    /// LAB
+    #[pyfunction]
+    fn check_lab(py: Python<'_>, runs: Vec<PyRef<'_, Simulation>>, rule: PythonRule, cores: usize) -> PyResult<Vec<(usize, usize, usize)>> {
+        let rule = rule.into_rule().map_err(PyValueError::new_err)?;
+        let starts: Vec<_> = runs.iter().map(|run| &run.0).collect();
+        py.detach(|| play_many::on_many_cores(starts.len(), cores, |n| crate::lab::check(starts[n], &rule)))
+            .map_err(PyValueError::new_err)
+    }
+
     fn summary_numbers(run: Summary) -> SummaryNumbers {
         (
             run.score,
@@ -851,6 +901,13 @@ mod bikefactory_core {
 
         fn copy(&self) -> Simulation {
             Simulation(self.0.clone())
+        }
+
+        /// LAB
+        fn with_rules(&self, first: u8, put: u8, keep: u8, luck: u64, gets: u8) -> Simulation {
+            let mut run = self.0.clone();
+            run.follow(crate::floor::CartRules { first, put, keep, luck, gets });
+            Simulation(run)
         }
 
         fn now(&self) -> u64 {

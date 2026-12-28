@@ -1,0 +1,8 @@
+mega  network today                   62,945        +0 ± 0   43s
+mega  network carts x0.75             61,676    -1,270 ± 1,140   47s
+mega  network carts x1.5              62,814      -132 ± 160   43s
+mega  network carts x5                62,934       -11 ± 117   48s
+mega  network places 1                52,921   -10,024 ± 5,491   58s
+mega  network no limit of places      59,019    -3,927 ± 1,162   67s
+mega  network both                    59,195    -3,750 ± 1,085   76s
+mega  network places 1, carts x5      56,483    -6,463 ± 3,980   64s

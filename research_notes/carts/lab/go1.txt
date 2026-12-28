@@ -1,0 +1,63 @@
+SAME
+fact {} expert   nearest                                      beside      0 elsewhere      0 unfinished (0, 0, 0, 0, 0, 0) blocked h 210 rides 7573 driven 10948 profit 25,860 1s
+fact {} expert   beside                                       beside 991821 elsewhere      0 unfinished (0, 0, 0, 0, 0, 0) blocked h 164 rides 7573 driven 11002 profit 26,865 2s
+fact {} expert   elsewhere, keep 1                            beside      0 elsewhere 4724220 unfinished (0, 0, 0, 0, 0, 0) blocked h 315 rides 8646 driven 13141 profit 20,648 2s
+fact {} expert   elsewhere, keep 4                            beside      0 elsewhere 1063403 unfinished (0, 0, 0, 0, 0, 0) blocked h 186 rides 8102 driven 11990 profit 26,059 2s
+fact {} expert   beside, then elsewhere                       beside 1572891 elsewhere 3834542 unfinished (0, 0, 0, 0, 0, 0) blocked h 173 rides 8342 driven 12475 profit 23,836 2s
+fact {} expert   beside, then elsewhere + blocks, then idle   beside 1539586 elsewhere 3758923 unfinished (0, 0, 0, 0, 0, 0) blocked h 164 rides 8311 driven 12506 profit 24,381 2s
+fact {} network  nearest                                      beside      0 elsewhere      0 unfinished (0, 0, 0, 0, 0, 0) blocked h 131 rides 7573 driven 10936 profit 29,061 5s
+fact {} network  beside                                       beside 644249 elsewhere      0 unfinished (0, 0, 0, 0, 0, 0) blocked h 89 rides 7573 driven 11026 profit 29,758 5s
+fact {} network  elsewhere, keep 1                            beside      0 elsewhere 2366422 unfinished (0, 0, 0, 0, 0, 0) blocked h 139 rides 8975 driven 13321 profit 27,750 5s
+fact {} network  elsewhere, keep 4                            beside      0 elsewhere 596823 unfinished (0, 0, 0, 0, 0, 0) blocked h 101 rides 8221 driven 12028 profit 29,159 5s
+fact {} network  beside, then elsewhere                       beside 858715 elsewhere 1569638 unfinished (0, 0, 0, 0, 0, 0) blocked h 59 rides 8256 driven 12142 profit 29,265 5s
+fact {} network  beside, then elsewhere + blocks, then idle   beside 891621 elsewhere 1671328 unfinished (0, 0, 0, 0, 0, 0) blocked h 65 rides 8282 driven 12273 profit 29,217 5s
+fact {'places': 1} expert   nearest                                      beside      0 elsewhere      0 unfinished (0, 0, 0, 0, 0, 0) blocked h 333 rides 7573 driven 11063 profit 19,487 2s
+fact {'places': 1} expert   beside                                       beside 1414779 elsewhere      0 unfinished (0, 0, 0, 0, 0, 0) blocked h 246 rides 7573 driven 11061 profit 21,620 2s
+fact {'places': 1} expert   elsewhere, keep 1                            beside      0 elsewhere 1877111 unfinished (0, 0, 0, 0, 0, 0) blocked h 416 rides 8215 driven 12354 profit 13,679 2s
+fact {'places': 1} expert   elsewhere, keep 4                            beside      0 elsewhere  25113 unfinished (0, 0, 0, 0, 0, 0) blocked h 324 rides 7617 driven 11122 profit 19,425 2s
+fact {'places': 1} expert   beside, then elsewhere                       beside 1846943 elsewhere 1636770 unfinished (0, 0, 0, 0, 0, 0) blocked h 273 rides 7998 driven 11832 profit 18,196 2s
+fact {'places': 1} expert   beside, then elsewhere + blocks, then idle   beside 1845390 elsewhere 1623762 unfinished (0, 0, 0, 0, 0, 0) blocked h 271 rides 7991 driven 11860 profit 17,733 2s
+fact {'places': 1} network  nearest                                      beside      0 elsewhere      0 unfinished (0, 0, 0, 0, 0, 0) blocked h 283 rides 7573 driven 11149 profit 26,491 4s
+fact {'places': 1} network  beside                                       beside 1334777 elsewhere      0 unfinished (0, 0, 0, 0, 0, 0) blocked h 188 rides 7573 driven 11189 profit 28,151 5s
+fact {'places': 1} network  elsewhere, keep 1                            beside      0 elsewhere 1385885 unfinished (0, 0, 0, 0, 0, 0) blocked h 336 rides 8582 driven 13084 profit 23,889 4s
+fact {'places': 1} network  elsewhere, keep 4                            beside      0 elsewhere  15890 unfinished (0, 0, 0, 0, 0, 0) blocked h 288 rides 7613 driven 11216 profit 26,520 4s
+fact {'places': 1} network  beside, then elsewhere                       beside 1643114 elsewhere 1035730 unfinished (0, 0, 0, 0, 0, 0) blocked h 179 rides 8224 driven 12352 profit 27,148 5s
+fact {'places': 1} network  beside, then elsewhere + blocks, then idle   beside 1679557 elsewhere 1043725 unfinished (0, 0, 0, 0, 0, 0) blocked h 181 rides 8193 driven 12361 profit 27,260 5s
+mega {'places': 2} expert   nearest                                      beside      0 elsewhere      0 unfinished (0, 0) blocked h 560 rides 40234 driven 102214 profit 171,022 26s
+mega {'places': 2} expert   beside                                       beside 8968771 elsewhere      0 unfinished (0, 0) blocked h 600 rides 40234 driven 103962 profit 187,691 27s
+mega {'places': 2} expert   elsewhere, keep 1                            beside      0 elsewhere 21923693 unfinished (15740, 15280) blocked h 1362 rides 9694 driven 24125 profit -1,876,743 18s
+mega {'places': 2} expert   elsewhere, keep 4                            beside      0 elsewhere 36382454 unfinished (10823, 10817) blocked h 1165 rides 18834 driven 46377 profit -1,226,059 24s
+mega {'places': 2} expert   beside, then elsewhere                       beside 6829665 elsewhere 34006417 unfinished (11033, 11364) blocked h 1404 rides 18954 driven 47910 profit -1,280,114 25s
+mega {'places': 2} expert   beside, then elsewhere + blocks, then idle   beside 6814060 elsewhere 36453073 unfinished (12705, 12539) blocked h 1424 rides 15016 driven 38804 profit -1,485,095 33s
+mega {'places': 2} network  nearest                                      beside      0 elsewhere      0 unfinished (0, 0) blocked h 297 rides 40234 driven 101690 profit 270,221 43s
+mega {'places': 2} network  beside                                       beside 7090648 elsewhere      0 unfinished (0, 0) blocked h 250 rides 40234 driven 100433 profit 282,352 45s
+mega {'places': 2} network  elsewhere, keep 1                            beside      0 elsewhere 28165934 unfinished (14788, 14146) blocked h 1340 rides 11906 driven 29167 profit -1,813,965 44s
+mega {'places': 2} network  elsewhere, keep 4                            beside      0 elsewhere 54443898 unfinished (6786, 6929) blocked h 1087 rides 27229 driven 69124 profit -964,754 75s
+mega {'places': 2} network  beside, then elsewhere                       beside 7974302 elsewhere 38260769 unfinished (11201, 5594) blocked h 1367 rides 25262 driven 61362 profit -1,083,595 60s
+mega {'places': 2} network  beside, then elsewhere + blocks, then idle   beside 8197428 elsewhere 41057360 unfinished (12322, 11768) blocked h 1461 rides 16563 driven 42292 profit -1,574,308 76s
+# small, places -, expert, tuning runs 41001 to 41200; dollars a week against today; then quiet (<90), usual, busy (>110)
+nearest                                         33,327       +0 ± 0      | +0 ± 0 | +0 ± 0 | +0 ± 0   16s
+longest waiting                                 33,394      +67 ± 102    | +34 ± 78 | +126 ± 237 | +71 ± 200   16s
+closest deadline                                33,210     -118 ± 202    | -188 ± 427 | -26 ± 244 | -94 ± 258   12s
+rush first                                      33,361      +34 ± 101    | +19 ± 80 | +153 ± 261 | -3 ± 190   13s
+blocks a machine                                33,335       +8 ± 10     | +0 ± 0 | +5 ± 10 | +15 ± 22   16s
+next machine idle                               33,169     -158 ± 198    | -240 ± 454 | -105 ± 214 | -109 ± 206   19s
+blocks, then idle                               33,188     -139 ± 199    | -237 ± 454 | -71 ± 213 | -82 ± 209   16s
+emptiest next area                              33,348      +21 ± 113    | +1 ± 83 | +44 ± 287 | +29 ± 218   17s
+soonest in the way                              33,393      +66 ± 121    | +17 ± 87 | +90 ± 312 | +98 ± 232   14s
+luck 1                                          33,260      -67 ± 198    | -228 ± 419 | -37 ± 305 | +59 ± 236   15s
+luck 2                                          33,291      -36 ± 104    | -1 ± 80 | -103 ± 277 | -40 ± 196   14s
+luck 3                                          33,272      -55 ± 202    | -285 ± 452 | +225 ± 252 | +29 ± 213   14s
+luck 4                                          33,198     -129 ± 200    | -214 ± 444 | -67 ± 328 | -80 ± 208   14s
+luck 5                                          33,367      +39 ± 111    | +0 ± 82 | +90 ± 261 | +52 ± 217   15s
+luck 6                                          33,265      -62 ± 201    | -181 ± 438 | +238 ± 282 | -81 ± 228   16s
+luck 7                                          33,362      +35 ± 112    | -15 ± 83 | +49 ± 295 | +72 ± 214   15s
+luck 8                                          33,314      -13 ± 111    | -32 ± 75 | +75 ± 325 | -32 ± 205   15s
+beside                                          34,355   +1,028 ± 230    | +42 ± 445 | +904 ± 287 | +1,929 ± 202   17s
+elsewhere, keep 1                               28,414   -4,913 ± 722    | -855 ± 291 | -4,214 ± 1,281 | -8,704 ± 1,052   21s
+elsewhere, keep 2                               31,201   -2,127 ± 379    | -211 ± 133 | -2,019 ± 660 | -3,825 ± 629   18s
+elsewhere, keep 4                               33,376      +49 ± 203    | -67 ± 403 | -24 ± 338 | +179 ± 269   14s
+beside, then elsewhere                          31,824   -1,503 ± 471    | -140 ± 158 | -1,109 ± 729 | -2,843 ± 945   15s
+beside, then elsewhere, keep 2                  33,099     -228 ± 247    | +51 ± 136 | -314 ± 549 | -433 ± 498   14s
+beside + blocks, then idle                      34,445   +1,118 ± 170    | +245 ± 91 | +1,048 ± 349 | +1,900 ± 260   17s
+beside, then elsewhere + blocks, then idle      31,820   -1,507 ± 455    | -284 ± 505 | -978 ± 692 | -2,779 ± 822   19s

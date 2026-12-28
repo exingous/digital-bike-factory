@@ -1,0 +1,8 @@
+mega  expert  today                   55,820        +0 ± 0   34s
+mega  expert  carts x0.75             55,391      -428 ± 239   30s
+mega  expert  carts x1.5              55,763       -57 ± 118   32s
+mega  expert  carts x5                55,770       -50 ± 112   33s
+mega  expert  places 1               -22,240   -78,060 ± 22,415   43s
+mega  expert  no limit of places      53,846    -1,973 ± 1,229   47s
+mega  expert  both                    53,866    -1,953 ± 1,269   45s
+mega  expert  places 1, carts x5     -19,341   -75,160 ± 21,631   39s

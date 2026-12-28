@@ -1,0 +1,8 @@
+small expert  today                   10,969        +0 ± 0   12s
+small expert  carts x0.75             10,949       -20 ± 36   10s
+small expert  carts x1.5              10,983       +14 ± 43   11s
+small expert  carts x5                10,999       +30 ± 37   13s
+small expert  places 1                 8,831    -2,138 ± 178   11s
+small expert  no limit of places      12,764    +1,794 ± 164   10s
+small expert  both                    12,759    +1,790 ± 160   9s
+small expert  places 1, carts x5       8,918    -2,051 ± 169   9s
