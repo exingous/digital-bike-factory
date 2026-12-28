@@ -88,6 +88,7 @@ fn one_spelling(text: &Bound<PyString>) -> PyResult<String> {
 // `#[...]` lines ask PyO3 to write the code that connects the function to Python.
 #[pymodule]
 mod bikefactory_core {
+    use crate::advice;
     use crate::buying::Purchase;
     use crate::call_in::Call;
     use crate::carts::Ride;
@@ -572,6 +573,51 @@ mod bikefactory_core {
 
         fn now(&self) -> Value {
             self.0.now()
+        }
+    }
+
+    /// A Python class around the search for the machine to buy, see `advice.rs`.
+    #[pyclass]
+    struct Advice(advice::Advice);
+
+    #[pymethods]
+    impl Advice {
+        /// `file`: the factory as it was read. `judging`: how many runs judge.
+        #[new]
+        fn new(
+            file: Value,
+            factory: FactoryNumbers,
+            luck: LuckNumbers,
+            rule: PythonRule,
+            judging: usize,
+        ) -> PyResult<Advice> {
+            let rule = rule.into_rule().map_err(PyValueError::new_err)?;
+            advice::Advice::new(&file, factory, luck, rule, judging)
+                .map(Advice)
+                .map_err(PyValueError::new_err)
+        }
+
+        /// How many it needs now.
+        fn games(&self) -> usize {
+            self.0.games()
+        }
+
+        /// What each of these games earns. Only some of them, so that Python can be stopped in between.
+        fn play(
+            &self,
+            py: Python<'_>,
+            first: usize,
+            how_many: usize,
+            cores: usize,
+        ) -> PyResult<Vec<f64>> {
+            let play = |place| self.0.play(first + place);
+            // See `play_games`.
+            py.detach(|| play_many::on_many_cores(how_many, cores, play))
+                .map_err(PyValueError::new_err)
+        }
+
+        fn go_on(&mut self, earned: Vec<f64>) -> PyResult<Option<Value>> {
+            self.0.go_on(&earned).map_err(PyValueError::new_err)
         }
     }
 

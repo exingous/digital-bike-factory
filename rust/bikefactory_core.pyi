@@ -314,6 +314,33 @@ class _Network(TypedDict):
 # of `seasonal_facts()`, or a network.
 _Rule = str | Mapping[str, float] | Sequence[float] | _Network
 
+class _Tried(TypedDict):
+    """A machine that was bought or sold, to see what it brings. Amounts a week, but the prices."""
+
+    is_sale: bool
+    name: str
+    sentence: str  # as after `--change`
+    price: float
+    sold_for: float
+    is_too_expensive: bool
+    extra: float  # profit
+    margin: float
+    pays: bool  # clearly
+    costs: bool  # clearly
+    wears_off: float
+    weeks_until_it_is_there: float
+    weeks_until_paid_back: float | None  # None: never, or that isn't clear
+
+class _Advice(TypedDict):
+    found: Sequence[_Tried]  # what to do, one after the other
+    there_may_be_more: bool
+    only_looked_good: _Tried | None  # the runs that judge didn't confirm it
+    money_left: float
+    tried: Sequence[_Tried]  # each one alone in the factory of today
+    chosen_on: int
+    judged_on: int
+    orders_vary: bool
+
 def facts() -> list[tuple[str, str, float, float, float]]:
     """What the AI sees of a job, then of a repair (src/facts.rs): name, group, what the number is
     divided by, lowest and highest value."""
@@ -498,6 +525,21 @@ class Training:
         """Learns from these games. Gives its averages on the judging runs and the `numbers` of
         whoever played them, if the generation is over now."""
     def now(self) -> dict[str, Any]: ...
+
+class Advice:
+    """The search for the machine to buy or to sell first (src/advice.rs). Raises ValueError if
+    there is nothing to try. `file`: the factory as `json` has read it. `judging`: how many runs
+    judge."""
+
+    def __init__(
+        self, file: object, factory: _Factory, luck: _Luck, rule: _Rule, judging: int
+    ) -> None: ...
+    def games(self) -> int:
+        """How many it needs now."""
+    def play(self, first: int, how_many: int, cores: int) -> list[float]:
+        """What each of these games earns in a week."""
+    def go_on(self, earned: Sequence[float]) -> _Advice | None:
+        """Learns from all its games. Gives the advice when it is over."""
 
 class Changes:
     """What the boss buys, moves and sells during a run, in sentences. rust/src/changes.rs reads

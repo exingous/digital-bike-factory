@@ -69,7 +69,7 @@ pub struct Kind {
     places: Vec<(usize, usize)>,
     pub price: u64,
     pub sold_for: u64,
-    wears_off_in_a_day: u64,
+    pub wears_off_in_a_day: u64,
 }
 
 /// For the log.
@@ -568,16 +568,10 @@ impl Plan<'_> {
         }
     }
 
-    /// The offer for such a machine. Nobody sees any difference between two that do the same.
+    /// The offer for such a machine.
     fn offer_like(&self, machine: &Value) -> Option<&Value> {
-        let what_it_does = |it: &Value| {
-            let or_1 = |entry| it.at(entry).whole().max(1);
-            let minutes = [it.at("minutes"), it.at("colour_change_minutes")].map(Value::whole);
-            let (steps, in_one_go) = (steps_of(it).join(", "), it.at("in_one_go").is_yes());
-            (steps, in_one_go, or_1("bikes"), or_1("people"), minutes)
-        };
         let mut offers = self.file.at("machines_to_buy").list().iter();
-        offers.find(|offer| what_it_does(offer) == what_it_does(machine))
+        offers.find(|offer| do_the_same(offer, machine))
     }
 
     /// The one by which it was bought. For a machine of the file, the offer for such a one.
@@ -665,10 +659,21 @@ impl Plan<'_> {
     }
 }
 
+/// Two machines or offers. Nobody sees any difference between two that do the same.
+pub fn do_the_same(one: &Value, other: &Value) -> bool {
+    let what_it_does = |it: &Value| {
+        let or_1 = |entry| it.at(entry).whole().max(1);
+        let minutes = [it.at("minutes"), it.at("colour_change_minutes")].map(Value::whole);
+        let (steps, in_one_go) = (steps_of(it).join(", "), it.at("in_one_go").is_yes());
+        (steps, in_one_go, or_1("bikes"), or_1("people"), minutes)
+    };
+    what_it_does(one) == what_it_does(other)
+}
+
 fn morning_of(day: u64) -> u64 {
     (day - 1) * MINUTES_PER_DAY
 }
 
-fn in_cents(amount: &Value) -> u64 {
+pub fn in_cents(amount: &Value) -> u64 {
     (amount.number() * 100.0).round() as u64
 }
