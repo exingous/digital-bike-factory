@@ -8,6 +8,7 @@ use crate::durations;
 use crate::express::ExpressPart;
 use crate::factory::Factory;
 use crate::from_js::{FromJs, key, to_js};
+use crate::genetic::{self, Evolution};
 use crate::learning::{self, LearningNetwork};
 use crate::made_up::{self, Kind, Pool, WEEKS, WORKING_DAYS};
 use crate::money::Entry;
@@ -121,7 +122,8 @@ impl MadeUpRun {
     }
 }
 
-/// `about` and `now` in the file of a new training of the "neural network". The same as in Python. `factory` and `luck`: see `pageNumbers`.
+/// `about` and `now` in the file of a new training, of the "neural network" or the "genetic algorithm".
+/// The same as in Python. `factory` and `luck`: see `pageNumbers`.
 #[wasm_bindgen(js_name = beginTraining)]
 pub fn begin_training(
     who: &str,
@@ -137,6 +139,10 @@ pub fn begin_training(
         "neural network" => {
             let numbers = learning::new_network(seed, choices);
             training::new_file(&LearningNetwork::new(seed, "nothing".into(), numbers))
+        }
+        "genetic algorithm" => {
+            let (generations, weeks) = (training::GENERATIONS, genetic::WEEKS);
+            training::new_file(&Evolution::new(seed, choices, generations, weeks))
         }
         _ => return Err(js_error(format!("nobody called '{who}' learns"))),
     };

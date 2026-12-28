@@ -1,5 +1,5 @@
 //! A training, the same one in the terminal and on a web page (D-055). `learning.rs` is how the neural
-//! network learns. What any way of learning needs is here.
+//! network learns, `genetic.rs` how the genetic algorithm does. What both have in common is here.
 //!
 //! Playing takes nearly all the time, so many cores have to share it: threads on a computer, Web
 //! Workers in a browser. That is why a training doesn't play by itself. It goes round like this:
@@ -14,6 +14,7 @@
 //! asked for in here, so a training never meets a test run.
 
 use crate::factory::{Factory, FactoryNumbers};
+use crate::genetic::Evolution;
 use crate::learning::LearningNetwork;
 use crate::luck::Luck;
 use crate::made_up::{Kind, LuckNumbers, MadeUpRun, Pool, WEEKS, WORKING_DAYS};
@@ -21,8 +22,8 @@ use crate::rules::Rule;
 use crate::value::{Value, entries};
 use std::ops::Range;
 
-/// How many a training gets if nobody says otherwise. Then the network plays 54,000 weeks of orders, as
-/// many as the genetic algorithm (D-037).
+/// How many a training gets if nobody says otherwise. Then both ways of learning play 54,000 weeks of
+/// orders (D-037).
 pub const GENERATIONS: u64 = 150;
 
 /// The tuning runs that judge every generation, 641 to 674. Nobody was tuned on them.
@@ -226,7 +227,11 @@ fn about(learner: &dyn Learner) -> Value {
 
 fn learner_of(file: &Value) -> Result<Box<dyn Learner>, String> {
     let (was, now) = (file.at("about"), file.at("now"));
-    let learner = Box::new(LearningNetwork::from_file(was, now)?);
+    let learner: Box<dyn Learner> = if now.has("candidates") {
+        Box::new(Evolution::from_file(was, now)?)
+    } else {
+        Box::new(LearningNetwork::from_file(was, now)?)
+    };
     for (name, today) in about(&*learner).entries() {
         if was.at(name) != today {
             return Err(format!(

@@ -371,7 +371,14 @@ def begin_network(
     """A new training. `start`: what to call the network that it goes on with, and its numbers.
     `None`: from nothing."""
 
+def begin_genetic(
+    factory: _Factory, luck: _Luck, seed: int, generations: int, weeks: int
+) -> _TrainingFile:
+    """A new training of the genetic algorithm. Each candidate gets so many `weeks` of orders in
+    each generation."""
+
 GENERATIONS: int  # of a training, if nobody says otherwise
+WEEKS_A_CANDIDATE: int  # of orders in each generation, the same
 JUDGING_RUNS: tuple[int, int]  # the first tuning run that judges, and the one after the last
 WORKING_DAYS: int  # in a week
 MOST_BIKES_IN_AN_ORDER: int  # also of one in a day file

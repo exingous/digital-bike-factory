@@ -16,6 +16,7 @@ pub mod factory;
 pub mod facts;
 pub mod floor;
 pub mod format;
+pub mod genetic;
 pub mod large;
 pub mod later;
 pub mod learning;

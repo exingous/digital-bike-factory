@@ -223,12 +223,16 @@ def test_a_training_from_before_the_random_numbers_changed_does_not_go_on_as_if_
     """Python drew them until DBF-1802."""
     network = json.loads(stopped.file.read_text("utf-8"))
     del network["about"]["luck"]
-    file = tmp_path / "network.json"
-    file.write_text(json.dumps(network), "utf-8")
-    options = ["--factory", str(small_file), "--training", str(file), "--seed", "3"]
-    assert main(["train", "network", *options, "--save", str(tmp_path / "best.json")]) == 2
-    assert "random numbers in a" in capsys.readouterr().err
-    assert json.loads(file.read_text("utf-8")) == network
+    genetic = json.loads(begin_evolution(small, 3).model_dump_json())
+    del genetic["about"]["luck"]
+    genetic |= {"luck": [3, [1, 2, 3], None]} | genetic.pop("now")
+    for who, content in {"network": network, "genetic": genetic}.items():
+        file = tmp_path / f"{who}.json"
+        file.write_text(json.dumps(content), "utf-8")
+        options = ["--factory", str(small_file), "--training", str(file), "--seed", "3"]
+        assert main(["train", who, *options, "--save", str(tmp_path / "best.json")]) == 2
+        assert "random numbers in a" in capsys.readouterr().err
+        assert json.loads(file.read_text("utf-8")) == content
     # A web page reads files too, without Python.
     numbers = factory_for_rust(small), luck_for_rust(small)
     with pytest.raises(ValueError, match="another version of the program"):
@@ -345,7 +349,7 @@ def test_with_more_to_choose_a_training_learns_that_too_and_must_start_from_noth
     assert isinstance(trained, Network)
     assert len(trained.numbers) == len(new_network(1).numbers) + 16 * len(MORE_FACTS)
     converting = load_factory(converting_file)
-    first = begin_evolution(converting, 1).candidates[0]
+    first = begin_evolution(converting, 1).now.candidates[0]
     assert len(first) == len(FACTS) + len(MORE_FACTS)
     # Where that is switched off, there is nothing more to learn.
     assert converting.conversions
@@ -365,7 +369,7 @@ def test_with_more_to_choose_a_training_learns_that_too_and_must_start_from_noth
         with_help = converting.model_copy(update={name: help_for_money})
         knows_it = begin(with_help, seed=1).now.numbers
         assert len(knows_it) == len(trained.numbers) + 16 * len(SOONER_FACTS)
-        candidate = begin_evolution(with_help, 1).candidates[0]
+        candidate = begin_evolution(with_help, 1).now.candidates[0]
         assert len(candidate) == len(FACTS) + len(MORE_FACTS) + len(SOONER_FACTS)
         with pytest.raises(DataError, match="never learned to pay for .* it has to decide that"):
             begin(with_help, seed=1, start=trained)
@@ -377,7 +381,7 @@ def test_with_more_to_choose_a_training_learns_that_too_and_must_start_from_noth
     knows_it = begin(buying, seed=1).now.numbers
     all_facts = {**FACTS, **MORE_FACTS, **SOONER_FACTS, **STOCK_FACTS}
     assert len(knows_it) == len(trained.numbers) + 16 * len({**SOONER_FACTS, **STOCK_FACTS})
-    assert len(begin_evolution(buying, 1).candidates[0]) == len(all_facts)
+    assert len(begin_evolution(buying, 1).now.candidates[0]) == len(all_facts)
     assert begin(buying, seed=1, start=Network(knows_it)).now.numbers == knows_it
     with pytest.raises(DataError, match="never learned to buy material, .* it has to decide that"):
         begin(buying, seed=1, start=trained)

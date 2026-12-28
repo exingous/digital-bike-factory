@@ -67,7 +67,7 @@ def test_a_new_ai_lets_everything_be_and_a_small_change_is_not_enough_for_a_yes(
     assert names == list(facts_in(factory))
     with_all = [True] * 6
     # Ten of each, because some would say no by luck.
-    for candidate in begin_evolution(factory, 1).candidates[:10]:
+    for candidate in begin_evolution(factory, 1).now.candidates[:10]:
         assert said_yes_to(Weights(dict(zip(names, candidate, strict=True)))) == set()
     for seed in range(10):
         assert said_yes_to(new_network(seed, *with_all)) == set()

@@ -104,6 +104,7 @@ mod bikefactory_core {
         NEXT_BIKE_FACTS, REPAIR_FACTS, REPAIR_LATER_FACTS, SOONER_FACTS,
     };
     use crate::format;
+    use crate::genetic::{self, Evolution};
     use crate::learning::{self, LearningNetwork};
     use crate::made_up::{self, BreakdownSize, Kind, LuckNumbers, Pool};
     use crate::map;
@@ -474,6 +475,8 @@ mod bikefactory_core {
     #[pymodule_export]
     const GENERATIONS: u64 = training::GENERATIONS;
     #[pymodule_export]
+    const WEEKS_A_CANDIDATE: u64 = genetic::WEEKS;
+    #[pymodule_export]
     const JUDGING_RUNS: (u64, u64) = (training::JUDGING_RUNS.start, training::JUDGING_RUNS.end);
 
     #[pyfunction]
@@ -496,6 +499,18 @@ mod bikefactory_core {
         };
         let (started_from, numbers) = start.unwrap_or_else(new);
         training::new_file(&LearningNetwork::new(seed, started_from, numbers))
+    }
+
+    #[pyfunction]
+    fn begin_genetic(
+        factory: FactoryNumbers,
+        luck: LuckNumbers,
+        seed: u64,
+        generations: u64,
+        weeks: u64,
+    ) -> Value {
+        let choices = training::kinds_of_choices(&factory, &luck);
+        training::new_file(&Evolution::new(seed, choices, generations, weeks))
     }
 
     /// A Python class around a training that goes on.

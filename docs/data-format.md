@@ -657,8 +657,9 @@ The best candidate of each generation also plays tuning runs 641 to 674, always 
 one with the highest profit there goes in the file. The expert rule was tuned on runs 1 to 240, and
 comparisons on tuning runs start at 1001, so neither side is judged on weeks it has met.
 
-The same seed gives the same weights on the same computer, whatever the number of cores. Like all
-training here, it uses half of them unless `--cores` says otherwise, and lets other programs go first.
+[`rust/src/genetic.rs`](../rust/src/genetic.rs) does this, for the terminal and for a web page. The same seed gives the same
+weights in both, whatever the number of cores. Like all training here, it uses half of them unless `--cores` says otherwise,
+and lets other programs go first.
 
 `trainings/genetic-seed-1.json` holds the whole training and is written again after each generation. So it can
 be stopped at any moment, and the same command goes on as if it had not been. How many generations it gets is fixed at
@@ -751,7 +752,7 @@ In each generation:
    loses so much. The network takes one small step that way, at most about 0.02 per number.
 
 [`rust/src/learning.rs`](../rust/src/learning.rs) does this, and [`rust/src/training.rs`](../rust/src/training.rs) says which
-games a generation needs. Any core can play any of them, on a computer or in a browser: the numbers
+games a generation needs, for both ways of learning. Any core can play any of them, on a computer or in a browser: the numbers
 at the end are the same.
 
 After each generation the network plays tuning runs 641 to 674, and the generation
@@ -813,7 +814,7 @@ doesn't compare, and neither does it when the weeks are made up in another way n
 with a sentence that says so. Not noticed, as above: a change of the Rust code.
 
 A training that began before the random numbers were drawn in Rust (E18-S02) can't go on, because the rest of it would not be
-what it would have been. The program says so. It can still be watched, and its networks still play.
+what it would have been. The program says so. Such a training of a network can still be watched, and its networks still play.
 
 | In the file | |
 |---|---|
@@ -823,6 +824,9 @@ what it would have been. The program says so. It can still be watched, and its n
 | ... `seconds` | how long the generation took |
 | ... `numbers` | the network itself, in the order of `rust/src/network.rs` |
 | `now` | only needed to go on, with `about`: the numbers, and how they moved so far |
+
+The file of a genetic algorithm has the same parts. Its `generations` only have `profit`, `seconds` and the `weights` of the best candidate, and
+`now` has the 60 `candidates` of the next generation.
 
 The file grows by about 10 kB per generation, and git ignores its folder. `data/network-training.json` is the same
 file made small, 150 kB: `numbers` is empty except for the best generation and for generations 0, 1, 2, 5, 10, 15, 20, 30, 50 and 100,

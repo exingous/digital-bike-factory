@@ -6,7 +6,6 @@ here and in the browser: rust/src/made_up.rs draws them all. This file gives the
 """
 
 import json
-import math
 import os
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
@@ -42,11 +41,6 @@ _OPEN_TRAININGS = bikefactory_core.OPEN_TRAININGS
 
 def _open_trainings() -> int:
     return int(os.environ.get(_OPEN_TRAININGS, "0"))
-
-
-def runs_for(weeks: int) -> int:
-    """How many runs bring so many weeks of new orders, or a few more."""
-    return math.ceil(weeks / WEEKS)
 
 
 @dataclass(frozen=True)
