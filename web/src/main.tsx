@@ -3,10 +3,10 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import startRust from "../../rust/web/pkg/bikefactory_core.js";
+import { App } from "./App.tsx";
 import factoryFile from "./files/factory.json?url";
 import methodsFile from "./files/methods.json?url";
 import { addMine } from "./mine.ts";
-import { Page } from "./Page.tsx";
 import type { Factory, Method } from "./simulator.ts";
 import { loadHall } from "./useHall.tsx";
 import { read, Weeks } from "./weeks.ts";
@@ -34,7 +34,7 @@ try {
   if (first === undefined) throw new Error("nobody said that it is not wanted");
   createRoot(root).render(
     <StrictMode>
-      <Page {...{ factory, methods, weeks, first, hall }} />
+      <App {...{ factory, methods, weeks, first, hall }} />
     </StrictMode>,
   );
 } catch (error) {

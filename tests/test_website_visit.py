@@ -553,6 +553,87 @@ def test_a_lost_3d_comes_back_at_the_same_moment_until_it_is_lost_again_and_agai
     assert back["now"] == lost["now"] == asked["now"] == "Thursday of week 1 15:45"
 
 
+def test_a_visitor_makes_a_factory_and_watches_it_play_as_in_python(
+    website: Path, tmp_path: Path
+) -> None:
+    steps = """
+      const buttons = () => [...document.querySelectorAll("button")];
+      const named = (text) => buttons().find((one) => one.textContent.trim().startsWith(text));
+      const press = async (text) => {
+        await until(() => named(text) && !named(text).disabled);
+        named(text).click();
+        await pause(0.1);
+      };
+      const write = async (name, number) => {
+        const field = one(`input[aria-label="${name}"]`);
+        field.focus();
+        field.value = number;
+        field.blur();
+        await pause(0.1);
+      };
+      const open = async (name, content) => {
+        const files = new DataTransfer();
+        files.items.add(new File([content], name));
+        one("input[type=file]").files = files.files;
+        one("input[type=file]").dispatchEvent(new Event("change", { bubbles: true }));
+        await until(() => one("[role=alert]") || !one("dialog[open]"));
+      };
+      const mine = () => seen.push({ file: localStorage.getItem("my-factory"),
+        wrong: [...document.querySelectorAll(".mistake")].map((one) => one.textContent),
+        canWatch: !named("Watch a week").disabled, alert: one("[role=alert]")?.innerText });
+
+      await until(isPlayed);
+      await press("Create my factory");
+      await press("An empty hall");
+      await until(() => page.dataset.near);  // the 3D was drawn
+      mine();
+      // One machine goes to a square in the hall, and the others look for a place by themselves.
+      for (const key of ["ArrowDown", "ArrowDown", "ArrowRight"]) {
+        one(".about").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+        await pause(0.1);
+      }
+      one(".about").click();
+      await pause(0.1);
+      await press("Paint");
+      const steps = JSON.parse(localStorage.getItem("my-factory")).steps;
+      for (const step of steps.filter((step) => step !== "Paint"))
+        await write(`Machines for ${step}`, 3);
+      await write("Bikes ordered a day", 120);
+      await write("Evening, people who can do Paint", 2);
+      mine();
+      await press("New or open");
+      await open("broken.json", "{ this is no factory");
+      mine();
+      await open("mine.json", localStorage.getItem("my-factory"));
+      mine();
+      await press("Watch a week");
+      await until(() => one(".clock"));
+      look();
+    """
+
+    empty, made, refused, opened, watched = visit(website, "?week=1&view=3d", steps)
+
+    needed = ("Cut", "Bend", "Weld", "Sand", "Paint")
+    assert [said.split(",")[0] for said in empty["wrong"][:5]] == [
+        f"No machine does {step}" for step in needed
+    ]
+    assert (empty["canWatch"], made["wrong"], made["canWatch"]) == (False, [], True)
+    assert "not opened" in refused["alert"]
+    assert refused["file"] == made["file"] == opened["file"]  # it was kept, and nothing changed it
+
+    (tmp_path / "my-factory.json").write_text(made["file"], "utf-8")
+    factory = load_factory(tmp_path / "my-factory.json")
+    steps_there = [machine.step for machine in factory.machines]
+    assert (len(steps_there), steps_there.count("Paint"), factory.bikes_per_day) == (28, 1, 120)
+    this = play(Runs(factory, "website").run(1), "expert")
+    wednesday = 2 * MINUTES_PER_DAY
+    now = wednesday + 7 * 60 + 45
+    [counted] = numbers_at(this, [(wednesday, now)])
+    today = [str(counted[what]) for what in ("finished", "late")]
+    assert watched["rows"] == [[EXPERT, amount(money_at(this, now).total(), "$", 0), *today]]
+    assert watched["title"] == "My bike factory"
+
+
 def test_a_page_from_before_an_update_loads_itself_again_but_only_once(
     website: Path, tmp_path: Path
 ) -> None:

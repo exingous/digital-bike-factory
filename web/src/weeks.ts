@@ -15,8 +15,9 @@ export const WEEKS_TO_WATCH = 12;
  * it was at a moment of its learning. */
 export type Choice = { week: number; who: string; moment?: Moment };
 export type Moment = { learning: Learning; generation: number };
-/** The same week, played twice: by the one who was chosen, and by another one to compare with. */
-export type Game = { choice: Choice; week: Week; who: Played; rival: Played };
+/** The same week, played twice: by the one who was chosen, and by another one to compare with. No rival
+ * where only one can run the factory. */
+export type Game = { choice: Choice; week: Week; who: Played; rival?: Played };
 export type Played = { method: Method; moves: Moves; booksAt: (minute: number) => Books };
 
 /** `start`: the week before the first choice. No answer as soon as it is no longer wanted. */
@@ -92,6 +93,7 @@ export class Weeks {
       const other = generation === learning.published ? 0 : learning.published;
       return [generation, other].map((one) => playerOf(learning, one));
     }
+    if (this.methods.length === 1) return this.methods;
     return [who, rivalOf(who)].map((name) => {
       const method = this.methods.find((method) => method.name === name);
       if (method === undefined) throw new Error(`nobody is called ${name}`);

@@ -24,11 +24,12 @@ LONG = {
     "test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_weeks",
 }
 # From those files, but always played, because main publishes the website: its files are today's,
-# the browser plays like Python, and somebody has opened it.
+# the browser plays like Python, and somebody has opened it and made a factory.
 ALWAYS = {
     "test_the_files_of_the_website_are_those_of_todays_network_and_factory",
     "test_the_browser_plays_every_event_exactly_as_python_does",
     "test_a_visitor_changes_who_runs_the_factory_and_the_week_but_not_the_view",
+    "test_a_visitor_makes_a_factory_and_watches_it_play_as_in_python",
 }
 
 
