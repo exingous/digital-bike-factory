@@ -1,5 +1,5 @@
-//! What is known about the next hours, for whoever learned to wait on purpose (waiting.rs): would
-//! this job or this repair be better later? Only plans count: when a job should be over, where a
+//! What is known about the next hours, for whoever can wait on purpose (waiting.rs): would this
+//! job or this repair be better later? Only plans count: when a job should be over, where a
 //! bike goes next, when a part comes. How long it will really take, what breaks and which orders
 //! come is in nobody's plan.
 
@@ -86,12 +86,10 @@ pub struct Ahead<'a> {
 impl<'a> Ahead<'a> {
     pub fn new(factory: &'a Factory, floor: &'a Floor, moment: &'a Moment<'a>) -> Ahead<'a> {
         let now = floor.now;
-        // A job that takes longer than planned can end any minute.
-        let ends = |planned: u64| planned.max(now + 1);
         let free_in = |worker: usize| {
             let is_busy = floor.worker_is_busy[worker];
             let then = if is_busy {
-                ends(floor.worker_until[worker])
+                now + ends_in(floor, floor.worker_until[worker])
             } else {
                 now
             };
@@ -104,19 +102,12 @@ impl<'a> Ahead<'a> {
             };
             (then - now) as f64
         };
-        let machines = floor.machines.iter().zip(moment.minutes_out());
-        let machines = machines.map(|(machine, &out)| match machine.state {
-            MachineState::Free => 0.0,
-            MachineState::InWork => (ends(machine.until) - now) as f64,
-            MachineState::Broken(_) | MachineState::Converting { .. } => out,
-            MachineState::Blocked => NEVER, // nobody knows
-        });
         let mut ahead = Ahead {
             factory,
             floor,
             moment,
             workers: (0..floor.worker_is_busy.len()).map(free_in).collect(),
-            machines: machines.collect(),
+            machines: machines_free_in(floor, moment.minutes_out()),
             coming: Vec::new(),
             large: Vec::new(),
         };
@@ -231,13 +222,6 @@ impl<'a> Ahead<'a> {
         let colour = self.colour_of(machine, step, trio.bike);
         let needs_change = trio.paint_change_minutes > 0;
         let old_colour = self.floor.machines[machine].colour.filter(|_| needs_change);
-        let is_right = |&other: &usize| {
-            let this = &self.floor.machines[other];
-            needs_change
-                && this.colour == colour
-                && self.factory.steps_of(other, this).contains(&step)
-        };
-        let right = (0..self.machines.len()).filter(is_right);
         let here = || self.coming.iter().filter(|coming| coming.step == step);
         let in_colour = |colour| {
             here().filter(move |coming| self.colour_of(machine, step, coming.bike) == colour)
@@ -260,7 +244,7 @@ impl<'a> Ahead<'a> {
         Later {
             job: self.moment.job(trio),
             colour_change: trio.paint_change_minutes as f64,
-            right_colour_in: soonest(right.map(|other| self.machines[other])),
+            right_colour_in: right_colour_in(self.factory, self.floor, &self.machines, trio),
             lost_colour_in: match old_colour {
                 Some(_) => soonest(in_colour(old_colour).map(|coming| coming.minutes)),
                 None => NEVER,
@@ -285,6 +269,40 @@ impl<'a> Ahead<'a> {
             }),
         }
     }
+}
+
+/// Until this job should be over. One that takes longer than planned can end any minute.
+fn ends_in(floor: &Floor, planned: u64) -> u64 {
+    planned.max(floor.now + 1) - floor.now
+}
+
+/// Until each machine is free. `minutes_out`: how long each one is still broken or converted, see
+/// outlook.rs.
+pub fn machines_free_in(floor: &Floor, minutes_out: &[f64]) -> Vec<f64> {
+    let machines = floor.machines.iter().zip(minutes_out);
+    let free_in = machines.map(|(machine, &out)| match machine.state {
+        MachineState::Free => 0.0,
+        MachineState::InWork => ends_in(floor, machine.until) as f64,
+        MachineState::Broken(_) | MachineState::Converting { .. } => out,
+        MachineState::Blocked => NEVER, // nobody knows
+    });
+    free_in.collect()
+}
+
+/// Until a machine is free that has the colour of this bike already. `NEVER` if this job needs no
+/// change of colour.
+pub fn right_colour_in(factory: &Factory, floor: &Floor, free_in: &[f64], trio: &Trio) -> f64 {
+    if trio.paint_change_minutes == 0 {
+        return NEVER;
+    }
+    let order = &floor.bikes[trio.bike].order;
+    let colour = factory.colour_from(trio.machine, trio.step, order);
+    let is_right = |&other: &usize| {
+        let this = &floor.machines[other];
+        this.colour == colour && factory.steps_of(other, this).contains(&trio.step)
+    };
+    let right = (0..free_in.len()).filter(is_right);
+    soonest(right.map(|other| free_in[other]))
 }
 
 fn soonest(minutes: impl Iterator<Item = f64>) -> f64 {
