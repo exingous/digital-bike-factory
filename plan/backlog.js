@@ -3626,7 +3626,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory run --rule network` in a factory with waiting switched on",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       102
+      ],
+      "model": "opus",
+      "tokens": 280598
+     }
     },
     {
      "id": "E15-S14",
