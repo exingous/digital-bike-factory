@@ -1088,3 +1088,8 @@ Example: at 72% of the usual orders the 40 people lose $17,800 a week and 32 los
 Why: a real factory survives its quiet months, or it closes. Seasonal people are how such factories do it, not selling machines. And how many people to ask for is a real choice to learn.
 Rejected: B, it only just breaks even and people stand around; C, buying and planning would be nearly the same every week.
 Consequences: + a quiet season is worth playing, and the advice on people has a base / − one more choice to learn, and published numbers change with the big training · Revisit if: a trained method always asks for everybody or nobody.
+Built, part 1 (E20-S05): on only in the two example files with seasons, 8 of 40 and 24 of 120 people, $33 an hour. On Monday the method answers for the week after, so nobody is called from one
+day to the next. The fixed costs of a day are $9,000 (was $12,800) and $40,800 in the mega factory (was $73,200): seasonal people alone save at most $10,560 a week in the small one, not enough.
+With the expert rule on tuning runs a quiet week (under 87% of the usual orders) earns $11,731 ± 2,282, in the mega factory $29,431 ± 14,984, and a usual one 5.8% and 7.2% of its sales. Seasons
+under 70% only break even. Checked on 24 fresh quiet runs: $13,976 ± 4,990 a week, and $9,235 ± 1,104 less if everybody always came.
+The simple rules reckon that people work 90% of the time. The network and the genetic algorithm learn to answer in part 2; until then everybody comes for them.
