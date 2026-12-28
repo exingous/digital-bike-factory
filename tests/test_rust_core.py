@@ -12,7 +12,7 @@ from bikefactory_core import Training, facts, minutes_for_job, network_scores, p
 
 from bikefactory.factory import FactoryError, load_factory
 from bikefactory.genetic import begin_evolution, evolve, load_evolution
-from bikefactory.learning import begin, course, learn, load_training
+from bikefactory.learning import begin, learn, load_training
 from bikefactory.rules import new_network
 from bikefactory.runs import training
 from bikefactory.training_file import save_training
@@ -278,8 +278,7 @@ def test_the_page_only_goes_on_with_a_training_that_fits_the_factory_and_else_sa
     small_file: Path,
 ) -> None:
     factory = json.loads(small_file.read_text("utf-8"))
-    begun = begin(load_factory(small_file), seed=3)
-    file = json.loads(begun.model_dump_json())
+    file = json.loads(begin(load_factory(small_file), seed=3).model_dump_json())
     dearer = deepcopy(factory)
     dearer["money"]["each_day"]["rent"] += 1
     asked: list[tuple[object, object]] = [
@@ -287,7 +286,8 @@ def test_the_page_only_goes_on_with_a_training_that_fits_the_factory_and_else_sa
         (dearer, file),
         (factory, file | {"about": file["about"] | {"luck": 1}}),
         (factory, file | {"about": file["about"] | {"runs_fingerprint": "of other weeks"}}),
-        (factory, json.loads(course(begun).model_dump_json())),
+        # Like data/network-training.json, which is only there to watch it.
+        (factory, file | {"now": dict.fromkeys(file["now"], [])}),
         (factory, factory),
     ]
 
