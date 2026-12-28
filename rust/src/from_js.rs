@@ -18,6 +18,7 @@ use crate::seasons::OrdersVary;
 use crate::simulator::Plan;
 use crate::stays::StayRules;
 use crate::stock::{MaterialNumbers, StockNumbers};
+use crate::value::Value;
 use wasm_bindgen::convert::TryFromJsValue;
 use wasm_bindgen::prelude::*;
 
@@ -32,6 +33,15 @@ unsafe extern "C" {
     /// `object[key]` in JavaScript, `undefined` if there is no such key.
     #[wasm_bindgen(method, structural, indexing_getter)]
     fn get(this: &Object, key: &str) -> JsValue;
+    /// Of an object: `[["Ana", ...], ["Ben", ...]]`.
+    #[wasm_bindgen(static_method_of = Object)]
+    fn entries(object: &JsValue) -> Vec<JsValue>;
+
+    #[wasm_bindgen(js_name = String)]
+    type Text;
+    /// Two ways to write "é" become one, as in `python.rs`.
+    #[wasm_bindgen(method)]
+    fn normalize(this: &Text) -> String;
 }
 
 /// What the object has under this name.
@@ -305,5 +315,32 @@ impl<A: FromJs, B: FromJs> FromJs for (A, B) {
 impl FromJs for JsValue {
     fn from_js(value: &JsValue) -> Result<JsValue, String> {
         Ok(value.clone())
+    }
+}
+
+/// What `JSON.parse` has made of a file, or the page itself, as it is.
+impl FromJs for Value {
+    fn from_js(value: &JsValue) -> Result<Value, String> {
+        if let Some(yes) = value.as_bool() {
+            return Ok(Value::YesOrNo(yes));
+        }
+        if let Some(number) = value.as_f64() {
+            return Ok(Value::Number(number));
+        }
+        if value.is_string() {
+            return Ok(Value::Text(value.unchecked_ref::<Text>().normalize()));
+        }
+        if value.is_array() {
+            return Vec::from_js(value).map(Value::List);
+        }
+        if value.is_object() {
+            let entry = |entry| {
+                let (name, value): (JsValue, Value) = FromJs::from_js(entry)?;
+                Ok((name.unchecked_ref::<Text>().normalize(), value))
+            };
+            let entries: Result<_, String> = Object::entries(value).iter().map(entry).collect();
+            return entries.map(Value::Entries);
+        }
+        Ok(Value::Nothing) // null, or undefined
     }
 }

@@ -3,11 +3,20 @@
 import json
 import random
 import subprocess
+from copy import deepcopy
 from pathlib import Path
+from typing import Any
 
 import pytest
-from bikefactory_core import facts, minutes_for_job, network_scores, play_games
+from bikefactory_core import (
+    factory_mistakes,
+    facts,
+    minutes_for_job,
+    network_scores,
+    play_games,
+)
 
+from bikefactory.factory import FactoryError, load_factory
 from bikefactory.rules import new_network
 
 ROOT = Path(__file__).parents[1]
@@ -15,7 +24,7 @@ ROOT = Path(__file__).parents[1]
 # Runs the files the web page loads, and answers one list of questions.
 ASK_THE_BROWSER_VERSION = """
 import { readFileSync } from "node:fs";
-import { initSync, minutesForJob, networkScores } from "./pkg/bikefactory_core.js";
+import { factoryMistakes, initSync, minutesForJob, networkScores } from "./pkg/bikefactory_core.js";
 
 initSync({ module: readFileSync("pkg/bikefactory_core_bg.wasm") });
 const answers = JSON.parse(readFileSync(0, "utf8")).map((question) => {
@@ -31,6 +40,7 @@ console.log(JSON.stringify(answers));
 MINUTES_FOR_JOB = "minutesForJob(...question.map(Number))"
 # `Array.from`: JSON knows no Float32Array. Every f32 has an exact text, so no digit gets lost.
 NETWORK_SCORES = "Array.from(networkScores(...question))"
+FACTORY_MISTAKES = "factoryMistakes(question).map((it) => `${it.place}: ${it.sentence}`)"
 
 
 def ask_python(jobs: list[tuple[str, str]]) -> list[int | str]:
@@ -41,6 +51,38 @@ def ask_python(jobs: list[tuple[str, str]]) -> list[int | str]:
         except ValueError as error:
             answers.append(str(error))
     return answers
+
+
+def read_factory(name: str) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads((ROOT / "data" / name).read_text("utf-8"))
+    return read_factory(data.pop("same_as")) | data if "same_as" in data else data
+
+
+def break_somewhere(luck: random.Random, factory: Any) -> None:
+    """Leave an entry out, or write something else there."""
+    here, name = factory, luck.choice(list(factory))
+    while isinstance(here[name], dict | list) and here[name] and luck.random() < 0.8:
+        here = here[name]
+        name = luck.choice(list(here)) if isinstance(here, dict) else luck.randrange(len(here))
+    if luck.random() < 0.3:
+        del here[name]
+    else:
+        others: list[object] = [
+            None,
+            True,
+            0,
+            -1,
+            2.5,
+            40.0,
+            1e300,
+            "",
+            "Cut",
+            "Chloe\u0301",
+            "24:00",
+            [],
+            {},
+        ]
+        here[name] = luck.choice([*others, ["Weld", "Weld"], {"Weld": 1}])
 
 
 def ask_browser(answer: str, questions: object) -> object:
@@ -78,6 +120,46 @@ def test_a_nonsense_job_is_refused_in_python_and_in_the_browser() -> None:
 
     assert all(isinstance(answer, str) for answer in answers), answers
     assert ask_browser(MINUTES_FOR_JOB, nonsense) == answers
+
+
+@pytest.mark.usefixtures("browser_version")
+def test_python_and_the_browser_find_the_same_wrong_entries_with_the_same_words(
+    tmp_path: Path,
+) -> None:
+    one = read_factory("factory-with-stock.json")
+    for more in ("factory-with-reputation.json", "factory-with-seasons.json"):
+        one |= read_factory(more) | {"stock": one["stock"]}
+    five_ways = deepcopy(one)
+    five_ways["bikes_per_day"] = 0
+    five_ways["shifts"]["Morning"]["end"] = "05:00"
+    # The same name twice: "é" as one sign, and as an "e" and an accent.
+    five_ways["workers"] |= dict.fromkeys(
+        ["Chlo\u00e9", "Chloe\u0301"], five_ways["workers"]["Adam"]
+    )
+    five_ways["money"]["bikes"]["City"]["price"] = 4.999
+    del five_ways["score"]["late_order_wins"]
+    luck, broken = random.Random(1810), [one, five_ways]
+    for number in range(400):
+        broken.append(deepcopy(one))
+        for _ in range(1 + number % 2):
+            break_somewhere(luck, broken[-1])
+
+    answers = [[f"{place}: {why}" for place, why in factory_mistakes(it)] for it in broken]
+
+    assert ask_browser(FACTORY_MISTAKES, broken) == answers
+    assert answers[0] == []
+    assert {line.split(":")[0] for line in answers[1]} == {
+        "bikes_per_day",
+        "shifts.Morning",
+        "workers",
+        "money.bikes.City.price",
+        "score.late_order_wins",
+    }
+    file = tmp_path / "factory.json"
+    file.write_text(json.dumps(five_ways), "utf-8")
+    with pytest.raises(FactoryError) as refused:
+        load_factory(file)
+    assert [line.strip() for line in str(refused.value).splitlines()[1:]] == answers[1]
 
 
 @pytest.mark.usefixtures("browser_version")

@@ -4,7 +4,8 @@
 <title>Rust in the browser</title>
 <style>
   body { font: 1.1rem/1.6 system-ui, sans-serif; max-width: 38rem; margin: 3rem auto; padding: 0 1rem; }
-  input { font: inherit; width: 6rem; }
+  input { font: inherit; }
+  input[type=number] { width: 6rem; }
   output { font-size: 1.6rem; font-weight: bold; }
 </style>
 <h1>Rust in the browser</h1>
@@ -13,12 +14,15 @@
 <p><output id="answer">(the Rust code is not loaded)</output></p>
 <p>The same Rust, called from Python:</p>
 <pre id="python"></pre>
+<h2>What is wrong in this factory file?</h2>
+<p><label>One without <code>same_as</code>, like data/factory.json: <input id="factory" type="file" accept=".json"></label></p>
+<ul id="mistakes"></ul>
 <script type="module">
   // `make rust-page` writes the pkg/ folder from the Rust code.
-  import start, { minutesForJob } from "./pkg/bikefactory_core.js";
+  import start, { factoryMistakes, minutesForJob } from "./pkg/bikefactory_core.js";
 
-  const [base, speed, answer, python] =
-    ["base", "speed", "answer", "python"].map((id) => document.getElementById(id));
+  const [base, speed, answer, python, factory, mistakes] =
+    ["base", "speed", "answer", "python", "factory", "mistakes"].map((id) => document.getElementById(id));
 
   function show() {
     try {
@@ -30,9 +34,25 @@
       + `print(minutes_for_job(${base.value}, ${speed.value}))'`;
   }
 
+  async function check() {
+    let lines;
+    try {
+      const found = factoryMistakes(JSON.parse(await factory.files[0].text()));
+      lines = found.map(({ place, sentence }) => (place ? `${place}: ${sentence}` : sentence));
+    } catch (error) {
+      lines = [error.message];
+    }
+    mistakes.replaceChildren(...(lines.length ? lines : ["No entry is wrong by itself."]).map((line) => {
+      const item = document.createElement("li");
+      item.textContent = line;
+      return item;
+    }));
+  }
+
   await start();
   base.addEventListener("input", show);
   speed.addEventListener("input", show);
+  factory.addEventListener("change", check);
   show();
 </script>
 </html>
