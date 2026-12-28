@@ -84,14 +84,23 @@ struct Try {
 /// dollars, or whatever the file counts in, and the margin rounded up: so everybody sees from the two numbers
 /// what is clear and what is a tie.
 #[derive(Clone, Copy, Default)]
-struct Gain {
-    average: f64,
-    margin: f64,
+pub(crate) struct Gain {
+    pub average: f64,
+    pub margin: f64,
 }
 
 impl Gain {
     /// Run by run: a hard week is hard for both, and that cancels out. `beside` comes in each week too.
     fn of(with_it: &[f64], without: &[f64], beside: f64) -> Gain {
+        let Gain { average, margin } = Gain::not_rounded(with_it, without);
+        Gain {
+            average: (average + beside).round(),
+            // The last digits of a sum are never exact, and must not become a whole dollar.
+            margin: (margin - 1e-6).ceil().max(0.0),
+        }
+    }
+
+    pub fn not_rounded(with_it: &[f64], without: &[f64]) -> Gain {
         let gaps = with_it.iter().zip(without).map(|(with, not)| with - not);
         let gaps: Vec<f64> = gaps.collect();
         let how_many = gaps.len() as f64;
@@ -101,11 +110,7 @@ impl Gain {
         // Student's t: 1.96 for endlessly many runs, 2.04 for 32.
         let margins_wide = 1.96 + 2.4 / (how_many - 1.0);
         let margin = margins_wide * spread / how_many.sqrt();
-        Gain {
-            average: (average + beside).round(),
-            // The last digits of a sum are never exact, and must not become a whole dollar.
-            margin: (margin - 1e-6).ceil().max(0.0),
-        }
+        Gain { average, margin }
     }
 
     fn clearly_pays(self) -> bool {
@@ -396,7 +401,7 @@ impl Advice {
 }
 
 /// So many tuning runs from number `first` on, with as many quiet seasons as busy ones.
-fn a_year(luck: &LuckNumbers, first: u64, how_many: usize) -> Vec<u64> {
+pub(crate) fn a_year(luck: &LuckNumbers, first: u64, how_many: usize) -> Vec<u64> {
     let mut room = [how_many.div_ceil(PARTS_OF_A_YEAR as usize); PARTS_OF_A_YEAR as usize];
     let fits = |run: &u64| {
         let Some(vary) = &luck.orders_vary else {

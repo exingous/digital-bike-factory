@@ -10,6 +10,7 @@ use crate::illness::{Illness, IllnessNumbers, illnesses};
 use crate::luck::Luck;
 use crate::seasons::{self, Demand, OrdersVary};
 use crate::simulator::{FromTheBoss, Plan, Simulation};
+use crate::surprises::Surprises;
 use crate::value::Value;
 
 pub const WORKING_DAYS: u64 = 5; // in a week
@@ -137,6 +138,8 @@ pub struct MadeUpRun {
     pub percents: Vec<Vec<u64>>,
     pub breakdowns: Vec<Breakdown>,
     pub illnesses: Vec<Illness>,
+    /// Of a what-if. Else none.
+    pub surprises: Surprises,
     /// Those with orders and those to finish.
     pub days: u64,
     /// See `seasons.rs`.
@@ -214,11 +217,37 @@ impl MadeUpRun {
                 &whose,
             ),
             illnesses: numbers.who_is_ill(days + DAYS_TO_FINISH, &whose),
+            surprises: Surprises::default(),
             days: days + DAYS_TO_FINISH,
             season,
             whose,
             orders,
         })
+    }
+
+    /// The same run, but all this happens in it. The rush orders come after the others in the lists, and
+    /// have luck of their own, so nothing else changes.
+    pub fn surprise(&mut self, numbers: &LuckNumbers, surprises: Surprises) {
+        let whose = format!("more rush orders of {}", self.whose);
+        let mut luck = Luck::of(&whose);
+        let first = self.orders.len();
+        for more in &surprises.rush_orders {
+            for _ in 0..more.how_many {
+                let quantity = size_of_an_order(&numbers.orders_by_size, &mut luck);
+                let models = Demand::usual(quantity);
+                let wait = numbers.due_after_working_days.rush;
+                self.orders.push(BikesOrdered {
+                    quantity,
+                    each: one_bike(numbers, more.minute, true, wait, &models, &mut luck),
+                    needs_reputation: 0.0,
+                });
+            }
+        }
+        let bikes = self.orders[first..].iter().map(|it| it.quantity as usize);
+        let varies = numbers.step_time_variation_percent;
+        let percents = step_times(bikes.sum(), numbers.steps, varies, &whose);
+        self.percents.extend(percents);
+        self.surprises = surprises;
     }
 
     /// The run at its first choice.
@@ -249,6 +278,7 @@ impl MadeUpRun {
         let from_the_boss = FromTheBoss {
             changes,
             past_jobs: Vec::new(),
+            surprises: self.surprises.clone(),
         };
         Simulation::of_a_boss(
             factory,
@@ -291,26 +321,37 @@ fn week_of_orders(
             monday + day * MINUTES_PER_DAY + luck.between(1, numbers.last_arrival)
         };
         let rush = luck.happens(numbers.rush_percent);
-        let (shortest, longest) = if rush { due.rush } else { usual };
-        // The same luck on calm, normal and hard: the shortest wait of one is that of the others.
-        let wait = shortest + luck.share() * (longest - shortest);
-        let wait = (wait * numbers.open_minutes as f64).round().max(1.0) as u64;
-        let each = Order {
-            model: demand.model(numbers.models, &mut luck),
-            release,
-            deadline: after_open_minutes(numbers.open_minutes, release, wait),
-            colour: Some(luck.below(numbers.colours) as usize),
-            rush,
-        };
+        let wait = if rush { due.rush } else { usual };
         orders.push(BikesOrdered {
             quantity,
-            each,
+            each: one_bike(numbers, release, rush, wait, &demand, &mut luck),
             needs_reputation: needs.between(1, 10_000) as f64 / 100.0,
         });
     }
     // Those of the same minute stay as they were drawn.
     orders.sort_by_key(|order| order.each.release);
     orders
+}
+
+/// A bike of an order that comes at this minute. `wait`: the shortest and the longest, in working days.
+fn one_bike(
+    numbers: &LuckNumbers,
+    release: u64,
+    rush: bool,
+    (shortest, longest): (f64, f64),
+    demand: &Demand,
+    luck: &mut Luck,
+) -> Order {
+    // The same luck on calm, normal and hard: the shortest wait of one is that of the others.
+    let wait = shortest + luck.share() * (longest - shortest);
+    let wait = (wait * numbers.open_minutes as f64).round().max(1.0) as u64;
+    Order {
+        model: demand.model(numbers.models, luck),
+        release,
+        deadline: after_open_minutes(numbers.open_minutes, release, wait),
+        colour: Some(luck.below(numbers.colours) as usize),
+        rush,
+    }
 }
 
 fn size_of_an_order(orders_by_size: &[(u64, u64)], luck: &mut Luck) -> u64 {

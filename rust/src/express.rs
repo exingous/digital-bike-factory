@@ -37,7 +37,7 @@ pub fn possible_express_part(
     };
     let part = ExpressPart {
         machine,
-        arrives: floor.now + rules.minutes,
+        arrives: (floor.now + rules.minutes).max(broken.not_before),
         instead_of: broken.part_arrives,
     };
     (part.arrives < part.instead_of).then_some(part)

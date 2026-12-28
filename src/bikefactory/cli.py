@@ -1,5 +1,5 @@
 """Command line: `bikefactory show factory|floor|machines|money|day|genetic`, `run`, `money`,
-`compare`, `advice`, `tune`, `train genetic|network|all`, `studio`, `publish`, `judge` and
+`compare`, `advice`, `whatif`, `tune`, `train genetic|network|all`, `studio`, `publish`, `judge` and
 `schema` (D-012).
 
 Every number comes from the loaders, workload.py, the Rust code, results.py, comparison.py,
@@ -145,6 +145,7 @@ from bikefactory.studio import training_room
 from bikefactory.text import amount, clock, count, table
 from bikefactory.training_file import alone, let_others_go_first, save_training
 from bikefactory.tuning import ROUNDS, ROUNDS_FOR_BUYING, RUNS_A_ROUND, tune
+from bikefactory.whatif import try_out, what_if_text
 from bikefactory.workload import eligible_workers, raw_load
 
 DEFAULT_FACTORY = Path("data/factory.json")
@@ -714,6 +715,17 @@ def _advice(args: argparse.Namespace) -> str:
     # The answer comes first, also before a warning.
     doubts = (_warning(factory, [method]) + _beginner(method)).rstrip()
     return "\n\n".join(filter(None, [advice_text(factory, args.factory, advice), doubts]))
+
+
+def _whatif(args: argparse.Namespace) -> str:
+    factory = load_factory(args.factory)
+    methods = [method_called("expert"), method_called("network")]
+    rules = [method.rule for method in methods]
+    answer = try_out(factory, rules, args.change, args.runs, args.cores, say=_say)
+    # The answer comes first, also before a warning.
+    doubts = (_warning(factory, methods) + _beginner(methods[1])).rstrip()
+    names = [method.name for method in methods]
+    return "\n\n".join(filter(None, [what_if_text(factory, names, answer), doubts]))
 
 
 def _tune(args: argparse.Namespace) -> str:
@@ -1501,6 +1513,30 @@ def build_parser() -> argparse.ArgumentParser:
     _add_cores_option(advice)
     _add_factory_option(advice, default=WITH_SEASONS)
     advice.set_defaults(handler=_advice)
+
+    whatif = commands.add_parser(
+        "whatif", help="break machines, miss people or add rush orders, and say what that costs"
+    )
+    whatif.add_argument(
+        "--change",
+        action="append",
+        required=True,
+        metavar="SENTENCE",
+        help="what happens: '3 of 5 welding machines down for 4 hours', 'weld-1 down for 3 days', "
+        "'Noah is ill for 5 days', 'Noah leaves' or '10 more rush orders'. When, if you want: 'day "
+        "8 at 10:00: weld-1 down for 4 hours'. Several times for several changes",
+    )
+    whatif.add_argument(
+        "--runs",
+        type=_weeks_to_compare,
+        default=200,
+        metavar="N",
+        help=f"how many runs, {FEWEST_WEEKS} or more (default: 200). 4 times as many take 4 times "
+        "as long and halve the margins",
+    )
+    _add_cores_option(whatif)
+    _add_factory_option(whatif)
+    whatif.set_defaults(handler=_whatif)
 
     tune_ = commands.add_parser("tune", help="search for the settings of the expert rule")
     tune_.add_argument("--seed", type=int, default=1, help="same seed, same settings (default: 1)")

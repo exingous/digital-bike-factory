@@ -69,7 +69,11 @@ fn comes(factory: &Factory, floor: &Floor, mechanic: usize, repair_minutes: u64)
     let rules = factory.numbers.mechanic_called_in.as_ref()?;
     let shift = &factory.numbers.mechanics[mechanic];
     let worked_until = floor.worked_until[mechanic];
-    if shift.includes(floor.now) || worked_until.is_some_and(|until| until > floor.now) {
+    let is_missing = floor.mechanic_is_missing[mechanic];
+    if is_missing
+        || shift.includes(floor.now)
+        || worked_until.is_some_and(|until| until > floor.now)
+    {
         return None;
     }
     let closes = floor.now - floor.now % MINUTES_PER_DAY + factory.numbers.open_minutes;

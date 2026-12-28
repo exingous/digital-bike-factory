@@ -1295,6 +1295,7 @@ mod tests {
                 since,
                 size: 0,
                 part_arrives: since,
+                not_before: 0,
                 minutes_left,
                 mechanic: None,
             })
@@ -1321,6 +1322,7 @@ mod tests {
             works: [vec![true; 5], vec![true; 5]],
             is_ill: vec![false; 5],
             practice: vec![],
+            mechanic_is_missing: vec![false; 3],
             worker_until: vec![0; 5],
             worked_until: vec![None],
             areas: vec![
@@ -2612,6 +2614,7 @@ mod tests {
             since: NOW,
             size: 0,
             part_arrives,
+            not_before: 0,
             minutes_left,
             mechanic,
         })

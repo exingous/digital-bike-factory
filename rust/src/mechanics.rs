@@ -61,6 +61,7 @@ fn only_machines(floor: &Floor) -> Floor {
         works: [Vec::new(), Vec::new()],
         is_ill: Vec::new(),
         practice: Vec::new(),
+        mechanic_is_missing: floor.mechanic_is_missing.clone(),
         worker_until: Vec::new(),
         areas: Vec::new(),
         loading: None,
@@ -75,7 +76,7 @@ fn do_what_is_due(factory: &Factory, ahead: &mut Floor) {
     let now = ahead.now;
     for machine in &mut ahead.machines {
         let is_done = match machine.state {
-            MachineState::Broken(broken) => broken.mechanic.is_some() && broken.work_left(now) == 0,
+            MachineState::Broken(broken) => broken.is_over(now),
             MachineState::Converting { until, .. } | MachineState::Moving { until } => until <= now,
             _ => false,
         };
@@ -149,6 +150,9 @@ pub fn next_change(factory: &Factory, floor: &Floor) -> Option<u64> {
             MachineState::Converting { until, .. } | MachineState::Moving { until } => Some(until),
             _ => None,
         });
-    let shifts = mechanics.iter().map(|shift| shift.next_start(now));
+    // Nobody knows if one who is missing comes back.
+    let there = mechanics.iter().zip(&floor.mechanic_is_missing);
+    let there = there.filter(|(_, is_missing)| !**is_missing);
+    let shifts = there.map(|(shift, _)| shift.next_start(now));
     shifts.chain(repairs).chain(conversions).min()
 }

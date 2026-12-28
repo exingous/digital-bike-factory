@@ -39,6 +39,8 @@ pub struct Floor {
     /// How many jobs of each step somebody has done who didn't know it when the run began: the lessons, then
     /// those alone (D-069). `practice[worker][step]`. Empty in a factory without lessons.
     pub practice: Vec<Vec<u64>>,
+    /// The same for the mechanics, whom only a what-if can make ill (`surprises.rs`).
+    pub mechanic_is_missing: Vec<bool>,
     /// When the job of each busy worker should be over, as planned. It can take longer: then this is past.
     /// Means nothing for one who isn't busy.
     pub worker_until: Vec<u64>,
@@ -281,12 +283,20 @@ pub struct Broken {
     pub size: usize,
     /// Nobody can repair it before this minute. Without a part to wait for, it is `since`.
     pub part_arrives: u64,
+    /// In a what-if it was said that it is down until then: no van can change that. Else 0.
+    pub not_before: u64,
     /// The mechanic's work that is left. While a mechanic is there: what was left on arrival.
     pub minutes_left: u64,
     pub mechanic: Option<MechanicAtWork>,
 }
 
 impl Broken {
+    /// It works from this minute on. Without a mechanic only one that is down in a what-if, where our
+    /// mechanics have nothing to do.
+    pub fn is_over(&self, now: u64) -> bool {
+        self.work_left(now) == 0 && (self.mechanic.is_some() || self.part_arrives <= now)
+    }
+
     /// The mechanic's work that is left at this minute, also in the middle of it.
     pub fn work_left(&self, now: u64) -> u64 {
         // `saturating_sub` stops at 0: whoever was called in may still be on the way.
