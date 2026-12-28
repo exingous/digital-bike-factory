@@ -729,8 +729,10 @@ mod bikefactory_core {
             Some(numbers.collect())
         }
 
-        /// Minute, what happened, to what, and for a choice the number of options.
-        fn log(&self) -> Vec<(u64, &str, Subject, Option<usize>)> {
+        /// Minute, what happened, to what, and for a choice the number of options. Without the first
+        /// `since` events, for whoever has read them already.
+        #[pyo3(signature = (since = 0))]
+        fn log(&self, since: usize) -> Vec<(u64, &str, Subject, Option<usize>)> {
             let job = |trio: &Trio| Subject::Job(self.trio_numbers(trio));
             let blocked = |blocked: &BlockedBike| Subject::Blocked(self.blocked_numbers(blocked));
             let repair = |repair: &Repair| Subject::Repair(repair_numbers(repair));
@@ -744,7 +746,7 @@ mod bikefactory_core {
                 })
             };
             let mut events = Vec::new();
-            for event in self.0.log() {
+            for event in self.0.log().iter().skip(since) {
                 let (what, subject, options) = match &event.what {
                     What::Choice { trio, options } => ("choice", job(trio), Some(*options)),
                     What::Helps { trio, options } => ("helps", job(trio), Some(*options)),
