@@ -12,8 +12,9 @@
 //! The textbook multiplies its parts and knows nothing of workers or of room. Here they are added
 //! up, as logarithms: that gives the same order, and marks that can be shown.
 //!
-//! It also converts machines (D-048), pays for help (D-051) and buys material (D-065), if the
-//! factory may. The textbook has nothing for that: see `choose_conversion`, `pays_for` and `buys`.
+//! It also converts machines (D-048), pays for help (D-051), buys material (D-065) and waits for a
+//! machine in the right colour, if the factory may. The textbook has nothing for that: see
+//! `choose_conversion`, `pays_for`, `buys` and `job_or_wait`.
 //! The game only says what is possible (D-052), so all that is said about what is wise is in this
 //! file.
 
@@ -23,6 +24,7 @@ use crate::conversion::{Conversion, Exchange};
 use crate::factory::Factory;
 use crate::facts::work_left;
 use crate::floor::{Bike, Floor, MachineState};
+use crate::later::{machines_free_in, right_colour_in};
 use crate::outlook::minutes_out;
 use crate::score::open_minutes_until;
 use crate::sooner::{Help, Sooner};
@@ -58,6 +60,10 @@ pub struct ExpertSettings {
 
     /// A van, or a mechanic from home, must win so many opening hours. Not tuned.
     pub help_must_win_hours: f64,
+
+    /// Where people may wait: it doesn't change a colour if another machine that has the right one is
+    /// free within so many times the minutes of the change. See `job_or_wait`. Not tuned.
+    pub waits_times_the_colour_change: f64,
 
     /// Of a material that 100 bikes a day need, it wants enough for so many more usual days than a
     /// delivery takes: see `buys`. `None`: the simple rule buys for it.
@@ -220,6 +226,37 @@ pub fn choose_job(
         }
     }
     best
+}
+
+/// Like `choose_job`, where people may wait on purpose (waiting.rs). It leaves out the jobs that need a
+/// change of colour while another machine that has the right colour should soon be free: the bike
+/// waits for that one. Whoever could paint it takes another job, or waits too if there is none.
+/// `None`: nothing more now.
+pub fn job_or_wait(
+    settings: &ExpertSettings,
+    factory: &Factory,
+    floor: &Floor,
+    trios: &[Trio],
+) -> Option<usize> {
+    let best = choose_job(settings, factory, floor, trios);
+    if trios[best].paint_change_minutes == 0 {
+        return Some(best); // mostly: there is nothing to wait for
+    }
+    let free_in = machines_free_in(floor, &minutes_out(factory, floor));
+    // Not if one is free already: then something else is missing there, like people for a tunnel.
+    let is_later = |trio: &Trio| {
+        let minutes = right_colour_in(factory, floor, &free_in, trio);
+        let change = trio.paint_change_minutes as f64;
+        minutes > 0.0 && minutes <= settings.waits_times_the_colour_change * change
+    };
+    let places: Vec<usize> = (0..trios.len())
+        .filter(|&place| !is_later(&trios[place]))
+        .collect();
+    if places.is_empty() {
+        return None;
+    }
+    let now: Vec<Trio> = places.iter().map(|&place| trios[place]).collect();
+    Some(places[choose_job(settings, factory, floor, &now)])
 }
 
 /// Points and length of the job, and how pressing it is.

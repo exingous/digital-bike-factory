@@ -218,7 +218,8 @@ by_name!(ExpertSettings {
     next_area_full_costs,
     blocked_machine_wins,
     conversion_must_ease,
-    help_must_win_hours
+    help_must_win_hours,
+    waits_times_the_colour_change
 } or none { days_to_spare, express_days_to_spare });
 
 impl FromJs for f64 {

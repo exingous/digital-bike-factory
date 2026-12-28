@@ -28,6 +28,7 @@ from bikefactory.rules import (
     load_network_and_note,
     method_called,
     what_it_cant_choose,
+    when_it_waits,
 )
 from bikefactory.runs import WEEKS, Runs, luck_for_rust
 from bikefactory.simulator import average, factory_for_rust, play_many, rule_for_rust
@@ -49,6 +50,7 @@ def website_files() -> Mapping[str, str]:
                 "title": ABOUT[name].title[0].upper() + ABOUT[name].title[1:],
                 "rule": rule_for_rust(method_called(name).rule),
                 "cant": what_it_cant_choose(method_called(name).rule, factory),
+                "waits": when_it_waits(method_called(name).rule, factory),
                 "otherOrders": learned_from_few(method_called(name).rule),
             }
             for name in get_args(RuleName)

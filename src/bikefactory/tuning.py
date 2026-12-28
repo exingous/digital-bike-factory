@@ -34,7 +34,9 @@ _START = {
 _START_FOR_CONVERSIONS = {"conversion_must_ease": (1.0, 1.0)}
 # And for how much material to buy, in a factory with stock.
 _START_FOR_BUYING = {"days_to_spare": (3.0, 0.5), "express_days_to_spare": (1.0, 0.5)}
-_NOT_TUNED = {"help_must_win_hours": 1.0}
+# The second one changes nothing where nobody may wait. It was chosen by playing both factories with
+# few orders and with many (DBF-1514).
+_NOT_TUNED = {"help_must_win_hours": 1.0, "waits_times_the_colour_change": 2.0}
 
 
 def tune(

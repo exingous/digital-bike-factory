@@ -3,7 +3,7 @@ answered and when it comes again is checked on random days, in test_simulated_da
 
 import random
 from pathlib import Path
-from typing import get_args
+from typing import Any, get_args
 
 from random_days import (
     in_batches,
@@ -14,20 +14,24 @@ from random_days import (
 )
 from test_large_machines import FILE, a_day, changed, jobs, started
 
+from bikefactory.aim import aim
 from bikefactory.factory import load_factory
 from bikefactory.report import summary, who_chose
 from bikefactory.results import Waited, waited_on_purpose
 from bikefactory.rules import (
     ALL_FACTS,
     WAITING_FACTS,
+    ExpertSettings,
     Network,
     Rule,
     RuleName,
     Weights,
+    load_expert,
     method_called,
     new_network,
 )
-from bikefactory.simulator import Event, Simulation, draw_variation
+from bikefactory.runs import Runs
+from bikefactory.simulator import Event, Simulation, average, draw_variation, play_many
 
 ROOT = Path(__file__).parents[1]
 
@@ -112,6 +116,100 @@ def test_whoever_learned_to_wait_keeps_people_for_a_tunnel_and_waits_until_it_is
     assert "Which bike, worker and machine next? 10 0 10 8 it" in asked
 
 
+def expert(times: float = 2) -> ExpertSettings:
+    rule = load_expert(ROOT / "data/expert-rule.json").rule
+    assert isinstance(rule, ExpertSettings)
+    return rule.model_copy(update={"waits_times_the_colour_change": times})
+
+
+def test_the_expert_rule_waits_for_a_booth_in_the_right_colour_that_is_soon_free() -> None:
+    booths: dict[str, Any] = {
+        "money": None,
+        "paint_change": {"step": "Paint", "minutes": 8},
+        "machines": [
+            {"id": "left", "step": "Paint"},
+            {"id": "right", "step": "Paint"},
+            {"id": "table", "step": "Assemble"},
+        ],
+        "models": {
+            "City": {"minutes": {"Paint": 20}},
+            "Kids": {"minutes": {"Paint": 10}},
+            "Frame": {"minutes": {"Assemble": 15}},
+        },
+        "workers": {
+            "Ana": {"shift": "Day", "speed": {"Paint": 1.0, "Assemble": 1.0}},
+            "Ben": {"shift": "Day", "speed": {"Paint": 1.0}},
+        },
+    }
+
+    def played(
+        times: float, *more: str, waits: bool = True, luck: int = 100
+    ) -> list[tuple[int, int, str, str]]:
+        factory = changed(**booths, people_may_wait=waits)
+        # Ana paints a blue bike on the left until 10, and Ben a red one on the right until 20. At
+        # 10 another red one comes.
+        lines = ["City red 16:00", "Kids blue 16:00", "City red 16:00 08:10", *more]
+        day = started(factory, *lines, luck=luck)
+        day.play(expert(times))
+        # It says so where people may wait, and only there.
+        assert ("It waits instead" in who_chose(factory, day, "it", expert(times))) == waits
+        return [job for job in jobs(day) if job[0] > 0]
+
+    # The red booth is free in 10 minutes. The change of colour takes 8, and then 20 to paint.
+    changes_colour = [(10, 38, "left", "Ana: O3")]
+    assert played(1.2) == changes_colour  # 9.6 minutes
+    assert played(1.25) == [(20, 40, "right", "Ana: O3")]
+    assert played(1.25, waits=False) == changes_colour
+    # Ana does what else there is, instead of waiting.
+    ana_has_work = [(10, 25, "table", "Ana: O4"), (20, 40, "right", "Ben: O3")]
+    assert played(1.25, "Frame red 16:00 08:10") == ana_has_work
+    # It only knows the plan. All jobs take half as long again: at 15 the red booth should be free
+    # in 5 minutes. In truth it is 15.
+    assert played(1, luck=150) == [(30, 60, "right", "Ana: O3")]
+
+
+def test_the_expert_rule_never_waits_for_a_tunnel_that_lacks_people() -> None:
+    """The tunnel has the right colour and stands still. Ana alone can't start it, and Ben is at
+    the saw for hours. So she changes the colour of the booth."""
+    factory = changed(
+        people_may_wait=True,
+        money=None,
+        paint_change={"step": "Paint", "minutes": 8},
+        machines=[
+            {"id": "saw", "step": "Cut"},
+            {"id": "tunnel", "step": "Paint", "bikes": 2, "people": 2, "minutes": 10},
+            {"id": "booth", "step": "Paint"},
+        ],
+        models={"City": {"minutes": {"Paint": 20}}, "Kids": {"minutes": {"Cut": 200}}},
+        workers={
+            "Ana": {"shift": "Day", "speed": {"Paint": 1.0}},
+            "Ben": {"shift": "Day", "speed": {"Paint": 1.0, "Cut": 1.0}},
+        },
+    )
+    lines = ["City red 16:00", "Kids red 16:00 08:01", "City blue 16:00 08:10"]
+    day = started(factory, *lines, "City red 16:00 08:40")
+    day.play(expert())
+    assert jobs(day) == [
+        (0, 10, "tunnel", "Ana, Ben: O1"),
+        (10, 30, "booth", "Ana: O3"),
+        (10, 210, "saw", "Ben: O2"),
+        (40, 68, "booth", "Ana: O4"),  # 8 minutes to change the colour, and 20 to paint
+    ]
+
+
+def test_the_expert_rule_earns_more_where_it_may_wait() -> None:
+    """With few orders and with many, on runs that did not choose its setting."""
+    factory = load_factory(ROOT / "data/factory-with-waiting.json")
+    for bikes in 130, 270:
+        earned = []
+        for may_wait in False, True:
+            level = {"bikes_per_day": bikes, "people_may_wait": may_wait}
+            runs = Runs(factory.model_copy(update=level), "tuning").started(range(7001, 7007))
+            [played] = play_many(runs, [expert()])
+            earned.append(aim(average(played)))
+        assert earned[1] > earned[0] + 1_000
+
+
 def test_whoever_never_starts_anything_reaches_the_evening_and_pays_for_every_bike() -> None:
     factory = load_factory(FILE).model_copy(update={"people_may_wait": True})
     day = started(factory, "City red 10:00", "Kids blue 16:00", "Kids blue 16:00 09:10")
@@ -138,7 +236,7 @@ def a_small_run(seed: int, may_wait: bool = True) -> tuple[random.Random, Simula
 
 def test_whoever_never_learned_to_wait_never_does() -> None:
     """And a new network that could begins without."""
-    names: tuple[RuleName, ...] = get_args(RuleName)
+    names = [name for name in get_args(RuleName) if name != "expert"]
     rules = [*(method_called(name).rule for name in names), new_network(1, *[True] * 4)]
     for seed in range(20):
         for rule in rules:

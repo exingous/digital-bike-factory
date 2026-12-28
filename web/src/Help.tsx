@@ -60,9 +60,11 @@ export function Help(props: {
           repaired first, and whether a machine becomes one for another step.
         </p>
         {players.map(
-          ({ name, title, cant }) =>
+          ({ name, title, cant, waits }) =>
             cant !== undefined && (
-              <p key={name}>{`${title}: ${cant || "It takes all these choices itself."}`}</p>
+              <p key={name}>
+                {`${title}: ${cant || "It takes all these choices itself."} ${waits ?? ""}`}
+              </p>
             ),
         )}
         {!isFlat && (

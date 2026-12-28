@@ -95,6 +95,7 @@ impl Rule {
                 weighted_sum::job_or_wait(weights, factory, floor, &jobs.trios)
             }
             Rule::Network(network) => network.job_or_wait(factory, floor, jobs),
+            Rule::Expert(settings) => expert::job_or_wait(settings, factory, floor, &jobs.trios),
             _ => Some(self.choose_job(factory, floor, jobs)),
         }
     }
@@ -309,6 +310,7 @@ mod tests {
             blocked_machine_wins: 1.0,
             conversion_must_ease: 1.0,
             help_must_win_hours: 1.0,
+            waits_times_the_colour_change: 2.0,
             days_to_spare: None,
             express_days_to_spare: None,
         }

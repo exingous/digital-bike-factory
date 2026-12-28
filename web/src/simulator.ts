@@ -85,6 +85,8 @@ export type Method = {
   /** Which choices of this factory it can't take, in words. Empty if it takes them all. A file in
    *  my-networks/ that is older doesn't say it. */
   cant?: string;
+  /** When it lets people wait on purpose, if this factory allows it and somebody can say it. */
+  waits?: string;
   /** It learned with orders that were not like the ones of this factory. */
   otherOrders?: boolean;
 };
