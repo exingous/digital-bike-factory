@@ -303,18 +303,19 @@ def season_facts() -> list[tuple[str, str, float, float, float]]:
     up and down."""
 
 def factory_mistakes(factory: object) -> list[tuple[str, str]]:
-    """All that is wrong in this factory, as `json` has read its file: where, and a sentence
+    """All that can't work in this factory, as `json` has read its file: where, and a sentence
     (src/check.rs)."""
 
 def factory_limits() -> list[tuple[list[str], str, float]]:
     """Every limit of a number and of a length in the factory file: where, the word of JSON Schema
     for it, and the number (src/format.rs). `*` is each one of a list, or of the names in there."""
 
-def wrong_large_machines(
-    factory: _Factory, steps: Sequence[str], machines: Sequence[str]
-) -> list[str]:
-    """What makes no sense about them (src/large.rs), one line for each mistake. `steps` and
-    `machines` are their names, in the order of the factory."""
+def materials(
+    factory: object,
+) -> list[tuple[int, int | None, list[int], tuple[int, int], int]]:
+    """What bikes need of each material, in a factory without mistakes (src/needs.rs): its place in
+    the file, its colour, what a bike of each model needs, the cm³ that hold such an amount, and
+    what a usual day uses."""
 
 def play_games(runs: Sequence[Simulation], rules: Sequence[_Rule], cores: int) -> list[_Summary]:
     """The first run played with the first rule, the second with the second, and so on. Plays copies

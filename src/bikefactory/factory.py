@@ -1,8 +1,8 @@
-"""Load a factory file (data/*.json) into validated, immutable objects (D-008).
+"""Load a factory file (data/*.json) into immutable objects (D-008).
 
-Here are the names and the types of the entries, for the rest of the code. What each of them can be,
-with the limits of every number, is asked in Rust (D-068): rust/src/format.rs. The rules about
-several entries are still here, in `Factory._check_references`.
+Here are the names and the types of the entries, for the rest of the code. Whether a factory can
+work is asked in Rust (`Factory._ask_rust`): rust/src/format.rs has the limits of every number, and
+rust/src/check.rs all the other rules (D-068).
 """
 
 import json
@@ -149,9 +149,6 @@ class PaintChange(_Record):
     minutes: int
 
 
-MOST_BIKES_IN_AN_ORDER = bikefactory_core.MOST_BIKES_IN_AN_ORDER
-
-
 class Range(_Record):
     shortest: int
     longest: int
@@ -187,11 +184,7 @@ class NewOrders(_Record):
     one colour."""
 
     # So many bikes -> how many orders of that size there are for those of the other sizes.
-    orders_by_size: Annotated[
-        Mapping[int, int],
-        AfterValidator(FrozenMap),
-        WrapSerializer(_thaw),
-    ]
+    orders_by_size: Annotated[Mapping[int, int], AfterValidator(FrozenMap), WrapSerializer(_thaw)]
     percent_on_monday_morning: int  # of the orders. The others arrive at any moment of the week
     last_arrival: ClockTime  # of each day
     colours: tuple[Name, ...]
@@ -422,13 +415,6 @@ class Factory(_Record):
         default_factory=lambda: FrozenMap({}), exclude_if=lambda said: not said
     )
 
-    def models_that_need(self, material: Material) -> list[str]:
-        return [
-            name
-            for name, model in self.models.items()
-            if material.step in model.minutes and name in (material.only_for or self.models)
-        ]
-
     @property
     def opens(self) -> str:
         return min(shift.start for shift in self.shifts.values())
@@ -497,280 +483,16 @@ class Factory(_Record):
     @model_validator(mode="before")
     @classmethod
     def _ask_rust(cls, data: Any) -> Any:
-        """What is wrong, one line for each. A web page gets the same ones (rust/src/check.rs)."""
+        """All that is wrong, one line for each. The website asks the same (rust/src/check.rs)."""
         mistakes = bikefactory_core.factory_mistakes(data)
         if mistakes:
             lines = [f"{place}: {why}" if place else why for place, why in mistakes]
             raise ValueError("\n".join(lines))
         return data
 
-    @model_validator(mode="after")
-    def _check_references(self) -> "Factory":
-        errors = [
-            *_duplicates("steps", self.steps),
-            *_duplicates("machines", [machine.id for machine in self.machines]),
-            *_people_sharing_a_name(self),
-            *_unknown_steps(self),
-            *_unknown_shifts(self),
-            *_limits_that_change_nothing(self),
-            *_bikes_that_cannot_be_built(self),
-            *_repairs_without_mechanic(self),
-            *_impossible_conversions(self),
-            *_impossible_new_orders(self),
-            *_wrong_map(self),
-            *_wrong_money(self),
-            *_wrong_stock(self),
-            *_wrong_reputation(self),
-            *_wrong_ups_and_downs(self),
-        ]
-        errors = errors or [*_wrong_large_machines(self), *_too_small_a_warehouse(self)]
-        if errors:
-            raise ValueError("\n".join(errors))
-        return self
-
 
 def _duplicates(field: str, ids: tuple[str, ...] | list[str]) -> list[str]:
     return [f"{field}: duplicate id '{i}'" for i, times in Counter(ids).items() if times > 1]
-
-
-def _people_sharing_a_name(factory: Factory) -> list[str]:
-    return [
-        f"mechanics.{name}: a worker is already called '{name}'"
-        for name in factory.mechanics
-        if name in factory.workers
-    ]
-
-
-def _unknown_steps(factory: Factory) -> list[str]:
-    used = [("paint_change.step", factory.paint_change.step)]
-    used += [(f"waiting_places_per_machine.{s}", s) for s in factory.waiting_places_per_machine]
-    used += [(f"machines.{n}.step", m.step) for n, m in enumerate(factory.machines)]
-    used += [(f"machines.{n}.also", s) for n, m in enumerate(factory.machines) for s in m.also]
-    for name, model in factory.models.items():
-        used += [(f"models.{name}.minutes.{step}", step) for step in model.minutes]
-    for name, worker in factory.workers.items():
-        used += [(f"workers.{name}.speed.{step}", step) for step in worker.speed]
-    return [f"{path}: unknown step '{step}'" for path, step in used if step not in factory.steps]
-
-
-def _unknown_shifts(factory: Factory) -> list[str]:
-    used = [(f"workers.{name}", worker.shift) for name, worker in factory.workers.items()]
-    used += [(f"mechanics.{name}", mechanic.shift) for name, mechanic in factory.mechanics.items()]
-    known = ", ".join(factory.shifts)
-    return [
-        f"{path}.shift: unknown shift '{shift}' (known: {known})"
-        for path, shift in used
-        if shift not in factory.shifts
-    ]
-
-
-def _limits_that_change_nothing(factory: Factory) -> list[str]:
-    routes = [
-        [step for step in factory.steps if step in model.minutes]
-        for model in factory.models.values()
-    ]
-    reached = {step for route in routes for step in route[1:]}
-    return [
-        f"waiting_places_per_machine.{step}: no bike comes to '{step}' from another step, and an "
-        "order waits on paper until its first job starts, so a limit would change nothing"
-        for step in factory.waiting_places_per_machine
-        if step in factory.steps and step not in reached
-    ]
-
-
-def _bikes_that_cannot_be_built(factory: Factory) -> list[str]:
-    with_machine = {step for machine in factory.machines for step in machine.steps}
-    with_worker = {step for worker in factory.workers.values() for step in worker.speed}
-    errors = []
-    for step in factory.steps:
-        bikes = ", ".join(name for name, model in factory.models.items() if step in model.minutes)
-        if bikes and step not in with_machine:
-            errors.append(f"machines: no machine for step '{step}', needed to build {bikes}")
-        if bikes and step not in with_worker:
-            errors.append(f"workers: no worker can do step '{step}', needed to build {bikes}")
-    return errors
-
-
-def _repairs_without_mechanic(factory: Factory) -> list[str]:
-    if factory.mechanics or not any(b.average_per_day for b in factory.breakdowns.values()):
-        return []
-    return ["mechanics: machines break down but there is no mechanic to repair them"]
-
-
-def _impossible_conversions(factory: Factory) -> list[str]:
-    if factory.conversions is None:
-        return []
-    steps = [step for family in factory.conversions.families for step in family]
-    errors = _duplicates("conversions.families", steps)
-    errors += [
-        f"conversions.families: unknown step '{step}'"
-        for step in steps
-        if step not in factory.steps
-    ]
-    if factory.paint_change.step in steps:
-        errors.append(
-            f"conversions.families: a machine for '{factory.paint_change.step}' can't become "
-            "another one, nor another one that"
-        )
-    if factory.conversions.allowed and not factory.mechanics:
-        errors.append("mechanics: machines can be converted but there is no mechanic to do it")
-    return errors
-
-
-def _impossible_new_orders(factory: Factory) -> list[str]:
-    new = factory.new_orders
-    if new is None:
-        return []
-    errors = _duplicates("new_orders.colours", new.colours)
-    if minute_of_day(new.last_arrival) <= minute_of_day(factory.opens):
-        errors.append(
-            f"new_orders.last_arrival: {new.last_arrival} is not after the opening at "
-            f"{factory.opens}"
-        )
-    return errors
-
-
-def _wrong_map(factory: Factory) -> list[str]:
-    if factory.map is None:
-        return ["carts: they need a map to drive on, and there is none"] if factory.carts else []
-    signs = factory.map.signs
-    errors = [
-        f"map.signs.{sign}: a sign is one letter from A to Z"
-        for sign in signs
-        if not re.fullmatch("[A-Z]", sign)
-    ]
-    errors += [
-        f"map.signs.{sign}: unknown step '{step}'"
-        for sign, step in signs.items()
-        if step not in factory.steps
-    ]
-    given = list(signs.values())
-    errors += [
-        f"map.signs: step '{step}' needs one letter, and has {given.count(step)}"
-        for step in factory.steps
-        if given.count(step) != 1
-    ]
-    if errors or any(machine.step not in factory.steps for machine in factory.machines):
-        return errors  # the drawing can't be read without them
-    try:
-        floor_map(factory)
-    except ValueError as error:
-        return [f"map.squares: {mistake}" for mistake in str(error).splitlines()]
-    return []
-
-
-def _wrong_money(factory: Factory) -> list[str]:
-    if factory.money is None:
-        return []
-    errors = []
-    for field, given, needed, what in (
-        ("bikes", factory.money.bikes, factory.models, "model"),
-        ("repair_parts", factory.money.repair_parts, factory.breakdowns, "size of breakdown"),
-    ):
-        errors += [f"money.{field}.{name}: is missing" for name in needed if name not in given]
-        errors += [f"money.{field}.{name}: unknown {what}" for name in given if name not in needed]
-    numbers = [name for name in Money.model_fields if name not in ("currency", "where_from")]
-    said = factory.money.where_from
-    errors += [
-        f"money.where_from.{name}: is missing. Say where it was found, or that it is invented"
-        for name in numbers
-        if name not in said
-    ]
-    errors += [f"money.where_from.{name}: unknown entry" for name in said if name not in numbers]
-    if factory.money.paint_for_a_colour_change and not factory.paint_change.minutes:
-        errors.append(
-            "money.paint_for_a_colour_change: must be 0, because paint_change.minutes is 0: then "
-            "nobody can see in a run that the colour was changed, and nothing would be paid"
-        )
-    return errors
-
-
-def _wrong_stock(factory: Factory) -> list[str]:
-    stock = factory.stock
-    if stock is None:
-        return []
-    errors = []
-    for name, material in stock.materials.items():
-        where = f"stock.materials.{name}"
-        users = factory.models_that_need(material)
-        if material.step not in factory.steps:
-            errors.append(f"{where}.step: unknown step '{material.step}'")
-        errors += [
-            f"{where}.only_for: unknown model '{model}', or one that skips the step"
-            for model in material.only_for or ()
-            if model not in users
-        ]
-        if factory.money and not any(
-            factory.money.bikes[m].materials for m in users if m in factory.money.bikes
-        ):
-            errors.append(f"{where}: no bike pays for it, because none needs it")
-        if material.express_days >= material.normal_days:
-            errors.append(f"{where}.express_days: must be less than normal_days")
-        if material.one_for_each_colour and factory.new_orders is None:
-            errors.append(f"{where}.one_for_each_colour: needs the colours of `new_orders`")
-    if factory.money is None:
-        errors.append("stock: needs `money`, which says what the materials of a bike cost")
-    else:
-        errors += [
-            f"stock.materials: '{model}' needs none of them, but its materials cost something"
-            for model in factory.models
-            if model in factory.money.bikes
-            and factory.money.bikes[model].materials
-            and not any(model in factory.models_that_need(m) for m in stock.materials.values())
-        ]
-    return errors + _unknown_sources("stock", stock)
-
-
-def _wrong_reputation(factory: Factory) -> list[str]:
-    if factory.reputation is None:
-        return []
-    errors = _unknown_sources("reputation", factory.reputation)
-    if factory.money is None:
-        errors.append("reputation: needs `money`, which says what a customer who stays away costs")
-    return errors
-
-
-def _wrong_ups_and_downs(factory: Factory) -> list[str]:
-    if factory.orders_vary is None:
-        return []
-    errors = _unknown_sources("orders_vary", factory.orders_vary)
-    if factory.new_orders is None:
-        errors.append("orders_vary: needs `new_orders`, which says what the orders are like")
-    return errors
-
-
-def _unknown_sources(field: str, record: Stock | Reputation | OrdersVary) -> list[str]:
-    numbers = [name for name in type(record).model_fields if name != "where_from"]
-    if sorted(record.where_from) == sorted(numbers):
-        return []
-    return [f"{field}.where_from: needs one entry for each of {', '.join(numbers)}"]
-
-
-def _wrong_large_machines(factory: Factory) -> list[str]:
-    """rust/src/large.rs says what makes no sense."""
-    from bikefactory.simulator import factory_for_rust  # here, because that module needs this one
-
-    if not factory.has_large_machines:
-        return []
-    machines = [machine.id for machine in factory.machines]
-    return bikefactory_core.wrong_large_machines(
-        factory_for_rust(factory), list(factory.steps), machines
-    )
-
-
-def _too_small_a_warehouse(factory: Factory) -> list[str]:
-    """Then the last material would never be bought, and no bike that needs it be built."""
-    from bikefactory.stock import m3_when_full  # here, because that module needs this one
-
-    if factory.stock is None:
-        return []
-    warehouse, full = factory.stock.warehouse_m3, m3_when_full(factory)
-    if warehouse >= full:
-        return []
-    return [
-        f"stock.warehouse_m3: {warehouse} is too small for all that is bought up to "
-        f"buy_for_days: that takes {full}"
-    ]
 
 
 def floor_map(factory: Factory) -> bikefactory_core.FloorMap:

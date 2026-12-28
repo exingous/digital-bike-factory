@@ -1,14 +1,16 @@
 """Small, awkward factories and days for the tests. The real days come from bikefactory.runs."""
 
 import json
+import math
 import random
+from fractions import Fraction
 
 from pydantic import ValidationError
 
 from bikefactory.factory import Factory, Money
 from bikefactory.orders import MINUTES_PER_DAY, Day
 from bikefactory.simulator import Breakdown, Event, JobEvent, Simulation, Variation, draw_breakdowns
-from bikefactory.stock import m3_when_full
+from bikefactory.stock import kinds
 
 
 def small_factory(luck: random.Random) -> Factory:
@@ -267,6 +269,17 @@ def with_stock(luck: random.Random, factory: Factory) -> Factory:
     full = m3_when_full(Factory.model_validate(data))
     data["stock"]["warehouse_m3"] = round(full * luck.choice([1, 1.5]), 6)
     return Factory.model_validate(data)
+
+
+def m3_when_full(factory: Factory) -> float:
+    """The room for all that the simple rule buys. Each material is rounded up to whole cm³: with a
+    little less, the last one could never be filled up."""
+    cm3 = 0
+    for kind in kinds(factory):
+        its_cm3, amount = kind.place
+        full = kind.used_on_a_usual_day * kind.about.buy_for_days
+        cm3 += math.ceil(Fraction(full * its_cm3, amount))
+    return cm3 / 1_000_000
 
 
 def with_reputation(luck: random.Random, factory: Factory) -> Factory:

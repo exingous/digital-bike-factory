@@ -1,6 +1,5 @@
 //! What a factory file looks like (D-068): its entries, what each of them is, and between which limits.
-//! Each is checked by itself here. What several of them say together is still checked in Python, in
-//! `src/bikefactory/factory.py`.
+//! What several entries say together is checked in `check.rs`.
 //!
 //! **A new entry** gets a line in one of the tables below, and its name and type in
 //! `src/bikefactory/factory.py`. A new limit only needs the table: the schema for editors is made from it.
@@ -46,6 +45,9 @@ pub enum Presence {
     /// Optional too, and `null` is the same as nothing.
     OrNull,
 }
+
+/// More would be no order of a customer, but a slip of the keyboard.
+pub const MOST_BIKES_IN_AN_ORDER: u64 = 100;
 
 const COUNT: Kind = Whole(&[Above(0.0)]);
 const FEW: Kind = Whole(&[Above(0.0), AtMost(1000.0)]);
@@ -188,7 +190,7 @@ const MECHANIC_CALLED_IN: Kind = Fields(&[
     Field("hours_of_rest", Needed, HOURS_OF_A_DAY),
 ]);
 
-const MONEY: Kind = Fields(&[
+pub const MONEY: Kind = Fields(&[
     Field("currency", Needed, Name),
     Field("bikes", Needed, Named(1, &BIKE_MONEY)),
     Field("rush_order_pays_percent_more", Needed, PERCENT),
@@ -227,7 +229,7 @@ const EACH_DAY: Kind = Fields(&[
     Field("insurance_and_office", Needed, AMOUNT),
 ]);
 
-const STOCK: Kind = Fields(&[
+pub const STOCK: Kind = Fields(&[
     Field("warehouse_m3", Needed, CUBIC_METRES),
     Field("express_costs_percent_more", Needed, PERCENT),
     Field("materials", Needed, Named(1, &MATERIAL)),
@@ -245,14 +247,14 @@ const MATERIAL: Kind = Fields(&[
     Field("buy_for_days", Needed, COUNT),
 ]);
 
-const REPUTATION: Kind = Fields(&[
+pub const REPUTATION: Kind = Fields(&[
     Field("starts_at", Needed, PERCENT),
     Field("falls_if_all_are_late", Needed, PERCENT),
     Field("rises_if_none_is_late", Needed, PERCENT_ABOVE_0),
     Field("where_from", Needed, Named(1, &Name)),
 ]);
 
-const ORDERS_VARY: Kind = Fields(&[
+pub const ORDERS_VARY: Kind = Fields(&[
     Field("season_percent", Needed, PERCENT_UP_TO_90),
     Field("week_percent", Needed, PERCENT_UP_TO_90),
     Field("model_times", Needed, Number(&[AtLeast(1.0), AtMost(10.0)])),
@@ -302,6 +304,7 @@ impl Kind {
                         (_, value) if is_written => kind.check(value, &place, found),
                         (Needed, _) => {
                             say!(found, "{place}" => "is missing");
+                            found.is_unreadable = true;
                         }
                         _ => {}
                     }
@@ -315,6 +318,7 @@ impl Kind {
             _ => {
                 let what = self.what_it_must_be();
                 say!(found, "{place}" => "must be {what}");
+                found.is_unreadable = true;
             }
         }
     }
@@ -332,7 +336,7 @@ impl Kind {
     }
 
     /// Of the entries that it always or sometimes has.
-    fn names(&self) -> Vec<&'static str> {
+    pub fn names(&self) -> Vec<&'static str> {
         match self {
             Fields(fields) => fields.iter().map(|Field(name, ..)| *name).collect(),
             _ => Vec::new(),
@@ -392,14 +396,17 @@ fn check_limits(limits: &[Limit], number: f64, place: &str, found: &mut Found) {
 fn check_length(there: usize, at_least: usize, place: &str, found: &mut Found) {
     if there < at_least {
         say!(found, "{place}" => "needs {at_least} or more, and has {there}");
+        found.is_unreadable = true;
     }
 }
 
 fn check_name(name: &str, place: &str, found: &mut Found) {
     if name.chars().all(|it| it.is_whitespace() || it.is_control()) {
         say!(found, "{place}" => "a name must not be blank");
+        found.is_unreadable = true;
     } else if name.contains(char::REPLACEMENT_CHARACTER) {
         say!(found, "{place}" => "a name has a sign that is only half there");
+        found.is_unreadable = true;
     }
 }
 

@@ -1,11 +1,16 @@
 //! Whether a factory can work (D-068). `mistakes` is asked by Python for each file that it loads, and by
-//! a web page for what a visitor has put together: both get the same sentences. They are for the boss of a
-//! factory, who may never have seen the file.
+//! a web page for what a visitor has put together: both get the same sentences.
 //!
-//! `format.rs` says what each entry is, and its limits. The rules about names that belong together, like a
-//! machine for a step that isn't there, are still in `src/bikefactory/factory.py`.
+//! `format.rs` says what each entry is, and its limits. Here are the rules about several entries: the step
+//! of a machine must be one of the steps.
+//!
+//! **A new rule** is a function here that looks at the factory and says what is wrong, and its name in
+//! `RULES`. Nothing else: Python and the page ask for all of them. The sentence is for the boss of a
+//! factory, who may never have seen the file.
 
-use crate::format::{FACTORY, minute_of_day};
+use crate::format::{self, FACTORY, Kind, MOST_BIKES_IN_AN_ORDER, minute_of_day};
+use crate::map::{Drawing, FloorMap};
+use crate::needs::{self, Material};
 use crate::value::Value;
 
 /// `say!(found, "workers.{name}" => "why")`: a macro, because both texts are like those of `println!`.
@@ -25,6 +30,8 @@ pub struct Mistake {
 #[derive(Default)]
 pub struct Found {
     mistakes: Vec<Mistake>,
+    /// Something is missing, or is no number where one is needed. Then the rules can't look at it.
+    pub is_unreadable: bool,
 }
 
 impl Found {
@@ -33,8 +40,8 @@ impl Found {
     }
 
     pub fn duplicates(&mut self, place: &str, names: &[&str]) {
-        for (n, name) in names.iter().enumerate() {
-            let before = names[..n].iter().filter(|other| *other == name);
+        for (number, name) in names.iter().enumerate() {
+            let before = names[..number].iter().filter(|other| *other == name);
             if before.count() == 1 {
                 say!(self, "{place}" => "duplicate id '{name}'"); // once, however often it is there
             }
@@ -42,34 +49,113 @@ impl Found {
     }
 }
 
-/// More would be no order of a customer, but a slip of the keyboard.
-pub const MOST_BIKES_IN_AN_ORDER: u64 = 100;
+const RULES: [fn(&Value, &mut Found); 14] = [
+    names_that_are_there_twice,
+    unknown_steps,
+    unknown_shifts,
+    ends_before_it_starts,
+    limits_that_change_nothing,
+    bikes_that_cannot_be_built,
+    repairs_without_mechanic,
+    impossible_conversions,
+    impossible_new_orders,
+    wrong_map,
+    wrong_money,
+    wrong_stock,
+    wrong_reputation,
+    wrong_ups_and_downs,
+];
 
-/// All that is wrong with a factory, as its file describes it.
+/// These work something out. For that, all the names must be known.
+const LAST_RULES: [fn(&Value, &mut Found); 2] = [wrong_large_machines, too_small_a_warehouse];
+
+/// All that is wrong with a factory, as its file describes it. Empty if it can work.
 pub fn mistakes(factory: &Value) -> Vec<Mistake> {
     let mut found = Found::default();
     FACTORY.check(factory, "", &mut found);
-    ends_before_it_starts(factory, &mut found);
-    impossible_sizes_of_orders(factory, &mut found);
+    if !found.is_unreadable {
+        RULES.iter().for_each(|rule| rule(factory, &mut found));
+    }
+    if found.mistakes.is_empty() {
+        LAST_RULES.iter().for_each(|rule| rule(factory, &mut found));
+    }
     found.mistakes
 }
 
-/// Says nothing about an end or a start that is missing: `format.rs` does.
+fn names_that_are_there_twice(factory: &Value, found: &mut Found) {
+    found.duplicates("steps", &factory.at("steps").texts());
+    let machines = factory.at("machines").list().iter();
+    let ids: Vec<&str> = machines.map(|machine| machine.at("id").text()).collect();
+    found.duplicates("machines", &ids);
+    for name in factory.at("mechanics").names() {
+        if factory.at("workers").has(name) {
+            say!(found, "mechanics.{name}" => "a worker is already called '{name}'");
+        }
+    }
+}
+
+/// The steps of a machine: its own one, then the others.
+fn steps_of(machine: &Value) -> Vec<&str> {
+    [vec![machine.at("step").text()], machine.at("also").texts()].concat()
+}
+
+fn unknown_steps(factory: &Value, found: &mut Found) {
+    let steps = factory.at("steps").texts();
+    let mut look_at = |place: String, step: &str| {
+        if !steps.contains(&step) {
+            say!(found, "{place}" => "unknown step '{step}'");
+        }
+    };
+    let painted = factory.at("paint_change").at("step").text();
+    look_at("paint_change.step".into(), painted);
+    for step in factory.at("waiting_places_per_machine").names() {
+        look_at(format!("waiting_places_per_machine.{step}"), step);
+    }
+    for (n, machine) in factory.at("machines").list().iter().enumerate() {
+        look_at(format!("machines.{n}.step"), machine.at("step").text());
+        for step in machine.at("also").texts() {
+            look_at(format!("machines.{n}.also"), step);
+        }
+    }
+    for (group, by_step) in [("models", "minutes"), ("workers", "speed")] {
+        for (name, one) in factory.at(group).entries() {
+            for step in one.at(by_step).names() {
+                look_at(format!("{group}.{name}.{by_step}.{step}"), step);
+            }
+        }
+    }
+}
+
+fn unknown_shifts(factory: &Value, found: &mut Found) {
+    let shifts = factory.at("shifts").names();
+    let known = shifts.join(", ");
+    for group in ["workers", "mechanics"] {
+        for (name, person) in factory.at(group).entries() {
+            let shift = person.at("shift").text();
+            if !shifts.contains(&shift) {
+                say!(found, "{group}.{name}.shift" => "unknown shift '{shift}' (known: {known})");
+            }
+        }
+    }
+}
+
+fn minute(clock: &Value) -> u64 {
+    minute_of_day(clock.text()).unwrap_or(0) // `format.rs` has seen that it is a time
+}
+
 fn ends_before_it_starts(factory: &Value, found: &mut Found) {
     for (name, shift) in factory.at("shifts").entries() {
-        let (start, end) = (shift.at("start").text(), shift.at("end").text());
-        let times = minute_of_day(start).zip(minute_of_day(end));
-        if times.is_some_and(|(start, end)| end <= start) {
+        let (start, end) = (shift.at("start"), shift.at("end"));
+        if minute(end) <= minute(start) {
+            let (start, end) = (start.text(), end.text());
             say!(found, "shifts.{name}" =>
                 "ends at {end}, not after its start at {start} (a shift cannot go past midnight, \
                  written 24:00)");
         }
     }
     let mut look_at = |place: String, range: &Value| {
-        let ends = (range.at("shortest"), range.at("longest"));
-        if let (Value::Number(shortest), Value::Number(longest)) = ends
-            && longest < shortest
-        {
+        let (shortest, longest) = (range.at("shortest").number(), range.at("longest").number());
+        if longest < shortest {
             say!(found, "{place}" => "longest ({longest}) is below shortest ({shortest})");
         }
     };
@@ -84,13 +170,374 @@ fn ends_before_it_starts(factory: &Value, found: &mut Found) {
     }
 }
 
-fn impossible_sizes_of_orders(factory: &Value, found: &mut Found) {
-    for size in factory.at("new_orders").at("orders_by_size").names() {
+fn limits_that_change_nothing(factory: &Value, found: &mut Found) {
+    let steps = factory.at("steps").texts();
+    let mut reached = Vec::new();
+    for (_, model) in factory.at("models").entries() {
+        let route = steps.iter().filter(|step| model.at("minutes").has(step));
+        reached.extend(route.skip(1));
+    }
+    for step in factory.at("waiting_places_per_machine").names() {
+        if steps.contains(&step) && !reached.contains(&&step) {
+            say!(found, "waiting_places_per_machine.{step}" =>
+                "no bike comes to '{step}' from another step, and an order waits on paper until \
+                 its first job starts, so a limit would change nothing");
+        }
+    }
+}
+
+fn bikes_that_cannot_be_built(factory: &Value, found: &mut Found) {
+    let machines = factory.at("machines").list();
+    let workers = factory.at("workers").entries();
+    for step in factory.at("steps").texts() {
+        let models = factory.at("models").entries().iter();
+        let with_step = models.filter(|(_, model)| model.at("minutes").has(step));
+        let bikes: Vec<&str> = with_step.map(|(name, _)| &**name).collect();
+        let bikes = bikes.join(", ");
+        if bikes.is_empty() {
+            continue;
+        }
+        if !machines.iter().any(|it| steps_of(it).contains(&step)) {
+            say!(found, "machines" => "no machine for step '{step}', needed to build {bikes}");
+        }
+        if !workers.iter().any(|(_, it)| it.at("speed").has(step)) {
+            say!(found, "workers" => "no worker can do step '{step}', needed to build {bikes}");
+        }
+    }
+}
+
+fn repairs_without_mechanic(factory: &Value, found: &mut Found) {
+    let mut breakdowns = factory.at("breakdowns").entries().iter();
+    let happen = breakdowns.any(|(_, size)| size.at("average_per_day").number() > 0.0);
+    if happen && factory.at("mechanics").names().is_empty() {
+        say!(found, "mechanics" => "machines break down but there is no mechanic to repair them");
+    }
+}
+
+fn impossible_conversions(factory: &Value, found: &mut Found) {
+    let conversions = factory.at("conversions");
+    let families = conversions.at("families").list().iter();
+    let steps: Vec<&str> = families.flat_map(Value::texts).collect();
+    found.duplicates("conversions.families", &steps);
+    for step in &steps {
+        if !factory.at("steps").texts().contains(step) {
+            say!(found, "conversions.families" => "unknown step '{step}'");
+        }
+    }
+    let painted = factory.at("paint_change").at("step").text();
+    if steps.contains(&painted) {
+        say!(found, "conversions.families" =>
+            "a machine for '{painted}' can't become another one, nor another one that");
+    }
+    if conversions.at("allowed").is_yes() && factory.at("mechanics").names().is_empty() {
+        say!(found, "mechanics" => "machines can be converted but there is no mechanic to do it");
+    }
+}
+
+fn impossible_new_orders(factory: &Value, found: &mut Found) {
+    let new = factory.at("new_orders");
+    if !new.is_there() {
+        return;
+    }
+    found.duplicates("new_orders.colours", &new.at("colours").texts());
+    for size in new.at("orders_by_size").names() {
         let bikes = size.parse().unwrap_or(0);
         // Written in one way only: "01" would be the same size as "1".
         if !(1..=MOST_BIKES_IN_AN_ORDER).contains(&bikes) || bikes.to_string() != size {
             say!(found, "new_orders.orders_by_size.{size}" =>
                 "an order is for a whole number of bikes, 1 to {MOST_BIKES_IN_AN_ORDER}");
         }
+    }
+    let starts = factory.at("shifts").entries().iter();
+    let starts = starts.map(|(_, shift)| shift.at("start").text());
+    // As texts they have the same order as the times: "08:00" is before "16:00".
+    let (last, opens) = (new.at("last_arrival").text(), starts.min().unwrap_or(""));
+    if last <= opens {
+        say!(found, "new_orders.last_arrival" => "{last} is not after the opening at {opens}");
+    }
+}
+
+fn wrong_map(factory: &Value, found: &mut Found) {
+    let map = factory.at("map");
+    if !map.is_there() {
+        if factory.at("carts").is_there() {
+            say!(found, "carts" => "they need a map to drive on, and there is none");
+        }
+        return;
+    }
+    let steps = factory.at("steps").texts();
+    let place_of = |step| steps.iter().position(|known| *known == step);
+    let signs = map.at("signs").entries();
+    let already_found = found.mistakes.len();
+    for (sign, step) in signs {
+        let step = step.text();
+        if !(sign.len() == 1 && sign.chars().all(|it| it.is_ascii_uppercase())) {
+            say!(found, "map.signs.{sign}" => "a sign is one letter from A to Z");
+        }
+        if !steps.contains(&step) {
+            say!(found, "map.signs.{sign}" => "unknown step '{step}'");
+        }
+    }
+    let mut letters = Vec::new();
+    for step in &steps {
+        let of_it = signs.iter().filter(|(_, other)| other.text() == *step);
+        let of_it: Vec<&String> = of_it.map(|(sign, _)| sign).collect();
+        match of_it[..] {
+            [letter] => letters.push((letter.clone(), step.to_string())),
+            _ => {
+                let has = of_it.len();
+                say!(found, "map.signs" => "step '{step}' needs one letter, and has {has}");
+            }
+        }
+    }
+    let machines = factory.at("machines").list().iter();
+    let machines = machines.map(|machine| {
+        let place = place_of(machine.at("step").text())?;
+        Some((machine.at("id").text().to_string(), place))
+    });
+    // The drawing can't be read while a sign or the step of a machine is wrong.
+    let (Some(machines), true) = (machines.collect(), found.mistakes.len() == already_found) else {
+        return;
+    };
+    let rows = map.at("squares").texts();
+    let drawing = Drawing {
+        rows: rows.into_iter().map(String::from).collect(),
+        metres_per_square: map.at("metres_per_square").whole(),
+        steps: letters,
+        machines,
+    };
+    for mistake in FloorMap::new(&drawing).err().unwrap_or_default() {
+        say!(found, "map.squares" => "{mistake}");
+    }
+}
+
+fn wrong_money(factory: &Value, found: &mut Found) {
+    let money = factory.at("money");
+    if !money.is_there() {
+        return;
+    }
+    for (field, group, what) in [
+        ("bikes", "models", "model"),
+        ("repair_parts", "breakdowns", "size of breakdown"),
+    ] {
+        let (given, needed) = (money.at(field), factory.at(group));
+        for name in needed.names().iter().filter(|name| !given.has(name)) {
+            say!(found, "money.{field}.{name}" => "is missing");
+        }
+        for name in given.names().iter().filter(|name| !needed.has(name)) {
+            say!(found, "money.{field}.{name}" => "unknown {what}");
+        }
+    }
+    let (said, numbers) = (money.at("where_from"), numbers_of(&format::MONEY));
+    for name in numbers.iter().filter(|name| !said.has(name)) {
+        say!(found, "money.where_from.{name}" =>
+            "is missing. Say where it was found, or that it is invented");
+    }
+    for name in said.names().iter().filter(|name| !numbers.contains(name)) {
+        say!(found, "money.where_from.{name}" => "unknown entry");
+    }
+    let change = factory.at("paint_change").at("minutes").number();
+    if money.at("paint_for_a_colour_change").number() > 0.0 && change == 0.0 {
+        say!(found, "money.paint_for_a_colour_change" =>
+            "must be 0, because paint_change.minutes is 0: then nobody can see in a run that the \
+             colour was changed, and nothing would be paid");
+    }
+}
+
+/// The entries that `where_from` must say something about.
+fn numbers_of(part: &Kind) -> Vec<&'static str> {
+    let mut names = part.names();
+    names.retain(|name| !["currency", "where_from"].contains(name));
+    names
+}
+
+fn unknown_sources(place: &str, part: &Value, format: &Kind, found: &mut Found) {
+    let (mut said, mut numbers) = (part.at("where_from").names(), numbers_of(format));
+    let needed = numbers.join(", ");
+    said.sort();
+    numbers.sort();
+    if said != numbers {
+        say!(found, "{place}.where_from" => "needs one entry for each of {needed}");
+    }
+}
+
+fn wrong_stock(factory: &Value, found: &mut Found) {
+    let (stock, money) = (factory.at("stock"), factory.at("money"));
+    if !stock.is_there() {
+        return;
+    }
+    let is_paid = |model: &str| money.at("bikes").at(model).at("materials").number() > 0.0;
+    let mut have_material = Vec::new();
+    for (name, material) in stock.at("materials").entries() {
+        let users = needs::models_that_need(factory, material);
+        let step = material.at("step").text();
+        if !factory.at("steps").texts().contains(&step) {
+            say!(found, "stock.materials.{name}.step" => "unknown step '{step}'");
+        }
+        for model in material.at("only_for").texts() {
+            if !users.contains(&model) {
+                say!(found, "stock.materials.{name}.only_for" =>
+                    "unknown model '{model}', or one that skips the step");
+            }
+        }
+        if money.is_there() && !users.iter().any(|model| is_paid(model)) {
+            say!(found, "stock.materials.{name}" => "no bike pays for it, because none needs it");
+        }
+        if material.at("express_days").number() >= material.at("normal_days").number() {
+            say!(found, "stock.materials.{name}.express_days" => "must be less than normal_days");
+        }
+        if material.at("one_for_each_colour").is_yes() && !factory.has("new_orders") {
+            say!(found, "stock.materials.{name}.one_for_each_colour" =>
+                "needs the colours of `new_orders`");
+        }
+        have_material.extend(users);
+    }
+    if !money.is_there() {
+        say!(found, "stock" => "needs `money`, which says what the materials of a bike cost");
+    }
+    for model in factory.at("models").names() {
+        if is_paid(model) && !have_material.contains(&model) {
+            say!(found, "stock.materials" =>
+                "'{model}' needs none of them, but its materials cost something");
+        }
+    }
+    unknown_sources("stock", stock, &format::STOCK, found);
+}
+
+fn wrong_reputation(factory: &Value, found: &mut Found) {
+    let reputation = factory.at("reputation");
+    if reputation.is_there() {
+        unknown_sources("reputation", reputation, &format::REPUTATION, found);
+        if !factory.has("money") {
+            let what = "what a customer who stays away costs";
+            say!(found, "reputation" => "needs `money`, which says {what}");
+        }
+    }
+}
+
+fn wrong_ups_and_downs(factory: &Value, found: &mut Found) {
+    let vary = factory.at("orders_vary");
+    if vary.is_there() {
+        unknown_sources("orders_vary", vary, &format::ORDERS_VARY, found);
+        if !factory.has("new_orders") {
+            say!(found, "orders_vary" => "needs `new_orders`, which says what the orders are like");
+        }
+    }
+}
+
+/// See `large.rs` for what these machines do.
+fn wrong_large_machines(factory: &Value, found: &mut Found) {
+    let steps = factory.at("steps").texts();
+    let place_of = |step: &str| steps.iter().position(|known| *known == step);
+    let painted = factory.at("paint_change").at("step").text();
+    for machine in factory.at("machines").list() {
+        if is_ordinary(machine) {
+            continue;
+        }
+        let id = machine.at("id").text();
+        let (own, also) = (machine.at("step").text(), machine.at("also").texts());
+        for (n, step) in also.iter().enumerate() {
+            if *step == own || also[..n].contains(step) {
+                say!(found, "machines.{id}.also" => "it does '{step}' already");
+            }
+        }
+        let mut all = steps_of(machine);
+        all.sort_by_key(|step| place_of(step)); // in production order
+        all.dedup();
+        let (first, last) = (all[0], all[all.len() - 1]);
+        let in_one_go = machine.at("in_one_go").is_yes();
+        if in_one_go {
+            if also.is_empty() {
+                say!(found, "machines.{id}.in_one_go" =>
+                    "needs `also`, the other steps that it does");
+            }
+            if first != own {
+                say!(found, "machines.{id}.step" =>
+                    "must be '{first}', the first one that it does in one go");
+            }
+            // A bike could not have what comes between them.
+            let from_first = steps.iter().skip_while(|step| **step != first);
+            let mut between = from_first.take_while(|step| **step != last);
+            if let Some(step) = between.find(|step| !all.contains(step)) {
+                let names = quoted(&all);
+                say!(found, "machines.{id}.in_one_go" =>
+                    "{names} don't follow each other, '{step}' comes between them");
+            }
+        }
+        if machine.has("colour_change_minutes") && !all.contains(&painted) {
+            say!(found, "machines.{id}.colour_change_minutes" => "it doesn't do '{painted}'");
+        }
+        // In one go everybody must know all of it, and else whoever is there for that step.
+        let people = machine.at("people").whole().max(1); // 1 if the file doesn't say
+        for job in all.chunks(if in_one_go { all.len() } else { 1 }) {
+            let most = most_people_who_know(factory, job);
+            if most < people {
+                let names = quoted(job);
+                say!(found, "machines.{id}.people" =>
+                    "a job needs {people} who know {names}, and never more than {most} are there \
+                     at the same time");
+            }
+        }
+    }
+}
+
+/// It does 1 step for 1 bike with 1 person, in the minutes of the bike.
+fn is_ordinary(machine: &Value) -> bool {
+    let is_more_than_1 = |entry: &str| machine.at(entry).number() > 1.0;
+    let says_more = is_more_than_1("bikes")
+        || is_more_than_1("people")
+        || machine.at("in_one_go").is_yes()
+        || machine.has("minutes")
+        || machine.has("colour_change_minutes");
+    steps_of(machine).len() == 1 && !says_more
+}
+
+/// `'Cut' and 'Weld'`
+fn quoted(names: &[&str]) -> String {
+    let names: Vec<String> = names.iter().map(|name| format!("'{name}'")).collect();
+    names.join(" and ")
+}
+
+/// How many workers who know all these steps are there together, at the best moment of a day.
+fn most_people_who_know(factory: &Value, steps: &[&str]) -> u64 {
+    let workers = factory.at("workers").entries().iter();
+    let who_know = workers.filter(|(_, it)| steps.iter().all(|step| it.at("speed").has(step)));
+    let hours = who_know.map(|(_, it)| {
+        let shift = factory.at("shifts").at(it.at("shift").text());
+        minute(shift.at("start"))..minute(shift.at("end"))
+    });
+    let hours: Vec<_> = hours.collect();
+    // The best moment is one when somebody comes.
+    let there_at = |minute| hours.iter().filter(|hours| hours.contains(minute)).count();
+    let most = hours.iter().map(|hours| there_at(&hours.start)).max();
+    most.unwrap_or(0) as u64
+}
+
+/// Then the last material would never be bought, and no bike that needs it be built.
+fn too_small_a_warehouse(factory: &Value, found: &mut Found) {
+    let stock = factory.at("stock");
+    if !stock.is_there() {
+        return;
+    }
+    let materials = needs::materials(factory);
+    for (name, n) in stock.at("materials").names().iter().zip(0..) {
+        let mut its_kinds = materials.iter().filter(|kind| kind.place_in_file == n);
+        if its_kinds.any(|kind| kind.numbers.place.1 == 0) {
+            say!(found, "stock.materials.{name}.share_of_the_price" =>
+                "so little beside the others that it costs less than a cent");
+            return;
+        }
+    }
+    let full = materials.iter().map(|Material { numbers, .. }| {
+        let (a_day, days) = (numbers.used_on_a_usual_day, numbers.buy_for_days);
+        numbers.cm3(a_day.saturating_mul(days))
+    });
+    let full: u64 = full.sum();
+    let warehouse = stock.at("warehouse_m3").number();
+    if needs::cm3(warehouse) < full {
+        let full = full as f64 / 1_000_000.0;
+        say!(found, "stock.warehouse_m3" =>
+            "{warehouse} is too small for all that is bought up to buy_for_days: that takes \
+             {full}");
     }
 }
