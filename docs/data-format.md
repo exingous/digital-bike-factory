@@ -1036,7 +1036,7 @@ finished. `data/factory.json` doesn't have it yet, because the published network
   the 27th on each counts one part in 30. So old jobs are forgotten, and the number follows somebody who gets faster or slower. The speed is 1 divided by it, with two decimals.
 - **Rounding up**: a job that took 10 minutes on the clock counts as 9.5, because its minutes [were rounded up](#how-long-a-step-takes).
 - **Several people** at a large machine: the job takes as long as the slowest needs, so it only counts for whoever everybody took for the slowest until then. For all of them if
-  they were taken to be equal. The same for several steps in one go.
+  they were taken to be equal. The same for several steps in one go, also for one that the bike skips: whoever is slower at it is slower in the whole job.
 - **A stopped job** says nothing about speeds. How much of the work is left can be seen, in minutes at speed 1.0, and not how long the person who began would still have needed.
 - **To give out work, never to judge** ([D-064](../kb/04-decisions.md)): the report only says how far the learned speeds are from the true ones on average, and names nobody.
 
@@ -1065,7 +1065,7 @@ A machine does one step for one bike with one person. One that does more says so
   painted, all have the same colour. After the job they leave in the order in which they arrived, as far as there is
   [room](#room-between-the-steps). The machine is blocked until the last one is off.
 - **Several people** all stay until the job ends, also after their shift. Each knows every step that the machine does in one go.
-  The slowest one, at the slowest of the steps of this job, sets the speed.
+  The slowest one, at the slowest of the steps of this job, sets the speed. After the first step of the job that is also one that the bike skips.
 - **A machine that does two steps in one go** also takes a bike that only needs one of them, for as many `minutes`. All the
   material for both steps must be there at the start.
 - **If it breaks, each bike keeps its share of the job that is left** ([D-022](../kb/04-decisions.md)), and its material. Somebody goes

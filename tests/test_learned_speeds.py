@@ -152,6 +152,60 @@ def test_a_day_agrees_with_the_one_worked_by_hand() -> None:
     ]
 
 
+def test_a_day_at_a_large_machine_agrees_with_the_one_worked_by_hand() -> None:
+    """Two people do Cut and Weld in one go there, for two bikes. Nobody sees who made it slow."""
+    numbers = {"usual_jobs_at_the_start": 1, "jobs_that_count": 30}
+    line = {"step": "Cut", "also": ["Weld"], "in_one_go": True, "bikes": 2, "people": 2}
+    factory = changed(
+        learned_speeds=numbers | {"where_from": dict.fromkeys(numbers, "invented")},
+        money=None,
+        machines=[{"id": "saw", "step": "Cut"}, {"id": "line", **line}],
+        models={"City": {"minutes": {"Cut": 20, "Weld": 20}}, "Kids": {"minutes": {"Cut": 10}}},
+        workers={
+            "Ana": {"shift": "Day", "speed": {"Cut": 1.0, "Weld": 1.0}},
+            "Ben": {"shift": "Day", "speed": {"Cut": 1.0, "Weld": 0.5}},
+        },
+        mechanics={},
+        breakdowns={},
+    )
+    kids, city = "Kids red 16:00", "City red 16:00"
+    day = started(factory, kids, kids, city, city, kids, kids, city)
+
+    def choose(machine: str, people: str, *bikes: str) -> None:
+        for person, bike in [(person, bikes[0]) for person in people.split()] + [
+            (people.split()[0], bike) for bike in bikes[1:]
+        ]:
+            options = [(trio.machine, trio.worker, trio.order) for trio in day.trios()]
+            day.choose(options.index((machine, person, bike)))
+
+    def expected(bike: str) -> dict[str, int]:
+        return {
+            f"{trio.worker}, {trio.machine}": trio.planned_minutes
+            for trio in day.trios()
+            if trio.order == bike
+        }
+
+    choose("saw", "Ana", "O1")
+    # Ana cut 10 usual minutes in 10, on the clock 9.5: (1 + 0.95) / 2 = 0.975 times, speed 1.03.
+    choose("line", "Ana Ben", "O2", "O3")
+    # The City takes the longest, 40 usual minutes, and Ben welds at 0.5: 80. That is 79.5 / 40 =
+    # 1.9875 times as long. Ana cuts faster than the others were taken to be, so it wasn't that.
+    # Ben's Cut and both Welds: (1 + 1.9875) / 2 = 1.494 times, speed 0.67.
+    assert day.now == 90
+    assert expected("O4") == {"Ana, saw": 20, "Ben, saw": 30, "Ana, line": 60, "Ben, line": 60}
+    choose("saw", "Ben", "O4")
+    # Alone he shows that he cuts well: (2 x 1.494 + 19.5 / 20) / 3 = 1.321 times, speed 0.76.
+    assert day.now == 110
+    assert expected("O5") == {"Ana, saw": 10, "Ben, saw": 14, "Ana, line": 15, "Ben, line": 15}
+    choose("line", "Ana Ben", "O5")
+    day.choose(None)
+    # A Kids has no Weld, but Ben is slow there all the same: 10 / 0.5 = 20 minutes, 1.95 times.
+    # So both Welds are (2 x 1.494 + 1.95) / 3 = 1.646 times now, speed 0.61, and Cut is as before.
+    assert day.now == 130
+    assert expected("O6") == {"Ana, saw": 10, "Ben, saw": 14, "Ana, line": 17, "Ben, line": 17}
+    assert expected("O7") == {"Ana, saw": 20, "Ben, saw": 27, "Ana, line": 66, "Ben, line": 66}
+
+
 def test_after_two_weeks_the_speeds_are_known_and_the_report_says_how_well_but_names_nobody() -> (
     None
 ):

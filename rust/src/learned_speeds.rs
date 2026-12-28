@@ -76,7 +76,8 @@ impl Known {
 /// A job that is over.
 pub struct Finished {
     pub people: Vec<usize>,
-    /// More than one only at a large machine that does several in one go.
+    /// More than one only at a large machine that does several in one go. Also one that these bikes skip:
+    /// the slowest of all these steps sets the speed there (`Large::speed`).
     pub steps: Vec<usize>,
     /// How long it takes at speed 1.0.
     pub usual_minutes: f64,

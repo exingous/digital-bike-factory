@@ -1664,12 +1664,9 @@ impl Simulation {
         let inputs = Arc::make_mut(&mut self.inputs);
         let (factory, learning) = (&mut inputs.factory, &mut inputs.learning);
         let Trio { machine, step, .. } = job.trio;
-        let base_minutes = &factory.numbers.base_minutes;
-        let base_minutes = &base_minutes[self.floor.bikes[job.trio.bike].order.model];
-        let steps = step..=factory.last_step(machine, step);
         let finished = Finished {
             people: job.people().collect(),
-            steps: steps.filter(|&step| base_minutes[step].is_some()).collect(),
+            steps: (step..=factory.last_step(machine, step)).collect(),
             usual_minutes: job.usual_minutes,
             minutes: job.end - job.work_starts,
         };
