@@ -2232,6 +2232,48 @@ mod tests {
         }
     }
 
+    /// A day needs twice as much, so what is there lasts half as long as in the tests above, and the
+    /// work of a day keeps the other machines busy for twice as long.
+    #[test]
+    fn in_a_season_that_brings_twice_as_much_a_day_is_a_day_of_that_season() {
+        let (factory, mut floor) = with_stock();
+        floor.season = 200;
+        let [by_express, _] = Supply::both_ways(&factory, &floor, 0).unwrap();
+        // 500,000 are there and 650,000 are needed on the floor, of 400,000 a day.
+        let expected = [
+            ("there", 1.25 / 10.0),
+            ("needed by the bikes on the floor", 1.625 / 10.0),
+        ];
+        check(BUYING_FACTS, &by_express, &expected);
+
+        let trios = possible_jobs(&factory, &floor).trios;
+        let paint = trios.iter().find(|trio| trio.bike == 0).unwrap();
+        let lasts = Shelves::new(&factory, &floor).lasts(paint);
+        // 60,000 of 80,000 a day. Of the parts, 50,000 too little.
+        let expected = [
+            ("how long the paint of its colour lasts", 0.75 / 5.0),
+            (
+                "how long the scarcest material that it still needs lasts, after the bikes on the floor",
+                -0.125 / 5.0,
+            ),
+        ];
+        check(JOB_FACTS_WITH_STOCK, &lasts, &expected);
+
+        // Machine 5 breaks, and machine 4 works 960 minutes a day.
+        let mut numbers = factory.numbers;
+        numbers.usual_work = vec![0.0, 0.0, 480.0, 0.0];
+        numbers.express_parts = Some(ExpressRules {
+            minutes: 360,
+            price: 1500_00,
+        });
+        floor.machines[5].state = breaks_now(NOW + 26 * 60, 90, None);
+        let factory = Factory::new(numbers).unwrap();
+        let part = possible_express_part(&factory, &floor, 5).unwrap();
+        let sooner = Sooner::new(&factory, &floor, &Help::Express(part));
+        let others = "how busy a usual day keeps the other machines of its step";
+        check(SOONER_FACTS, &sooner, &[(others, 960.0 / 960.0)]);
+    }
+
     fn breaks_now(
         part_arrives: u64,
         minutes_left: u64,
