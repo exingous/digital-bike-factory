@@ -875,6 +875,13 @@ Why: trying all 10 takes about a minute, and one sentence explains it. A clevere
 Rejected: B, more code for the same answer; C, a purchase pays off weeks later, which is very hard to learn.
 Consequences: + simple, and each gain has its margin of error / − two machines that only help together could be missed; one pair was tried
 · Revisit if: a larger catalogue makes trying everything slow, or a pair is found that is worth much more than its sum.
+Built (E13-S04): the boss plans before a run what is bought, moved and sold on which day, in the terminal (`--change`), in the factory file (`planned_changes`) or by clicking on the page. No
+method ever does it. Choices of Claude, 2026-12-28:
+- The money to invest is a fixed amount, $50,000 in the small factory (invented). What the weeks earn doesn't add to it.
+- A run pays the price and gets back what the machine is still worth at its end, by its share of the wear (D-045): a bench of $5,000 costs a month $310. A sale gives up that worth: a cutter sold
+  for $18,000 costs $20,052, so a sale pays only after about 100 days, however short the run is. A new machine breaks down as often as an old one.
+- Moving takes 2 opening hours for a bench and up to 40 for a paint booth (invented), and nobody of the factory is needed.
+- The last machine that a sale leaves for a step stays with it: the genetic algorithm converted the last test bench, and every bike was stuck in 145 of 243 short runs.
 
 ## D-060 · Each factory has its own network and its own genetic algorithm
 Status: accepted · 2026-12-26 · Decided by: Leo, Claude (when to train again) · Resolves: Q24
