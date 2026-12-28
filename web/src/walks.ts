@@ -8,6 +8,7 @@ import type { Point } from "./carts.ts";
 import type { Floor, Person } from "./day.ts";
 import { placeOf } from "./moves.ts";
 import type { Factory, Square } from "./simulator.ts";
+import { standAt } from "./stands.ts";
 
 const PACE = 14; // squares a minute: 5 km/h, as people walk. For a long way they hurry.
 const LONGEST = 0.9; // minutes
@@ -23,7 +24,12 @@ export function walksOf(factory: Factory, before: Floor, floor: Floor): Walks {
     const from = standOf(factory, was, number, isMechanic);
     const to = standOf(factory, is, number, isMechanic);
     const isThere = was.machine === is.machine && isHome(was) === isHome(is);
-    const way = isThere ? [to.at] : wayBetween(factory, from, to, number);
+    const isNear = isThere && was.place !== is.place; // the next job at the same machine
+    const way = isNear
+      ? [from.at, to.at]
+      : isThere
+        ? [to.at]
+        : wayBetween(factory, from, to, number);
     let squares = 0;
     for (let n = 1; n < way.length; n++) squares += distance(way[n - 1], way[n]);
     return { way, squares, minutes: Math.min(squares / PACE, LONGEST) };
@@ -64,7 +70,8 @@ function standOf(factory: Factory, person: Person, number: number, isMechanic: b
   if (person.machine !== undefined) {
     const square = placeOf(factory, machines[person.machine].sign);
     const [row, column] = square;
-    return { at: isMechanic ? [column + 0.36, row + 0.76] : [column + 0.17, row + 0.77], square };
+    const { x, z } = standAt(factory, person.machine, isMechanic ? undefined : (person.place ?? 0));
+    return { at: [column + 0.5 + x, row + 0.5 + z], square };
   }
   if (isHome(person)) {
     const [row, column] = placeOf(factory, "IN");
