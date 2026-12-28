@@ -51,7 +51,8 @@ factory or the rules, `make website-files` writes the files it needs again.
 "Create my factory" opens the same hall to put another factory in it: from today's one or from an empty hall. Make the
 hall longer or wider, place and move machines, say how many people can do each step in each shift and how many bikes are
 ordered a day. What can't work is said beside it. Instead of made-up orders it can take your past ones, from a table
-(`.csv`): they never leave your device. Then a week plays in that factory, run by the expert rule: a network only knows
+(`.csv`): they never leave your device. You can also plan what comes later: buy a machine, move one or sell one, each on
+a day that you choose, with your money and your prices. Then a week plays in that factory, run by the expert rule: a network only knows
 the factory it learned in. The page keeps the factory on your device, and saves it as a file that `bikefactory` reads
 too (`uv run bikefactory run --factory my-factory.json --week 1 --rule expert`, or with `orders.csv` instead of `--week
 1`).

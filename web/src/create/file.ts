@@ -19,9 +19,30 @@ export type FactoryFile = {
   map: { signs: Record<string, string>; squares: string[]; metres_per_square: number };
   workers: Record<string, { shift: string; speed: Record<string, number> }>;
   mechanics: Record<string, { shift: string }>;
+  money?: unknown;
+  money_to_invest?: number;
+  machines_to_buy?: Offer[];
   /** What the boss does later: "day 6: buy Gear bench for row 4, column 8". */
   planned_changes?: string[];
 };
+
+/** A machine that can be bought, and what such a one is sold for. */
+export type Offer = {
+  id: string;
+  step: string;
+  price: number;
+  sold_for: number;
+  there_after_working_days: number;
+  where_from: string;
+};
+
+/** A file without prices gets the examples, for the steps that it has. Without money there is nothing to buy. */
+export function withPrices(file: FactoryFile, examples: FactoryFile): FactoryFile {
+  if (file.machines_to_buy?.length || file.money === undefined) return file;
+  const { machines_to_buy = [], money_to_invest } = examples;
+  const offers = machines_to_buy.filter(({ step }) => file.steps.includes(step));
+  return { money_to_invest, ...file, machines_to_buy: offers };
+}
 
 /** What the page draws and plays. With past orders, those say how many bikes a day are usual. */
 export function factoryOf(file: FactoryFile, past?: PastOrders): Factory {
@@ -49,6 +70,17 @@ export type Planned = {
 };
 export const planOf = (file: FactoryFile, past?: PastOrders): Plan =>
   plannedChanges(file, past?.days());
+
+/** With one sentence more in the plan. Or why that can't be done: then nothing changes. */
+export function planMore(file: FactoryFile, line: string, past?: PastOrders): FactoryFile | string {
+  const next = { ...file, planned_changes: [...(file.planned_changes ?? []), line] };
+  const { changes } = planOf(next, past); // in the order in which it happens
+  const why = changes.findLast((one) => one.line === line)?.why;
+  return why ?? { ...next, planned_changes: changes.map((one) => one.line) };
+}
+
+/** Like "row 4, column 8" in it. */
+export const inPlan = ([row, column]: Square) => `row ${row + 1}, column ${column + 1}`;
 
 /** The factory for the weeks in which all of this happens. */
 export function withPlan(factory: Factory, file: FactoryFile, { changes }: Plan): Factory {
