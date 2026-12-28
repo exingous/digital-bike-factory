@@ -3586,7 +3586,8 @@
             "E20-S04",
             "E21-S05",
             "E19-S04",
-            "E21-S06"
+            "E21-S06",
+            "E20-S05"
           ],
           "priority": "must",
           "size": "L",
@@ -4720,6 +4721,37 @@
           },
           "tags": [],
           "check": "`bikefactory run` with illness switched on says who was missing",
+          "status": "todo"
+        },
+        {
+          "id": "E20-S05",
+          "title": "Seasonal people come when there is much to do",
+          "type": "feature",
+          "user_story": "As a boss, I want some people to work only in the busy weeks, so that a quiet season earns money too.",
+          "description": "D-073. Switched off in data/factory.json, on in the example files with seasons, like the other new rules. The simplest way: the factory file marks people as seasonal, and before each week the method gives one number per shift; who comes follows the order in the file, so nobody is picked by name. The expert rule and the simple rule need a plain answer of their own: enough people for the work of this season and the pile. The learners need the choice and its facts, and a new network starts with everybody coming. The fixed costs were set for 220 orders a day: lower them in the example files, for both factories. Published numbers don't change until E15-S10. First measurement, expert rule, 8 quiet tuning runs: 40 people -$17,800 a week, 32 people -$6,900, 24 people -$11,800.",
+          "acceptance_criteria": [
+            "Before each week every method says how many seasonal people come, per shift, and only those are paid",
+            "A quiet season earns money on tuning runs in both factories when the expert rule runs them, by more than the margin of error, and a usual one earns 3% to 8% of its sales",
+            "Nobody is told about orders that have not come",
+            "The report says how many people came each week and what they cost",
+            "Switched off, every run stays the same as before"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E21-S06"
+          ],
+          "priority": "must",
+          "size": "L",
+          "estimate": {
+            "tokens": 250000,
+            "model": "opus",
+            "why": "touches the simulator, the AI or the published numbers",
+            "effort": "xhigh"
+          },
+          "tags": [],
+          "check": "`bikefactory run` with the example file, for a quiet and a busy run",
           "status": "todo"
         }
       ]
