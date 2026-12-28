@@ -6,6 +6,7 @@
 pub mod buying;
 pub mod call_in;
 pub mod carts;
+pub mod check;
 pub mod choices;
 pub mod conversion;
 pub mod durations;
@@ -14,6 +15,7 @@ pub mod express;
 pub mod factory;
 pub mod facts;
 pub mod floor;
+pub mod format;
 pub mod large;
 pub mod later;
 pub mod luck;
@@ -33,6 +35,7 @@ pub mod simulator;
 pub mod sooner;
 pub mod stays;
 pub mod stock;
+pub mod value;
 pub mod waiting;
 pub mod weighted_sum;
 

@@ -302,6 +302,14 @@ def season_facts() -> list[tuple[str, str, float, float, float]]:
     """What the season says about a conversion, then about buying. They only count where orders go
     up and down."""
 
+def factory_mistakes(factory: object) -> list[tuple[str, str]]:
+    """All that is wrong in this factory, as `json` has read its file: where, and a sentence
+    (src/check.rs)."""
+
+def factory_limits() -> list[tuple[list[str], str, float]]:
+    """Every limit of a number and of a length in the factory file: where, the word of JSON Schema
+    for it, and the number (src/format.rs). `*` is each one of a list, or of the names in there."""
+
 def wrong_large_machines(
     factory: _Factory, steps: Sequence[str], machines: Sequence[str]
 ) -> list[str]:
@@ -336,6 +344,7 @@ def network_scores(
     option, then of the second, and so on, already divided and limited."""
 
 WORKING_DAYS: int  # in a week
+MOST_BIKES_IN_AN_ORDER: int  # also of one in a day file
 WEEKS: int  # with new orders, one after the other, in each made-up run
 DAYS_TO_FINISH: int  # after them, without new orders
 USUAL_SEASON: int  # what it brings, in percent: 100

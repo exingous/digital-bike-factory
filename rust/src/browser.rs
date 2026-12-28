@@ -1,6 +1,7 @@
 //! What a web page sees. No rules here, only the passage.
 
 use crate::call_in::Call;
+use crate::check;
 use crate::choices::{Repair, Trio};
 use crate::conversion::Conversion;
 use crate::durations;
@@ -35,6 +36,22 @@ pub fn network_scores(
 ) -> Result<Vec<f32>, JsError> {
     let network = Network::new(numbers).map_err(js_error)?;
     Ok(network.scores(are_repairs, facts))
+}
+
+/// One thing that can't work in a factory: where ("workers.Ana.shift"), and why.
+#[wasm_bindgen(getter_with_clone)]
+pub struct Mistake {
+    pub place: String,
+    pub sentence: String,
+}
+
+/// All that can't work in this factory, as its file describes it. The same as in Python.
+#[wasm_bindgen(js_name = factoryMistakes)]
+pub fn factory_mistakes(factory: &JsValue) -> Result<Vec<Mistake>, JsError> {
+    let factory = FromJs::from_js(factory).map_err(js_error)?;
+    let mistakes = check::mistakes(&factory).into_iter();
+    let passed_on = |check::Mistake { place, sentence }| Mistake { place, sentence };
+    Ok(mistakes.map(passed_on).collect())
 }
 
 /// A JavaScript class around a made-up run that nobody has played yet: the same run as in Python.
