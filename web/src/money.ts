@@ -114,6 +114,18 @@ function kindsOf(factory: Factory, moves: Moves): Kind[] {
     reasons: ["lost customers"],
     partOf: () => "After the last week with orders",
   };
+  const machinesBought: Kind = {
+    name: "Machines bought",
+    about: "What was paid for it on the day of the order, less what it is still worth.",
+    reasons: ["machine bought", "worth of a bought machine"],
+    partOf: machineOf,
+  };
+  const machinesSold: Kind = {
+    name: "Machines sold",
+    about: "What came in for it when it left, less what it was still worth.",
+    reasons: ["machine sold", "worth of a sold machine"],
+    partOf: machineOf,
+  };
   const materials: Kind = {
     name: "Materials",
     about: "Frames, wheels and all the other parts of the bikes that were sold.",
@@ -191,6 +203,7 @@ function kindsOf(factory: Factory, moves: Moves): Kind[] {
     ...(mechanic_stays ? [stays] : []),
     ...(mechanic_called_in ? [calledIn] : []),
     ...(reputation ? [lost] : []),
+    ...(factory.file ? [machinesBought, machinesSold] : []),
   ];
 }
 

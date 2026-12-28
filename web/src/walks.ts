@@ -6,6 +6,7 @@
 
 import type { Point } from "./carts.ts";
 import type { Floor, Person } from "./day.ts";
+import { placeOf } from "./moves.ts";
 import type { Factory, Square } from "./simulator.ts";
 
 const PACE = 14; // squares a minute: 5 km/h, as people walk. For a long way they hurry.
@@ -61,12 +62,12 @@ type Stand = { at: Point; square: Square };
 function standOf(factory: Factory, person: Person, number: number, isMechanic: boolean): Stand {
   const { squares, machines } = factory;
   if (person.machine !== undefined) {
-    const square = squareOf(squares, machines[person.machine].sign);
+    const square = placeOf(factory, machines[person.machine].sign);
     const [row, column] = square;
     return { at: isMechanic ? [column + 0.36, row + 0.76] : [column + 0.17, row + 0.77], square };
   }
   if (isHome(person)) {
-    const [row, column] = squareOf(squares, "IN");
+    const [row, column] = placeOf(factory, "IN");
     return { at: [column + 0.2 - 0.2 * (number % 20), row + 0.5], square: [row, column] };
   }
   const last = squares.length - 1;
@@ -76,11 +77,6 @@ function standOf(factory: Factory, person: Person, number: number, isMechanic: b
     ? squares[0].length - 1.5
     : first + (places * (number % perShift)) / perShift;
   return { at: [x, last + 0.36 + 0.05 * Math.sin(number * 5)], square: [last, Math.floor(x)] };
-}
-
-function squareOf(squares: string[][], sign: string): Square {
-  const row = squares.findIndex((signs) => signs.includes(sign));
-  return [row, squares[row].indexOf(sign)];
 }
 
 /** Along the aisles, as the carts, and through the last row where the benches are. */

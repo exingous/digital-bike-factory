@@ -1,6 +1,7 @@
 // Where the names of the steps and of the doors stand on the floor. No Three.js here.
 
 import { middleOf } from "../focus.ts";
+import { isInHall, madeFor } from "../moves.ts";
 import type { Factory } from "../simulator.ts";
 
 /** Its middle, in squares. `size`: 1 is the usual one. */
@@ -28,7 +29,7 @@ export function spotsOf(factory: Factory, wide: number[]): Spot[] {
 }
 
 function find(factory: Factory, wide: number[], doors: Spot[], order: number[]): Found {
-  const { squares, areas, machines, numbers } = factory;
+  const { squares, areas, machines } = factory;
   const isAisle = (row: number, x: number) => squares[Math.floor(row)]?.[Math.floor(x)] === ".";
   const taken: Written[] = doors.map((spot, n) => ({ ...spot, wide: wide[areas.length + n] }));
   const isFree = ({ x, row, size }: Spot, wide: number) => {
@@ -43,7 +44,9 @@ function find(factory: Factory, wide: number[], doors: Spot[], order: number[]):
 
   const found: Found = { spots: [], cost: 0 };
   for (const step of order) {
-    const own = machines.filter((_, machine) => numbers.machine_steps[machine] === step);
+    const own = machines.filter(
+      ({ sign }, machine) => madeFor(factory, machine) === step && isInHall(factory, sign),
+    );
     const things = [...own, areas[step]].map(({ sign }) => middleOf(factory, sign));
     const usual = usualSpot(things, isAisle);
     const cost = ({ x, row, size }: Spot) => {

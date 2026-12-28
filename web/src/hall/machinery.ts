@@ -63,7 +63,7 @@ export class Machinery {
     this.crowds.empty();
     this.spots = 0;
     moment.floor.machines.forEach((machine, number) => {
-      this.machine(machine, number, moment);
+      if (machine.state !== "away") this.machine(machine, number, moment);
     });
     this.crowds.show();
     this.light.count = this.spots;
@@ -91,7 +91,7 @@ export class Machinery {
     const [x, z] = this.places.machines[number];
     const place = placed([x, 0, z]);
     const isBroken = ["waits for part", "waits for mechanic", "in repair"].includes(state);
-    const isOut = isBroken || conversion !== undefined;
+    const isOut = isBroken || conversion !== undefined || state === "moving";
     const tint = isOut ? BROKEN : undefined;
     // It moves as soon as its worker is there.
     const walk = job && walks.workers[job.worker];
@@ -179,7 +179,7 @@ export class Machinery {
   }
 }
 
-/** Around a machine that is broken or in conversion. */
+/** Around a machine that is broken, in conversion or being moved. */
 function fence() {
   const model = new Model();
   for (const [x, z] of [

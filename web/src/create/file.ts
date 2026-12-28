@@ -6,6 +6,7 @@ import {
   hallOfSize,
   type PastOrders,
   pageNumbers,
+  plannedChanges,
 } from "../../../rust/web/pkg/bikefactory_core.js";
 import type { Factory, Square } from "../simulator.ts";
 
@@ -18,6 +19,8 @@ export type FactoryFile = {
   map: { signs: Record<string, string>; squares: string[]; metres_per_square: number };
   workers: Record<string, { shift: string; speed: Record<string, number> }>;
   mechanics: Record<string, { shift: string }>;
+  /** What the boss does later: "day 6: buy Gear bench for row 4, column 8". */
+  planned_changes?: string[];
 };
 
 /** What the page draws and plays. With past orders, those say how many bikes a day are usual. */
@@ -25,6 +28,37 @@ export function factoryOf(file: FactoryFile, past?: PastOrders): Factory {
   if (past === undefined) return pageNumbers(file);
   const numbers = pageNumbers({ ...file, bikes_per_day: past.bikesPerDay() });
   return { ...numbers, firstMonday: past.firstMonday() };
+}
+
+/** The plan of the boss, as `for_page` in rust/src/changes.rs reads it. In cents. */
+export type Plan = { days: number; moneyLeft: number; changes: Planned[] };
+/** One sentence of it. Those that Rust can't understand have no `day`, and those that can't be done say `why`. */
+export type Planned = {
+  line: string;
+  why: string | null;
+  day: number | null;
+  verb: "buy" | "move" | "sell" | null;
+  name: string | null; // of the offer or the machine
+  square: Square | null;
+  machine: number | null; // its place in the list. Bought ones come after those of the file.
+  step: string | null;
+  sign: string | null;
+  price: number | null;
+  soldFor: number | null;
+  arrives: number | null; // on this day, if it is bought
+};
+export const planOf = (file: FactoryFile, past?: PastOrders): Plan =>
+  plannedChanges(file, past?.days());
+
+/** The factory for the weeks in which all of this happens. */
+export function withPlan(factory: Factory, file: FactoryFile, { changes }: Plan): Factory {
+  if (changes.length === 0) return factory;
+  const bought = changes.flatMap(({ verb, step, sign }) => {
+    if (verb !== "buy" || step === null || sign === null) return [];
+    const name = `${step} ${sign.replace(/\D+/, "")}`; // like the others
+    return [{ sign, name, step: file.steps.indexOf(step) }];
+  });
+  return { ...factory, file, machines: [...factory.machines, ...bought] };
 }
 
 /** One thing that can't work. `place`: where in the file, like "steps.Paint" or "map.squares.P1". */

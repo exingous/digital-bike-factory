@@ -5,7 +5,7 @@ import { rivalOf } from "./brains.ts";
 import { type Learning, playerOf } from "./learning.ts";
 import { type Books, booksOf } from "./money.ts";
 import { MINUTES_PER_DAY, type Moves, movesOf } from "./moves.ts";
-import { type Factory, type Method, openWeek, playWeek, type Week, waysOf } from "./simulator.ts";
+import { type Factory, type Method, openWeek, playWeek, type Week } from "./simulator.ts";
 
 /** How many a visitor can watch, from number 1 on. They are made up in the browser, in a pool of
  * their own: no method learned from them, was tuned on them or was chosen by them. */
@@ -30,7 +30,7 @@ export async function letPlay(
 ): Promise<Played | undefined> {
   const run = await playWeek(start, method, isWanted);
   if (run === undefined) return undefined;
-  const moves = movesOf(factory, week, run, waysOf(start));
+  const moves = movesOf(factory, week, run, run.findWay);
   const { moneyUntil } = run;
   const closes = (week.days - 1) * MINUTES_PER_DAY + factory.numbers.open_minutes;
   const booksAt = (minute: number) => booksOf(moneyUntil(minute), minute, minute >= closes);

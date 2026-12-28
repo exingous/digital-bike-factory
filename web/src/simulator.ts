@@ -2,6 +2,7 @@
 // It only knows numbers: a machine, an order or a worker is its place in a list.
 
 import {
+  type Halls,
   MadeUpRun,
   type PastOrders,
   type Simulation,
@@ -16,7 +17,12 @@ export type Factory = {
   bikesPerDay: number; // that are ordered, on average
   workingDays: string[]; // of a week: the page skips the others
   squares: string[][]; // the map: rows of signs
-  machines: { sign: string; name: string }[];
+  /** `step`: only of those that are bought while it plays. They come last, and Rust has no numbers of them. */
+  machines: { sign: string; name: string; step?: number }[];
+  /** Where machines stood that have left the hall. */
+  left?: Map<string, Square>;
+  /** The whole file, if machines come, move or leave: Rust reads there which ones. */
+  file?: object;
   areas: { sign: string; step: string }[]; // one before each step
   models: string[];
   colours: string[];
@@ -117,6 +123,7 @@ export type Event = { minute: number } & (
   | MaterialEvent
   | WaitEvent
   | AskedForEvent
+  | MachineEvent
 );
 // `order` is one bike in all of them: to Rust each bike is an order of its own. Those of
 // one order follow each other, here and in `movesOf`.
@@ -216,6 +223,14 @@ type WaitEvent = { what: "waits" | "waits no more"; isWorker: boolean; person: n
 /** So many seasonal people come in this week, from 0, to this shift of those that have some (D-073). */
 type AskedForEvent = { what: "asked for"; week: number; shift: number; people: number };
 
+/** The boss buys, moves or sells a machine: rust/src/changes.rs. */
+export type MachineEvent = {
+  what: (typeof NEWS_OF_MACHINES)[number];
+  machine: number;
+  square: Square; // where it stands from now on, or will stand
+  until: number; // ordered: it arrives then. Taken down: it can be used again
+};
+
 const NUMBERS_PER_ORDER = 6;
 
 /** Makes up the weeks with this number, the same as `--pool website` in Python. `start`: the first
@@ -242,23 +257,27 @@ export function openWeek(
     };
   });
   const week = { week: number, colours: factory.colours, orders, days: run.days() };
-  const start = run.start(factory.numbers);
+  const start = run.start(factory.numbers, factory.file);
   run.free(); // the browser doesn't clean up Rust's memory by itself
   return { week, start };
 }
 
 export type Square = [row: number, column: number];
-/** The way of a cart between two signs of the map, with both ends. */
-export type FindWay = (from: string, to: string) => Square[];
+/** The way of a cart between two signs of the map, with both ends. `hall`: after so many machines that
+ * came, moved or left. */
+export type FindWay = (from: string, to: string, hall: number) => Square[];
+
+/** In the hall as this run begins. */
+export const waysOf = (start: Simulation): FindWay => waysIn(start.halls(start));
 
 /** Rust finds the ways, with the same code that counts their metres. Each is asked for once. */
-export function waysOf(simulation: Simulation): FindWay {
+function waysIn(halls: Halls): FindWay {
   const known = new Map<string, Square[]>();
-  return (from, to) => {
-    const name = `${from} ${to}`;
+  return (from, to, hall) => {
+    const name = `${hall} ${from} ${to}`;
     let way = known.get(name);
     if (way === undefined) {
-      const numbers = simulation.way(from, to); // row, column, row, column...
+      const numbers = halls.way(hall, from, to); // row, column, row, column...
       way = Array.from({ length: numbers.length / 2 }, (_, n) => [
         numbers[2 * n],
         numbers[2 * n + 1],
@@ -299,6 +318,10 @@ const REASONS = [
   "material left",
   "lost customers",
   "seasonal people",
+  "machine bought",
+  "machine sold",
+  "worth of a bought machine",
+  "worth of a sold machine",
 ] as const;
 export type Reason = (typeof REASONS)[number];
 const NUMBERS_PER_ENTRY = 5;
@@ -307,6 +330,9 @@ export type PlayedWeek = {
   events: Event[];
   /** Bikes of the week that nobody ordered, because the reputation was too low by then. */
   neverOrdered: number[];
+  findWay: FindWay;
+  /** How many bikes can wait before each step, after so many machines that came, moved or left. */
+  placesIn: (hall: number) => (number | null)[];
   /** What has come in and gone out until this minute, with nothing from the time after it. */
   moneyUntil: (minute: number) => Entry[];
   score: number;
@@ -342,11 +368,14 @@ export async function playWeek(
       return undefined;
     }
   }
+  const halls = start.halls(run);
   // Rust keeps the run, to say what is true at any minute of it. The browser frees its memory when
   // nobody holds `moneyUntil` any more.
   return {
     events: readEvents(run.log()),
     neverOrdered: [...run.neverOrdered()],
+    findWay: waysIn(halls),
+    placesIn: (hall) => Array.from(halls.places(hall), (places) => (places < 0 ? null : places)),
     moneyUntil: (minute) => readEntries(run.money(minute)),
     score: run.score() ?? 0,
     colourChanges: run.colourChanges(),
@@ -369,6 +398,14 @@ function readEntries(numbers: Int32Array): Entry[] {
   });
 }
 
+const NEWS_OF_MACHINES = [
+  "machine ordered",
+  "machine delivered",
+  "machine taken down",
+  "machine moved",
+  "machine on sale",
+  "machine sold",
+] as const;
 // In the order of `event_numbers` in rust/src/browser.rs.
 const KINDS = [
   "choice",
@@ -400,6 +437,7 @@ const KINDS = [
   "waits",
   "waits no more",
   "asked for",
+  ...NEWS_OF_MACHINES,
 ] as const;
 const NUMBERS_PER_EVENT = 11;
 
@@ -520,6 +558,16 @@ function readEvents(log: Uint32Array): Event[] {
       case "there again":
         events.push({ minute, what, material: about(0) });
         break;
+      case "machine ordered":
+      case "machine delivered":
+      case "machine taken down":
+      case "machine moved":
+      case "machine on sale":
+      case "machine sold": {
+        const square: Square = [about(1), about(2)];
+        events.push({ minute, what, machine: about(0), square, until: about(3) });
+        break;
+      }
       default:
         events.push({
           minute,

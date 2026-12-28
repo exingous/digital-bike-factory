@@ -4,6 +4,8 @@ import {
   type Call,
   type Conversion,
   type Express,
+  factoryAt,
+  isInHall,
   type Job,
   latest,
   MINUTES_PER_DAY,
@@ -31,10 +33,12 @@ export type State =
   | "waits for part" // these three: it is broken
   | "waits for mechanic"
   | "in repair"
-  | "in conversion"; // a mechanic turns it into a machine for another step
+  | "in conversion" // a mechanic turns it into a machine for another step
+  | "moving" // it is set up on its new place
+  | "away"; // not in the hall: not delivered yet, or sold
 
 export type Machine = {
-  step: number; // during a conversion already the new one
+  step: number; // during a conversion already the new one. -1: away
   state: State;
   conversion?: Conversion; // the one that goes on
   bike?: Bike; // also on a broken machine, if it was done and could not leave
@@ -45,6 +49,7 @@ export type Machine = {
   express?: Express; // a van brings that part, or has brought it
   call?: Call; // somebody comes from home to repair it, or is at work
   repaired?: number; // from 0 to 1
+  ready?: number; // moving: until then
 };
 
 /** A machine in conversion still looks like the one that it was. */
@@ -75,7 +80,8 @@ export type Floor = {
 /** Where everything is at this minute. Only the carts are missing: carts.ts says where they are at
  * any moment, also between two minutes. */
 export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
-  const { workers, mechanics, places } = factory.numbers;
+  const now = factoryAt(moves, minute);
+  const { workers, mechanics, places } = now.numbers;
   const minuteOfDay = minute % MINUTES_PER_DAY;
   const person = ({ start, end }: { start: number; end: number }, waits: Wait[]): Person => ({
     onShift: start <= minuteOfDay && minuteOfDay < end,
@@ -89,10 +95,11 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
   };
   const floor: Floor = {
     minute,
-    machines: factory.machines.map((_, machine) => ({
-      step: stepAt(factory, moves, machine, minute),
-      state: "idle",
-    })),
+    machines: factory.machines.map(({ sign }, machine) =>
+      isInHall(now, sign)
+        ? { step: stepAt(factory, moves, machine, minute), state: "idle" }
+        : { step: -1, state: "away" },
+    ),
     areas: factory.areas.map(() => ({ onPaper: 0, lacking: 0, slots: [], full: false })),
     workers: workers.map((_, number) => worker(number)),
     mechanics: mechanics.map((shift, number) => person(shift, moves.waits.mechanics[number])),
@@ -126,6 +133,11 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
       machine.state = "in conversion";
       machine.conversion = conversion;
       floor.mechanics[conversion.mechanic].machine = number;
+    }
+    const moving = latest(moves.movings[number], minute, ({ from }) => from);
+    if (machine.state === "idle" && moving !== undefined && minute < moving.until) {
+      machine.state = "moving";
+      machine.ready = moving.until;
     }
   });
 

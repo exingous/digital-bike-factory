@@ -75,7 +75,8 @@ export type Reason =
       minutesAfterShift?: number; // that the mechanic stays for it
       mayStay?: true; // somebody says so when the shift ends
     }
-  | { why: "in conversion"; until: number }
+  | { why: "in conversion" | "moving"; until: number }
+  | { why: "away" }
   | { why: "on purpose" } // bikes wait, and somebody who knows the step waits for something better
   | { why: "nobody"; know: number } // bikes wait, but of those here who know the step, nobody is free
   | { why: "no bike"; onTheWay: number; comes?: number } // comes: with a cart that has it, or fetches it
@@ -108,6 +109,10 @@ export function reasonOf(factory: Factory, moves: Moves, floor: Floor, machine: 
       return repairOf(factory, moves, floor, machine);
     case "in conversion":
       return { why: state, until: floor.machines[machine].conversion?.planned ?? floor.minute };
+    case "moving":
+      return { why: state, until: floor.machines[machine].ready ?? floor.minute };
+    case "away":
+      return { why: state };
     default:
       if (stuck) {
         const { since, waitsFor, nextStep } = stuck;

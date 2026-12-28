@@ -19,7 +19,7 @@ import type { Covered } from "./hall/camera.ts";
 import { paint } from "./hall/colours.ts";
 import type { View } from "./hall/view.ts";
 import { type Books, inMoney, newsOf } from "./money.ts";
-import type { Moves } from "./moves.ts";
+import { type Moves, placeOf } from "./moves.ts";
 import type { Factory, Square } from "./simulator.ts";
 import type { Time } from "./time.ts";
 import { bikeIn } from "./why.ts";
@@ -240,8 +240,7 @@ function Chooser(props: {
     if (step === undefined) return;
     event.preventDefault();
     event.stopPropagation(); // the camera has the same keys
-    let row = squares.findIndex((signs) => signs.includes(last.current));
-    let column = squares[row].indexOf(last.current);
+    let [row, column] = placeOf(factory, last.current);
     do {
       row += step[0];
       column += step[1];
