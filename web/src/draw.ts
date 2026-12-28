@@ -29,7 +29,7 @@ import {
   WALL,
 } from "./figures.ts";
 import { type Focus, spotOf, tracksOf } from "./focus.ts";
-import { MINUTES_PER_DAY, type Moves } from "./moves.ts";
+import { MINUTES_PER_DAY, type Moves, madeFor } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 
 // The outer ring of the map is wall. Only a strip of it is shown, so that the squares are larger.
@@ -110,8 +110,9 @@ export function drawFloor(pen: Pen, factory: Factory, floor: Floor, width: numbe
   });
   factory.machines.forEach(({ sign, name }, number) => {
     const machine = floor.machines[number];
+    if (machine.state === "away") return;
     const worker = machine.job && floor.workers[machine.job.worker];
-    const isOther = machine.step !== factory.numbers.machine_steps[number];
+    const isOther = machine.step !== madeFor(factory, number);
     const label = isOther ? `\u2192${factory.areas[machine.step].step}` : name; // it was converted
     drawMachine(pen, ...corner(sign), size, label, machine, floor.minute, worker);
   });
@@ -235,6 +236,8 @@ const GROUND: Record<State, string> = {
   "waits for mechanic": DEEP,
   "in repair": DEEP,
   "in conversion": DEEP,
+  moving: DEEP,
+  away: DARK, // never drawn
 };
 
 function drawMachine(
@@ -278,6 +281,10 @@ function drawMachine(
     drawPerson(pen, x + size * 0.79, middle + size * 0.02, size * 0.38, !worker.onShift);
   }
   if (GROUND[state] !== DEEP) return;
+  if (state === "moving") {
+    drawHourglass(pen, x + size * 0.5, middle, size * 0.34);
+    return;
+  }
   if (state !== "in conversion") drawCross(pen, x + size * 0.35, middle, size * 0.19);
   const side = x + size * 0.76;
   if (state === "in repair" || state === "in conversion") {

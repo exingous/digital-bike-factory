@@ -503,14 +503,15 @@ def _show_machines(args: argparse.Namespace) -> str:
             shown(offer.price),
             shown(offer.sold_for),
             count(offer.there_after_working_days, "day"),
+            count(offer.moving_takes_hours, "hour"),
             there[offer.machine.model_copy(update={"id": ""})],
         ]
         for offer in offers
     ]
-    headers = ["Machine", "Does", "Price", "Sold for", "Delivery", "You have"]
+    headers = ["Machine", "Does", "Price", "Sold for", "Delivery", "Moving", "You have"]
     notes = (
-        "Sold for: what one gets for such a machine. Delivery: in working days. You have: "
-        "machines of this kind in the factory now.",
+        "Sold for: what one gets for such a machine. Delivery: in working days. Moving: "
+        "how long it stands still for that. You have: machines of this kind in the factory now.",
         "The prices in the files of data/ are examples, not real offers. Type in your own: "
         '"machines_to_buy" in the file.',
         f"You can spend {shown(factory.money_to_invest or 0)} on them in a run. "
@@ -519,7 +520,7 @@ def _show_machines(args: argparse.Namespace) -> str:
     return "\n\n".join(
         [
             f"Machines that can be bought and sold, in {args.factory}:\n"
-            + table(headers, rows, right=(2, 3, 4, 5)),
+            + table(headers, rows, right=(2, 3, 4, 5, 6)),
             *(textwrap.fill(note, 80) for note in notes),
             *filter(None, [_large_machines(factory, [offer.machine for offer in offers])]),
             _where_from({offer.id: offer.where_from for offer in offers}),

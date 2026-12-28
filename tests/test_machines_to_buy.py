@@ -23,8 +23,9 @@ def a_file(folder: Path, offers: list[dict[str, Any]], **changes: object) -> Pat
 
 
 def offer(name: str, step: str, **more: object) -> dict[str, Any]:
-    prices = {"price": 1000, "sold_for": 400, "there_after_working_days": 5}
-    return {"id": name, "step": step, **prices, "where_from": "invented", **more}
+    prices = {"price": 1000, "sold_for": 400}
+    times = {"there_after_working_days": 5, "moving_takes_hours": 2}
+    return {"id": name, "step": step, **prices, **times, "where_from": "invented", **more}
 
 
 def test_there_is_one_offer_for_each_step_and_for_each_large_machine_of_the_mega_factory() -> None:
@@ -52,8 +53,8 @@ def test_a_boss_sees_the_prices_of_his_own_file(
     assert main(["show", "machines", "--factory", str(file)]) == 0
     rows = [" ".join(line.split()) for line in capsys.readouterr().out.splitlines()]
     # The factory has 3 paint booths (kb/01), and no tunnel.
-    assert "Booth of Lee Paint $31,999.50 $0 1 day 3" in rows
-    assert "Tunnel Paint $2,500,000 $400 5 days 0" in rows
+    assert "Booth of Lee Paint $31,999.50 $0 1 day 2 hours 3" in rows
+    assert "Tunnel Paint $2,500,000 $400 5 days 2 hours 0" in rows
     assert "Tunnel Paint 12 2 9 min 8 min" in rows  # what makes it a large one
 
     # Offers change nothing in a run, so whoever learned in this factory still knows it.

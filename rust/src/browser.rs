@@ -1,6 +1,7 @@
 //! What a web page sees. No rules here, only the passage.
 
 use crate::call_in::Call;
+use crate::changes::{self, MachineNews, Now};
 use crate::check;
 use crate::choices::{Repair, Trio};
 use crate::conversion::Conversion;
@@ -11,7 +12,7 @@ use crate::from_js::{FromJs, key, to_js};
 use crate::genetic::{self, Evolution};
 use crate::hall;
 use crate::learning::{self, LearningNetwork};
-use crate::made_up::{self, Kind, Pool, WEEKS, WORKING_DAYS};
+use crate::made_up::{self, DAYS_TO_FINISH, Kind, Pool, WEEKS, WORKING_DAYS};
 use crate::money::Entry;
 use crate::network::Network;
 use crate::numbers;
@@ -20,6 +21,7 @@ use crate::rules::Rule;
 use crate::simulator::{self, BlockedBike, Event, What};
 use crate::stock::Delivery;
 use crate::training::{self, Played};
+use crate::value::Value;
 use crate::waiting::Person;
 use crate::weighted_sum::Weights;
 use wasm_bindgen::prelude::*;
@@ -138,11 +140,56 @@ impl MadeUpRun {
         numbers.collect()
     }
 
-    /// The run at its first choice, in the factory with these numbers.
-    pub fn start(&self, factory: &JsValue) -> Result<Simulation, JsError> {
+    /// The run at its first choice, in the factory with these numbers. `file`: the whole file of the factory,
+    /// if machines come, move or leave as it plans.
+    pub fn start(&self, factory: &JsValue, file: &JsValue) -> Result<Simulation, JsError> {
         let factory = FromJs::from_js(factory).and_then(Factory::new);
-        let started = factory.and_then(|factory| self.0.start(factory));
+        let file: Value = FromJs::from_js(file).map_err(js_error)?;
+        let started = factory.and_then(|factory| self.0.start_as_planned(factory, &file));
         started.map(Simulation).map_err(js_error)
+    }
+}
+
+/// What the page says about the plan in this file: `Plan` in web/src/create/plan.ts. `past`: how many days the
+/// weeks with the own orders have. Made-up ones: always the same.
+#[wasm_bindgen(js_name = plannedChanges)]
+pub fn planned_changes(factory: &JsValue, past: Option<u32>) -> Result<JsValue, JsError> {
+    let file = FromJs::from_js(factory).map_err(js_error)?;
+    let made_up = WEEKS * WORKING_DAYS + DAYS_TO_FINISH;
+    let days = past.map_or(made_up, u64::from);
+    Ok(to_js(changes::for_page(&file, days)))
+}
+
+/// The factory of a run that is over, and how it was before each machine that came, moved or left. 0: as the
+/// run began, then one more after each of these events in the log.
+#[wasm_bindgen]
+pub struct Halls(Vec<(u64, Factory)>);
+
+#[wasm_bindgen]
+impl Halls {
+    /// How many bikes can wait before each step. -1: all that come.
+    pub fn places(&self, hall: usize) -> Vec<i32> {
+        let places = self.0[hall].1.numbers.places.iter();
+        places
+            .map(|places| places.map_or(-1, |it| it as i32))
+            .collect()
+    }
+
+    /// The way that a cart takes between two signs of the map, like "w" and "P1": row and column of
+    /// each square, one after the other. As long as the metres in the log. Empty without carts.
+    pub fn way(&self, hall: usize, from: &str, to: &str) -> Result<Vec<u32>, JsError> {
+        // One that has left has no sign any more, but its bike still stands there.
+        let place = |sign: &str| {
+            let mut all = self.0.iter().flat_map(|(_, factory)| &factory.carts);
+            let found = all.find_map(|carts| carts.map.place(sign));
+            found.ok_or_else(|| js_error(format!("nothing on the map has the sign '{sign}'")))
+        };
+        let Some(carts) = &self.0[hall].1.carts else {
+            return Ok(Vec::new());
+        };
+        let way = carts.map.way(place(from)?, place(to)?);
+        let numbers = way.into_iter().flat_map(|(r, c)| [r as u32, c as u32]);
+        Ok(numbers.collect())
     }
 }
 
@@ -250,6 +297,11 @@ impl PastOrders {
     #[wasm_bindgen(js_name = bikesPerDay)]
     pub fn bikes_per_day(&self) -> u32 {
         self.0.bikes_per_day() as u32
+    }
+
+    /// With those to finish the last orders.
+    pub fn days(&self) -> u32 {
+        (self.0.weeks * WORKING_DAYS + DAYS_TO_FINISH) as u32
     }
 
     /// Like "2026-03-02".
@@ -366,19 +418,11 @@ impl Simulation {
         numbers.collect()
     }
 
-    /// The way that a cart takes between two signs of the map, like "w" and "P1": row and column of
-    /// each square, one after the other. As long as the metres in the log. Empty without carts.
-    pub fn way(&self, from: &str, to: &str) -> Result<Vec<u32>, JsError> {
-        let Some(carts) = self.0.carts() else {
-            return Ok(Vec::new());
-        };
-        let place = |sign: &str| {
-            let found = carts.map.place(sign);
-            found.ok_or_else(|| js_error(format!("nothing on the map has the sign '{sign}'")))
-        };
-        let way = carts.map.way(place(from)?, place(to)?);
-        let numbers = way.into_iter().flat_map(|(r, c)| [r as u32, c as u32]);
-        Ok(numbers.collect())
+    /// Of this run before its first choice: how the hall changed until `played`, a copy of it, was over.
+    pub fn halls(&self, played: &Simulation) -> Result<Halls, JsError> {
+        let (changes, log) = (played.0.changes(), played.0.log());
+        let halls = changes::factories(self.0.factory().clone(), changes, log);
+        halls.map(Halls).map_err(js_error)
     }
 
     /// Every event, as 11 numbers each, one event after the other in one long list: the minute,
@@ -454,7 +498,7 @@ impl Simulation {
             What::AskedFor { when, people } => {
                 (28, 0, vec![when.week, when.shift as u64, *people as u64])
             }
-            What::Machine(_) => (29, 0, vec![]), // can't be yet
+            What::Machine(news) => machine_numbers(news),
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;
@@ -489,6 +533,22 @@ impl Simulation {
             blocked.next_step as u64,
         ]
     }
+}
+
+/// The square is 0, 0 if the news is about none: that is a corner of the walls. The last number says when it
+/// is delivered, or ready again.
+fn machine_numbers(news: &MachineNews) -> (u32, usize, Vec<u64>) {
+    let (what, until) = match news.now {
+        Now::Ordered { arrives, .. } => (29, arrives),
+        Now::Delivered => (30, 0),
+        Now::TakenDown { ready } => (31, ready),
+        Now::Moved => (32, 0),
+        Now::OnSale => (33, 0),
+        Now::Sold { .. } => (34, 0),
+    };
+    let (row, column) = news.square.unwrap_or_default();
+    let about = vec![news.machine as u64, row as u64, column as u64, until];
+    (what, 0, about)
 }
 
 fn repair_numbers(repair: &Repair) -> Vec<u64> {

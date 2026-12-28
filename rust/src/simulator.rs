@@ -446,6 +446,15 @@ impl Simulation {
         self.inputs.factory.carts.as_ref()
     }
 
+    /// Now, with the machines that are bought.
+    pub fn factory(&self) -> &Factory {
+        &self.inputs.factory
+    }
+
+    pub fn changes(&self) -> &[Change] {
+        &self.inputs.changes
+    }
+
     /// Nothing is left to choose. Then the run is over.
     pub fn is_over(&self) -> bool {
         self.to_plan.is_empty()

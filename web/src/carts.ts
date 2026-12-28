@@ -2,7 +2,7 @@
 // and when it arrives, in whole minutes, and which squares it drives over. In between, it drives
 // evenly along these squares. No canvas and no React here.
 
-import { latest, type Ride } from "./moves.ts";
+import { latest, placeOf, type Ride } from "./moves.ts";
 import type { Factory, Square } from "./simulator.ts";
 
 /** In squares, from the upper left corner of the map: the middle of the first square is 0.5, 0.5. */
@@ -82,7 +82,9 @@ function corner(factory: Factory, way: Square[], place: number, cart: number): P
   const [row, column] = way[place];
   // At both ends it stands in the aisle, in front of the machine or the area.
   if (place === 0 || place === way.length - 1) {
-    return standsAt(factory, factory.squares[row][column], cart);
+    const sign = factory.squares[row][column];
+    if (sign === ".") return [column + 0.5, row + 0.5]; // its machine has just moved or left
+    return standsAt(factory, sign, cart);
   }
   const [backRow, backColumn] = way[place - 1];
   const [nextRow, nextColumn] = way[place + 1];
@@ -110,10 +112,9 @@ export function exitSpot(factory: Factory, sign: string): Point {
 }
 
 /** The point in the aisle next to a machine, an area or a door. */
-function inFrontOf({ squares }: Factory, sign: string): Point {
-  const row = squares.findIndex((signs) => signs.includes(sign));
-  const column = squares[row].indexOf(sign);
-  const [frontRow, frontColumn] = frontOf(squares, [row, column]);
+function inFrontOf(factory: Factory, sign: string): Point {
+  const [row, column] = placeOf(factory, sign);
+  const [frontRow, frontColumn] = frontOf(factory.squares, [row, column]);
   return [column + 0.5 + 0.72 * (frontColumn - column), row + 0.5 + 0.72 * (frontRow - row)];
 }
 

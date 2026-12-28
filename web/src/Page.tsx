@@ -7,7 +7,7 @@ import { Help } from "./Help.tsx";
 import type { View } from "./hall/view.ts";
 import { waitsOf } from "./jams.ts";
 import { MoneyPanel } from "./MoneyPanel.tsx";
-import { MINUTES_PER_DAY } from "./moves.ts";
+import { factoryAt, MINUTES_PER_DAY } from "./moves.ts";
 import { Results } from "./Results.tsx";
 import { NotLoaded, PANEL_WIDTH, SidePanel } from "./SidePanel.tsx";
 import { isCalm, Stage } from "./Stage.tsx";
@@ -47,7 +47,7 @@ export function Page(props: {
    * that plays here, from the first Monday morning on. */
   mine?: { isShown: boolean; button: string; open: () => void };
 }) {
-  const { factory, methods, weeks, first, mine } = props;
+  const { methods, weeks, first, mine } = props;
   const { game, wanted, choose, problem } = useGame(weeks, first);
   const { hall, lose, note } = useHall(props.hall);
   const view = useRef<View>(null);
@@ -55,8 +55,9 @@ export function Page(props: {
   const [firstOrder] = first.week.orders;
   const firstDay = Math.floor((firstOrder?.release ?? 0) / MINUTES_PER_DAY) * MINUTES_PER_DAY;
   const start = mine?.isShown ? firstDay : START;
-  const isPast = factory.firstMonday !== undefined;
-  const time = useTime(start, SPEEDS[0].speed, first.week.days, factory.numbers.open_minutes);
+  const isPast = props.factory.firstMonday !== undefined;
+  const { open_minutes } = props.factory.numbers;
+  const time = useTime(start, SPEEDS[0].speed, first.week.days, open_minutes);
   const { now } = time;
   const day = Math.floor(now / MINUTES_PER_DAY); // 0 is the first Monday
   const morning = day * MINUTES_PER_DAY;
@@ -72,6 +73,7 @@ export function Page(props: {
   const close = () => setOpen(undefined);
   const ask = (thing: string) => setOpen({ what: "thing", thing });
   const { moves } = game.who;
+  const factory = factoryAt(moves, now);
   const floorOf = useMemo(() => rememberFloors(factory, moves), [factory, moves]);
   const [books, rivalBooks] = useMemo(
     () => [game.who.booksAt(now), game.rival?.booksAt(now)] as const,

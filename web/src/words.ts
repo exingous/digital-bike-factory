@@ -3,7 +3,7 @@
 
 import { type Bike, bikeOf, clock, dateOf, dayName, type Floor, weekOf } from "./day.ts";
 import { inMoney } from "./money.ts";
-import { type Call, latest, MINUTES_PER_DAY, type Order } from "./moves.ts";
+import { type Call, latest, MINUTES_PER_DAY, madeFor, type Order } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 import {
   bikeIn,
@@ -56,6 +56,10 @@ export function signsOf(factory: Factory, { machines, minute }: Floor): Sign[] {
         const left = hours((conversion?.planned ?? minute) - minute);
         const text = `Becomes ${factory.areas[step].step} in ${left}`;
         return [{ of, kind: "conversion", text, short: left }];
+      }
+      case "moving": {
+        const left = hours((machine.ready ?? minute) - minute);
+        return [{ of, kind: "conversion", text: `Moved, ready in ${left}`, short: left }];
       }
       case "changes colour":
         if (job?.newColour === undefined) return [];
@@ -211,8 +215,11 @@ function aboutMachine(here: Here, machine: number): string {
   const van = express ? `${aboutExpress(here, machine)} ` : "";
   const reason = reasonOf(factory, moves, floor, machine);
   const at = (minute: number) => when(here, minute, "at ");
+  if (reason.why === "away") return `${name} is not in the hall now.`;
   const { step } = factory.areas[number];
   switch (reason.why) {
+    case "moving":
+      return `${name} was moved here. It is set up until ${when(here, reason.until)}.`;
     case "works":
       return `${name} works on ${named(bike)}${expected(here, reason.until)}.`;
     case "changes colour":
@@ -322,7 +329,7 @@ function aboutCall(here: Here, call: Call): string {
 /** Its name still says what it was. */
 function wasConverted({ factory, floor }: Here, machine: number): string {
   const { step, conversion } = floor.machines[machine];
-  if (conversion || step === factory.numbers.machine_steps[machine]) return "";
+  if (conversion || step === madeFor(factory, machine) || step < 0) return "";
   return ` It was converted: now it is a machine for ${factory.areas[step].step}.`;
 }
 
@@ -379,7 +386,7 @@ export function whereItBegins(here: Here, first: number): string {
 
 const ORDER = [
   ...(["broken", "in conversion", "blocked", "no cart", "nobody", "on purpose"] as const),
-  ...(["no bike", "closed", "colour", "busy"] as const),
+  ...(["moving", "no bike", "closed", "colour", "busy", "away"] as const),
 ];
 type Kind = (typeof ORDER)[number];
 
@@ -445,6 +452,10 @@ function doing(here: Here, step: string, kind: Kind, until: number[]): string {
       return `${are} broken`;
     case "in conversion":
       return `${are} being converted until ${when(here, first)}`;
+    case "moving":
+      return `${are} being moved until ${when(here, first)}`;
+    case "away":
+      return "not here";
     case "blocked":
       return `${are} blocked too`;
     case "no cart":
@@ -486,6 +497,10 @@ export function shortly(here: Here, reason: Reason): string {
       return `in repair ${reason.isDone ? "until" : "after"} ${when(here, reason.until)}`;
     case "in conversion":
       return `being converted until ${when(here, reason.until)}`;
+    case "moving":
+      return `moved, ready ${when(here, reason.until, "at ")}`;
+    case "away":
+      return "not here";
     case "nobody":
       return "free, but no worker for it is";
     case "on purpose":

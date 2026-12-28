@@ -16,9 +16,11 @@ import {
   machineAt,
   mistakesOf,
   move,
+  planOf,
   signAt,
   takeAway,
   unreachable,
+  withPlan,
 } from "./file.ts";
 import { keep, kept, keptOrders, readFile, readOrders, saveFile } from "./keep.ts";
 import { Orders } from "./Orders.tsx";
@@ -124,7 +126,8 @@ export function Create(props: {
     setBroken(false);
     if (isPlaying) return;
     try {
-      await onWatch(factory, usable, () => wanted.current === factory);
+      const planned = withPlan(factory, file, planOf(file, usable));
+      await onWatch(planned, usable, () => wanted.current === factory);
     } catch (error) {
       console.error(error);
       setPlaying(undefined);

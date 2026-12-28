@@ -4,7 +4,7 @@
 import { cartsAt, exitSpot, laneOf, type Point } from "./carts.ts";
 import type { Floor } from "./day.ts";
 import type { Waits } from "./jams.ts";
-import { latest, type Moves } from "./moves.ts";
+import { isInHall, latest, type Moves, placeOf } from "./moves.ts";
 import { routeOf } from "./route.ts";
 import type { Factory, Square } from "./simulator.ts";
 import {
@@ -74,10 +74,11 @@ export function focusOn(here: Here, thing: string): Focus | undefined {
 
 /** Where bikes waited the most in all the weeks, in the same measure for areas and machines. */
 export function heatOf(factory: Factory, waits: Waits): Focus {
-  const minutes = new Map([
+  const all = [
     ...factory.areas.map(({ sign }, step) => [sign, waits.before[step]] as const),
     ...factory.machines.map(({ sign }, machine) => [sign, waits.machines[machine]] as const),
-  ]);
+  ];
+  const minutes = new Map(all.filter(([sign]) => isInHall(factory, sign)));
   const most = Math.max(...minutes.values(), 1);
   const notes = [...minutes]
     .filter(([, waited]) => waited >= Math.max(most / 10, 1)) // the others would only hide these
@@ -111,13 +112,13 @@ export function spotOf(factory: Factory, moves: Moves, bike: number, now: number
 }
 
 /** Of the square with this sign, or with this name: also an empty one has a name (`squareName`). */
-export function middleOf({ squares }: Factory, thing: string): Point {
+export function middleOf(factory: Factory, thing: string): Point {
   if (thing.includes(",")) {
     const [row, column] = thing.split(",").map(Number);
     return [column + 0.5, row + 0.5];
   }
-  const row = squares.findIndex((signs) => signs.includes(thing));
-  return [squares[row].indexOf(thing) + 0.5, row + 0.5];
+  const [row, column] = placeOf(factory, thing);
+  return [column + 0.5, row + 0.5];
 }
 export const squareName = ([row, column]: Square): string => `${row},${column}`;
 

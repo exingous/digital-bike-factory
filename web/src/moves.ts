@@ -1,7 +1,7 @@
 // Turns the events of a week into where each bike, cart, worker and mechanic is, and into what the
 // page counts. No drawing and no React here. Minutes count from the first morning of the week.
 
-import type { Factory, FindWay, PlayedWeek, Square, Week } from "./simulator.ts";
+import type { Factory, FindWay, MachineEvent, PlayedWeek, Square, Week } from "./simulator.ts";
 
 export const MINUTES_PER_DAY = 24 * 60;
 
@@ -11,12 +11,17 @@ export type Moves = {
   jobs: Job[][]; // of each machine
   repairs: Broken[][]; // of each machine
   conversions: Conversion[][]; // of each machine
+  movings: Wait[][]; // of each machine: it stands on its new place, and nobody can use it yet
+  halls: Hall[]; // the first one from 0, then another one after each machine that came, moved or left
   rides: Ride[][]; // of each cart
   blocks: Block[];
   waits: { workers: Wait[][]; mechanics: Wait[][] }; // on purpose, of each person
   seasonal: Map<number, number[]>; // of each seasonal worker, the weeks in which they come, from 0
   closes: number; // for the last time
 };
+
+/** The factory as it is from this minute on. */
+type Hall = { from: number; factory: Factory };
 
 export type Order = {
   number: number; // of the bike, from 0
@@ -131,9 +136,10 @@ function endAll(spans: { until: number }[], minute: number) {
 export function movesOf(
   factory: Factory,
   week: Week,
-  { events, neverOrdered }: Pick<PlayedWeek, "events" | "neverOrdered">,
+  run: Pick<PlayedWeek, "events" | "neverOrdered"> & Partial<Pick<PlayedWeek, "placesIn">>,
   findWay: FindWay,
 ): Moves {
+  const { events, neverOrdered, placesIn } = run;
   const { base_minutes, carts, paint_step } = factory.numbers;
   const stepsOf = (model: number) =>
     base_minutes[model].flatMap((minutes, step) => (minutes === null ? [] : [step]));
@@ -159,6 +165,8 @@ export function movesOf(
   const jobs: Job[][] = factory.machines.map(() => []);
   const repairs: Broken[][] = factory.machines.map(() => []);
   const conversions: Conversion[][] = factory.machines.map(() => []);
+  const movings: Wait[][] = factory.machines.map(() => []);
+  const halls: Hall[] = [{ from: 0, factory }];
   const rides: Ride[][] = Array.from({ length: carts?.number ?? 0 }, () => []);
   const paint = factory.machines.map((): string | undefined => undefined); // on each machine now
   const keepPlace = (order: Order, area: number, from: number) =>
@@ -278,8 +286,9 @@ export function movesOf(
         const before = rides[cart].at(-1);
         const stood = before ? factory.areas[before.nextStep].sign : "IN";
         const { sign } = factory.machines[machine];
-        const empty = findWay(stood, sign);
-        const loaded = findWay(sign, factory.areas[nextStep].sign);
+        const hall = halls.length - 1;
+        const empty = findWay(stood, sign, hall);
+        const loaded = findWay(sign, factory.areas[nextStep].sign, hall);
         rides[cart].push({
           sent: minute,
           fetches,
@@ -343,18 +352,64 @@ export function movesOf(
         conversion.isLost = what === "not converted";
         break;
       }
+      case "machine taken down":
+      case "machine delivered":
+      case "machine sold": {
+        if (what === "machine taken down")
+          movings[machine].push({ from: minute, until: event.until });
+        const { factory: before } = halls[halls.length - 1];
+        const places = placesIn?.(halls.length) ?? before.numbers.places;
+        halls.push({ from: minute, factory: hallAfter(before, event, places) });
+        break;
+      }
     }
   }
   giveSlots(orders, factory.areas.length);
   const closes = (week.days - 1) * MINUTES_PER_DAY + factory.numbers.open_minutes; // for the last time
   const blocks = blocksOf(orders, closes);
-  return { orders, jobs, repairs, conversions, rides, blocks, waits, seasonal, closes };
+  const ofMachines = { jobs, repairs, conversions, movings };
+  return { orders, ...ofMachines, halls, rides, blocks, waits, seasonal, closes };
 }
+
+/** The factory after this machine came, moved or left. */
+function hallAfter(
+  factory: Factory,
+  { what, machine, square: [row, column] }: MachineEvent,
+  places: (number | null)[],
+): Factory {
+  const { sign } = factory.machines[machine];
+  const squares = factory.squares.map((signs, r) =>
+    signs.map((other, c) => {
+      if (what !== "machine sold" && r === row && c === column) return sign;
+      return other === sign ? "." : other;
+    }),
+  );
+  const left = new Map(factory.left).set(sign, placeOf(factory, sign));
+  return { ...factory, squares, left, numbers: { ...factory.numbers, places } };
+}
+
+/** Its hall changes when a machine comes, moves or leaves. */
+export const factoryAt = ({ halls }: Moves, minute: number): Factory =>
+  latest(halls, minute, ({ from }) => from)?.factory ?? halls[0].factory;
+
+export const isInHall = ({ squares }: Factory, sign: string): boolean =>
+  squares.some((signs) => signs.includes(sign));
+
+/** The square of this sign. Of a machine that has left, the one where it stood. */
+export function placeOf({ squares, left }: Factory, sign: string): Square {
+  const row = squares.findIndex((signs) => signs.includes(sign));
+  if (row < 0) return left?.get(sign) ?? [0, 0]; // not delivered yet, so nothing is there
+  return [row, squares[row].indexOf(sign)];
+}
+
+/** Its step as the week begins, or as it is delivered. */
+export const madeFor = ({ machines, numbers }: Factory, machine: number): number =>
+  machines[machine].step ?? numbers.machine_steps[machine];
 
 /** What a machine is for at this minute. During a conversion already its new step, as in Rust. */
 export function stepAt(factory: Factory, moves: Moves, machine: number, minute: number): number {
   const last = latest(moves.conversions[machine], minute, ({ from }) => from);
-  if (last === undefined) return factory.numbers.machine_steps[machine];
+  if (last === undefined) return madeFor(factory, machine);
   return last.isLost && last.until <= minute ? last.oldStep : last.newStep;
 }
 
