@@ -1,0 +1,66 @@
+/* The warehouse (StockPanel.tsx). Dark: it is there. Light: it is on its way, and has its place already. */
+.stock .bar {
+  display: flex;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--rule);
+}
+.stock > .bar {
+  height: 12px;
+  margin-top: 14px;
+  border-radius: 6px;
+}
+.stock .bar i {
+  flex: none;
+}
+.stock i.there {
+  background: var(--accent);
+}
+.stock i.coming {
+  background: color-mix(in srgb, var(--accent) 42%, transparent);
+}
+.stock .key {
+  display: flex;
+  justify-content: space-between;
+  margin: 6px 0 14px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.stock .key li {
+  gap: 6px;
+}
+.stock .key li i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--rule);
+}
+.stock .key li i.there {
+  background: var(--accent);
+}
+.stock .key li i.coming {
+  background: color-mix(in srgb, var(--accent) 42%, transparent);
+}
+.stock td + td {
+  color: inherit;
+  font-weight: 600;
+}
+.stock tr:has(+ tr.bar) > * {
+  padding-top: 9px;
+  padding-bottom: 2px;
+}
+.stock tr.bar {
+  display: table-row;
+  background: none;
+}
+.stock tr.bar td {
+  padding: 0 0 3px;
+}
+.stock tr.bar p {
+  margin: 0 0 5px 15px;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: left;
+}
