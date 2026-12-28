@@ -225,6 +225,7 @@ impl PastOrders {
                 days,
                 &whose,
             ),
+            illnesses: numbers.who_is_ill(days + DAYS_TO_FINISH, &whose),
             days: days + DAYS_TO_FINISH,
             season: USUAL,
             whose: format!("own orders {luck}"), // of the machines that are bought

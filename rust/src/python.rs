@@ -107,6 +107,7 @@ mod bikefactory_core {
     };
     use crate::format;
     use crate::genetic::{self, Evolution};
+    use crate::illness::Illness;
     use crate::learning::{self, LearningNetwork};
     use crate::made_up::{self, BreakdownSize, Kind, LuckNumbers, Pool};
     use crate::map;
@@ -399,6 +400,8 @@ mod bikefactory_core {
 
     /// Minute, machine, size, hands-on minutes, wait for part minutes.
     type BreakdownNumbers = (u64, usize, usize, u64, u64);
+    /// Worker, first day from 0, how many days.
+    type IllnessDays = (usize, u64, u64);
 
     /// What an event is about. Python gets the numbers inside, without this wrapping.
     #[derive(IntoPyObject)]
@@ -427,6 +430,8 @@ mod bikefactory_core {
         Missing(MissingNumbers),
         #[pyo3(transparent)]
         Person(PersonNumbers),
+        #[pyo3(transparent)]
+        Ill(usize),
         #[pyo3(transparent)]
         AskedFor(AskedForNumbers),
         #[pyo3(transparent)]
@@ -679,6 +684,10 @@ mod bikefactory_core {
             self.0.breakdowns.iter().map(breakdown_numbers).collect()
         }
 
+        fn illnesses(&self) -> Vec<IllnessDays> {
+            self.0.illnesses.iter().map(illness_days).collect()
+        }
+
         /// At its first choice, without a way back through Python.
         fn start(&self, factory: FactoryNumbers) -> PyResult<Simulation> {
             let factory = Factory::new(factory).map_err(PyValueError::new_err)?;
@@ -728,6 +737,13 @@ mod bikefactory_core {
     #[pyfunction]
     fn step_times(bikes: usize, steps: usize, typical_gap: f64, seed: &str) -> Vec<Vec<u64>> {
         made_up::step_times(bikes, steps, typical_gap, &format!("own days {seed}"))
+    }
+
+    /// Who is ill on these days.
+    #[pyfunction]
+    fn illnesses(numbers: LuckNumbers, days: u64, seed: &str) -> Vec<IllnessDays> {
+        let drawn = numbers.who_is_ill(days, &format!("own days {seed}"));
+        drawn.iter().map(illness_days).collect()
     }
 
     /// The same for their breakdowns.
@@ -1062,6 +1078,7 @@ mod bikefactory_core {
                         let about = (when.week, when.shift, *people);
                         ("asked for", Subject::AskedFor(about), None)
                     }
+                    What::Ill(worker) => ("ill", Subject::Ill(*worker), None),
                     What::Machine(news) => {
                         let (what, numbers) = machine_news(news);
                         (what, Subject::Machine(numbers), None)
@@ -1196,6 +1213,10 @@ mod bikefactory_core {
             arrives,
         } = *one;
         (material, amount, paid, express, arrives)
+    }
+
+    fn illness_days(illness: &Illness) -> IllnessDays {
+        (illness.worker, illness.first_day, illness.days)
     }
 
     fn breakdown_numbers(breakdown: &Breakdown) -> BreakdownNumbers {

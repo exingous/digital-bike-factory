@@ -29,6 +29,7 @@ use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, NO_STEP, Order};
 use crate::floor::{
     Area, Bike, BikeState, Broken, Cart, Floor, Leg, Machine, MachineState, MechanicAtWork,
 };
+use crate::illness::Illness;
 use crate::large::Loading;
 use crate::learned_speeds::{Finished, Learning};
 use crate::made_up::{WORKING_DAYS, after_open_minutes};
@@ -130,6 +131,8 @@ pub enum What {
         when: WeekOfShift,
         people: usize,
     },
+    /// This worker would be here today, and is ill (D-070). Once for each day.
+    Ill(usize),
     /// This person could have started something, and waits on purpose from now on.
     Waits(Person),
     /// Until now: the person starts something, goes home, or could not start anything any more.
@@ -206,6 +209,8 @@ struct Inputs {
     coming: Vec<Bike>,
     /// Every breakdown of the run, in order of time.
     breakdowns: Vec<Breakdown>,
+    /// Everybody's illnesses of the run.
+    illnesses: Vec<Illness>,
     /// Real time in percent of the planned time: `percents[order in the file][step]`.
     percents: Vec<Vec<u64>>,
     /// The reputation from which on each order comes (D-066), in the order of the file. Only looked
@@ -215,7 +220,7 @@ struct Inputs {
     closes: u64,
 }
 
-/// All that is known of the orders of a run before it begins.
+/// The days of a run. But for `illnesses`, everybody knows all of it before the run begins.
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct Plan {
     pub days: u64,
@@ -223,6 +228,8 @@ pub struct Plan {
     pub days_with_orders: u64,
     /// See `Floor::season`.
     pub season: u64,
+    /// Only the simulator knows them.
+    pub illnesses: Vec<Illness>,
 }
 
 /// The kinds of choices. docs/data-format.md says who takes which.
@@ -384,6 +391,7 @@ impl Simulation {
             machines: machines.collect(),
             worker_is_busy: vec![false; factory.numbers.workers.len()],
             works: [(); 2].map(|()| seasonal::all_but_seasonal(&factory)),
+            is_ill: vec![false; factory.numbers.workers.len()],
             worker_until: vec![0; factory.numbers.workers.len()],
             worked_until: vec![None; factory.numbers.mechanics.len()],
             areas: factory.numbers.places.iter().map(empty_area).collect(),
@@ -395,6 +403,7 @@ impl Simulation {
             learning: Learning::begin(&mut factory, &past_jobs),
             coming,
             breakdowns,
+            illnesses: plan.illnesses,
             factory,
             changes,
             percents,
@@ -749,10 +758,14 @@ impl Simulation {
         };
         // 0 is this week, and 1 the next one.
         let week = (when.week - self.floor.now / MINUTES_PER_WEEK) as usize;
-        for &person in who {
-            self.floor.works[week][person] = true;
-        }
+        let who = who.to_vec();
         self.record(What::AskedFor { when, people });
+        for person in who {
+            self.floor.works[week][person] = true;
+            if week == 0 && self.floor.is_ill[person] {
+                self.record(What::Ill(person));
+            }
+        }
         self.made[Choice::SeasonalPeople as usize] += 1;
         self.to_plan.remove(0);
         self.run_to_next_choice();
@@ -1146,6 +1159,7 @@ impl Simulation {
             self.begin_the_week();
         }
         if now.is_multiple_of(MINUTES_PER_DAY) && now < closes {
+            self.hear_who_is_ill();
             self.open_the_warehouse();
         }
         self.look_for_missing_material();
@@ -1288,6 +1302,20 @@ impl Simulation {
         self.to_plan = seasonal::to_plan(factory, &self.floor);
     }
 
+    /// Each morning, for all shifts. Whoever wouldn't be here anyway is not missing.
+    fn hear_who_is_ill(&mut self) {
+        let today = self.floor.now / MINUTES_PER_DAY;
+        self.floor.is_ill.fill(false);
+        for illness in &self.inputs.illnesses {
+            self.floor.is_ill[illness.worker] |= illness.includes(today);
+        }
+        for worker in 0..self.floor.is_ill.len() {
+            if self.floor.is_ill[worker] && self.floor.works[0][worker] {
+                self.record(What::Ill(worker));
+            }
+        }
+    }
+
     /// Each morning: what was bought for today arrives, then somebody has to say what to buy.
     fn open_the_warehouse(&mut self) {
         let arrived = stock::receive(&mut self.floor);
@@ -1345,6 +1373,7 @@ impl Simulation {
             .chain(breakdown.map(|breakdown| breakdown.minute))
             .chain(self.next_change_of_the_boss())
             .chain((!self.floor.stock.is_empty()).then_some(morning))
+            .chain((!self.inputs.illnesses.is_empty()).then_some(morning))
             .chain((numbers.reputation.is_some() || numbers.seasonal.is_some()).then_some(monday))
             // The others are asked again when somebody who waits goes home.
             .chain(waits_end)
@@ -1981,6 +2010,7 @@ mod tests {
             days,
             days_with_orders: days,
             season: USUAL,
+            illnesses: Vec::new(),
         }
     }
 

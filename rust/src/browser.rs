@@ -499,6 +499,7 @@ impl Simulation {
                 (28, 0, vec![when.week, when.shift as u64, *people as u64])
             }
             What::Machine(news) => machine_numbers(news),
+            What::Ill(worker) => (35, 0, vec![*worker as u64]),
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;

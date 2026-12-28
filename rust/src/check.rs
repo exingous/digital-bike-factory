@@ -65,7 +65,7 @@ const RULES: [fn(&Value, &mut Found); 17] = [
     wrong_reputation,
     wrong_ups_and_downs,
     wrong_seasonal_people,
-    unknown_sources_of_learned_speeds,
+    unknown_sources_about_people,
     impossible_offers,
 ];
 
@@ -176,6 +176,10 @@ fn ends_before_it_starts(factory: &Value, found: &mut Found) {
             look_at(format!("breakdowns.{size}.{time}"), breakdown.at(time));
         }
     }
+    look_at(
+        "illness.working_days".into(),
+        factory.at("illness").at("working_days"),
+    );
     let due = factory.at("new_orders").at("due_after_working_days");
     for (kind, days) in due.entries() {
         look_at(format!("new_orders.due_after_working_days.{kind}"), days);
@@ -454,10 +458,15 @@ fn wrong_ups_and_downs(factory: &Value, found: &mut Found) {
     }
 }
 
-fn unknown_sources_of_learned_speeds(factory: &Value, found: &mut Found) {
-    let learned = factory.at("learned_speeds");
-    if learned.is_there() {
-        unknown_sources("learned_speeds", learned, &format::LEARNED_SPEEDS, found);
+fn unknown_sources_about_people(factory: &Value, found: &mut Found) {
+    let rules = [
+        ("learned_speeds", &format::LEARNED_SPEEDS),
+        ("illness", &format::ILLNESS),
+    ];
+    for (name, format) in rules {
+        if factory.at(name).is_there() {
+            unknown_sources(name, factory.at(name), format, found);
+        }
     }
 }
 

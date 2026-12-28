@@ -175,6 +175,15 @@ pub fn of_luck(file: &Value) -> Value {
         }
     });
     numbers.add_if_there("orders_vary", vary);
+    let illness = Some(file.at("illness")).filter(|rules| rules.is_there());
+    let illness = illness.map(|rules| {
+        entries! {
+            "people": file.at("workers").entries().len(),
+            "days_a_year": rules.at("days_a_year").number(),
+            "working_days": from_to(rules.at("working_days"), 1.0),
+        }
+    });
+    numbers.add_if_there("illness", illness);
     numbers
 }
 

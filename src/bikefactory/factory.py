@@ -384,6 +384,15 @@ class LearnedSpeeds(_Record):
     where_from: Frozen[Name]
 
 
+class Illness(_Record):
+    """Everybody is ill now and then (D-070). rust/src/illness.rs has the rules."""
+
+    days_a_year: float  # working days, for each person, on average
+    working_days: Range  # each time
+    # One for each entry above: "invented", or where it was found.
+    where_from: Frozen[Name]
+
+
 class Reputation(_Record):
     """Late orders cost reputation, and with it future orders (D-066). In points: with 100 every
     customer orders, with 95 only 95%. rust/src/reputation.rs has the rules."""
@@ -456,6 +465,8 @@ class Factory(_Record):
     seasonal_people: SeasonalPeople | None = Field(default=None, exclude_if=lambda it: it is None)
     # Without it everybody knows how fast each person is. Not written out then, as above.
     learned_speeds: LearnedSpeeds | None = Field(default=None, exclude_if=lambda it: it is None)
+    # Without it nobody is ever ill. Not written out then, as above.
+    illness: Illness | None = Field(default=None, exclude_if=lambda it: it is None)
     # For the reader: where the numbers of an entry were found, or that they are invented. `money`,
     # `stock` and the three after it have their own. Not written out if empty, as above.
     where_from: Frozen[Name] = Field(
