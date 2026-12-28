@@ -4185,7 +4185,14 @@
           },
           "tags": [],
           "check": "Break data/factory.json in five ways and read the same message in the terminal and in the browser",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              107
+            ],
+            "model": "opus",
+            "tokens": 147309
+          }
         },
         {
           "id": "E18-S11",
