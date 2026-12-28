@@ -607,7 +607,7 @@ def test_a_visitor_makes_a_factory_and_watches_it_play_as_in_python(
       await open("mine.json", localStorage.getItem("my-factory"));
       mine();
       await press("Watch a week");
-      await until(() => one(".clock"));
+      await until(() => one(".clock") && one(".about"));  // the hall can come after the clock
       look();
       choose(".clock select", "2");
       await pause(0.1);
