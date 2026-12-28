@@ -1,6 +1,6 @@
 // Plays the weeks of the website in the browser, with the Rust simulator. No React here.
 
-import type { Simulation } from "../../rust/web/pkg/bikefactory_core.js";
+import type { PastOrders, Simulation } from "../../rust/web/pkg/bikefactory_core.js";
 import { rivalOf } from "./brains.ts";
 import { type Learning, playerOf } from "./learning.ts";
 import { type Books, booksOf } from "./money.ts";
@@ -48,9 +48,12 @@ const REMEMBERED = 8; // who played the open week: each holds all that happened 
 export class Weeks {
   private readonly factory: Factory;
   private readonly methods: Method[];
+  private readonly past?: PastOrders;
   private open?: { number: number; week: Week; start: Simulation; played: Map<string, Played> };
 
-  constructor(factory: Factory, methods: Method[]) {
+  /** `past`: the orders of a company, instead of made-up ones. Then another week is only other luck. */
+  constructor(factory: Factory, methods: Method[], past?: PastOrders) {
+    this.past = past;
     this.factory = factory;
     this.methods = methods;
   }
@@ -104,7 +107,7 @@ export class Weeks {
   /** Only one week is kept: all of them, played by everybody, would fill the memory of a phone. */
   private weekOf(number: number) {
     if (this.open?.number === number) return this.open;
-    this.open = { number, ...openWeek(this.factory, number), played: new Map() };
+    this.open = { number, ...openWeek(this.factory, number, this.past), played: new Map() };
     return this.open;
   }
 }

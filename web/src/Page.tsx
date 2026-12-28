@@ -51,7 +51,11 @@ export function Page(props: {
   const { game, wanted, choose, problem } = useGame(weeks, first);
   const { hall, lose, note } = useHall(props.hall);
   const view = useRef<View>(null);
-  const start = mine?.isShown ? 0 : START; // one sees the own factory fill up
+  // One sees the own factory fill up, from the first day with an order.
+  const [firstOrder] = first.week.orders;
+  const firstDay = Math.floor((firstOrder?.release ?? 0) / MINUTES_PER_DAY) * MINUTES_PER_DAY;
+  const start = mine?.isShown ? firstDay : START;
+  const isPast = factory.firstMonday !== undefined;
   const time = useTime(start, SPEEDS[0].speed, first.week.days, factory.numbers.open_minutes);
   const { now } = time;
   const day = Math.floor(now / MINUTES_PER_DAY); // 0 is the first Monday
@@ -120,7 +124,7 @@ export function Page(props: {
           <p>
             {problem ??
               (mine?.isShown ? (
-                "The expert rule runs it."
+                `The expert rule runs it${isPast ? ", with your orders" : ""}.`
               ) : wanted.who === "network" ? (
                 <button
                   type="button"
@@ -194,7 +198,11 @@ export function Page(props: {
         <button
           type="button"
           className="more"
-          title="Other made-up weeks, with other orders and breakdowns"
+          title={
+            isPast
+              ? "The same orders, but other machines break"
+              : "Other made-up weeks, with other orders and breakdowns"
+          }
           onClick={() => {
             // Other weeks have other orders.
             const thing = open?.what === "thing" ? open.thing : undefined;
@@ -202,7 +210,7 @@ export function Page(props: {
             choose({ ...wanted, week: weeks.after(wanted.week) });
           }}
         >
-          New weeks
+          {isPast ? "New luck" : "New weeks"}
         </button>
         {hall && <CameraButtons view={view} />}
         <Help

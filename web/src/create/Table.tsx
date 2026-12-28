@@ -1,4 +1,4 @@
-// What the factory has, in numbers: the orders, the hall, and the machines and people for each step.
+// What the factory has, in numbers: the hall, and the machines and people for each step.
 
 import { Fragment, useState } from "react";
 import type { Factory } from "../simulator.ts";
@@ -19,7 +19,7 @@ import {
 } from "./file.ts";
 
 // So that a slip of the keyboard doesn't stop the page. A machine needs a free square anyway.
-const MOST = { bikes: 5000, people: 300, machines: 200 };
+const MOST = { people: 300, machines: 200 };
 /** In metres. In a larger hall one sees no machine any more, and in a smaller one there is no room to walk. */
 const HALL = { length: [36, 180], width: [18, 90] } as const;
 
@@ -73,18 +73,6 @@ export function Table(props: {
   );
   return (
     <>
-      <div className="orders">
-        <span>Bikes ordered a day</span>
-        <Count
-          name="Bikes ordered a day"
-          value={file.bikes_per_day}
-          least={1}
-          most={MOST.bikes}
-          step={10}
-          onChange={(bikes) => onChange({ ...file, bikes_per_day: bikes })}
-        />
-      </div>
-      {why("bikes_per_day")}
       <div className="orders">
         <span>Hall, in metres</span>
         <span className="size">
@@ -203,7 +191,7 @@ export function Table(props: {
   );
 }
 
-function Why({ mistakes }: { mistakes: Mistake[] }) {
+export function Why({ mistakes }: { mistakes: Mistake[] }) {
   return mistakes.map(({ place, sentence }) => (
     <p key={place + sentence} className="mistake">
       {sentence[0].toUpperCase() + sentence.slice(1)}.
@@ -212,7 +200,7 @@ function Why({ mistakes }: { mistakes: Mistake[] }) {
 }
 
 /** A number with − and +, that can also be typed. It counts when the visitor is done with it. */
-function Count(props: {
+export function Count(props: {
   name: string;
   value: number;
   least?: number;

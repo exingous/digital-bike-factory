@@ -1,7 +1,7 @@
 // What the page says about a machine, a waiting area or a bike, at one minute of the week. Why it is
 // so comes from why.ts. No drawing and no React here.
 
-import { type Bike, bikeOf, clock, dayName, type Floor, weekOf } from "./day.ts";
+import { type Bike, bikeOf, clock, dateOf, dayName, type Floor, weekOf } from "./day.ts";
 import { inMoney } from "./money.ts";
 import { type Call, latest, MINUTES_PER_DAY, type Order } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
@@ -98,6 +98,7 @@ export function dueDay({ factory, floor }: Here, deadline: number): string {
   if (deadline < floor.minute) return "late";
   const day = dayOf(factory, deadline);
   if (day === dayOf(factory, floor.minute)) return "today";
+  if (dateOf(factory, day) !== undefined) return dayName(factory, day);
   return `${dayName(factory, day, false).slice(0, 3)}, week ${weekOf(factory, day)}`;
 }
 

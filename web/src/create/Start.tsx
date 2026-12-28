@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { FileInput, Refused } from "./FileInput.tsx";
 import { emptyHall, type FactoryFile, signAt } from "./file.ts";
 
 /** The first question: with what does my factory begin? */
@@ -40,29 +41,9 @@ export function Start(props: {
         <button type="button" className="ask" onClick={() => file.current?.click()}>
           Open a file that you saved
         </button>
-        <input
-          ref={file}
-          type="file"
-          accept=".json,application/json"
-          hidden
-          onChange={({ target }) => {
-            const [chosen] = target.files ?? [];
-            target.value = ""; // so that the same file can be chosen again
-            if (chosen) onOpen(chosen);
-          }}
-        />
+        <FileInput input={file} accept=".json,application/json" onOpen={onOpen} />
       </p>
-      {refused && (
-        <div role="alert">
-          <strong>This file was not opened. Your factory is as it was.</strong>
-          <ul>
-            {refused.slice(0, 5).map((why) => (
-              <li key={why}>{why}</li>
-            ))}
-          </ul>
-          {refused.length > 5 && <p>And {refused.length - 5} more.</p>}
-        </div>
-      )}
+      <Refused why={refused} />
     </dialog>
   );
 }

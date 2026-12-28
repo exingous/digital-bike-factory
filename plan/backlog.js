@@ -4081,13 +4081,13 @@ window.BACKLOG = {
     },
     {
      "id": "E18-S12",
-     "title": "My factory: money, room, and what really happened",
+     "title": "My factory: the hall and the past orders",
      "type": "feature",
-     "user_story": "As the boss of a bike factory, I want to add my money, my hall and my past orders, so that the advice is about my factory and not about usual numbers.",
-     "description": "D-056, step 1, second part of E18-S04. In two PRs: money to invest and the size of the hall with `machines_to_buy` (E13-S03), then past orders and finished jobs from a file. The mega factory is a third start once it has its 3D models (E19-S03). Later the seasons, the stock and the seasonal people of the example files belong here too: one short table each, filled in with usual numbers.",
+     "user_story": "As the boss of a bike factory, I want to add my hall and my past orders, so that what I see is about my factory and not about usual numbers.",
+     "description": "D-056, step 1, second part of E18-S04. Built in three PRs. Split on 2026-12-28, because nothing uses the rest yet: money to invest and the prices of machines went to E13-S04, finished jobs to E20-S01. The mega factory is a third start once it has its 3D models (E19-S03). Later the seasons, the stock and the seasonal people of the example files belong on this page too: one short table each, filled in with usual numbers.",
      "acceptance_criteria": [
-      "Money to invest, the prices of the machines and the size of the hall can be set",
-      "Past orders and finished jobs can be given as a file, and are optional: without them the page starts with usual numbers and says so",
+      "The size of the hall can be set",
+      "Past orders can be given as a file, and are optional: without them the page starts with usual numbers and says so",
       "A file that makes no sense is refused with the line and the reason, and changes nothing"
      ],
      "subtasks": [],
@@ -4107,7 +4107,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Give a file with three weeks of orders, and watch them come",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       119
+      ],
+      "model": "opus",
+      "tokens": 440000
+     }
     },
     {
      "id": "E18-S05",
@@ -4665,10 +4672,10 @@ window.BACKLOG = {
      "title": "Learn how fast each person is",
      "type": "feature",
      "user_story": "As the boss of a bike factory, I want the system to find out who is good at what, so that I type in nothing.",
-     "description": "research_notes/people: a week is enough for a first picture. Steps that somebody can do are given, speeds are learned.",
+     "description": "research_notes/people: a week is enough for a first picture. Steps that somebody can do are given, speeds are learned. From E18-S12: finished jobs as a file, beside the past orders (rust/src/past_orders.rs reads those, with the same rules for a file that makes no sense).",
      "acceptance_criteria": [
       "Every method decides with the learned speeds, never with the true ones",
-      "Without past jobs everybody starts as average; with a file of past jobs from there",
+      "Without past jobs everybody starts as average; with a file of finished jobs, in the terminal or on the page, from there",
       "When a person gets faster or slower, the number follows"
      ],
      "subtasks": [],
@@ -6093,12 +6100,13 @@ window.BACKLOG = {
      "title": "Buy, move and sell machines",
      "type": "feature",
      "user_story": "As Leo, I want the factory to change from week to week, so that a run is a story of growth.",
-     "description": "Moving is not free: the machine stands still while it is moved and set up again. A run of 3 weeks sees only one season (D-072): a machine sold in a quiet one must not look free because the run ends before the busy one. Count at the end what it is worth to still have it. Leo, 2026-12-28: no machine is sold for a quiet season and bought back for a busy one, so a method never sells one during a run (D-072).",
+     "description": "Moving is not free: the machine stands still while it is moved and set up again. A run of 3 weeks sees only one season (D-072): a machine sold in a quiet one must not look free because the run ends before the busy one. Count at the end what it is worth to still have it. Leo, 2026-12-28: no machine is sold for a quiet season and bought back for a busy one, so a method never sells one during a run (D-072). From E18-S12: on the page \"My factory\", the money to invest and the prices of the machines can be set, once they do something.",
      "acceptance_criteria": [
       "A machine is bought, delivered some days later, put on the map and used, and the log says so",
       "A move takes time and stops the machine; a sale frees its room",
       "What doesn't fit, can't be reached or can't be paid is refused with the reason, and nothing changes",
-      "Several weeks run in a row, with the factory each week left behind"
+      "Several weeks run in a row, with the factory each week left behind",
+      "Money to invest and the prices of the machines can be set on the page of the own factory"
      ],
      "subtasks": [],
      "decision": null,

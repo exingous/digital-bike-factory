@@ -1,8 +1,13 @@
 // What a visitor changes in a factory: each function takes a factory file and gives another one. Whether
 // it can work is never decided here, only in Rust (rust/src/check.rs). No React here.
 
-import { factoryMistakes, hallOfSize } from "../../../rust/web/pkg/bikefactory_core.js";
-import type { Square } from "../simulator.ts";
+import {
+  factoryMistakes,
+  hallOfSize,
+  type PastOrders,
+  pageNumbers,
+} from "../../../rust/web/pkg/bikefactory_core.js";
+import type { Factory, Square } from "../simulator.ts";
 
 /** The entries of data/factory.json that the page changes. All others stay as they are. */
 export type FactoryFile = {
@@ -14,6 +19,13 @@ export type FactoryFile = {
   workers: Record<string, { shift: string; speed: Record<string, number> }>;
   mechanics: Record<string, { shift: string }>;
 };
+
+/** What the page draws and plays. With past orders, those say how many bikes a day are usual. */
+export function factoryOf(file: FactoryFile, past?: PastOrders): Factory {
+  if (past === undefined) return pageNumbers(file);
+  const numbers = pageNumbers({ ...file, bikes_per_day: past.bikesPerDay() });
+  return { ...numbers, firstMonday: past.firstMonday() };
+}
 
 /** One thing that can't work. `place`: where in the file, like "steps.Paint" or "map.squares.P1". */
 export type Mistake = { place: string; sentence: string };

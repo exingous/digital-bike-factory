@@ -30,6 +30,7 @@ export function Help(props: {
   const onAverage = luck.orders_vary
     ? " on average, in busy times more and in quiet ones fewer"
     : "";
+  const isPast = factory.firstMonday !== undefined;
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <>
@@ -57,11 +58,12 @@ export function Help(props: {
         </form>
         <p>
           A simulated bike factory: {machines.length} machines, {numbers.workers.length} workers in
-          two shifts, orders for {bikesPerDay} bikes a day{onAverage}. An order is up to a dozen
-          equal bikes, due in one to three weeks. Most orders come on a Monday, and the factory has
-          to take them all. A worker can only do some of the ten steps, and only a few bikes can
-          wait before each one. Whoever runs the factory decides which worker makes which bike next,
-          which machine is repaired first, and whether a machine becomes one for another step.
+          two shifts, orders for {bikesPerDay} bikes a day{onAverage}.{" "}
+          {!isPast &&
+            "An order is up to a dozen equal bikes, due in one to three weeks. Most orders come on a Monday, and the factory has to take them all. "}
+          A worker can only do some of the ten steps, and only a few bikes can wait before each one.
+          Whoever runs the factory decides which worker makes which bike next, which machine is
+          repaired first, and whether a machine becomes one for another step.
         </p>
         {players.map(
           ({ name, title, cant, waits }) =>
@@ -87,10 +89,11 @@ export function Help(props: {
         </p>
         <h2>Is this real?</h2>
         <p>
-          {isMine ? "The factory is yours, its orders are made up. " : "The factory is made up. "}
-          These are the made-up weeks number {week}: three weeks of new orders, and then the days to
-          finish them. Your browser is playing them now, with the same simulator that taught the
-          neural network. Nobody who runs the factory has met them before. Other weeks can end
+          {isPast
+            ? `The factory and the orders are yours. How long each job takes and what breaks is made up: luck number ${week}. After the last order come the days to finish them. `
+            : `${isMine ? "The factory is yours, its orders are made up." : "The factory is made up."} These are the made-up weeks number ${week}: three weeks of new orders, and then the days to finish them. `}
+          Your browser is playing them now, with the same simulator that taught the neural network.
+          Nobody who runs the factory has met them before. Other {isPast ? "luck" : "weeks"} can end
           differently, so this proves little about{" "}
           {isMine ? "how good a factory is" : "who is better"}.
         </p>

@@ -2,6 +2,7 @@
 
 import { lazy, Suspense, useState } from "react";
 import todayFile from "../../data/factory.json?url";
+import type { PastOrders } from "../../rust/web/pkg/bikefactory_core.js";
 import type { FactoryFile } from "./create/file.ts";
 import { Page } from "./Page.tsx";
 import { NotLoaded } from "./SidePanel.tsx";
@@ -22,10 +23,15 @@ const Create = lazy(async () => {
     return { default: () => <NotLoaded /> };
   }
 });
+export type Watch = (
+  factory: Factory,
+  past: PastOrders | undefined,
+  isWanted: () => boolean,
+) => Promise<void>;
 type Leave = {
   hall?: Coming;
   /** Plays the first week of this factory and shows it, if it is still wanted then. */
-  onWatch: (factory: Factory, isWanted: () => boolean) => Promise<void>;
+  onWatch: Watch;
   onBack: () => void;
 };
 
@@ -45,10 +51,10 @@ export function App(props: Shown & { hall?: Coming }) {
   const [isMaking, setMaking] = useState(false);
   const [mine, setMine] = useState<Shown>();
   if (isMaking) {
-    const watch = async (factory: Factory, isWanted: () => boolean) => {
+    const watch: Watch = async (factory, past, isWanted) => {
       // A network or a genetic algorithm only knows the factory that it learned in (D-056).
       const methods = today.methods.filter(({ name }) => name === "expert");
-      const weeks = new Weeks(factory, methods);
+      const weeks = new Weeks(factory, methods, past);
       const first = await weeks.play({ week: 1, who: "expert" }, isWanted);
       if (first === undefined) return;
       setMine({ factory, methods, weeks, first });
