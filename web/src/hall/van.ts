@@ -1,9 +1,10 @@
 // The van that brings an express part. It stops outside the door "In", and leaves after a while.
 
 import type * as THREE from "three";
+import { middleOf } from "../focus.ts";
 import type { Moves } from "../moves.ts";
 import type { Factory } from "../simulator.ts";
-import { boundsOf, middleOf } from "./building.ts";
+import { boundsOf } from "./building.ts";
 import type { Moment } from "./moment.ts";
 import { Crowd, type Materials, Model, placed, type Shape } from "./shapes.ts";
 

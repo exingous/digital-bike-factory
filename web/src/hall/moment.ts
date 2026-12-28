@@ -3,10 +3,10 @@
 import type { Camera } from "three";
 import { type Cart, cartsAt, exitSpot } from "../carts.ts";
 import { type Floor, looksLike } from "../day.ts";
+import { middleOf } from "../focus.ts";
 import { latest, type Moves, type Order } from "../moves.ts";
 import type { Factory } from "../simulator.ts";
 import type { Walks } from "../walks.ts";
-import { middleOf } from "./building.ts";
 import type { MachineModel } from "./machines.ts";
 import type { Spot } from "./shapes.ts";
 

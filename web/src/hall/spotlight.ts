@@ -3,10 +3,9 @@
 // know about it. Also here: the way of a bike as a line on the floor, and heat on the squares.
 
 import * as THREE from "three";
-import { type Focus, spotOf, tracksOf } from "../focus.ts";
+import { type Focus, middleOf, spotOf, tracksOf } from "../focus.ts";
 import type { Moves } from "../moves.ts";
 import type { Factory } from "../simulator.ts";
-import { middleOf } from "./building.ts";
 import { COLOURS, FLOOR, TROUBLE } from "./colours.ts";
 import { Crowds, type Materials, Model, placed } from "./shapes.ts";
 

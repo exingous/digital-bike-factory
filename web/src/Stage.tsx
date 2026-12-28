@@ -20,7 +20,7 @@ import { paint } from "./hall/colours.ts";
 import type { View } from "./hall/view.ts";
 import { type Books, inMoney, newsOf } from "./money.ts";
 import type { Moves } from "./moves.ts";
-import type { Factory } from "./simulator.ts";
+import type { Factory, Square } from "./simulator.ts";
 import type { Time } from "./time.ts";
 import { bikeIn } from "./why.ts";
 import { type Sign, sentence, signsOf } from "./words.ts";
@@ -29,6 +29,7 @@ import { type Sign, sentence, signsOf } from "./words.ts";
  * pixels from the upper left corner of the picture. */
 export type Picture = {
   thingAt(x: number, y: number): string | undefined;
+  squareAt(x: number, y: number): Square | undefined; // maybe outside the map
   onScreen(thing: string): [x: number, y: number] | undefined;
 };
 
@@ -274,7 +275,7 @@ function Chooser(props: {
 }
 
 /** The factory in 3D. It is drawn up to 60 times a second, and React has nothing to do with that. */
-function Hall(
+export function Hall(
   props: PictureProps &
     Required<Pick<StageProps, "hall" | "view" | "onLost" | "covered" | "edges">>,
 ) {
@@ -282,8 +283,8 @@ function Hall(
   const { hall, view, onLost, covered, edges } = props;
   const { listen } = time;
   const canvas = useRef<HTMLCanvasElement>(null);
-  const shown = useRef({ moves, floorOf, chosen, focus });
-  shown.current = { moves, floorOf, chosen, focus };
+  const shown = useRef({ factory, moves, floorOf, chosen, focus });
+  shown.current = { factory, moves, floorOf, chosen, focus };
   const right = useRef(covered);
 
   useEffect(() => {
@@ -291,7 +292,7 @@ function Hall(
     if (current === null) return;
     let scene: View;
     try {
-      scene = new hall(factory, current);
+      scene = new hall(shown.current.factory, current);
     } catch (error) {
       console.error(error);
       onLost();
@@ -336,7 +337,7 @@ function Hall(
       delete page.dataset.ui;
       delete page.dataset.near;
     };
-  }, [hall, factory, listen, view, picture, onDrawn, onLost, edges]);
+  }, [hall, listen, view, picture, onDrawn, onLost, edges]);
 
   // The factory moves out of the way of a panel.
   useEffect(() => {

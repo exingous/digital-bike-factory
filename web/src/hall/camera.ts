@@ -130,6 +130,11 @@ export class Eye {
     return hasMoved;
   }
 
+  /** While somebody drags a machine, the camera stays where it is. */
+  rest(isResting: boolean): void {
+    this.controls.enabled = !isResting;
+  }
+
   end(): void {
     this.controls.dispose();
   }

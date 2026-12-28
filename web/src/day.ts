@@ -155,7 +155,7 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
   }
   floor.areas.forEach((area, step) => {
     const taken = area.slots.filter((slot) => slot !== undefined).length;
-    area.full = taken >= (places[step] ?? Number.POSITIVE_INFINITY);
+    area.full = taken > 0 && taken >= (places[step] ?? Number.POSITIVE_INFINITY);
   });
   return floor;
 }

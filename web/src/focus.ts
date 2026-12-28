@@ -6,7 +6,7 @@ import type { Floor } from "./day.ts";
 import type { Waits } from "./jams.ts";
 import { latest, type Moves } from "./moves.ts";
 import { routeOf } from "./route.ts";
-import type { Factory } from "./simulator.ts";
+import type { Factory, Square } from "./simulator.ts";
 import {
   bikeIn,
   bikesOf,
@@ -110,10 +110,16 @@ export function spotOf(factory: Factory, moves: Moves, bike: number, now: number
   }
 }
 
-export function middleOf({ squares }: Factory, sign: string): Point {
-  const row = squares.findIndex((signs) => signs.includes(sign));
-  return [squares[row].indexOf(sign) + 0.5, row + 0.5];
+/** Of the square with this sign, or with this name: also an empty one has a name (`squareName`). */
+export function middleOf({ squares }: Factory, thing: string): Point {
+  if (thing.includes(",")) {
+    const [row, column] = thing.split(",").map(Number);
+    return [column + 0.5, row + 0.5];
+  }
+  const row = squares.findIndex((signs) => signs.includes(thing));
+  return [squares[row].indexOf(thing) + 0.5, row + 0.5];
 }
+export const squareName = ([row, column]: Square): string => `${row},${column}`;
 
 /** The rides of this bike until now, each as the line that its cart drove. */
 export const tracksOf = (factory: Factory, moves: Moves, bike: number, now: number): Point[][] =>
