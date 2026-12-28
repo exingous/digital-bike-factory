@@ -11,7 +11,7 @@ use crate::facts::{
     AT_ONCE, BUYING_FACTS, BUYING_FACTS_WITH_SEASON, CONVERSION_FACTS,
     CONVERSION_FACTS_WITH_SEASON, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK,
     JOB_LATER_FACTS, Job, Lasts, Mending, Moment, NEXT_BIKE_FACTS, NextBike, REPAIR_FACTS,
-    REPAIR_LATER_FACTS, SOONER_FACTS, Shelves,
+    REPAIR_LATER_FACTS, SEASONAL_FACTS, SOONER_FACTS, Shelves,
 };
 use crate::floor::Floor;
 use crate::later::{Ahead, repair_later};
@@ -19,6 +19,7 @@ use crate::published::{
     CONVERSION_FACTS_THEN, FACTS_ABOUT_CONVERSIONS_THEN, JOB_FACTS_KNOWN_THEN, JOB_FACTS_THEN,
     NEW_FACTS, REPAIR_FACTS_THEN,
 };
+use crate::seasonal::{self, WeekOfShift, WeekToCome};
 use crate::sooner::{Help, Sooner};
 
 pub struct Weights {
@@ -45,6 +46,8 @@ pub struct Weights {
     /// every week brings as many orders.
     conversion_in_season: Vec<f64>,
     buying_in_season: Vec<f64>,
+    /// How many seasonal people come. Empty if they were learned without any: then everybody comes.
+    seasonal: Vec<f64>,
 }
 
 impl Weights {
@@ -53,7 +56,7 @@ impl Weights {
     /// `JOB_FACTS_WITH_STOCK` and `BUYING_FACTS`, after them maybe those of
     /// `JOB_FACTS_WITH_LARGE` and `NEXT_BIKE_FACTS`, and after them maybe those of `JOB_LATER_FACTS` and
     /// `REPAIR_LATER_FACTS`, and after them maybe those of `CONVERSION_FACTS_WITH_SEASON` and
-    /// `BUYING_FACTS_WITH_SEASON`. One too few would leave a fact out without a
+    /// `BUYING_FACTS_WITH_SEASON`, and after them maybe those of `SEASONAL_FACTS`. One too few would leave a fact out without a
     /// word, so that is an error. So is a weight that is not a real number, as from a training gone
     /// wrong: such sums can't be compared.
     pub fn new(mut all: Vec<f64>) -> Result<Weights, String> {
@@ -65,6 +68,7 @@ impl Weights {
         let with_waiting = with_large + JOB_LATER_FACTS.len() + REPAIR_LATER_FACTS.len();
         let with_season =
             with_waiting + CONVERSION_FACTS_WITH_SEASON.len() + BUYING_FACTS_WITH_SEASON.len();
+        let with_seasonal = with_season + SEASONAL_FACTS.len();
         let published = with_more - NEW_FACTS;
         let known = [
             facts,
@@ -74,6 +78,7 @@ impl Weights {
             with_large,
             with_waiting,
             with_season,
+            with_seasonal,
             published,
         ];
         if !known.contains(&all.len()) {
@@ -82,7 +87,7 @@ impl Weights {
                 "{given} weights for {facts} facts, or {with_more} with conversions, or \
                  {with_sooner} with express parts and calls too, or {with_stock} with stock too, or \
                  {with_large} with large machines too, or {with_waiting} with waiting too, or \
-                 {with_season} with seasons too"
+                 {with_season} with seasons too, or {with_seasonal} with seasonal people too"
             ));
         }
         if let Some(place) = all.iter().position(|weight| !weight.is_finite()) {
@@ -104,8 +109,10 @@ impl Weights {
         let mut conversion_in_season =
             repair_later.split_off(repair_later.len().min(REPAIR_LATER_FACTS.len()));
         let one_for_each = CONVERSION_FACTS_WITH_SEASON.len();
-        let buying_in_season =
+        let mut buying_in_season =
             conversion_in_season.split_off(conversion_in_season.len().min(one_for_each));
+        let one_for_each = BUYING_FACTS_WITH_SEASON.len();
+        let seasonal = buying_in_season.split_off(buying_in_season.len().min(one_for_each));
         let repair = all.split_off(job_facts);
         Ok(Weights {
             job: all,
@@ -120,6 +127,7 @@ impl Weights {
             repair_later,
             conversion_in_season,
             buying_in_season,
+            seasonal,
         })
     }
 
@@ -212,6 +220,21 @@ pub fn buys(
         material,
         [all[0], all[1]],
     ))
+}
+
+/// How many seasonal people come. `None` if they never learned that.
+pub fn seasonal_people(
+    weights: &Weights,
+    factory: &Factory,
+    floor: &Floor,
+    asked: WeekOfShift,
+) -> Option<usize> {
+    if weights.seasonal.is_empty() {
+        return None;
+    }
+    let week = WeekToCome::new(factory, floor, asked)?;
+    let score = sum(&weights.seasonal, SEASONAL_FACTS, week);
+    Some(seasonal::from_score(factory, asked, score))
 }
 
 pub fn choose_job(weights: &Weights, factory: &Factory, floor: &Floor, trios: &[Trio]) -> usize {

@@ -79,39 +79,76 @@ pub fn everybody(factory: &Factory, asked: WeekOfShift) -> usize {
 /// both factories with seasons: with 1.0 the small one earns 2% more, and with 0.8 the mega factory 3%.
 const SHARE_AT_WORK: f64 = 0.9;
 
-/// The answer of whoever never learned one: enough people for the work of that week, at speed 1.0. The
-/// work is what this season usually brings, and what the week before should leave.
-///
-/// So it knows the season, the bikes that were ordered and what everybody can do. How many orders will
-/// really come, nobody knows. Each shift gets the same share of its seasonal people, rounded up.
+/// What a boss would look at before saying how many come in this week. `SEASONAL_FACTS` are made of it.
+pub struct WeekToCome {
+    /// All the work of that week, in minutes of one person at speed 1.0: what this season usually brings,
+    /// and what the week before should leave. How many orders will really come, nobody knows.
+    pub work: f64,
+    /// The part of the orders that are known now, also if most of it will be done before.
+    pub known: f64,
+    /// How long people are there in a week: without any seasonal people, and with all of them.
+    pub always: f64,
+    pub everybody: f64,
+    pub season: u64,
+    /// Of the bikes that are ordered and not finished.
+    pub share_late: f64,
+    pub is_next_week: bool,
+    pub brings_orders: bool,
+}
+
+impl WeekToCome {
+    /// `None`: in this factory nobody is seasonal.
+    pub fn new(factory: &Factory, floor: &Floor, asked: WeekOfShift) -> Option<WeekToCome> {
+        let rules = factory.numbers.seasonal.as_ref()?;
+        let work = WorkOfPeople::new(factory);
+        let has_orders = |week: u64| week * MINUTES_PER_WEEK < floor.orders_end;
+        let usually_brings = |week: u64| {
+            let bikes = in_season(WORKING_DAYS * rules.bikes_per_day, floor.season);
+            if has_orders(week) { bikes as f64 } else { 0.0 }
+        };
+        let this_week = floor.now / MINUTES_PER_WEEK;
+        let has_come = |bike: &&Bike| {
+            bike.order.release >= this_week * MINUTES_PER_WEEK && bike.state != BikeState::NeverCame
+        };
+        let have_come = floor.bikes.iter().filter(has_come).count() as f64;
+        let still_to_come = (usually_brings(this_week) - have_come).max(0.0);
+        let unfinished = floor.unfinished.iter().map(|&place| &floor.bikes[place]);
+        let known: f64 = unfinished.clone().map(|bike| work.left(bike)).sum();
+        let late = unfinished.filter(|bike| bike.order.deadline < floor.now);
+        let mut to_do = known + still_to_come * work.of_a_bike;
+        if asked.week > this_week {
+            let can_do = SHARE_AT_WORK * minutes_a_week(factory, &floor.works[0]);
+            to_do = (to_do - can_do).max(0.0) + usually_brings(asked.week) * work.of_a_bike;
+        }
+        Some(WeekToCome {
+            work: to_do,
+            known,
+            always: minutes_a_week(factory, &all_but_seasonal(factory)),
+            everybody: minutes_a_week(factory, &vec![true; factory.numbers.workers.len()]),
+            season: floor.season,
+            share_late: late.count() as f64 / floor.unfinished.len().max(1) as f64,
+            is_next_week: asked.week > this_week,
+            brings_orders: has_orders(asked.week),
+        })
+    }
+}
+
+/// The answer of whoever never learns one: enough people for the work of that week. Each shift gets the
+/// same share of its seasonal people, rounded up.
 pub fn enough_people(factory: &Factory, floor: &Floor, asked: WeekOfShift) -> usize {
-    let Some(rules) = &factory.numbers.seasonal else {
+    let Some(week) = WeekToCome::new(factory, floor, asked) else {
         return 0;
     };
-    let work = WorkOfPeople::new(factory);
-    let usually_brings = |week: u64| {
-        let has_orders = week * MINUTES_PER_WEEK < floor.orders_end;
-        let bikes = in_season(WORKING_DAYS * rules.bikes_per_day, floor.season);
-        if has_orders { bikes as f64 } else { 0.0 }
-    };
-    let this_week = floor.now / MINUTES_PER_WEEK;
-    let has_come = |bike: &&Bike| {
-        bike.order.release >= this_week * MINUTES_PER_WEEK && bike.state != BikeState::NeverCame
-    };
-    let have_come = floor.bikes.iter().filter(has_come).count() as f64;
-    let still_to_come = (usually_brings(this_week) - have_come).max(0.0);
-    let unfinished = floor.unfinished.iter().map(|&place| &floor.bikes[place]);
-    let known: f64 = unfinished.map(|bike| work.left(bike)).sum();
-    let mut to_do = known + still_to_come * work.of_a_bike;
-    if asked.week > this_week {
-        let can_do = SHARE_AT_WORK * minutes_a_week(factory, &floor.works[0]);
-        to_do = (to_do - can_do).max(0.0) + usually_brings(asked.week) * work.of_a_bike;
-    }
-    let always = minutes_a_week(factory, &all_but_seasonal(factory));
-    let everybody = minutes_a_week(factory, &vec![true; factory.numbers.workers.len()]);
-    let share = (to_do / SHARE_AT_WORK - always) / (everybody - always);
-    let people = rules.shifts[asked.shift].people.len() as f64;
-    (share.clamp(0.0, 1.0) * people).ceil() as usize
+    let share = (week.work / SHARE_AT_WORK - week.always) / (week.everybody - week.always);
+    (share.clamp(0.0, 1.0) * everybody(factory, asked) as f64).ceil() as usize
+}
+
+/// The answer of whoever learned one, by a score. 0 or more is everybody, where they all begin. From there
+/// it goes down evenly: -0.5 is half of them, and -1 nobody. So a small change of a number sends one
+/// person home and not all of them, and learning can go step by step.
+pub fn from_score(factory: &Factory, asked: WeekOfShift, score: f64) -> usize {
+    let share = (1.0 + score).clamp(0.0, 1.0);
+    (share * everybody(factory, asked) as f64).round() as usize
 }
 
 /// How long those who work are there in a week, all together.

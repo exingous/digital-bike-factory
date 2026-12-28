@@ -39,7 +39,7 @@ pub struct LearningNetwork {
 /// Random numbers: it has learned nothing. `choices`: see `kinds_of_choices`.
 pub fn new_network(seed: u64, choices: usize) -> Vec<f64> {
     let has = |kind: usize| choices >= kind;
-    let sizes = first_sizes(has(1), has(2), has(3), has(4), has(5), has(6));
+    let sizes = first_sizes(has(1), has(2), has(3), has(4), has(5), has(6), has(7));
     let luck = Luck::of(&format!("new network {seed}")).distances(sizes.len());
     let numbers = luck.iter().zip(&sizes);
     numbers

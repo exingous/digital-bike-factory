@@ -4,7 +4,7 @@
 use crate::facts::{
     BUYING_FACTS, BUYING_FACTS_WITH_SEASON, CONVERSION_FACTS, CONVERSION_FACTS_WITH_SEASON,
     JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK, JOB_LATER_FACTS, NEXT_BIKE_FACTS,
-    REPAIR_FACTS, REPAIR_LATER_FACTS, SOONER_FACTS,
+    REPAIR_FACTS, REPAIR_LATER_FACTS, SEASONAL_FACTS, SOONER_FACTS,
 };
 use crate::luck::Luck;
 use crate::rules::Rule;
@@ -39,7 +39,7 @@ pub struct Evolution {
 ///
 /// Like a new network, they begin without converting a machine or paying to have one back sooner, they
 /// fill up a large one, and nobody waits on purpose: see `first_sizes` in network.rs. Nor does the
-/// season change anything at first.
+/// season change anything at first, and all seasonal people come.
 fn first_sizes(choices: usize) -> Vec<f64> {
     let of_kind = |kind: usize, facts: usize| if choices >= kind { facts } else { 0 };
     let later = JOB_LATER_FACTS.len() + REPAIR_LATER_FACTS.len();
@@ -54,6 +54,7 @@ fn first_sizes(choices: usize) -> Vec<f64> {
         (of_kind(4, NEXT_BIKE_FACTS.len()), 0.0),
         (of_kind(5, later), 0.0),
         (of_kind(6, season), 0.0),
+        (of_kind(7, SEASONAL_FACTS.len()), 0.0),
     ];
     let all = sizes.into_iter();
     all.flat_map(|(facts, size)| vec![size; facts]).collect()

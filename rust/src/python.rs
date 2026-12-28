@@ -101,7 +101,7 @@ mod bikefactory_core {
     use crate::facts::{
         BUYING_FACTS, BUYING_FACTS_WITH_SEASON, CONVERSION_FACTS, CONVERSION_FACTS_WITH_SEASON,
         Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK, JOB_LATER_FACTS,
-        NEXT_BIKE_FACTS, REPAIR_FACTS, REPAIR_LATER_FACTS, SOONER_FACTS,
+        NEXT_BIKE_FACTS, REPAIR_FACTS, REPAIR_LATER_FACTS, SEASONAL_FACTS, SOONER_FACTS,
     };
     use crate::format;
     use crate::genetic::{self, Evolution};
@@ -211,6 +211,12 @@ mod bikefactory_core {
             .collect()
     }
 
+    /// Those about a week for which seasonal people can be asked. They only count where there are some.
+    #[pyfunction]
+    fn seasonal_facts() -> Vec<FactNumbers> {
+        SEASONAL_FACTS.iter().map(fact_numbers).collect()
+    }
+
     /// All that can't work in this factory, as its file describes it: where, and a sentence.
     #[pyfunction]
     fn factory_mistakes(factory: Value) -> Vec<(String, String)> {
@@ -279,6 +285,7 @@ mod bikefactory_core {
         with_large: bool,
         with_waiting: bool,
         with_season: bool,
+        with_seasonal: bool,
     ) -> Vec<f64> {
         network::first_sizes(
             with_more,
@@ -287,6 +294,7 @@ mod bikefactory_core {
             with_large,
             with_waiting,
             with_season,
+            with_seasonal,
         )
     }
 

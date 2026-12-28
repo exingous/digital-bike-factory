@@ -11,6 +11,7 @@ use crate::large::Loading;
 use crate::later::{Later, RepairLater};
 use crate::outlook::minutes_out;
 use crate::score::open_minutes_until;
+use crate::seasonal::WeekToCome;
 use crate::seasons::USUAL;
 use crate::sooner::Sooner;
 use crate::stock::MaterialNumbers;
@@ -358,6 +359,20 @@ pub static CONVERSION_FACTS_WITH_SEASON: &[Fact<Exchange>] = &[
 #[rustfmt::skip]
 pub static BUYING_FACTS_WITH_SEASON: &[Fact<Supply>] = &[
     fact!("season", "season, for buying: how much more it brings than usual", |of| more_than_usual(of.season), 0.5, (-2.0, 2.0)),
+];
+
+/// What is known about a week for which seasonal people can be asked (D-073). Work is compared with the
+/// hours that people are there: 1 would keep them busy all the time.
+#[rustfmt::skip]
+pub static SEASONAL_FACTS: &[Fact<WeekToCome>] = &[
+    fact!("seasonal people", "seasonal people: work of that week, for those who always come", |week| week.work / week.always, 1.0, (0.0, 4.0)),
+    fact!("seasonal people", "seasonal people: more work than even everybody can do", |week| (week.work / week.everybody - 1.0).max(0.0), 1.0, (0.0, 3.0)),
+    fact!("seasonal people", "seasonal people: work of the orders that are known, for those who always come", |week| week.known / week.always, 1.0, (0.0, 4.0)),
+    fact!("seasonal people", "seasonal people: how much more the season brings than usual", |week| more_than_usual(week.season), 0.5, (-2.0, 2.0)),
+    fact!("seasonal people", "seasonal people: share of the bikes that are too late already", |week| week.share_late, 1.0, YES_OR_NO),
+    fact!("seasonal people", "seasonal people: for next week, not for this one", |week| yes(week.is_next_week), 1.0, YES_OR_NO),
+    fact!("seasonal people", "seasonal people: no new orders come that week", |week| yes(!week.brings_orders), 1.0, YES_OR_NO),
+    fact!("seasonal people", "seasonal people: always 1", |_| 1.0, 1.0, YES_OR_NO),
 ];
 
 /// 0.3 with 130%, and -0.3 with 70%.
