@@ -6027,7 +6027,14 @@
           },
           "tags": [],
           "check": "`bikefactory show machines`",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              108
+            ],
+            "model": "opus",
+            "tokens": 181519
+          }
         },
         {
           "id": "E13-S04",
