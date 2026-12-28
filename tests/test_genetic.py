@@ -8,7 +8,6 @@ import sys
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
-import bikefactory_core
 import pytest
 
 from bikefactory.cli import main
@@ -152,16 +151,14 @@ def test_weights_for_other_facts_are_refused(
 
     assert "the weather" in refused(copy_of_the_weights(tmp_path, **{"the weather": 1.0}))
 
-    # The same names, but one number of one fact is another: its scale, or one of its limits.
+    # The same names, but another scale or limit then: rust/src/fingerprint.rs finds that out.
     trained_today = tmp_path / "today.json"
     save_genetic(Weights(dict.fromkeys(facts_in(LARGE), 0.0)), trained_today, LARGE, {})
     load_genetic(trained_today)
-    first, *others = bikefactory_core.facts()
-    for place in (2, 3, 4):
-        changed = [*first]
-        changed[place] = 0.5
-        monkeypatch.setattr(bikefactory_core, "facts", lambda changed=changed: [changed, *others])
-        refused(trained_today)
+    content = json.loads(trained_today.read_text("utf-8"))
+    content["trained"]["facts_fingerprint"] = "of other facts"
+    trained_today.write_text(json.dumps(content), "utf-8")
+    refused(trained_today)
 
 
 def test_another_price_makes_another_factory_because_everybody_plays_for_profit() -> None:

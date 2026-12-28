@@ -450,7 +450,7 @@ def network_scores(
 
 def new_network(seed: int, choices: int) -> list[float]:
     """Random numbers: it has learned nothing (src/learning.rs). `choices`: for how many of
-    the kinds in `kinds_of_choices` (src/training_file.rs) it gets numbers, from the first one on."""
+    the kinds in `kinds_of_choices` (src/training_file.rs) it gets numbers, from the first on."""
 
 def factory_fingerprint(factory: object) -> str:
     """Another one as soon as anything in the factory is another that can change a choice

@@ -257,7 +257,7 @@ def test_another_training_in_the_folder_is_refused_before_anything_is_trained(
     factory = json.loads(Path("data/factory.json").read_text("utf-8"))
     Path("data/factory.json").write_text(json.dumps(factory | {"bikes_per_day": 7}), "utf-8")
     assert main(["train", "all", *TRY]) == 2
-    assert "factory fingerprint is" in capsys.readouterr().err
+    assert "it learned in another factory" in capsys.readouterr().err
     assert not Path("trainings/try-2/network-1.json").exists()
 
 
