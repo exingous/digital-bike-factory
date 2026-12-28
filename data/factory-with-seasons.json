@@ -1,5 +1,5 @@
 {
-  "same_as": "factory.json",
+  "same_as": "factory-with-machines-to-buy.json",
   "bikes_per_day": 200,
   "orders_vary": {
     "season_percent": 40,
