@@ -34,6 +34,8 @@ pub struct Floor {
     /// Who works here this week, and who next week: everybody but the seasonal people who are not asked for
     /// (D-073), or not yet.
     pub works: [Vec<bool>; 2],
+    /// Who is ill today. For how long, nobody knows (D-070).
+    pub is_ill: Vec<bool>,
     /// When the job of each busy worker should be over, as planned. It can take longer: then this is past.
     /// Means nothing for one who isn't busy.
     pub worker_until: Vec<u64>,
@@ -54,12 +56,17 @@ pub struct Floor {
 impl Floor {
     /// Is this worker here now, at work or free?
     pub fn is_there(&self, factory: &Factory, worker: usize) -> bool {
-        self.works[0][worker] && factory.numbers.workers[worker].shift.includes(self.now)
+        self.works[0][worker]
+            && !self.is_ill[worker]
+            && factory.numbers.workers[worker].shift.includes(self.now)
     }
 
     /// The first minute from this one on when this worker is here, as far as anybody knows. `None`: not
-    /// this week, nor in the next one.
+    /// this week, nor in the next one, or ill now.
     pub fn next_there(&self, factory: &Factory, worker: usize, minute: u64) -> Option<u64> {
+        if self.is_ill[worker] {
+            return None;
+        }
         let shift = &factory.numbers.workers[worker].shift;
         let next = if shift.includes(minute) {
             minute

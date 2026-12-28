@@ -22,10 +22,12 @@ from bikefactory.rules import _fingerprint, learned_in
 from bikefactory.simulator import (
     USUAL_SEASON,
     Breakdown,
+    Ill,
     Simulation,
     Variation,
     factory_for_rust,
     named_breakdown,
+    named_illnesses,
     named_variation,
 )
 
@@ -57,12 +59,13 @@ class Run:
     whose_luck: str = ""  # that a machine breaks down by which is bought during the run
     changes: tuple[str, ...] = ()  # that the boss decided before it, see `Simulation`
     past_jobs: bikefactory_core.PastJobs | None = None  # from which speeds are known at the start
+    illnesses: tuple[Ill, ...] = ()
 
     def start(self) -> Simulation:
         """The run at its first choice. Each call begins again from the first morning."""
         what_comes = self.days, self.variation, self.breakdowns, self.season, self.days_with_orders
         from_the_boss = self.changes, self.whose_luck, self.past_jobs
-        return Simulation(self.factory, *what_comes, *from_the_boss)
+        return Simulation(self.factory, *what_comes, *from_the_boss, self.illnesses)
 
 
 class Runs:
@@ -164,6 +167,7 @@ def _named(
         made.season(),
         with_orders,
         whose_luck,
+        illnesses=named_illnesses(factory, made.illnesses()),
     )
 
 
@@ -214,6 +218,8 @@ def runs_fingerprint(factory: Factory) -> str:
     drawn = [made.orders(), made.percents(), made.breakdowns()]
     if factory.reputation:  # without it nobody looks at these
         drawn.append(made.needs_reputation())
+    if factory.illness:
+        drawn.append(made.illnesses())
     return _fingerprint(json.dumps(drawn))
 
 

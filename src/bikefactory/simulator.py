@@ -252,6 +252,15 @@ class AskedForEvent:
 
 
 @dataclass(frozen=True)
+class IllEvent:
+    """This worker would be here today, and is ill (D-070). Once for each day, when it opens."""
+
+    minute: int
+    what: Literal["ill"]
+    worker: str
+
+
+@dataclass(frozen=True)
 class MachineEvent:
     """The boss buys, moves or sells a machine (rust/src/changes.rs)."""
 
@@ -307,6 +316,7 @@ Event = (
     | MissingEvent
     | WaitEvent
     | AskedForEvent
+    | IllEvent
     | MachineEvent
 )
 
@@ -341,6 +351,26 @@ def draw_breakdowns(factory: Factory, seed: int | str, days: int = 1) -> tuple[B
         str(seed),
     )
     return tuple(named_breakdown(factory, numbers) for numbers in drawn)
+
+
+@dataclass(frozen=True)
+class Ill:
+    """This worker is ill on so many days in a row (rust/src/illness.rs)."""
+
+    worker: str
+    first_day: int  # of the run, from 1
+    days: int
+
+
+def draw_illnesses(factory: Factory, seed: int | str, days: int = 1) -> tuple[Ill, ...]:
+    """Who is ill during `days` days in a row (D-070), when they were not made up."""
+    luck = bikefactory_core.luck_numbers(factory.model_dump(mode="json"))
+    return named_illnesses(factory, bikefactory_core.illnesses(luck, days, str(seed)))
+
+
+def named_illnesses(factory: Factory, illnesses: Sequence[tuple[int, int, int]]) -> tuple[Ill, ...]:
+    names = list(factory.workers)
+    return tuple(Ill(names[worker], first + 1, days) for worker, first, days in illnesses)
 
 
 def named_breakdown(factory: Factory, numbers: tuple[int, int, int, int, int]) -> Breakdown:
@@ -440,12 +470,14 @@ def run_for_rust(
     breakdowns: Sequence[Breakdown],
     season: int = USUAL_SEASON,
     days_with_orders: int | None = None,
+    illnesses: Sequence[Ill] = (),
 ) -> "bikefactory_core._Run":
     """A run as Rust wants it, with a line for each bike."""
     how_many = 1 if isinstance(days, Day) else len(days)
     orders = orders_in_a_row(days)
     machines = [machine.id for machine in factory.machines]
     models, sizes = list(factory.models), list(factory.breakdowns)
+    workers = list(factory.workers)
     colours = colours_of(factory, orders)
     return {
         "factory": factory_for_rust(factory),
@@ -480,6 +512,14 @@ def run_for_rust(
             "days": how_many,
             "days_with_orders": how_many if days_with_orders is None else days_with_orders,
             "season": season,
+            "illnesses": [
+                {
+                    "worker": workers.index(ill.worker),
+                    "first_day": ill.first_day - 1,
+                    "days": ill.days,
+                }
+                for ill in illnesses
+            ],
         },
     }
 
@@ -525,6 +565,7 @@ class Simulation:
         changes: Sequence[str] = (),
         whose_luck: str = "",
         past_jobs: bikefactory_core.PastJobs | None = None,
+        illnesses: Sequence[Ill] = (),
     ) -> None:
         """Whoever chooses knows that only the first `days_with_orders` days can bring orders.
         `None`: all of them can, also those that turn out to bring none.
@@ -534,7 +575,8 @@ class Simulation:
         the luck of that name.
 
         `past_jobs`: they show how fast people are, where nobody was told (`runs.past_jobs`)."""
-        numbers = run_for_rust(factory, days, variation, breakdowns, season, days_with_orders)
+        what_comes = days, variation, breakdowns, season, days_with_orders, illnesses
+        numbers = run_for_rust(factory, *what_comes)
         of_the_boss = None
         if changes := (*factory.planned_changes, *changes):
             of_plan = numbers["plan"]["days"], numbers["plan"]["days_with_orders"]
@@ -760,6 +802,8 @@ class Simulation:
                 is_worker, place = event[2]
                 person = (self._workers if is_worker else self._mechanics)[place]
                 events.append(WaitEvent(event[0], event[1], person, is_worker))
+            elif event[1] == "ill":
+                events.append(IllEvent(event[0], event[1], self._workers[event[2]]))
             elif event[1] == "asked for":
                 week, shift, people = event[2]
                 events.append(

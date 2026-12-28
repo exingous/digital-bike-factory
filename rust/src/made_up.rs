@@ -6,6 +6,7 @@
 
 use crate::changes::{self, Change};
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
+use crate::illness::{Illness, IllnessNumbers, illnesses};
 use crate::luck::Luck;
 use crate::seasons::{self, Demand, OrdersVary};
 use crate::simulator::{FromTheBoss, Plan, Simulation};
@@ -37,6 +38,16 @@ pub struct LuckNumbers {
     /// website then.
     #[cfg_attr(feature = "python", pyo3(default))]
     pub orders_vary: Option<OrdersVary>,
+    /// `None`: nobody is ever ill. Left out like the one above.
+    #[cfg_attr(feature = "python", pyo3(default))]
+    pub illness: Option<IllnessNumbers>,
+}
+
+impl LuckNumbers {
+    pub fn who_is_ill(&self, days: u64, whose: &str) -> Vec<Illness> {
+        let numbers = self.illness.as_ref();
+        numbers.map_or(Vec::new(), |numbers| illnesses(numbers, days, whose))
+    }
 }
 
 /// The shortest and the longest wait. Rush orders have the same in all kinds of runs.
@@ -125,6 +136,7 @@ pub struct MadeUpRun {
     /// `percents[bike][step]`, see `step_times`. The bikes are in the order of `orders`.
     pub percents: Vec<Vec<u64>>,
     pub breakdowns: Vec<Breakdown>,
+    pub illnesses: Vec<Illness>,
     /// Those with orders and those to finish.
     pub days: u64,
     /// See `seasons.rs`.
@@ -201,6 +213,7 @@ impl MadeUpRun {
                 days,
                 &whose,
             ),
+            illnesses: numbers.who_is_ill(days + DAYS_TO_FINISH, &whose),
             days: days + DAYS_TO_FINISH,
             season,
             whose,
@@ -231,6 +244,7 @@ impl MadeUpRun {
             days: self.days,
             days_with_orders: self.days - DAYS_TO_FINISH,
             season: self.season,
+            illnesses: self.illnesses.clone(),
         };
         let from_the_boss = FromTheBoss {
             changes,

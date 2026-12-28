@@ -1318,6 +1318,7 @@ mod tests {
             ],
             worker_is_busy: vec![false, false, true, true, false],
             works: [vec![true; 5], vec![true; 5]],
+            is_ill: vec![false; 5],
             worker_until: vec![0; 5],
             worked_until: vec![None],
             areas: vec![
@@ -1531,10 +1532,10 @@ mod tests {
     }
 
     #[test]
-    fn seasonal_people_who_do_not_come_are_in_no_fact() {
+    fn ill_people_and_seasonal_people_who_do_not_come_are_in_no_fact() {
         // Worker 0 is free, worker 2 should be done in 10 minutes and worker 3 in hours. Then one of them doesn't come, this
-        // week and in the next one (D-073). That must look as if that person knew nothing: the same jobs, and
-        // the same number for each fact about them.
+        // week and in the next one (D-073), or is ill (D-070). Both must look as if that person knew
+        // nothing: the same jobs, and the same number for each fact about them.
         let seen = |factory: &Factory, floor: &Floor| -> Vec<(Trio, Vec<f64>)> {
             let trios = possible_jobs(factory, floor).trios;
             let moment = Moment::of_jobs(factory, floor, &trios);
@@ -1552,12 +1553,15 @@ mod tests {
         floor.worker_until = vec![0, 0, NOW + 10, NOW + 300, 0];
         for person in [0, 2] {
             let (mut away, mut knows_nothing) = (floor.clone(), factory().numbers);
+            let mut ill = floor.clone();
+            ill.is_ill[person] = true;
             away.works = [(); 2].map(|()| (0..5).map(|worker| worker != person).collect());
             knows_nothing.workers[person].speeds = vec![None; 4];
             let knows_nothing = Factory::new(knows_nothing).unwrap();
             let without = seen(&factory(), &away);
             assert!(!without.is_empty());
             assert!(without == seen(&knows_nothing, &floor), "person {person}");
+            assert!(without == seen(&factory(), &ill), "person {person}");
             assert!(without != seen(&factory(), &floor), "person {person}");
         }
     }

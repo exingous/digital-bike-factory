@@ -449,6 +449,7 @@ mod tests {
                 week_percent: 15,
                 model_times: 2.0,
             }),
+            illness: None,
         };
         let [choose, judge] = FIRST_RUNS;
         let (choosing, judging) = (a_year(&luck, choose, 500), a_year(&luck, judge, 1000));

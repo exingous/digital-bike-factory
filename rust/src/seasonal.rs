@@ -122,7 +122,9 @@ impl WeekToCome {
         let late = unfinished.filter(|bike| bike.order.deadline < floor.now);
         let mut to_do = known + still_to_come * work.of_a_bike;
         if asked.week > this_week {
-            let can_do = SHARE_AT_WORK * minutes_a_week(factory, &floor.works[0]);
+            let people = floor.works[0].iter().zip(&floor.is_ill);
+            let there: Vec<bool> = people.map(|(works, is_ill)| *works && !is_ill).collect();
+            let can_do = SHARE_AT_WORK * minutes_a_week(factory, &there);
             to_do = (to_do - can_do).max(0.0) + usually_brings(asked.week) * work.of_a_bike;
         }
         Some(WeekToCome {

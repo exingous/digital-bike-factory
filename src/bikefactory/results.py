@@ -26,6 +26,7 @@ from bikefactory.simulator import (
     DeliveryEvent,
     Event,
     ExpressEvent,
+    IllEvent,
     JobEvent,
     MachineEvent,
     MissingEvent,
@@ -457,6 +458,8 @@ def _busy_shares(
         if isinstance(event, AskedForEvent):  # they are only there in the weeks when they come
             days_there = min(max(days - (event.week - 1) * WORKING_DAYS, 0), WORKING_DAYS)
             on_shift += event.people * days_there * factory.shifts[event.shift].minutes
+        elif isinstance(event, IllEvent) and event.minute < days * MINUTES_PER_DAY:
+            on_shift -= factory.shifts[factory.workers[event.worker].shift].minutes
     at_step = Counter[str | None]()  # minutes, of all its machines
     for steps in steps_of.values():
         for step, span in steps:

@@ -8,6 +8,7 @@ use crate::conversion::ConversionRules;
 use crate::expert::ExpertSettings;
 use crate::express::ExpressRules;
 use crate::factory::{Breakdown, FactoryNumbers, Order, Shift, Worker};
+use crate::illness::{Illness, IllnessNumbers};
 use crate::large::LargeNumbers;
 use crate::learned_speeds::LearningNumbers;
 use crate::made_up::{BreakdownSize, DueAfter, LuckNumbers};
@@ -212,7 +213,18 @@ by_name!(Breakdown {
 by_name!(Plan {
     days,
     days_with_orders,
-    season
+    season,
+    illnesses
+});
+by_name!(Illness {
+    worker,
+    first_day,
+    days
+});
+by_name!(IllnessNumbers {
+    people,
+    days_a_year,
+    working_days
 });
 by_name!(LuckNumbers {
     models,
@@ -228,7 +240,7 @@ by_name!(LuckNumbers {
     step_time_variation_percent,
     machines,
     breakdowns
-} or none { orders_vary });
+} or none { orders_vary, illness });
 by_name!(OrdersVary {
     season_percent,
     week_percent,

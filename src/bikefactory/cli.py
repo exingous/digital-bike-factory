@@ -136,6 +136,7 @@ from bikefactory.simulator import (
     Summary,
     average,
     draw_breakdowns,
+    draw_illnesses,
     draw_variation,
     play_many,
 )
@@ -413,6 +414,12 @@ def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
         )
     else:
         parts.append("Machines never break down.")
+    if factory.illness:
+        each_time = factory.illness.working_days
+        parts.append(
+            f"Every worker is ill about {factory.illness.days_a_year:g} working days a year, "
+            f"{each_time.shortest} to\n{each_time.longest} days each time. The wage is paid."
+        )
     if with_worker_minutes:
         parts.append(
             "Minutes per bike for each worker, speed included:\n" + _worker_minutes(factory)
@@ -1155,6 +1162,7 @@ def _save(run: Run, folder: Path) -> str:
     return (
         f"Wrote the {len(run.days)} days to {folder}/: the orders only,\n"
         "not the step times and breakdowns"
+        + (", nor who is ill" if run.factory.illness else "")
         + ("." if run.season == USUAL_SEASON else ", nor what season it is.")
     )
 
@@ -1174,6 +1182,7 @@ def _own_run(factory: Factory, args: argparse.Namespace) -> tuple[Run, str]:
         draw_variation(factory, days, seed),
         draw_breakdowns(factory, seed, len(days)),
         whose_luck=f"own days {seed}",
+        illnesses=draw_illnesses(factory, seed, len(days)),
     )
     what = f"Day {days[0].id}" if len(days) == 1 else f"{len(days)} days in a row"
     return run, f"{what}, in the factory of {args.factory}, seed {seed}."
@@ -1337,7 +1346,9 @@ def _add_playing_options(command: argparse.ArgumentParser) -> None:
     )
     _add_factory_option(command)
     command.add_argument(
-        "--seed", type=int, help="for files: draws the step times and breakdowns (default: 1)"
+        "--seed",
+        type=int,
+        help="for files: draws the step times, breakdowns and who is ill (default: 1)",
     )
 
 

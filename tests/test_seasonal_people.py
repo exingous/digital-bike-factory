@@ -5,6 +5,7 @@ import math
 import random
 import statistics
 from collections import defaultdict
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +28,7 @@ from bikefactory.rules import (
     new_network,
 )
 from bikefactory.runs import Runs
-from bikefactory.simulator import AskedForEvent, JobEvent, Simulation, play_games
+from bikefactory.simulator import AskedForEvent, Ill, JobEvent, Simulation, play_games
 
 ROOT = Path(__file__).parents[1]
 WEEK = 5 * MINUTES_PER_DAY
@@ -53,14 +54,9 @@ def three_people() -> dict[str, Any]:
     }
 
 
-def a_run(
-    ordered: dict[int, int],
-    days: int,
-    days_with_orders: int,
-    season: int,
-    due_after_days: int = 15,
-    helpers: int = 2,
-) -> Simulation:
+def factory_and_days(
+    ordered: dict[int, int], days: int, due_after_days: int = 15, helpers: int = 2
+) -> tuple[Factory, list[Day]]:
     """`ordered`: how many bikes on which day, each in the morning. `helpers`: seasonal people."""
     content = three_people()
     names = ["Ben", "Cleo", *(f"Helper {n}" for n in range(3, helpers + 1))]
@@ -71,9 +67,21 @@ def a_run(
     # Ten bikes for each customer, or what is left of them.
     sizes = [range(ordered.get(day, 0), 0, -10) for day in range(1, days + 1)]
     each = [a_day(*({"quantity": min(left, 10)} | due for left in day)) for day in sizes]
-    played = [Day.model_validate(day, context={"factory": factory}) for day in each]
+    return factory, [Day.model_validate(day, context={"factory": factory}) for day in each]
+
+
+def a_run(
+    ordered: dict[int, int],
+    days: int,
+    days_with_orders: int,
+    season: int,
+    due_after_days: int = 15,
+    helpers: int = 2,
+    ill: Sequence[Ill] = (),
+) -> Simulation:
+    factory, played = factory_and_days(ordered, days, due_after_days, helpers)
     exactly = {bike.id: {"Paint": 100} for bike in bikes_in_a_row(played)}
-    return Simulation(factory, played, exactly, [], season, days_with_orders)
+    return Simulation(factory, played, exactly, [], season, days_with_orders, illnesses=ill)
 
 
 def test_seasonal_people_work_and_are_paid_only_in_the_weeks_when_they_are_asked_for() -> None:
@@ -113,9 +121,9 @@ def test_the_built_in_rules_ask_for_enough_people_for_the_work_that_is_known() -
     """A bike is an hour of work. Each person is there for 80 hours a week, and works for 90% of
     them: 72 bikes."""
 
-    def come(ordered: int, season: int = 100) -> list[int]:
+    def come(ordered: int, season: int = 100, ill: Sequence[Ill] = ()) -> list[int]:
         """In week 1, and in week 2, which brings no orders."""
-        run = a_run({1: ordered}, days=10, days_with_orders=5, season=season)
+        run = a_run({1: ordered}, days=10, days_with_orders=5, season=season, ill=ill)
         run.play()
         return [event.people for event in run.log() if isinstance(event, AskedForEvent)]
 
@@ -127,6 +135,8 @@ def test_the_built_in_rules_ask_for_enough_people_for_the_work_that_is_known() -
     assert come(180) == [2, 0]
     # Then 64 are left, enough for her alone. Or 84, or 184.
     assert come(280) == [2, 0]
+    # Ana is ill that Monday, and nobody knows for how long. The others can build 144: 136 are left.
+    assert come(280, ill=[Ill("Ana", 1, 1)]) == [2, 1]
     assert come(300) == [2, 1]
     assert come(400) == [2, 2]
 

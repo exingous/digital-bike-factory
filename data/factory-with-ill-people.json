@@ -1,0 +1,11 @@
+{
+  "same_as": "factory.json",
+  "illness": {
+    "days_a_year": 7,
+    "working_days": { "shortest": 1, "longest": 5 },
+    "where_from": {
+      "days_a_year": "manual workers in British industry had 6.8 days in 2018 (Make UK, read in a search result)",
+      "working_days": "invented"
+    }
+  }
+}

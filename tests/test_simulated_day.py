@@ -39,6 +39,7 @@ from bikefactory.simulator import (
     Event,
     ExpressEvent,
     ExpressPart,
+    IllEvent,
     JobEvent,
     MachineEvent,
     MissingEvent,
@@ -128,7 +129,7 @@ def story_of(machine: str, played: Simulation) -> list[tuple[int, str]]:
         elif isinstance(event, MachineEvent):
             where = event.machine
         elif isinstance(
-            event, DeliveryEvent | UsedEvent | MissingEvent | WaitEvent | AskedForEvent
+            event, DeliveryEvent | UsedEvent | MissingEvent | WaitEvent | AskedForEvent | IllEvent
         ):
             continue
         else:

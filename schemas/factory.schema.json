@@ -235,6 +235,40 @@
       "title": "FactoryMap",
       "type": "object"
     },
+    "Illness": {
+      "additionalProperties": false,
+      "description": "Everybody is ill now and then (D-070). rust/src/illness.rs has the rules.",
+      "properties": {
+        "days_a_year": {
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Days A Year",
+          "type": "number"
+        },
+        "where_from": {
+          "additionalProperties": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Where From",
+          "type": "object"
+        },
+        "working_days": {
+          "$ref": "#/$defs/Range"
+        }
+      },
+      "required": [
+        "days_a_year",
+        "working_days",
+        "where_from"
+      ],
+      "title": "Illness",
+      "type": "object"
+    },
     "LatePenalty": {
       "additionalProperties": false,
       "description": "In percent of what the customer pays.",
@@ -1205,6 +1239,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/ExpressParts"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "illness": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Illness"
         },
         {
           "type": "null"

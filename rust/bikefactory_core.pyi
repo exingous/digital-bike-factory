@@ -165,10 +165,16 @@ class _Run(TypedDict):
     needs_reputation: Sequence[float]
     plan: _Plan
 
+class _Illness(TypedDict):
+    worker: int
+    first_day: int
+    days: int
+
 class _Plan(TypedDict):
     days: int
     days_with_orders: int
     season: int
+    illnesses: list[_Illness]
 
 class _BreakdownSize(TypedDict):
     average_per_day: float
@@ -186,6 +192,11 @@ class _OrdersVary(TypedDict):
     week_percent: int
     model_times: float
 
+class _IllnessNumbers(TypedDict):
+    people: int
+    days_a_year: float
+    working_days: tuple[int, int]
+
 class _Luck(TypedDict):
     models: int
     colours: int
@@ -201,6 +212,7 @@ class _Luck(TypedDict):
     step_time_variation_percent: float
     breakdowns: Sequence[_BreakdownSize]
     orders_vary: NotRequired[_OrdersVary]
+    illness: NotRequired[_IllnessNumbers]
 
 # How many bikes, model, release, deadline, colour, rush.
 _MadeUpOrder = tuple[int, int, int, int, int | None, bool]
@@ -264,6 +276,7 @@ _MachineEvent = tuple[
     None,
 ]
 _AskedForEvent = tuple[int, Literal["asked for"], tuple[int, int, int], None]
+_IllEvent = tuple[int, Literal["ill"], int, None]
 
 # What money can do now for a broken machine, named as in the log.
 _Help = (
@@ -466,6 +479,8 @@ class MadeUpRun:
         """What it brings, in percent of what is usual (src/seasons.rs)."""
     def percents(self) -> list[list[int]]: ...
     def breakdowns(self) -> list[_Breakdown]: ...
+    def illnesses(self) -> list[tuple[int, int, int]]:
+        """Worker, first day from 0, how many days."""
     def start(self, factory: _Factory) -> Simulation: ...
 
 class PastOrders:
@@ -489,6 +504,9 @@ def breakdowns(
     sizes: Sequence[_BreakdownSize], machines: int, open_minutes: int, days: int, seed: str
 ) -> list[_Breakdown]:
     """For days that were not made up."""
+
+def illnesses(numbers: _Luck, days: int, seed: str) -> list[tuple[int, int, int]]:
+    """For days that were not made up, as in `MadeUpRun`."""
 
 def minutes_for_job(base_minutes: float, speed: float) -> int:
     """Whole minutes for a job: base minutes / worker speed, rounded up (D-009).
@@ -633,5 +651,6 @@ class Simulation:
         | _MissingEvent
         | _WaitEvent
         | _AskedForEvent
+        | _IllEvent
         | _MachineEvent
     ]: ...

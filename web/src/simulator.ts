@@ -123,6 +123,7 @@ export type Event = { minute: number } & (
   | MaterialEvent
   | WaitEvent
   | AskedForEvent
+  | IllEvent
   | MachineEvent
 );
 // `order` is one bike in all of them: to Rust each bike is an order of its own. Those of
@@ -222,6 +223,9 @@ type WaitEvent = { what: "waits" | "waits no more"; isWorker: boolean; person: n
 
 /** So many seasonal people come in this week, from 0, to this shift of those that have some (D-073). */
 type AskedForEvent = { what: "asked for"; week: number; shift: number; people: number };
+
+/** This worker would be here today, and is ill (D-070). Once for each day, when it opens. */
+type IllEvent = { what: "ill"; worker: number };
 
 /** The boss buys, moves or sells a machine: rust/src/changes.rs. */
 export type MachineEvent = {
@@ -438,6 +442,7 @@ const KINDS = [
   "waits no more",
   "asked for",
   ...NEWS_OF_MACHINES,
+  "ill",
 ] as const;
 const NUMBERS_PER_EVENT = 11;
 
@@ -471,6 +476,9 @@ function readEvents(log: Uint32Array): Event[] {
       case "waits":
       case "waits no more":
         events.push({ minute, what, isWorker: about(0) === 1, person: about(1) });
+        break;
+      case "ill":
+        events.push({ minute, what, worker: about(0) });
         break;
       case "asked for":
         events.push({ minute, what, week: about(0), shift: about(1), people: about(2) });

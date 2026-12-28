@@ -22,6 +22,7 @@ pub mod floor;
 pub mod format;
 pub mod genetic;
 pub mod hall;
+pub mod illness;
 pub mod large;
 pub mod later;
 pub mod learned_speeds;
