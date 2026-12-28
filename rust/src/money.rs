@@ -9,6 +9,7 @@ use crate::score::open_minutes_until;
 use crate::simulator::{Event, What};
 
 /// The money of the factory file, in cents.
+#[derive(Clone)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct MoneyNumbers {
     /// For one bike of each model.
@@ -48,6 +49,7 @@ struct AtWork {
 }
 
 /// What a whole day costs, whatever happens.
+#[derive(Clone)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct EachDay {
     pub wages: u64,

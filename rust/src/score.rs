@@ -3,6 +3,7 @@
 
 use crate::factory::MINUTES_PER_DAY;
 
+#[derive(Clone)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct ScoreRules {
     /// Points for a rush order; any other order counts 1.

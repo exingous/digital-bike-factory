@@ -1,9 +1,7 @@
-"""The neural network learns from nothing, only by running the factory (D-018).
+"""A training of the neural network: what is kept of it, and how it begins and goes on.
 
-Nobody tells it which choice was good. In each generation it tries 60 small random changes of its
-numbers. One copy of the network adds a change, another one subtracts it, and both play the same
-runs. If the first did better, the change helps; if the second did, its opposite helps. Then the
-network takes one small step towards everything that helped. This is known as evolution strategies.
+It learns from nothing, only by running the factory (D-018). How it does that is in
+rust/src/learning.rs, for the terminal and for a web page.
 
 A run is three weeks of orders. Three kinds of runs, never the same ones: it learns on training
 runs, picks the best generation on the tuning runs that also judge the genetic algorithm, and is
@@ -11,20 +9,16 @@ compared on tuning runs 2601 to 2900. The test runs are out of reach in here.
 """
 
 import json
-import math
-import random
-import statistics
-import time
-from bisect import bisect, bisect_left
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from itertools import batched
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
+import bikefactory_core
 from pydantic import model_validator
 
 from bikefactory.aim import aim, refuse_what_played_for_points
 from bikefactory.factory import DataError, Factory, _load, _Record
+from bikefactory.generations import check_seed, play_generations
 from bikefactory.genetic import JUDGING_WEEKS
 from bikefactory.rules import (
     Method,
@@ -37,25 +31,13 @@ from bikefactory.rules import (
     can_wait,
     has_more_choices,
     learned_from_few,
-    new_network,
     sees_the_season,
 )
-from bikefactory.runs import Runs, runs_fingerprint, runs_for, training
-from bikefactory.simulator import (
-    HALF_OF_THE_CORES,
-    Simulation,
-    Summary,
-    average,
-    play_games,
-    play_many,
-)
+from bikefactory.runs import Runs, luck_for_rust, runs_fingerprint
+from bikefactory.simulator import HALF_OF_THE_CORES, Summary, factory_for_rust, play_many
 from bikefactory.training_file import refuse_another
 
-GENERATIONS = 150
-PAIRS = 60  # of copies: one adds a change, the other subtracts it
-WEEKS = 3  # of orders that both copies of a pair get, new ones for each pair
-CHANGE = 0.05  # how large the change of a number typically is
-STEP = 0.02  # how far a number moves in one generation, at most or nearly
+GENERATIONS = bikefactory_core.GENERATIONS
 
 # The networks that `course` keeps, by generation: more at the start, where most is learned.
 MOMENTS = (0, 1, 2, 5, 10, 15, 20, 30, 50, 100)
@@ -77,8 +59,7 @@ class Generation(_Record):
 
 
 class Position(_Record):
-    """Where the network stands, and how it has been moving. With this memory, known as Adam, luck
-    that pushes back and forth cancels out, and a direction that keeps helping is followed."""
+    """Where the network stands, and how it has been moving: see rust/src/learning.rs."""
 
     numbers: tuple[float, ...]
     direction: tuple[float, ...]  # average over the last 10 generations or so
@@ -188,30 +169,15 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
             "knows don't fit, so it can't go on learning here. Train a new one from nothing: "
             "without --start-from"
         )
-    new = new_network(
-        seed,
-        factory.has_more_choices,
-        factory.has_sooner_for_money,
-        bool(factory.stock),
-        factory.has_large_machines,
-        factory.people_may_wait,
-        factory.orders_vary is not None,
-    )
-    numbers = tuple((start or new).numbers)
-    about: dict[str, str | int | float] = {
-        "seed": seed,
-        "started_from": f"network {_fingerprint(json.dumps(numbers))}" if start else NOTHING,
-        "pairs": PAIRS,
-        "weeks_a_pair": WEEKS,
-        "size_of_a_change": CHANGE,
-        "size_of_a_step": STEP,
-        "runs_fingerprint": runs_fingerprint(factory),
-    }
-    nothing = (0.0,) * len(numbers)
-    return Training(
-        about=_with_fingerprints(about, factory),
-        now=Position(numbers=numbers, direction=nothing, square=nothing),
-    )
+    check_seed(seed)
+    goes_on_with = None
+    if start:
+        fingerprint = _fingerprint(json.dumps(tuple(start.numbers)))
+        goes_on_with = f"network {fingerprint}", start.numbers
+    numbers = factory_for_rust(factory), luck_for_rust(factory)
+    new = bikefactory_core.begin_network(*numbers, seed, goes_on_with)
+    about = {**new["about"], "runs_fingerprint": runs_fingerprint(factory)}
+    return Training(about=_with_fingerprints(about, factory), now=Position(**new["now"]))
 
 
 def learn(
@@ -223,94 +189,13 @@ def learn(
 ) -> Iterator[Training]:
     """Goes on until there are this many generations, and gives the whole training after each one:
     it can be saved and stopped at any of them."""
-    with training(factory) as runs:  # from here on, no test week can be made
-        judging = Runs(factory, "tuning").started(judging_weeks)
-        while len(so_far.generations) <= generations:
-            began = time.perf_counter()
-            now, number = so_far.now, len(so_far.generations)
-            if number:  # the first has learned nothing yet
-                now = _after_a_step(so_far, _lesson(so_far, number, runs), cores)
-            judged = _judged(Network(now.numbers), judging, cores, began)
-            so_far = Training(
-                about=so_far.about, now=now, generations=(*so_far.generations, judged)
-            )
-            yield so_far
-
-
-class _Lesson(NamedTuple):
-    """What a generation tries, drawn before it plays: for each pair a change and its weeks."""
-
-    changes: list[list[float]]
-    weeks: list[list[Simulation]]
-
-
-def _lesson(training: Training, number: int, runs: Runs) -> _Lesson:
-    """All the luck of a generation comes from its number, not from what was drawn before. So a
-    training that was stopped goes on exactly as if it had not been."""
-    about = training.about
-    luck = random.Random(f"network {about['seed']} from {about['started_from']}, {number}")
-    lesson = _Lesson([], [])
-    for _ in range(PAIRS):
-        lesson.changes.append([luck.gauss(0, 1) for _ in training.now.numbers])
-        lesson.weeks.append(runs.started(luck.randrange(10**9) for _ in range(runs_for(WEEKS))))
-    return lesson
-
-
-def _after_a_step(so_far: Training, lesson: _Lesson, cores: int) -> Position:
-    number, now, changes = len(so_far.generations), so_far.now, lesson.changes
-    games: list[tuple[Simulation, Network]] = []
-    for change, weeks in zip(changes, lesson.weeks, strict=True):
-        for size in (CHANGE, -CHANGE):
-            numbers = [old + size * new for old, new in zip(now.numbers, change, strict=True)]
-            games += [(week, Network(numbers)) for week in weeks]
-
-    worth = [aim(week) for week in play_games(games, cores)]
-    copies = [statistics.fmean(weeks) for weeks in batched(worth, runs_for(WEEKS))]
-    gains = _by_place([added - subtracted for added, subtracted in batched(copies, 2)])
-    # So that a step is as large whatever the number of pairs.
-    typical = math.sqrt(statistics.fmean(gain**2 for gain in gains)) or 1.0
-    helped = [
-        math.sumprod(gains, of_one_number) / typical / PAIRS
-        for of_one_number in zip(*changes, strict=True)
-    ]
-
-    direction = [0.9 * old + 0.1 * new for old, new in zip(now.direction, helped, strict=True)]
-    square = [0.99 * old + 0.01 * new**2 for old, new in zip(now.square, helped, strict=True)]
-    # The memory began with zeros. This makes up for them as long as they still count.
-    fill, fill_square = 1 / (1 - 0.9**number), 1 / (1 - 0.99**number)
-    steps = [
-        STEP * fill * mean / (math.sqrt(fill_square * mean_square) + 1e-8)
-        for mean, mean_square in zip(direction, square, strict=True)
-    ]
-    # Four decimals are enough. They are also what plays, so the file holds exactly what is judged.
-    moved = [round(old + step, 4) for old, step in zip(now.numbers, steps, strict=True)]
-    return Position(numbers=tuple(moved), direction=tuple(direction), square=tuple(square))
-
-
-def _by_place(gains: Sequence[float]) -> list[float]:
-    """1 for the smallest difference that a change made, 2 for the next one and so on, and below 0
-    if it did harm. Equal ones share their place. Counted in dollars, a few pairs would decide
-    alone: a copy that converts machines all the time can lose $588,000 a week."""
-    sizes = sorted(map(abs, gains))
-    places = [(bisect_left(sizes, abs(gain)) + bisect(sizes, abs(gain)) + 1) / 2 for gain in gains]
-    return [
-        place if gain > 0 else -place if gain < 0 else 0.0
-        for place, gain in zip(places, gains, strict=True)
-    ]
-
-
-def _judged(network: Network, weeks: Sequence[Simulation], cores: int, began: float) -> Generation:
-    """Always on the same weeks, so that the generations can be compared."""
-    played = average(play_games([(week, network) for week in weeks], cores))
-    return Generation(
-        profit=aim(played),
-        score=played.score,
-        on_time=played.on_time,
-        hours_in_factory=played.hours_in_factory,
-        colour_changes=played.colour_changes,
-        seconds=round(time.perf_counter() - began, 1),
-        numbers=tuple(network.numbers),
-    )
+    about, start, learned = so_far.about, so_far.now.model_dump(), len(so_far.generations)
+    played = play_generations(factory, about, start, learned, judging_weeks, cores)
+    missing = range(learned, generations + 1)
+    for _, (now, judged, seconds) in zip(missing, played, strict=False):
+        new = Generation(**judged, seconds=seconds)
+        so_far = Training(about=about, now=Position(**now), generations=(*so_far.generations, new))
+        yield so_far
 
 
 def play_unseen_weeks(

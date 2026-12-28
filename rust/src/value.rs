@@ -2,7 +2,7 @@
 //! web page hand a factory over like this, see `python.rs` and `from_js.rs`.
 
 /// One value of a JSON file, whatever it is.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub enum Value {
     /// `null`, or not there at all.
     Nothing,
@@ -77,6 +77,16 @@ impl Value {
     }
 }
 
+/// `entries! { "start": 0, "end": 480 }`
+macro_rules! entries {
+    ($($name:literal: $value:expr),* $(,)?) => {
+        $crate::value::Value::Entries(vec![
+            $(($name.to_string(), $crate::value::Value::from($value))),*
+        ])
+    };
+}
+pub(crate) use entries;
+
 /// For the numbers that `numbers.rs` makes of a factory.
 impl Value {
     /// One more entry, or nothing.
@@ -122,6 +132,12 @@ impl From<&str> for Value {
 impl From<String> for Value {
     fn from(text: String) -> Value {
         Value::Text(text)
+    }
+}
+
+impl From<&[f64]> for Value {
+    fn from(numbers: &[f64]) -> Value {
+        Value::List(numbers.iter().copied().map(Value::Number).collect())
     }
 }
 

@@ -18,6 +18,7 @@ use crate::reputation::MINUTES_PER_WEEK;
 use crate::seasons::in_season;
 
 /// The part of the factory file about them.
+#[derive(Clone)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct SeasonalNumbers {
     pub price_of_an_hour: u64,
@@ -27,6 +28,7 @@ pub struct SeasonalNumbers {
     pub shifts: Vec<SeasonalShift>,
 }
 
+#[derive(Clone)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct SeasonalShift {
     pub shift: Shift,

@@ -7,6 +7,7 @@ use crate::floor::{BikeState, Floor, Leg};
 use crate::map::{Drawing, FloorMap, sentences};
 
 /// What the factory file says about the carts. They need a map to drive on.
+#[derive(Clone)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct CartNumbers {
     pub number: usize,

@@ -11,14 +11,7 @@ use crate::check::{Mistake, drawing_of, is_ordinary, minute, steps_of, unreadabl
 use crate::factory::MINUTES_PER_DAY;
 use crate::map::Drawing;
 use crate::needs::{self, cm3};
-use crate::value::Value;
-
-/// `entries! { "start": 0, "end": 480 }`
-macro_rules! entries {
-    ($($name:literal: $value:expr),* $(,)?) => {
-        Value::Entries(vec![$(($name.to_string(), Value::from($value))),*])
-    };
-}
+use crate::value::{Value, entries};
 
 const WORKING_DAYS: [&str; 5] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 

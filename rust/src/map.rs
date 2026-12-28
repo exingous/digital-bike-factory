@@ -13,6 +13,7 @@ const ENTRANCE: &str = "IN";
 const EXIT: &str = "OUT";
 
 /// What the factory file says about the map. Names are only here to explain what is wrong.
+#[derive(Clone)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct Drawing {
     pub rows: Vec<String>,

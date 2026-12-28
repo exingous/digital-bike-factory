@@ -326,7 +326,7 @@ def test_with_plenty_of_everything_it_plays_and_earns_as_a_factory_without_stock
     # Two networks that learned nothing, one of them converts machines too. All three finish every
     # bike. Of a bike that is only begun, the parts that it didn't get yet would still be there.
     expert = load_expert(ROOT / "data/expert-rule.json").rule
-    rules = (expert, new_network(1), new_network(1, with_more=True))
+    rules = (expert, new_network(2), new_network(2, with_more=True))
     for number, rule in enumerate(rules, start=1):
         assert play(plenty, number, rule) == play(without, number, rule)
 

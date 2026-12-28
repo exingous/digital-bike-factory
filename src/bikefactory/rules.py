@@ -3,7 +3,6 @@ genetic algorithm and the neural network need."""
 
 import hashlib
 import json
-import random
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -169,11 +168,9 @@ def new_network(
     `with_stock`: for one that has to buy its material. `with_large`: for one that has large
     machines. `with_waiting`: for one where people may wait on purpose. `with_season`: for one where
     orders go up and down."""
-    luck = random.Random(f"new network {seed}")
-    sizes = bikefactory_core.network_first_sizes(
-        with_more, with_sooner, with_stock, with_large, with_waiting, with_season
-    )
-    return Network(tuple(round(luck.gauss(0, size), 4) for size in sizes))
+    has = with_more, with_sooner, with_stock, with_large, with_waiting, with_season
+    kinds = max((kind for kind, yes in enumerate(has, start=1) if yes), default=0)
+    return Network(tuple(bikefactory_core.new_network(seed, kinds)))
 
 
 def has_more_choices(network: Network) -> bool:

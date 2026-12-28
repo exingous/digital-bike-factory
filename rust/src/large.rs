@@ -29,6 +29,7 @@ use crate::floor::{Bike, BikeState, Floor, Machine};
 use crate::stock::Used;
 
 /// What the factory file says about a large machine.
+#[derive(Clone)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct LargeNumbers {
     /// Its place in the factory file.

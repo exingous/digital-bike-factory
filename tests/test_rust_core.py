@@ -4,14 +4,20 @@ import json
 import random
 import subprocess
 from copy import deepcopy
+from itertools import islice
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
-from bikefactory_core import facts, minutes_for_job, network_scores, play_games
+from bikefactory_core import Training, facts, minutes_for_job, network_scores, play_games
 
 from bikefactory.factory import FactoryError, load_factory
+from bikefactory.generations import play_generations
+from bikefactory.genetic import JUDGING_WEEKS
+from bikefactory.learning import begin
 from bikefactory.rules import new_network
+from bikefactory.runs import luck_for_rust, training
+from bikefactory.simulator import factory_for_rust
 from bikefactory.website_files import factory_for_page
 
 ROOT = Path(__file__).parents[1]
@@ -20,7 +26,7 @@ ROOT = Path(__file__).parents[1]
 ASK_THE_BROWSER_VERSION = """
 import { readFileSync } from "node:fs";
 import {
-  factoryMistakes, initSync, minutesForJob, networkScores, pageNumbers
+  beginTraining, factoryMistakes, initSync, minutesForJob, networkScores, pageNumbers, Training
 } from "./pkg/bikefactory_core.js";
 
 initSync({ module: readFileSync("pkg/bikefactory_core_bg.wasm") });
@@ -37,6 +43,23 @@ console.log(JSON.stringify(answers));
 MINUTES_FOR_JOB = "minutesForJob(...question.map(Number))"
 # `Array.from`: JSON knows no Float32Array. Every f32 has an exact text, so no digit gets lost.
 NETWORK_SCORES = "Array.from(networkScores(...question))"
+# As two Web Workers would do it: the second one plays two thirds of the games and is ready first.
+# Then both learn from all of them.
+LEARN = """((asked) => {
+  const file = asked.file ?? beginTraining(asked.who, asked.factory, asked.luck, 3);
+  const open = () => new Training(asked.factory, asked.luck, file, asked.learned);
+  const workers = [open(), open()];
+  const judged = [];
+  while (judged.length < asked.generations) {
+    const games = workers[0].games();
+    const cut = Math.floor(games / 3);
+    const last = workers[1].play(cut, games);
+    const played = new Float64Array([...workers[0].play(0, cut), ...last]);
+    const [generation] = workers.map((worker) => worker.goOn(played));
+    if (generation) judged.push(generation);
+  }
+  return { about: file.about, now: workers[1].now(), judged };
+})(question)"""
 FACTORY_MISTAKES = "factoryMistakes(question).map((it) => `${it.place}: ${it.sentence}`)"
 
 
@@ -206,6 +229,59 @@ def test_the_network_gives_the_same_scores_to_the_last_digit_in_python_and_in_th
     answers = [network_scores(*question) for question in questions]
     assert [len(set(scores)) > 1 for scores in answers] == [True] * 20
     assert ask_browser(NETWORK_SCORES, questions) == answers
+
+
+@pytest.mark.usefixtures("browser_version")
+@pytest.mark.parametrize("who", ["neural network"])
+def test_a_method_learns_the_same_in_python_and_in_the_browser_and_each_goes_on_for_the_other(
+    who: str, small_file: Path
+) -> None:
+    small = load_factory(small_file)
+    numbers = {"factory": factory_for_rust(small), "luck": luck_for_rust(small)}
+
+    def in_python(about: Any = None, now: Any = None, learned: int = 0) -> list[Any]:
+        """The first four generations, or those of them that are missing."""
+        begun = begin(small, seed=3)
+        start = now or begun.now.model_dump()
+        played = play_generations(small, about or begun.about, start, learned, JUDGING_WEEKS, 3)
+        return list(islice(played, 4 - learned))
+
+    def in_the_browser(generations: int, file: object = None, learned: int = 0) -> Any:
+        question = {"who": who, "file": file, "learned": learned, "generations": generations}
+        [answer] = cast(list[Any], ask_browser(LEARN, [question | numbers]))
+        assert isinstance(answer, dict), answer
+        return answer
+
+    first, second, _, last = here = in_python()
+    there = in_the_browser(4)
+    assert there["now"] == json.loads(json.dumps(last.now))
+    assert there["judged"] == json.loads(json.dumps([each.judged for each in here]))
+    assert last.now != first.now
+
+    begun = in_the_browser(2)
+    assert in_python(begun["about"], begun["now"], learned=2)[-1].now == last.now
+    file = {"about": begun["about"], "now": second.now}
+    assert in_the_browser(2, file, learned=2)["now"] == there["now"]
+
+
+@pytest.mark.parametrize("who", ["neural network"])
+def test_a_generation_that_is_not_over_is_not_saved_and_a_hole_in_the_answers_is_refused(
+    who: str, small_file: Path
+) -> None:
+    """A web page can be closed at any moment, and a Web Worker can fail."""
+    small = load_factory(small_file)
+    begun = begin(small, seed=3)
+    file: Any = {"about": dict(begun.about), "now": begun.now.model_dump()}
+    numbers = factory_for_rust(small), luck_for_rust(small)
+    with training(small):
+        going_on = Training(*numbers, [641], file, 1)
+        lesson = going_on.play(2)
+        with pytest.raises(ValueError, match="game 5 ended with something that is not a number"):
+            going_on.go_on([*lesson[:5], (float("nan"), *lesson[5][1:]), *lesson[6:]])
+        assert going_on.go_on(lesson) is None  # it has learned, but was not judged yet
+        assert going_on.now() == file["now"]
+        assert going_on.go_on(going_on.play(2))
+        assert going_on.now() != file["now"]
 
 
 def test_weights_that_are_not_numbers_are_refused_instead_of_played() -> None:

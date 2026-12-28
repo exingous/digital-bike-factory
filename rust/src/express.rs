@@ -5,6 +5,7 @@ use crate::factory::Factory;
 use crate::floor::{Floor, MachineState};
 
 /// The part of the factory file about express parts.
+#[derive(Clone)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct ExpressRules {
     /// From the order until the van is there, day and night.

@@ -13,6 +13,7 @@ use crate::floor::{Floor, MachineState};
 use crate::outlook::{HOURS, Outlook};
 
 /// The part of the factory file about conversions.
+#[derive(Clone)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct ConversionRules {
     /// The steps whose machines can become each other. A step is in one family at most.

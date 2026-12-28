@@ -787,6 +787,10 @@ In each generation:
    for the one that made the largest. In dollars, 5 of the 60 often decided nearly alone, because a copy that converts all the time
    loses so much. The network takes one small step that way, at most about 0.02 per number.
 
+[`rust/src/learning.rs`](../rust/src/learning.rs) does this, and [`rust/src/training.rs`](../rust/src/training.rs) says which
+games a generation needs. Any core can play any of them, on a computer or in a browser: the numbers
+at the end are the same.
+
 After each generation the network plays tuning runs 641 to 674, and the generation
 with the highest profit goes in the file. That profit flatters it a little, because the luckiest of many was
 picked. So it is then compared on tuning runs 2601 to 2900, which nobody used.
@@ -845,14 +849,17 @@ page starts, for about 5 seconds on one core. If the training was made for anoth
 doesn't compare, and neither does it when the weeks are made up in another way now. A file from an earlier version of the program, when everybody played for points, is listed
 with a sentence that says so. Not noticed, as above: a change of the Rust code.
 
+A training that began before the random numbers were drawn in Rust (E18-S02) can't go on, because the rest of it would not be
+what it would have been. The program says so. It can still be watched, and its networks still play.
+
 | In the file | |
 |---|---|
-| `about` | what decides the result: seed, start, sizes of the steps, fingerprints of the factory, of the facts and of a made-up run. A training that differs in one of them needs a file of its own |
+| `about` | what decides the result: seed, start, sizes of the steps, `luck` (which random numbers: it counts up when they change), fingerprints of the factory, of the facts and of a made-up run. A training that differs in one of them needs a file of its own |
 | `generations` | one after the other. The first has learned nothing yet |
 | ... `profit`, `score`, `on_time`, `hours_in_factory`, `colour_changes` | averages of the 34 judging runs, 102 weeks of orders. `profit` is that of a week |
 | ... `seconds` | how long the generation took |
 | ... `numbers` | the network itself, in the order of `rust/src/network.rs` |
-| `now` | only needed to go on: the numbers, and how they moved so far |
+| `now` | only needed to go on, with `about`: the numbers, and how they moved so far |
 
 The file grows by about 10 kB per generation, and git ignores its folder. `data/network-training.json` is the same
 file made small, 150 kB: `numbers` is empty except for the best generation and for generations 0, 1, 2, 5, 10, 15, 20, 30, 50 and 100,

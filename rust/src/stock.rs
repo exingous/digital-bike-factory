@@ -16,6 +16,7 @@ pub fn buys_for(season: u64) -> u64 {
 }
 
 /// The part of the factory file about material.
+#[derive(Clone)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct StockNumbers {
     pub warehouse_cm3: u64,
@@ -46,6 +47,7 @@ impl StockNumbers {
 }
 
 /// One kind of material. Each colour of paint is one of its own.
+#[derive(Clone)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct MaterialNumbers {
     /// A job at this step uses it up.
