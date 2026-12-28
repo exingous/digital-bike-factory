@@ -64,7 +64,7 @@ export type Area = {
 
 /** A worker or a mechanic. Not on shift and at no machine: at home. */
 export type Person = {
-  onShift: boolean; // never in a week for which a seasonal worker was not asked
+  onShift: boolean; // never when ill, nor in a week for which a seasonal worker was not asked
   machine?: number;
   waits: boolean; // on purpose: there is something to do
 };
@@ -87,11 +87,12 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
     onShift: start <= minuteOfDay && minuteOfDay < end,
     waits: minute < (latest(waits, minute, ({ from }) => from)?.until ?? 0),
   });
-  const week = weekOf(factory, Math.floor(minute / MINUTES_PER_DAY)) - 1;
+  const today = Math.floor(minute / MINUTES_PER_DAY);
+  const week = weekOf(factory, today) - 1;
   const worker = (number: number): Person => {
     const { onShift, waits } = person(workers[number].shift, moves.waits.workers[number]);
     const comes = moves.seasonal.get(number)?.includes(week) ?? true;
-    return { onShift: onShift && comes, waits };
+    return { onShift: onShift && comes && !moves.ill[number].includes(today), waits };
   };
   const floor: Floor = {
     minute,

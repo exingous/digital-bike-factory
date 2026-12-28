@@ -17,6 +17,7 @@ export type Moves = {
   blocks: Block[];
   waits: { workers: Wait[][]; mechanics: Wait[][] }; // on purpose, of each person
   seasonal: Map<number, number[]>; // of each seasonal worker, the weeks in which they come, from 0
+  ill: number[][]; // of each worker, the days when they are missing, from 0
   closes: number; // for the last time
 };
 
@@ -182,7 +183,13 @@ export function movesOf(
     seasonalShifts.flatMap(({ people }) => people.map((worker) => [worker, []])),
   );
 
+  const ill = factory.numbers.workers.map((): number[] => []);
+
   for (const event of events) {
+    if (event.what === "ill") {
+      ill[event.worker].push(Math.floor(event.minute / MINUTES_PER_DAY));
+      continue;
+    }
     if (event.what === "asked for") {
       const come = seasonalShifts[event.shift].people.slice(0, event.people);
       for (const worker of come) seasonal.get(worker)?.push(event.week);
@@ -368,7 +375,7 @@ export function movesOf(
   const closes = (week.days - 1) * MINUTES_PER_DAY + factory.numbers.open_minutes; // for the last time
   const blocks = blocksOf(orders, closes);
   const ofMachines = { jobs, repairs, conversions, movings };
-  return { orders, ...ofMachines, halls, rides, blocks, waits, seasonal, closes };
+  return { orders, ...ofMachines, halls, rides, blocks, waits, seasonal, ill, closes };
 }
 
 /** The factory after this machine came, moved or left. */

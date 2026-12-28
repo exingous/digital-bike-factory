@@ -398,7 +398,8 @@ def shorter(run: Run) -> Run:
 def for_page(run: Run) -> dict[str, Any]:
     """The week as the page has it, and what the page must not see of it."""
     what_comes = run.days, run.variation, run.breakdowns
-    numbers = run_for_rust(run.factory, *what_comes, run.season, run.days_with_orders)
+    of_the_season = run.season, run.days_with_orders, run.illnesses
+    numbers = run_for_rust(run.factory, *what_comes, *of_the_season)
     orders, bikes = [], iter(numbers["orders"])
     for order in orders_in_a_row(run.days):
         first, *_ = [next(bikes) for _ in order.bikes]
@@ -474,7 +475,8 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
     learned = load_factory(ROOT / "data/factory-with-learned-speeds.json")
     hard = shorter(Runs(learned, "tuning").run(1, "hard"))
     seasonal = shorter(Runs(load_factory(ROOT / "data/factory-with-seasons.json"), "tuning").run(3))
-    runs = [website_week(1), hard, *_awkward_runs(), seasonal]
+    ill = shorter(Runs(load_factory(ROOT / "data/factory-with-ill-people.json"), "tuning").run(1))
+    runs = [website_week(1), hard, *_awkward_runs(), seasonal, ill]
     runs[::3] = [with_waiting(run) for run in runs[::3]]
     runs[::2] = [replace(run, season=130) for run in runs[::2]]
     asked = [for_page(run) | {"rules": [rule_for_rust(rule) for rule in rules]} for run in runs]
@@ -502,7 +504,7 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
                 summary.colour_changes * weeks,
                 sum(entry.cents for entry in entries) / 100,
             )
-    assert len(seen) == 29  # every kind of event was compared
+    assert len(seen) == 30  # every kind of event was compared
     assert stayed_away > 1_000
 
 
@@ -536,14 +538,15 @@ def test_the_browser_makes_up_the_same_runs_as_python_but_never_a_test_run() -> 
     with_rule = load_factory(ROOT / "data/factory-with-reputation.json")
     stock = load_factory(ROOT / "data/factory-with-stock.json").stock
     with_seasons = load_factory(ROOT / "data/factory-with-seasons.json")
-    with_seasons = with_seasons.model_copy(update={"stock": stock})
+    illness = load_factory(ROOT / "data/factory-with-ill-people.json").illness
+    with_seasons = with_seasons.model_copy(update={"stock": stock, "illness": illness})
     asked: list[tuple[Pool, int, Kind, Factory]] = [
         ("website", 12, "normal", factory),
         ("tuning", 1, "hard", factory),
         ("tuning", 1, "hard", with_rule),  # many are late, so some orders never come
         ("training", 999_999_999, "calm", factory),
         # What the simple rule buys, and how many seasonal people it asks for, says whether the
-        # browser knows the season too.
+        # browser knows the season too. And some people are ill.
         ("website", 5, "normal", with_seasons),
     ]
     *answers, test_run, half, unknown = ask_node(
@@ -793,10 +796,13 @@ for (const minute of minutes) {
 
 
 @pytest.mark.usefixtures("browser_version")
-def test_seasonal_people_are_only_in_the_hall_in_the_weeks_when_they_were_asked_for() -> None:
+def test_nobody_is_in_the_hall_who_is_ill_or_a_seasonal_person_who_was_not_asked_for() -> None:
     """Nor does a machine without a worker count them among those who are busy elsewhere."""
     factory = load_factory(ROOT / "data/factory-with-seasons.json")
+    illness = load_factory(ROOT / "data/factory-with-ill-people.json").illness
+    factory = factory.model_copy(update={"illness": illness})
     run = replace(Runs(factory, "tuning").run(3), season=100)
+    ill = {(it.worker, day) for it in run.illnesses for day in range(it.first_day, 50)[: it.days]}
     played = run.start()
     played.play("closest-deadline")
     workers = list(factory.workers.items())
@@ -807,11 +813,10 @@ def test_seasonal_people_are_only_in_the_hall_in_the_weeks_when_they_were_asked_
     # Some weeks need more of them than others, or this would compare nothing.
     assert len({len(names) for names in come.values()}) > 1
 
-    # Each day of these weeks at 11:00 and at 19:00.
-    weeks = max(week for week, _ in come)
+    # Each day of the run at 11:00 and at 19:00.
     times = [
         (day // 5 + 1, shift, day * 24 * 60 + minute)
-        for day in range(5 * weeks)
+        for day in range(len(run.days))
         for shift, minute in (("Morning", 3 * 60), ("Evening", 11 * 60))
     ]
     question = for_page(run) | {
@@ -819,13 +824,16 @@ def test_seasonal_people_are_only_in_the_hall_in_the_weeks_when_they_were_asked_
         "rule": "closest-deadline",
     }
     without_worker = 0
-    for (week, shift, _), line in zip(times, ask_node(ASK_WHO_IS_THERE, question), strict=True):
+    for (week, shift, minute), line in zip(
+        times, ask_node(ASK_WHO_IS_THERE, question), strict=True
+    ):
         page = json.loads(line)
         there = {
             name: worker
             for name, worker in workers
             if worker.shift == shift
             and (name not in factory.seasonal_in(shift) or name in come[week, shift])
+            and (name, minute // MINUTES_PER_DAY + 1) not in ill
         }
         assert [workers[number][0] for number in page["there"]] == list(there), (week, shift)
         for step, know in page["know"]:
