@@ -132,7 +132,7 @@ def test_money_that_is_missing_or_impossible_is_refused_with_every_reason(tmp_pa
     impossible["money"]["bikes"]["City"]["price"] = 0
     impossible["money"]["bikes"]["Kids"]["materials"] = -125  # each Kids bike would bring more
     impossible["money"]["energy_for_a_machine_hour"] = 4.805  # nobody can pay half a cent
-    impossible["money"]["late_order_costs_percent"]["at_most"] = 500  # a zero too many
+    impossible["money"]["late_order_costs_percent"]["at_most"] = 101  # more than the price
     del impossible["money"]["wages_an_hour"]["mechanic"]
     missing = read_json("data/factory.json")
     del missing["money"]["bikes"]["Cargo"]
@@ -149,7 +149,7 @@ def test_money_that_is_missing_or_impossible_is_refused_with_every_reason(tmp_pa
                 ("money.bikes.Kids.materials",),
                 ("money.energy_for_a_machine_hour", "cents"),
                 ("money.late_order_costs_percent.at_most", "100"),
-                ("money.wages_an_hour.mechanic", "required"),
+                ("money.wages_an_hour.mechanic", "missing"),
             ],
         ),
         (

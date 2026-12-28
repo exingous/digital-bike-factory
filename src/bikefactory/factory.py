@@ -1,4 +1,9 @@
-"""Load a factory file (data/*.json) into validated, immutable objects (D-008)."""
+"""Load a factory file (data/*.json) into validated, immutable objects (D-008).
+
+Here are the names and the types of the entries, for the rest of the code. What each of them can be,
+with the limits of every number, is asked in Rust (D-068): rust/src/format.rs. The rules about
+several entries are still here, in `Factory._check_references`.
+"""
 
 import json
 import re
@@ -8,13 +13,12 @@ from collections import Counter
 from collections.abc import Iterator, Mapping
 from functools import cache
 from pathlib import Path
-from typing import Annotated, Any, Self, TypeVar
+from typing import Annotated, Any, TypeVar
 
 import bikefactory_core
 from pydantic import (
     AfterValidator,
     BaseModel,
-    BeforeValidator,
     ConfigDict,
     Field,
     SerializerFunctionWrapHandler,
@@ -60,31 +64,13 @@ def _check_name(name: str) -> str:
     return _nfc(name)
 
 
-# Every name that is a key or a reference. NFC, so that two spellings of "é" are one name;
-# min_length also makes pydantic reject lone surrogates.
+# Every name that is a key or a reference, also in a day file. NFC, so that two spellings of "é" are
+# one name; min_length also makes pydantic reject lone surrogates.
 Name = Annotated[str, Field(min_length=1), AfterValidator(_check_name)]
 
 
-def _reject_merged_names(value: Any) -> Any:
-    # Keys that differ only in their Unicode form would silently merge into one.
-    if isinstance(value, Mapping):
-        errors = _duplicates("names", [_nfc(key) for key in value if isinstance(key, str)])
-        if errors:
-            raise ValueError("\n".join(errors))
-    return value
-
-
 # A mapping in the file, a FrozenMap once loaded.
-_AS_FROZEN_MAP = (
-    BeforeValidator(_reject_merged_names),
-    AfterValidator(FrozenMap),
-    WrapSerializer(_thaw),
-)
-FrozenOrEmpty = Annotated[Mapping[Name, V], *_AS_FROZEN_MAP]
-Frozen = Annotated[Mapping[Name, V], Field(min_length=1), *_AS_FROZEN_MAP]
-Count = Annotated[int, Field(strict=True, gt=0)]
-Minutes = Annotated[int, Field(strict=True, gt=0)]
-Factor = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
+Frozen = Annotated[Mapping[Name, V], AfterValidator(FrozenMap), WrapSerializer(_thaw)]
 CLOCK_PATTERN = r"^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$"
 ClockTime = Annotated[str, Field(pattern=CLOCK_PATTERN)]  # "HH:MM"; midnight at closing is 24:00
 
@@ -109,19 +95,6 @@ class Shift(_Record):
     def minutes(self) -> int:
         return minute_of_day(self.end) - minute_of_day(self.start)
 
-    @model_validator(mode="after")
-    def _check_order(self) -> "Shift":
-        if self.minutes <= 0:
-            raise ValueError(
-                f"ends at {self.end}, not after its start at {self.start} "
-                "(a shift cannot go past midnight, written 24:00)"
-            )
-        return self
-
-
-MOST_AT_ONE_MACHINE = 1000
-AtOnce = Annotated[int, Field(strict=True, gt=0, le=MOST_AT_ONE_MACHINE)]
-
 
 class Machine(_Record):
     """One that only says its step does it for 1 bike, with 1 person, in the minutes of the bike.
@@ -134,17 +107,15 @@ class Machine(_Record):
     step: Name
     also: tuple[Name, ...] = Field(default=(), exclude_if=lambda also: not also)  # other steps
     # All of these steps for the same bike in one job, `step` first. If not, a job is one of them.
-    in_one_go: Annotated[bool, Field(strict=True)] = Field(
-        default=False, exclude_if=lambda in_one_go: not in_one_go
-    )
+    in_one_go: bool = Field(default=False, exclude_if=lambda in_one_go: not in_one_go)
     # They go in together and come out together. Those that are painted all get one colour.
-    bikes: AtOnce = Field(default=1, exclude_if=lambda bikes: bikes == 1)
+    bikes: int = Field(default=1, exclude_if=lambda bikes: bikes == 1)
     # All of them stay until the job ends, and the slowest sets the speed.
-    people: AtOnce = Field(default=1, exclude_if=lambda people: people == 1)
+    people: int = Field(default=1, exclude_if=lambda people: people == 1)
     # Of a job at speed 1.0, however many bikes are in. None: those of the model, as on any machine.
-    minutes: Minutes | None = Field(default=None, exclude_if=lambda minutes: minutes is None)
+    minutes: int | None = Field(default=None, exclude_if=lambda minutes: minutes is None)
     # None: that of `paint_change`.
-    colour_change_minutes: Minutes | None = Field(
+    colour_change_minutes: int | None = Field(
         default=None, exclude_if=lambda minutes: minutes is None
     )
 
@@ -159,12 +130,12 @@ class Machine(_Record):
 
 
 class Model(_Record):
-    minutes: Frozen[Minutes]  # step -> base minutes for one bike; a step left out is skipped
+    minutes: Frozen[int]  # step -> base minutes for one bike; a step left out is skipped
 
 
 class Worker(_Record):
     shift: Name
-    speed: Frozen[Factor]  # step -> speed factor; a step left out is one they cannot do
+    speed: Frozen[float]  # step -> speed factor; a step left out is one they cannot do
 
 
 class Mechanic(_Record):
@@ -175,42 +146,28 @@ class PaintChange(_Record):
     """Time a machine of this step loses when the next bike has another colour."""
 
     step: Name
-    minutes: Annotated[int, Field(strict=True, ge=0)]
+    minutes: int
 
 
-class _FromShortestToLongest(_Record):
-    shortest: float
-    longest: float
-
-    @model_validator(mode="after")
-    def _check_order(self) -> Self:
-        if self.longest < self.shortest:
-            raise ValueError(f"longest ({self.longest}) is below shortest ({self.shortest})")
-        return self
+MOST_BIKES_IN_AN_ORDER = bikefactory_core.MOST_BIKES_IN_AN_ORDER
 
 
-Percent = Annotated[int, Field(strict=True, ge=0, le=100)]
-MOST_BIKES_IN_AN_ORDER = 100
-# In the file it is a name, as everything before a colon: "12".
-OrderSize = Annotated[int, Field(ge=1, le=MOST_BIKES_IN_AN_ORDER)]
+class Range(_Record):
+    shortest: int
+    longest: int
 
 
-class Range(_FromShortestToLongest):
-    shortest: Count
-    longest: Count
-
-
-class WorkingDays(_FromShortestToLongest):
+class WorkingDays(_Record):
     """How long a customer waits, in days on which the factory is open: 10 means two weeks."""
 
-    shortest: Factor
-    longest: Factor
+    shortest: float
+    longest: float
 
 
 class Breakdown(_Record):
     """One size of breakdown (D-023). The mechanic is free during the wait for a part."""
 
-    average_per_day: Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
+    average_per_day: float
     hands_on_minutes: Range
     # On top of the hands-on time. Clock hours: the wait goes on while the factory is closed.
     wait_for_part_hours: Range | None = None
@@ -231,124 +188,106 @@ class NewOrders(_Record):
 
     # So many bikes -> how many orders of that size there are for those of the other sizes.
     orders_by_size: Annotated[
-        Mapping[OrderSize, Count],
-        Field(min_length=1),
+        Mapping[int, int],
         AfterValidator(FrozenMap),
         WrapSerializer(_thaw),
     ]
-    percent_on_monday_morning: Percent  # of the orders. The others arrive at any moment of the week
+    percent_on_monday_morning: int  # of the orders. The others arrive at any moment of the week
     last_arrival: ClockTime  # of each day
-    colours: Annotated[tuple[Name, ...], Field(min_length=1)]
-    rush_percent: Annotated[float, Field(strict=True, ge=0, le=100)]
+    colours: tuple[Name, ...]
+    rush_percent: float
     due_after_working_days: DueAfter
 
 
 class Score(_Record):
     """An order on time wins all its points, a late one less, a very late one none (D-027)."""
 
-    rush_order_counts: Count  # points for a rush order; any other order counts 1
-    late_order_wins: Annotated[float, Field(strict=True, ge=0, le=1)]  # at most, of its points
-    hours_late_to_win_nothing: Count  # that share melts away evenly until then
+    rush_order_counts: int  # points for a rush order; any other order counts 1
+    late_order_wins: float  # at most, of its points
+    hours_late_to_win_nothing: int  # that share melts away evenly until then
 
 
 class FactoryMap(_Record):
     """Where everything stands (D-036), as a drawing. rust/src/map.rs reads and checks it."""
 
-    metres_per_square: Annotated[int, Field(strict=True, gt=0, le=1000)]
-    metres_per_minute: Annotated[int, Field(strict=True, gt=0, le=1000)]  # the pace of a cart
+    metres_per_square: int
+    metres_per_minute: int  # the pace of a cart
     signs: Frozen[Name]  # letter in the drawing -> step
     # One text per row, one sign per square. How many spaces are between them means nothing.
-    squares: Annotated[
-        tuple[Annotated[str, AfterValidator(lambda row: " ".join(row.split()))], ...],
-        Field(min_length=1),
-    ]
+    squares: tuple[Annotated[str, AfterValidator(lambda row: " ".join(row.split()))], ...]
 
 
 class Carts(_Record):
     """They bring each bike to its next step, along the aisles of the map (D-035)."""
 
-    number: Annotated[int, Field(strict=True, gt=0, le=1000)]
+    number: int
 
 
 class Conversions(_Record):
     """A mechanic can turn a machine into one for another step (D-048). What it costs is in
     `Money`."""
 
-    allowed: Annotated[bool, Field(strict=True)]
+    allowed: bool
     # Steps whose machines can become each other. A machine of any other step stays what it is.
-    families: tuple[Annotated[tuple[Name, ...], Field(min_length=2)], ...]
-    minutes: Count  # of a mechanic, before the end of the shift
+    families: tuple[tuple[Name, ...], ...]
+    minutes: int  # of a mechanic, before the end of the shift
     # Not about what is possible: the expert rule misses a machine that is still broken for so many
     # opening hours. The published files learned from that, see rust/src/published.rs.
-    missed_after_hours: Count
+    missed_after_hours: int
 
 
 class ExpressParts(_Record):
     """When a broken machine waits for a part, a van can bring one sooner (D-051). What it costs is
     in `Money`."""
 
-    allowed: Annotated[bool, Field(strict=True)]
-    there_after_hours: Count  # day and night
+    allowed: bool
+    there_after_hours: int  # day and night
 
 
 class MechanicStays(_Record):
     """Whoever has a repair in hand when the shift ends can stay until it is done, if little is
     missing (D-051). What that costs is in `Money`."""
 
-    allowed: Annotated[bool, Field(strict=True)]
-    at_most_hours: Count  # if the rest takes longer, it waits for the next mechanic
+    allowed: bool
+    at_most_hours: int  # if the rest takes longer, it waits for the next mechanic
 
 
 class MechanicCalledIn(_Record):
     """For a broken machine that lacks no part, a mechanic who is at home can be called in (D-051).
     He does this repair and goes home. What an hour costs is in `Money`."""
 
-    allowed: Annotated[bool, Field(strict=True)]
-    there_after_minutes: Count
-    paid_at_least_hours: Count  # also if the repair takes less
+    allowed: bool
+    there_after_minutes: int
+    paid_at_least_hours: int  # also if the repair takes less
     # Between two days of work. Where this is allowed, whoever stays for a repair needs it too.
-    hours_of_rest: Annotated[Count, Field(lt=24)]
-
-
-def _in_whole_cents(amount: float) -> float:
-    if round(amount, 2) != amount:
-        raise ValueError(f"{amount} is not a whole number of cents")
-    return amount
-
-
-# In the currency of the file. The limit catches a slip of the keyboard, and keeps every sum exact.
-Amount = Annotated[
-    float,
-    Field(strict=True, ge=0, le=1_000_000, allow_inf_nan=False),
-    AfterValidator(_in_whole_cents),
-]
+    hours_of_rest: int
 
 
 class BikeMoney(_Record):
     """Of one bike of this model."""
 
-    price: Annotated[Amount, Field(gt=0)]
-    materials: Amount
+    price: float
+    materials: float
 
 
 class LatePenalty(_Record):
     """In percent of what the customer pays."""
 
-    each_day: Percent  # a working day; one that has begun counts whole (D-071)
-    at_most: Percent  # also what an order costs that is never finished
+    each_day: int  # a working day; one that has begun counts whole (D-071)
+    at_most: int  # also what an order costs that is never finished
 
 
 class Wages(_Record):
     """All that an hour of their shift costs the factory."""
 
-    worker: Amount
-    mechanic: Amount
+    worker: float
+    mechanic: float
 
 
 class EachDay(_Record):
-    rent: Amount
-    wear_of_the_machines: Amount
-    insurance_and_office: Amount
+    rent: float
+    wear_of_the_machines: float
+    insurance_and_office: float
 
 
 class Money(_Record):
@@ -357,17 +296,17 @@ class Money(_Record):
     currency: Name  # as it stands before an amount: "$"
     # Comes in.
     bikes: Frozen[BikeMoney]  # of each model
-    rush_order_pays_percent_more: Percent
+    rush_order_pays_percent_more: int
     # Goes out, and depends on the choices.
     late_order_costs_percent: LatePenalty
-    paint_for_a_colour_change: Amount  # it is thrown away
-    energy_for_a_machine_hour: Amount  # of a machine at work
-    repair_parts: FrozenOrEmpty[Amount]  # of each size of breakdown
-    express_part: Amount  # on top of that, if a van brings the part
-    hour_of_work_after_the_shift: Amount  # of a worker who ends a job, on top of the wages
-    hour_of_a_mechanic_who_stays: Amount  # to end a repair, on top of the wages too
-    hour_of_a_mechanic_called_in: Amount  # from home, on top of the wages too
-    conversion_of_a_machine: Amount  # its parts
+    paint_for_a_colour_change: float  # it is thrown away
+    energy_for_a_machine_hour: float  # of a machine at work
+    repair_parts: Frozen[float]  # of each size of breakdown
+    express_part: float  # on top of that, if a van brings the part
+    hour_of_work_after_the_shift: float  # of a worker who ends a job, on top of the wages
+    hour_of_a_mechanic_who_stays: float  # to end a repair, on top of the wages too
+    hour_of_a_mechanic_called_in: float  # from home, on top of the wages too
+    conversion_of_a_machine: float  # its parts
     # Goes out whatever happens.
     wages_an_hour: Wages
     each_day: EachDay
@@ -375,31 +314,28 @@ class Money(_Record):
     where_from: Frozen[Name]
 
 
-CubicMetres = Annotated[float, Field(strict=True, ge=0.000_001, le=1_000_000)]
-
-
 class Material(_Record):
     """One kind of material (D-065), that a job at this step uses up."""
 
     step: Name
     only_for: tuple[Name, ...] | None = None  # models. None: all that need the step
-    one_for_each_colour: Annotated[bool, Field(strict=True)] = False  # of `new_orders`: paint
+    one_for_each_colour: bool = False  # of `new_orders`: paint
     # Working days, from the morning when it is bought to the morning when it is there.
-    normal_days: Count
-    express_days: Count
-    m3_for_a_bike: CubicMetres  # the average bike of those that need it
+    normal_days: int
+    express_days: int
+    m3_for_a_bike: float  # the average bike of those that need it
     # The materials of a bike cost what `Money` says. This is how that is shared out: with 25 and 5,
     # the first one costs 5 times as much as the second. Only those that the bike needs count.
-    share_of_the_price: Count
+    share_of_the_price: int
     # The simple rule buys each morning until there is enough for so many usual days.
-    buy_for_days: Count
+    buy_for_days: int
 
 
 class Stock(_Record):
     """Material has to be bought, and stands in a warehouse (D-065)."""
 
-    warehouse_m3: CubicMetres
-    express_costs_percent_more: Percent
+    warehouse_m3: float
+    express_costs_percent_more: int
     materials: Frozen[Material]
     # One for each entry above: "invented", or where it was found.
     where_from: Frozen[Name]
@@ -410,10 +346,10 @@ class OrdersVary(_Record):
     as down, so it stays the average. rust/src/seasons.rs draws them."""
 
     # A run is in one season: it brings up to so many percent more or less than usual.
-    season_percent: Annotated[int, Field(strict=True, ge=0, le=90)]
-    week_percent: Annotated[int, Field(strict=True, ge=0, le=90)]  # a week, more than its season
+    season_percent: int
+    week_percent: int  # a week, more than its season
     # In a week a model is asked for up to so many times as often as usual, or as seldom.
-    model_times: Annotated[float, Field(strict=True, ge=1, le=10)]
+    model_times: float
     # One for each entry above: "invented", or where it was found.
     where_from: Frozen[Name]
 
@@ -422,18 +358,18 @@ class Reputation(_Record):
     """Late orders cost reputation, and with it future orders (D-066). In points: with 100 every
     customer orders, with 95 only 95%. rust/src/reputation.rs has the rules."""
 
-    starts_at: Percent
+    starts_at: int
     # After each week. The first one if as many bikes were late as a usual week brings
     # (`bikes_per_day` x 5): each late bike takes off the same part of it.
-    falls_if_all_are_late: Percent
-    rises_if_none_is_late: Annotated[int, Field(strict=True, gt=0, le=100)]
+    falls_if_all_are_late: int
+    rises_if_none_is_late: int
     # One for each entry above: "invented", or where it was found.
     where_from: Frozen[Name]
 
 
 class Factory(_Record):
     shifts: Frozen[Shift]
-    bikes_per_day: Count
+    bikes_per_day: int
     new_orders: NewOrders | None = None  # without it, no days can be generated
     # These are not written out if they are not allowed, for the reason that
     # `waiting_places_per_machine` gives.
@@ -451,16 +387,14 @@ class Factory(_Record):
     )
     # Whoever runs the factory may start nothing although a job or a repair could start
     # (rust/src/waiting.rs). Not written out if not allowed, as above.
-    people_may_wait: Annotated[bool, Field(strict=True)] = Field(
-        default=False, exclude_if=lambda may: not may
-    )
-    step_time_variation_percent: Annotated[float, Field(strict=True, ge=0, le=100)]
+    people_may_wait: bool = Field(default=False, exclude_if=lambda may: not may)
+    step_time_variation_percent: float
     paint_change: PaintChange
-    steps: Annotated[tuple[Name, ...], Field(min_length=1)]  # in production order
+    steps: tuple[Name, ...]  # in production order
     # Step -> how many bikes can wait before it, for each of its machines (D-030). A step left out
     # has no limit. Without any, the field is not written out: the fingerprint of such a factory
     # (rules.py) stays the one it had before this field existed.
-    waiting_places_per_machine: FrozenOrEmpty[Count] = Field(
+    waiting_places_per_machine: Frozen[int] = Field(
         default_factory=lambda: FrozenMap({}), exclude_if=lambda places: not places
     )
     machines: tuple[Machine, ...]
@@ -470,8 +404,8 @@ class Factory(_Record):
     carts: Carts | None = Field(default=None, exclude_if=lambda carts: carts is None)
     models: Frozen[Model]
     workers: Frozen[Worker]
-    mechanics: FrozenOrEmpty[Mechanic]
-    breakdowns: FrozenOrEmpty[Breakdown]  # size -> how often in the whole factory, how long
+    mechanics: Frozen[Mechanic]
+    breakdowns: Frozen[Breakdown]  # size -> how often in the whole factory, how long
     score: Score
     # Without it the factory plays all the same, and nobody can say what it earns. Not written out
     # then, as above.
@@ -484,7 +418,7 @@ class Factory(_Record):
     orders_vary: OrdersVary | None = Field(default=None, exclude_if=lambda it: it is None)
     # For the reader: where the numbers of an entry were found, or that they are invented. `money`,
     # `stock`, `reputation` and `orders_vary` have their own. Not written out if empty, as above.
-    where_from: FrozenOrEmpty[Name] = Field(
+    where_from: Frozen[Name] = Field(
         default_factory=lambda: FrozenMap({}), exclude_if=lambda said: not said
     )
 
@@ -559,6 +493,16 @@ class Factory(_Record):
         return per_machine * sum(
             machine.bikes for machine in self.machines if step in machine.steps
         )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _ask_rust(cls, data: Any) -> Any:
+        """What is wrong, one line for each. A web page gets the same ones (rust/src/check.rs)."""
+        mistakes = bikefactory_core.factory_mistakes(data)
+        if mistakes:
+            lines = [f"{place}: {why}" if place else why for place, why in mistakes]
+            raise ValueError("\n".join(lines))
+        return data
 
     @model_validator(mode="after")
     def _check_references(self) -> "Factory":
