@@ -59,7 +59,7 @@ export type Area = {
 
 /** A worker or a mechanic. Not on shift and at no machine: at home. */
 export type Person = {
-  onShift: boolean;
+  onShift: boolean; // never in a week for which a seasonal worker was not asked
   machine?: number;
   waits: boolean; // on purpose: there is something to do
 };
@@ -81,6 +81,12 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
     onShift: start <= minuteOfDay && minuteOfDay < end,
     waits: minute < (latest(waits, minute, ({ from }) => from)?.until ?? 0),
   });
+  const week = weekOf(factory, Math.floor(minute / MINUTES_PER_DAY)) - 1;
+  const worker = (number: number): Person => {
+    const { onShift, waits } = person(workers[number].shift, moves.waits.workers[number]);
+    const comes = moves.seasonal.get(number)?.includes(week) ?? true;
+    return { onShift: onShift && comes, waits };
+  };
   const floor: Floor = {
     minute,
     machines: factory.machines.map((_, machine) => ({
@@ -88,7 +94,7 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
       state: "idle",
     })),
     areas: factory.areas.map(() => ({ onPaper: 0, lacking: 0, slots: [], full: false })),
-    workers: workers.map(({ shift }, number) => person(shift, moves.waits.workers[number])),
+    workers: workers.map((_, number) => worker(number)),
     mechanics: mechanics.map((shift, number) => person(shift, moves.waits.mechanics[number])),
   };
 

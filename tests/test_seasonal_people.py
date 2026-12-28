@@ -193,8 +193,8 @@ def test_a_new_ai_begins_with_everybody_and_a_small_change_can_send_somebody_hom
     for rule in Weights(before), new_network(1, with_season=True):
         assert not can_choose(rule, "seasonal people") and come(rule) == everybody
 
-    # A training of the network tries copies like these, and 6 to 17 of 20 send somebody home. If all
-    # or none did, there would be nothing to compare.
+    # A training of the network tries copies like these, and 6 to 17 of 20 send somebody home. If
+    # all or none did, there would be nothing to compare.
     luck, others = random.Random(1), []
     for seed in range(1, 7):
         numbers = new_network(seed, with_seasonal=True).numbers
