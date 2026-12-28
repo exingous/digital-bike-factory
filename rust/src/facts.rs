@@ -1072,6 +1072,7 @@ mod tests {
             now: NOW,
             orders_end: 2 * 1440 + 960,
             closes: 3 * 1440 + 960,
+            season: 100,
             reputation: 100.0,
             bikes: bikes.collect(),
             unfinished: vec![0, 1, 2, 3, 4, 6, 7, 8, 9, 10],

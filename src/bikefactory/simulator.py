@@ -26,6 +26,8 @@ from bikefactory.orders import (
 from bikefactory.rules import Network, Rule, Weights
 from bikefactory.stock import kinds, stock_for_rust
 
+USUAL_SEASON = bikefactory_core.USUAL_SEASON  # 100 percent of what is usual (D-072)
+
 # Real time in percent of the planned time: bike -> step -> percent.
 Variation = Mapping[str, Mapping[str, int]]
 
@@ -441,8 +443,8 @@ def _express_parts_for_rust(factory: Factory) -> "bikefactory_core._ExpressParts
 
 
 def _usual_work(factory: Factory) -> list[float]:
-    """What a day brings to each step, in base minutes. Every model is ordered as often as the
-    others: see runs.py."""
+    """What an average day brings to each step, in base minutes. Every model is ordered as often as
+    the others: see runs.py."""
     models = factory.models.values()
     return [
         statistics.fmean(model.minutes.get(step, 0) for model in models) * factory.bikes_per_day
@@ -547,6 +549,7 @@ def run_for_rust(
     days: Day | Sequence[Day],
     variation: Variation,
     breakdowns: Sequence[Breakdown],
+    season: int = USUAL_SEASON,
 ) -> "bikefactory_core._Run":
     """A run as Rust wants it, with a line for each bike."""
     orders = orders_in_a_row(days)
@@ -583,6 +586,7 @@ def run_for_rust(
         ],
         "needs_reputation": [order.needs_reputation for order in orders for _ in order.bikes],
         "days": 1 if isinstance(days, Day) else len(days),
+        "season": season,
     }
 
 
@@ -620,8 +624,10 @@ class Simulation:
         days: Day | Sequence[Day],
         variation: Variation,
         breakdowns: Sequence[Breakdown] = (),
+        season: int = USUAL_SEASON,
     ) -> None:
-        core = bikefactory_core.Simulation(**run_for_rust(factory, days, variation, breakdowns))
+        numbers = run_for_rust(factory, days, variation, breakdowns, season)
+        core = bikefactory_core.Simulation(**numbers)
         self._begin(factory, core, weeks_of_orders(days), lambda: days)
 
     @classmethod
@@ -663,6 +669,12 @@ class Simulation:
     def now(self) -> int:
         """Minutes since the first morning."""
         return self._core.now()
+
+    @property
+    def season(self) -> int:
+        """What it brings, in percent of what is usual (D-072). Everybody who runs the factory knows
+        it, and nothing else about the orders to come. 100 where they don't go up and down."""
+        return self._core.season()
 
     def to_buy(self) -> str | None:
         """The material that can be bought now (D-065). Asked before everything else: each morning,

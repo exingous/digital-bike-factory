@@ -6,6 +6,7 @@
 
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
 use crate::luck::Luck;
+use crate::seasons::{self, Demand, OrdersVary};
 use crate::simulator::Simulation;
 
 pub const WORKING_DAYS: u64 = 5; // in a week
@@ -30,6 +31,10 @@ pub struct LuckNumbers {
     pub step_time_variation_percent: f64,
     pub machines: u64,
     pub breakdowns: Vec<BreakdownSize>,
+    /// `None`: every week brings as many bikes, and all models equally. Left out of the files of the
+    /// website then.
+    #[cfg_attr(feature = "python", pyo3(default))]
+    pub orders_vary: Option<OrdersVary>,
 }
 
 /// The shortest and the longest wait. Rush orders have the same in all kinds of runs.
@@ -115,6 +120,8 @@ pub struct MadeUpRun {
     pub breakdowns: Vec<Breakdown>,
     /// Those with orders and those to finish.
     pub days: u64,
+    /// See `seasons.rs`.
+    pub season: u64,
 }
 
 /// What one customer wants: some bikes that are all the same.
@@ -158,13 +165,19 @@ impl MadeUpRun {
         // Each week of orders has luck of its own, and so have the reputations that they need. The
         // step times have one for the whole run, and so has each size of breakdown.
         let whose = format!("{} {number}", pool.name());
+        let vary = numbers.orders_vary.as_ref();
+        let season = vary.map_or(seasons::USUAL, |vary| vary.season(&whose));
+        let usual = WORKING_DAYS * numbers.bikes_per_day;
         let mut orders = Vec::new();
         for week in 0..days.div_ceil(WORKING_DAYS) {
+            let demand = vary.map_or(Demand::usual(usual), |vary| {
+                vary.week(season, usual, numbers.models, &whose, week)
+            });
             let luck = Luck::of(&format!("orders of {whose}, week {week}"));
             let needs = Luck::of(&format!(
                 "reputation for the orders of {whose}, week {week}"
             ));
-            orders.extend(week_of_orders(numbers, kind, week, luck, needs));
+            orders.extend(week_of_orders(numbers, kind, week, demand, luck, needs));
         }
         orders.retain(|order| order.each.release < days * MINUTES_PER_DAY);
         let bikes = orders.iter().map(|order| order.quantity as usize).sum();
@@ -179,6 +192,7 @@ impl MadeUpRun {
                 &whose,
             ),
             days: days + DAYS_TO_FINISH,
+            season,
             orders,
         })
     }
@@ -191,7 +205,8 @@ impl MadeUpRun {
         let needs = |order: &BikesOrdered| vec![order.needs_reputation; order.quantity as usize];
         let needs = self.orders.iter().flat_map(needs).collect();
         let (percents, breakdowns) = (self.percents.clone(), self.breakdowns.clone());
-        Simulation::new(factory, bikes, percents, breakdowns, needs, self.days)
+        let (days, season) = (self.days, self.season);
+        Simulation::new(factory, bikes, percents, breakdowns, needs, days, season)
     }
 }
 
@@ -201,6 +216,7 @@ fn week_of_orders(
     numbers: &LuckNumbers,
     kind: Kind,
     week: u64,
+    demand: Demand,
     mut luck: Luck,
     mut needs: Luck,
 ) -> Vec<BikesOrdered> {
@@ -212,7 +228,7 @@ fn week_of_orders(
     };
     let monday = week * WORKING_DAYS * MINUTES_PER_DAY;
     let mut orders = Vec::new();
-    let mut bikes_to_come = WORKING_DAYS * numbers.bikes_per_day;
+    let mut bikes_to_come = demand.bikes;
     while bikes_to_come > 0 {
         let quantity = size_of_an_order(&numbers.orders_by_size, &mut luck).min(bikes_to_come);
         bikes_to_come -= quantity;
@@ -228,7 +244,7 @@ fn week_of_orders(
         let wait = shortest + luck.share() * (longest - shortest);
         let wait = (wait * numbers.open_minutes as f64).round().max(1.0) as u64;
         let each = Order {
-            model: luck.below(numbers.models) as usize,
+            model: demand.model(numbers.models, &mut luck),
             release,
             deadline: after_open_minutes(numbers.open_minutes, release, wait),
             colour: Some(luck.below(numbers.colours) as usize),

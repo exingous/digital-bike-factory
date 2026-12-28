@@ -17,6 +17,9 @@ pub struct Floor {
     pub orders_end: u64,
     /// The last closing of the run. From then on nobody works any more.
     pub closes: u64,
+    /// What this season brings, in percent of what is usual (D-072). Everybody in a factory knows that, and
+    /// it is all that is known of the orders to come. 100 where they don't go up and down.
+    pub season: u64,
     /// In points, since the last Monday morning (D-066). Always 100 in a factory without that rule.
     pub reputation: f64,
     /// In order of arrival.

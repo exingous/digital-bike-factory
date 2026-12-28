@@ -19,6 +19,7 @@ from bikefactory.factory import DataError, Factory, WorkingDays, minute_of_day
 from bikefactory.orders import MINUTES_PER_DAY, WORKING_DAYS, Day, open_minutes, orders_in_a_row
 from bikefactory.rules import _fingerprint, learned_in
 from bikefactory.simulator import (
+    USUAL_SEASON,
     Breakdown,
     Simulation,
     Variation,
@@ -56,10 +57,11 @@ class Run:
     days: tuple[Day, ...]
     variation: Variation
     breakdowns: tuple[Breakdown, ...]
+    season: int = USUAL_SEASON  # what it brings, in percent of what is usual (D-072)
 
     def start(self) -> Simulation:
         """The run at its first choice. Each call begins again from the first morning."""
-        return Simulation(self.factory, self.days, self.variation, self.breakdowns)
+        return Simulation(self.factory, self.days, self.variation, self.breakdowns, self.season)
 
 
 class Runs:
@@ -87,6 +89,7 @@ class Runs:
             all_days,
             named_variation(self.factory, bikes, made.percents()),
             tuple(named_breakdown(self.factory, numbers) for numbers in made.breakdowns()),
+            made.season(),
         )
 
     def started(self, numbers: Iterable[int], kind: Kind = "normal") -> list[Simulation]:
@@ -178,7 +181,7 @@ def luck_for_rust(factory: Factory) -> "bikefactory_core._Luck":
         return days.shortest, days.longest
 
     due = new.due_after_working_days
-    return {
+    numbers: bikefactory_core._Luck = {
         "models": len(factory.models),
         "colours": len(new.colours),
         "steps": len(factory.steps),
@@ -198,6 +201,13 @@ def luck_for_rust(factory: Factory) -> "bikefactory_core._Luck":
         "step_time_variation_percent": factory.step_time_variation_percent,
         "breakdowns": breakdown_sizes_for_rust(factory),
     }
+    if vary := factory.orders_vary:
+        numbers["orders_vary"] = {  # not even named where they don't
+            "season_percent": vary.season_percent,
+            "week_percent": vary.week_percent,
+            "model_times": vary.model_times,
+        }
+    return numbers
 
 
 @contextmanager

@@ -1,0 +1,14 @@
+{
+  "same_as": "factory.json",
+  "bikes_per_day": 200,
+  "orders_vary": {
+    "season_percent": 40,
+    "week_percent": 15,
+    "model_times": 2,
+    "where_from": {
+      "season_percent": "invented. In the shops of the United States June brings 14% of the bikes of a year, where 8% would be a usual month, and January 3 to 5% (PeopleForBikes and a shopping site, read in search results). A factory feels it less than a shop",
+      "week_percent": "invented",
+      "model_times": "invented"
+    }
+  }
+}

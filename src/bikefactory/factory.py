@@ -405,6 +405,19 @@ class Stock(_Record):
     where_from: Frozen[Name]
 
 
+class OrdersVary(_Record):
+    """Orders go up and down (D-072), and `bikes_per_day` is the average. Each number goes as far up
+    as down, so it stays the average. rust/src/seasons.rs draws them."""
+
+    # A run is in one season: it brings up to so many percent more or less than usual.
+    season_percent: Annotated[int, Field(strict=True, ge=0, le=90)]
+    week_percent: Annotated[int, Field(strict=True, ge=0, le=90)]  # a week, more than its season
+    # In a week a model is asked for up to so many times as often as usual, or as seldom.
+    model_times: Annotated[float, Field(strict=True, ge=1, le=10)]
+    # One for each entry above: "invented", or where it was found.
+    where_from: Frozen[Name]
+
+
 class Reputation(_Record):
     """Late orders cost reputation, and with it future orders (D-066). In points: with 100 every
     customer orders, with 95 only 95%. rust/src/reputation.rs has the rules."""
@@ -467,8 +480,10 @@ class Factory(_Record):
     stock: Stock | None = Field(default=None, exclude_if=lambda stock: stock is None)
     # Without it every order comes, however late the others were. Not written out then, as above.
     reputation: Reputation | None = Field(default=None, exclude_if=lambda it: it is None)
+    # Without it every week brings as many orders. Not written out then, as above.
+    orders_vary: OrdersVary | None = Field(default=None, exclude_if=lambda it: it is None)
     # For the reader: where the numbers of an entry were found, or that they are invented. `money`,
-    # `stock` and `reputation` have their own. Not written out if empty, as above.
+    # `stock`, `reputation` and `orders_vary` have their own. Not written out if empty, as above.
     where_from: FrozenOrEmpty[Name] = Field(
         default_factory=lambda: FrozenMap({}), exclude_if=lambda said: not said
     )
@@ -560,6 +575,7 @@ class Factory(_Record):
             *_wrong_money(self),
             *_wrong_stock(self),
             *_wrong_reputation(self),
+            *_wrong_ups_and_downs(self),
         ]
         errors = errors or [*_wrong_large_machines(self), *_too_small_a_warehouse(self)]
         if errors:
@@ -768,7 +784,16 @@ def _wrong_reputation(factory: Factory) -> list[str]:
     return errors
 
 
-def _unknown_sources(field: str, record: Stock | Reputation) -> list[str]:
+def _wrong_ups_and_downs(factory: Factory) -> list[str]:
+    if factory.orders_vary is None:
+        return []
+    errors = _unknown_sources("orders_vary", factory.orders_vary)
+    if factory.new_orders is None:
+        errors.append("orders_vary: needs `new_orders`, which says what the orders are like")
+    return errors
+
+
+def _unknown_sources(field: str, record: Stock | Reputation | OrdersVary) -> list[str]:
     numbers = [name for name in type(record).model_fields if name != "where_from"]
     if sorted(record.where_from) == sorted(numbers):
         return []
@@ -873,9 +898,14 @@ def _load[R: _Record](
 
     try:
         data = _read(path)
-        if record is Factory and isinstance(data, dict) and "same_as" in data:
-            # Beside this file. What this one says itself goes first.
-            data = _read(Path(path).parent / str(data.pop("same_as"))) | data
+        others: set[str] = set()
+        while record is Factory and isinstance(data, dict) and "same_as" in data:
+            # Beside this file, and it can name another one. What this one says itself goes first.
+            other = str(data.pop("same_as"))
+            if other in others:
+                raise ValueError(f"same_as: '{other}' is the same as itself")
+            others.add(other)
+            data = _read(Path(path).parent / other) | data
         return record.model_validate(data, context=context)
     except ValidationError as error:
         raise invalid(_describe(error)) from error

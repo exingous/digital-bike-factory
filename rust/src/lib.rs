@@ -28,6 +28,7 @@ pub mod published;
 pub mod reputation;
 pub mod rules;
 pub mod score;
+pub mod seasons;
 pub mod simulator;
 pub mod sooner;
 pub mod stays;

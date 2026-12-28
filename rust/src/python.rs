@@ -30,6 +30,7 @@ mod bikefactory_core {
     use crate::play_many::Game;
     use crate::rules::Rule;
     use crate::score::Summary;
+    use crate::seasons;
     use crate::simulator::{self, BlockedBike, What};
     use crate::sooner::Help;
     use crate::stock::{Delivery, Used};
@@ -44,6 +45,8 @@ mod bikefactory_core {
     const WEEKS: u64 = made_up::WEEKS;
     #[pymodule_export]
     const DAYS_TO_FINISH: u64 = made_up::DAYS_TO_FINISH;
+    #[pymodule_export]
+    const USUAL_SEASON: u64 = seasons::USUAL;
     /// How many `with training` blocks are open. An environment variable, because the processes
     /// started inside a block get a copy of it: their test runs are closed too.
     #[pymodule_export]
@@ -360,6 +363,10 @@ mod bikefactory_core {
             orders.map(|order| order.needs_reputation).collect()
         }
 
+        fn season(&self) -> u64 {
+            self.0.season
+        }
+
         fn percents(&self) -> Vec<Vec<u64>> {
             self.0.percents.clone()
         }
@@ -411,10 +418,11 @@ mod bikefactory_core {
             breakdowns: Vec<Breakdown>,
             needs_reputation: Vec<f64>,
             days: u64,
+            season: u64,
         ) -> PyResult<Simulation> {
             let factory = Factory::new(factory).map_err(PyValueError::new_err)?;
             let needs = needs_reputation;
-            simulator::Simulation::new(factory, orders, percents, breakdowns, needs, days)
+            simulator::Simulation::new(factory, orders, percents, breakdowns, needs, days, season)
                 .map(Simulation)
                 .map_err(PyValueError::new_err)
         }
@@ -425,6 +433,10 @@ mod bikefactory_core {
 
         fn now(&self) -> u64 {
             self.0.floor().now
+        }
+
+        fn season(&self) -> u64 {
+            self.0.floor().season
         }
 
         /// The kind of help, as the log names it, and the numbers of the part, the call or the

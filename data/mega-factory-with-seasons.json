@@ -1,0 +1,14 @@
+{
+  "same_as": "mega-factory.json",
+  "bikes_per_day": 1000,
+  "orders_vary": {
+    "season_percent": 40,
+    "week_percent": 15,
+    "model_times": 2,
+    "where_from": {
+      "season_percent": "as in factory-with-seasons.json",
+      "week_percent": "as in factory-with-seasons.json",
+      "model_times": "as in factory-with-seasons.json"
+    }
+  }
+}

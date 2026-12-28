@@ -14,6 +14,7 @@ use crate::map::Drawing;
 use crate::money::{EachDay, LatePenalty, MoneyNumbers};
 use crate::reputation::ReputationRules;
 use crate::score::ScoreRules;
+use crate::seasons::OrdersVary;
 use crate::stays::StayRules;
 use crate::stock::{MaterialNumbers, StockNumbers};
 use wasm_bindgen::convert::TryFromJsValue;
@@ -195,6 +196,11 @@ by_name!(LuckNumbers {
     step_time_variation_percent,
     machines,
     breakdowns
+} or none { orders_vary });
+by_name!(OrdersVary {
+    season_percent,
+    week_percent,
+    model_times
 });
 by_name!(DueAfter {
     calm,
