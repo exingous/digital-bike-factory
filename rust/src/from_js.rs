@@ -14,6 +14,7 @@ use crate::map::Drawing;
 use crate::money::{EachDay, LatePenalty, MoneyNumbers};
 use crate::reputation::ReputationRules;
 use crate::score::ScoreRules;
+use crate::seasonal::{SeasonalNumbers, SeasonalShift};
 use crate::seasons::OrdersVary;
 use crate::simulator::Plan;
 use crate::stays::StayRules;
@@ -99,7 +100,7 @@ by_name!(FactoryNumbers {
     usual_work,
     conversions,
     money
-} or none { express_parts, mechanic_stays, mechanic_called_in, stock, reputation, large_machines, people_may_wait });
+} or none { express_parts, mechanic_stays, mechanic_called_in, stock, reputation, large_machines, people_may_wait, seasonal });
 by_name!(LargeNumbers {
     machine,
     also,
@@ -109,6 +110,12 @@ by_name!(LargeNumbers {
     minutes,
     paint_change_minutes
 });
+by_name!(SeasonalNumbers {
+    price_of_an_hour,
+    bikes_per_day,
+    shifts
+});
+by_name!(SeasonalShift { shift, people });
 by_name!(ReputationRules {
     starts_at,
     falls_if_all_are_late,

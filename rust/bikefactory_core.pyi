@@ -2,7 +2,8 @@
 
 The dicts are the structs of src/factory.rs, src/call_in.rs, src/carts.rs, src/conversion.rs,
 src/express.rs, src/large.rs, src/made_up.rs, src/map.rs, src/money.rs, src/reputation.rs,
-src/score.rs, src/seasons.rs, src/stays.rs and src/stock.rs, which explain each key.
+src/score.rs, src/seasonal.rs, src/seasons.rs, src/stays.rs and src/stock.rs, which explain each
+key.
 """
 
 from collections.abc import Mapping, Sequence
@@ -105,6 +106,15 @@ class _LargeMachine(TypedDict):
     minutes: int | None
     paint_change_minutes: int | None
 
+class _SeasonalShift(TypedDict):
+    shift: _Shift
+    people: Sequence[int]
+
+class _Seasonal(TypedDict):
+    price_of_an_hour: int
+    bikes_per_day: int
+    shifts: Sequence[_SeasonalShift]
+
 class _Factory(TypedDict):
     machine_steps: Sequence[int]
     base_minutes: Sequence[Sequence[int | None]]
@@ -125,6 +135,7 @@ class _Factory(TypedDict):
     reputation: NotRequired[_Reputation]
     large_machines: NotRequired[Sequence[_LargeMachine]]
     people_may_wait: NotRequired[bool]
+    seasonal: NotRequired[_Seasonal]
     money: _Money | None
 
 class _Order(TypedDict):
@@ -232,6 +243,9 @@ _UsedEvent = tuple[int, Literal["used"], _Used, None]
 _MissingEvent = tuple[int, Literal["missing", "there again"], tuple[int | None, int], None]
 # Is it a worker, or a mechanic? Then the place in the list of those.
 _WaitEvent = tuple[int, Literal["waits", "waits no more"], tuple[bool, int], None]
+
+# The week, the shift among those with seasonal people, and how many of them come.
+_AskedForEvent = tuple[int, Literal["asked for"], tuple[int, int, int], None]
 
 # What money can do now for a broken machine, named as in the log.
 _Help = (
@@ -458,6 +472,9 @@ class Simulation:
     def season(self) -> int:
         """What it brings, in percent of what is usual."""
     def repairs(self) -> list[_Repair]: ...
+    def to_plan(self) -> tuple[int, int] | None:
+        """A week, from 0, and a shift among those with seasonal people."""
+    def ask_for(self, people: int) -> None: ...
     def to_buy(self) -> int | None:
         """The material that can be bought now, by its place in the factory file."""
     def buy(self, by_express: int, normally: int) -> None: ...
@@ -501,4 +518,5 @@ class Simulation:
         | _UsedEvent
         | _MissingEvent
         | _WaitEvent
+        | _AskedForEvent
     ]: ...

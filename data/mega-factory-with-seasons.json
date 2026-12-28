@@ -10,5 +10,61 @@
       "week_percent": "as in factory-with-seasons.json",
       "model_times": "as in factory-with-seasons.json"
     }
+  },
+  "seasonal_people": {
+    "people": [
+      "Greta", "Nina", "Fiona", "Stella", "Helena", "Omar", "Ida", "Priya",
+      "Ivan", "Sacha", "Igor", "Robin", "Irene", "Rui", "Hoang", "Thea",
+      "Jana", "Selim", "Jasmin", "Yara", "Frida", "Timo", "Georg", "Nils"
+    ],
+    "wage_an_hour": 33,
+    "where_from": {
+      "people": "invented: 24 of 120, 12 in each shift, most of them at the assembly stations. Without them somebody of each shift still knows each step",
+      "wage_an_hour": "as in factory-with-seasons.json"
+    }
+  },
+  "money": {
+    "currency": "$",
+    "bikes": {
+      "City":       { "price": 288, "materials": 228 },
+      "Kids":       { "price": 144, "materials": 119 },
+      "Road":       { "price": 540, "materials": 428 },
+      "Gravel":     { "price": 504, "materials": 390 },
+      "Mountain":   { "price": 486, "materials": 380 },
+      "E-City":     { "price": 702, "materials": 560 },
+      "E-Mountain": { "price": 1080, "materials": 855 },
+      "Cargo":      { "price": 756, "materials": 603 },
+      "Folding":    { "price": 360, "materials": 285 },
+      "Tandem":     { "price": 612, "materials": 513 },
+      "BMX":        { "price": 189, "materials": 147 },
+      "Race":       { "price": 900, "materials": 684 }
+    },
+    "rush_order_pays_percent_more": 15,
+    "late_order_costs_percent": { "each_day": 5, "at_most": 50 },
+    "paint_for_a_colour_change": 150,
+    "energy_for_a_machine_hour": 24.00,
+    "repair_parts": { "small": 300, "medium": 1200, "large": 7500 },
+    "express_part": 3000,
+    "hour_of_work_after_the_shift": 45,
+    "hour_of_a_mechanic_who_stays": 54,
+    "hour_of_a_mechanic_called_in": 54,
+    "conversion_of_a_machine": 400,
+    "wages_an_hour": { "worker": 30, "mechanic": 36 },
+    "each_day": { "rent": 12800, "wear_of_the_machines": 16000, "insurance_and_office": 12000 },
+    "where_from": {
+      "bikes": "invented: 10% less than in the small factory, because large chains of shops buy here. The materials cost 5% less, because it buys 5 times as much",
+      "rush_order_pays_percent_more": "invented",
+      "late_order_costs_percent": "invented: as in the small factory (D-071)",
+      "paint_for_a_colour_change": "invented: 5 times the small factory, a tunnel has more to clean than a booth",
+      "energy_for_a_machine_hour": "invented: 5 times the small factory",
+      "repair_parts": "invented: 3 times the small factory, the machines are larger",
+      "express_part": "30% more for the hurry (Intralox) is $2,250 for the parts of a large repair here, and a van that drives 300 miles in 6 hours costs $750 (Warp, AirFreight). Links in research_notes/choices",
+      "hour_of_work_after_the_shift": "invented: one and a half times the wage",
+      "hour_of_a_mechanic_who_stays": "one and a half times the wage, as US law asks after 40 hours a week (Department of Labor). At most 4 hours: invented, and 12 hours of rest are left before the next shift, where the European Union asks for 11. Links in research_notes/choices",
+      "hour_of_a_mechanic_called_in": "4 hours at least at one and a half times the wage is a usual clause (Law Insider). There within the hour: invented. 11 hours of rest between two days of work, as in the European Union. Links in research_notes/choices",
+      "conversion_of_a_machine": "invented: as in the small factory, because only the tables for decals can be converted",
+      "wages_an_hour": "invented: what an hour costs the factory, with all that comes on top of the pay",
+      "each_day": "rent: as much for each square metre as in the small factory. The rest is invented: insurance and office 3 times the small one, wear of the machines 8 times. Lower than in mega-factory.json, because it builds 1,000 bikes a day and no longer 1,250, so that a quiet season earns money when it is run well (D-073)"
+    }
   }
 }

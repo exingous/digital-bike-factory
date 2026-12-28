@@ -38,6 +38,7 @@ from bikefactory.rules import (
     when_it_waits,
 )
 from bikefactory.simulator import (
+    AskedForEvent,
     BlockedEvent,
     DeliveryEvent,
     Event,
@@ -62,6 +63,7 @@ def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     numbers = run_numbers(factory, days, run)
     at = partial(clock, day_start=factory.opens, several_days=len(days) > 1)
     parts = [_headline(factory, numbers, days), *_weeks(factory, numbers, run)]
+    parts += _seasonal_people(factory, run, log)
     parts += _bikes(factory, numbers, log, at)
     parts += _reputation(factory, numbers, run, len(days))
     parts.append(_steps(factory, numbers))
@@ -89,6 +91,7 @@ _CHOICES = (
     ("How much to buy of this material?", "bought", "buying"),
     ("Who else comes to a large machine?", None, None),
     ("Which bike goes in too, or start?", "goes in too", "goes in too"),
+    ("How many seasonal people come?", None, "seasonal people"),
 )
 
 
@@ -105,6 +108,7 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
         factory.stock,
         any(machine.people > 1 for machine in factory.machines),
         any(machine.bikes > 1 for machine in factory.machines),
+        factory.seasonal_people,
     )
     log = run.log()
     happened = Counter[str](event.what for event in log if not isinstance(event, DeliveryEvent))
@@ -130,7 +134,7 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
         if factory.people_may_wait and can_choose(rule, facts)
     ]
     nothing = [0 if yes in says_no else only_one[yes] for yes in ("choice", "sent")]
-    nothing += [run.conversions_unseen(), 0, 0, 0, 0, only_one["helps"], 0]
+    nothing += [run.conversions_unseen(), 0, 0, 0, 0, only_one["helps"], 0, 0]
     rows = []
     kinds = zip(_CHOICES, exists, run.choices_made(), nothing, strict=True)
     for (question, yes, facts), there_is, asked, no_choice in kinds:
@@ -143,6 +147,8 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
             rows.append([question, asked, "", 0, said_yes, "the simple rule"])
         elif facts == "goes in too":
             rows.append([question, asked, "", 0, said_yes, "nobody, always full"])
+        elif facts == "seasonal people":
+            rows.append([question, asked, "", 0, said_yes, "nobody, all come"])
         else:
             rows.append([question, asked, "", 0, said_yes, "nobody, always no"])
     headers = ["Choice", "Asked", "Nothing to choose", "Answered", "Yes", "By"]
@@ -374,6 +380,39 @@ def _weeks(factory: Factory, numbers: RunNumbers, run: Simulation) -> list[str]:
     ]
     weeks = table(["Week", "Ordered", "Built", "Left"], rows, right=range(1, 4))
     return [f"{text}:\n{weeks}\nLeft: ordered by the end of that week, and not built yet."]
+
+
+def _seasonal_people(factory: Factory, run: Simulation, log: Sequence[Event]) -> list[str]:
+    """How many came each week, as long as somebody was paid (D-073), and what they cost."""
+    rules, entries = factory.seasonal_people, run.entries()
+    if rules is None or entries is None or factory.money is None:
+        return []
+    came = {(it.week, it.shift): it.people for it in log if isinstance(it, AskedForEvent)}
+    paid = Counter[int]()
+    for entry in entries:
+        paid[entry.minute // (WORKING_DAYS * MINUTES_PER_DAY) + 1] += (
+            -entry.cents if entry.reason == "seasonal people" else 0
+        )
+    # Everybody is paid until the last bike is finished.
+    last = max(entry.minute for entry in entries if entry.reason == "rent")
+    weeks = last // (WORKING_DAYS * MINUTES_PER_DAY) + 1
+    currency = factory.money.currency
+    shifts = {shift: len(factory.seasonal_in(shift)) for shift in factory.shifts}
+    shifts = {shift: people for shift, people in shifts.items() if people}
+    rows = [
+        [
+            week,
+            *(f"{came[week, shift]} of {people}" for shift, people in shifts.items()),
+            amount(paid[week], currency),
+        ]
+        for week in range(1, weeks + 1)
+    ]
+    rows.append(["All", *("" for _ in shifts), amount(paid.total(), currency)])
+    each = amount(round(rules.wage_an_hour * 100), currency)
+    return [
+        f"Seasonal people, who only come in the weeks when they are asked for, at {each} an hour:\n"
+        + table(["Week", *shifts, "Cost"], rows, right=range(1, len(shifts) + 2))
+    ]
 
 
 def _bikes(

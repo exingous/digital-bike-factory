@@ -231,11 +231,13 @@ def _shifts(factory: Factory) -> str:
             name,
             f"{shift.start} to {shift.end}",
             sum(worker.shift == name for worker in factory.workers.values()),
+            *([len(factory.seasonal_in(name))] if factory.seasonal_people else []),
             ", ".join(who for who, m in factory.mechanics.items() if m.shift == name) or "-",
         ]
         for name, shift in factory.shifts.items()
     ]
-    return table(["Shift", "Hours", "Workers", "Mechanics"], rows)
+    seasonal = ["Of them seasonal"] if factory.seasonal_people else []
+    return table(["Shift", "Hours", "Workers", *seasonal, "Mechanics"], rows)
 
 
 def _steps(factory: Factory) -> str:

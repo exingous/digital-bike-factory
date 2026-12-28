@@ -107,6 +107,7 @@ export type Event = { minute: number } & (
   | CallEvent
   | MaterialEvent
   | WaitEvent
+  | AskedForEvent
 );
 // `order` is one bike in all of them: to Rust each bike is an order of its own. Those of
 // one order follow each other, here and in `movesOf`.
@@ -203,6 +204,9 @@ type MaterialEvent =
 /** Somebody who could have started a job or a repair waits on purpose from now on, or no more. */
 type WaitEvent = { what: "waits" | "waits no more"; isWorker: boolean; person: number };
 
+/** So many seasonal people come in this week, from 0, to this shift of those that have some (D-073). */
+type AskedForEvent = { what: "asked for"; week: number; shift: number; people: number };
+
 const NUMBERS_PER_ORDER = 6;
 
 /** Makes up the weeks with this number, the same as `--pool website` in Python. `start`: the first
@@ -279,6 +283,7 @@ const REASONS = [
   "express material",
   "material left",
   "lost customers",
+  "seasonal people",
 ] as const;
 export type Reason = (typeof REASONS)[number];
 const NUMBERS_PER_ENTRY = 5;
@@ -379,6 +384,7 @@ const KINDS = [
   "goes in too",
   "waits",
   "waits no more",
+  "asked for",
 ] as const;
 const NUMBERS_PER_EVENT = 11;
 
@@ -412,6 +418,9 @@ function readEvents(log: Uint32Array): Event[] {
       case "waits":
       case "waits no more":
         events.push({ minute, what, isWorker: about(0) === 1, person: about(1) });
+        break;
+      case "asked for":
+        events.push({ minute, what, week: about(0), shift: about(1), people: about(2) });
         break;
       case "blocked":
       case "spot taken":

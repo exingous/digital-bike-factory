@@ -241,6 +241,17 @@ class WaitEvent:
 
 
 @dataclass(frozen=True)
+class AskedForEvent:
+    """So many seasonal people come to this shift in this week (D-073)."""
+
+    minute: int
+    what: Literal["asked for"]
+    week: int  # from 1
+    shift: str
+    people: int
+
+
+@dataclass(frozen=True)
 class InStock:
     """One material at one moment."""
 
@@ -276,6 +287,7 @@ Event = (
     | UsedEvent
     | MissingEvent
     | WaitEvent
+    | AskedForEvent
 )
 
 
@@ -462,6 +474,8 @@ def colours_of(factory: Factory, orders: Sequence[Order]) -> list[str | None]:
 class Simulation:
     """One day, or several in a row, that stops at every choice.
 
+    `to_plan()` is a week and a shift for which seasonal people can be asked now, and `ask_for(...)`
+    says how many come. When there is none,
     `to_buy()` is the material that can be bought now, each morning one after the other, and
     `buy(...)` says how much of it. When there is none, `help()` is what money can do now for a
     broken machine: a part that a van could bring, a mechanic who could be called in, or one who
@@ -524,6 +538,7 @@ class Simulation:
         self._mechanics = list(factory.mechanics)
         self._sizes = list(factory.breakdowns)
         self._materials = [kind.name for kind in kinds(factory)]
+        self._seasonal = [shift for shift in factory.shifts if factory.seasonal_in(shift)]
 
     @cached_property
     def _orders(self) -> list[str]:
@@ -541,8 +556,19 @@ class Simulation:
         it, and nothing else about the orders to come. 100 where they don't go up and down."""
         return self._core.season()
 
+    def to_plan(self) -> tuple[int, str] | None:
+        """The week, from 1, and the shift for which seasonal people can be asked now (D-073). Asked
+        before everything else: each Monday morning for the week after, and on the first one of the
+        run for that week too. None in a factory without them."""
+        asked = self._core.to_plan()
+        return None if asked is None else (asked[0] + 1, self._seasonal[asked[1]])
+
+    def ask_for(self, people: int) -> None:
+        """So many seasonal people come then: the first ones of the factory file."""
+        self._core.ask_for(people)
+
     def to_buy(self) -> str | None:
-        """The material that can be bought now (D-065). Asked before everything else: each morning,
+        """The material that can be bought now (D-065). Asked before all that follows: each morning,
         when the deliveries are in, every material once. None in a factory without stock."""
         material = self._core.to_buy()
         return None if material is None else self._materials[material]
@@ -675,6 +701,11 @@ class Simulation:
                 is_worker, place = event[2]
                 person = (self._workers if is_worker else self._mechanics)[place]
                 events.append(WaitEvent(event[0], event[1], person, is_worker))
+            elif event[1] == "asked for":
+                week, shift, people = event[2]
+                events.append(
+                    AskedForEvent(event[0], event[1], week + 1, self._seasonal[shift], people)
+                )
             elif event[1] in ("converting", "converted", "not converted"):
                 conversion = self._named_conversion(event[2])
                 events.append(ConversionEvent(event[0], event[1], conversion, event[3]))

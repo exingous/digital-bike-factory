@@ -63,6 +63,7 @@ from bikefactory.rules import (
 )
 from bikefactory.runs import Kind, Pool, Run, Runs, luck_for_rust, training
 from bikefactory.simulator import (
+    AskedForEvent,
     Breakdown,
     BreakdownEvent,
     CallEvent,
@@ -538,7 +539,8 @@ def test_the_browser_makes_up_the_same_runs_as_python_but_never_a_test_run() -> 
         ("tuning", 1, "hard", factory),
         ("tuning", 1, "hard", with_rule),  # many are late, so some orders never come
         ("training", 999_999_999, "calm", factory),
-        # What the simple rule buys says whether the browser knows the season too.
+        # What the simple rule buys, and how many seasonal people it asks for, says whether the
+        # browser knows the season too.
         ("website", 5, "normal", with_seasons),
     ]
     *answers, test_run, half, unknown = ask_node(
@@ -623,6 +625,7 @@ def _in_numbers(run: Run, log: list[Event]) -> Iterator[dict[str, Any]]:
         "mechanic": list(factory.mechanics),
         "size": list(factory.breakdowns),
         "material": [kind.name for kind in kinds(factory)],
+        "shift": [shift for shift in factory.shifts if factory.seasonal_in(shift)],
     }
     places = {key: {name: n for n, name in enumerate(names)} for key, names in lists.items()}
     for event in log:
@@ -653,6 +656,8 @@ def _in_numbers(run: Run, log: list[Event]) -> Iterator[dict[str, Any]]:
             numbers[name] = places[key][value] if key in places else value
         if isinstance(event, RideEvent):
             numbers["cart"] -= 1  # Python counts carts from 1
+        if isinstance(event, AskedForEvent):
+            numbers["week"] -= 1  # and weeks
         yield numbers | {"minute": event.minute, "what": event.what}
 
 

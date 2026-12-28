@@ -25,6 +25,7 @@ Choice = Literal[
     "repair parts",
     "express part",
     "work after the shift",
+    "seasonal people",
     "mechanic who stays",
     "mechanic called in",
     "conversion",
@@ -204,7 +205,7 @@ def _each_day(factory: Factory) -> "bikefactory_core._EachDay":
 
 
 def wages_a_day(factory: Factory) -> int:
-    """In cents, for everybody's shift."""
+    """In cents, for everybody's shift, without the seasonal people."""
     return _each_day(factory)["wages"]
 
 

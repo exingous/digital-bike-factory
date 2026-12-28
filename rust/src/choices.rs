@@ -242,9 +242,8 @@ pub fn list_additions(factory: &Factory, floor: &Floor, loading: &Loading, jobs:
 }
 
 fn free_workers(factory: &Factory, floor: &Floor) -> Vec<usize> {
-    let is_present = |worker: usize| factory.numbers.workers[worker].shift.includes(floor.now);
     (0..floor.worker_is_busy.len())
-        .filter(|&worker| !floor.worker_is_busy[worker] && is_present(worker))
+        .filter(|&worker| !floor.worker_is_busy[worker] && floor.is_there(factory, worker))
         .collect()
 }
 
