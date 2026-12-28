@@ -23,8 +23,9 @@ export function Help(props: {
   players: Method[];
   week: number;
   isFlat: boolean;
+  isMine: boolean; // the visitor made this factory
 }) {
-  const { factory, players, week, isFlat } = props;
+  const { factory, players, week, isFlat, isMine } = props;
   const { numbers, machines, bikesPerDay, luck } = factory;
   const onAverage = luck.orders_vary
     ? " on average, in busy times more and in quiet ones fewer"
@@ -86,10 +87,12 @@ export function Help(props: {
         </p>
         <h2>Is this real?</h2>
         <p>
-          The factory is made up. These are the made-up weeks number {week}: three weeks of new
-          orders, and then the days to finish them. Your browser is playing them now, with the same
-          simulator that taught the neural network. Nobody who runs the factory has met them before.
-          Other weeks can end differently, so this proves little about who is better.
+          {isMine ? "The factory is yours, its orders are made up. " : "The factory is made up. "}
+          These are the made-up weeks number {week}: three weeks of new orders, and then the days to
+          finish them. Your browser is playing them now, with the same simulator that taught the
+          neural network. Nobody who runs the factory has met them before. Other weeks can end
+          differently, so this proves little about{" "}
+          {isMine ? "how good a factory is" : "who is better"}.
         </p>
         <p>
           The money counts from the first Monday morning. Wages and rent grow with every minute that

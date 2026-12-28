@@ -20,6 +20,12 @@ header p {
   margin-top: 8px;
   color: var(--quiet);
 }
+/* Another factory: my own. */
+button.mine {
+  margin-top: 14px;
+  padding: 0 16px;
+  pointer-events: auto;
+}
 h1 select {
   font-weight: 700;
 }

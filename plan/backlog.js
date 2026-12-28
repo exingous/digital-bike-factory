@@ -4041,10 +4041,10 @@ window.BACKLOG = {
      "user_story": "As the boss of a bike factory, I want to say what I have, so that everything after it is about my factory.",
      "description": "D-056, step 1. A clickable sketch exists. A typical factory is filled in.",
      "acceptance_criteria": [
-      "A button starts a new factory, from the small one, the mega one or an empty hall; place, move and take away machines; set people, bikes a day, room and money to invest",
+      "A button starts a new factory, from today's one or from an empty hall; place, move and take away machines; set people and bikes a day",
       "What can't work is said at once in plain words, like a step without a machine or a machine that no cart can reach",
-      "Past orders and finished jobs can be given as a file, and are optional: without them the page starts with usual numbers and says so",
-      "The factory can be saved, opened again and sent to somebody as a file"
+      "The factory can be saved, opened again and sent to somebody as a file",
+      "A week plays in that factory, run by the expert rule"
      ],
      "subtasks": [],
      "decision": null,
@@ -4063,6 +4063,43 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Take away a paint booth, add a welding machine, and watch a week in that factory",
+     "status": "done",
+     "result": {
+      "prs": [
+       111
+      ],
+      "model": "opus",
+      "tokens": 334398
+     }
+    },
+    {
+     "id": "E18-S12",
+     "title": "My factory: money, room, and what really happened",
+     "type": "feature",
+     "user_story": "As the boss of a bike factory, I want to add my money, my hall and my past orders, so that the advice is about my factory and not about usual numbers.",
+     "description": "D-056, step 1, second part of E18-S04. In two PRs: money to invest and the size of the hall with `machines_to_buy` (E13-S03), then past orders and finished jobs from a file. The mega factory is a third start once it has its 3D models (E19-S03). Later the seasons, the stock and the seasonal people of the example files belong here too: one short table each, filled in with usual numbers.",
+     "acceptance_criteria": [
+      "Money to invest, the prices of the machines and the size of the hall can be set",
+      "Past orders and finished jobs can be given as a file, and are optional: without them the page starts with usual numbers and says so",
+      "A file that makes no sense is refused with the line and the reason, and changes nothing"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E18-S04",
+      "E13-S03"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 200000,
+      "model": "opus",
+      "why": "well-defined feature",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "Give a file with three weeks of orders, and watch them come",
      "status": "todo"
     },
     {
@@ -5090,7 +5127,8 @@ window.BACKLOG = {
       "E06-S06",
       "E06-S07",
       "E06-S12",
-      "E18-S04"
+      "E18-S04",
+      "E18-S12"
      ],
      "priority": "must",
      "size": "M",

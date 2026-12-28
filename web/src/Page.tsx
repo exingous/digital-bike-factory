@@ -43,12 +43,16 @@ export function Page(props: {
   weeks: Weeks;
   first: Game;
   hall?: Coming; // the 3D, if this screen can show it
+  /** Opens the page where somebody puts a factory together, with this button. `isShown`: it is that one
+   * that plays here, from the first Monday morning on. */
+  mine?: { isShown: boolean; button: string; open: () => void };
 }) {
-  const { factory, methods, weeks, first } = props;
+  const { factory, methods, weeks, first, mine } = props;
   const { game, wanted, choose, problem } = useGame(weeks, first);
   const { hall, lose, note } = useHall(props.hall);
   const view = useRef<View>(null);
-  const time = useTime(START, SPEEDS[0].speed, first.week.days, factory.numbers.open_minutes);
+  const start = mine?.isShown ? 0 : START; // one sees the own factory fill up
+  const time = useTime(start, SPEEDS[0].speed, first.week.days, factory.numbers.open_minutes);
   const { now } = time;
   const day = Math.floor(now / MINUTES_PER_DAY); // 0 is the first Monday
   const morning = day * MINUTES_PER_DAY;
@@ -66,7 +70,7 @@ export function Page(props: {
   const { moves } = game.who;
   const floorOf = useMemo(() => rememberFloors(factory, moves), [factory, moves]);
   const [books, rivalBooks] = useMemo(
-    () => [game.who, game.rival].map(({ booksAt }) => booksAt(now)),
+    () => [game.who.booksAt(now), game.rival?.booksAt(now)] as const,
     [game, now],
   );
   const waits = useMemo(() => waitsOf(factory, moves), [factory, moves]);
@@ -77,6 +81,12 @@ export function Page(props: {
     return focusOn({ factory, moves, floor: floorOf(now) }, open.thing);
   }, [open, factory, moves, waits, floorOf, now]);
   const playerCalled = (who: string) => methods.find(({ name }) => name === who) ?? game.who.method;
+  const players = [
+    { title: game.who.method.title, moves: game.who.moves, books },
+    ...(game.rival && rivalBooks
+      ? [{ title: game.rival.method.title, moves: game.rival.moves, books: rivalBooks }]
+      : []),
+  ];
   const label = inWords(floorOf(now), clock(factory, now - morning));
 
   return (
@@ -86,26 +96,32 @@ export function Page(props: {
     >
       <header>
         <div>
-          <h1>
-            This bike factory is run by{" "}
-            <select
-              aria-label="Who runs the factory"
-              value={wanted.who}
-              onChange={({ target }) => {
-                if (open?.what === "learning") close();
-                choose({ week: wanted.week, who: target.value });
-              }}
-            >
-              {methods.toReversed().map(({ name }) => (
-                <option key={name} value={name}>
-                  {BRAINS[name].inTitle}
-                </option>
-              ))}
-            </select>
-          </h1>
+          {mine?.isShown ? (
+            <h1>My bike factory</h1>
+          ) : (
+            <h1>
+              This bike factory is run by{" "}
+              <select
+                aria-label="Who runs the factory"
+                value={wanted.who}
+                onChange={({ target }) => {
+                  if (open?.what === "learning") close();
+                  choose({ week: wanted.week, who: target.value });
+                }}
+              >
+                {methods.toReversed().map(({ name }) => (
+                  <option key={name} value={name}>
+                    {BRAINS[name].inTitle}
+                  </option>
+                ))}
+              </select>
+            </h1>
+          )}
           <p>
             {problem ??
-              (wanted.who === "network" ? (
+              (mine?.isShown ? (
+                "The expert rule runs it."
+              ) : wanted.who === "network" ? (
                 <button
                   type="button"
                   className="ask"
@@ -121,13 +137,15 @@ export function Page(props: {
                 aboutNow(playerCalled(wanted.who))
               ))}
           </p>
+          {mine && (
+            <button type="button" className="main mine" onClick={mine.open}>
+              {mine.button}
+            </button>
+          )}
         </div>
         <Results
           {...{ factory, now }}
-          rows={[
-            { ...game.who, title: game.who.method.title, books },
-            { ...game.rival, title: game.rival.method.title, books: rivalBooks },
-          ]}
+          rows={players}
           panel={{
             isOpen: isMoneyOpen,
             press: () => setOpen(isMoneyOpen ? undefined : { what: "money" }),
@@ -136,11 +154,7 @@ export function Page(props: {
       </header>
       {isMoneyOpen && (
         <SidePanel title="The money so far" onClose={close}>
-          <MoneyPanel
-            {...{ factory }}
-            who={{ title: game.who.method.title, moves: game.who.moves, books }}
-            rival={{ title: game.rival.method.title, moves: game.rival.moves, books: rivalBooks }}
-          />
+          <MoneyPanel {...{ factory }} who={players[0]} rival={players[1]} />
         </SidePanel>
       )}
       {open?.what === "thing" && (
@@ -193,8 +207,9 @@ export function Page(props: {
         {hall && <CameraButtons view={view} />}
         <Help
           factory={factory}
-          players={[game.who.method, game.rival.method]}
+          players={[game.who, game.rival].flatMap((one) => one?.method ?? [])}
           week={game.week.week}
+          isMine={mine?.isShown ?? false}
           isFlat={hall === undefined}
         />
       </footer>

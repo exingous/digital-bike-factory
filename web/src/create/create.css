@@ -1,0 +1,257 @@
+/* The page where somebody puts a factory together. */
+.create .orders {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  font-weight: 600;
+}
+.create .side thead th {
+  text-align: center;
+}
+.create .side table {
+  table-layout: auto;
+}
+.create .side :is(th, td) {
+  padding: 1px 0 1px 6px;
+}
+.create .side tbody th {
+  white-space: nowrap;
+  font-weight: 600;
+}
+.create .side td + td {
+  color: inherit;
+}
+.create .side .why td {
+  padding: 0;
+  text-align: left;
+  white-space: normal;
+}
+.create .side tfoot tr:first-child :is(th, td) {
+  padding-top: 6px;
+}
+.create .side tfoot :is(tr ~ tr) :is(th, td) {
+  border-top: 0;
+}
+
+/* A number between − and +. */
+.count {
+  display: inline-flex;
+  align-items: center;
+  float: right;
+  border-radius: 8px;
+  background: var(--rule);
+}
+.count input {
+  width: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.orders .count input {
+  width: 52px;
+}
+
+/* Why it can't work: beside the thing, and never by colour alone. */
+.create .side .mistake {
+  position: relative;
+  margin: 2px 0 8px;
+  padding: 6px 10px 6px 28px;
+  border-radius: 8px;
+  background: var(--rule);
+  color: var(--ink);
+  line-height: 1.35;
+}
+.create .mistake::before {
+  position: absolute;
+  top: 7px;
+  left: 8px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--sky);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  content: "!";
+}
+
+.create footer .main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  padding: 0 18px 0 14px;
+}
+.create .status {
+  flex: 1;
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+/* Above the square that was picked. */
+.above {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+}
+:is(.above, .below) .panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+  width: max-content;
+  max-width: 260px;
+  padding: 6px 8px 6px 14px;
+  pointer-events: auto;
+}
+.above .panel {
+  transform: translate(-50%, calc(-100% - 26px));
+}
+/* The flat hall is too low for it, so there it is below. */
+.below {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 10px);
+  right: 0;
+  left: 0;
+  display: grid;
+  justify-content: center;
+}
+.below .panel {
+  background: var(--sky);
+}
+:is(.above, .below) strong {
+  margin-right: 6px;
+}
+:is(.above, .below) .steps {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 2px;
+  margin-left: -8px;
+}
+:is(.above, .below) button {
+  min-height: 32px;
+  padding: 0 9px;
+}
+/* The square itself, on the flat picture. The 3D has its own edge. */
+.signs :is(.square, small) {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.signs .square::before {
+  position: absolute;
+  top: calc(40cqw / var(--columns)); /* a sign stands so much above the middle (FlatPicture.tsx) */
+  width: calc(100cqw / var(--columns));
+  aspect-ratio: 1;
+  border: 2.5px solid var(--accent);
+  border-radius: 6px;
+  content: "";
+  transform: translate(-50%, -50%);
+}
+.create .signs {
+  container-type: inline-size;
+}
+/* A small square has no room for the name of its step, so it has the number. */
+.signs small {
+  top: calc(40cqw / var(--columns));
+  display: grid;
+  place-content: center;
+  width: 0;
+  height: 0;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.signs small.machine {
+  color: #fff;
+}
+@container (min-width: 560px) {
+  .signs small {
+    display: none;
+  }
+}
+
+/* The first question. */
+.start {
+  width: min(660px, 100vw - 24px);
+}
+.starts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.starts button {
+  display: block;
+  padding: 14px;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--rule);
+  text-align: left;
+}
+.starts strong {
+  font-weight: 600;
+}
+.start p {
+  margin: 14px 0 0;
+}
+.starts span {
+  display: block;
+  color: var(--quiet);
+  font-weight: 400;
+}
+.starts svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 10px;
+  stroke: none;
+}
+.starts .wall {
+  fill: var(--rule);
+}
+.starts .machine {
+  fill: var(--accent);
+}
+.starts .area {
+  fill: var(--rule);
+}
+.start ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+/* The numbers are those on the floor of the hall. */
+.create .side small {
+  display: inline-block;
+  min-width: 15px;
+  color: var(--quiet);
+  font-weight: 400;
+}
+.create button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* Over the buttons of panel.css, which open a line of a table. */
+.side .count button {
+  display: inline-grid;
+  min-width: 24px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 8px;
+}
+.side .count button::before {
+  content: none;
+}
+.side .count button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
