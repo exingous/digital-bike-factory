@@ -129,9 +129,7 @@ def test_the_network_scores_each_option_beside_the_average_of_all_as_decided() -
         assert scores == pytest.approx(by_hand, rel=1e-4, abs=1e-4)
 
 
-def test_the_network_of_the_file_plays_and_only_with_the_facts_it_learned(
-    monkeypatch: pytest.MonkeyPatch, capsys: Output
-) -> None:
+def test_the_network_of_the_file_plays_and_only_with_the_facts_it_learned(capsys: Output) -> None:
     network = new_network(7)
     save_network(network, NETWORK_FILE, LARGE, {"seed": 7})
     week = Runs(LARGE, "tuning").run(1001).start()
@@ -152,10 +150,9 @@ def test_the_network_of_the_file_plays_and_only_with_the_facts_it_learned(
     with pytest.raises(DataError, match=rf"large\.json: number {len(network.numbers) - 1} "):
         load_network(Path("large.json"))
 
-    first, *others = bikefactory_core.facts()
-    monkeypatch.setattr(bikefactory_core, "facts", lambda: [("the weather", *first[1:]), *others])
     # A file from before D-046 also says how it learned to save paint. That is not the problem.
     old = json.loads(NETWORK_FILE.read_text("utf-8")) | {"saving_paint": {"seed": 1}}
+    old["trained"]["facts_fingerprint"] = "of other facts"
     NETWORK_FILE.write_text(json.dumps(old), "utf-8")
     assert main(RUN) == 2
     error = capsys.readouterr().err
