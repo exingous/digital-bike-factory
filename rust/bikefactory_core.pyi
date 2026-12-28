@@ -119,6 +119,12 @@ class _LearnedSpeeds(TypedDict):
     usual_jobs_at_the_start: int
     jobs_that_count: int
 
+class _Lessons(TypedDict):
+    lessons_needed: int
+    percent_longer: int
+    first_speed: float
+    jobs_to_usual_speed: int
+
 class _Factory(TypedDict):
     machine_steps: Sequence[int]
     base_minutes: Sequence[Sequence[int | None]]
@@ -141,6 +147,7 @@ class _Factory(TypedDict):
     people_may_wait: NotRequired[bool]
     seasonal: NotRequired[_Seasonal]
     learned_speeds: NotRequired[_LearnedSpeeds]
+    lessons: NotRequired[_Lessons]
     money: _Money | None
 
 class _Order(TypedDict):
@@ -277,6 +284,8 @@ _MachineEvent = tuple[
 ]
 _AskedForEvent = tuple[int, Literal["asked for"], tuple[int, int, int], None]
 _IllEvent = tuple[int, Literal["ill"], int, None]
+# The job, who learns along, and the number of this lesson.
+_LessonEvent = tuple[int, Literal["lesson", "lesson over"], tuple[_Trio, int, int], int | None]
 
 # What money can do now for a broken machine, named as in the log.
 _Help = (
@@ -616,6 +625,12 @@ class Simulation:
     def pay_for_help(self, yes: bool) -> None: ...
     def conversions(self) -> list[_Conversion]: ...
     def convert(self, place: int | None) -> None: ...
+    def could_learn(self) -> tuple[_Trio, list[int]] | None: ...
+    def teach(self, place: int | None) -> None: ...
+    def who_taught_whom(self) -> list[tuple[int, int, int, int]]:
+        """Learner, step, teacher, how many lessons."""
+    def speeds(self) -> list[list[float | None]]:
+        """Of each worker at each step now, as far as anybody knows."""
     def trios(self) -> list[_Trio]: ...
     def may_start(self) -> bool: ...
     def choose(self, place: int | None) -> None: ...
@@ -652,5 +667,6 @@ class Simulation:
         | _WaitEvent
         | _AskedForEvent
         | _IllEvent
+        | _LessonEvent
         | _MachineEvent
     ]: ...

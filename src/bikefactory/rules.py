@@ -247,14 +247,16 @@ Rule = (
 
 def can_choose(rule: Rule, facts: str) -> bool:
     """Whether it has an answer of its own to the questions about these facts: "conversion",
-    "sooner for money", "buying", "goes in too", "job later", "repair later" or "seasonal people".
-    Whoever has none converts no machine, pays for no help, lets nobody wait and has all seasonal
-    people come: no other rule answers instead. Only what to buy is then left to the simple rule,
-    and a large machine is filled up. The rules that learn nothing always do that last one, and ask
-    for enough people."""
+    "sooner for money", "buying", "goes in too", "job later", "repair later", "seasonal people" or
+    "lessons". Whoever has none converts no machine, pays for no help, lets nobody wait, teaches
+    nobody and has all seasonal people come: no other rule answers instead. Only what to buy is
+    then left to the simple rule, and a large machine is filled up. The rules that learn nothing
+    always do that last one, and ask for enough people."""
     match rule:
         case Weights():
             return facts in {ALL_FACTS[name] for name in rule.root}
+        case Network() if facts == "lessons":
+            return False  # nobody has learned that yet
         case Network():
             answers = {
                 "sooner for money": can_pay_for_sooner,
@@ -265,8 +267,8 @@ def can_choose(rule: Rule, facts: str) -> bool:
                 "seasonal people": can_ask_for_people,
             }
             return answers.get(facts, has_more_choices)(rule)
-        case ExpertSettings() if facts == "repair later":
-            return False  # its mechanics never wait
+        case ExpertSettings() if facts in ("repair later", "lessons"):
+            return False  # its mechanics never wait, and it teaches nobody (D-069)
         case ExpertSettings():
             return facts != "buying" or rule.days_to_spare is not None
         case _:
@@ -287,6 +289,7 @@ def what_it_cant_choose(rule: Rule, factory: Factory) -> str:
         "convert a machine": ("conversion", factory.machines_can_be_converted),
         "pay to have a machine back sooner": ("sooner for money", factory.has_sooner_for_money),
         "let people wait on purpose": ("job later", factory.people_may_wait),
+        "let anybody learn along": ("lessons", factory.lessons is not None),
     }
     cant = [
         what

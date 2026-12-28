@@ -420,6 +420,13 @@ def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
             f"Every worker is ill about {factory.illness.days_a_year:g} working days a year, "
             f"{each_time.shortest} to\n{each_time.longest} days each time. The wage is paid."
         )
+    if lessons := factory.lessons:
+        parts.append(
+            f"People can teach each other: after {lessons.lessons_needed} jobs together, each "
+            f"{lessons.takes_percent_longer}% longer, the learner\ndoes the step alone, at "
+            f"{lessons.first_speed:g} of the usual speed. After {lessons.jobs_to_usual_speed} more "
+            "jobs it is the usual speed."
+        )
     if with_worker_minutes:
         parts.append(
             "Minutes per bike for each worker, speed included:\n" + _worker_minutes(factory)

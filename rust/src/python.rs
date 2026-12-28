@@ -109,6 +109,7 @@ mod bikefactory_core {
     use crate::genetic::{self, Evolution};
     use crate::illness::Illness;
     use crate::learning::{self, LearningNetwork};
+    use crate::lessons;
     use crate::made_up::{self, BreakdownSize, Kind, LuckNumbers, Pool};
     use crate::map;
     use crate::money::Reason;
@@ -392,6 +393,9 @@ mod bikefactory_core {
     /// The week, the shift of `SeasonalNumbers`, and how many people come.
     type AskedForNumbers = (u64, usize, usize);
 
+    /// The job, who learns along, and the number of this lesson.
+    type LessonNumbers = (TrioNumbers, usize, u64);
+
     /// Machine, its square, the price, and when it is ready.
     type MachineNumbers = (usize, Option<(usize, usize)>, Option<u64>, Option<u64>);
 
@@ -432,6 +436,8 @@ mod bikefactory_core {
         Person(PersonNumbers),
         #[pyo3(transparent)]
         Ill(usize),
+        #[pyo3(transparent)]
+        Lesson(LessonNumbers),
         #[pyo3(transparent)]
         AskedFor(AskedForNumbers),
         #[pyo3(transparent)]
@@ -913,6 +919,30 @@ mod bikefactory_core {
             self.0.conversions_unseen()
         }
 
+        /// The job, and who could learn along.
+        fn could_learn(&self) -> Option<(TrioNumbers, Vec<usize>)> {
+            let (job, who) = self.0.could_learn()?;
+            Some((self.trio_numbers(job), who.to_vec()))
+        }
+
+        fn teach(&mut self, place: Option<usize>) -> PyResult<()> {
+            self.0.teach(place).map_err(PyValueError::new_err)
+        }
+
+        /// Learner, step, teacher, how many lessons.
+        fn who_taught_whom(&self) -> Vec<(usize, usize, usize, u64)> {
+            let taught = lessons::who_taught_whom(self.0.log()).into_iter();
+            taught
+                .map(|it| (it.learner, it.step, it.teacher, it.lessons))
+                .collect()
+        }
+
+        /// How fast each worker is at each step now, as far as anybody knows.
+        fn speeds(&self) -> Vec<Vec<Option<f64>>> {
+            let workers = self.0.factory().numbers.workers.iter();
+            workers.map(|worker| worker.speeds.clone()).collect()
+        }
+
         fn trios(&self) -> Vec<TrioNumbers> {
             let trios = self.0.trios().iter();
             trios.map(|trio| self.trio_numbers(trio)).collect()
@@ -1035,6 +1065,9 @@ mod bikefactory_core {
                     Person::Mechanic(place) => (false, place),
                 })
             };
+            let lesson = |trio: &Trio, learner: usize, number: u64| {
+                Subject::Lesson((self.trio_numbers(trio), learner, number))
+            };
             let mut events = Vec::new();
             for event in self.0.log().iter().skip(since) {
                 let (what, subject, options) = match &event.what {
@@ -1079,6 +1112,17 @@ mod bikefactory_core {
                         ("asked for", Subject::AskedFor(about), None)
                     }
                     What::Ill(worker) => ("ill", Subject::Ill(*worker), None),
+                    What::Lesson {
+                        trio,
+                        learner,
+                        lesson: number,
+                        options,
+                    } => ("lesson", lesson(trio, *learner, *number), Some(*options)),
+                    What::LessonOver {
+                        trio,
+                        learner,
+                        lesson: number,
+                    } => ("lesson over", lesson(trio, *learner, *number), None),
                     What::Machine(news) => {
                         let (what, numbers) = machine_news(news);
                         (what, Subject::Machine(numbers), None)

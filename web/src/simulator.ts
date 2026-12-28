@@ -124,6 +124,7 @@ export type Event = { minute: number } & (
   | WaitEvent
   | AskedForEvent
   | IllEvent
+  | LessonEvent
   | MachineEvent
 );
 // `order` is one bike in all of them: to Rust each bike is an order of its own. Those of
@@ -226,6 +227,16 @@ type AskedForEvent = { what: "asked for"; week: number; shift: number; people: n
 
 /** This worker would be here today, and is ill (D-070). Once for each day, when it opens. */
 type IllEvent = { what: "ill"; worker: number };
+
+/** Somebody learns along with this job (D-069): chosen, just before it starts, or it has ended and counts. */
+type LessonEvent = {
+  what: "lesson" | "lesson over";
+  worker: number; // the teacher
+  machine: number;
+  step: number;
+  learner: number;
+  lesson: number; // the first one of this learner and this step is 1
+};
 
 /** The boss buys, moves or sells a machine: rust/src/changes.rs. */
 export type MachineEvent = {
@@ -443,6 +454,8 @@ const KINDS = [
   "asked for",
   ...NEWS_OF_MACHINES,
   "ill",
+  "lesson",
+  "lesson over",
 ] as const;
 const NUMBERS_PER_EVENT = 11;
 
@@ -479,6 +492,18 @@ function readEvents(log: Uint32Array): Event[] {
         break;
       case "ill":
         events.push({ minute, what, worker: about(0) });
+        break;
+      case "lesson":
+      case "lesson over":
+        events.push({
+          minute,
+          what,
+          worker: about(1),
+          machine: about(2),
+          step: about(3),
+          learner: about(6),
+          lesson: about(7),
+        });
         break;
       case "asked for":
         events.push({ minute, what, week: about(0), shift: about(1), people: about(2) });

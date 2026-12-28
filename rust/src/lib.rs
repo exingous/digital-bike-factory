@@ -27,6 +27,7 @@ pub mod large;
 pub mod later;
 pub mod learned_speeds;
 pub mod learning;
+pub mod lessons;
 pub mod luck;
 pub mod made_up;
 pub mod map;

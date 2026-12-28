@@ -9,6 +9,9 @@
 //! Or `trios()` lists the jobs that can start, and `choose()` picks one. All of them then run on to
 //! the next choice. When there is none, the run is over.
 //!
+//! Where people teach each other (lessons.rs), a job doesn't start at once if somebody could learn along:
+//! `could_learn()` lists them, and `teach()` picks one, or nobody.
+//!
 //! At a large machine (D-063) the job doesn't start at once. `trios()` then lists who else can come,
 //! until there are enough people, and then which bike can go in too. `may_start()` says that there it
 //! can also be nothing: the job starts with the bikes that are in.
@@ -32,6 +35,7 @@ use crate::floor::{
 use crate::illness::Illness;
 use crate::large::Loading;
 use crate::learned_speeds::{Finished, Learning};
+use crate::lessons::{self, LessonRules};
 use crate::made_up::{WORKING_DAYS, after_open_minutes};
 use crate::mechanics::{self, repair_going_on};
 use crate::money::{self, Entry, last_day_with_orders};
@@ -71,12 +75,26 @@ pub enum What {
         trio: Trio,
         options: usize,
     },
+    /// This worker was picked among `options` to learn along. It is lesson number `lesson` of this learner
+    /// in this step, and the trio has the minutes that the job takes now.
+    Lesson {
+        trio: Trio,
+        learner: usize,
+        lesson: u64,
+        options: usize,
+    },
     /// Of several bikes on one machine each has its own event, all in the same minute. The worker is
     /// always the first one, and the minutes are those of the whole job.
     Start(Trio),
     /// The machine broke: the job stops and whoever was there is free.
     Pause(Trio),
     End(Trio),
+    /// The job has ended, and with it the lesson. It counts.
+    LessonOver {
+        trio: Trio,
+        learner: usize,
+        lesson: u64,
+    },
     /// Its job is done, but there is no place before its next step: it stays on the machine.
     Blocked(BlockedBike),
     /// It has a place before its next step, but another bike still stands on the exit spot of the
@@ -168,11 +186,18 @@ struct RunningJob {
     /// job would take with each alone.
     helpers: Vec<usize>,
     others: Vec<(usize, BikeState, u64)>,
+    /// Who learns along.
+    learner: Option<usize>,
 }
 
 impl RunningJob {
     fn people(&self) -> impl Iterator<Item = usize> {
         std::iter::once(self.trio.worker).chain(self.helpers.iter().copied())
+    }
+
+    /// Also the one who learns along.
+    fn all_who_are_busy(&self) -> impl Iterator<Item = usize> {
+        self.people().chain(self.learner)
     }
 
     /// Who sets the speed, and that speed.
@@ -248,9 +273,11 @@ pub enum Choice {
     NextBike,
     /// How many seasonal people come?
     SeasonalPeople,
+    /// Who learns along with this job, or nobody?
+    Learner,
 }
 
-const KINDS_OF_CHOICES: usize = 10;
+const KINDS_OF_CHOICES: usize = 11;
 
 /// A run being played. `clone()` copies it, and the copy goes its own way.
 #[derive(Clone)]
@@ -287,6 +314,9 @@ pub struct Simulation {
     repairs: Vec<Repair>,
     /// Empty as long as there is something else to choose.
     jobs: Jobs,
+    /// The job that was chosen last, as long as somebody has to say who learns along, and who could.
+    to_show: Option<Loading>,
+    could_learn: Vec<usize>,
     /// Who waits on purpose, and whether somebody has said "nothing more now".
     waiting: Waiting,
     /// How many choices of each kind have been made, a no included. `Choice::Job as usize` is 0, its place
@@ -392,6 +422,12 @@ impl Simulation {
             worker_is_busy: vec![false; factory.numbers.workers.len()],
             works: [(); 2].map(|()| seasonal::all_but_seasonal(&factory)),
             is_ill: vec![false; factory.numbers.workers.len()],
+            practice: match factory.numbers.lessons {
+                Some(_) => {
+                    vec![vec![0; factory.numbers.places.len()]; factory.numbers.workers.len()]
+                }
+                None => Vec::new(),
+            },
             worker_until: vec![0; factory.numbers.workers.len()],
             worked_until: vec![None; factory.numbers.mechanics.len()],
             areas: factory.numbers.places.iter().map(empty_area).collect(),
@@ -426,6 +462,8 @@ impl Simulation {
             not_wanted: Vec::new(),
             conversions: Vec::new(),
             jobs: Jobs::default(),
+            to_show: None,
+            could_learn: Vec::new(),
             waiting: Waiting::default(),
             made: [0; KINDS_OF_CHOICES],
             unseen: 0,
@@ -470,7 +508,11 @@ impl Simulation {
     pub fn all_that_is_known(&self) -> String {
         let people = self.inputs.factory.numbers.workers.iter();
         let speeds: Vec<_> = people.map(|person| &person.speeds).collect();
-        format!("{:?} {:?} {:?}", self.floor, self.jobs, speeds)
+        let could_learn = &self.could_learn;
+        format!(
+            "{:?} {:?} {could_learn:?} {speeds:?}",
+            self.floor, self.jobs
+        )
     }
 
     /// See `Learning::how_near`. `None` where everybody knows how fast people are.
@@ -501,6 +543,7 @@ impl Simulation {
             && self.repairs.is_empty()
             && self.conversions.is_empty()
             && self.jobs.trios.is_empty()
+            && self.to_show.is_none()
     }
 
     /// The repairs that could start now, before the jobs of the same minute. Empty while there are
@@ -521,6 +564,14 @@ impl Simulation {
     /// large machine is put together, they are who or what can come to it.
     pub fn trios(&self) -> &[Trio] {
         &self.jobs.trios
+    }
+
+    /// The job that was just chosen, if somebody could learn along with it (D-069), and who: free, of the same
+    /// shift, and not able to do it alone. Asked before everything else. Always `None` in a factory without
+    /// lessons.
+    pub fn could_learn(&self) -> Option<(&Trio, &[usize])> {
+        let job = self.to_show.as_ref()?;
+        Some((&job.trio, &self.could_learn))
     }
 
     /// The job at a large machine that is put together now can start as it is: enough people are
@@ -850,10 +901,14 @@ impl Simulation {
             (None, Some(trio)) => {
                 self.record(What::Choice { trio, options });
                 let job = self.first_of(trio);
-                if self.inputs.factory.large(trio.machine).is_some() {
+                let factory = &self.inputs.factory;
+                self.could_learn = lessons::could_learn(factory, &self.floor, &trio);
+                if factory.large(trio.machine).is_some() {
                     self.floor.loading = Some(job);
-                } else {
+                } else if self.could_learn.is_empty() {
                     self.start(job);
+                } else {
+                    self.to_show = Some(job); // it starts when it is known who learns along
                 }
                 Choice::Job
             }
@@ -881,6 +936,37 @@ impl Simulation {
         Ok(())
     }
 
+    /// The one at this place in `could_learn()` learns along with the job, or nobody. Then the job starts, and it
+    /// runs to the next choice.
+    pub fn teach(&mut self, place: Option<usize>) -> Result<(), String> {
+        let options = self.could_learn.len();
+        let learner = match place {
+            Some(place) => Some(*self.could_learn.get(place).ok_or_else(|| {
+                format!("nobody at place {place} who could learn: there are {options}")
+            })?),
+            None => None,
+        };
+        let Some(mut job) = self.to_show.take() else {
+            return Err("no job is waiting for somebody to learn along".into());
+        };
+        if let (Some(learner), Some(rules)) = (learner, &self.inputs.factory.numbers.lessons) {
+            job.learner = Some(learner);
+            job.trio.planned_minutes = rules.with_a_learner(job.trio.planned_minutes);
+            self.floor.worker_is_busy[learner] = true;
+            self.waits_no_more(|person| person == Person::Worker(learner));
+            self.record(What::Lesson {
+                trio: job.trio,
+                learner,
+                lesson: self.floor.practice[learner][job.trio.step] + 1,
+                options,
+            });
+        }
+        self.made[Choice::Learner as usize] += 1;
+        self.start(job);
+        self.run_to_next_choice();
+        Ok(())
+    }
+
     /// A job with its first bike and its first worker. At an ordinary machine that is all.
     fn first_of(&mut self, trio: Trio) -> Loading {
         self.floor.worker_is_busy[trio.worker] = true;
@@ -888,6 +974,7 @@ impl Simulation {
         Loading {
             trio,
             helpers: Vec::new(),
+            learner: None,
             others: Vec::new(),
             used: stock::use_up(
                 &self.inputs.factory,
@@ -1005,7 +1092,9 @@ impl Simulation {
     pub fn play(&mut self, rule: &Rule, stop_at: Option<usize>) -> Result<(), String> {
         while stop_at.is_none_or(|stop| self.made.iter().sum::<usize>() < stop) {
             let factory = &self.inputs.factory;
-            if let Some(when) = self.to_plan() {
+            if let Some((job, who)) = self.could_learn() {
+                self.teach(rule.who_learns(factory, &self.floor, job, who))?;
+            } else if let Some(when) = self.to_plan() {
                 self.ask_for(rule.seasonal_people(factory, &self.floor, when))?;
             } else if let Some(material) = self.to_buy() {
                 self.buy(rule.buys(factory, &self.floor, material))?;
@@ -1072,6 +1161,9 @@ impl Simulation {
         self.repairs = Vec::new();
         self.conversions = Vec::new();
         self.jobs.clear();
+        if self.to_show.is_some() {
+            return; // everything else has to wait for the answer
+        }
         if let Some(loading) = &self.floor.loading {
             let factory = &self.inputs.factory;
             list_additions(factory, &self.floor, loading, &mut self.jobs);
@@ -1444,6 +1536,7 @@ impl Simulation {
         let percent = begins.map_or(100, |place| self.inputs.percents[bikes[place].number][step]);
         // With this bike alone. All of them together take as long as the longest.
         let learning = self.inputs.learning.as_ref();
+        let lesson = rules_of_a_lesson(factory, loading.learner);
         let minutes_of = |place: usize| {
             let bike = &bikes[place];
             let of = |worker| match learning {
@@ -1451,6 +1544,7 @@ impl Simulation {
                 None => factory.minutes_here(trio.machine, worker, step, bike),
             };
             let planned = loading.people().filter_map(of).max().unwrap_or(0);
+            let planned = lesson.map_or(planned, |rules| rules.with_a_learner(planned));
             if is_a_rest(place) {
                 planned
             } else {
@@ -1469,6 +1563,7 @@ impl Simulation {
             minutes_of_first: minutes_of(trio.bike),
             usual_minutes: 0.0,
             helpers: loading.helpers.clone(),
+            learner: loading.learner,
             others: others
                 .map(|&bike| (bike, bikes[bike].state, minutes_of(bike)))
                 .collect(),
@@ -1480,7 +1575,7 @@ impl Simulation {
             job.usual_minutes = minutes.fold(0.0, f64::max); // the bike that takes the longest counts
         }
         let planned_end = work_starts + trio.planned_minutes;
-        for person in job.people() {
+        for person in job.all_who_are_busy() {
             self.floor.worker_until[person] = planned_end;
         }
         let machine = &mut self.floor.machines[trio.machine];
@@ -1494,7 +1589,7 @@ impl Simulation {
         let count_for = factory.counts_for(trio.machine, machine, last);
         let in_work = BikeState::InWork {
             step: last,
-            speed: job.slowest(factory).1,
+            speed: job.slowest(factory).1 / lesson.map_or(1.0, LessonRules::times_as_long),
             counts_for: count_for / machine.bikes_on_it as f64,
             planned_end,
         };
@@ -1674,7 +1769,7 @@ impl Simulation {
                 self.running.push(job);
                 continue;
             }
-            for worker in job.people() {
+            for worker in job.all_who_are_busy() {
                 self.floor.worker_is_busy[worker] = false;
             }
             self.learn_from(&job);
@@ -1682,6 +1777,7 @@ impl Simulation {
                 self.record(What::End(trio));
                 ended.push(trio);
             }
+            self.practise(&job);
         }
         // Several bikes may want the last place in the same minute: the one that arrived first
         // gets it, whichever job was started first.
@@ -1692,9 +1788,9 @@ impl Simulation {
         }
     }
 
-    /// It is over, so everybody knows how long it took.
+    /// It is over, so everybody knows how long it took. A lesson says nothing about the speed of anybody.
     fn learn_from(&mut self, job: &RunningJob) {
-        if self.inputs.learning.is_none() {
+        if self.inputs.learning.is_none() || job.learner.is_some() {
             return;
         }
         // Copies of this run may know something else: then `make_mut` makes inputs of its own.
@@ -1709,6 +1805,51 @@ impl Simulation {
         };
         if let Some(learning) = learning {
             learning.learn_from(factory, &finished);
+        }
+    }
+
+    /// It is over: a lesson more for whoever learned along, and a job more for each at it who once learned
+    /// one of its steps here.
+    fn practise(&mut self, job: &RunningJob) {
+        let Some(rules) = self.inputs.factory.numbers.lessons.clone() else {
+            return;
+        };
+        let Trio { machine, step, .. } = job.trio;
+        let last = self.inputs.factory.last_step(machine, step);
+        let still_counts = rules.lessons_needed..rules.most_practice();
+        let mut did: Vec<(usize, usize)> = Vec::new();
+        for person in job.people() {
+            let practice = &self.floor.practice[person];
+            let steps = (step..=last).filter(|&step| still_counts.contains(&practice[step]));
+            did.extend(steps.map(|step| (person, step)));
+        }
+        if let Some(learner) = job.learner {
+            did.push((learner, step));
+            self.record(What::LessonOver {
+                trio: job.trio,
+                learner,
+                lesson: self.floor.practice[learner][step] + 1,
+            });
+        }
+        for (person, step) in did {
+            let practice = &mut self.floor.practice[person][step];
+            *practice += 1;
+            let Some(speed) = rules.speed_after(*practice) else {
+                continue; // not alone yet
+            };
+            let is_new = *practice == rules.lessons_needed;
+            // Copies of this run may go on without it, as in `learn_from`.
+            let inputs = Arc::make_mut(&mut self.inputs);
+            let factory = &mut inputs.factory;
+            match &mut inputs.learning {
+                None => factory.take_as_known(person, step, speed),
+                Some(learning) => {
+                    learning.gets_faster(person, step, speed);
+                    if is_new {
+                        factory.take_as_known(person, step, 1.0); // average, as everybody at the start
+                    }
+                }
+            }
         }
     }
 
@@ -1893,9 +2034,11 @@ impl Simulation {
             None => Some(job.slowest(factory).0),
         };
         let large = factory.large(job.trio.machine).map(|_| job.trio.machine);
+        let lesson = rules_of_a_lesson(factory, job.learner);
         for (trio, before, minutes) in job.bikes() {
             // The bike that takes the longest needs all that is left.
             let left = (minutes * (job.end - self.floor.now)).div_ceil(all);
+            let left = lesson.map_or(left, |rules| rules.without_a_learner(left));
             let left = learning.map_or(left, |learning| {
                 learning.work_left(factory, trio.machine, job.people(), trio.step, left)
             });
@@ -1914,7 +2057,7 @@ impl Simulation {
                 self.floor.areas[trio.step].taken += 1;
             }
         }
-        for worker in job.people() {
+        for worker in job.all_who_are_busy() {
             self.floor.worker_is_busy[worker] = false;
         }
         for (trio, ..) in job.bikes() {
@@ -1932,6 +2075,11 @@ impl Simulation {
             self.record(what(one));
         }
     }
+}
+
+/// `None` if nobody learns along.
+fn rules_of_a_lesson(factory: &Factory, learner: Option<usize>) -> Option<&LessonRules> {
+    learner.and(factory.numbers.lessons.as_ref())
 }
 
 /// One of this step, as it is before anybody has used it.
@@ -2265,6 +2413,7 @@ mod tests {
             people_may_wait: false,
             seasonal: None,
             learned_speeds: None,
+            lessons: None,
             money: None,
         };
         Factory::new(numbers).unwrap()

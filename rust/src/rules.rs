@@ -57,6 +57,18 @@ impl Rule {
         learned.unwrap_or_else(|| seasonal::everybody(factory, when))
     }
 
+    /// Who of `could_learn` learns along with this job, by the place in that list, or nobody (D-069). The rules by
+    /// hand never teach anybody.
+    pub fn who_learns(
+        &self,
+        _factory: &Factory,
+        _floor: &Floor,
+        _job: &Trio,
+        _could_learn: &[usize],
+    ) -> Option<usize> {
+        None
+    }
+
     /// What to buy this morning of this material (D-065). Whoever never learned it leaves it to the
     /// simple rule, or a factory with stock would stand still for that reason alone.
     pub fn buys(&self, factory: &Factory, floor: &Floor, material: usize) -> Purchase {
@@ -393,6 +405,7 @@ mod tests {
             people_may_wait: false,
             seasonal: None,
             learned_speeds: None,
+            lessons: None,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -458,6 +471,7 @@ mod tests {
             worker_is_busy: vec![false; 2],
             works: [vec![true; 2], vec![true; 2]],
             is_ill: vec![false; 2],
+            practice: vec![],
             worker_until: vec![0; 2],
             worked_until: vec![None; 2],
             // No place is free before the second step, and two bikes are blocked because of it.

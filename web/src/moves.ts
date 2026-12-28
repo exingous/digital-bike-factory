@@ -190,6 +190,7 @@ export function movesOf(
       ill[event.worker].push(Math.floor(event.minute / MINUTES_PER_DAY));
       continue;
     }
+    if (event.what === "lesson" || event.what === "lesson over") continue; // not shown yet: E20-S03
     if (event.what === "asked for") {
       const come = seasonalShifts[event.shift].people.slice(0, event.people);
       for (const worker of come) seasonal.get(worker)?.push(event.week);
