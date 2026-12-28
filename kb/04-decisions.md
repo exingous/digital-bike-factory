@@ -1060,7 +1060,10 @@ Decision: B.
 - On average 200 bikes a day in the small factory, 1,000 in the mega factory. The season is drawn for each run and makes it 60% to 140% of that. Each week adds up to 15% more or less.
 - What is asked for changes too: in a week some models are asked for up to twice as often as usual, others half as often. So no week needs the same material as the last one.
 - It is all drawn before the run, so every method meets the same orders. A method knows the season and the orders that have come, never those that will come.
-- With too few orders for its size, selling a machine or working with fewer people can be right (Leo). The advice then says how many people a step and a shift need, never who has to go (D-064).
+- A quiet season must still earn money when the factory is run well (Leo, 2026-12-28). How: Q28 in kb/03, before the big training.
+- Nobody sells a machine for a quiet season to buy it back for a busy one: too much effort, and no real factory does it (Leo, 2026-12-28). A machine is bought or sold only if that pays
+  over all seasons (D-059). Working with fewer people can be right in a quiet one. The advice says how many a step and a shift need, never who has to go (D-064).
+- Whatever a method does must be a good choice in a real factory too (Leo, 2026-12-28). An action that only pays in the simulator is a wrong rule or a wrong price, and is corrected before the big training.
 Example: spring at 130%: a week brings about 1,300 bikes, and the small factory builds about 1,050. The pile grows, and dates in 2 to 3 weeks give time. In winter at 70% it brings 700, and
 people stand around.
 Why: Leo wants it as in real life. With the same orders every week a network learns one answer by heart, and neither buying ahead nor selling a machine is a real question.
