@@ -39,6 +39,7 @@ EXPERT = ExpertSettings(
     blocked_machine_wins=1,
     conversion_must_ease=0.3,
     help_must_win_hours=1,
+    waits_times_the_colour_change=2,
 )
 SIMPLE: list[Rule] = ["oldest-first", "closest-deadline", "quickest-first"]
 
@@ -492,7 +493,8 @@ def test_tuning_leaves_the_settings_alone_that_change_nothing_in_this_factory() 
 
     start = tuned(True, rounds=0)
     # Nor what it buys: here everything is always there.
-    never_tuned = {"help_must_win_hours", "days_to_spare", "express_days_to_spare"}
+    never_tuned = {"help_must_win_hours", "waits_times_the_colour_change"}
+    never_tuned |= {"days_to_spare", "express_days_to_spare"}
     for converts, unchanged in (False, {"conversion_must_ease"}), (True, set()):
         now = tuned(converts)
         assert {name for name in start if now[name] == start[name]} == unchanged | never_tuned

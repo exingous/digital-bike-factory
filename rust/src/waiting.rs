@@ -10,8 +10,9 @@
 //!   a machine breaks, a shift begins, or somebody who waits goes home. Then the question comes
 //!   again. So nothing is asked twice in a minute, the clock always goes on, and a run ends also
 //!   for somebody who never starts anything.
-//! - **Whoever never learned it never waits.** Neither do the rules made by people. What the
-//!   others know about the next hours is in later.rs.
+//! - **Whoever never learned it never waits.** Neither do the simple rules. The expert rule only
+//!   waits for a machine in the right colour, see expert.rs. What the others know about the next
+//!   hours is in later.rs.
 
 use crate::factory::Factory;
 

@@ -40,6 +40,7 @@ class ExpertSettings(_Record):
     blocked_machine_wins: _Marks
     conversion_must_ease: _Marks  # whether a machine is converted (D-048)
     help_must_win_hours: _Marks  # whether a van or a mechanic from home is paid for (D-051)
+    waits_times_the_colour_change: _Marks  # where people may wait on purpose
     # How much material it buys (D-065). None: the simple rule buys for it.
     days_to_spare: _Marks | None = None
     express_days_to_spare: _Marks | None = None
@@ -217,10 +218,10 @@ Rule = (
 
 def can_choose(rule: Rule, facts: str) -> bool:
     """Whether it has an answer of its own to the questions about these facts: "conversion",
-    "sooner for money", "buying", "goes in too" or "job later" (which also stands for "repair
-    later"). Whoever has none converts no machine, pays for no help and lets nobody wait: no other
-    rule answers instead. Only what to buy is then left to the simple rule, and a
-    large machine is filled up. The rules that learn nothing always do that last one."""
+    "sooner for money", "buying", "goes in too", "job later" or "repair later". Whoever has none
+    converts no machine, pays for no help and lets nobody wait: no other rule answers instead. Only
+    what to buy is then left to the simple rule, and a large machine is filled up. The rules that
+    learn nothing always do that last one."""
     match rule:
         case Weights():
             return facts in {ALL_FACTS[name] for name in rule.root}
@@ -230,10 +231,11 @@ def can_choose(rule: Rule, facts: str) -> bool:
                 "buying": can_buy,
                 "goes in too": can_fill_up,
                 "job later": can_wait,
+                "repair later": can_wait,
             }
             return answers.get(facts, has_more_choices)(rule)
-        case ExpertSettings() if facts == "job later":
-            return False  # E15-S14
+        case ExpertSettings() if facts == "repair later":
+            return False  # its mechanics never wait
         case ExpertSettings():
             return facts != "buying" or rule.days_to_spare is not None
         case _:
@@ -277,6 +279,18 @@ def what_it_cant_choose(rule: Rule, factory: Factory) -> str:
             "with the bikes that it would start first."
         )
     return " ".join(text)
+
+
+def when_it_waits(rule: Rule, factory: Factory) -> str:
+    """For `bikefactory run` and the website, in a sentence. Empty if it never does here, or if it
+    learned when to and nobody wrote it down."""
+    if not (factory.people_may_wait and isinstance(rule, ExpertSettings)):
+        return ""
+    return (
+        "It waits instead of changing the colour of a machine, if another one that has the right "
+        f"colour already should be free within {rule.waits_times_the_colour_change:g} times the "
+        "minutes that the change takes."
+    )
 
 
 @dataclass(frozen=True)

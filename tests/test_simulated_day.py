@@ -660,7 +660,7 @@ def test_the_rules_of_the_floor_hold_on_many_random_days(seeds: range) -> None:
             factory = with_mechanics_who_stay(random.Random(f"stays {seed}"), factory)
         if can_call := seed % 13 < 9:
             factory = with_mechanics_called_in(random.Random(f"called in {seed}"), factory)
-        if can_wait := seed % 3 > 0:  # the rules made by people never do
+        if can_wait := seed % 3 > 0:
             factory = factory.model_copy(update={"people_may_wait": True})
         if seed % 7 < 2:  # one machine is out for long, and when another has replaced it, all are
             first, *_ = machines = luck.sample(factory.machines, len(factory.machines))
@@ -696,7 +696,10 @@ def test_the_rules_of_the_floor_hold_on_many_random_days(seeds: range) -> None:
             asked = [bool(played.repairs()), bool(played.conversions()), bool(played.trios())]
             assert sum(asked) == 1 and (can_convert or not played.conversions())
             if seed % 2 == 0:
+                before, may_wait = len(played.log()), played.may_wait() and asked[2]
                 played.play(rules[seed // 2 % 4], stop_at=made + 1)
+                starts = any(event.what == "choice" for event in played.log()[before:])
+                noes["jobs"] += may_wait and not starts
             elif played.conversions() and luck.random() < 0.6:
                 played.convert(None)
             elif played.may_start() and luck.random() < 0.2:

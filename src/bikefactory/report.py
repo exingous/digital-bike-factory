@@ -30,7 +30,13 @@ from bikefactory.results import (
     visits,
     waited_on_purpose,
 )
-from bikefactory.rules import Rule, can_choose, learned_from_few, what_it_cant_choose
+from bikefactory.rules import (
+    Rule,
+    can_choose,
+    learned_from_few,
+    what_it_cant_choose,
+    when_it_waits,
+)
 from bikefactory.simulator import (
     BlockedEvent,
     DeliveryEvent,
@@ -116,18 +122,20 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
         for event in log
         if isinstance(event, JobEvent | RepairEvent) and event.options == 1
     )
-    nothing = [only_one["choice"], only_one["sent"], run.conversions_unseen(), 0, 0, 0, 0]
-    nothing += [only_one["helps"], 0]
-    waits = factory.people_may_wait and can_choose(rule, "job later")
-    if waits:  # then even one is a choice, and a no is an answer
-        nothing[:2] = [0, 0]
+    # Whoever can wait can say no to a job, or to a repair. Then even one is a choice.
+    says_no = [
+        yes
+        for yes, facts in (("choice", "job later"), ("sent", "repair later"))
+        if factory.people_may_wait and can_choose(rule, facts)
+    ]
+    nothing = [0 if yes in says_no else only_one[yes] for yes in ("choice", "sent")]
+    nothing += [run.conversions_unseen(), 0, 0, 0, 0, only_one["helps"], 0]
     rows = []
     kinds = zip(_CHOICES, exists, run.choices_made(), nothing, strict=True)
     for (question, yes, facts), there_is, asked, no_choice in kinds:
         if not there_is:
             continue
-        # Who can't wait can't say no to a job or to a repair.
-        said_yes = happened[yes] if yes and (facts or waits) else ""
+        said_yes = happened[yes] if yes and (facts or yes in says_no) else ""
         if facts is None or can_choose(rule, facts):
             rows.append([question, asked, no_choice, asked - no_choice, said_yes, who])
         elif facts == "buying":
@@ -140,13 +148,14 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
     why = "Nothing to choose: only one job or repair was possible"
     if learned_from_few(rule):
         why += ", or no conversion that it learned to choose from. Then no machine is converted"
-    if waits:
-        why = (
-            "With only one job or repair there is a choice too: to start it, or to wait on purpose"
-        )
-    notes = filter(None, [why + ".", what_it_cant_choose(rule, factory)])
+    if says_no:
+        one = "job or repair" if "sent" in says_no else "job"
+        why = f"With only one {one} there is a choice too: to start it, or to wait on purpose"
+        if "sent" not in says_no:
+            why = f"Nothing to choose: only one repair was possible. {why}"
+    notes = [why + ".", when_it_waits(rule, factory), what_it_cant_choose(rule, factory)]
     text = "Who took the choices:\n" + table(headers, rows)
-    return "\n".join([text, *(fill(note, 88) for note in notes)])
+    return "\n".join([text, *(fill(note, 88) for note in notes if note)])
 
 
 def journey(factory: Factory, days: Sequence[Day], run: Simulation, name: str) -> str:
