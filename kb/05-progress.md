@@ -79,6 +79,9 @@ built one by one, each switched off in data/factory.json, and all go on together
 What a factory file may say is checked in Rust now (E18-S10): the terminal and a web page refuse the same factories with the same words, which "create my factory" (E18-S04) needs.
 A visitor can make a factory of their own on the website (E18-S04): "Create my factory", from today's one or an empty hall, and watch it play with the expert rule. The network and the genetic
 algorithm don't run it, because every factory needs its own training (D-056). Money, room and past orders come next (E18-S12).
+The mega factory plays faster (E19-S04): a training game takes 4.8 s instead of 9.6 s, a week with the published network 75% of the time. A training there would take about 7 hours for the
+network and 4.5 for the genetic algorithm, on 6 cores (worked out, not trained): each fits in a night, both together don't. Learned: a stored answer has to be stored with everything it
+depends on. The days until material is there were kept by bike, but they depend on the machine too. An independent reviewer found it; it would have disturbed the big training.
 A quiet season must earn money too (Leo, 2026-12-28): seasonal people and lower fixed costs come next (D-073, E20-S05).
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.

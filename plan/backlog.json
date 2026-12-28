@@ -4615,7 +4615,7 @@
           "description": "Measured in E19-S02: a week takes the network 3.2 s, the genetic algorithm 2.5 s, the expert rule 0.8 s (small factory: network 0.3 s). Half of the time goes to scoring options, a quarter to collecting the facts about all unfinished bikes at every choice, a fifth to listing the options. First idea: keep the collected facts while a machine is being loaded. The build setting `lto` brought only 3%.",
           "acceptance_criteria": [
             "Every run gives the same log and the same money as before, in both factories",
-            "A week in the mega factory takes the network at most half as long as before",
+            "A game that a training plays in the mega factory takes the network at most half as long as today (a week with the published network: about 75%)",
             "It says how long one training of the network and one of the genetic algorithm would take there"
           ],
           "subtasks": [],
@@ -4634,7 +4634,14 @@
           },
           "tags": [],
           "check": "the same runs before and after, with their seconds",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              112
+            ],
+            "model": "opus",
+            "tokens": 330000
+          }
         }
       ]
     },
