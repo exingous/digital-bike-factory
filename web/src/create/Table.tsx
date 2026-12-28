@@ -1,13 +1,15 @@
-// What the factory has, in numbers: the machines and the people for each step, and the orders.
+// What the factory has, in numbers: the orders, the hall, and the machines and people for each step.
 
 import { Fragment, useState } from "react";
 import type { Factory } from "../simulator.ts";
 import {
   type FactoryFile,
+  hallOf,
   type Mistake,
   machinesFor,
   mechanicsIn,
   peopleIn,
+  setHall,
   setMachines,
   setMechanics,
   setPeople,
@@ -18,6 +20,10 @@ import {
 
 // So that a slip of the keyboard doesn't stop the page. A machine needs a free square anyway.
 const MOST = { bikes: 5000, people: 300, machines: 200 };
+/** In metres. In a larger hall one sees no machine any more, and in a smaller one there is no room to walk. */
+const HALL = { length: [36, 180], width: [18, 90] } as const;
+
+const NO_ROOM = "no square is left where another one stands out of the way of the carts";
 
 export function Table(props: {
   file: FactoryFile;
@@ -26,8 +32,18 @@ export function Table(props: {
   onChange: (file: FactoryFile) => void;
 }) {
   const { file, factory, mistakes, onChange } = props;
-  const [noRoom, setNoRoom] = useState<{ step: string; file: FactoryFile }>();
+  /** Why the last change went only so far: the file is as near to the wanted number as it gets. */
+  const [limit, setLimit] = useState<{ of: string; why?: string; file: FactoryFile }>();
+  const atLimit = (of: string) =>
+    limit?.of === of &&
+    limit.file === file &&
+    limit.why && (
+      <div role="status">
+        <Why mistakes={[{ place: of, sentence: limit.why }]} />
+      </div>
+    );
   const shifts = Object.keys(file.shifts);
+  const hall = hallOf(file);
   /** The step that a mistake is about, or its first word. */
   const about = ({ place }: Mistake) => {
     const [first, second] = place.split(".");
@@ -69,6 +85,27 @@ export function Table(props: {
         />
       </div>
       {why("bikes_per_day")}
+      <div className="orders">
+        <span>Hall, in metres</span>
+        <span className="size">
+          {(["length", "width"] as const).map((side) => (
+            <Count
+              key={side}
+              name={`${side === "length" ? "Length" : "Width"} of the hall in metres`}
+              value={hall[side]}
+              least={HALL[side][0]}
+              most={HALL[side][1]}
+              step={file.map.metres_per_square}
+              onChange={(metres) => {
+                const next = setHall(file, { ...hall, [side]: metres });
+                setLimit({ of: "hall", ...next });
+                onChange(next.file);
+              }}
+            />
+          ))}
+        </span>
+      </div>
+      {atLimit("hall")}
       <Why mistakes={others} />
       <table>
         <thead>
@@ -103,7 +140,7 @@ export function Table(props: {
                     onChange={(wanted) => {
                       const next = setMachines(file, step, wanted);
                       const fits = machinesFor(next, step) === wanted;
-                      setNoRoom(fits ? undefined : { step, file: next });
+                      setLimit({ of: step, why: fits ? undefined : NO_ROOM, file: next });
                       onChange(next);
                     }}
                   />
@@ -119,13 +156,9 @@ export function Table(props: {
                   </td>
                 ))}
               </tr>
-              {noRoom?.step === step && noRoom.file === file && (
+              {atLimit(step) && (
                 <tr className="why">
-                  <td colSpan={columns} role="status">
-                    <p className="mistake">
-                      No square is left where another one stands out of the way of the carts.
-                    </p>
-                  </td>
+                  <td colSpan={columns}>{atLimit(step)}</td>
                 </tr>
               )}
               {row(step, cutOff(step))}
