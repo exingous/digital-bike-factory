@@ -471,7 +471,8 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
         new_network(1, with_seasonal=True),  # it also says how many seasonal people come
     ):
         rules.append(Network([number or luck.gauss(0, 0.3) for number in new.numbers]))
-    hard = shorter(Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, "hard"))
+    learned = load_factory(ROOT / "data/factory-with-learned-speeds.json")
+    hard = shorter(Runs(learned, "tuning").run(1, "hard"))
     seasonal = shorter(Runs(load_factory(ROOT / "data/factory-with-seasons.json"), "tuning").run(3))
     runs = [website_week(1), hard, *_awkward_runs(), seasonal]
     runs[::3] = [with_waiting(run) for run in runs[::3]]
