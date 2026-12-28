@@ -45,16 +45,37 @@ pub struct FloorMap {
     squares: Vec<Square>,
 }
 
+/// What is wrong with a map. `sign`: what nobody can reach. Else it is about the drawing.
+#[derive(Debug)]
+pub struct WrongMap {
+    pub sign: Option<String>,
+    pub sentence: String,
+}
+
+impl From<String> for WrongMap {
+    fn from(sentence: String) -> WrongMap {
+        let sign = None;
+        WrongMap { sign, sentence }
+    }
+}
+
+pub fn sentences(mistakes: Vec<WrongMap>) -> String {
+    let sentences = mistakes.into_iter().map(|mistake| mistake.sentence);
+    sentences.collect::<Vec<_>>().join("\n")
+}
+
 impl FloorMap {
-    /// Or the mistakes, one text each. First those of the drawing itself, then what is missing or
+    /// Or the mistakes, one for each. First those of the drawing itself, then what is missing or
     /// there twice, then what nobody can reach.
-    pub fn new(drawing: &Drawing) -> Result<FloorMap, Vec<String>> {
+    pub fn new(drawing: &Drawing) -> Result<FloorMap, Vec<WrongMap>> {
         let things = things_of(drawing);
         let rows = signs_in(&drawing.rows);
         let mut mistakes = wrong_shape(&rows, &things);
         mistakes.extend(unknown_signs(&rows, &things));
+        let about_the_drawing = |mistakes: Vec<String>| mistakes.into_iter().map(WrongMap::from);
         if !mistakes.is_empty() {
-            return Err(mistakes); // what is missing would only repeat them
+            // What is missing would only repeat them.
+            return Err(about_the_drawing(mistakes).collect());
         }
 
         let mut squares = Vec::new();
@@ -66,11 +87,11 @@ impl FloorMap {
             }
         }
         if !mistakes.is_empty() {
-            return Err(mistakes);
+            return Err(about_the_drawing(mistakes).collect());
         }
 
         let entrance = squares[things.len() - 2];
-        mistakes = out_of_reach(&rows, &things, &squares, entrance);
+        let mistakes = out_of_reach(&rows, &things, &squares, entrance);
         if !mistakes.is_empty() {
             return Err(mistakes);
         }
@@ -277,13 +298,14 @@ fn out_of_reach(
     things: &[Thing],
     squares: &[Square],
     entrance: Square,
-) -> Vec<String> {
+) -> Vec<WrongMap> {
     let has_aisle = |square| neighbours(rows, square).any(|(r, c)| rows[r][c] == AISLE);
     if !has_aisle(entrance) {
         let place = place_name(entrance);
-        return vec![format!(
-            "nobody can come in: no aisle beside the door IN, at {place}"
-        )];
+        return vec![WrongMap {
+            sign: Some(ENTRANCE.into()),
+            sentence: format!("nobody can come in: no aisle beside the door IN, at {place}"),
+        }];
     }
     let steps = steps_from(rows, entrance);
     let mut mistakes = Vec::new();
@@ -295,10 +317,9 @@ fn out_of_reach(
                 "it has no aisle beside it"
             };
             let place = place_name(square);
-            mistakes.push(format!(
-                "nobody can reach {}, at {place}: {why}",
-                full(thing)
-            ));
+            let sentence = format!("nobody can reach {}, at {place}: {why}", full(thing));
+            let sign = Some(thing.sign.clone());
+            mistakes.push(WrongMap { sign, sentence });
         }
     }
     mistakes

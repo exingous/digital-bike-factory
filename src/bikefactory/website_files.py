@@ -10,11 +10,12 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import get_args
 
+import bikefactory_core
+
 from bikefactory.aim import aim, aim_for_page
-from bikefactory.factory import DataError, Factory, _load, load_factory, minute_of_day
+from bikefactory.factory import DataError, Factory, _load, load_factory
 from bikefactory.genetic import JUDGING_WEEKS
 from bikefactory.learning import Training
-from bikefactory.money import money_of
 from bikefactory.rules import (
     ABOUT,
     COURSE_FILE,
@@ -30,8 +31,8 @@ from bikefactory.rules import (
     what_it_cant_choose,
     when_it_waits,
 )
-from bikefactory.runs import WEEKS, Runs, luck_for_rust
-from bikefactory.simulator import average, factory_for_rust, play_many, rule_for_rust
+from bikefactory.runs import WEEKS, Runs
+from bikefactory.simulator import average, play_many, rule_for_rust
 
 # Relative to the repository root.
 FACTORY = Path("data/factory.json")
@@ -102,34 +103,10 @@ def learning_for_page(factory: Factory) -> dict[str, object]:
 
 
 def factory_for_page(factory: Factory) -> dict[str, object]:
-    """What a page draws, `numbers` for the simulator and `luck` to make up its weeks. Only for a
-    factory with a map and new orders."""
-    assert factory.map is not None and factory.new_orders is not None
-    signs = {step: letter for letter, step in factory.map.signs.items()}
-    return {
-        "opens": minute_of_day(factory.opens),
-        "bikesPerDay": factory.bikes_per_day,
-        "workingDays": WEEKDAYS,
-        "squares": [row.split() for row in factory.map.squares],
-        "machines": _machines(factory, signs),
-        "models": list(factory.models),
-        "colours": list(factory.new_orders.colours),
-        "currency": money_of(factory).currency,
-        "areas": [{"sign": signs[step].lower(), "step": step} for step in factory.steps],
-        "numbers": factory_for_rust(factory),
-        "luck": luck_for_rust(factory),
-    }
-
-
-def _machines(factory: Factory, signs: Mapping[str, str]) -> list[dict[str, str]]:
-    """In the order of the factory file; the second machine for Weld stands at W2 on the map."""
-    machines = []
-    for place, machine in enumerate(factory.machines):
-        number = sum(other.step == machine.step for other in factory.machines[: place + 1])
-        machines.append(
-            {"sign": f"{signs[machine.step]}{number}", "name": f"{machine.step} {number}"}
-        )
-    return machines
+    """What a page draws, `numbers` for the simulator and `luck` to make up its weeks. The page
+    asks rust/src/numbers.rs for the same of any other factory. Only for one with a map, new orders
+    and money."""
+    return bikefactory_core.page_numbers(factory.model_dump(mode="json"))
 
 
 if __name__ == "__main__":

@@ -516,17 +516,7 @@ def floor_map(factory: Factory) -> bikefactory_core.FloorMap:
     """The map, ready to be asked for distances. ValueError without one, or if it has mistakes."""
     if factory.map is None:
         raise ValueError("this factory has no map")
-    return bikefactory_core.FloorMap(map_for_rust(factory, factory.map))
-
-
-def map_for_rust(factory: Factory, drawn: FactoryMap) -> "bikefactory_core._Drawing":
-    letters = {step: letter for letter, step in drawn.signs.items()}
-    return {
-        "rows": drawn.squares,
-        "metres_per_square": drawn.metres_per_square,
-        "steps": [(letters[step], step) for step in factory.steps],
-        "machines": [(m.id, factory.steps.index(m.step)) for m in factory.machines],
-    }
+    return bikefactory_core.FloorMap(factory.model_dump(mode="json"))
 
 
 class DataError(ValueError):

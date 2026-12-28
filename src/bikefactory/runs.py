@@ -11,19 +11,19 @@ import os
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Literal, get_args
 
 import bikefactory_core
 
-from bikefactory.factory import DataError, Factory, WorkingDays, minute_of_day
-from bikefactory.orders import MINUTES_PER_DAY, WORKING_DAYS, Day, open_minutes, orders_in_a_row
+from bikefactory.factory import DataError, Factory
+from bikefactory.orders import MINUTES_PER_DAY, WORKING_DAYS, Day, orders_in_a_row
 from bikefactory.rules import _fingerprint, learned_in
 from bikefactory.simulator import (
     USUAL_SEASON,
     Breakdown,
     Simulation,
     Variation,
-    breakdown_sizes_for_rust,
     factory_for_rust,
     named_breakdown,
     named_variation,
@@ -111,11 +111,14 @@ class Runs:
 
         return [started(number) for number in numbers]
 
+    @cached_property
+    def _luck(self) -> "bikefactory_core._Luck":
+        return luck_for_rust(self.factory)
+
     def _made_up(self, number: int, kind: Kind, days: int) -> bikefactory_core.MadeUpRun:
         if not 0 <= number < 2**53:  # JavaScript can't tell larger ones apart
             raise DataError(f"there is no run {number}")
-        numbers = luck_for_rust(self.factory)
-        return bikefactory_core.MadeUpRun(numbers, self.pool, number, kind, days)
+        return bikefactory_core.MadeUpRun(self._luck, self.pool, number, kind, days)
 
     def _days(
         self,
@@ -176,41 +179,9 @@ def played_todays_runs(factory: Factory, about: Mapping[str, str | int | float])
 
 def luck_for_rust(factory: Factory) -> "bikefactory_core._Luck":
     """What rust/src/made_up.rs needs to know of a factory, also in the browser."""
-    new = factory.new_orders
-    if new is None:
+    if factory.new_orders is None:
         raise DataError("this factory file has no `new_orders`, so no days can be made up for it")
-
-    def wait(days: WorkingDays) -> tuple[float, float]:
-        return days.shortest, days.longest
-
-    due = new.due_after_working_days
-    numbers: bikefactory_core._Luck = {
-        "models": len(factory.models),
-        "colours": len(new.colours),
-        "steps": len(factory.steps),
-        "machines": len(factory.machines),
-        "open_minutes": open_minutes(factory),
-        "bikes_per_day": factory.bikes_per_day,
-        "orders_by_size": list(new.orders_by_size.items()),
-        "percent_on_monday_morning": new.percent_on_monday_morning,
-        "last_arrival": minute_of_day(new.last_arrival) - minute_of_day(factory.opens),
-        "rush_percent": new.rush_percent,
-        "due_after_working_days": {
-            "calm": wait(due.calm),
-            "normal": wait(due.normal),
-            "hard": wait(due.hard),
-            "rush": wait(due.rush),
-        },
-        "step_time_variation_percent": factory.step_time_variation_percent,
-        "breakdowns": breakdown_sizes_for_rust(factory),
-    }
-    if vary := factory.orders_vary:
-        numbers["orders_vary"] = {  # not even named where they don't
-            "season_percent": vary.season_percent,
-            "week_percent": vary.week_percent,
-            "model_times": vary.model_times,
-        }
-    return numbers
+    return bikefactory_core.luck_numbers(factory.model_dump(mode="json"))
 
 
 @contextmanager

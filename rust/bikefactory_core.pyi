@@ -306,6 +306,16 @@ def factory_mistakes(factory: object) -> list[tuple[str, str]]:
     """All that can't work in this factory, as `json` has read its file: where, and a sentence
     (src/check.rs)."""
 
+def factory_numbers(factory: object) -> _Factory:
+    """What the simulator needs, of a factory without mistakes as `json` has read its file
+    (src/numbers.rs)."""
+
+def luck_numbers(factory: object) -> _Luck:
+    """What it takes to make up runs for it. Without `new_orders` only its breakdowns make sense."""
+
+def page_numbers(factory: object) -> dict[str, object]:
+    """What a page draws, with both of them in it. ValueError without a map, new orders or money."""
+
 def factory_limits() -> list[tuple[list[str], str, float]]:
     """Every limit of a number and of a length in the factory file: where, the word of JSON Schema
     for it, and the number (src/format.rs). `*` is each one of a list, or of the names in there."""
@@ -386,7 +396,7 @@ def minutes_for_job(base_minutes: float, speed: float) -> int:
 class FloorMap:
     """The map of the factory (src/map.rs). Raises ValueError with one line per mistake."""
 
-    def __init__(self, drawing: _Drawing) -> None: ...
+    def __init__(self, factory: object) -> None: ...
     def signs(self) -> list[str]:
         """Of the machines as in the factory file, then of the area of each step, then IN and OUT.
         Only Rust works them out."""

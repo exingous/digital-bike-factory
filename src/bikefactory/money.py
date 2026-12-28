@@ -195,41 +195,27 @@ def cents(amount: float) -> int:
     return round(amount * 100)  # the file has no smaller parts
 
 
+def _each_day(factory: Factory) -> "bikefactory_core._EachDay":
+    """What a whole day costs, in cents (rust/src/numbers.rs)."""
+    money_of(factory)  # DataError without it
+    money = bikefactory_core.factory_numbers(factory.model_dump(mode="json"))["money"]
+    assert money is not None
+    return money["each_day"]
+
+
 def wages_a_day(factory: Factory) -> int:
     """In cents, for everybody's shift."""
-    an_hour = money_of(factory).wages_an_hour
-    people = [(worker.shift, an_hour.worker) for worker in factory.workers.values()]
-    people += [(mechanic.shift, an_hour.mechanic) for mechanic in factory.mechanics.values()]
-    return round(sum(factory.shifts[shift].minutes * cents(wage) for shift, wage in people) / 60)
+    return _each_day(factory)["wages"]
 
 
 def paid_each_day(factory: Factory) -> int:
     """In cents: wages, rent and all that is paid for a whole day, whatever is chosen."""
-    others = money_of(factory).each_day
-    return wages_a_day(factory) + sum(cents(cost) for _, cost in others)
-
-
-def money_for_rust(factory: Factory) -> "bikefactory_core._Money | None":
-    money = factory.money
-    if money is None:
-        return None
-    return {
-        "prices": [cents(money.bikes[model].price) for model in factory.models],
-        "materials": [cents(money.bikes[model].materials) for model in factory.models],
-        "rush_order_pays_percent_more": money.rush_order_pays_percent_more,
-        "late_order_costs_percent": {
-            "each_day": money.late_order_costs_percent.each_day,
-            "at_most": money.late_order_costs_percent.at_most,
-        },
-        "paint_for_a_colour_change": cents(money.paint_for_a_colour_change),
-        "energy_for_a_machine_hour": cents(money.energy_for_a_machine_hour),
-        "repair_parts": [cents(money.repair_parts[size]) for size in factory.breakdowns],
-        "hour_of_work_after_the_shift": cents(money.hour_of_work_after_the_shift),
-        "conversion_of_a_machine": cents(money.conversion_of_a_machine),
-        "each_day": {
-            "wages": wages_a_day(factory),
-            "rent": cents(money.each_day.rent),
-            "wear_of_the_machines": cents(money.each_day.wear_of_the_machines),
-            "insurance_and_office": cents(money.each_day.insurance_and_office),
-        },
-    }
+    each_day = _each_day(factory)
+    return sum(
+        [
+            each_day["wages"],
+            each_day["rent"],
+            each_day["wear_of_the_machines"],
+            each_day["insurance_and_office"],
+        ]
+    )

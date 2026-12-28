@@ -9,7 +9,7 @@
 //! factory, who may never have seen the file.
 
 use crate::format::{self, FACTORY, Kind, MOST_BIKES_IN_AN_ORDER, minute_of_day};
-use crate::map::{Drawing, FloorMap};
+use crate::map::{Drawing, FloorMap, WrongMap};
 use crate::needs::{self, Material};
 use crate::value::Value;
 
@@ -70,6 +70,15 @@ const RULES: [fn(&Value, &mut Found); 15] = [
 /// These work something out. For that, all the names must be known.
 const LAST_RULES: [fn(&Value, &mut Found); 2] = [wrong_large_machines, too_small_a_warehouse];
 
+/// The first thing without which nothing can be made of this file: something is missing in it, or is no
+/// number where one is needed.
+pub fn unreadable(factory: &Value) -> Option<Mistake> {
+    let mut found = Found::default();
+    FACTORY.check(factory, "", &mut found);
+    let first = found.mistakes.into_iter().next();
+    first.filter(|_| found.is_unreadable)
+}
+
 /// All that is wrong with a factory, as its file describes it. Empty if it can work.
 pub fn mistakes(factory: &Value) -> Vec<Mistake> {
     let mut found = Found::default();
@@ -96,7 +105,7 @@ fn names_that_are_there_twice(factory: &Value, found: &mut Found) {
 }
 
 /// The steps of a machine: its own one, then the others.
-fn steps_of(machine: &Value) -> Vec<&str> {
+pub(crate) fn steps_of(machine: &Value) -> Vec<&str> {
     [vec![machine.at("step").text()], machine.at("also").texts()].concat()
 }
 
@@ -140,7 +149,7 @@ fn unknown_shifts(factory: &Value, found: &mut Found) {
     }
 }
 
-fn minute(clock: &Value) -> u64 {
+pub(crate) fn minute(clock: &Value) -> u64 {
     minute_of_day(clock.text()).unwrap_or(0) // `format.rs` has seen that it is a time
 }
 
@@ -194,15 +203,21 @@ fn bikes_that_cannot_be_built(factory: &Value, found: &mut Found) {
         let models = factory.at("models").entries().iter();
         let with_step = models.filter(|(_, model)| model.at("minutes").has(step));
         let bikes: Vec<&str> = with_step.map(|(name, _)| &**name).collect();
-        let bikes = bikes.join(", ");
-        if bikes.is_empty() {
-            continue;
-        }
+        let who = match bikes.len() {
+            0 => continue,
+            few @ 1..=3 => format!(
+                "{} need{}",
+                bikes.join(", "),
+                if few == 1 { "s" } else { "" }
+            ),
+            all if all == factory.at("models").entries().len() => "every bike needs".into(),
+            many => format!("{many} kinds of bikes need"),
+        };
         if !machines.iter().any(|it| steps_of(it).contains(&step)) {
-            say!(found, "machines" => "no machine for step '{step}', needed to build {bikes}");
+            say!(found, "steps.{step}" => "no machine does {step}, and {who} it");
         }
         if !workers.iter().any(|(_, it)| it.at("speed").has(step)) {
-            say!(found, "workers" => "no worker can do step '{step}', needed to build {bikes}");
+            say!(found, "steps.{step}" => "no worker can do {step}, and {who} it");
         }
     }
 }
@@ -267,7 +282,6 @@ fn wrong_map(factory: &Value, found: &mut Found) {
         return;
     }
     let steps = factory.at("steps").texts();
-    let place_of = |step| steps.iter().position(|known| *known == step);
     let signs = map.at("signs").entries();
     let already_found = found.mistakes.len();
     for (sign, step) in signs {
@@ -279,37 +293,49 @@ fn wrong_map(factory: &Value, found: &mut Found) {
             say!(found, "map.signs.{sign}" => "unknown step '{step}'");
         }
     }
-    let mut letters = Vec::new();
     for step in &steps {
         let of_it = signs.iter().filter(|(_, other)| other.text() == *step);
-        let of_it: Vec<&String> = of_it.map(|(sign, _)| sign).collect();
-        match of_it[..] {
-            [letter] => letters.push((letter.clone(), step.to_string())),
-            _ => {
-                let has = of_it.len();
-                say!(found, "map.signs" => "step '{step}' needs one letter, and has {has}");
-            }
+        let has = of_it.count();
+        if has != 1 {
+            say!(found, "map.signs" => "step '{step}' needs one letter, and has {has}");
         }
     }
-    let machines = factory.at("machines").list().iter();
-    let machines = machines.map(|machine| {
-        let place = place_of(machine.at("step").text())?;
-        Some((machine.at("id").text().to_string(), place))
-    });
     // The drawing can't be read while a sign or the step of a machine is wrong.
-    let (Some(machines), true) = (machines.collect(), found.mistakes.len() == already_found) else {
+    let (Some(drawing), true) = (drawing_of(factory), found.mistakes.len() == already_found) else {
         return;
     };
-    let rows = map.at("squares").texts();
-    let drawing = Drawing {
-        rows: rows.into_iter().map(String::from).collect(),
-        metres_per_square: map.at("metres_per_square").whole(),
-        steps: letters,
-        machines,
-    };
-    for mistake in FloorMap::new(&drawing).err().unwrap_or_default() {
-        say!(found, "map.squares" => "{mistake}");
+    for WrongMap { sign, sentence } in FloorMap::new(&drawing).err().unwrap_or_default() {
+        match sign {
+            Some(sign) => say!(found, "map.squares.{sign}" => "{sentence}"),
+            None => say!(found, "map.squares" => "{sentence}"),
+        }
     }
+}
+
+/// The map of the file, with the steps and the machines that must be on it. `None`: there is none, a step
+/// has no letter, or a machine does an unknown step.
+pub(crate) fn drawing_of(factory: &Value) -> Option<Drawing> {
+    let (map, steps) = (factory.at("map"), factory.at("steps").texts());
+    let signs = map.at("signs").entries();
+    let letters = steps.iter().map(|step| {
+        let (letter, _) = signs.iter().find(|(_, other)| other.text() == *step)?;
+        Some((letter.clone(), step.to_string()))
+    });
+    let machines = factory.at("machines").list().iter();
+    let machines = machines.map(|machine| {
+        let step = machine.at("step").text();
+        let place = steps.iter().position(|known| *known == step)?;
+        Some((machine.at("id").text().to_string(), place))
+    });
+    let rows = map.at("squares").texts().into_iter();
+    // With one space between two squares, however the file is written.
+    let rows = rows.map(|row| row.split_whitespace().collect::<Vec<_>>().join(" "));
+    Some(Drawing {
+        rows: rows.collect(),
+        metres_per_square: map.at("metres_per_square").whole(),
+        steps: letters.collect::<Option<_>>()?,
+        machines: machines.collect::<Option<_>>()?,
+    })
 }
 
 fn wrong_money(factory: &Value, found: &mut Found) {
@@ -510,7 +536,7 @@ fn wrong_large_machines(factory: &Value, found: &mut Found) {
 }
 
 /// It does 1 step for 1 bike with 1 person, in the minutes of the bike.
-fn is_ordinary(machine: &Value) -> bool {
+pub(crate) fn is_ordinary(machine: &Value) -> bool {
     let is_more_than_1 = |entry: &str| machine.at(entry).number() > 1.0;
     let says_more = is_more_than_1("bikes")
         || is_more_than_1("people")
