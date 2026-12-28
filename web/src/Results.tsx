@@ -8,8 +8,8 @@ import { fullOf } from "./stock.ts";
 /** What is counted today, next to the money. */
 type Counted = { name: string; value: (numbers: Numbers) => string };
 const COUNTED: Counted[] = [
-  { name: "bikes done today", value: ({ finished }) => String(finished) },
-  { name: "bikes late today", value: ({ late }) => String(late) },
+  { name: "bikes done today", value: ({ finished }) => finished.toLocaleString("en-US") },
+  { name: "bikes late today", value: ({ late }) => late.toLocaleString("en-US") },
 ];
 
 /** The numbers that a panel tells more about. */

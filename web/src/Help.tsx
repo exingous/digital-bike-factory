@@ -62,6 +62,8 @@ export function Help(props: {
           {!isPast &&
             "An order is up to a dozen equal bikes, due in one to three weeks. Most orders come on a Monday, and the factory has to take them all. "}
           A worker can only do some of the ten steps, and only a few bikes can wait before each one.
+          {numbers.large_machines &&
+            "A large machine takes several bikes at once, and some need several people. "}
           Whoever runs the factory decides which worker makes which bike next, which machine is
           repaired first, and whether a machine becomes one for another step.
         </p>
