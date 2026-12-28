@@ -764,6 +764,14 @@ mod bikefactory_core {
             self.0.floor().season
         }
 
+        fn all_that_is_known(&self) -> String {
+            self.0.all_that_is_known()
+        }
+
+        fn how_near(&self) -> Option<[f64; 2]> {
+            self.0.how_near()
+        }
+
         /// The kind of help, as the log names it, and the numbers of the part, the call or the
         /// repair.
         fn help(&self) -> Option<(&str, Subject)> {

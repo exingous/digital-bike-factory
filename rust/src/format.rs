@@ -96,6 +96,7 @@ pub const FACTORY: Kind = Fields(&[
     Field("reputation", OrNull, REPUTATION),
     Field("orders_vary", OrNull, ORDERS_VARY),
     Field("seasonal_people", OrNull, SEASONAL_PEOPLE),
+    Field("learned_speeds", OrNull, LEARNED_SPEEDS),
     Field("where_from", Optional, Named(0, &Name)),
 ]);
 
@@ -288,6 +289,12 @@ pub const ORDERS_VARY: Kind = Fields(&[
 pub const SEASONAL_PEOPLE: Kind = Fields(&[
     Field("people", Needed, List(1, &Name)),
     Field("wage_an_hour", Needed, AMOUNT),
+    Field("where_from", Needed, Named(1, &Name)),
+]);
+
+pub const LEARNED_SPEEDS: Kind = Fields(&[
+    Field("usual_jobs_at_the_start", Needed, COUNT),
+    Field("jobs_that_count", Needed, COUNT),
     Field("where_from", Needed, Named(1, &Name)),
 ]);
 

@@ -23,6 +23,7 @@ pub mod genetic;
 pub mod hall;
 pub mod large;
 pub mod later;
+pub mod learned_speeds;
 pub mod learning;
 pub mod luck;
 pub mod made_up;

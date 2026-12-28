@@ -30,6 +30,7 @@ use crate::floor::{
     Area, Bike, BikeState, Broken, Cart, Floor, Leg, Machine, MachineState, MechanicAtWork,
 };
 use crate::large::Loading;
+use crate::learned_speeds::{Finished, Learning};
 use crate::made_up::{WORKING_DAYS, after_open_minutes};
 use crate::mechanics::{self, repair_going_on};
 use crate::money::{self, Entry, last_day_with_orders};
@@ -158,6 +159,8 @@ struct RunningJob {
     colour_before: Option<usize>,
     /// How long the job would really take with the first bike alone.
     minutes_of_first: u64,
+    /// What the job takes at speed 1.0. Only worked out where somebody learns from it.
+    usual_minutes: f64,
     /// Only at a large machine: the other people, and the other bikes: as they were, and how long the
     /// job would take with each alone.
     helpers: Vec<usize>,
@@ -190,10 +193,13 @@ impl RunningJob {
     }
 }
 
-/// What never changes during the run. Only the factory does, if the boss has decided that before.
+/// What never changes during the run. Only the factory does: the boss has decided that before, or it is
+/// learned how fast people are.
 #[derive(Clone)]
 struct Inputs {
     factory: Factory,
+    /// `None`: everybody knows how fast they are.
+    learning: Option<Learning>,
     /// In the order in which they begin.
     changes: Vec<Change>,
     /// Every bike of the run, in order of arrival.
@@ -378,6 +384,7 @@ impl Simulation {
             stock: Vec::new(),
         };
         let inputs = Inputs {
+            learning: Learning::begin(&mut factory),
             coming,
             breakdowns,
             factory,
@@ -439,6 +446,20 @@ impl Simulation {
     /// without all that.
     pub fn help(&self) -> Option<&Help> {
         self.help.as_ref()
+    }
+
+    /// All that whoever chooses can know at this moment, as one text. For the tests: nothing that nobody can
+    /// know yet may change it.
+    pub fn all_that_is_known(&self) -> String {
+        let people = self.inputs.factory.numbers.workers.iter();
+        let speeds: Vec<_> = people.map(|person| &person.speeds).collect();
+        format!("{:?} {:?} {:?}", self.floor, self.jobs, speeds)
+    }
+
+    /// See `Learning::how_near`. `None` where everybody knows how fast people are.
+    pub fn how_near(&self) -> Option<[f64; 2]> {
+        let learning = self.inputs.learning.as_ref()?;
+        Some(learning.how_near(&self.inputs.factory))
     }
 
     /// The carts of the factory and the map they drive on, if it has some.
@@ -1385,8 +1406,13 @@ impl Simulation {
         let begins = loading.bikes().find(|&place| !is_a_rest(place));
         let percent = begins.map_or(100, |place| self.inputs.percents[bikes[place].number][step]);
         // With this bike alone. All of them together take as long as the longest.
+        let learning = self.inputs.learning.as_ref();
         let minutes_of = |place: usize| {
-            let of = |worker| factory.minutes_here(trio.machine, worker, step, &bikes[place]);
+            let bike = &bikes[place];
+            let of = |worker| match learning {
+                Some(learning) => learning.true_minutes(factory, trio.machine, worker, step, bike),
+                None => factory.minutes_here(trio.machine, worker, step, bike),
+            };
             let planned = loading.people().filter_map(of).max().unwrap_or(0);
             if is_a_rest(place) {
                 planned
@@ -1404,12 +1430,18 @@ impl Simulation {
             bike_before: first.state,
             colour_before: self.floor.machines[trio.machine].colour,
             minutes_of_first: minutes_of(trio.bike),
+            usual_minutes: 0.0,
             helpers: loading.helpers.clone(),
             others: others
                 .map(|&bike| (bike, bikes[bike].state, minutes_of(bike)))
                 .collect(),
         };
         job.end += job.bikes().map(|(.., minutes)| minutes).max().unwrap_or(0);
+        if learning.is_some() {
+            let work = |place: usize| factory.work_here(trio.machine, step, &bikes[place]);
+            let minutes = loading.bikes().filter_map(work).map(|it| it.minutes_here());
+            job.usual_minutes = minutes.fold(0.0, f64::max); // the bike that takes the longest counts
+        }
         let planned_end = work_starts + trio.planned_minutes;
         for person in job.people() {
             self.floor.worker_until[person] = planned_end;
@@ -1608,6 +1640,7 @@ impl Simulation {
             for worker in job.people() {
                 self.floor.worker_is_busy[worker] = false;
             }
+            self.learn_from(&job);
             for (trio, ..) in job.bikes() {
                 self.record(What::End(trio));
                 ended.push(trio);
@@ -1619,6 +1652,29 @@ impl Simulation {
         for trio in ended {
             let last = self.inputs.factory.last_step(trio.machine, trio.step);
             self.leave_machine(trio.bike, trio.machine, last);
+        }
+    }
+
+    /// It is over, so everybody knows how long it took.
+    fn learn_from(&mut self, job: &RunningJob) {
+        if self.inputs.learning.is_none() {
+            return;
+        }
+        // Copies of this run may know something else: then `make_mut` makes inputs of its own.
+        let inputs = Arc::make_mut(&mut self.inputs);
+        let (factory, learning) = (&mut inputs.factory, &mut inputs.learning);
+        let Trio { machine, step, .. } = job.trio;
+        let base_minutes = &factory.numbers.base_minutes;
+        let base_minutes = &base_minutes[self.floor.bikes[job.trio.bike].order.model];
+        let steps = step..=factory.last_step(machine, step);
+        let finished = Finished {
+            people: job.people().collect(),
+            steps: steps.filter(|&step| base_minutes[step].is_some()).collect(),
+            usual_minutes: job.usual_minutes,
+            minutes: job.end - job.work_starts,
+        };
+        if let Some(learning) = learning {
+            learning.learn_from(factory, &finished);
         }
     }
 
@@ -1797,15 +1853,23 @@ impl Simulation {
         }
         machine.bikes_on_it = 0;
         let all = job.end - job.work_starts;
-        let worker = job.slowest(factory).0;
+        let learning = self.inputs.learning.as_ref();
+        let worker = match learning {
+            Some(_) => None,
+            None => Some(job.slowest(factory).0),
+        };
         let large = factory.large(job.trio.machine).map(|_| job.trio.machine);
         for (trio, before, minutes) in job.bikes() {
+            // The bike that takes the longest needs all that is left.
+            let left = (minutes * (job.end - self.floor.now)).div_ceil(all);
+            let left = learning.map_or(left, |learning| {
+                learning.work_left(factory, trio.machine, job.people(), trio.step, left)
+            });
             let bike = &mut self.floor.bikes[trio.bike];
             bike.state = if has_begun {
                 BikeState::Paused {
                     step: trio.step,
-                    // The bike that takes the longest needs all that is left.
-                    minutes_left: (minutes * (job.end - self.floor.now)).div_ceil(all),
+                    minutes_left: left,
                     worker,
                     large,
                 }
@@ -2165,6 +2229,7 @@ mod tests {
             large_machines: None,
             people_may_wait: false,
             seasonal: None,
+            learned_speeds: None,
             money: None,
         };
         Factory::new(numbers).unwrap()

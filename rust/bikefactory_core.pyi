@@ -115,6 +115,10 @@ class _Seasonal(TypedDict):
     bikes_per_day: int
     shifts: Sequence[_SeasonalShift]
 
+class _LearnedSpeeds(TypedDict):
+    usual_jobs_at_the_start: int
+    jobs_that_count: int
+
 class _Factory(TypedDict):
     machine_steps: Sequence[int]
     base_minutes: Sequence[Sequence[int | None]]
@@ -136,6 +140,7 @@ class _Factory(TypedDict):
     large_machines: NotRequired[Sequence[_LargeMachine]]
     people_may_wait: NotRequired[bool]
     seasonal: NotRequired[_Seasonal]
+    learned_speeds: NotRequired[_LearnedSpeeds]
     money: _Money | None
 
 class _Order(TypedDict):
@@ -525,6 +530,8 @@ class Simulation:
     def now(self) -> int: ...
     def season(self) -> int:
         """What it brings, in percent of what is usual."""
+    def all_that_is_known(self) -> str: ...
+    def how_near(self) -> list[float] | None: ...
     def repairs(self) -> list[_Repair]: ...
     def to_plan(self) -> tuple[int, int] | None:
         """A week, from 0, and a shift among those with seasonal people."""

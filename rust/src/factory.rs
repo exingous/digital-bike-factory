@@ -4,9 +4,10 @@
 use crate::call_in::CallRules;
 use crate::carts::{CartNumbers, Carts};
 use crate::conversion::ConversionRules;
-use crate::durations::{ExactSpeed, minutes_for_job, minutes_for_rest};
+use crate::durations::{ExactSpeed, divide_rounding_up, minutes_for_job, minutes_for_rest};
 use crate::express::ExpressRules;
 use crate::large::{self, Large, LargeNumbers, Usual};
+use crate::learned_speeds::LearningNumbers;
 use crate::money::MoneyNumbers;
 use crate::reputation::ReputationRules;
 use crate::score::ScoreRules;
@@ -75,6 +76,10 @@ pub struct FactoryNumbers {
     /// Left out of those files too.
     #[cfg_attr(feature = "python", pyo3(default))]
     pub seasonal: Option<SeasonalNumbers>,
+    /// Nobody knows how fast people are, it is found out during the run, see learned_speeds.rs. `None`:
+    /// everybody knows it. Left out of those files too.
+    #[cfg_attr(feature = "python", pyo3(default))]
+    pub learned_speeds: Option<LearningNumbers>,
     /// `None`: the factory file has no money, so nobody can say what a run earns.
     pub money: Option<MoneyNumbers>,
 }
@@ -248,17 +253,42 @@ impl Factory {
         self.planned[worker][order.model][step]
     }
 
-    /// What the rest of a stopped job takes, when `minutes_left` were left to worker `before`.
-    /// `None` if this worker cannot do the step.
+    /// From now on everybody takes this worker to be so fast at this step (learned_speeds.rs). All that was
+    /// worked out from the speed before is worked out again, so that no answer is older than it.
+    pub fn take_as_known(&mut self, worker: usize, step: usize, speed: f64) {
+        let exact = ExactSpeed::new(speed);
+        self.numbers.workers[worker].speeds[step] = Some(speed);
+        self.speeds[worker][step] = exact;
+        for (planned, base) in self.planned[worker]
+            .iter_mut()
+            .zip(&self.numbers.base_minutes)
+        {
+            let minutes = |base| divide_rounding_up(base as u128, exact?);
+            planned[step] = base[step].and_then(minutes).map(u64::from);
+        }
+        for large in self.large.iter_mut().flatten() {
+            large.take_as_known(worker, step, &self.numbers.workers[worker].speeds);
+        }
+    }
+
+    /// What the rest of a stopped job takes, when `minutes_left` were left to worker `before`, or to
+    /// somebody of speed 1.0. `None` if this worker cannot do the step.
     pub fn minutes_for_rest(
         &self,
         worker: usize,
         step: usize,
         minutes_left: u64,
-        before: usize,
+        before: Option<usize>,
     ) -> Option<u64> {
-        let (before, after) = (self.speeds[before][step]?, self.speeds[worker][step]?);
-        Some(minutes_for_rest(minutes_left, before, after))
+        let before = match before {
+            Some(before) => self.speeds[before][step]?,
+            None => ExactSpeed::ONE,
+        };
+        Some(minutes_for_rest(
+            minutes_left,
+            before,
+            self.speeds[worker][step]?,
+        ))
     }
 
     /// The step that a model needs before this one.

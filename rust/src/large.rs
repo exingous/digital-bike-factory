@@ -23,7 +23,7 @@
 //! go" is no half of a cut.
 
 use crate::choices::Trio;
-use crate::durations::{ExactSpeed, minutes_for_job, minutes_for_share};
+use crate::durations::{ExactSpeed, divide_rounding_up, minutes_for_job, minutes_for_share};
 use crate::factory::{Factory, FactoryNumbers, NO_STEP, Order};
 use crate::floor::{Bike, BikeState, Floor, Machine};
 use crate::stock::Used;
@@ -96,6 +96,22 @@ impl Large {
             large.minutes.push(minutes?);
         }
         Ok(large)
+    }
+
+    /// See `Factory::take_as_known`. These are all the speeds of the worker, and that of `step` is new.
+    pub fn take_as_known(&mut self, worker: usize, step: usize, speeds: &[Option<f64>]) {
+        if !self.does(step) {
+            return;
+        }
+        for &first in &self.steps {
+            let Some(speed) = self.speed(speeds, first).and_then(ExactSpeed::new) else {
+                continue;
+            };
+            let minutes_at = |usual: f64| divide_rounding_up(usual as u128, speed).map(u64::from);
+            for (minutes, usual) in self.minutes[worker].iter_mut().zip(&self.at_speed_1) {
+                minutes[first] = usual[first].and_then(minutes_at);
+            }
+        }
     }
 
     pub fn does(&self, step: usize) -> bool {
@@ -239,7 +255,11 @@ impl Factory {
 
     /// How fast this worker is in such a job. `None` if he can't do it.
     pub fn speed_at(&self, place: usize, worker: usize, step: usize) -> Option<f64> {
-        let speeds = &self.numbers.workers[worker].speeds;
+        self.speed_with(place, &self.numbers.workers[worker].speeds, step)
+    }
+
+    /// The same for anybody with these speeds.
+    pub fn speed_with(&self, place: usize, speeds: &[Option<f64>], step: usize) -> Option<f64> {
         match self.large(place) {
             Some(large) => large.speed(speeds, step),
             None => speeds[step],
@@ -288,6 +308,20 @@ pub struct Rest {
     pub last: usize,
 }
 
+/// What there is to do in a job, at speed 1.0: `minutes`, of a job that takes `of`, and here it takes
+/// `all`. So the rest of a stopped one can be told in the minutes of another machine.
+pub struct Work {
+    pub minutes: u64,
+    pub of: u64,
+    pub all: u64,
+}
+
+impl Work {
+    pub fn minutes_here(&self) -> f64 {
+        (self.minutes * self.all) as f64 / self.of as f64
+    }
+}
+
 /// What a job takes, and what is left of one that was stopped.
 impl Factory {
     /// What anybody expects a job of this worker with this bike to take here, if no other bike is on
@@ -331,15 +365,49 @@ impl Factory {
     fn speed_and_minutes(
         &self,
         large: Option<&Large>,
-        worker: usize,
+        worker: Option<usize>,
         step: usize,
         order: &Order,
     ) -> Option<(f64, f64)> {
-        let speeds = &self.numbers.workers[worker].speeds;
+        let speeds = worker.map(|worker| &self.numbers.workers[worker].speeds);
+        let speed = match (speeds, large) {
+            (None, _) => 1.0,
+            (Some(speeds), Some(large)) => large.speed(speeds, step)?,
+            (Some(speeds), None) => speeds[step]?,
+        };
+        Some((speed, self.minutes_with(large, step, order)?))
+    }
+
+    /// How long a job with this bike alone takes at speed 1.0, there or at an ordinary machine.
+    fn minutes_with(&self, large: Option<&Large>, step: usize, order: &Order) -> Option<f64> {
         match large {
-            Some(large) => Some((large.speed(speeds, step)?, large.minutes_with(step, order)?)),
-            None => Some((speeds[step]?, self.numbers.base_minutes[order.model][step]?)),
+            Some(large) => large.minutes_with(step, order),
+            None => self.numbers.base_minutes[order.model][step],
         }
+    }
+
+    /// What there is to do in a job with this bike alone, for whoever has to find out how fast people
+    /// are: see learned_speeds.rs. There `worker` of a stopped job is always `None`.
+    pub fn work_here(&self, place: usize, step: usize, bike: &Bike) -> Option<Work> {
+        let large = self.large(place);
+        let all = self.minutes_with(large, step, &bike.order)? as u64;
+        if let BikeState::Paused {
+            minutes_left,
+            large: before,
+            ..
+        } = bike.state
+        {
+            let before = before.and_then(|place| self.large(place));
+            if self.is_the_same_work(large, before, step, &bike.order) {
+                return Some(Work {
+                    minutes: minutes_left,
+                    of: self.minutes_with(before, step, &bike.order)? as u64,
+                    all,
+                });
+            }
+        }
+        let (minutes, of, all) = (all, 1, 1);
+        Some(Work { minutes, of, all })
     }
 
     /// The rest of a job that was stopped by a breakdown, for this worker at this machine: see the top
@@ -359,18 +427,27 @@ impl Factory {
             return self.minutes_for_rest(worker, step, minutes_left, before);
         }
         let large_before = large_before.and_then(|place| self.large(place));
-        let is_the_same_work =
-            self.last_of(large, step, &bike.order) == self.last_of(large_before, step, &bike.order);
-        if !is_the_same_work {
+        if !self.is_the_same_work(large, large_before, step, &bike.order) {
             return None;
         }
-        let exact = |large: Option<&Large>, worker: usize| {
+        let exact = |large: Option<&Large>, worker: Option<usize>| {
             let (speed, minutes) = self.speed_and_minutes(large, worker, step, &bike.order)?;
             Some((ExactSpeed::new(speed)?, minutes as u64)) // whole ones, or sums of them
         };
         let (before, of) = exact(large_before, before)?;
-        let (after, all) = exact(large, worker)?;
+        let (after, all) = exact(large, Some(worker))?;
         Some(minutes_for_share(minutes_left, before, of, after, all))
+    }
+
+    /// Would a job at one of them do the same steps as one at the other? `None`: an ordinary machine.
+    fn is_the_same_work(
+        &self,
+        one: Option<&Large>,
+        other: Option<&Large>,
+        step: usize,
+        order: &Order,
+    ) -> bool {
+        self.last_of(one, step, order) == self.last_of(other, step, order)
     }
 
     /// The last step that this bike gets in a job that begins with this one. `None`: at an ordinary

@@ -49,7 +49,7 @@ impl Found {
     }
 }
 
-const RULES: [fn(&Value, &mut Found); 16] = [
+const RULES: [fn(&Value, &mut Found); 17] = [
     names_that_are_there_twice,
     unknown_steps,
     unknown_shifts,
@@ -65,6 +65,7 @@ const RULES: [fn(&Value, &mut Found); 16] = [
     wrong_reputation,
     wrong_ups_and_downs,
     wrong_seasonal_people,
+    unknown_sources_of_learned_speeds,
     impossible_offers,
 ];
 
@@ -450,6 +451,13 @@ fn wrong_ups_and_downs(factory: &Value, found: &mut Found) {
         if !factory.has("new_orders") {
             say!(found, "orders_vary" => "needs `new_orders`, which says what the orders are like");
         }
+    }
+}
+
+fn unknown_sources_of_learned_speeds(factory: &Value, found: &mut Found) {
+    let learned = factory.at("learned_speeds");
+    if learned.is_there() {
+        unknown_sources("learned_speeds", learned, &format::LEARNED_SPEEDS, found);
     }
 }
 

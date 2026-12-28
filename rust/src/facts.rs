@@ -1218,6 +1218,7 @@ mod tests {
             large_machines: None,
             people_may_wait: false,
             seasonal: None,
+            learned_speeds: None,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -1229,7 +1230,7 @@ mod tests {
         let paused = BikeState::Paused {
             step: 1,
             minutes_left: 10,
-            worker: 1,
+            worker: Some(1),
             large: None,
         };
         // Bike 2 has the only place before assemble, so bikes 7 and 9 are still on their paint
