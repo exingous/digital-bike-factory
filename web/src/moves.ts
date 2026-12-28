@@ -30,6 +30,7 @@ export type Order = {
   steps: number[]; // that its model needs
   moves: Move[];
   places: Place[];
+  lacks: { material: number; from: number; until: number }[]; // too little of it for the next step
 };
 
 /** From this minute on, until the next move, the bike is there. */
@@ -122,6 +123,10 @@ export type Ride = {
 
 const NEVER = Number.POSITIVE_INFINITY;
 
+function endAll(spans: { until: number }[], minute: number) {
+  for (const span of spans) span.until = Math.min(span.until, minute);
+}
+
 export function movesOf(
   factory: Factory,
   week: Week,
@@ -147,6 +152,7 @@ export function movesOf(
     steps: stepsOf(order.model),
     moves: [],
     places: [],
+    lacks: [],
   }));
   for (const bike of neverOrdered) orders[bike].arrives = NEVER;
   const jobs: Job[][] = factory.machines.map(() => []);
@@ -169,7 +175,19 @@ export function movesOf(
       else own[own.length - 1].until = event.minute;
       continue;
     }
-    if (!("machine" in event)) continue; // about material, which nothing here shows yet
+    if (event.what === "missing") {
+      orders[event.order].lacks.push({
+        material: event.material,
+        from: event.minute,
+        until: NEVER,
+      });
+    } else if (event.what === "there again") {
+      for (const { lacks } of orders) {
+        const these = lacks.filter(({ material }) => material === event.material);
+        endAll(these, event.minute);
+      }
+    }
+    if (!("machine" in event)) continue; // the rest about material, which nothing here shows yet
     const { minute, what, machine } = event;
     switch (what) {
       case "start": {
@@ -184,6 +202,7 @@ export function movesOf(
           paint[machine] = to;
         }
         jobs[machine].push(job);
+        endAll(order.lacks, minute);
         order.moves.push({ minute, what: "works", machine });
         const place = order.places.at(-1);
         if (place) place.until = minute;

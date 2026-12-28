@@ -113,7 +113,7 @@ export function reasonOf(factory: Factory, moves: Moves, floor: Floor, machine: 
         const { since, waitsFor, nextStep } = stuck;
         return { why: "blocked", since, waitsFor, nextStep };
       }
-      return whyFree(factory, moves, floor, floor.machines[machine].step);
+      return whyFree(factory, moves, floor, machine);
   }
 }
 
@@ -142,13 +142,19 @@ function repairOf(factory: Factory, moves: Moves, floor: Floor, machine: number)
 }
 
 /** A free machine has no bike or no worker, or whoever could work there waits on purpose. */
-function whyFree(factory: Factory, moves: Moves, floor: Floor, step: number): Reason {
+function whyFree(factory: Factory, moves: Moves, floor: Floor, machine: number): Reason {
+  const { step } = floor.machines[machine];
   if (!floor.workers.some(({ onShift }) => onShift)) return { why: "closed" };
-  const { onPaper, slots } = floor.areas[step];
-  if (onPaper + waitingAt(floor, step).length > 0) {
+  const { onPaper, lacking, slots } = floor.areas[step];
+  const bikes = onPaper + waitingAt(floor, step).length;
+  if (bikes > 0) {
     const knows = (worker: number) => factory.numbers.workers[worker].speeds[step] !== null;
     const know = floor.workers.filter(({ onShift }, worker) => onShift && knows(worker));
-    if (know.some(({ waits }) => waits)) return { why: "on purpose" };
+    // Only if a job could start here. For several steps in one go the page can't tell: that also needs the
+    // skills and the material of the later ones.
+    const large = factory.numbers.large_machines?.find((one) => one.machine === machine);
+    const areEnough = know.filter(({ waits }) => waits).length >= (large?.people ?? 1);
+    if (areEnough && bikes > lacking && !large?.in_one_go) return { why: "on purpose" };
     return { why: "nobody", know: know.length };
   }
   const arrivals = ridesAt(moves, floor.minute)

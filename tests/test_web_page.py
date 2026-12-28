@@ -73,6 +73,7 @@ from bikefactory.simulator import (
     JobEvent,
     RepairEvent,
     RideEvent,
+    Simulation,
     WaitEvent,
     colours_of,
     draw_variation,
@@ -751,6 +752,60 @@ def test_the_reason_why_a_machine_stands_still_is_true_at_every_minute(
     }
     assert kinds["a mechanic on purpose"] > 0
     assert longest >= 4  # jams that go through several steps were compared too
+
+
+ASK_WHERE_SOMEBODY_WAITS = """
+import { floorAt } from "./src/day.ts";
+import { movesOf } from "./src/moves.ts";
+import { reasonOf } from "./src/why.ts";
+
+const { week, numbers, rule } = asked;
+const factory = { ...JSON.parse(readFileSync("src/files/factory.json", "utf8")), numbers };
+const start = openWeek(factory, week);
+const moves = movesOf(factory, week, await playWeek(start, { rule }), waysOf(start));
+for (let minute = 0; minute < week.days * 24 * 60; minute++) {
+  const floor = floorAt(factory, moves, minute);
+  const waits = (_, n) => reasonOf(factory, moves, floor, n).why === "on purpose";
+  console.log(JSON.stringify(factory.machines.map(waits)));
+}
+"""
+
+
+@pytest.mark.usefixtures("browser_version")
+def test_a_machine_only_says_that_somebody_waits_on_purpose_if_a_job_could_start_there() -> None:
+    """Also if material is short, a tunnel needs 2 people and a machine does 2 steps in one go."""
+    data = json.loads(load_factory(ROOT / "data/factory-with-stock.json").model_dump_json())
+    for material in data["stock"]["materials"].values():
+        material["buy_for_days"] = 1
+    machines = {machine["id"]: machine for machine in data["machines"]}
+    machines["paint-1"] |= {"bikes": 6, "people": 2, "minutes": 20}
+    machines["assemble-1"] |= {"also": ["Test"], "in_one_go": True}
+    run = with_waiting(replace(website_week(6), factory=Factory.model_validate(data)))
+    # Waits until another machine is free that has the colour, if that is soon.
+    soon = {"later: time until another machine in its colour is free": -2.0}
+    rule = Weights(dict(WAITS.root) | soon)
+
+    # Of equal machines only the first is offered, so they are compared by their step.
+    special = ("paint-1", "assemble-1")
+    kinds = {it.id: it.id if it.id in special else it.step for it in run.factory.machines}
+    played = Simulation(run.factory, run.days, run.variation, run.breakdowns)
+    could_start: dict[int, set[str]] = {}  # at the last question about jobs of each minute
+    made = -1
+    while sum(played.choices_made()) > made:  # until it has nothing to choose any more
+        made = sum(played.choices_made())
+        if trios := played.trios():
+            could_start[played.now] = {kinds[trio.machine] for trio in trios}
+        played.play(rule, stop_at=made + 1)
+
+    says = Counter[str]()
+    now: set[str] = set()
+    page = ask_node(ASK_WHERE_SOMEBODY_WAITS, for_page(run) | {"rule": rule_for_rust(rule)})
+    for minute, waits in enumerate(page):
+        now = could_start.get(minute, now)
+        said = set(itertools.compress(kinds.values(), json.loads(waits)))
+        assert said <= now, f"minute {minute}: no job could start at {said - now}"
+        says.update(said)
+    assert says["paint-1"] > 0 and says["Paint"] > 0
 
 
 ASK_ABOUT_A_VAN = """
