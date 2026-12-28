@@ -446,6 +446,8 @@ bikes a day on average, and `data/mega-factory-with-seasons.json` with 1,000.
 - **All of it is drawn before the run**, from luck of its own. So every method meets the same orders, and the run has the same breakdowns as without all
   this. The number of orders, and so their step times, are others.
 - **What a method knows**: what season it is, in percent of what is usual, and every order that has come. Not what next week brings, nor which models.
+  It also knows which days can bring orders: in a made-up run the 15 days before those to finish, also if the last of them happen to bring none. In a run
+  from day files every day can, so an empty file tells nobody that the orders are over.
 - **Who buys** [material](#material-and-the-warehouse) reckons with a day of this season, so with 130% of a usual one if the season brings 130%. The simple rule and the
   expert rule never reckon with less than a usual day: in a quiet season the warehouse has room, and what is left at the end costs nothing. To buy for a smaller day only
   means to run out sooner. If the warehouse can't hold what a busy season needs, there is less of everything, by the same share.
@@ -582,7 +584,7 @@ conversion, and choose the one with the highest sum or score, if that is above 0
 [one who stays](#a-mechanic-who-stays), the first three rules never pay. The expert rule pays
 
 - for a van or a mechanic from home only in the minute when the machine breaks, if that wins 1 opening hour or more and the
-  other machines of the step can't do the usual work alone. Hours after the closing of the last day that brings orders don't
+  other machines of the step can't do the usual work alone. Hours after the closing of the last day that can bring orders don't
   count: a factory knows on Friday that nothing new comes on Saturday. The usual work is that of a day with `bikes_per_day`
   bikes, each model as often as the others, or of this [season](#orders-that-go-up-and-down);
 - for no van if the machine will be missed and another one can be converted to its step: that is cheaper and nearly as quick;
@@ -681,7 +683,7 @@ bike, and how many days until there is enough. An AI that doesn't see this begin
 
 **About a purchase**, for each material and each of the two ways, in usual days: what is there, what comes before such a
 delivery and what later, what the bikes on the floor need, what the orders need that can't wait for this delivery, and what all
-known orders need. With [seasons](#orders-that-go-up-and-down) a day is one of this season. Then how many days still bring new orders, how long the delivery takes, whether it is by express and what that
+known orders need. With [seasons](#orders-that-go-up-and-down) a day is one of this season. Then how many days can still bring new orders, how long the delivery takes, whether it is by express and what that
 costs, how many bikes a day need the material, how much of the warehouse is free, how much a usual day takes, and one that is
 always 1.
 

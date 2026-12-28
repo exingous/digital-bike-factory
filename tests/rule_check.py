@@ -231,10 +231,6 @@ class Replay:
         self.breakdowns = breakdowns
         midnight = parse_time("24:00", factory.opens)
         self.last_midnight = (len(days) - 1) * DAY + midnight
-        last_with_orders = max(
-            (n for n, day in enumerate(days) if day.orders), default=len(days) - 1
-        )
-        self.orders_end = last_with_orders * DAY + midnight
         self.orders: dict[str, Order] = {}  # each bike goes its own way (D-061)
         for n, day in enumerate(days):
             for order in day.orders:

@@ -58,10 +58,12 @@ class Run:
     variation: Variation
     breakdowns: tuple[Breakdown, ...]
     season: int = USUAL_SEASON  # what it brings, in percent of what is usual (D-072)
+    days_with_orders: int | None = None  # the days after them never bring any: see `Simulation`
 
     def start(self) -> Simulation:
         """The run at its first choice. Each call begins again from the first morning."""
-        return Simulation(self.factory, self.days, self.variation, self.breakdowns, self.season)
+        what_comes = self.days, self.variation, self.breakdowns
+        return Simulation(self.factory, *what_comes, self.season, self.days_with_orders)
 
 
 class Runs:
@@ -90,6 +92,7 @@ class Runs:
             named_variation(self.factory, bikes, made.percents()),
             tuple(named_breakdown(self.factory, numbers) for numbers in made.breakdowns()),
             made.season(),
+            days,
         )
 
     def started(self, numbers: Iterable[int], kind: Kind = "normal") -> list[Simulation]:

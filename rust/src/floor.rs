@@ -12,13 +12,14 @@ use crate::stock::InStock;
 pub struct Floor {
     /// Minutes since the first morning of the run.
     pub now: u64,
-    /// The closing of the last day that brings orders. A factory knows on Friday that nothing new
-    /// comes on Saturday.
+    /// The closing of the last day that can bring orders. A factory knows on Friday that nothing new
+    /// comes on Saturday. It is planned: that the last such days happen to bring none, nobody knows.
     pub orders_end: u64,
     /// The last closing of the run. From then on nobody works any more.
     pub closes: u64,
-    /// What this season brings, in percent of what is usual (D-072). Everybody in a factory knows that, and
-    /// it is all that is known of the orders to come. 100 where they don't go up and down.
+    /// What this season brings, in percent of what is usual (D-072). Everybody in a factory knows
+    /// that. With `orders_end` it is all that is known of the orders to come. 100 where they don't go
+    /// up and down.
     pub season: u64,
     /// In points, since the last Monday morning (D-066). Always 100 in a factory without that rule.
     pub reputation: f64,

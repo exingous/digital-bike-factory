@@ -147,7 +147,11 @@ class _Run(TypedDict):
     percents: Sequence[Sequence[int]]
     breakdowns: Sequence[_BreakdownToCome]
     needs_reputation: Sequence[float]
+    plan: _Plan
+
+class _Plan(TypedDict):
     days: int
+    days_with_orders: int
     season: int
 
 class _BreakdownSize(TypedDict):
@@ -389,8 +393,7 @@ class Simulation:
         percents: Sequence[Sequence[int]],
         breakdowns: Sequence[_BreakdownToCome],
         needs_reputation: Sequence[float],
-        days: int,
-        season: int,
+        plan: _Plan,
     ) -> None: ...
     def copy(self) -> Simulation: ...
     def now(self) -> int: ...

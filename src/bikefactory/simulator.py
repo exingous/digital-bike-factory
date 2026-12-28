@@ -550,8 +550,10 @@ def run_for_rust(
     variation: Variation,
     breakdowns: Sequence[Breakdown],
     season: int = USUAL_SEASON,
+    days_with_orders: int | None = None,
 ) -> "bikefactory_core._Run":
     """A run as Rust wants it, with a line for each bike."""
+    how_many = 1 if isinstance(days, Day) else len(days)
     orders = orders_in_a_row(days)
     machines = [machine.id for machine in factory.machines]
     models, sizes = list(factory.models), list(factory.breakdowns)
@@ -585,8 +587,11 @@ def run_for_rust(
             for breakdown in breakdowns
         ],
         "needs_reputation": [order.needs_reputation for order in orders for _ in order.bikes],
-        "days": 1 if isinstance(days, Day) else len(days),
-        "season": season,
+        "plan": {
+            "days": how_many,
+            "days_with_orders": how_many if days_with_orders is None else days_with_orders,
+            "season": season,
+        },
     }
 
 
@@ -625,8 +630,11 @@ class Simulation:
         variation: Variation,
         breakdowns: Sequence[Breakdown] = (),
         season: int = USUAL_SEASON,
+        days_with_orders: int | None = None,
     ) -> None:
-        numbers = run_for_rust(factory, days, variation, breakdowns, season)
+        """Whoever chooses knows that only the first `days_with_orders` days can bring orders.
+        `None`: all of them can, also those that turn out to bring none."""
+        numbers = run_for_rust(factory, days, variation, breakdowns, season, days_with_orders)
         core = bikefactory_core.Simulation(**numbers)
         self._begin(factory, core, weeks_of_orders(days), lambda: days)
 

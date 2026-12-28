@@ -7,7 +7,7 @@
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
 use crate::luck::Luck;
 use crate::seasons::{self, Demand, OrdersVary};
-use crate::simulator::Simulation;
+use crate::simulator::{Plan, Simulation};
 
 pub const WORKING_DAYS: u64 = 5; // in a week
 pub const WEEKS: u64 = 3; // with new orders, one after the other, in each run
@@ -205,8 +205,12 @@ impl MadeUpRun {
         let needs = |order: &BikesOrdered| vec![order.needs_reputation; order.quantity as usize];
         let needs = self.orders.iter().flat_map(needs).collect();
         let (percents, breakdowns) = (self.percents.clone(), self.breakdowns.clone());
-        let (days, season) = (self.days, self.season);
-        Simulation::new(factory, bikes, percents, breakdowns, needs, days, season)
+        let plan = Plan {
+            days: self.days,
+            days_with_orders: self.days - DAYS_TO_FINISH,
+            season: self.season,
+        };
+        Simulation::new(factory, bikes, percents, breakdowns, needs, plan)
     }
 }
 

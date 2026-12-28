@@ -15,6 +15,7 @@ use crate::money::{EachDay, LatePenalty, MoneyNumbers};
 use crate::reputation::ReputationRules;
 use crate::score::ScoreRules;
 use crate::seasons::OrdersVary;
+use crate::simulator::Plan;
 use crate::stays::StayRules;
 use crate::stock::{MaterialNumbers, StockNumbers};
 use wasm_bindgen::convert::TryFromJsValue;
@@ -181,6 +182,11 @@ by_name!(Breakdown {
     size,
     hands_on_minutes,
     wait_for_part_minutes
+});
+by_name!(Plan {
+    days,
+    days_with_orders,
+    season
 });
 by_name!(LuckNumbers {
     models,

@@ -435,12 +435,11 @@ mod bikefactory_core {
             percents: Vec<Vec<u64>>,
             breakdowns: Vec<Breakdown>,
             needs_reputation: Vec<f64>,
-            days: u64,
-            season: u64,
+            plan: simulator::Plan,
         ) -> PyResult<Simulation> {
             let factory = Factory::new(factory).map_err(PyValueError::new_err)?;
             let needs = needs_reputation;
-            simulator::Simulation::new(factory, orders, percents, breakdowns, needs, days, season)
+            simulator::Simulation::new(factory, orders, percents, breakdowns, needs, plan)
                 .map(Simulation)
                 .map_err(PyValueError::new_err)
         }

@@ -1,10 +1,12 @@
 """Orders go up and down, like in real life (D-072)."""
 
 import json
+import random
 import statistics
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import replace
-from itertools import combinations
+from itertools import chain, combinations
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +16,7 @@ from test_stock import FRAMES
 
 from bikefactory.cli import main
 from bikefactory.factory import Factory, load_factory
-from bikefactory.orders import MINUTES_PER_DAY, Day, bikes_in_a_row
+from bikefactory.orders import MINUTES_PER_DAY, Day, Order, bikes_in_a_row
 from bikefactory.rules import ALL_FACTS, ExpertSettings, Rule, Weights, load_expert, new_network
 from bikefactory.runs import Run, Runs
 from bikefactory.simulator import DeliveryEvent, Event, Simulation, draw_variation
@@ -72,39 +74,37 @@ def test_the_orders_go_up_and_down_around_the_average_and_the_rest_of_a_run_stay
 
 
 def test_nobody_knows_the_orders_that_have_not_come() -> None:
-    """Weeks 2 and 3 bring something else: a bike for each order, and all of one model. Until they
-    come, everybody does the same. In another season they don't: that is known."""
+    """Weeks 2 and 3 bring something else: a bike for each order, all of one model, or nothing at
+    all. Until then everybody does the same. In another season they don't: that is known."""
     factory = with_stock(WITH_SEASONS)
     run = Runs(factory, "tuning").run(1)
-    days = tuple(
-        day.model_copy(
-            update={
-                "orders": tuple(
-                    order.model_copy(update={"quantity": 1, "model": "City"})
-                    for order in day.orders
-                )
-            }
-        )
-        if number >= 5
-        else day
-        for number, day in enumerate(run.days)
-    )
     first_week = {bike.id for bike in bikes_in_a_row(run.days) if bike.release < WEEK}
     known = {bike: percents for bike, percents in run.variation.items() if bike in first_week}
-    variation = {**draw_variation(factory, days, 1), **known}
-    other = replace(run, days=days, variation=variation)
-    assert len(bikes_in_a_row(other.days)) < len(bikes_in_a_row(run.days)) * 0.7
+
+    def then_comes(change: Callable[[Order], list[Order]]) -> Run:
+        later = [
+            day.model_copy(update={"orders": tuple(chain.from_iterable(map(change, day.orders)))})
+            for day in run.days[5:]
+        ]
+        days = (*run.days[:5], *later)
+        return replace(run, days=days, variation={**draw_variation(factory, days, 1), **known})
+
+    others = then_comes(lambda it: [it.model_copy(update={"quantity": 1, "model": "City"})])
+    none = then_comes(lambda it: [])
+    assert len(first_week) == len(none.variation) < len(others.variation) < len(run.variation) * 0.7
 
     def first_week_of(run: Run, rule: Rule) -> list[Event]:
         played = run.start()
         played.play(rule)
         return [event for event in played.log() if event.minute < WEEK]
 
-    learns = new_network(1, *[True] * 6)
-    for rule in ("closest-deadline", load_expert(ROOT / "data/expert-rule.json").rule, learns):
+    luck = random.Random(3)  # any weights: it looks at every fact
+    looks_at_all = Weights({fact: luck.gauss(0, 1) for fact in ALL_FACTS})
+    learns, expert = new_network(1, *[True] * 6), load_expert(ROOT / "data/expert-rule.json").rule
+    for rule in ("closest-deadline", expert, learns, looks_at_all):
         log = first_week_of(run, rule)
         assert len(log) > 5_000
-        assert first_week_of(other, rule) == log
+        assert first_week_of(others, rule) == first_week_of(none, rule) == log
         assert first_week_of(replace(run, season=140), rule) != log
 
 

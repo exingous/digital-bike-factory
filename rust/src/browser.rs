@@ -107,8 +107,7 @@ impl Simulation {
         percents: &JsValue,
         breakdowns: &JsValue,
         needs_reputation: &JsValue,
-        days: u32,
-        season: u32,
+        plan: &JsValue,
     ) -> Result<Simulation, JsError> {
         let factory = FromJs::from_js(factory).and_then(Factory::new);
         simulator::Simulation::new(
@@ -117,8 +116,7 @@ impl Simulation {
             FromJs::from_js(percents).map_err(js_error)?,
             FromJs::from_js(breakdowns).map_err(js_error)?,
             FromJs::from_js(needs_reputation).map_err(js_error)?,
-            days.into(),
-            season.into(),
+            FromJs::from_js(plan).map_err(js_error)?,
         )
         .map(Simulation)
         .map_err(js_error)

@@ -73,7 +73,6 @@ from bikefactory.simulator import (
     JobEvent,
     RepairEvent,
     RideEvent,
-    Simulation,
     WaitEvent,
     colours_of,
     draw_variation,
@@ -123,9 +122,9 @@ initSync({ module: readFileSync("../rust/web/pkg/bikefactory_core_bg.wasm") });
 const asked = JSON.parse(readFileSync(0, "utf8"));
 // The weeks of these tests are not only those that the page makes up by itself.
 const openWeek = ({ numbers }, week) => {
-  const { orders, percents, breakdowns, needs_reputation, days, season } = week;
+  const { orders, percents, breakdowns, needs_reputation, plan } = week;
   const bikes = orders.flatMap(({ quantity, ...bike }) => Array(quantity).fill(bike));
-  return new Simulation(numbers, bikes, percents, breakdowns, needs_reputation, days, season);
+  return new Simulation(numbers, bikes, percents, breakdowns, needs_reputation, plan);
 };
 """
 
@@ -397,13 +396,15 @@ def shorter(run: Run) -> Run:
 
 def for_page(run: Run) -> dict[str, Any]:
     """The week as the page has it, and what the page must not see of it."""
-    numbers = run_for_rust(run.factory, run.days, run.variation, run.breakdowns, run.season)
+    what_comes = run.days, run.variation, run.breakdowns
+    numbers = run_for_rust(run.factory, *what_comes, run.season, run.days_with_orders)
     orders, bikes = [], iter(numbers["orders"])
     for order in orders_in_a_row(run.days):
         first, *_ = [next(bikes) for _ in order.bikes]
         orders.append({"quantity": order.quantity, **first})
     colours = colours_of(run.factory, orders_in_a_row(run.days))
-    week = {**numbers, "factory": None, "colours": colours, "orders": orders}
+    shown = {"days": len(run.days), "colours": colours, "orders": orders}
+    week = {**numbers, "factory": None, **shown}
     return {"week": week, "numbers": numbers["factory"]}
 
 
@@ -796,7 +797,7 @@ def test_a_machine_only_says_that_somebody_waits_on_purpose_if_a_job_could_start
     # Of equal machines only the first is offered, so they are compared by their step.
     special = ("paint-1", "assemble-1")
     kinds = {it.id: it.id if it.id in special else it.step for it in run.factory.machines}
-    played = Simulation(run.factory, run.days, run.variation, run.breakdowns)
+    played = run.start()
     could_start: dict[int, set[str]] = {}  # at the last question about jobs of each minute
     made = -1
     while sum(played.choices_made()) > made:  # until it has nothing to choose any more
