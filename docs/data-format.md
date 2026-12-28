@@ -13,7 +13,8 @@ are duplicates.
 | [`data/days/*.json`](../data/days/sample-day.json) | [`schemas/day.schema.json`](../schemas/day.schema.json) | `load_day` (needs the factory) |
 
 The schemas are generated from the pydantic models
-([D-008](../kb/04-decisions.md)). Do not edit them by hand:
+([D-008](../kb/04-decisions.md)), and the limits in the one of the factory from the
+[Rust code that refuses what is beyond them](#who-checks-a-factory). Do not edit them by hand:
 
 ```sh
 uv run bikefactory schema          # write them
@@ -1180,6 +1181,33 @@ A run can be several day files in a row. Its times count from the first morning,
 second day is minute 1440, and the ids become `day 1 O1`, `day 2 O1`. What is not finished at
 midnight goes on the next morning; after the last day it stays unfinished.
 
+## Who checks a factory
+
+What each entry can be is known in one place, [`rust/src/format.rs`](../rust/src/format.rs): whether it is needed, whether
+it is a number, a time or a name, and its limits. So the terminal and a web page find the same wrong entries, and say so with
+the same words ([D-068](../kb/04-decisions.md)). It gets a factory as its file describes it, and answers with every mistake:
+the place, and a sentence.
+
+```python
+bikefactory_core.factory_mistakes(factory)
+# [("shifts.Morning.end", "must be a time like 08:30, ...")]
+```
+```js
+factoryMistakes(factory)
+// [{ place: "shifts.Morning.end", sentence: "must be a time like 08:30, ..." }]
+```
+
+- **A new limit** goes beside its entry in `format.rs`. Then `uv run bikefactory schema` writes it into the schema, so that
+  an editor knows it too.
+- **A new entry** needs its line in `format.rs`, and its name and type in `src/bikefactory/factory.py` for the Python code
+  that uses it.
+- **A new rule about several entries**, like a shift that must end after it starts, is a function in
+  [`rust/src/check.rs`](../rust/src/check.rs) that `mistakes` calls. Those about names that must be known, like the step of a
+  machine, are still in `factory.py`: a web page doesn't find them yet.
+
+`make rust-page` opens a page that checks the entries of a file in the browser. It can't follow a `same_as`: reading the
+file is up to whoever asks.
+
 ## What the schemas cannot check
 
 A file can pass its schema and still be refused by the loader.
@@ -1200,7 +1228,7 @@ Factory file:
 - there is a mechanic if machines can break down
 - a worker and a mechanic do not have the same name
 - `shortest` is not above `longest`
-- `orders_by_size` adds up to 100, and `last_arrival` is after the opening
+- `orders_by_size` has whole numbers of bikes, 1 to 100, and `last_arrival` is after the opening
 - `new_orders.colours` has no duplicates
 - what `stock` names exists, each bike that costs material needs some of it, and the warehouse holds all that is bought up
   to `buy_for_days`
@@ -1215,8 +1243,8 @@ Day file:
 - a clock text is not earlier than the day start
 - the deadline is not before the release
 - each order has one of the factory's colours, if paint is bought for each colour
+- integers are written without a decimal point (`8`, not `8.0`). In a factory file both are the same number
 
 Both files:
 
 - no key appears twice in an object
-- integers are written without a decimal point (`8`, not `8.0`)
