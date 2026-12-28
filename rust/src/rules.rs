@@ -392,6 +392,7 @@ mod tests {
             large_machines: None,
             people_may_wait: false,
             seasonal: None,
+            learned_speeds: None,
             money: None,
         };
         Factory::new(numbers).unwrap()
@@ -402,7 +403,7 @@ mod tests {
         let paused = BikeState::Paused {
             step: 0,
             minutes_left: 1,
-            worker: 0,
+            worker: Some(0),
             large: None,
         };
         let waiting = |step| BikeState::WaitingFor { step };

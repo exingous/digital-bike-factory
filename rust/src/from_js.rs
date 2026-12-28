@@ -9,6 +9,7 @@ use crate::expert::ExpertSettings;
 use crate::express::ExpressRules;
 use crate::factory::{Breakdown, FactoryNumbers, Order, Shift, Worker};
 use crate::large::LargeNumbers;
+use crate::learned_speeds::LearningNumbers;
 use crate::made_up::{BreakdownSize, DueAfter, LuckNumbers};
 use crate::map::Drawing;
 use crate::money::{EachDay, LatePenalty, MoneyNumbers};
@@ -100,7 +101,7 @@ by_name!(FactoryNumbers {
     usual_work,
     conversions,
     money
-} or none { express_parts, mechanic_stays, mechanic_called_in, stock, reputation, large_machines, people_may_wait, seasonal });
+} or none { express_parts, mechanic_stays, mechanic_called_in, stock, reputation, large_machines, people_may_wait, seasonal, learned_speeds });
 by_name!(LargeNumbers {
     machine,
     also,
@@ -116,6 +117,10 @@ by_name!(SeasonalNumbers {
     shifts
 });
 by_name!(SeasonalShift { shift, people });
+by_name!(LearningNumbers {
+    usual_jobs_at_the_start,
+    jobs_that_count
+});
 by_name!(ReputationRules {
     starts_at,
     falls_if_all_are_late,

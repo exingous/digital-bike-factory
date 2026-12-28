@@ -373,6 +373,17 @@ class SeasonalPeople(_Record):
     where_from: Frozen[Name]
 
 
+class LearnedSpeeds(_Record):
+    """Nobody knows how fast each person is: it is found out from finished jobs (E20).
+    rust/src/learned_speeds.rs has the rules. `Worker.speed` then only says when a job ends."""
+
+    # As if everybody had done so many jobs of each step before the first one, in the usual time.
+    usual_jobs_at_the_start: int
+    jobs_that_count: int  # a new job counts at least one part in so many
+    # One for each entry above: "invented", or where it was found.
+    where_from: Frozen[Name]
+
+
 class Reputation(_Record):
     """Late orders cost reputation, and with it future orders (D-066). In points: with 100 every
     customer orders, with 95 only 95%. rust/src/reputation.rs has the rules."""
@@ -443,6 +454,8 @@ class Factory(_Record):
     orders_vary: OrdersVary | None = Field(default=None, exclude_if=lambda it: it is None)
     # Without it everybody always works. Not written out then, as above.
     seasonal_people: SeasonalPeople | None = Field(default=None, exclude_if=lambda it: it is None)
+    # Without it everybody knows how fast each person is. Not written out then, as above.
+    learned_speeds: LearnedSpeeds | None = Field(default=None, exclude_if=lambda it: it is None)
     # For the reader: where the numbers of an entry were found, or that they are invented. `money`,
     # `stock` and the three after it have their own. Not written out if empty, as above.
     where_from: Frozen[Name] = Field(

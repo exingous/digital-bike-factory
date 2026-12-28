@@ -602,6 +602,16 @@ class Simulation:
         it, and nothing else about the orders to come. 100 where they don't go up and down."""
         return self._core.season()
 
+    def all_that_is_known(self) -> str:
+        """To compare two runs: everything that whoever chooses can know now."""
+        return self._core.all_that_is_known()
+
+    def how_near(self) -> tuple[float, float] | None:
+        """How far the learned speeds are from the true ones, in percent: the middle one, and what 9
+        of 10 stay below. None: everybody knows them. Only to check the learning (D-064)."""
+        near = self._core.how_near()
+        return None if near is None else (near[0], near[1])
+
     def to_plan(self) -> tuple[int, str] | None:
         """The week, from 1, and the shift for which seasonal people can be asked now (D-073). Asked
         before everything else: each Monday morning for the week after, and on the first one of the

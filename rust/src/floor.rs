@@ -175,12 +175,13 @@ pub enum BikeState {
         leg: Leg,
     },
     /// Its machine broke in the middle of a job. Everybody can see how much is left:
-    /// `minutes_left` for a worker as fast as `worker`, the slowest one who was at it. `large` says
-    /// at which large machine that was, `None` at an ordinary one: see large.rs.
+    /// `minutes_left` for a worker as fast as `worker`, the slowest one who was at it. `None`: at speed
+    /// 1.0, where nobody knows how fast people are. `large` says at which large machine that was,
+    /// `None` at an ordinary one: see large.rs.
     Paused {
         step: usize,
         minutes_left: u64,
-        worker: usize,
+        worker: Option<usize>,
         large: Option<usize>,
     },
     Finished {

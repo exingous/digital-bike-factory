@@ -393,8 +393,9 @@ def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:
     for shift in factory.shifts:
         speeds = {name: w.speed for name, w in factory.workers.items() if w.shift == shift}
         if speeds:
+            learned = "true speed, which nobody knows," if factory.learned_speeds else "speed"
             parts.append(
-                f"{shift} workers, speed at each step (1.2 = 20% faster, - = cannot do it):\n"
+                f"{shift} workers, {learned} at each step (1.2 = 20% faster, - = cannot do it):\n"
                 + _by_step(factory, "Worker", speeds)
             )
     if factory.breakdowns:

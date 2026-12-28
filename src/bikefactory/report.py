@@ -66,6 +66,7 @@ def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     parts = [_headline(factory, numbers, days), *_weeks(factory, numbers, run)]
     parts += _seasonal_people(factory, run, log)
     parts += _machines(factory, log, at)
+    parts += _learned_speeds(run)
     parts += _bikes(factory, numbers, log, at)
     parts += _reputation(factory, numbers, run, len(days))
     parts.append(_steps(factory, numbers))
@@ -452,6 +453,18 @@ def _machines(factory: Factory, log: Sequence[Event], at: partial[str]) -> list[
     ]
     lines.append(f"Left to invest: {amount(left, factory.money.currency)}")
     return ["What the boss changed:\n" + "\n".join(lines)]
+
+
+def _learned_speeds(run: Simulation) -> list[str]:
+    near = run.how_near()
+    if near is None:
+        return []
+    text = (
+        "Nobody was told how fast people are: it was learned from their finished jobs. At the end "
+        f"the learned speed was {near[0]:.1f}% off in the middle, and at most {near[1]:.1f}% for 9 "
+        "of 10."
+    )
+    return [fill(text, 88)]
 
 
 def _bikes(

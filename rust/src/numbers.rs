@@ -111,12 +111,20 @@ pub fn of_factory(file: &Value) -> Value {
             "shifts": shifts.collect::<Vec<_>>(),
         }
     });
+    let learned = Some(file.at("learned_speeds")).filter(|rules| rules.is_there());
+    let learned = learned.map(|rules| {
+        entries! {
+            "usual_jobs_at_the_start": rules.at("usual_jobs_at_the_start").whole(),
+            "jobs_that_count": rules.at("jobs_that_count").whole(),
+        }
+    });
     numbers.add_if_there("express_parts", express_parts);
     numbers.add_if_there("mechanic_stays", stays);
     numbers.add_if_there("mechanic_called_in", called_in);
     numbers.add_if_there("large_machines", Some(large).filter(|all| !all.is_empty()));
     numbers.add_if_there("people_may_wait", may_wait.then_some(true));
     numbers.add_if_there("seasonal", seasonal);
+    numbers.add_if_there("learned_speeds", learned);
     numbers.add_if_there("stock", stock(file));
     numbers.add_if_there("reputation", reputation);
     numbers

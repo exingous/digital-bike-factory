@@ -31,6 +31,11 @@ pub struct ExactSpeed {
 }
 
 impl ExactSpeed {
+    pub const ONE: ExactSpeed = ExactSpeed {
+        digits: 1,
+        scale: 1,
+    };
+
     /// The answer is an `Option`: `Some(speed)`, or `None` if a number gets too big. Each `?`
     /// means "if this failed, stop here and answer None".
     pub fn new(speed: f64) -> Option<ExactSpeed> {
@@ -43,7 +48,7 @@ impl ExactSpeed {
 }
 
 /// `base / speed`: 30 / 1.2 is 30 x 10 / 12.
-fn divide_rounding_up(base: u128, speed: ExactSpeed) -> Option<u32> {
+pub fn divide_rounding_up(base: u128, speed: ExactSpeed) -> Option<u32> {
     let minutes = base.checked_mul(speed.scale)?.div_ceil(speed.digits);
     u32::try_from(minutes).ok()
 }

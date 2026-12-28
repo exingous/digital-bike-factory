@@ -1,0 +1,11 @@
+{
+  "same_as": "factory.json",
+  "learned_speeds": {
+    "usual_jobs_at_the_start": 3,
+    "jobs_that_count": 30,
+    "where_from": {
+      "usual_jobs_at_the_start": "measured on 8 tuning runs: with 3 the learned speeds are nearly the best after three weeks, and with 8 worse",
+      "jobs_that_count": "measured on the same runs, half of the time with people who go from 0.7 to their usual speed after 100 jobs (D-069): with fewer jobs plans are worse all the time, with more they follow such a change too slowly"
+    }
+  }
+}
