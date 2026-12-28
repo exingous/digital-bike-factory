@@ -93,6 +93,8 @@ How fast people are is found out from the jobs that they finish (E20-S01), in da
 4% off. No method can see a true one. Not knowing them costs the expert rule $632 ± 274 a week, the network $642 ± 136, and in the mega factory the expert rule $6,191 ± 1,744. A boss can give a table
 of finished jobs (`--past-jobs`), but it earns nothing that one can measure.
 `bikefactory advice` tries every purchase and every sale and says what to buy first (E13-S05), in the terminal; the page gets it with E15-S05. Today: a paint booth with the expert rule, nothing with the network.
+People are ill by chance (E20-S04), in data/factory-with-ill-people.json: about one of 40 each day, and nobody knows it before the morning. With the expert rule it costs the small factory $5,191 ± 416 a week,
+the mega factory $4,112 ± 908. No bike is late, but the last one is finished 9 open hours later, and Sand has only 2 people in each shift. So lessons (E20-S03) have something to win.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 

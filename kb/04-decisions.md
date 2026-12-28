@@ -1057,6 +1057,8 @@ Why: it happens in every factory, and without it a lesson only costs, so the bra
 Rejected: B, see the Why.
 Where from: manual workers in British industry had 6.8 days in 2018 (Make UK, read in a search result). The 1 to 5 days are invented.
 Consequences: + the brain has to keep the factory strong / − runs differ more, so a comparison needs more of them · Revisit if: the margins of error get too wide to say who is better.
+Built (E20-S04), choices of Claude, 2026-12-28: mechanics are never ill, because each shift of the small factory has only one and a real factory makes sure that somebody takes over; both shifts are
+known at 08:00; the report says who was missing on which days, without any total for a person (D-064). An ill seasonal person who was asked for is paid too.
 
 ## D-071 · A late bike costs 5% of its price for each working day
 Status: accepted · 2026-12-27 · Decided by: Leo (5% a working day, at most 50%), Claude (a day begun counts whole) · Changes: D-045 · Replaces: D-049 (5% an hour; its 220 orders a day were replaced by D-061)

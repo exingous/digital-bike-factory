@@ -4793,7 +4793,14 @@
           },
           "tags": [],
           "check": "`bikefactory run` with illness switched on says who was missing",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              128
+            ],
+            "model": "opus",
+            "tokens": 200000
+          }
         },
         {
           "id": "E20-S05",
