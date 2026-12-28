@@ -45,11 +45,11 @@ def try_out(
 
 def what_if_text(factory: Factory, names: Sequence[str], answer: "bikefactory_core._Answer") -> str:
     methods = list(zip(names, answer["methods"], strict=True))
-    costs = [_cost(factory, name, one["profit"]) for name, one in methods]
+    cost = ", and ".join(_cost(factory, name, one["profit"]) for name, one in methods)
     asked = "\n".join(f"What if, on {change}?" for change in answer["changes"])
     return "\n\n".join(
         [
-            textwrap.fill(f"{'; '.join(costs)}.", 80),
+            textwrap.fill(f"{cost[0].upper()}{cost[1:]}.", 80),
             asked,
             _table(factory, methods),
             *(textwrap.fill(note, 80) for note in _notes(answer)),
@@ -68,13 +68,11 @@ def _cost(factory: Factory, name: str, profit: "bikefactory_core._Compared") -> 
     money = f"{amount(cents(abs(more)), money_of(factory).currency)} ± {margin:,} a week"
     if abs(more) <= margin:
         less = "less" if more < 0 else "more"
-        return f"With the {name} it makes no clear difference ({money} {less} profit)"
-    return f"With the {name} it {'costs' if more < 0 else 'brings'} {money}"
+        return f"with the {name} it makes no clear difference ({money} {less} profit)"
+    return f"with the {name} it {'costs' if more < 0 else 'brings'} {money}"
 
 
-def _table(
-    factory: Factory, methods: Sequence[tuple[str, "bikefactory_core._OneMethod"]]
-) -> str:
+def _table(factory: Factory, methods: Sequence[tuple[str, "bikefactory_core._OneMethod"]]) -> str:
     """For each question all methods below each other, so that one can compare them."""
     currency = money_of(factory).currency
     profits, late_orders, on_time = list[list[str]](), list[list[str]](), list[list[str]]()
@@ -94,7 +92,8 @@ def _table(
 
 def _in_tenths(one: "bikefactory_core._Compared") -> list[str]:
     margin = max(0, math.ceil(10 * one["margin"] - 1e-6)) / 10
-    difference = f"{one['difference']:+.1f} ± {margin:.1f}"
+    # `+ 0`: no "-0.0".
+    difference = f"{round(one['difference'], 1) + 0:+.1f} ± {margin:.1f}"
     return [f"{one['before']:.1f}", f"{one['after']:.1f}", difference]
 
 
