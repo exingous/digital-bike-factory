@@ -44,14 +44,15 @@ export function Page(props: {
   first: Game;
   hall?: Coming; // the 3D, if this screen can show it
   /** Opens the page where somebody puts a factory together, with this button. `isShown`: it is that one
-   * that plays here, and nobody has learned to run it yet. */
+   * that plays here, from the first Monday morning on. */
   mine?: { isShown: boolean; button: string; open: () => void };
 }) {
   const { factory, methods, weeks, first, mine } = props;
   const { game, wanted, choose, problem } = useGame(weeks, first);
   const { hall, lose, note } = useHall(props.hall);
   const view = useRef<View>(null);
-  const time = useTime(START, SPEEDS[0].speed, first.week.days, factory.numbers.open_minutes);
+  const start = mine?.isShown ? 0 : START; // one sees the own factory fill up
+  const time = useTime(start, SPEEDS[0].speed, first.week.days, factory.numbers.open_minutes);
   const { now } = time;
   const day = Math.floor(now / MINUTES_PER_DAY); // 0 is the first Monday
   const morning = day * MINUTES_PER_DAY;
@@ -119,7 +120,7 @@ export function Page(props: {
           <p>
             {problem ??
               (mine?.isShown ? (
-                "A rule from research runs it. Every factory gets its own training: that comes next."
+                "The expert rule runs it."
               ) : wanted.who === "network" ? (
                 <button
                   type="button"

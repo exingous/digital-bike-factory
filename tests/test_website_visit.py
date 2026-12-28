@@ -609,9 +609,14 @@ def test_a_visitor_makes_a_factory_and_watches_it_play_as_in_python(
       await press("Watch a week");
       await until(() => one(".clock"));
       look();
+      choose(".clock select", "2");
+      await pause(0.1);
+      setTime(465);
+      await until(() => one(".clock strong").textContent === "15:45");
+      look();
     """
 
-    empty, made, refused, opened, watched = visit(website, "?week=1&view=3d", steps)
+    empty, made, refused, opened, begins, watched = visit(website, "?week=1&view=3d", steps)
 
     needed = ("Cut", "Bend", "Weld", "Sand", "Paint")
     assert [said.split(",")[0] for said in empty["wrong"][:5]] == [
@@ -631,7 +636,7 @@ def test_a_visitor_makes_a_factory_and_watches_it_play_as_in_python(
     [counted] = numbers_at(this, [(wednesday, now)])
     today = [str(counted[what]) for what in ("finished", "late")]
     assert watched["rows"] == [[EXPERT, amount(money_at(this, now).total(), "$", 0), *today]]
-    assert watched["title"] == "My bike factory"
+    assert (begins["title"], begins["now"]) == ("My bike factory", "Monday of week 1 08:00")
 
 
 def test_a_page_from_before_an_update_loads_itself_again_but_only_once(
