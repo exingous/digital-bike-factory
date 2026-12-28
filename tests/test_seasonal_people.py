@@ -13,8 +13,19 @@ from test_money import a_day, one_worker
 
 from bikefactory.cli import main
 from bikefactory.factory import Factory, FactoryError, load_factory
+from bikefactory.genetic import begin_evolution
 from bikefactory.orders import MINUTES_PER_DAY, Day, bikes_in_a_row
-from bikefactory.rules import load_expert
+from bikefactory.rules import (
+    ALL_FACTS,
+    SEASONAL_FACTS,
+    Network,
+    Rule,
+    Weights,
+    can_choose,
+    facts_in,
+    load_expert,
+    new_network,
+)
 from bikefactory.runs import Runs
 from bikefactory.simulator import AskedForEvent, JobEvent, Simulation, play_games
 
@@ -42,10 +53,21 @@ def three_people() -> dict[str, Any]:
     }
 
 
-def a_run(ordered: dict[int, int], days: int, days_with_orders: int, season: int) -> Simulation:
-    """`ordered`: how many bikes on which day, each in the morning."""
-    factory = Factory.model_validate(three_people())
-    due = {"deadline": 15 * MINUTES_PER_DAY}
+def a_run(
+    ordered: dict[int, int],
+    days: int,
+    days_with_orders: int,
+    season: int,
+    due_after_days: int = 15,
+    helpers: int = 2,
+) -> Simulation:
+    """`ordered`: how many bikes on which day, each in the morning. `helpers`: seasonal people."""
+    content = three_people()
+    names = ["Ben", "Cleo", *(f"Helper {n}" for n in range(3, helpers + 1))]
+    content["workers"] |= dict.fromkeys(names, content["workers"]["Ana"])
+    content["seasonal_people"]["people"] = names
+    factory = Factory.model_validate(content)
+    due = {"deadline": due_after_days * MINUTES_PER_DAY}
     # Ten bikes for each customer, or what is left of them.
     sizes = [range(ordered.get(day, 0), 0, -10) for day in range(1, days + 1)]
     each = [a_day(*({"quantity": min(left, 10)} | due for left in day)) for day in sizes]
@@ -105,6 +127,77 @@ def test_the_built_in_rules_ask_for_enough_people_for_the_work_that_is_known() -
     assert come(280) == [2, 0]
     assert come(300) == [2, 1]
     assert come(400) == [2, 2]
+
+
+def weighing(**more: float) -> Weights:
+    """Weights that only look at some of the facts about seasonal people, by the words after the
+    colon."""
+    counts = {f"seasonal people: {fact}": weight for fact, weight in more.items()}
+    assert counts.keys() <= SEASONAL_FACTS.keys()
+    return Weights(dict.fromkeys(ALL_FACTS, 0.0) | counts)
+
+
+def test_those_who_learn_see_what_a_boss_would_look_at_and_answer_with_a_share() -> None:
+    def come(rule: Rule) -> int:
+        """Ana builds 80 of the 100 bikes in week 1, alone, so 20 are too late. Then 40 more come.
+        It is a busy season, 130% of 80 bikes a week, and the last week with orders. How many of 100
+        helpers come in week 3?"""
+        run = a_run({1: 100, 6: 40}, 15, 10, season=130, due_after_days=3, helpers=100)
+        while question := run.to_plan():
+            if question[0] == 3:
+                break
+            run.ask_for(0)
+            while run.trios():
+                run.choose(0)
+        run.play(rule, stop_at=sum(run.choices_made()) + 1)
+        return [event.people for event in run.log() if isinstance(event, AskedForEvent)][-1]
+
+    # Everybody at 0, and half of them at -0.5. So "always 1" at -1 shows any other fact in percent.
+    assert come(weighing()) == 100
+    assert come(weighing(**{"always 1": -0.5})) == 50
+    percent = {
+        # 60 bikes are there and 64 more should come. Ana does 72, so 52 are left for her 80 hours.
+        "work of that week, for those who always come": 65,
+        "more work than even everybody can do": 0,
+        "work of the orders that are known, for those who always come": 75,
+        "how much more the season brings than usual": 60,  # 30%, in steps of 50%
+        "share of the bikes that are too late already": 33,
+        "for next week, not for this one": 100,
+        "no new orders come that week": 100,
+    }
+    assert len(percent) + 1 == len(SEASONAL_FACTS)
+    for fact, expected in percent.items():
+        assert come(weighing(**{fact: 1, "always 1": -1})) == expected, fact
+
+
+def test_a_new_ai_begins_with_everybody_and_a_small_change_can_send_somebody_home() -> None:
+    factory = load_factory(ROOT / "data" / FILES[0])
+    pool = Runs(factory, "tuning")
+
+    def come(rule: Rule) -> list[int]:
+        """On the first morning, for two shifts and two weeks."""
+        run = pool.run(1).start()
+        run.play(rule, stop_at=4)
+        return [event.people for event in run.log() if isinstance(event, AskedForEvent)]
+
+    # Those who learned before this choice was there are in the second half.
+    names, everybody = list(facts_in(factory)), [4, 4, 4, 4]
+    first = begin_evolution(factory, 1).now.candidates[0]
+    before = {name: 1.0 for name in ALL_FACTS if name not in SEASONAL_FACTS}
+    new = new_network(1, with_seasonal=True)
+    for rule in Weights(dict(zip(names, first, strict=True))), new:
+        assert can_choose(rule, "seasonal people") and come(rule) == everybody
+    for rule in Weights(before), new_network(1, with_season=True):
+        assert not can_choose(rule, "seasonal people") and come(rule) == everybody
+
+    # A training of the network tries copies like these. With some seeds nearly all of them send
+    # somebody home, with others few do. If all or none did, there would be nothing to compare.
+    luck, others = random.Random(1), []
+    for seed in range(1, 7):
+        numbers = new_network(seed, with_seasonal=True).numbers
+        copies = [Network([it + luck.gauss(0, 0.05) for it in numbers]) for _ in range(20)]
+        others.append(sum(come(copy) != everybody for copy in copies))
+    assert 30 <= sum(others) <= 90, others
 
 
 @pytest.mark.parametrize("file", FILES)

@@ -468,10 +468,12 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
         new_network(1, with_large=True),  # it also says which bikes go into a large machine
         new_network(1, with_waiting=True),  # it also lets people wait on purpose
         new_network(1, with_season=True),  # it also sees what season it is
+        new_network(1, with_seasonal=True),  # it also says how many seasonal people come
     ):
         rules.append(Network([number or luck.gauss(0, 0.3) for number in new.numbers]))
     hard = shorter(Runs(load_factory(ROOT / "data/factory.json"), "tuning").run(1, "hard"))
-    runs = [website_week(1), hard, *_awkward_runs()]
+    seasonal = shorter(Runs(load_factory(ROOT / "data/factory-with-seasons.json"), "tuning").run(3))
+    runs = [website_week(1), hard, *_awkward_runs(), seasonal]
     runs[::3] = [with_waiting(run) for run in runs[::3]]
     runs[::2] = [replace(run, season=130) for run in runs[::2]]
     asked = [for_page(run) | {"rules": [rule_for_rust(rule) for rule in rules]} for run in runs]
@@ -499,7 +501,7 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
                 summary.colour_changes * weeks,
                 sum(entry.cents for entry in entries) / 100,
             )
-    assert len(seen) == 28  # every kind of event was compared
+    assert len(seen) == 29  # every kind of event was compared
     assert stayed_away > 1_000
 
 

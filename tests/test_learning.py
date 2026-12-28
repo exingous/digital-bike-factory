@@ -9,6 +9,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import astuple, dataclass
 from pathlib import Path
+from statistics import fmean
 
 import bikefactory_core
 import pytest
@@ -40,7 +41,13 @@ from bikefactory.rules import (
     new_network,
 )
 from bikefactory.runs import PoolError, Runs, luck_for_rust
-from bikefactory.simulator import Summary, average, factory_for_rust, play_games
+from bikefactory.simulator import (
+    AskedForEvent,
+    Summary,
+    average,
+    factory_for_rust,
+    play_games,
+)
 from bikefactory.training_file import save_training
 
 ROOT = Path(__file__).parents[1]
@@ -132,6 +139,59 @@ def test_both_learn_to_pay_for_help_when_it_is_cheap_and_not_when_it_is_dear(
         for factory, buys_some in (cheap, True), (dear, False):
             *_, evolved = evolve(factory, begin_evolution(factory, 4, 8, 2), judging)
             assert (vans(factory, evolved.best_weights) > 0) == buys_some
+
+
+@pytest.mark.parametrize("who", ["neural network", "genetic algorithm"])
+def test_both_learn_to_have_fewer_seasonal_people_come_in_a_quiet_season(
+    who: str, small_file: Path, tmp_path: Path
+) -> None:
+    """Ana and Ben can do the work of a usual season alone. In a busy one a helper is worth his
+    wage. Everybody begins with all four of them."""
+    content = json.loads(small_file.read_text("utf-8"))
+    with_seasons = json.loads((ROOT / "data/factory-with-seasons.json").read_text("utf-8"))
+    helpers = [f"Helper {number}" for number in range(1, 5)]
+    can_do = {"Ana": ("Cut", "Assemble"), "Ben": ("Weld", "Paint")}
+    can_do |= dict.fromkeys(helpers, tuple(content["steps"]))
+    content |= {
+        "orders_vary": with_seasons["orders_vary"],
+        "workers": {
+            name: {"shift": "Day", "speed": dict.fromkeys(steps, 1.0)}
+            for name, steps in can_do.items()
+        },
+        "seasonal_people": {
+            "people": helpers,
+            "wage_an_hour": 3,
+            "where_from": {"people": "invented", "wage_an_hour": "invented"},
+        },
+    }
+    file = tmp_path / "factory.json"
+    file.write_text(json.dumps(content), "utf-8")
+    factory = load_factory(file)
+
+    def come(rule: Rule) -> tuple[float, float]:
+        """How many a week, in the quiet seasons and in the busy ones."""
+        came: dict[bool, list[int]] = {True: [], False: []}
+        pool = Runs(factory, "tuning")
+        for run in map(pool.run, range(701, 741)):
+            if 80 < run.season < 120:
+                continue
+            played = run.start()
+            played.play(rule)
+            asked = [event for event in played.log() if isinstance(event, AskedForEvent)]
+            came[run.season <= 80] += [event.people for event in asked if event.week <= 3]
+        return fmean(came[True]), fmean(came[False])
+
+    # In so few generations, some seeds only learn to do without helpers in every season.
+    if who == "neural network":
+        start = begin(factory, seed=1)
+        assert come(Network(start.now.numbers)) == (4, 4)
+        *_, training = learn(factory, start, generations=16, judging_weeks=range(641, 661))
+        quiet, busy = come(training.best_network)
+    else:
+        *_, evolved = evolve(factory, begin_evolution(factory, 1, 16, 2), range(641, 661))
+        quiet, busy = come(evolved.best_weights)
+    assert quiet < 0.2
+    assert busy > 0.7
 
 
 def test_no_test_week_can_be_made_while_somebody_learns_and_else_nobody_learns(
