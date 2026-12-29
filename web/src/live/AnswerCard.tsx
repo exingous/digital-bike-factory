@@ -90,7 +90,8 @@ function forTheOthers({ nowLate, nowOnTime }: Answer): string {
 
 function movedAround({ later, sooner }: Answer): string {
   const [after, before] = [later, sooner].map((bikes) => bikes.toLocaleString("en-US"));
-  return `The work is done in another order now: other bikes done a day or more later: ${after}, sooner: ${before}.`;
+  const come = later === 1 ? "other bike comes" : "other bikes come";
+  return `The work is done in another order now: ${after} ${come} a day or more later, ${before} sooner.`;
 }
 
 function inMoneyWords(factory: Factory, { paid, money, orders }: Answer): string {
