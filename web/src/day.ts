@@ -95,10 +95,23 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
   });
   const today = Math.floor(minute / MINUTES_PER_DAY);
   const week = weekOf(factory, today) - 1;
+  const isGone = (isWorker: boolean, number: number) =>
+    moves.gone.some(
+      (one) =>
+        one.isWorker === isWorker &&
+        one.person === number &&
+        one.minute <= minute &&
+        Math.floor(one.minute / MINUTES_PER_DAY) === today,
+    );
   const worker = (number: number): Person => {
     const { onShift, waits } = person(workers[number].shift, moves.waits.workers[number]);
     const comes = moves.seasonal.get(number)?.includes(week) ?? true;
-    return { onShift: onShift && comes && !moves.ill[number].includes(today), waits };
+    const isMissing = moves.ill[number].includes(today) || isGone(true, number);
+    return { onShift: onShift && comes && !isMissing, waits };
+  };
+  const mechanic = (shift: { start: number; end: number }, number: number): Person => {
+    const { onShift, waits } = person(shift, moves.waits.mechanics[number]);
+    return { onShift: onShift && !isGone(false, number), waits };
   };
   const floor: Floor = {
     minute,
@@ -109,7 +122,7 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
     ),
     areas: factory.areas.map(() => ({ onPaper: 0, lacking: [], slots: [], full: false })),
     workers: workers.map((_, number) => worker(number)),
-    mechanics: mechanics.map((shift, number) => person(shift, moves.waits.mechanics[number])),
+    mechanics: mechanics.map(mechanic),
   };
 
   floor.machines.forEach((machine, number) => {

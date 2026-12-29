@@ -10,13 +10,15 @@ export type Change = {
   minute: number; // from then on
   sentence: string; // as Rust reads it
   words: string; // as the visitor reads it
+  person?: string; // who goes home
 };
 
 /** One size of breakdown of this factory, and how long it takes. */
 export type Size = { name: string; takes: string };
 
 type FromTo = { shortest: number; longest: number };
-/** What the page itself reads of the breakdowns in a factory file. */
+/** What the page itself reads of a factory file. */
+type Orders = { new_orders?: { due_after_working_days: { rush: FromTo } } };
 type Breakdowns = {
   breakdowns?: Record<string, { hands_on_minutes: FromTo; wait_for_part_hours?: FromTo | null }>;
 };
@@ -67,4 +69,26 @@ export function breakdown(
     sentence: `${from(factory, minute)}: ${id} has a ${size} breakdown`,
     words: `${factory.machines[machine].name} has a ${size} breakdown.`,
   };
+}
+
+export function goesHome(factory: Factory, name: string, minute: number): Change {
+  const sentence = `${from(factory, minute)}: ${name} goes home`;
+  return { minute, sentence, words: `${name} goes home for the day.`, person: name };
+}
+
+export function rushOrders(factory: Factory, orders: number, minute: number): Change {
+  const sentence = `${from(factory, minute)}: ${orders} more rush orders`;
+  return { minute, sentence, words: `${orders} more rush orders come in.` };
+}
+
+/** Is this person sent home already, on the day of this minute? */
+export function isGone(changes: Change[], name: string, minute: number): boolean {
+  const day = (at: number) => Math.floor(at / MINUTES_PER_DAY);
+  return changes.some((one) => one.person === name && day(one.minute) === day(minute));
+}
+
+/** "2 to 3": the working days until a rush order is due, as the factory file says. */
+export function rushWait(file: FactoryFile & Orders): string {
+  const wait = file.new_orders?.due_after_working_days.rush;
+  return wait ? fromTo(wait, 1) : "a few";
 }

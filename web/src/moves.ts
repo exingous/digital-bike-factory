@@ -18,6 +18,7 @@ export type Moves = {
   waits: { workers: Wait[][]; mechanics: Wait[][] }; // on purpose, of each person
   seasonal: Map<number, number[]>; // of each seasonal worker, the weeks in which they come, from 0
   ill: number[][]; // of each worker, the days when they are missing, from 0
+  gone: { isWorker: boolean; person: number; minute: number }[]; // sent home, until the next morning
   learned: Learned[]; // who has had the last lesson of a step, in order of time
   /** Each morning, if the factory has that rule (D-075): may finished bikes wait beside their machine? */
   cartRules: { from: number; mayWaitBeside: boolean }[];
@@ -215,6 +216,7 @@ export function movesOf(
   );
 
   const ill = factory.numbers.workers.map((): number[] => []);
+  const gone: Moves["gone"] = [];
   const learned: Learned[] = [];
   const cartRules: Moves["cartRules"] = [];
   // Of each machine: who learns along with the job that starts there next.
@@ -224,6 +226,10 @@ export function movesOf(
   for (const event of events) {
     if (event.what === "ill") {
       ill[event.worker].push(Math.floor(event.minute / MINUTES_PER_DAY));
+      continue;
+    }
+    if (event.what === "absent") {
+      gone.push(event);
       continue;
     }
     if (event.what === "cart rule") {
@@ -472,7 +478,7 @@ export function movesOf(
   for (const order of [...stands.keys()]) getsAway(order, closes);
   blocks.sort((one, other) => one.from - other.from);
   const ofMachines = { jobs, repairs, conversions, movings };
-  const ofPeople = { waits, seasonal, ill, learned };
+  const ofPeople = { waits, seasonal, ill, gone, learned };
   return { orders, ...ofMachines, ...ofPeople, halls, rides, blocks, cartRules, closes };
 }
 

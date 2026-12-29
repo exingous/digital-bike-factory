@@ -19,7 +19,7 @@ LONG = {
     "test_final.py",
     "test_web_page.py",
     "test_website_visit.py",
-    "test_a_visitor_breaks_two_machines_reads_the_money_of_python_and_takes_them_away",
+    "test_a_visitor_changes_the_week_reads_the_money_of_python_and_takes_it_all_back",
     "test_a_new_ai_lets_everything_be_and_a_small_change_is_not_enough_for_a_yes",
     "test_tuning_leaves_the_settings_alone_that_change_nothing_in_this_factory",
     "test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_weeks",

@@ -139,6 +139,7 @@ export type Event = { minute: number } & (
   | WaitEvent
   | AskedForEvent
   | IllEvent
+  | AbsentEvent
   | LessonEvent
   | CartRuleEvent
   | MachineEvent
@@ -245,6 +246,9 @@ type AskedForEvent = { what: "asked for"; week: number; shift: number; people: n
 
 /** This worker would be here today, and is ill (D-070). Once for each day, when it opens. */
 type IllEvent = { what: "ill"; worker: number };
+
+/** A visitor has sent this person home, until the next morning. */
+type AbsentEvent = { what: "absent"; isWorker: boolean; person: number };
 
 /** Somebody learns along with this job (D-069): chosen, just before it starts, or it has ended and counts. */
 type LessonEvent = {
@@ -523,7 +527,7 @@ const KINDS = [
   "ill",
   "lesson",
   "lesson over",
-  "down", // these three: no page shows them yet
+  "down", // this one and the next: no page shows them yet
   "works again",
   "absent",
   "put beside",
@@ -565,12 +569,14 @@ function readEvents(log: Uint32Array): Event[] {
       case "ill":
         events.push({ minute, what, worker: about(0) });
         break;
+      case "absent":
+        events.push({ minute, what, isWorker: about(0) === 1, person: about(1) });
+        break;
       case "cart rule":
         events.push({ minute, what, mayWaitBeside: about(0) === 1 });
         break;
       case "down":
       case "works again":
-      case "absent":
         break;
       case "lesson":
       case "lesson over":

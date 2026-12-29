@@ -1,5 +1,6 @@
 // The list of what a visitor changed, and what it did to the week.
 
+import type { ReactNode } from "react";
 import { inMoney } from "../money.ts";
 import type { Factory } from "../simulator.ts";
 import type { Game } from "../weeks.ts";
@@ -13,43 +14,48 @@ export function WhatChanged(props: {
   changes: Change[];
   isPlaying: boolean;
   onChange: (changes: Change[]) => void;
+  children: ReactNode; // what else can happen (Happens.tsx)
 }) {
-  const { factory, game, changes, isPlaying, onChange } = props;
-  if (changes.length === 0) {
-    return (
-      <p className="lead">
-        Nothing yet. Click a machine and break it: the week goes on from this minute, and you see
-        what it costs.
-      </p>
-    );
-  }
+  const { factory, game, changes, isPlaying, onChange, children } = props;
+  // `children` stay at the same place, so that they are not loaded again after the first change.
   return (
     <>
-      <ul className="changed">
-        {changes.map((change) => (
-          <li key={change.sentence}>
-            <span>
-              <small>{atWords(factory, change.minute)}</small>
-              {change.words}
-            </span>
-            <button
-              type="button"
-              className="icon"
-              aria-label={`Take away: ${change.words}`}
-              title="Take it away"
-              onClick={() => onChange(changes.filter((other) => other !== change))}
-            >
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M4 4l8 8M12 4l-8 8" />
-              </svg>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <button type="button" className="ask" onClick={() => onChange([])}>
-        Take all away
-      </button>
-      <BeforeAndAfter {...{ factory, game, isPlaying }} />
+      {changes.length === 0 ? (
+        <p className="lead">
+          Click a machine to break it. The week then goes on from this minute, and you see what it
+          costs.
+        </p>
+      ) : (
+        <>
+          <h3>What you changed</h3>
+          <ul className="changed">
+            {changes.map((change) => (
+              <li key={change.sentence}>
+                <span>
+                  <small>{atWords(factory, change.minute)}</small>
+                  {change.words}
+                </span>
+                <button
+                  type="button"
+                  className="icon"
+                  aria-label={`Take away: ${change.words}`}
+                  title="Take it away"
+                  onClick={() => onChange(changes.filter((other) => other !== change))}
+                >
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M4 4l8 8M12 4l-8 8" />
+                  </svg>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="ask" onClick={() => onChange([])}>
+            Take all away
+          </button>
+          <BeforeAndAfter {...{ factory, game, isPlaying }} />
+        </>
+      )}
+      {children}
     </>
   );
 }

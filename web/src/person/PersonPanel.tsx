@@ -21,6 +21,7 @@ type Props = {
   file: () => Promise<FactoryFile>; // the whole factory file
   who: Method;
   why: (machine: string) => ReactNode; // "Why this one?" for the job on this machine
+  action?: ReactNode; // what one can do to this person now (break/)
 };
 
 export function PersonPanel(props: Props) {
@@ -38,6 +39,7 @@ export function PersonPanel(props: Props) {
   return (
     <div className="person">
       <p className="lead">{aboutPerson(here, name)}</p>
+      {props.action}
       {machine !== undefined && why(factory.machines[machine].sign)}
       {file === null && <NotLoaded />}
       {file && skills && <Known {...{ here, file, who, skills }} />}
