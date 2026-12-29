@@ -64,7 +64,7 @@ export function readLearned(text: string, factory: FactoryFile): Learned {
 }
 
 // Not in the localStorage, where the factory is: after some hundred rounds that is full.
-const [PLACE, NAME] = ["my-training", "last"];
+const PLACE = "my-training";
 
 function ask<Answer>(
   mode: IDBTransactionMode,
@@ -83,12 +83,35 @@ function ask<Answer>(
   });
 }
 
-export const keep = (training: Kept): Promise<unknown> =>
-  ask("readwrite", (store) => store.put(training, NAME));
+/** The last one of each kind is kept, under its name, and "last" says which of them was the last. */
+export const keep = (training: Kept): Promise<unknown> => {
+  const who = whoLearns(training.learned);
+  return ask("readwrite", (store) => {
+    store.put(training, who);
+    return store.put(who, "last");
+  });
+};
 
-/** The last one on this device, if there is one and this browser can keep things. */
-export const kept = (): Promise<Kept | undefined> =>
-  ask<Kept | undefined>("readonly", (store) => store.get(NAME))
+/** Those on this device, the last one first. None if this browser can't keep things. */
+export async function kept(): Promise<Kept[]> {
+  const read = <Answer>(name: string) =>
+    ask<Answer | undefined>("readonly", (store) => store.get(name));
+  try {
+    let last = await read<Who | Kept>("last");
+    // Before, only one was kept, and it stood there itself.
+    if (typeof last === "object") {
+      await keep(last);
+      last = whoLearns(last.learned);
+    }
+    const others: Who[] = ["neural network", "genetic algorithm"];
+    const names = last ? [last, ...others.filter((who) => who !== last)] : [];
+    const found = await Promise.all(names.map((who) => read<Kept>(who)));
     // Before, only the profit of the expert rule was kept. Then it is tested again, on a click.
-    .then((found) => (typeof found?.expert === "number" ? { learned: found.learned } : found))
-    .catch(() => undefined);
+    return found.flatMap((one) => {
+      if (one === undefined) return [];
+      return [typeof one.expert === "number" ? { learned: one.learned } : one];
+    });
+  } catch {
+    return [];
+  }
+}

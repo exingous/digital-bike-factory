@@ -332,6 +332,11 @@ impl Training {
         self.0.games()
     }
 
+    /// How many play them: see `Training::players` in training.rs.
+    pub fn players(&self) -> usize {
+        self.0.players()
+    }
+
     /// Plays those from this place on, but not the one at `end`. 5 numbers each, one after the other.
     pub fn play(&self, start: usize, end: usize) -> Result<Vec<f64>, JsError> {
         let played: Result<Vec<Played>, _> = (start..end).map(|place| self.0.play(place)).collect();

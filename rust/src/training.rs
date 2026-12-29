@@ -122,6 +122,12 @@ impl Training {
         self.games.len()
     }
 
+    /// Who plays now: in a lesson so many, when the generation is judged one. Each of them has as many games as
+    /// the others, one after the other.
+    pub fn players(&self) -> usize {
+        self.players.len()
+    }
+
     /// Plays the game with this place, from 0.
     pub fn play(&self, place: usize) -> Result<Played, String> {
         let (player, run) = *self.games.get(place).ok_or("there is no such game now")?;

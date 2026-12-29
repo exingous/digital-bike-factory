@@ -74,6 +74,8 @@ my-factory.json --training my-training.json`), and a file from there goes on her
 
 "See how it learns" opens the training large: one sentence with what it has learned until now, the curve against the
 expert rule with a slider over all rounds, and what it does in a week, beside what the expert rule does on the same weeks.
+While a round is played, a dot comes in for each copy or rival, at what it earned. The last training of each kind stays on
+this device, so that the neural network and the genetic algorithm can be seen side by side after the same practice.
 
 ![A click on the new orders: one line for each order, the one that is due first at the top, and below where the jam begins](docs/website-orders.jpg)
 

@@ -5,9 +5,20 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Curve } from "../Curve.tsx";
 import { amount } from "../learning.ts";
-import { type Kept, type Round, type Week, whoLearns } from "./file.ts";
+import { type Kept, type Learned, type Week, type Who, whoLearns } from "./file.ts";
+import { Tried } from "./Tried.tsx";
 import { bestOf, ROUNDS, roundsOf, type State } from "./trainer.ts";
-import { AIM, inShort, learnedUntil, outlook, percent, verdict } from "./words.ts";
+import {
+  AIM,
+  inShort,
+  learnedUntil,
+  outlook,
+  percent,
+  sentence,
+  verdict,
+  weeksARound,
+  whatIsTried,
+} from "./words.ts";
 import "./watch.css";
 
 /** What a boss asks about a week, and how each is written. */
@@ -17,6 +28,15 @@ const ASKED: [name: string, key: keyof Week, written: (value: number) => string]
   ["Open hours from order to done", "hours_in_factory", (value) => `${Math.round(value)} h`],
   ["Colour changes in a week", "colour_changes", (value) => Math.round(value).toLocaleString("en")],
 ];
+
+/** The first round of which there is something: the network was judged before its first one. */
+const firstOf = (learned: Learned) => roundsOf(learned) + 1 - learned.generations.length;
+
+/** Whether two trainings play the same weeks, so that they can be compared. */
+const isAlike = (one: Learned, other: Learned) =>
+  ["factory_fingerprint", "runs_fingerprint"].every(
+    (name) => one.about[name] === other.about[name],
+  );
 
 /** `mark`: the fingerprint of the factory on the page. */
 type Props = { training: Kept; state: State; mark?: string; onClose: () => void };
@@ -29,11 +49,40 @@ export function Watch({ training, state, mark, onClose }: Props) {
   const { generations } = learned;
   const who = whoLearns(learned);
   const values = generations.map(({ profit }) => profit);
-  const first = roundsOf(learned) + 1 - values.length; // the network was judged before its first round
+  const first = firstOf(learned);
   const latest = values.length - 1;
   const at = Math.min(chosen ?? latest, latest);
   const isOver = state.doing === "nothing" && roundsOf(learned) >= ROUNDS;
   const tested = state.doing === "nothing" && test && test.factory === mark ? test : undefined;
+  // The other kind, with the same practice: so many weeks of orders, not so many rounds.
+  const other =
+    state.other && isAlike(learned, state.other.learned) ? state.other.learned : undefined;
+  const practised = (at + first) * weeksARound(learned);
+  const itsFirst = other ? firstOf(other) : 0;
+  const itsPlace = other && Math.floor(practised / weeksARound(other)) - itsFirst;
+  const beside = other && {
+    name: whoLearns(other),
+    // Where each of its rounds stands, by its weeks, on the axis of the rounds of this one.
+    points: other.generations
+      .map(({ profit }, index): [number, number] => [
+        ((index + itsFirst) * weeksARound(other)) / weeksARound(learned) - first,
+        profit,
+      ])
+      .filter(([place]) => place >= 0),
+  };
+  // The axis goes as far as anybody has come, so that the curves fill it.
+  const furthest = Math.max(latest, ...(beside?.points.map(([place]) => place) ?? []));
+  const end = Math.min(Math.max(10, Math.ceil(furthest / 10) * 10), ROUNDS - first);
+  const columns = [
+    {
+      name: other ? sentence(who, "") : at + first ? `Round ${at + first}` : "At the start",
+      week: generations[at],
+    },
+    ...(other
+      ? [{ name: sentence(whoLearns(other), ""), week: other.generations[itsPlace ?? 0] }]
+      : []),
+    { name: "Expert rule", week: expert },
+  ];
   // In the body: in the narrow panel it could not be large.
   return createPortal(
     <dialog ref={dialog} className="watching" closedby="any" onClose={onClose}>
@@ -43,7 +92,10 @@ export function Watch({ training, state, mark, onClose }: Props) {
       </form>
       <p className="far">{inShort(state)}</p>
       {latest < 0 ? (
-        <p className="said">The first round is on its way.</p>
+        <>
+          <p className="said">The first round is on its way.</p>
+          <Dots who={who} state={state} />
+        </>
       ) : (
         <>
           <p className="said">
@@ -56,13 +108,31 @@ export function Watch({ training, state, mark, onClose }: Props) {
             first={first}
             others={expert ? [{ name: "expert rule", value: expert.profit }] : []}
             training={{ values, learned: latest, kept: null }}
-            end={ROUNDS - first}
+            end={end}
             playing={at}
+            beside={beside}
+            name={other && who}
             onChoose={(round) => setChosen(round === latest ? undefined : round)}
           />
           <div className="under">
-            <Weeks round={at + first} now={generations[at]} expert={expert} />
+            <div>
+              {other && (
+                <p className="practice">
+                  After {practised.toLocaleString("en")} weeks of practice each
+                </p>
+              )}
+              <Weeks columns={columns} />
+              {other && !other.generations[itsPlace ?? -1] && practised > 0 && (
+                <Practised who={whoLearns(other)} learned={other} />
+              )}
+              <p className="small">
+                {generations[at].on_time === undefined
+                  ? "This training was saved when only the money of a round was kept."
+                  : "All played the same made-up weeks, which nobody learns from."}
+              </p>
+            </div>
             <div className="remarks">
+              <Dots who={who} state={state} />
               {!isOver && <p>{outlook(values)}</p>}
               {tested && (
                 <p>
@@ -70,11 +140,7 @@ export function Watch({ training, state, mark, onClose }: Props) {
                   {verdict(tested, who, false)}
                 </p>
               )}
-              <p className="small">
-                {generations[at].on_time === undefined
-                  ? "This training was saved when only the money of a round was kept."
-                  : "Both played the same made-up weeks, which it doesn’t learn from."}
-              </p>
+              {!other && <p className="small">{hintFor(who)}</p>}
             </div>
           </div>
         </>
@@ -84,22 +150,52 @@ export function Watch({ training, state, mark, onClose }: Props) {
   );
 }
 
-function Weeks({ round, now, expert }: { round: number; now: Round; expert?: Week }) {
+const hintFor = (who: Who) =>
+  `Let ${who === "neural network" ? "a genetic algorithm" : "a neural network"} learn too, and both are shown side by side.`;
+
+function Practised({ who, learned }: { who: Who; learned: Learned }) {
+  const weeks = roundsOf(learned) * weeksARound(learned);
+  return (
+    <p className="small">
+      The {who} has practised only {weeks.toLocaleString("en")} weeks so far.
+    </p>
+  );
+}
+
+function Dots({ who, state }: { who: Who; state: State }) {
+  const { tries, doing } = state;
+  if (tries === undefined) return null;
+  const isNow = doing === "learning" || doing === "on a break";
+  return (
+    <section>
+      <p>{whatIsTried(who, tries.of, tries.round, isNow)}</p>
+      <Tried round={tries.round} profits={tries.profits} />
+    </section>
+  );
+}
+
+/** What each of them does in a week. */
+function Weeks({ columns }: { columns: { name: string; week?: Partial<Week> }[] }) {
   return (
     <table>
       <thead>
         <tr>
           <td />
-          <th scope="col">{round ? `Round ${round}` : "At the start"}</th>
-          <th scope="col">Expert rule</th>
+          {columns.map(({ name }) => (
+            <th key={name} scope="col">
+              {name}
+            </th>
+          ))}
         </tr>
       </thead>
       <tbody>
         {ASKED.map(([name, key, written]) => (
           <tr key={key}>
             <th scope="row">{name}</th>
-            <td>{now[key] === undefined ? "–" : written(now[key])}</td>
-            <td>{expert ? written(expert[key]) : "–"}</td>
+            {columns.map((column) => {
+              const value = column.week?.[key];
+              return <td key={column.name}>{value === undefined ? "–" : written(value)}</td>;
+            })}
           </tr>
         ))}
       </tbody>

@@ -41,19 +41,37 @@ dialog.watching {
   flex: 1;
 }
 .watching .place {
-  height: clamp(200px, 36vh, 400px);
+  height: clamp(180px, 29vh, 380px);
   margin-top: 8px;
 }
 .watching .under {
   display: grid;
   grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
-  align-items: end;
+  align-items: start;
   gap: 16px 48px;
   margin-top: 24px;
 }
-.watching .remarks p + p {
-  margin-top: 10px;
+.watching .remarks > * + * {
+  margin-top: 14px;
 }
+.watching .practice {
+  color: var(--quiet);
+  font-size: 13px;
+}
+.watching .tried {
+  display: block;
+  margin-top: 6px;
+  overflow: visible;
+}
+.watching .tried circle {
+  fill: var(--accent);
+}
+.watching .tried text {
+  fill: var(--quiet);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .watching table {
   width: 100%;
   border-collapse: collapse;
@@ -88,6 +106,7 @@ dialog.watching {
   font-weight: 600;
 }
 .watching .small {
+  margin-top: 10px;
   color: var(--quiet);
   font-size: 13px;
 }
@@ -112,6 +131,12 @@ dialog.watching {
     margin-top: 16px;
   }
   .watching tbody td {
-    font-size: 16px;
+    font-size: 15px;
+  }
+  .watching :is(th, td) {
+    padding-left: 10px;
+  }
+  .watching thead th {
+    white-space: normal;
   }
 }

@@ -4,7 +4,7 @@
 import { stillLearns } from "../../../rust/web/pkg/bikefactory_core.js";
 import { amount } from "../learning.ts";
 import { duration } from "../words.ts";
-import type { Round, Test, Week, Who } from "./file.ts";
+import type { Learned, Round, Test, Week, Who } from "./file.ts";
 import { ROUNDS, roundsOf, type State } from "./trainer.ts";
 
 export const AIM = { name: "profit", currency: "$" };
@@ -41,6 +41,24 @@ export function learnedUntil(round: number, now: Round, start?: Round, expert?: 
     : `earns ${gain < 0 ? "less" : "more"} than the expert rule`;
   if (does.length === 0) return `${when} it ${earns}.`;
   return `${when} it ${does.join(" and ")}, ${gain < 0 && !isSame ? "but" : "and"} it ${earns}.`;
+}
+
+/** How many weeks of orders it practises on in a round: for the network, two copies of itself play each
+ * pair's weeks. */
+export const weeksARound = ({ about }: Learned): number =>
+  "candidates" in about
+    ? Number(about.candidates) * Number(about.weeks_a_candidate)
+    : 2 * Number(about.pairs) * Number(about.weeks_a_pair);
+
+/** What the dots are. `now`: it is being played. */
+export function whatIsTried(who: Who, of: number, round: number, now: boolean): string {
+  const tries = now ? "tries" : "tried";
+  const it =
+    who === "neural network"
+      ? `it ${tries} ${of} copies of itself, each changed a little`
+      : `${of} rivals ${now ? "play" : "played"}`;
+  const when = now ? "Now" : `In round ${round}`;
+  return `${when} ${it}. Each dot is one of them, and what it earned in a week.`;
 }
 
 /** Whether it is worth going on. */
