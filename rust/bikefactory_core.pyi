@@ -460,8 +460,8 @@ def lesson_facts() -> list[tuple[str, str, float, float, float]]:
     lessons."""
 
 def cart_facts() -> list[tuple[str, str, float, float, float]]:
-    """The same for a morning, when somebody says whether bikes may wait beside their machine. They only
-    count where that is asked."""
+    """The same for a morning, when somebody says whether bikes may wait beside their machine. They
+    only count where that is asked."""
 
 def factory_mistakes(factory: object) -> list[tuple[str, str]]:
     """All that can't work in this factory, as `json` has read its file: where, and a sentence
