@@ -95,8 +95,8 @@ def test_what_mattered_is_what_would_have_changed_the_choice(
     assert why["twoDecided"] == two_decided
     # It is a rush order while the others are none.
     assert (why["mattered"][0]["here"], why["mattered"][0]["others"]) == (1, 0)
-    # What is drawn for each of the three jobs: the signals into the score add up to its score, which
-    # here is the sum in the comments above. Each thing that the network likes adds its part.
+    # What is drawn for each of the three jobs: the signals into its score add up to it. That is
+    # the score in the comments above, and each thing that the network likes adds its part.
     drawings = why["drawings"]
     drawn = [sum(line["adds"] for line in one["toScore"]) for one in drawings]
     assert drawn == pytest.approx(scores)
