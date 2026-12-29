@@ -26,12 +26,11 @@ const HEADING = 22;
 const TOP = 6;
 
 export function place(drawing: Drawing, width: number, allJobs: string): Placed {
-  const narrow = width < 560;
-  const row = narrow ? 36 : 32;
-  const labelWidth = Math.round(narrow ? width * 0.44 : Math.min(width * 0.34, 260));
+  const row = 31;
+  const labelWidth = Math.round(Math.min(width * 0.36, 260));
   const start = labelWidth + 10; // the dots of what was looked at
-  const score = { x: width - (narrow ? 34 : 56), y: 0 };
-  const end = score.x - (narrow ? 32 : 52); // the left side of the box of the score
+  const score = { x: width - 54, y: 0 };
+  const end = score.x - 52; // the left side of the box of the score
   const first = start + (end - start) * 0.38;
   const second = start + (end - start) * 0.72;
 

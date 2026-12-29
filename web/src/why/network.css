@@ -33,23 +33,34 @@ dialog.network {
   gap: 7px;
 }
 .network fieldset {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
   gap: 6px;
   margin: 10px 0 0;
   padding: 0;
   border: 0;
 }
+.network legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--quiet);
+  font-size: 13px;
+}
 .network label {
   position: relative;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 8px;
   padding: 5px 10px;
   border-radius: 8px;
   background: var(--rule);
   font-size: 13px;
   cursor: pointer;
+}
+.network label small {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  opacity: 0.8;
 }
 .network label:has(:checked) {
   background: var(--ink);
@@ -164,12 +175,28 @@ dialog.network {
   cursor: pointer;
 }
 .network h3 {
-  margin: 10px 0 2px;
+  margin: 12px 0 4px;
   font-size: 14px;
 }
 .network ol {
   margin: 0;
-  padding-left: 22px;
+  padding: 0;
+  list-style: none;
+}
+.network li {
+  padding: 3px 0;
+  font-size: 13px;
+}
+.network li i {
+  display: block;
+  min-width: 3px;
+  height: 6px;
+  margin-top: 2px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.network li i.against {
+  background: repeating-linear-gradient(-45deg, var(--quiet) 0 3px, transparent 3px 6px);
 }
 
 /* Once, when it opens: from the left to the right. */
@@ -193,15 +220,5 @@ dialog.network {
 @media (max-width: 600px) {
   dialog.network {
     padding: 14px 14px 18px;
-  }
-  .network .picture {
-    font-size: 12px;
-  }
-  .network .total {
-    width: 62px;
-    font-size: 12px;
-  }
-  .network .total b {
-    font-size: 22px;
   }
 }
