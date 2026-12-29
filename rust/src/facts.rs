@@ -14,7 +14,7 @@ use crate::large::Loading;
 use crate::later::{Later, RepairLater};
 use crate::lessons::LessonToGive;
 use crate::outlook::minutes_out;
-use crate::reputation::{BEST, ThisWeek, is_due_this_week};
+use crate::reputation::{ThisWeek, is_due_this_week};
 use crate::score::open_minutes_until;
 use crate::seasonal::WeekToCome;
 use crate::seasons::USUAL;
@@ -469,11 +469,11 @@ pub static JOB_FACTS_WITH_REPUTATION: &[Fact<Job>] = &[
 pub static BUYING_FACTS_WITH_REPUTATION: &[Fact<Supply>] = &[
     fact!("buying", "reputation lost, for buying", |of| of.reputation_lost, 10.0, (0.0, 5.0)),
 ];
-/// The reputation on Monday says how many order next week, and the late bikes of this week change it.
+/// The reputation says how many order next week. It is asked on Monday, when no bike of the new week can
+/// be late yet.
 #[rustfmt::skip]
 pub static SEASONAL_FACTS_WITH_REPUTATION: &[Fact<WeekToCome>] = &[
-    fact!("seasonal people", "seasonal people: reputation lost", |week| week.this_week.lost, 10.0, (0.0, 5.0)),
-    fact!("seasonal people", "seasonal people: bikes of this week that are late already", |week| week.this_week.late, 0.1, (0.0, 3.0)),
+    fact!("seasonal people", "seasonal people: reputation lost", |week| week.reputation_lost, 10.0, (0.0, 5.0)),
 ];
 
 /// 0.3 with 130%, and -0.3 with 70%.
@@ -1534,7 +1534,10 @@ mod tests {
         let rush = at_paint(&floor, 0);
         check(JOB_FACTS_WITH_REPUTATION, &rush, &week);
         let of_the_rush_bike = [
-            ("share of the highest cost of being late that is reached", 0.0),
+            (
+                "share of the highest cost of being late that is reached",
+                0.0,
+            ),
             ("due this week and not late yet", 1.0),
             ("price, compared with an average bike", 690.0 / 400.0),
         ];
@@ -1543,16 +1546,22 @@ mod tests {
         // Bike 1 is 120 opening minutes late: the first working day has begun, 5 of at most 50%.
         let late = at_paint(&floor, 1);
         let one_day = [
-            ("share of the highest cost of being late that is reached", 0.1),
+            (
+                "share of the highest cost of being late that is reached",
+                0.1,
+            ),
             ("due this week and not late yet", 0.0),
             ("price, compared with an average bike", 600.0 / 400.0),
         ];
         check(JOB_FACTS_WITH_REPUTATION, &late, &one_day);
         // A week later it is 120 + 5 x 960 minutes late: 6 days. The hours say nothing new after 8.
-        floor.now += 7 * 1440;
+        floor.now += 5 * 1440; // a week has five days
         let later = at_paint(&floor, 1);
         check(JOB_FACTS, &later, &[("time past the deadline", 2.0)]);
-        let six_days = [("share of the highest cost of being late that is reached", 0.6)];
+        let six_days = [(
+            "share of the highest cost of being late that is reached",
+            0.6,
+        )];
         check(JOB_FACTS_WITH_REPUTATION, &later, &six_days);
     }
 

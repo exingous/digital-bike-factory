@@ -19,7 +19,15 @@ from test_simulated_day import as_planned, orders, rides, story_of, with_a_mecha
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import Day
 from bikefactory.report import summary
-from bikefactory.rules import ALL_FACTS, CART_FACTS, ExpertSettings, Rule, Weights, load_expert
+from bikefactory.rules import (
+    ALL_FACTS,
+    CART_FACTS,
+    REPUTATION_FACTS,
+    ExpertSettings,
+    Rule,
+    Weights,
+    load_expert,
+)
 from bikefactory.simulator import (
     BlockedEvent,
     Breakdown,
@@ -100,7 +108,8 @@ def test_it_takes_a_clear_yes_and_whoever_never_learned_it_says_no() -> None:
     assert not says_yes("quickest-first")
     assert says_yes(weighing(0.6))
     assert not says_yes(weighing(0.4))
-    assert not says_yes(Weights(dict.fromkeys(ALL_FACTS.keys() - CART_FACTS.keys(), 1.0)))
+    later = CART_FACTS.keys() | REPUTATION_FACTS.keys()
+    assert not says_yes(Weights(dict.fromkeys(ALL_FACTS.keys() - later, 1.0)))
 
 
 def test_the_report_says_on_which_days_bikes_might_wait_beside_and_on_the_others_none_does() -> (

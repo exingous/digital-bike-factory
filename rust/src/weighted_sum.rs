@@ -10,10 +10,10 @@ use crate::conversion::{Conversion, Exchange};
 use crate::factory::Factory;
 use crate::facts::{
     AT_ONCE, BUYING_FACTS, BUYING_FACTS_WITH_REPUTATION, BUYING_FACTS_WITH_SEASON, CART_FACTS,
-    CONVERSION_FACTS, JOB_FACTS_WITH_REPUTATION, SEASONAL_FACTS_WITH_REPUTATION,
-    CONVERSION_FACTS_WITH_SEASON, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK,
-    JOB_LATER_FACTS, Job, LESSON_FACTS, Lasts, Mending, Moment, NEXT_BIKE_FACTS, NextBike,
-    REPAIR_FACTS, REPAIR_LATER_FACTS, SEASONAL_FACTS, SOONER_FACTS, Shelves,
+    CONVERSION_FACTS, CONVERSION_FACTS_WITH_SEASON, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE,
+    JOB_FACTS_WITH_REPUTATION, JOB_FACTS_WITH_STOCK, JOB_LATER_FACTS, Job, LESSON_FACTS, Lasts,
+    Mending, Moment, NEXT_BIKE_FACTS, NextBike, REPAIR_FACTS, REPAIR_LATER_FACTS, SEASONAL_FACTS,
+    SEASONAL_FACTS_WITH_REPUTATION, SOONER_FACTS, Shelves,
 };
 use crate::floor::Floor;
 use crate::later::{Ahead, repair_later};
@@ -361,7 +361,10 @@ fn sums_of_jobs(
     let mut all = sums(&weights.job, known(weights).job, &jobs);
     add_to(&mut all, sums(&weights.large, JOB_FACTS_WITH_LARGE, &jobs));
     let of_reputation = &weights.job_with_reputation;
-    add_to(&mut all, sums(of_reputation, JOB_FACTS_WITH_REPUTATION, &jobs));
+    add_to(
+        &mut all,
+        sums(of_reputation, JOB_FACTS_WITH_REPUTATION, &jobs),
+    );
     if !weights.material.is_empty() {
         let shelves = Shelves::new(factory, floor);
         let lasts: Vec<Lasts> = trios.iter().map(|trio| shelves.lasts(trio)).collect();

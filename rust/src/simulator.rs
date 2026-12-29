@@ -2482,6 +2482,7 @@ mod tests {
     use crate::facts::work_ahead;
     use crate::large::LargeNumbers;
     use crate::map::Drawing;
+    use crate::reputation::{ReputationRules, ThisWeek};
     use crate::score::ScoreRules;
     use crate::seasons::USUAL;
     use crate::stock::{MaterialNumbers, StockNumbers};
@@ -2574,6 +2575,40 @@ mod tests {
         let [express, normal] = Supply::both_ways(factory, calm.floor(), 0).unwrap();
         assert_eq!([express.there, express.needed], [1.0, 1.0]);
         assert_eq!([express.delivery_days, normal.delivery_days], [1.0, 3.0]);
+    }
+
+    #[test]
+    fn a_bike_that_went_out_late_still_counts_for_its_week_and_not_for_the_next() {
+        // One machine, 10 minutes a bike. The first is due after 5 minutes, so it goes out late.
+        let mut factory = factory(vec![0], vec![Some(10.0)], vec![None], 1);
+        factory.numbers.reputation = Some(ReputationRules {
+            starts_at: 100.0,
+            falls_if_all_are_late: 25.0,
+            rises_if_none_is_late: 2.0,
+            bikes_per_day: 2, // 10 in a usual week
+        });
+        let monday = 5 * MINUTES_PER_DAY;
+        let due = |release, deadline| Order {
+            deadline,
+            ..order(release)
+        };
+        let orders = vec![due(0, 5), due(0, 100), due(monday, monday + 100)];
+        let (percents, needs) = (vec![vec![100]; 3], vec![1.0; 3]);
+        let mut run =
+            Simulation::new(factory, orders, percents, vec![], needs, usual_days(10)).unwrap();
+        let week = |run: &Simulation| {
+            let week = ThisWeek::count(&run.inputs.factory, run.floor());
+            [week.lost, week.late, week.open]
+        };
+
+        assert_eq!(week(&run), [0.0, 0.0, 0.2]); // two are due, none is late yet
+        run.choose(Some(0)).unwrap();
+        assert_eq!(run.floor().now, 10);
+        assert_eq!(week(&run), [0.0, 0.1, 0.1]);
+        run.choose(Some(0)).unwrap();
+        // Monday: one late bike in a week of 10 took 25 / 10 points, and a new week begins.
+        assert_eq!(run.floor().now, monday);
+        assert_eq!(week(&run), [2.5, 0.0, 0.1]);
     }
 
     #[test]
