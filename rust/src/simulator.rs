@@ -1330,6 +1330,7 @@ impl Simulation {
             self.open_the_warehouse();
             self.asks_about_carts = self.inputs.factory.numbers.bikes_may_wait_beside;
         }
+        self.send_home();
         self.look_for_missing_material();
     }
 
@@ -2202,6 +2203,33 @@ impl Simulation {
             mechanic: None,
         };
         self.stop_machine(breakdown.machine, broken, What::Breakdown(breakdown));
+    }
+
+    /// Those of a what-if who go home now. Next morning `hear_who_is_ill` has them back.
+    fn send_home(&mut self) {
+        let now = self.floor.now;
+        let all = self.inputs.surprises.goes_home.iter();
+        let now_going: Vec<Person> = all
+            .filter(|it| it.minute == now)
+            .map(|it| it.person)
+            .collect();
+        for person in now_going {
+            match person {
+                Person::Worker(place) => self.floor.is_ill[place] = true,
+                Person::Mechanic(place) => {
+                    self.floor.mechanic_is_missing[place] = true;
+                    for machine in 0..self.floor.machines.len() {
+                        if let Some((repair, _)) = repair_going_on(&self.floor, machine)
+                            && repair.mechanic == place
+                        {
+                            self.end_shift(repair, false);
+                        }
+                    }
+                    self.ask_again();
+                }
+            }
+            self.record(What::Absent(person));
+        }
     }
 
     /// Those of a what-if that are down from now on.

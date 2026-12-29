@@ -101,6 +101,8 @@ the mega factory $4,112 ± 908. No bike is late, but the last one is finished 9 
 One person teaches another (E20-S03), in data/factory-with-lessons.json: 20 lessons, then alone and slow at first. The network and the genetic
 algorithm choose whom, what and when; the report and the 3D show it (the learner holds a notebook). The numbers of a lesson are invented (D-069).
 `bikefactory whatif` breaks machines, lets people be ill or leave and adds rush orders, and says what that costs a week with the expert rule and the network (E07-S02).
+On the page a visitor breaks a machine, sends somebody home for the day or adds rush orders at any minute, and takes each change back (E06-S07). It shows the money
+of all these weeks with and without, for who runs the factory and for the expert rule. It is one run, so luck plays a part: `whatif` without `--week` compares many.
 A click on a person says what they can do and who can take over, and plays the same weeks without them (E20-S02). With the network in charge Noah
 leaving costs $31,818 ± 884 a week, and Nora learning Sand saves $24,159 ± 735 of it. The wage goes on, so nobody looks like money to save (D-064).
 Finished bikes may wait beside their machine when somebody says so in the morning (E15-S12, D-075), in data/factory-with-bikes-beside.json: with the

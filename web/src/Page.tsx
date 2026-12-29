@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { aboutNow, BRAINS } from "./brains.ts";
 import { BreakIt } from "./break/BreakIt.tsx";
 import type { Change } from "./break/changes.ts";
+import { Happens, SendHome } from "./break/Happens.tsx";
 import { InShort, WhatChanged } from "./break/WhatChanged.tsx";
 import type { FactoryFile } from "./create/file.ts";
 import { clock, dayName, type Floor, rememberFloors, type State } from "./day.ts";
@@ -131,6 +132,11 @@ export function Page(props: {
     // One sees it happen at once, also while the factory stands still.
     if (at !== undefined) time.goTo(at);
   };
+  const happen = (one: Change, file: FactoryFile) => change([...changes, one], file, one.minute);
+  const happening = {
+    ...{ factory, now, changes, read: props.file },
+    ...{ isPlaying: isPlayingChanges, onHappen: happen },
+  };
   const askedMachine =
     open?.what === "thing" ? factory.machines.findIndex(({ sign }) => sign === open.thing) : -1;
   const label = inWords(floorOf(now), clock(factory, now - morning));
@@ -249,7 +255,7 @@ export function Page(props: {
                     days={game.week.days}
                     read={props.file}
                     isPlaying={isPlayingChanges}
-                    onBreak={(one, file) => change([...changes, one], file, one.minute)}
+                    onBreak={happen}
                   />
                 )}
                 {changes.length > 0 && askedMachine >= 0 && (
@@ -275,6 +281,7 @@ export function Page(props: {
               key={`${person} ${game.who.method.name}`}
               {...{ here, why }}
               name={person}
+              action={<SendHome {...happening} days={game.week.days} name={person} />}
               file={props.file}
               who={game.who.method}
             />
@@ -282,12 +289,14 @@ export function Page(props: {
         </SidePanel>
       )}
       {open?.what === "changed" && (
-        <SidePanel title="What you changed" onClose={close}>
+        <SidePanel title="What if something happens?" onClose={close}>
           <WhatChanged
             {...{ factory, game, changes }}
             isPlaying={isPlayingChanges}
             onChange={(next) => change(next)}
-          />
+          >
+            <Happens {...happening} week={game.week} />
+          </WhatChanged>
         </SidePanel>
       )}
       {open?.what === "waits" && (

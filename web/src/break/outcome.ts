@@ -34,8 +34,9 @@ export function inOneSentence(factory: Factory, outcomes: Outcome[]): string {
     const more = with_ - without;
     const verb = more < 0 ? "loses" : "gains";
     const amount = more === 0 ? "nothing" : inMoney(factory, Math.abs(more));
-    // The second time the same words are left out.
-    const part = verb === before ? `${name} ${amount}` : `${name} ${verb} ${amount} by it`;
+    // The second time what was said already is left out.
+    const first = before === "" ? " by it" : "";
+    const part = verb === before ? `${name} ${amount}` : `${name} ${verb} ${amount}${first}`;
     before = verb;
     return part;
   });

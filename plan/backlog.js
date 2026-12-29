@@ -5191,7 +5191,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Break two welding machines at 10:00 and read the difference",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       157
+      ],
+      "model": "sonnet",
+      "tokens": 420000
+     }
     },
     {
      "id": "E06-S08",

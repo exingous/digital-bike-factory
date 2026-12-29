@@ -1312,6 +1312,7 @@ The same tuning runs are played as they are and then with the change, by the exp
 |---|---|
 | `3 of 5 welding machines down for 4 hours`, `weld-1 down for 3 days` | they stand still for exactly so long, nights included. A job stops, and what is left of it can go on at another machine ([D-022](../kb/04-decisions.md)). `3 of 5` are the first three in the factory file. |
 | `weld-1 has a large breakdown` | one more of the breakdowns that happen by themselves: `small`, `medium` or `large`, as long as the factory file says. Our mechanic has to repair it, and whoever runs the factory sends him ([D-023](../kb/04-decisions.md)). A machine that is broken already can't break again. |
+| `Noah goes home` | a worker or a mechanic is gone from that minute until the next morning. A job in hand is still finished, as after a shift. A mechanic lets go of the repair in hand, and whoever comes next goes on with it. The wage goes on. |
 | `Noah is ill for 5 days`, `Noah leaves` | a worker or a mechanic is missing from the opening on, for so many working days or for good. The wage of both goes on: whoever comes instead is paid too. |
 | `10 more rush orders` | they come on top of the others, with sizes, models and deadlines drawn as for other rush orders. They come whatever the reputation is. |
 
