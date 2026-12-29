@@ -438,6 +438,9 @@ class Factory(_Record):
     # Whoever runs the factory may start nothing although a job or a repair could start
     # (rust/src/waiting.rs). Not written out if not allowed, as above.
     people_may_wait: bool = Field(default=False, exclude_if=lambda may: not may)
+    # Each morning somebody says whether a finished bike may wait beside its machine when the area
+    # before its next step is full (rust/src/beside.rs). Not written out if not, as above.
+    bikes_may_wait_beside: bool = Field(default=False, exclude_if=lambda may: not may)
     step_time_variation_percent: float
     paint_change: PaintChange
     steps: tuple[Name, ...]  # in production order
@@ -529,6 +532,7 @@ class Factory(_Record):
             or buys
             or self.has_large_machines
             or self.people_may_wait
+            or self.bikes_may_wait_beside
             or self.orders_vary is not None
         )
 

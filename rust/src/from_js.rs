@@ -103,7 +103,7 @@ by_name!(FactoryNumbers {
     usual_work,
     conversions,
     money
-} or none { express_parts, mechanic_stays, mechanic_called_in, stock, reputation, large_machines, people_may_wait, seasonal, learned_speeds, lessons });
+} or none { express_parts, mechanic_stays, mechanic_called_in, stock, reputation, large_machines, people_may_wait, bikes_may_wait_beside, seasonal, learned_speeds, lessons });
 by_name!(LargeNumbers {
     machine,
     also,
@@ -277,7 +277,7 @@ by_name!(ExpertSettings {
     conversion_must_ease,
     help_must_win_hours,
     waits_times_the_colour_change
-} or none { days_to_spare, express_days_to_spare });
+} or none { days_to_spare, express_days_to_spare, bikes_may_wait_beside });
 
 impl FromJs for f64 {
     fn from_js(value: &JsValue) -> Result<f64, String> {

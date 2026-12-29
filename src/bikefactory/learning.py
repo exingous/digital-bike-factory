@@ -29,6 +29,7 @@ from bikefactory.rules import (
     can_buy,
     can_fill_up,
     can_pay_for_sooner,
+    can_rule_the_carts,
     can_teach,
     can_wait,
     has_more_choices,
@@ -118,6 +119,15 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
     knows = here = ""
     if start and learned_from_few(start):
         knows, here = "learned when only a few conversions were offered", "all of them are"
+    elif start and can_rule_the_carts(start) != factory.bikes_may_wait_beside:
+        knows, here = (
+            ("learned where bikes may wait beside their machine", "they may not")
+            if can_rule_the_carts(start)
+            else ("never learned whether bikes may wait beside", "it has to decide that")
+        )
+    # Whoever knows that has numbers for all that follows, even where it isn't there.
+    elif start and can_rule_the_carts(start):
+        pass
     elif start and can_teach(start) != (factory.lessons is not None):
         knows, here = (
             ("learned where people teach each other", "they can't")

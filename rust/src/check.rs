@@ -281,6 +281,9 @@ fn impossible_new_orders(factory: &Value, found: &mut Found) {
 }
 
 fn wrong_map(factory: &Value, found: &mut Found) {
+    if factory.at("bikes_may_wait_beside").is_yes() && !factory.at("carts").is_there() {
+        say!(found, "bikes_may_wait_beside" => "a bike waits beside its machine for a cart, and there are none");
+    }
     let map = factory.at("map");
     if !map.is_there() {
         if factory.at("carts").is_there() {

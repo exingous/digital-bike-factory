@@ -4,6 +4,7 @@
 
 pub mod things;
 
+use crate::beside::Morning;
 use crate::buying::{Supply, is_on_the_floor, still_needs};
 use crate::choices::{Repair, Trio};
 use crate::conversion::Exchange;
@@ -155,7 +156,7 @@ impl<Of> Fact<Of> {
 pub type FactNumbers = (&'static str, &'static str, f64, f64, f64);
 
 /// Without the jobs and the repairs, which every factory has: see `kinds_of_choices` in training_file.rs.
-pub const KINDS_OF_CHOICES: usize = 8;
+pub const KINDS_OF_CHOICES: usize = 9;
 
 /// The facts that come with this kind of choice, in the order of the weights. 0: those about a job, then
 /// about a repair. The others only count where there is something to choose, or was for some training.
@@ -169,7 +170,8 @@ pub fn of_kind(kind: usize) -> Vec<FactNumbers> {
         5 => both(JOB_LATER_FACTS, REPAIR_LATER_FACTS),
         6 => both(CONVERSION_FACTS_WITH_SEASON, BUYING_FACTS_WITH_SEASON),
         7 => numbers_of(SEASONAL_FACTS),
-        KINDS_OF_CHOICES => numbers_of(LESSON_FACTS),
+        8 => numbers_of(LESSON_FACTS),
+        KINDS_OF_CHOICES => numbers_of(CART_FACTS),
         _ => Vec::new(),
     }
 }
@@ -432,6 +434,16 @@ pub static LESSON_FACTS: &[Fact<LessonToGive>] = &[
     fact!("lessons", "lesson: work that waits for the learner at another step", |of| of.waits_for_learner, 2.0 * HOUR, (0.0, 3.0)),
     fact!("lessons", "lesson: days left with new orders", |of| of.days_left, 10.0, (0.0, 3.0)),
     fact!("lessons", "lesson: always 1", |_| 1.0, 1.0, YES_OR_NO),
+];
+
+/// What is known in the morning, when somebody says whether finished bikes may wait beside their machine
+/// today (D-075).
+#[rustfmt::skip]
+pub static CART_FACTS: &[Fact<Morning>] = &[
+    fact!("carts", "carts: how much more the season brings than usual", |morning| more_than_usual(morning.season), 0.5, (-2.0, 2.0)),
+    fact!("carts", "carts: share of the waiting places that are taken", |morning| morning.places_taken, 1.0, (0.0, 1.5)),
+    fact!("carts", "carts: share of the machines that are blocked", |morning| morning.blocked, 1.0, YES_OR_NO),
+    fact!("carts", "carts: always 1", |_| 1.0, 1.0, YES_OR_NO),
 ];
 
 /// 0.3 with 130%, and -0.3 with 70%.
@@ -1280,6 +1292,7 @@ mod tests {
             reputation: None,
             large_machines: None,
             people_may_wait: false,
+            bikes_may_wait_beside: false,
             seasonal: None,
             learned_speeds: None,
             lessons: None,
@@ -1315,6 +1328,7 @@ mod tests {
             places,
             taken,
             blocked,
+            beside: vec![],
         };
         let bikes = [
             // model, state, colour, rush, deadline          time left - work left
@@ -1395,6 +1409,7 @@ mod tests {
                 area(Some(4), 1, vec![]),
             ],
             loading: None,
+            may_wait_beside: false,
             carts: vec![],
             stock: vec![],
         }

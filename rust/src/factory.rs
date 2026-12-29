@@ -73,6 +73,10 @@ pub struct FactoryNumbers {
     /// out of those files too if not.
     #[cfg_attr(feature = "python", pyo3(default))]
     pub people_may_wait: bool,
+    /// Somebody says each morning whether a finished bike may wait beside its machine when the area before
+    /// its next step is full (D-075). Left out of those files too if not.
+    #[cfg_attr(feature = "python", pyo3(default))]
+    pub bikes_may_wait_beside: bool,
     /// Those who only work in the weeks when they are asked for (D-073). `None`: everybody always works.
     /// Left out of those files too.
     #[cfg_attr(feature = "python", pyo3(default))]

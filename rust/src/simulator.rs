@@ -99,10 +99,14 @@ pub enum What {
     },
     /// Its job is done, but there is no place before its next step: it stays on the machine.
     Blocked(BlockedBike),
+    /// It was blocked, and with a yes of the day (D-075) it now waits beside its machine, still without a
+    /// place. The machine is free of it.
+    PutBeside(BlockedBike),
     /// It has a place before its next step, but another bike still stands on the exit spot of the
     /// machine, because no cart has fetched it yet: it stays on the machine.
     SpotTaken(BlockedBike),
-    /// It was blocked, or the spot was taken. Now it leaves the machine.
+    /// It was blocked, or the spot was taken. Now it leaves the machine. Of one that waits beside it: now
+    /// it has its place.
     MovedOn(BlockedBike),
     /// The cart sets out. The ride says when it will fetch the bike and when it will arrive.
     CartSent(Ride),
@@ -146,6 +150,10 @@ pub enum What {
     },
     /// No bike waits for this material any more.
     ThereAgain(usize),
+    /// Each morning: the rule for the carts today (D-075).
+    CartRule {
+        may_wait_beside: bool,
+    },
     /// So many seasonal people come in this week, to this shift (D-073).
     AskedFor {
         when: WeekOfShift,
@@ -284,9 +292,11 @@ pub enum Choice {
     SeasonalPeople,
     /// Who learns along with this job, or nobody?
     Learner,
+    /// May finished bikes wait beside their machine today?
+    CartRule,
 }
 
-const KINDS_OF_CHOICES: usize = 11;
+const KINDS_OF_CHOICES: usize = 12;
 
 /// A run being played. `clone()` copies it, and the copy goes its own way.
 #[derive(Clone)]
@@ -309,6 +319,8 @@ pub struct Simulation {
     /// The materials that somebody still has to buy this morning, or not, by their places in the
     /// factory file. The first one is asked about now.
     to_buy: Vec<usize>,
+    /// Somebody still has to say the rule for the carts this morning (D-075).
+    asks_about_carts: bool,
     /// The next machine to look at, by its place in the factory file: could money do something for
     /// it? It is 0 again in `ask_again`, and each time that a mechanic is sent to a repair or a
     /// conversion or that help is paid for: the other machines may have to wait longer then. A minute still
@@ -422,6 +434,7 @@ impl Simulation {
             places,
             taken: 0,
             blocked: Vec::new(),
+            beside: Vec::new(),
         };
         let coming = in_order_of_arrival(&factory, orders);
         let machines = factory.numbers.machine_steps.iter().copied().map(machine);
@@ -448,6 +461,7 @@ impl Simulation {
             worked_until: vec![None; factory.numbers.mechanics.len()],
             areas: factory.numbers.places.iter().map(empty_area).collect(),
             loading: None,
+            may_wait_beside: false,
             carts: vec![cart; how_many],
             stock: Vec::new(),
         };
@@ -473,6 +487,7 @@ impl Simulation {
             shifts_end: false,
             to_plan: Vec::new(),
             to_buy: Vec::new(),
+            asks_about_carts: false,
             look_at: 0,
             help: None,
             repairs: Vec::new(),
@@ -508,6 +523,12 @@ impl Simulation {
     /// are known, one material after the other. Always `None` in a factory without stock.
     pub fn to_buy(&self) -> Option<usize> {
         self.to_buy.first().copied()
+    }
+
+    /// Is the rule for the carts to be said now (D-075)? Asked each morning after what is to buy, before the
+    /// first job. Always `false` in a factory without that rule.
+    pub fn asks_about_carts(&self) -> bool {
+        self.asks_about_carts
     }
 
     /// What money can do now for a broken machine (D-051). Asked before the other choices, one
@@ -556,6 +577,7 @@ impl Simulation {
     pub fn is_over(&self) -> bool {
         self.to_plan.is_empty()
             && self.to_buy.is_empty()
+            && !self.asks_about_carts
             && self.help.is_none()
             && self.repairs.is_empty()
             && self.conversions.is_empty()
@@ -874,6 +896,21 @@ impl Simulation {
         Ok(())
     }
 
+    /// From now until the next morning a finished bike may wait beside its machine, or not. Bikes that wait
+    /// there already stay. Then it runs to the next choice.
+    pub fn say_for_carts(&mut self, may_wait_beside: bool) -> Result<(), String> {
+        if !self.asks_about_carts {
+            return Err("the rule for the carts can't be said now".into());
+        }
+        self.asks_about_carts = false;
+        self.floor.may_wait_beside = may_wait_beside;
+        self.made[Choice::CartRule as usize] += 1;
+        self.record(What::CartRule { may_wait_beside });
+        self.send_carts();
+        self.run_to_next_choice();
+        Ok(())
+    }
+
     /// Pays for what `help()` offers, or not, then runs to the next choice.
     pub fn pay_for_help(&mut self, yes: bool) -> Result<(), String> {
         let Some(help) = self.help.take() else {
@@ -1135,6 +1172,8 @@ impl Simulation {
                 self.ask_for(rule.seasonal_people(factory, &self.floor, when))?;
             } else if let Some(material) = self.to_buy() {
                 self.buy(rule.buys(factory, &self.floor, material))?;
+            } else if self.asks_about_carts {
+                self.say_for_carts(rule.lets_bikes_wait_beside(&self.floor))?;
             } else if let Some(help) = &self.help {
                 self.pay_for_help(rule.pays_for(factory, &self.floor, help))?;
             } else if !self.conversions.is_empty() {
@@ -1210,7 +1249,7 @@ impl Simulation {
             self.start_what_is_loaded(); // it is full, or nothing more fits
         }
         self.go_on_with_changes();
-        if !(self.to_plan.is_empty() && self.to_buy.is_empty()) {
+        if !(self.to_plan.is_empty() && self.to_buy.is_empty()) || self.asks_about_carts {
             return; // the rest of the morning has to wait for the answer
         }
         if self.floor.now >= self.inputs.closes {
@@ -1291,6 +1330,7 @@ impl Simulation {
         if now.is_multiple_of(MINUTES_PER_DAY) && now < closes {
             self.hear_who_is_ill();
             self.open_the_warehouse();
+            self.asks_about_carts = self.inputs.factory.numbers.bikes_may_wait_beside;
         }
         self.look_for_missing_material();
     }
@@ -1399,9 +1439,7 @@ impl Simulation {
         // Copies of this run may go on with the old factory: then `make_mut` makes one of its own.
         Arc::make_mut(&mut self.inputs).factory = factory;
         for step in 0..self.floor.areas.len() {
-            while self.floor.areas[step].has_room() && !self.floor.areas[step].blocked.is_empty() {
-                self.let_one_in(step);
-            }
+            while self.let_one_in(step) {}
         }
         self.send_carts();
         self.ask_again();
@@ -1660,26 +1698,143 @@ impl Simulation {
         self.look_for_missing_material();
     }
 
-    /// If there is a free place before this step, the bike that has been blocked the longest gets
-    /// it. Called for each bike that starts, and that frees one place at most.
-    fn let_one_in(&mut self, step: usize) {
+    /// If there is a free place before this step, one of the bikes that wait for it gets it: first one whose
+    /// leaving frees a machine, and of those the one that has waited the longest. Then the others, which wait
+    /// beside a machine that works on (D-075). A bike that could not leave its machine even with a place gets
+    /// none. Called for each bike that starts, and that frees one place at most. `false`: nobody got it.
+    fn let_one_in(&mut self, step: usize) -> bool {
+        let area = &self.floor.areas[step];
+        if !area.has_room() {
+            return false;
+        }
+        // The lowest is first: `false` before `true`, then the earlier minute.
+        let rank = |&place: &usize| match self.floor.bikes[place].state {
+            BikeState::Blocked { machine, since, .. } => self
+                .can_get_away(machine)
+                .then_some(((false, since), place)),
+            BikeState::OnTheWay {
+                machine,
+                leg: Leg::Beside { since },
+                ..
+            } => {
+                let blocks_nobody = self.floor.machines[machine].state != MachineState::Blocked;
+                Some(((blocks_nobody, since), place))
+            }
+            _ => None, // cannot happen: only those are in the two lists
+        };
+        let all = area.blocked.iter().chain(&area.beside);
+        // Of equal ones, `min_by_key` takes the first.
+        let Some((_, first)) = all.filter_map(rank).min_by_key(|&(rank, _)| rank) else {
+            return false;
+        };
+        self.give_a_place(first, step);
+        true
+    }
+
+    /// This bike, which waits for a place before `step`, gets it.
+    fn give_a_place(&mut self, place: usize, step: usize) {
         let area = &mut self.floor.areas[step];
-        if area.blocked.is_empty() || !area.has_room() {
+        area.taken += 1;
+        area.blocked.retain(|&other| other != place);
+        area.beside.retain(|&other| other != place);
+        match self.floor.bikes[place].state {
+            BikeState::Blocked { machine, .. } => {
+                let bike = BlockedBike {
+                    bike: place,
+                    machine,
+                    next_step: step,
+                };
+                if self.set_off(bike) {
+                    self.record(What::MovedOn(bike));
+                }
+            }
+            // It is off its machine already, and now waits for a cart like the others beside one.
+            BikeState::OnTheWay {
+                machine,
+                next_step,
+                leg: Leg::Beside { since },
+            } => {
+                let leg = Leg::ExitSpot { since, cart: None };
+                self.floor.bikes[place].state = BikeState::OnTheWay {
+                    machine,
+                    next_step,
+                    leg,
+                };
+                self.record(What::MovedOn(BlockedBike {
+                    bike: place,
+                    machine,
+                    next_step,
+                }));
+            }
+            _ => {} // cannot happen: it waited for a place
+        }
+    }
+
+    /// Can a finished bike leave this machine, now or once a cart has come? Not if its exit spot is full
+    /// of bikes without a place (D-075): no cart comes for them. So it gets no place before its next step
+    /// either, which it could only keep from others.
+    fn can_get_away(&self, machine: usize) -> bool {
+        let spot = &self.floor.machines[machine].exit_spot;
+        spot.len() < self.inputs.factory.bikes_at_once(machine)
+            || !spot.iter().all(|&bike| self.floor.has_no_place(bike))
+    }
+
+    /// With the rule for the carts (D-075) places are handed out not only when a job starts, and a blocked
+    /// bike goes beside its machine as soon as the rule of the day and the room there allow it. Again and
+    /// again until nothing happens: one makes room for another. Nothing to do without that rule.
+    fn look_for_room(&mut self) {
+        if !self.inputs.factory.numbers.bikes_may_wait_beside {
             return;
         }
-        let first = area.blocked.remove(0);
-        area.taken += 1;
-        let BikeState::Blocked { machine, .. } = self.floor.bikes[first].state else {
-            return; // cannot happen: it is in the list of the blocked ones
-        };
-        let bike = BlockedBike {
-            bike: first,
-            machine,
-            next_step: step,
-        };
-        if self.set_off(bike) {
-            self.record(What::MovedOn(bike));
+        let mut before = usize::MAX;
+        while self.log.len() != before {
+            before = self.log.len();
+            for step in 0..self.floor.areas.len() {
+                while self.let_one_in(step) {}
+                if !self.floor.may_wait_beside {
+                    continue;
+                }
+                for place in self.floor.areas[step].blocked.clone() {
+                    let BikeState::Blocked {
+                        machine,
+                        next_step,
+                        since,
+                    } = self.floor.bikes[place].state
+                    else {
+                        continue; // cannot happen
+                    };
+                    let spot = &self.floor.machines[machine].exit_spot;
+                    if spot.len() < self.inputs.factory.bikes_at_once(machine) {
+                        let bike = BlockedBike {
+                            bike: place,
+                            machine,
+                            next_step,
+                        };
+                        self.put_beside(bike, since);
+                    }
+                }
+            }
         }
+    }
+
+    /// The blocked bike leaves its machine, without a place anywhere (D-075).
+    fn put_beside(&mut self, bike: BlockedBike, since: u64) {
+        let BlockedBike {
+            bike: place,
+            machine,
+            next_step,
+        } = bike;
+        let area = &mut self.floor.areas[next_step];
+        area.blocked.retain(|&other| other != place);
+        area.beside.push(place);
+        self.floor.machines[machine].exit_spot.push(place);
+        self.floor.bikes[place].state = BikeState::OnTheWay {
+            machine,
+            next_step,
+            leg: Leg::Beside { since },
+        };
+        self.one_is_off(machine);
+        self.record(What::PutBeside(bike));
     }
 
     /// The bike is done and has got a place before its next step. Without carts it is there at once.
@@ -1731,6 +1886,7 @@ impl Simulation {
 
     /// Sends idle carts to the bikes that wait for one, as long as there are both.
     fn send_carts(&mut self) {
+        self.look_for_room();
         while let Some(ride) = next_ride(&self.inputs.factory, &self.floor) {
             let others = who_rides_along(&self.floor, &ride);
             for bike in std::iter::once(ride.bike).chain(others.iter().copied()) {
@@ -1782,7 +1938,7 @@ impl Simulation {
         self.floor.machines[machine].exit_spot.retain(|&bike| {
             let BikeState::OnTheWay { leg, .. } = &mut bikes[bike].state else {
                 return true; // cannot happen: it stands there until a cart comes
-            };
+            }; // one without a place (`Leg::Beside`) has no cart, so it stays
             let is_taken =
                 matches!(leg, Leg::ExitSpot { cart: Some(cart), .. } if *cart == ride.cart);
             if is_taken {
@@ -1922,14 +2078,15 @@ impl Simulation {
         };
         // Would it block a machine that itself has to empty that area?
         let is_put_aside = factory.does_one_from(machine, next_step);
+        let can_get_away = self.can_get_away(machine);
         let area = &mut self.floor.areas[next_step];
-        if area.has_room() || is_put_aside {
+        if (area.has_room() && can_get_away) || is_put_aside {
             area.taken += 1;
             self.set_off(leaving);
             return;
         }
         area.blocked.push(place);
-        bike.state = BikeState::Blocked {
+        self.floor.bikes[place].state = BikeState::Blocked {
             machine,
             next_step,
             since: now,
@@ -2607,6 +2764,7 @@ mod tests {
             reputation: None,
             large_machines: None,
             people_may_wait: false,
+            bikes_may_wait_beside: false,
             seasonal: None,
             learned_speeds: None,
             lessons: None,

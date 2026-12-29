@@ -658,6 +658,10 @@ impl Simulation {
             What::Down(down) => (38, 0, vec![down.machine as u64, down.until]),
             What::WorksAgain(machine) => (39, 0, vec![*machine as u64]),
             What::Absent(person) => (40, 0, person_numbers(person)),
+            // Only where bikes may wait beside their machine (D-075). No page shows such a factory
+            // yet either.
+            What::PutBeside(bike) => (41, 0, self.blocked_numbers(bike)),
+            What::CartRule { may_wait_beside } => (42, 0, vec![u64::from(may_wait_beside)]),
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;
