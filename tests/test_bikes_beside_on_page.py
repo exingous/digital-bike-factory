@@ -159,4 +159,5 @@ def test_one_sees_and_reads_which_finished_bikes_wait_beside_their_machine() -> 
 
 
 def latest(said: list[list[Any]], minute: int) -> list[list[Any]]:
-    return [now for when, now in said if when <= minute][-1]
+    here: list[list[Any]] = [now for when, now in said if when <= minute][-1]
+    return here
