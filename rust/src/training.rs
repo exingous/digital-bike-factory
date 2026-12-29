@@ -127,19 +127,7 @@ impl Training {
         } else {
             Pool::Training
         };
-        let days = WEEKS * WORKING_DAYS;
-        let made_up = MadeUpRun::new(&self.factory.luck, pool, run, Kind::Normal, days, true)?;
-        let mut played = made_up.start(Factory::new(self.factory.numbers.clone())?)?;
-        played.play(&self.players[player], None)?;
-        let summary = played.summary().ok_or("a run without orders")?;
-        let a_week = |of_the_run: f64| of_the_run / WEEKS as f64;
-        Ok([
-            a_week(summary.profit.ok_or("a run without money")?),
-            summary.score,
-            summary.on_time,
-            summary.hours_in_factory,
-            a_week(summary.colour_changes as f64),
-        ])
+        self.factory.play(&self.players[player], pool, run)
     }
 
     /// `played` is how each game ended, in the order of their places. Gives the generation when it is
@@ -207,6 +195,30 @@ impl Training {
             |(place, one): (usize, Player)| one.runs.into_iter().map(move |run| (place, run));
         self.games = players.into_iter().enumerate().flat_map(games_of).collect();
         Ok(())
+    }
+}
+
+impl FactoryToLearn {
+    /// How a run ends for whoever plays with this rule. No test run can be made here.
+    pub fn play(&self, rule: &Rule, pool: Pool, run: u64) -> Result<Played, String> {
+        let days = WEEKS * WORKING_DAYS;
+        let made_up = MadeUpRun::new(&self.luck, pool, run, Kind::Normal, days, true)?;
+        let mut played = made_up.start(Factory::new(self.numbers.clone())?)?;
+        played.play(rule, None)?;
+        let summary = played.summary().ok_or("a run without orders")?;
+        let a_week = |of_the_run: f64| of_the_run / WEEKS as f64;
+        Ok([
+            a_week(summary.profit.ok_or("a run without money")?),
+            summary.score,
+            summary.on_time,
+            summary.hours_in_factory,
+            a_week(summary.colour_changes as f64),
+        ])
+    }
+
+    /// What it earns a week in this tuning run.
+    pub fn earned(&self, rule: &Rule, run: u64) -> Result<f64, String> {
+        Ok(self.play(rule, Pool::Tuning, run)?[AIM])
     }
 }
 
