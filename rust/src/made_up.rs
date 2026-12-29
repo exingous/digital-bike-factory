@@ -225,6 +225,39 @@ impl MadeUpRun {
         })
     }
 
+    /// THROWAWAY (E15-S10): a future that somebody imagines, in a season that is seen already.
+    /// No pool has it: its luck has a name of its own.
+    pub fn imagined(numbers: &LuckNumbers, whose: &str, season: u64, days: u64) -> MadeUpRun {
+        let vary = numbers.orders_vary.as_ref();
+        let usual = WORKING_DAYS * numbers.bikes_per_day;
+        let mut orders = Vec::new();
+        for week in 0..days.div_ceil(WORKING_DAYS) {
+            let demand = vary.map_or(Demand::usual(usual), |vary| {
+                vary.week(season, usual, numbers.models, whose, week)
+            });
+            let luck = Luck::of(&format!("orders of {whose}, week {week}"));
+            let needs = Luck::of(&format!("reputation for the orders of {whose}, week {week}"));
+            orders.extend(week_of_orders(numbers, Kind::Normal, week, demand, luck, needs));
+        }
+        orders.retain(|order| order.each.release < days * MINUTES_PER_DAY);
+        MadeUpRun {
+            percents: Vec::new(), // whoever imagines draws them for his own bikes
+            breakdowns: breakdowns(
+                &numbers.breakdowns,
+                numbers.machines,
+                numbers.open_minutes,
+                days,
+                whose,
+            ),
+            illnesses: numbers.who_is_ill(days + DAYS_TO_FINISH, whose),
+            surprises: Surprises::default(),
+            days: days + DAYS_TO_FINISH,
+            season,
+            whose: whose.into(),
+            orders,
+        }
+    }
+
     /// The same run, but all this happens in it. The rush orders come after the others in the lists, and then
     /// the orders that were said one by one. Both have luck of their own, so nothing else changes, also not
     /// the step times of one said order when another one is said after it.

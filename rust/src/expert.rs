@@ -323,6 +323,25 @@ pub fn choose_job(
     best
 }
 
+/// THROWAWAY (E15-S10): the places of the jobs with the most marks.
+pub fn best_jobs(
+    settings: &ExpertSettings,
+    factory: &Factory,
+    floor: &Floor,
+    trios: &[Trio],
+    how_many: usize,
+) -> Vec<usize> {
+    let marks = |trio: &Trio| {
+        let bike = &floor.bikes[trio.bike];
+        marks_of_bike(settings, factory, floor, bike)
+            + marks_of_room(settings, factory, floor, bike, trio.step)
+            + marks_of_worker_and_machine(settings, factory, floor, trio)
+    };
+    let mut all: Vec<(f64, usize)> = trios.iter().map(marks).zip(0..).collect();
+    all.sort_by(|a, b| b.0.total_cmp(&a.0));
+    all.into_iter().take(how_many).map(|(_, place)| place).collect()
+}
+
 /// Like `choose_job`, where people may wait on purpose (waiting.rs). It leaves out the jobs that need a
 /// change of colour while another machine that has the right colour should soon be free: the bike
 /// waits for that one. Whoever could paint it takes another job, or waits too if there is none.

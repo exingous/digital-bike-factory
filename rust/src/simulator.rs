@@ -2456,6 +2456,9 @@ fn real_minutes(planned: u64, percent: u64) -> u64 {
 
 // Only compiled by `cargo test`. Python tests the rest of the simulator; what a rule gets to
 // see can only be looked at from here.
+#[path = "look_ahead.rs"]
+pub mod look_ahead;
+
 #[cfg(test)]
 mod tests {
     use super::*;

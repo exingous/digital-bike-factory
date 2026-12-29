@@ -121,6 +121,7 @@ mod bikefactory_core {
     use crate::rules::Rule;
     use crate::score::Summary;
     use crate::seasons;
+    use crate::simulator::look_ahead::{Look, Player, Variant};
     use crate::simulator::{self, BlockedBike, What};
     use crate::sooner::Help;
     use crate::stock::{Delivery, Used};
@@ -339,6 +340,105 @@ mod bikefactory_core {
     fn network_scores(numbers: Vec<f32>, are_repairs: bool, facts: Vec<f32>) -> PyResult<Vec<f32>> {
         let network = Network::new(&numbers).map_err(PyValueError::new_err)?;
         Ok(network.scores(are_repairs, &facts))
+    }
+
+    /// THROWAWAY (E15-S10). `looks`: (kind, every, at most).
+    type Looks = Vec<(usize, u64, usize)>;
+    /// expert, player, met, looked, changed, examples.
+    type Looked = (f64, f64, Vec<usize>, Vec<usize>, Vec<usize>, Vec<String>);
+
+    fn player_of(looks: Looks, futures: usize, days: u64, sure: f64) -> Player {
+        let look = |(kind, every, at_most)| Look { kind, every, at_most };
+        let looks = looks.into_iter().map(look).collect();
+        Player { looks, futures, days, sure }
+    }
+
+    #[pyfunction]
+    #[allow(clippy::too_many_arguments)]
+    fn look_ahead(
+        py: Python<'_>,
+        runs: Vec<PyRef<'_, Simulation>>,
+        names: Vec<String>,
+        rule: PythonRule,
+        numbers: LuckNumbers,
+        looks: Looks,
+        futures: usize,
+        days: u64,
+        sure: f64,
+        cores: usize,
+    ) -> PyResult<Vec<Looked>> {
+        let rule = rule.into_rule().map_err(PyValueError::new_err)?;
+        let player = player_of(looks, futures, days, sure);
+        let starts: Vec<&simulator::Simulation> = runs.iter().map(|run| &run.0).collect();
+        let played = py
+            .detach(|| {
+                play_many::on_many_cores(starts.len(), cores, |place| {
+                    player.play(starts[place], &rule, &numbers, &names[place])
+                })
+            })
+            .map_err(PyValueError::new_err)?;
+        let of = |it: simulator::look_ahead::Played| {
+            let list = |all: [usize; 13]| all.to_vec();
+            (it.expert, it.player, list(it.met), list(it.looked), list(it.changed), it.examples)
+        };
+        Ok(played.into_iter().map(of).collect())
+    }
+
+    #[pyfunction]
+    #[allow(clippy::too_many_arguments)]
+    fn look_ahead_mornings(
+        py: Python<'_>,
+        runs: Vec<PyRef<'_, Simulation>>,
+        names: Vec<String>,
+        rules: Vec<PythonRule>,
+        teach: Vec<Option<usize>>,
+        numbers: LuckNumbers,
+        futures: usize,
+        days: u64,
+        sure: f64,
+        cores: usize,
+    ) -> PyResult<Vec<Looked>> {
+        let variants: Result<Vec<Variant>, String> = (rules.into_iter().zip(teach))
+            .map(|(rule, teach)| rule.into_rule().map(|rule| Variant { rule, teach }))
+            .collect();
+        let variants = variants.map_err(PyValueError::new_err)?;
+        let player = player_of(Vec::new(), futures, days, sure);
+        let starts: Vec<&simulator::Simulation> = runs.iter().map(|run| &run.0).collect();
+        let played = py
+            .detach(|| {
+                play_many::on_many_cores(starts.len(), cores, |place| {
+                    player.play_mornings(starts[place], &variants, &numbers, &names[place])
+                })
+            })
+            .map_err(PyValueError::new_err)?;
+        let of = |it: simulator::look_ahead::Played| {
+            let list = |all: [usize; 13]| all.to_vec();
+            (it.expert, it.player, list(it.met), list(it.looked), list(it.changed), it.examples)
+        };
+        Ok(played.into_iter().map(of).collect())
+    }
+
+    #[pyfunction]
+    #[allow(clippy::too_many_arguments)]
+    fn look_ahead_proof(
+        py: Python<'_>,
+        runs: Vec<PyRef<'_, Simulation>>,
+        names: Vec<String>,
+        rule: PythonRule,
+        numbers: LuckNumbers,
+        looks: Looks,
+        futures: usize,
+        cores: usize,
+    ) -> PyResult<Vec<(usize, usize, usize)>> {
+        let rule = rule.into_rule().map_err(PyValueError::new_err)?;
+        let player = player_of(looks, futures, 0, 0.0);
+        let starts: Vec<&simulator::Simulation> = runs.iter().map(|run| &run.0).collect();
+        py.detach(|| {
+            play_many::on_many_cores(starts.len(), cores, |place| {
+                player.proof(starts[place], &rule, &numbers, &names[place])
+            })
+        })
+        .map_err(PyValueError::new_err)
     }
 
     /// Score, share of the bikes on time, hours in the factory, colour changes, profit.
