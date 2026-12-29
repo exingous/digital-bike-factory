@@ -6,15 +6,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_lessons import EXPERT, FILE, weighing
+from test_lessons import FILE, weighing
 from test_web_page import ask_node, for_page, shorter
 
 from bikefactory.factory import load_factory
 from bikefactory.orders import MINUTES_PER_DAY
 from bikefactory.rules import Rule
 from bikefactory.runs import Run, Runs
-from bikefactory.simulator import Event, Ill, JobEvent, LessonEvent
-from bikefactory.website_files import factory_for_page, rule_for_rust
+from bikefactory.simulator import Event, JobEvent, LessonEvent, rule_for_rust
+from bikefactory.website_files import factory_for_page
 
 ROOT = Path(__file__).parents[1]
 # Teaches whenever somebody could learn: the published methods never do.
@@ -96,7 +96,6 @@ def lessons_in(log: list[Event], minutes: int, machines: list[str]) -> list[list
 def test_the_learner_is_at_the_machine_for_the_lesson_and_one_reads_who_teaches_whom() -> None:
     factory = load_factory(FILE)
     run: Run = shorter(Runs(factory, "tuning").run(1))
-    ill = Ill("Nora", 1, 2)  # so that somebody is missing too
     simulation = run.start()
     simulation.play(TEACHES)
     log = simulation.log()
@@ -172,8 +171,8 @@ def test_the_learner_is_at_the_machine_for_the_lesson_and_one_reads_who_teaches_
     assert more_than_before
 
 
-# The people of the page, drawn at each kind of ordinary machine, in the small hall and in a large one:
-# how many points of the learner's body are inside a machine, a bike or the teacher, and whether the
+# The people of the page, drawn at each kind of ordinary machine, in the small hall and in a large
+# one: how many points of the learner's body are inside a machine, a bike or the teacher, and the
 # other way round.
 ASK_FOR_THE_HALL = """
 import * as THREE from "three";
