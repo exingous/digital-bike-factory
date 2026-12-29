@@ -1,26 +1,20 @@
 // Step 2 of "My factory" (D-056): somebody learns to run it, in this browser, while the page goes on.
 
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
-import {
-  factoryFingerprint,
-  type PastOrders,
-  stillLearns,
-} from "../../../rust/web/pkg/bikefactory_core.js";
+import { factoryFingerprint, type PastOrders } from "../../../rust/web/pkg/bikefactory_core.js";
 import { Curve } from "../Curve.tsx";
 import { FileInput } from "../create/FileInput.tsx";
 import type { FactoryFile } from "../create/file.ts";
 import { saveFile } from "../create/keep.ts";
 import { Count } from "../create/Table.tsx";
 import { amount } from "../learning.ts";
-import { duration } from "../words.ts";
 import { CORES } from "./crew.ts";
-import { type Learned, type Test, type Who, whoLearns, whyNot } from "./file.ts";
+import { type Learned, type Who, whoLearns, whyNot } from "./file.ts";
 import { bestOf, ROUNDS, roundsOf, type State, trainer } from "./trainer.ts";
+import { Watch } from "./Watch.tsx";
+import { AIM, inShort, outlook, sentence, verdict } from "./words.ts";
 import "../curve.css";
 import "./train.css";
-
-const AIM = { name: "profit", currency: "$" };
-const FEW = 5; // the last rounds say how long the next ones take
 
 const LEARNERS: { who: Who; about: string }[] = [
   {
@@ -133,6 +127,7 @@ function Course(props: { state: State; learned: Learned; factory: FactoryFile; c
   const { doing, training, part } = state;
   const { about, generations } = learned;
   const [isNew, setNew] = useState(false);
+  const [isWatched, setWatched] = useState(false);
   // It never changes while it learns. To ask Rust takes a moment.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the rest of the training plays no role
   const why = useMemo(
@@ -149,7 +144,7 @@ function Course(props: { state: State; learned: Learned; factory: FactoryFile; c
   const best = bestOf(learned);
   const values = generations.map(({ profit }) => profit);
   const first = rounds + 1 - values.length; // the network was judged once before the first round
-  const expert = training?.expert;
+  const expert = training?.expert?.profit;
   const isOver = doing === "nothing" && rounds >= ROUNDS;
   return (
     <>
@@ -181,6 +176,12 @@ function Course(props: { state: State; learned: Learned; factory: FactoryFile; c
           training={{ values, learned: values.length - 1, kept: null }}
           end={ROUNDS - first}
         />
+      )}
+      <button type="button" className="see" onClick={() => setWatched(true)}>
+        See how it learns
+      </button>
+      {isWatched && training && (
+        <Watch {...{ training, mark }} state={state} onClose={() => setWatched(false)} />
       )}
       {best !== undefined && !isOver && <p>{outlook(values)}</p>}
       {doing === "in a test" && (
@@ -281,49 +282,3 @@ function Open({ factory, canPlay }: { factory: FactoryFile; canPlay: boolean }) 
     </>
   );
 }
-
-/** Whether it is worth going on. */
-function outlook(profits: number[]): string {
-  const learns = stillLearns(profits);
-  if (learns === undefined) return "It is too early to say how good it gets.";
-  if (learns) return "It still gets better, so it is worth going on.";
-  return "The last 30 rounds have brought less than 1% more. You can stop here.";
-}
-
-/** What came out on weeks that nobody has used before. */
-function verdict({ more, margin }: Test, who: Who, isElsewhere: boolean): string {
-  const where = isElsewhere
-    ? "In your changed factory"
-    : "In a test on 300 weeks that it had never seen";
-  const gap = `${amount(Math.abs(more), AIM)} (± ${amount(margin, AIM)})`;
-  if (more > margin) {
-    const saying = `${where}, the ${who} earns ${gap} a week more than the expert rule.`;
-    return isElsewhere ? `${saying} It needs no new training.` : saying;
-  }
-  const saying =
-    more < -margin
-      ? `${where}, the ${who} earns ${gap} a week less than the expert rule.`
-      : `${where}, the ${who} and the expert rule earn the same: the difference of ${gap} a week can be luck.`;
-  return isElsewhere ? `${saying} A new training is worth it.` : saying;
-}
-
-/** For whoever has closed the panel. */
-function inShort({ training, doing, part }: State): string {
-  if (training === undefined) return "";
-  const { learned } = training;
-  const rounds = roundsOf(learned);
-  if (doing === "in a test") return `In a test, after ${rounds} of ${ROUNDS} rounds`;
-  if (doing === "nothing")
-    return rounds < ROUNDS
-      ? `Stopped after ${rounds} of ${ROUNDS} rounds`
-      : `All ${ROUNDS} rounds are over`;
-  const now = `Round ${rounds + 1} of ${ROUNDS}`;
-  if (doing === "on a break") return `${now}, on a break`;
-  const last = learned.generations.slice(-FEW);
-  if (last.length === 0) return now;
-  const each = last.reduce((sum, { seconds }) => sum + seconds, 0) / last.length;
-  const left = Math.ceil((each * (ROUNDS - rounds - part)) / 60);
-  return `${now}, about ${duration(left)} left`;
-}
-
-const sentence = (text: string, end = ".") => `${text[0].toUpperCase()}${text.slice(1)}${end}`;

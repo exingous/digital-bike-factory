@@ -72,6 +72,9 @@ as many cores as you like, while you go on with the page. You can pause it, stop
 training as in the terminal, to the last digit, so the file goes on there too (`uv run bikefactory train network --factory
 my-factory.json --training my-training.json`), and a file from there goes on here.
 
+"See how it learns" opens the training large: one sentence with what it has learned until now, the curve against the
+expert rule with a slider over all rounds, and what it does in a week, beside what the expert rule does on the same weeks.
+
 ![A click on the new orders: one line for each order, the one that is due first at the top, and below where the jam begins](docs/website-orders.jpg)
 
 To see the first piece of Rust run in your browser; it goes on until you press Ctrl+C:

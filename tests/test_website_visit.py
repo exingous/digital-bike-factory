@@ -22,7 +22,7 @@ from what_happened import money_at, numbers_at, play
 
 from bikefactory.cli import main
 from bikefactory.factory import load_factory
-from bikefactory.genetic import JUDGING_WEEKS, duel
+from bikefactory.genetic import JUDGING_WEEKS, begin_evolution, duel, evolve
 from bikefactory.learning import UNSEEN_WEEKS, Training, begin, learn, load_training
 from bikefactory.orders import MINUTES_PER_DAY, orders_in_a_row
 from bikefactory.rules import (
@@ -875,6 +875,78 @@ def test_a_factory_is_trained_on_the_page_as_in_the_terminal_and_the_file_goes_o
     opened = load_training(tmp_path / "page.json", begin(small, seed=1))
     further = next(learn(small, opened, cores=3)).model_dump_json()
     assert without_seconds(further) == without_seconds(trained_with(further).model_dump_json())
+
+
+def test_the_large_view_of_a_training_has_the_numbers_of_its_file_for_the_chosen_round(
+    website: Path, small_file: Path
+) -> None:
+    small = load_factory(small_file)
+    *_, training = islice(evolve(small, begin_evolution(small, seed=1), cores=3), 3)
+    file = training.model_dump_json()
+    # As written before: of each round only what it earns.
+    older = json.loads(file)
+    older["generations"] = [
+        {name: one[name] for name in ("profit", "seconds", "weights")}
+        for one in older["generations"]
+    ]
+    steps = (
+        MAKER
+        + TRAINER
+        + f"""
+      localStorage.setItem("my-factory", {json.dumps(small_file.read_text("utf-8"))});
+      await until(isPlayed);
+      (named("My factory") ?? named("Create my factory")).click();
+      await until(() => inTraining(""));
+      inTraining("").open = true;
+      await until(() => named("Open a saved one") && !named("Open a saved one").disabled);
+      const view = () => one("dialog.watching");
+      const note = () => seen.push({{ said: view().querySelector(".said").textContent,
+        rows: rowsOf("dialog.watching"), words: view().innerText }});
+      await openTraining({json.dumps(file)});
+      await isTested();
+      await press("See how it learns");
+      note();
+      await until(() => one("dialog.watching input[type=range]"));  // once the curve has its size
+      slide("dialog.watching input[type=range]", 0);
+      await pause(0.2);
+      note();
+      view().querySelector("button").click();  // "Close"
+      await pause(0.1);
+      await openTraining({json.dumps(json.dumps(older))});
+      await isTested();
+      await press("See how it learns");
+      note();
+    """
+    )
+
+    last, first, without = visit(website, "?view=flat", steps)
+
+    expert = average(
+        play_many(Runs(small, "tuning").started(JUDGING_WEEKS), [load_expert().rule])[0]
+    )
+    assert expert.profit is not None
+
+    def written(profit: float, on_time: float, hours: float, changes: float) -> list[str]:
+        """As the table has a week: money in whole dollars, halves rounded up."""
+        whole = [math.floor(number + 0.5) for number in (100 * on_time, hours, changes)]
+        money = amount(100 * profit, "$", 0).replace("−", "-")
+        return [money, f"{whole[0]}%", f"{whole[1]} h", f"{whole[2]:,}"]
+
+    theirs = written(expert.profit, expert.on_time, expert.hours_in_factory, expert.colour_changes)
+    for seen, number in ((last, 3), (first, 1)):
+        its = training.generations[number - 1]
+        assert its.on_time is not None and its.hours_in_factory is not None
+        assert its.colour_changes is not None
+        mine = written(its.profit, its.on_time, its.hours_in_factory, its.colour_changes)
+        assert [row[1] for row in seen["rows"]] == [f"Round {number}", *mine]
+        assert [row[2] for row in seen["rows"]] == ["Expert rule", *theirs]
+        rounds = "1 round" if number == 1 else f"{number} rounds"
+        assert seen["said"].startswith(f"After {rounds} it delivers {mine[1]} on time")
+        more = its.profit - expert.profit
+        assert abs(more) > abs(expert.profit) / 100  # no tie here
+        assert f"earns {'more' if more > 0 else 'less'} than the expert rule." in seen["said"]
+    assert [row[1] for row in without["rows"]] == ["Round 3", last["rows"][1][1], "–", "–", "–"]
+    assert "saved when only the money of a round was kept" in without["words"]
 
 
 def test_a_page_from_before_an_update_loads_itself_again_but_only_once(
