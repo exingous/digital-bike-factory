@@ -1322,6 +1322,7 @@ mod tests {
             works: [vec![true; 5], vec![true; 5]],
             is_ill: vec![false; 5],
             practice: vec![],
+            mechanic_is_missing: vec![false; 3],
             worker_until: vec![0; 5],
             worked_until: vec![None],
             areas: vec![
