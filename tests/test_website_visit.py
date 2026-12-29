@@ -541,9 +541,19 @@ def test_a_visitor_asks_why_a_saw_got_this_bike_and_reads_what_else_was_possible
       one(".why button").click();
       await until(() => one(".because"));
       look();
+      one(".why .how").click();
+      await until(() => one("dialog.network[open] .seen"));
+      const drawn = one("dialog.network");
+      seen.push({{
+        drawn: drawn.innerText,
+        strongest: drawn.querySelector("details li").textContent,
+        labels: [...drawn.querySelectorAll(".seen")].map((label) => label.textContent),
+      }});
+      drawn.querySelector("button").click(); // "Close"
+      await until(() => !one("dialog.network"));
     """
 
-    [asked] = visit(website, "?week=1", steps, "--disable-3d-apis")
+    [asked, network] = visit(website, "?week=1", steps, "--disable-3d-apis")
 
     words = " ".join(asked["words"].split())
     bike = 1 + [bike.id for bike in this.orders].index(choice.trio.order)
@@ -553,6 +563,9 @@ def test_a_visitor_asks_why_a_saw_got_this_bike_and_reads_what_else_was_possible
     assert f"This job, and what else was possible {job} 100 " in words  # the first line of the list
     assert f"the worst of the {choice.options} that could start." in words
     assert "The expert rule would have picked " in words
+    # The drawing is of that job, and the strongest of what it looked at can be read in it.
+    assert f"{job}: the job that the network chose." in network["drawn"]
+    assert network["strongest"] in network["labels"]
 
 
 def test_a_click_on_a_red_machine_says_the_jam_that_bikefactory_run_names(

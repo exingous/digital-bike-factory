@@ -27,7 +27,7 @@ use crate::training_file::FactoryToLearn;
 use crate::value::{Value, entries};
 use crate::waiting::Person;
 use crate::warehouse::{Pile, Shelf, Warehouse};
-use crate::why::{self, Mattered, Possible, Why};
+use crate::why::{self, Drawing, Line, Mattered, Possible, Why};
 use wasm_bindgen::prelude::*;
 
 // `#[wasm_bindgen]` asks for the JavaScript that connects the function to the page.
@@ -662,11 +662,31 @@ impl Simulation {
                 "others": one.others,
             }
         };
+        let line = |one: &Line| {
+            entries! {
+                "from": one.from,
+                "to": one.to,
+                "adds": one.adds,
+            }
+        };
+        let drawing = |one: &Drawing| {
+            let fact = |&(group, name, adds): &(&str, &str, f64)| {
+                entries! { "group": group, "name": name, "adds": adds }
+            };
+            entries! {
+                "facts": list(&one.facts, fact),
+                "average": one.average,
+                "toFirst": list(&one.to_first, line),
+                "toSecond": list(&one.to_second, line),
+                "toScore": list(&one.to_score, line),
+            }
+        };
         entries! {
             "options": why.options,
             "rivals": why.rivals,
             "putOff": why.put_off,
             "best": list(&why.best, possible),
+            "drawings": list(&why.drawings, drawing),
             "expert": why.expert.as_ref().map(possible),
             "mattered": list(&why.mattered, mattered),
             "twoDecided": why.two_decided,

@@ -21,11 +21,25 @@ export type Mattered = {
   others: number; // the usual number for those that lost because of it
 };
 
+/** One signal from one part of the network to the next. `adds`: what it adds to the score of the job,
+ * below 0 it speaks against it. `from` and `to` are places among those that are drawn. */
+export type Line = { from: number | null; to: number; adds: number };
+
+/** The network for one job, only its strongest signals: rust/src/why/drawn.rs. */
+export type Drawing = {
+  facts: { group: string; name: string; adds: number }[]; // `adds`: in all
+  average: number; // what the average of all jobs adds in all
+  toFirst: Line[]; // from the facts to the units of the first layer
+  toSecond: Line[]; // from those to the second one. `from` null: from the average
+  toScore: Line[];
+};
+
 export type Why = {
   options: number; // jobs that could start
   rivals: number; // those of them that need the same person, bike or machine
   putOff: number; // rivals that the network liked better, but later
   best: Possible[]; // the chosen one first, then its best rivals
+  drawings: Drawing[]; // of each of those
   expert: Possible | null; // of these. null: the expert rule would let everybody wait
   mattered: Mattered[]; // the most important thing first
   twoDecided: boolean; // the first two together, neither of them alone

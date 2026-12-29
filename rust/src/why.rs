@@ -8,6 +8,11 @@
 //! first says little about them.
 //!
 //! Nothing of this is kept while a week plays: the run is played again up to the choice (`look_for`).
+//! What goes through the network for each job that is shown is in why/drawn.rs.
+
+mod drawn;
+
+pub use drawn::{Drawing, Line};
 
 use crate::choices::{Jobs, Trio};
 use crate::factory::Factory;
@@ -47,6 +52,8 @@ pub struct Why {
     pub put_off: usize,
     /// The chosen one first, then its best rivals.
     pub best: Vec<Possible>,
+    /// The network with the signals of each of those, in the same order.
+    pub drawings: Vec<Drawing>,
     /// The one of all these that the expert rule likes best. `None`: it would have let everybody wait.
     pub expert: Option<Possible>,
     /// What spoke for the job, the most important one first. Empty without a rival.
@@ -124,7 +131,16 @@ pub fn why(network: &Network, expert: &Rule, run: &Simulation, chosen: usize) ->
         options: jobs.trios.len(),
         rivals: all.len() - 1,
         put_off: choice.put_off.len(),
-        best: choice.best(),
+        best: choice
+            .best()
+            .iter()
+            .map(|&place| choice.option(place))
+            .collect(),
+        drawings: choice
+            .best()
+            .iter()
+            .map(|&place| choice.drawing(place))
+            .collect(),
         expert: expert.map(|place| choice.option(all[place])),
         mattered,
         two_decided,
@@ -205,12 +221,18 @@ impl Choice<'_> {
         }
     }
 
-    fn best(&self) -> Vec<Possible> {
+    /// The places of the jobs that are shown: the chosen one, then its best rivals.
+    fn best(&self) -> Vec<usize> {
         let mut rivals = self.rivals.clone();
         // Of equal ones, those that the network reads first stay first.
         rivals.sort_by(|&one, &other| self.scores[other].total_cmp(&self.scores[one]));
         let places = std::iter::once(self.chosen).chain(rivals);
-        places.take(SHOWN).map(|place| self.option(place)).collect()
+        places.take(SHOWN).collect()
+    }
+
+    fn drawing(&self, place: usize) -> Drawing {
+        let signals = self.network.signals(&self.read, place, &self.known[place]);
+        Drawing::new(&signals)
     }
 
     /// What spoke for the job, and whether the first two of it only decided together.
