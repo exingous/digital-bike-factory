@@ -77,14 +77,14 @@ def test_each_change_costs_what_one_can_work_out_alone_and_together(
     assert more_profit(file, capsys, DOWN, rush, *ill) == "-167 ± 0"
 
 
-def test_whoever_is_ill_is_paid_and_whoever_leaves_is_not(
+def test_whoever_is_ill_or_leaves_never_counts_as_money_saved(
     file: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # One of the two who weld is enough for one machine.
     assert more_profit(file, capsys, "day 8: Ben is ill for 5 days") == "+0 ± 0"
-    # Ben is not paid on days 8 to 22, and on day 23 not for 260 of 480 minutes: 15.54 days of $80
-    # in three weeks.
-    assert more_profit(file, capsys, "day 8: Ben leaves") == "+414 ± 0"
+    # Ben's wage goes on, because whoever comes instead is paid too (D-064). Without it the factory
+    # would seem to earn $414 more a week.
+    assert more_profit(file, capsys, "day 8: Ben leaves") == "+0 ± 0"
 
 
 def test_a_change_that_makes_no_sense_is_explained(
