@@ -4,7 +4,7 @@
 //!
 //! **What a machine is worth.** It is there, or gone, from the first day of a run. So the difference between
 //! the two is what it brings in a week, however long the run is. Its price comes in by what it wears off
-//! (`changes.rs`): one of $35,000 that wears off $550 a week lasts 64 weeks.
+//! (`changes.rs`): one of $35,000 that wears off $88 a week lasts 8 years.
 //! - Bought: what it brings, less what it wears off. That is more than nothing only if the machine brings its
 //!   price before it is worn out.
 //! - Sold: the money for it, spread over the weeks that it would still have lasted, less what it no longer

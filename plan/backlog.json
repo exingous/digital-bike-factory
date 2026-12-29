@@ -3601,7 +3601,7 @@
             "tokens": 200000,
             "model": "opus",
             "why": "touches the simulator, the AI or the published numbers",
-            "effort": "xhigh"
+            "effort": "high"
           },
           "tags": [],
           "check": "`bikefactory train all` with a tiny training, and the table of what there is to win over the expert rule",
@@ -4287,7 +4287,7 @@
             "tokens": 250000,
             "model": "opus",
             "why": "touches the simulator, the AI or the published numbers",
-            "effort": "xhigh"
+            "effort": "high"
           },
           "tags": [],
           "check": "Read the list, and `make check`",
