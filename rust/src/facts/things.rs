@@ -28,13 +28,14 @@ pub enum Thing {
     WorkAtNext,
     LargeMachine,
     Material,
+    Price,
 }
 
 use Thing::*;
 
 /// Each with the name that web/src/why/words.ts knows. What is the same for all the jobs, like the late
 /// bikes in the factory, can't be the reason for one of them, so it is not in this list.
-pub const THINGS: [(Thing, &str); 19] = [
+pub const THINGS: [(Thing, &str); 20] = [
     (TimeToSpare, "time to spare"),
     (Rush, "rush"),
     (WorkLeft, "work left"),
@@ -54,6 +55,7 @@ pub const THINGS: [(Thing, &str); 19] = [
     (WorkAtNext, "work at the next step"),
     (LargeMachine, "large machine"),
     (Material, "material"),
+    (Price, "price"),
 ];
 
 /// All that is known about one job. `lasts`: only for an AI that learned to look at the material.
@@ -73,6 +75,8 @@ impl Known {
                 job.bike.to_spare = theirs.bike.to_spare;
                 job.bike.past_deadline = theirs.bike.past_deadline;
                 job.bike.pressing = theirs.bike.pressing;
+                job.bike.late_cost = theirs.bike.late_cost;
+                job.bike.due_this_week = theirs.bike.due_this_week;
             }
             Rush => {
                 job.bike.rush = theirs.bike.rush;
@@ -123,6 +127,7 @@ impl Known {
                 job.steps_done = theirs.steps_done;
             }
             Material => new.lasts = other.lasts,
+            Price => job.bike.price = theirs.bike.price,
         }
         new
     }
@@ -153,6 +158,7 @@ impl Known {
             LargeMachine => self.job.together,
             // In days. Much of everything is without end, and a page can't write that.
             Material => self.lasts.map_or(0.0, |lasts| lasts.scarcest.min(1000.0)),
+            Price => bike.price,
         }
     }
 }

@@ -446,6 +446,7 @@ impl Simulation {
             closes,
             season: plan.season,
             reputation: starts_at,
+            out_late_this_week: 0,
             bikes: Vec::new(),
             unfinished: Vec::new(),
             machines: machines.collect(),
@@ -1379,6 +1380,7 @@ impl Simulation {
         self.send_carts();
         let Floor { now, closes, .. } = self.floor;
         if now.is_multiple_of(MINUTES_PER_WEEK) {
+            self.floor.out_late_this_week = 0;
             self.begin_the_week();
         }
         if now.is_multiple_of(MINUTES_PER_DAY) && now < closes {
@@ -2122,6 +2124,10 @@ impl Simulation {
         let next = state_from(factory, &bike.order, step + 1, now);
         let BikeState::WaitingFor { step: next_step } = next else {
             bike.state = next; // finished
+            let is_late = reputation::is_late(bike, now, factory.numbers.open_minutes);
+            if is_late && reputation::is_due_this_week(&self.floor, &self.floor.bikes[place]) {
+                self.floor.out_late_this_week += 1;
+            }
             self.floor.unfinished.retain(|&other| other != place);
             self.one_is_off(machine);
             return;

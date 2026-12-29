@@ -109,6 +109,8 @@ function reason(here: Here, job: Possible, { thing, here: own, others }: Mattere
       return `${next}, its next step, has ${isMore ? "enough" : "little"} work`;
     case "large machine":
       return own > 1 ? `${own} bikes fit into ${machine} together` : `it is for a single bike`;
+    case "price":
+      return `${bike} is a ${isMore ? "dearer" : "cheaper"} bike than others`;
     case "material":
       return `the material for ${bike} lasts ${isMore ? "longer" : "less long"} than for others`;
     default:

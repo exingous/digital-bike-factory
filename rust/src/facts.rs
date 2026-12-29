@@ -14,6 +14,7 @@ use crate::large::Loading;
 use crate::later::{Later, RepairLater};
 use crate::lessons::LessonToGive;
 use crate::outlook::minutes_out;
+use crate::reputation::{BEST, ThisWeek, is_due_this_week};
 use crate::score::open_minutes_until;
 use crate::seasonal::WeekToCome;
 use crate::seasons::USUAL;
@@ -156,7 +157,7 @@ impl<Of> Fact<Of> {
 pub type FactNumbers = (&'static str, &'static str, f64, f64, f64);
 
 /// Without the jobs and the repairs, which every factory has: see `kinds_of_choices` in training_file.rs.
-pub const KINDS_OF_CHOICES: usize = 9;
+pub const KINDS_OF_CHOICES: usize = 10;
 
 /// The facts that come with this kind of choice, in the order of the weights. 0: those about a job, then
 /// about a repair. The others only count where there is something to choose, or was for some training.
@@ -171,7 +172,13 @@ pub fn of_kind(kind: usize) -> Vec<FactNumbers> {
         6 => both(CONVERSION_FACTS_WITH_SEASON, BUYING_FACTS_WITH_SEASON),
         7 => numbers_of(SEASONAL_FACTS),
         8 => numbers_of(LESSON_FACTS),
-        KINDS_OF_CHOICES => numbers_of(CART_FACTS),
+        9 => numbers_of(CART_FACTS),
+        KINDS_OF_CHOICES => [
+            numbers_of(SEASONAL_FACTS_WITH_REPUTATION),
+            numbers_of(JOB_FACTS_WITH_REPUTATION),
+            numbers_of(BUYING_FACTS_WITH_REPUTATION),
+        ]
+        .concat(),
         _ => Vec::new(),
     }
 }
@@ -446,6 +453,29 @@ pub static CART_FACTS: &[Fact<Morning>] = &[
     fact!("carts", "carts: always 1", |_| 1.0, 1.0, YES_OR_NO),
 ];
 
+/// What is known where late bikes cost reputation (D-066): about a job, what is at stake with this bike,
+/// and how this week stands, which is the same for every job.
+#[rustfmt::skip]
+pub static JOB_FACTS_WITH_REPUTATION: &[Fact<Job>] = &[
+    fact!("bike", "share of the highest cost of being late that is reached", |job| job.bike.late_cost, 1.0, (0.0, 1.0)),
+    fact!("bike", "due this week and not late yet", |job| yes(job.bike.due_this_week), 1.0, YES_OR_NO),
+    fact!("bike", "price, compared with an average bike", |job| job.bike.price, 1.0, (0.0, 3.0)),
+    fact!("floor", "reputation lost", |job| job.week.lost, 10.0, (0.0, 5.0)),
+    fact!("floor", "bikes of this week that are late already", |job| job.week.late, 0.1, (0.0, 3.0)),
+    fact!("floor", "bikes of this week that are still to finish in time", |job| job.week.open, 0.5, (0.0, 3.0)),
+];
+/// Fewer customers will order, so less has to be bought.
+#[rustfmt::skip]
+pub static BUYING_FACTS_WITH_REPUTATION: &[Fact<Supply>] = &[
+    fact!("buying", "reputation lost, for buying", |of| of.reputation_lost, 10.0, (0.0, 5.0)),
+];
+/// The reputation on Monday says how many order next week, and the late bikes of this week change it.
+#[rustfmt::skip]
+pub static SEASONAL_FACTS_WITH_REPUTATION: &[Fact<WeekToCome>] = &[
+    fact!("seasonal people", "seasonal people: reputation lost", |week| week.this_week.lost, 10.0, (0.0, 5.0)),
+    fact!("seasonal people", "seasonal people: bikes of this week that are late already", |week| week.this_week.late, 0.1, (0.0, 3.0)),
+];
+
 /// 0.3 with 130%, and -0.3 with 70%.
 fn more_than_usual(season: u64) -> f64 {
     season as f64 / USUAL as f64 - 1.0
@@ -473,6 +503,7 @@ pub struct Job {
     next: Seen,
     all_the_work: f64,
     late_bikes: f64,
+    week: ThisWeek,
     /// Bikes that can be on the machine together, this one included.
     together: f64,
     /// Steps of this bike that the job does.
@@ -498,6 +529,12 @@ struct OfTheBike {
     /// part of a way, and no other waiting counts. Below 0: too late.
     to_spare: f64,
     past_deadline: f64,
+    /// Of the most that being late can take off its price (D-071): how much is taken off already, from 0
+    /// to 1. It grows for working days, long after `past_deadline` has reached its limit.
+    late_cost: f64,
+    due_this_week: bool,
+    /// Compared with the average of all models. 0 in a factory without money.
+    price: f64,
     rush: bool,
     work_left: f64,
     steps_left: f64,
@@ -714,6 +751,7 @@ pub struct Moment<'a> {
     go_to_paint: Vec<f64>,
     all_the_work: f64,
     late_bikes: f64,
+    week: ThisWeek,
     minutes_out: Vec<f64>,
 }
 
@@ -752,6 +790,7 @@ impl Moment<'_> {
             go_to_paint: Vec::new(),
             all_the_work: 0.0,
             late_bikes: 0.0,
+            week: ThisWeek::count(factory, floor),
             minutes_out: minutes_out(factory, floor),
         };
         moment.count_machines();
@@ -974,6 +1013,12 @@ impl Moment<'_> {
         OfTheBike {
             to_spare,
             past_deadline: (-time_left).max(0.0),
+            late_cost: self.late_cost((-time_left).max(0.0)),
+            due_this_week: time_left >= 0.0 && is_due_this_week(self.floor, bike),
+            price: numbers.money.as_ref().map_or(0.0, |money| {
+                let average = money.prices.iter().sum::<u64>() as f64 / money.prices.len() as f64;
+                money.price(&bike.order) as f64 / average
+            }),
             rush: bike.order.rush,
             work_left: left.in_all,
             steps_left: self.steps_needed(bike, step..numbers.places.len()),
@@ -993,6 +1038,17 @@ impl Moment<'_> {
                 0.0
             },
         }
+    }
+
+    /// See `OfTheBike::late_cost`. A working day of lateness that has begun counts whole.
+    fn late_cost(&self, minutes_late: f64) -> f64 {
+        let Some(money) = &self.factory.numbers.money else {
+            return 0.0;
+        };
+        let days = (minutes_late / self.factory.numbers.open_minutes as f64).ceil();
+        let penalty = money.late_order_costs_percent;
+        let most = penalty.at_most as f64;
+        (penalty.each_day as f64 * days).min(most) / most.max(1.0)
     }
 
     fn of_the_pair(&self, trio: &Trio) -> OfThePair {
@@ -1040,6 +1096,7 @@ impl Moment<'_> {
             next: next.map_or(Seen::default(), |next| self.steps[next].seen()),
             all_the_work: self.all_the_work,
             late_bikes: self.late_bikes,
+            week: self.week,
             together: trio.together as f64,
             steps_done: self.steps_needed(bike, step..last + 1),
             bike: *of_the_bike,
@@ -1239,6 +1296,8 @@ mod tests {
     use crate::large::LargeNumbers;
     use crate::later::{Ahead, repair_later};
     use crate::map::Drawing;
+    use crate::money::{EachDay, LatePenalty, MoneyNumbers};
+    use crate::reputation::ReputationRules;
     use crate::score::ScoreRules;
     use crate::sooner::Help;
     use crate::stays::{StayRules, cut_short, may_stay};
@@ -1383,6 +1442,7 @@ mod tests {
             closes: 3 * 1440 + 960,
             season: 100,
             reputation: 100.0,
+            out_late_this_week: 0,
             bikes: bikes.collect(),
             unfinished: vec![0, 1, 2, 3, 4, 6, 7, 8, 9, 10],
             machines: vec![
@@ -1421,6 +1481,79 @@ mod tests {
             let [seen, ..] = fact.expect(name).of_each(std::slice::from_ref(option));
             assert!((seen - value).abs() < 1e-5, "{name}: {seen}, not {value}");
         }
+    }
+
+    #[test]
+    fn where_late_bikes_cost_reputation_the_ai_sees_how_this_week_stands_and_what_is_at_stake() {
+        let (mut factory, mut floor) = (factory(), floor());
+        factory.numbers.reputation = Some(ReputationRules {
+            starts_at: 100.0,
+            falls_if_all_are_late: 25.0,
+            rises_if_none_is_late: 2.0,
+            bikes_per_day: 8, // 40 bikes in a usual week
+        });
+        factory.numbers.money = Some(MoneyNumbers {
+            prices: vec![600, 200], // 400 on average
+            materials: vec![100, 100],
+            rush_order_pays_percent_more: 15,
+            late_order_costs_percent: LatePenalty {
+                each_day: 5,
+                at_most: 50,
+            },
+            paint_for_a_colour_change: 0,
+            energy_for_a_machine_hour: 0,
+            repair_parts: vec![0],
+            hour_of_work_after_the_shift: 0,
+            conversion_of_a_machine: 0,
+            each_day: EachDay {
+                wages: 0,
+                rent: 0,
+                wear_of_the_machines: 0,
+                insurance_and_office: 0,
+            },
+        });
+        floor.reputation = 92.0;
+        floor.out_late_this_week = 1; // one is out already, late
+        floor.bikes[6].order.deadline = 7 * 1440; // next week
+
+        // Due this week and not out: 9 bikes, of which only bike 1 is past its deadline.
+        let week = [
+            ("reputation lost", 8.0 / 10.0),
+            ("bikes of this week that are late already", 2.0 / 40.0 / 0.1),
+            (
+                "bikes of this week that are still to finish in time",
+                8.0 / 40.0 / 0.5,
+            ),
+        ];
+        let at_paint = |floor: &Floor, bike| {
+            let moment = Moment::of_jobs(&factory, floor, &[]);
+            let trios = possible_jobs(&factory, floor).trios;
+            let one = trios.iter().find(|trio| trio.bike == bike).unwrap();
+            moment.job(one)
+        };
+        let rush = at_paint(&floor, 0);
+        check(JOB_FACTS_WITH_REPUTATION, &rush, &week);
+        let of_the_rush_bike = [
+            ("share of the highest cost of being late that is reached", 0.0),
+            ("due this week and not late yet", 1.0),
+            ("price, compared with an average bike", 690.0 / 400.0),
+        ];
+        check(JOB_FACTS_WITH_REPUTATION, &rush, &of_the_rush_bike);
+
+        // Bike 1 is 120 opening minutes late: the first working day has begun, 5 of at most 50%.
+        let late = at_paint(&floor, 1);
+        let one_day = [
+            ("share of the highest cost of being late that is reached", 0.1),
+            ("due this week and not late yet", 0.0),
+            ("price, compared with an average bike", 600.0 / 400.0),
+        ];
+        check(JOB_FACTS_WITH_REPUTATION, &late, &one_day);
+        // A week later it is 120 + 5 x 960 minutes late: 6 days. The hours say nothing new after 8.
+        floor.now += 7 * 1440;
+        let later = at_paint(&floor, 1);
+        check(JOB_FACTS, &later, &[("time past the deadline", 2.0)]);
+        let six_days = [("share of the highest cost of being late that is reached", 0.6)];
+        check(JOB_FACTS_WITH_REPUTATION, &later, &six_days);
     }
 
     #[test]

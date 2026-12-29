@@ -59,6 +59,9 @@ fn first_sizes(choices: usize) -> Vec<f64> {
         (of_kind(7, SEASONAL_FACTS.len()), 0.0),
         (of_kind(8, LESSON_FACTS.len()), 0.0),
         (of_kind(9, CART_FACTS.len()), 0.0),
+        (of_kind(10, SEASONAL_FACTS_WITH_REPUTATION.len()), 0.0),
+        (of_kind(10, JOB_FACTS_WITH_REPUTATION.len()), 1.0),
+        (of_kind(10, BUYING_FACTS_WITH_REPUTATION.len()), 1.0),
     ];
     let all = sizes.into_iter();
     all.flat_map(|(facts, size)| vec![size; facts]).collect()

@@ -274,6 +274,11 @@ mod bikefactory_core {
         of_kind(9)
     }
 
+    #[pyfunction]
+    fn reputation_facts() -> Vec<FactNumbers> {
+        of_kind(10)
+    }
+
     /// All that can't work in this factory, as its file describes it: where, and a sentence.
     #[pyfunction]
     fn factory_mistakes(factory: Value) -> Vec<(String, String)> {
