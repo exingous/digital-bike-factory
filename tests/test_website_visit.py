@@ -33,7 +33,14 @@ from bikefactory.rules import (
     load_network,
 )
 from bikefactory.runs import Runs
-from bikefactory.simulator import DeliveryEvent, MissingEvent, UsedEvent, average, play_many
+from bikefactory.simulator import (
+    DeliveryEvent,
+    JobEvent,
+    MissingEvent,
+    UsedEvent,
+    average,
+    play_many,
+)
 from bikefactory.stock import kinds
 from bikefactory.studio import PatientServer, Room, room_server
 from bikefactory.text import amount, duration
@@ -507,6 +514,45 @@ def test_an_order_is_one_line_that_opens_to_its_bikes(website: Path) -> None:
     assert re.findall(r"Bike (\d+)", words) == [str(place) for place in bikes]
     words = " ".join(one_bike["words"].split())
     assert f"It is one of the {order.quantity} bikes of order {number}." in words
+
+
+def test_a_visitor_asks_why_a_saw_got_this_bike_and_reads_what_else_was_possible(
+    website: Path,
+) -> None:
+    run = Runs(load_factory(ROOT / "data/factory.json"), "website").run(1)
+    this = play(run, "network")
+    choice = next(
+        event
+        for event in this.simulation.log()
+        if isinstance(event, JobEvent)
+        and (event.what, event.trio.machine) == ("choice", "cut-1")
+        and event.minute > 60
+        and (event.options or 0) > 5
+    )
+    day, minute = divmod(choice.minute, MINUTES_PER_DAY)
+    steps = f"""
+      await until(isPlayed);
+      choose(".clock select", "{day}");
+      setTime({minute + 1});
+      one(".about").focus();  // the first machine, Cut 1
+      await pause(0.2);
+      one(".about").click();
+      await until(() => one(".why button"));
+      one(".why button").click();
+      await until(() => one(".because"));
+      look();
+    """
+
+    [asked] = visit(website, "?week=1", steps, "--disable-3d-apis")
+
+    words = " ".join(asked["words"].split())
+    bike = 1 + [bike.id for bike in this.orders].index(choice.trio.order)
+    job = f"{choice.trio.worker} cuts the tubes of bike {bike} at Cut 1"
+    assert f"{job}. Why? " in words
+    assert re.search(r"Why\? (Because|No single thing decided it\.) .+\.", words)
+    assert f"This job, and what else was possible {job} 100 " in words  # the first line of the list
+    assert f"the worst of the {choice.options} that could start." in words
+    assert "The expert rule would have picked " in words
 
 
 def test_a_click_on_a_red_machine_says_the_jam_that_bikefactory_run_names(
