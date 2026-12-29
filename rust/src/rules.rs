@@ -473,6 +473,7 @@ mod tests {
             works: [vec![true; 2], vec![true; 2]],
             is_ill: vec![false; 2],
             practice: vec![],
+            mechanic_is_missing: vec![false; 3],
             worker_until: vec![0; 2],
             worked_until: vec![None; 2],
             // No place is free before the second step, and two bikes are blocked because of it.

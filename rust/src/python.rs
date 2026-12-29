@@ -1191,7 +1191,7 @@ mod bikefactory_core {
                         lesson: number,
                     } => ("lesson over", lesson(trio, *learner, *number), None),
                     // Only in a what-if: Python gets its result, and never such a run.
-                    What::Down(_) | What::WorksAgain(_) => continue,
+                    What::Down(_) | What::WorksAgain(_) | What::Absent(_) => continue,
                     What::Machine(news) => {
                         let (what, numbers) = machine_news(news);
                         (what, Subject::Machine(numbers), None)

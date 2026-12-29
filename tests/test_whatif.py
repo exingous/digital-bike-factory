@@ -60,14 +60,31 @@ def more_profit(file: Path, capsys: pytest.CaptureFixture[str], *changes: str) -
 DOWN = "day 8 at 18:30: 1 of 1 welding machines down for 4 hours"  # in the middle of a job
 
 
-def test_a_machine_that_is_down_costs_what_one_can_work_out(
+def test_each_change_costs_what_one_can_work_out_alone_and_together(
     file: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # The frame keeps its half hour. All ends 4 hours later: $210, or $70 a week. The last frame is
     # welded at 24:00 then, and painted the next morning.
     assert more_profit(file, capsys, DOWN) == "-70 ± 0"
-    # Two days more on top of that: $840.
-    assert more_profit(file, capsys, DOWN, "day 10: weld down for 2 days") == "-350 ± 0"
+    # A bike brings $240, because it is a rush order, less $140 for material and $4.50 for 90
+    # minutes of energy. It takes an hour of the welding machine. Left: $43 for each of three.
+    rush = "day 6: 3 more rush orders"
+    assert more_profit(file, capsys, rush) == "+43 ± 0"
+    # Nobody can weld for a whole day: $420.
+    ill = "day 9: Ben is ill for 1 day", "day 9: Cleo is ill for 1 day"
+    assert more_profit(file, capsys, *ill) == "-140 ± 0"
+    # All of it: $210 and $420 less, $129 more.
+    assert more_profit(file, capsys, DOWN, rush, *ill) == "-167 ± 0"
+
+
+def test_whoever_is_ill_is_paid_and_whoever_leaves_is_not(
+    file: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # One of the two who weld is enough for one machine.
+    assert more_profit(file, capsys, "day 8: Ben is ill for 5 days") == "+0 ± 0"
+    # Ben is not paid on days 8 to 22, and on day 23 not for 260 of 480 minutes: 15.54 days of $80
+    # in three weeks.
+    assert more_profit(file, capsys, "day 8: Ben leaves") == "+414 ± 0"
 
 
 def test_a_change_that_makes_no_sense_is_explained(
@@ -75,8 +92,9 @@ def test_a_change_that_makes_no_sense_is_explained(
 ) -> None:
     for change, why in {
         "2 of 5 welding machines down for 4 hours": "this factory has 1 machine for Weld",
-        "day 20: weld down for 1 day": "orders come on day 1 to 15",
-        "day 8 at 09:00: weld down for 1 day": "the factory is closed at 09:00",
+        "Noah leaves": "nobody here is called 'Noah'",
+        "day 20: Ben leaves": "orders come on day 1 to 15",
+        "day 8 at 09:00: 5 more rush orders": "the factory is closed at 09:00",
         "a storm": 'write it like "3 of 5 welding machines down for 4 hours"',
     }.items():
         assert main(["whatif", "--factory", str(file), "--change", change]) != 0
