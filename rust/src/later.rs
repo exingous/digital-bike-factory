@@ -115,7 +115,7 @@ impl<'a> Ahead<'a> {
         let unfinished = floor.unfinished.iter();
         ahead.coming = unfinished.filter_map(|&bike| ahead.comes(bike)).collect();
         if factory.has_large_machines() {
-            let waiting = alike(floor);
+            let waiting = alike(factory, floor);
             let machines = 0..floor.machines.len();
             let large = machines.filter_map(|it| ahead.large_soon(it, &waiting));
             ahead.large = large.collect();
@@ -269,8 +269,13 @@ impl<'a> Ahead<'a> {
 
 /// The bikes that wait for a step and have the material for it, counted by step, model and colour: for
 /// every large machine, those that are alike go in together or not at all.
-fn alike(floor: &Floor) -> Vec<Alike> {
+fn alike(factory: &Factory, floor: &Floor) -> Vec<Alike> {
+    let base_minutes = &factory.numbers.base_minutes;
+    let (models, steps) = (base_minutes.len(), base_minutes[0].len());
     let mut all: Vec<Alike> = Vec::new();
+    // The place in `all` of each step, model and colour that has one: so it is found at once, and not
+    // by looking through `all` for each bike.
+    let mut places: Vec<Option<usize>> = Vec::new();
     // Mostly one or two materials, or none.
     let is_short = |stock: &&InStock| !stock.missing_for.is_empty();
     let short: Vec<&InStock> = floor.stock.iter().filter(is_short).collect();
@@ -284,19 +289,22 @@ fn alike(floor: &Floor) -> Vec<Alike> {
         if short.iter().any(is_in) {
             continue;
         }
-        let kind = |place: usize| {
-            let order = &floor.bikes[place].order;
-            (order.model, order.colour)
-        };
-        let is_alike = |other: &&mut Alike| other.step == step && kind(other.first) == kind(place);
-        // From the end: bikes that are alike often come one after the other.
-        match all.iter_mut().rev().find(is_alike) {
-            Some(alike) => alike.bikes += 1,
-            None => all.push(Alike {
-                step,
-                first: place,
-                bikes: 1,
-            }),
+        // Each step, model and colour has a number of its own. 0 stands for no colour.
+        let colour = bike.order.colour.map_or(0, |colour| colour + 1);
+        let kind = (colour * models + bike.order.model) * steps + step;
+        if places.len() <= kind {
+            places.resize(kind + 1, None);
+        }
+        match places[kind] {
+            Some(found) => all[found].bikes += 1,
+            None => {
+                places[kind] = Some(all.len());
+                all.push(Alike {
+                    step,
+                    first: place,
+                    bikes: 1,
+                });
+            }
         }
     }
     all
