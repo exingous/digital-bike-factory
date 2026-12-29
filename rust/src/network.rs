@@ -18,6 +18,7 @@ use crate::buying::{self, Purchase, Supply};
 use crate::choices::{Jobs, Repair, Trio};
 use crate::conversion::{Conversion, Exchange};
 use crate::factory::Factory;
+use crate::facts::things::Known;
 use crate::facts::{
     AT_ONCE, BUYING_FACTS, BUYING_FACTS_WITH_SEASON, CONVERSION_FACTS,
     CONVERSION_FACTS_WITH_SEASON, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK,
@@ -39,7 +40,7 @@ const UNITS: usize = 16;
 
 /// One value for each unit of a layer. Or, in a network, how much one thing that is read counts
 /// for each of them.
-type Units = [f32; UNITS];
+pub type Units = [f32; UNITS];
 
 /// The largest number a network may have. So large is useless, but a training gone wrong gets
 /// there, and then the sums could pass the largest `f32` and not be comparable any more. With this
@@ -58,6 +59,13 @@ const YES: f32 = 0.1;
 /// Above `YES`, 14 of 24 copies did that, changed as in a training. Above this 5 of 84 did, and 10 more
 /// let somebody wait now and then (DBF-1513).
 const LATER: f32 = 0.3;
+
+/// Some jobs after the first layer has read them.
+pub struct JobsRead {
+    units: Vec<Units>,
+    /// See `Network::compare`.
+    all: Vec<Range<usize>>,
+}
 
 pub struct Network {
     /// First layer: for each fact about a job, how much it counts for each unit. Those of
@@ -267,23 +275,28 @@ impl Network {
         moment: &Moment,
         jobs: &Jobs,
     ) -> (Vec<usize>, Vec<f32>) {
+        let (order, read) = self.read_jobs(factory, floor, moment, jobs);
+        (order, self.compare(read.units, &read.all))
+    }
+
+    /// The first half of that: what the first layer has after reading each job.
+    pub fn read_jobs(
+        &self,
+        factory: &Factory,
+        floor: &Floor,
+        moment: &Moment,
+        jobs: &Jobs,
+    ) -> (Vec<usize>, JobsRead) {
         let trios = &jobs.trios;
         let order = in_order_of(trios, |trio| (trio.bike, trio.worker, trio.machine));
         let shelves = self.can_buy().then(|| Shelves::new(factory, floor));
-        let known = self.knows().0;
-        // It has a row of numbers for each fact that it learned from, and `read_facts` stops after the last.
-        let (counts, more) = self.job_facts.split_at(known.len());
-        let (of_material, of_large) = more.split_at(more.len().min(JOB_FACTS_WITH_STOCK.len()));
         let mut units = vec![self.job_start; trios.len()];
         for (places, units) in order.chunks(AT_ONCE).zip(units.chunks_mut(AT_ONCE)) {
             let trios: Vec<Trio> = places.iter().map(|&place| trios[place]).collect();
-            let jobs = moment.jobs(&trios);
-            read_facts(units, known, counts, &jobs);
-            if let Some(shelves) = &shelves {
-                let lasts: Vec<Lasts> = trios.iter().map(|trio| shelves.lasts(trio)).collect();
-                read_facts(units, JOB_FACTS_WITH_STOCK, of_material, &lasts);
-            }
-            read_facts(units, JOB_FACTS_WITH_LARGE, of_large, &jobs);
+            let lasts = shelves.as_ref().map(|shelves| -> Vec<Lasts> {
+                trios.iter().map(|trio| shelves.lasts(trio)).collect()
+            });
+            self.read_facts_of(units, &moment.jobs(&trios), lasts.as_deref());
         }
         // Equal bikes are offered once, but each of them counts in the average.
         let mut all: Vec<Range<usize>> = Vec::with_capacity(jobs.bikes.len());
@@ -299,7 +312,50 @@ impl Network {
             }
             all.push(start..end);
         }
-        (order, self.compare(units, &all))
+        (order, JobsRead { units, all })
+    }
+
+    fn read_facts_of(&self, units: &mut [Units], jobs: &[Job], lasts: Option<&[Lasts]>) {
+        let known = self.knows().0;
+        // It has a row of numbers for each fact that it learned from, and `read_facts` stops after the last.
+        let (counts, more) = self.job_facts.split_at(known.len());
+        let (of_material, of_large) = more.split_at(more.len().min(JOB_FACTS_WITH_STOCK.len()));
+        read_facts(units, known, counts, jobs);
+        if let Some(lasts) = lasts {
+            read_facts(units, JOB_FACTS_WITH_STOCK, of_material, lasts);
+        }
+        read_facts(units, JOB_FACTS_WITH_LARGE, of_large, jobs);
+    }
+
+    /// For why.rs: all that is known about each of these jobs.
+    pub fn known_of(&self, factory: &Factory, floor: &Floor, jobs: &[Trio]) -> Vec<Known> {
+        let moment = Moment::of_jobs(factory, floor, jobs);
+        let shelves = self.can_buy().then(|| Shelves::new(factory, floor));
+        let known = |trio: &Trio| Known {
+            job: moment.job(trio),
+            lasts: shelves.as_ref().map(|shelves| shelves.lasts(trio)),
+        };
+        jobs.iter().map(known).collect()
+    }
+
+    /// The first layer after reading only this job. Two jobs that give the same look the same to it.
+    pub fn units_of(&self, known: &Known) -> Units {
+        let mut units = [self.job_start];
+        let lasts = known.lasts.map(|lasts| [lasts]);
+        let lasts = lasts.as_ref().map(|lasts| &lasts[..]);
+        self.read_facts_of(&mut units, &[known.job], lasts);
+        units[0]
+    }
+
+    /// The scores of all these jobs if the one at `place` were another one.
+    pub fn scores_with(&self, read: &JobsRead, place: usize, new: Units) -> Vec<f32> {
+        let mut units = read.units.clone();
+        units[place] = new;
+        self.compare(units, &read.all)
+    }
+
+    pub fn scores_read(&self, read: &JobsRead) -> Vec<f32> {
+        self.compare(read.units.clone(), &read.all)
     }
 
     /// Which bike goes into a large machine too. `None` if it never learned that. `Some(None)`: no more.

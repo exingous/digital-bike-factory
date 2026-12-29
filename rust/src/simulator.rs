@@ -583,6 +583,13 @@ impl Simulation {
         &self.jobs.trios
     }
 
+    /// If the next choice is which job starts: the jobs that could. Not while one at a large machine is put
+    /// together.
+    pub fn jobs(&self) -> Option<&Jobs> {
+        let is_asked = self.floor.loading.is_none() && !self.jobs.trios.is_empty();
+        is_asked.then_some(&self.jobs)
+    }
+
     /// The job that was just chosen, if somebody could learn along with it (D-069), and who: free, of the same
     /// shift, and not able to do it alone. Asked before everything else. Always `None` in a factory without
     /// lessons.

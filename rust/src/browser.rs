@@ -27,6 +27,7 @@ use crate::value::{Value, entries};
 use crate::waiting::Person;
 use crate::warehouse::{Pile, Shelf, Warehouse};
 use crate::weighted_sum::Weights;
+use crate::why::{self, Mattered, Possible, Why};
 use wasm_bindgen::prelude::*;
 
 // `#[wasm_bindgen]` asks for the JavaScript that connects the function to the page.
@@ -378,6 +379,39 @@ impl Simulation {
         self.0.play(&rule, stop_at).map_err(js_error)
     }
 
+    /// Plays on to this minute, but only so many choices at once. Says whether it is there.
+    #[wasm_bindgen(js_name = playTo)]
+    pub fn play_to(
+        &mut self,
+        rule: &JsValue,
+        minute: u32,
+        choices: usize,
+    ) -> Result<bool, JsError> {
+        let rule = read_rule(rule).map_err(js_error)?;
+        why::play_to(&mut self.0, &rule, minute.into(), choices).map_err(js_error)
+    }
+
+    /// Why the network started the job that this machine began in this minute: `Why` in
+    /// web/src/why/ask.ts. This run must not be past that minute. `undefined`: it began none, or `rule` is
+    /// no network.
+    #[wasm_bindgen(js_name = whyThisJob)]
+    pub fn why_this_job(
+        &mut self,
+        rule: &JsValue,
+        expert: &JsValue,
+        minute: u32,
+        machine: usize,
+    ) -> Result<JsValue, JsError> {
+        let rule = read_rule(rule).map_err(js_error)?;
+        let expert = read_rule(expert).map_err(js_error)?;
+        let place = why::look_for(&mut self.0, &rule, minute.into(), machine).map_err(js_error)?;
+        let (Some(place), Rule::Network(network)) = (place, &rule) else {
+            return Ok(JsValue::UNDEFINED);
+        };
+        let why = why::why(network, &expert, &self.0, place);
+        Ok(why.map_or(JsValue::UNDEFINED, |why| to_js(self.in_words(&why))))
+    }
+
     #[wasm_bindgen(js_name = isOver)]
     pub fn is_over(&self) -> bool {
         self.0.is_over()
@@ -555,6 +589,35 @@ impl Simulation {
             numbers[3 + place] = number as u32;
         }
         numbers
+    }
+
+    fn in_words(&self, why: &Why) -> Value {
+        let possible = |one: &Possible| {
+            entries! {
+                "bike": self.order(one.trio.bike),
+                "worker": one.trio.worker,
+                "machine": one.trio.machine,
+                "step": one.trio.step,
+                "points": one.points,
+            }
+        };
+        let mattered = |one: &Mattered| {
+            entries! {
+                "thing": one.thing,
+                "decided": one.decided,
+                "here": one.here,
+                "others": one.others,
+            }
+        };
+        entries! {
+            "options": why.options,
+            "rivals": why.rivals,
+            "putOff": why.put_off,
+            "best": list(&why.best, possible),
+            "expert": why.expert.as_ref().map(possible),
+            "mattered": list(&why.mattered, mattered),
+            "twoDecided": why.two_decided,
+        }
     }
 
     /// The page knows an order by its place in the week, not by its arrival.

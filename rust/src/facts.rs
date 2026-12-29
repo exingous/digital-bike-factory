@@ -2,6 +2,8 @@
 //! lists of facts are what the AI sees (D-029): the genetic algorithm weighs them, and the network
 //! reads the same ones.
 
+pub mod things;
+
 use crate::buying::{Supply, is_on_the_floor, still_needs};
 use crate::choices::{Repair, Trio};
 use crate::conversion::Exchange;
@@ -223,13 +225,13 @@ pub static JOB_FACTS: &[Fact<Job>] = &[
     fact!("bike", "steps left", |job| job.bike.steps_left, 5.0, (0.0, 3.0)),
     fact!("bike", "length of this job", |job| job.minutes, 10.0, (0.0, 4.0)),
     fact!("bike", "half done, its machine broke", |job| yes(job.bike.paused), 1.0, YES_OR_NO),
-    fact!("bike", "points won per minute, more if pressing", |job| job.points_per_minute, 0.2, (0.0, 4.0)),
+    fact!("bike", "points won per minute, more if pressing", |job| job.points_per_minute(), 0.2, (0.0, 4.0)),
     fact!("worker", "speed at this step", |job| job.pair.speed, 1.0, (0.0, 3.0)),
     fact!("worker", "slower than the best free worker", |job| job.pair.slower_than_best, 1.0, (0.0, 3.0)),
     fact!("worker", "number of steps the worker knows", |job| job.pair.skills, 3.0, (0.0, 3.0)),
     fact!("worker", "work waiting at the worker's other steps", |job| job.pair.needed_elsewhere, 30.0, (0.0, 3.0)),
     fact!("worker", "time left in the shift", |job| job.pair.shift_left, 8.0 * HOUR, (0.0, 3.0)),
-    fact!("colour", "colour change needed", |job| yes(job.colour_change), 1.0, YES_OR_NO),
+    fact!("colour", "colour change needed", |job| yes(job.changes_colour()), 1.0, YES_OR_NO),
     fact!("colour", "bikes waiting for the new colour", |job| job.wait_for_new_colour, 5.0, (0.0, 3.0)),
     fact!("colour", "bikes waiting for the colour that is lost", |job| job.wait_for_lost_colour, 5.0, (0.0, 3.0)),
     fact!("colour", "machines already in the new colour", |job| job.already_in_new_colour, 1.0, (0.0, 3.0)),
@@ -424,14 +426,14 @@ fn yes(it_is: bool) -> f64 {
 }
 
 /// One job that could start, in minutes and in numbers of things. Time counts opening hours, and
-/// work is in base minutes.
+/// work is in base minutes. `things.rs` says which of these numbers belong together.
+#[derive(Clone, Copy)]
 pub struct Job {
     bike: OfTheBike,
     pair: OfThePair,
     /// For this worker, change of colour not included.
     minutes: f64,
-    points_per_minute: f64,
-    colour_change: bool,
+    colour_change_minutes: f64,
     /// This bike included.
     wait_for_new_colour: f64,
     wait_for_lost_colour: f64,
@@ -445,6 +447,18 @@ pub struct Job {
     together: f64,
     /// Steps of this bike that the job does.
     steps_done: f64,
+}
+
+impl Job {
+    fn changes_colour(&self) -> bool {
+        self.colour_change_minutes > 0.0
+    }
+
+    /// More if the bike is pressing. The others that go in with it win points too.
+    fn points_per_minute(&self) -> f64 {
+        let minutes = self.minutes + self.colour_change_minutes;
+        self.bike.points * self.together / minutes * self.bike.pressing
+    }
 }
 
 /// The part of a job that is the same whoever does it, at whatever machine.
@@ -978,7 +992,6 @@ impl Moment<'_> {
         let last = self.factory.last_step(trio.machine, step);
         let next = self.factory.next_step(bike.order.model, last + 1);
 
-        let minutes = (trio.planned_minutes + trio.paint_change_minutes) as f64;
         let new_colour = self.factory.colour_from(trio.machine, step, &bike.order);
         let colour_change = trio.paint_change_minutes > 0;
         let lost_colour = self.floor.machines[trio.machine]
@@ -986,10 +999,7 @@ impl Moment<'_> {
             .filter(|_| colour_change);
         Job {
             minutes: trio.planned_minutes as f64,
-            // The others that go in with it win points too.
-            points_per_minute: of_the_bike.points * trio.together as f64 / minutes
-                * of_the_bike.pressing,
-            colour_change,
+            colour_change_minutes: trio.paint_change_minutes as f64,
             wait_for_new_colour: self.waiting_for(new_colour),
             wait_for_lost_colour: self.waiting_for(lost_colour),
             already_in_new_colour: if colour_change {
