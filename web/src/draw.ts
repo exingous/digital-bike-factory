@@ -118,9 +118,11 @@ export function drawFloor(
     const machine = floor.machines[number];
     if (machine.state === "away") return;
     const worker = machine.job && floor.workers[machine.job.workers[0]];
+    const { job } = machine;
+    const learner = job?.lesson === undefined ? undefined : floor.workers[job.workers[1]];
     const isOther = machine.step !== madeFor(factory, number);
     const label = isOther ? `\u2192${factory.areas[machine.step].step}` : name; // it was converted
-    drawMachine(pen, ...corner(sign), size, label, machine, floor.minute, worker);
+    drawMachine(pen, ...corner(sign), size, label, machine, floor.minute, worker, learner);
   });
   drawBreakRoom(pen, factory, floor, size);
   const wide = (factory.squares[0].length - 1.9) * size;
@@ -258,6 +260,7 @@ function drawMachine(
   { state, bikes, job, partArrives }: Machine,
   minute: number,
   worker?: Person,
+  learner?: Person, // who learns along with the job
 ): void {
   const named = size >= NAMED && name !== "";
   const [step, number = ""] = name.split(" ");
@@ -284,11 +287,15 @@ function drawMachine(
   if (state === "changes colour" && job?.newColour) {
     drawNewColour(pen, x, middle, size, job.newColour, named);
   } else if (bikes.length > 0) {
-    const bikeX = x + size * (worker ? 0.39 : 0.49);
+    const bikeX = x + size * (learner ? 0.33 : worker ? 0.39 : 0.49);
     drawBike(pen, bikeX, middle, wide, bikes[0]);
     if (bikes.length > 1) drawNumber(pen, bikeX, middle + size * 0.02, size, bikes.length);
   }
-  if (worker) {
+  if (worker && learner) {
+    // Side by side, and the learner a little smaller.
+    drawPerson(pen, x + size * 0.68, middle + size * 0.02, size * 0.31, !worker.onShift);
+    drawPerson(pen, x + size * 0.88, middle + size * 0.05, size * 0.24, !learner.onShift);
+  } else if (worker) {
     drawPerson(pen, x + size * 0.79, middle + size * 0.02, size * 0.38, !worker.onShift);
   }
   if (GROUND[state] !== DEEP) return;

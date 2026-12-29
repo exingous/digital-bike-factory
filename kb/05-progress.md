@@ -95,6 +95,8 @@ of finished jobs (`--past-jobs`), but it earns nothing that one can measure.
 `bikefactory advice` tries every purchase and every sale and says what to buy first (E13-S05), in the terminal; the page gets it with E15-S05. Today: a paint booth with the expert rule, nothing with the network.
 People are ill by chance (E20-S04), in data/factory-with-ill-people.json: about one of 40 each day, and nobody knows it before the morning. With the expert rule it costs the small factory $5,191 ± 416 a week,
 the mega factory $4,112 ± 908. No bike is late, but the last one is finished 9 open hours later, and Sand has only 2 people in each shift. So lessons (E20-S03) have something to win.
+One person teaches another (E20-S03), in data/factory-with-lessons.json: 20 lessons, then alone and slow at first. The network and the genetic
+algorithm choose whom, what and when; the report and the 3D show it (the learner holds a notebook). The numbers of a lesson are invented (D-069).
 `bikefactory whatif` breaks machines, lets people be ill or leave and adds rush orders, and says what that costs a week with the expert rule and the network (E07-S02). A click on a person comes with E20-S02.
 The website has two factories (E19-S03): a menu in the title goes from the small one to the mega factory, a large hall in 3D with robots, a paint tunnel and assembly stations. The expert rule runs it, because
 no network has learned there yet (Q30). It loads only for whoever opens it, and stays smooth.
