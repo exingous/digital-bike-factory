@@ -1,9 +1,9 @@
-// The jams of a week, as `bikefactory run` counts them (src/bikefactory/results.py). Bikes that found no
-// place before the same step, together or one after the other, are one jam.
+// The jams of a week, as `bikefactory run` counts them: rust/src/counted.rs says which bikes are one jam,
+// and how long each machine stood still.
 // No words, no drawing and no React here.
 
 import type { Floor } from "./day.ts";
-import { type Block, MINUTES_PER_DAY, type Moves } from "./moves.ts";
+import type { Block, Moves } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 import type { Played } from "./weeks.ts";
 import { waitingAt } from "./why.ts";
@@ -14,18 +14,12 @@ export type Jam = { from: number; first: number[]; machines: number[] };
 
 export function jamAt({ blocks }: Moves, step: number, minute: number): Jam | undefined {
   const known = blocks.filter(({ before, from }) => before === step && from <= minute);
-  let [from, until] = [0, -1];
-  for (const block of known) {
-    if (block.from > until) from = block.from;
-    until = Math.max(until, block.until);
-  }
-  if (until <= minute) return undefined;
+  const now = known.filter(({ until }) => until > minute);
+  if (now.length === 0) return undefined;
+  const jam = known.filter((block) => block.jam === now[0].jam);
+  const [{ from }] = jam; // they are in order of time
   const machines = (some: Block[]) => [...new Set(some.map(({ machine }) => machine))];
-  return {
-    from,
-    first: machines(known.filter((block) => block.from === from)),
-    machines: machines(known.filter((block) => block.until > minute)),
-  };
+  return { from, first: machines(jam.filter((b) => b.from === from)), machines: machines(now) };
 }
 
 /** How long machines stood still because their bike could not leave, in opening minutes of the whole
@@ -36,51 +30,18 @@ export type Waits = {
   machines: number[]; // the same minutes, by the machine that stood still
 };
 
-export function waitsOf(factory: Factory, { blocks, repairs }: Moves): Waits {
+export function waitsOf(factory: Factory, { blocks }: Moves): Waits {
   const waits: Waits = {
     before: factory.areas.map(() => 0),
     cart: 0,
     machines: factory.machines.map(() => 0),
   };
-  // Of several bikes on one machine, a minute counts for the first one that got away. So each machine
-  // has its times that counted already, one after the other.
-  const counted: Span[][] = factory.machines.map(() => []);
-  for (const { machine, before, from, until } of blocks.toSorted((a, b) => a.number - b.number)) {
-    const own = counted[machine];
-    const others = own.splice(own.findLastIndex((span) => span.until < from) + 1);
-    own.push({ from: Math.min(from, ...others.map((span) => span.from)), until });
-    let minutes = 0;
-    for (const span of without({ from, until }, [...others, ...repairs[machine]])) {
-      minutes += openMinutes(factory, span.from, span.until);
-    }
-    waits.machines[machine] += minutes;
-    if (before === undefined) waits.cart += minutes;
-    else waits.before[before] += minutes;
+  for (const { machine, before, lost } of blocks) {
+    waits.machines[machine] += lost;
+    if (before === null) waits.cart += lost;
+    else waits.before[before] += lost;
   }
   return waits;
-}
-
-type Span = { from: number; until: number };
-
-/** What is left of this time without the others. */
-function without(time: Span, others: Span[]): Span[] {
-  let left = [time];
-  for (const { from, until } of others) {
-    left = left
-      .flatMap((span) => [
-        { from: span.from, until: Math.min(span.until, from) },
-        { from: Math.max(span.from, until), until: span.until },
-      ])
-      .filter((span) => span.from < span.until);
-  }
-  return left;
-}
-
-function openMinutes({ numbers }: Factory, from: number, until: number): number {
-  const open = numbers.open_minutes;
-  const before = (minute: number) =>
-    Math.floor(minute / MINUTES_PER_DAY) * open + Math.min(minute % MINUTES_PER_DAY, open);
-  return before(until) - before(from);
 }
 
 /** The late bikes that wait before these steps, or on a machine for a place there, and what one more
