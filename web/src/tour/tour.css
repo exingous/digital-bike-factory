@@ -1,0 +1,15 @@
+/* The sentence about what the network brings (Claim.tsx). */
+
+header .claim {
+  color: var(--ink);
+}
+.claim strong {
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.claim small {
+  color: var(--quiet);
+  font-size: 12px;
+}

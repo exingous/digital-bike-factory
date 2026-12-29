@@ -8,6 +8,7 @@ import os
 import queue
 import re
 import shutil
+import statistics
 import subprocess
 import threading
 from collections.abc import Iterator
@@ -21,6 +22,7 @@ import pytest
 from random_days import m3_when_full
 from what_happened import money_at, numbers_at, play
 
+from bikefactory.aim import aim
 from bikefactory.cli import main
 from bikefactory.factory import load_factory
 from bikefactory.genetic import JUDGING_WEEKS, begin_evolution, duel, evolve
@@ -149,6 +151,7 @@ def visit(
     *flags: str,
     room: str | None = None,
     is_outdated: bool = False,
+    is_calm: bool = True,
 ) -> list[dict[str, Any]]:
     """What a visitor sees who does these steps. Any complaint of the browser is a failure.
     `room`: the address of a training room that serves the folder, to visit that instead.
@@ -194,7 +197,8 @@ def visit(
             ),
             # Its own 3D, without a graphics chip: the same on every computer.
             *("--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--window-size=1000,700"),
-            "--force-prefers-reduced-motion",  # so the page waits until somebody presses Play
+            # So the page waits until somebody presses Play.
+            *(["--force-prefers-reduced-motion"] if is_calm else []),
             *flags,
             f"{room or f'{here}{folder.name}/'}visit.html{address}",
         ]
@@ -232,6 +236,31 @@ def rows(
 def published_training() -> Training:
     file = ROOT / "data/network-training.json"
     return Training.model_validate_json(file.read_text("utf-8"))
+
+
+def test_the_first_page_plays_by_itself_and_says_what_the_network_brings(website: Path) -> None:
+    steps = """
+      await until(isPlayed);
+      look();
+      const clock = one(".clock strong").textContent;
+      await until(() => one(".clock strong").textContent !== clock);
+    """
+
+    [first] = visit(website, "?week=1", steps, "--disable-3d-apis", is_calm=False)
+
+    factory = load_factory(ROOT / "data/factory.json")
+    rules = [load_network(ROOT / "data/network.json").rule]
+    rules += [load_expert(ROOT / "data/expert-rule.json").rule]
+    # The first 100 weeks that visitors can watch, played by both. Nobody learned from them.
+    network, expert = play_many(Runs(factory, "website").started(range(1, 101)), rules)
+    gaps = [aim(one) - aim(other) for one, other in zip(network, expert, strict=True)]
+    more = statistics.fmean(gaps)
+    margin = 1.984 * statistics.stdev(gaps) / math.sqrt(len(gaps))  # 95%, Student with 99
+    if abs(more) <= margin:
+        assert "about as much as the expert rule" in first["about"]
+    else:
+        word = "more" if more > 0 else "less"
+        assert f"it earns ${abs(more):,.0f} {word} than the expert rule" in first["about"]
 
 
 def test_a_visitor_changes_who_runs_the_factory_and_the_week_but_not_the_view(

@@ -121,6 +121,9 @@ export type Method = {
   waits?: string;
   /** It learned with orders that were not like the ones of this factory. */
   otherOrders?: boolean;
+  /** Only the network of the website: what it earns more than the expert rule, in whole dollars, on
+   * average over `runs` of `weeks` of orders that nobody had met, with the 95% margin. */
+  gain?: { weeks: number; runs: number; more: number; margin: number };
 };
 /** A name, a list of weights, or the settings of the expert rule: only Rust looks inside. */
 type Rule = string | number[] | Record<string, number> | NetworkRule;

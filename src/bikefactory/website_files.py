@@ -5,6 +5,7 @@ hands these numbers to the same Rust code, as they are. web/src/simulator.ts des
 """
 
 import json
+import math
 import re
 from collections.abc import Mapping
 from pathlib import Path
@@ -13,6 +14,7 @@ from typing import get_args
 import bikefactory_core
 
 from bikefactory.aim import aim, aim_for_page
+from bikefactory.comparison import difference
 from bikefactory.factory import DataError, Factory, _load, load_factory
 from bikefactory.genetic import JUDGING_WEEKS
 from bikefactory.learning import Training
@@ -38,6 +40,9 @@ from bikefactory.simulator import average, play_many, rule_for_rust
 FACTORY = Path("data/factory.json")
 MEGA_FACTORY = Path("data/mega-factory.json")
 FOLDER = Path("web/src/files")
+# The weeks that say what the network brings, on the first page. Visitors watch the first of them.
+# Nobody learned from them, and no network was chosen by them.
+CLAIM_WEEKS = range(1, 101)
 
 
 def website_files() -> Mapping[str, str]:
@@ -48,6 +53,7 @@ def website_files() -> Mapping[str, str]:
         "mega-factory.json": factory_for_page(load_factory(MEGA_FACTORY)),
         "methods.json": [
             {
+                **({"gain": gain_over_expert(factory)} if name == "network" else {}),
                 "name": name,
                 "title": ABOUT[name].title[0].upper() + ABOUT[name].title[1:],
                 "rule": rule_for_rust(method_called(name).rule),
@@ -61,6 +67,21 @@ def website_files() -> Mapping[str, str]:
     files["learning.json"] = learning_for_page(factory)
     return {
         name: json.dumps(content, separators=(",", ":")) + "\n" for name, content in files.items()
+    }
+
+
+def gain_over_expert(factory: Factory) -> dict[str, int]:
+    """How much more than the expert rule the network earns on the same weeks, on average, with the
+    95% margin of that average. Below 0: it earns less. In whole dollars, over `weeks` of orders."""
+    runs = Runs(factory, "website").started(CLAIM_WEEKS)
+    rules = [method_called("network").rule, method_called("expert").rule]
+    network, expert = ([aim(run) for run in played] for played in play_many(runs, rules))
+    gap = difference(network, expert, decimals=0)
+    return {
+        "weeks": WEEKS,
+        "runs": len(CLAIM_WEEKS),
+        "more": int(gap.average),
+        "margin": math.ceil(gap.margin),
     }
 
 

@@ -25,6 +25,7 @@ import { StockPanel } from "./StockPanel.tsx";
 import { type Factory, type Method, OtherVersion } from "./simulator.ts";
 import { ThingPanel, titleOf } from "./ThingPanel.tsx";
 import { type Time, useTime } from "./time.ts";
+import { Claim } from "./tour/Claim.tsx";
 import { type Coming, useHall } from "./useHall.tsx";
 import { WeekPanel } from "./WeekPanel.tsx";
 import type { Choice, Game, Played, Weeks } from "./weeks.ts";
@@ -141,6 +142,12 @@ export function Page(props: {
   };
   const askedMachine =
     open?.what === "thing" ? factory.machines.findIndex(({ sign }) => sign === open.thing) : -1;
+  // What it brings is about the trained network, not about how it was on the way there.
+  const { moment } = game.choice;
+  const gain =
+    moment && moment.generation !== moment.learning.published
+      ? undefined
+      : playerCalled("network").gain;
   const label = inWords(floorOf(now), clock(factory, now - morning));
   const cartRule = cartRuleAt(moves, now);
 
@@ -198,17 +205,21 @@ export function Page(props: {
               ) : site.size === "mega" ? (
                 `It has orders for ${props.factory.bikesPerDay.toLocaleString("en-US")} bikes a day. No neural network has learned here yet.`
               ) : wanted.who === "network" ? (
-                <button
-                  type="button"
-                  className="ask"
-                  title="See how it learned"
-                  aria-expanded={open?.what === "learning"}
-                  onClick={() =>
-                    setOpen(open?.what === "learning" ? undefined : { what: "learning" })
-                  }
-                >
-                  {aboutNow(playerCalled("network"), game.choice.moment)}
-                </button>
+                <>
+                  {aboutNow(playerCalled("network"), moment)}{" "}
+                  {gain && <Claim {...{ factory, gain }} />}{" "}
+                  <button
+                    type="button"
+                    className="ask"
+                    title="See how it learned"
+                    aria-expanded={open?.what === "learning"}
+                    onClick={() =>
+                      setOpen(open?.what === "learning" ? undefined : { what: "learning" })
+                    }
+                  >
+                    See how it learned
+                  </button>
+                </>
               ) : (
                 aboutNow(playerCalled(wanted.who))
               ))}
