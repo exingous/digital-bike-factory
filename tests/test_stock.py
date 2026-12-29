@@ -22,7 +22,7 @@ from test_money import a_day, one_worker
 from bikefactory.cli import main
 from bikefactory.factory import Factory, FactoryError, load_factory
 from bikefactory.orders import MINUTES_PER_DAY, Day, bikes_in_a_row
-from bikefactory.rules import Rule, load_expert, new_network
+from bikefactory.rules import ExpertSettings, Rule, load_expert, new_network
 from bikefactory.runs import Runs
 from bikefactory.simulator import (
     Delivery,
@@ -158,12 +158,16 @@ def test_a_bike_never_waits_for_material_that_it_does_not_need() -> None:
     assert finished["day 1 O2"] == 2 * MINUTES_PER_DAY + 60
 
 
-def test_what_came_in_was_used_or_is_left_on_many_random_runs() -> None:
+# The published rule, and the same one as it is tuned where there is stock: it leaves room.
+@pytest.mark.parametrize("leaves_room", [False, True])
+def test_what_came_in_was_used_or_is_left_on_many_random_runs(leaves_room: bool) -> None:
     """Each material is followed through the whole log. If the warehouse is large enough, every bike
     is finished: none waits for ever for something that is never bought."""
     met: Counter[str] = Counter()
     large = load_factory(WITH_STOCK)
-    expert = load_expert(ROOT / "data/expert-rule.json").rule
+    published = load_expert(ROOT / "data/expert-rule.json").rule
+    assert isinstance(published, ExpertSettings)
+    expert = published.model_copy(update={"leaves_room_for_each_material": leaves_room})
     for seed in range(300):  # the last 100 have large machines (D-063)
         luck = random.Random(f"stock {seed}")
         if seed < 4:
@@ -203,9 +207,9 @@ def test_what_came_in_was_used_or_is_left_on_many_random_runs() -> None:
                 choose = played.send_mechanic if played.repairs() else played.choose
                 choose(luck.randrange(len(options)))
         if not anything:  # so all that the simple rule wants fits, to the last cent
-            # Very rarely the expert rule fills the warehouse with one material, and then lacks
-            # another one for ever. That happens with ordinary machines too, but not in these runs.
-            if seed < 200 or seed % 2 == 0:
+            # Very rarely the published rule fills the warehouse with one material, and then lacks
+            # another one for ever. A rule that leaves room never does.
+            if leaves_room or seed < 200 or seed % 2 == 0:
                 assert None not in played.finished().values(), seed
             wanted = [k.used_on_a_usual_day * k.about.buy_for_days for k in kinds(factory)]
             first = [e.delivery for e in played.log()[: len(wanted)] if e.what == "bought"]

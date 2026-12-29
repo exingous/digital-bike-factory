@@ -694,7 +694,17 @@ before the mechanic included. It is [a guess about whoever chooses](#a-mechanic-
 
 `data/expert-rule.json` holds how much each thing counts. `bikefactory tune` writes it: it tries
 many settings on tuning runs, keeps the best ones, tries others close to them, and so on. The
-same seed gives the same file.
+same seed gives the same file. Each round is kept in `trainings/`, so a tuning that was stopped goes on with the same
+command.
+
+The factories with everything have settings of their own, `data/expert-rule-with-everything.json` and
+`data/expert-rule-mega-with-everything.json`. A command takes the file beside `data/expert-rule.json` that was tuned for
+exactly its factory, and else that one, with a warning. So after a change of a number, tune again:
+
+```sh
+uv run bikefactory tune --factory data/factory-with-everything.json --save data/expert-rule-with-everything.json
+uv run bikefactory tune --factory data/mega-factory-with-everything.json --save data/expert-rule-mega-with-everything.json
+```
 
 | Setting | In marks |
 |---|---|
@@ -713,6 +723,12 @@ same seed gives the same file.
 | `waits_times_the_colour_change` | not marks: where people may [wait on purpose](#waiting-on-purpose), so many times the minutes of a change of colour, for a machine in the right colour. `tune` leaves it at 2 |
 | `days_to_spare` | not marks: of [a material](#material-and-the-warehouse) that 100 bikes a day need, it wants enough for so many days ([of this season](#orders-that-go-up-and-down)) more than a delivery takes. With a quarter of the bikes, twice as many. Without this setting the simple rule buys |
 | `express_days_to_spare` | the same for what it buys by express |
+| `leaves_room_for_each_material` | yes or no: it never fills the warehouse so far that one bike's worth of another material could not come in. Without it, a tight warehouse can fill up and a bike waits for ever |
+| `bikes_may_wait_beside` | yes or no: what it says every morning where [bikes may wait beside their machine](#bikes-beside-their-machine) |
+| `lends_only_if_two_stay` | yes or no: it only converts a machine away from a step that keeps two which work |
+| `takes_lent_machines_back` | yes or no: what it converted goes back as soon as the step that it stands in does without it |
+
+`tune` doesn't draw the last three: it tries each both ways on 96 runs of its own, early and again at the end.
 
 In `data/factory.json` nobody buys, so the last two were tuned on their own, where somebody does. This keeps all the others as they
 are and takes a few minutes:

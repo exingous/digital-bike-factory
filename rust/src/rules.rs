@@ -362,6 +362,9 @@ mod tests {
             days_to_spare: None,
             express_days_to_spare: None,
             bikes_may_wait_beside: false,
+            lends_only_if_two_stay: false,
+            takes_lent_machines_back: false,
+            leaves_room_for_each_material: false,
         }
     }
 

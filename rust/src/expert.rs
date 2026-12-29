@@ -20,15 +20,15 @@
 
 use crate::buying::{self, Purchase};
 use crate::choices::{Trio, free_mechanics, waiting_repairs};
-use crate::conversion::{Conversion, Exchange};
-use crate::factory::Factory;
+use crate::conversion::{Conversion, Exchange, how_many_work};
+use crate::factory::{Factory, NO_STEP};
 use crate::facts::work_left;
 use crate::floor::{Bike, Floor, MachineState};
 use crate::later::{machines_free_in, right_colour_in};
 use crate::outlook::minutes_out;
 use crate::score::open_minutes_until;
 use crate::sooner::{Help, Sooner};
-use crate::stock::{MaterialNumbers, buys_for};
+use crate::stock::{MaterialNumbers, StockNumbers, buys_for};
 
 /// How much each thing counts, in marks. Found by `bikefactory tune`, in `data/expert-rule.json`.
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
@@ -72,9 +72,20 @@ pub struct ExpertSettings {
     pub express_days_to_spare: Option<f64>,
 
     /// Finished bikes may wait beside their machine (D-075): what it says every morning, the whole run. Only
-    /// asked in a factory with that rule. Not tuned.
+    /// asked in a factory with that rule.
     #[cfg_attr(feature = "python", pyo3(default))]
     pub bikes_may_wait_beside: bool,
+    /// A machine is only converted away from a step that keeps two which work. With one left, its
+    /// next breakdown stops the step.
+    #[cfg_attr(feature = "python", pyo3(default))]
+    pub lends_only_if_two_stay: bool,
+    /// What it converted goes back as soon as the step that it stands in does without it.
+    #[cfg_attr(feature = "python", pyo3(default))]
+    pub takes_lent_machines_back: bool,
+    /// It never fills the warehouse so far that one bike's worth of some material could not come in,
+    /// see `leaving_room`. Not tuned: a safety that costs nothing where there is room.
+    #[cfg_attr(feature = "python", pyo3(default))]
+    pub leaves_room_for_each_material: bool,
 }
 
 /// What to buy this morning of this material (D-065): enough for the days until the next delivery
@@ -103,12 +114,47 @@ pub fn buys(
         .sum();
     let share = (stock.warehouse_cm3 as f64 / room as f64).min(1.0);
     let about = &stock.materials[material];
-    let level = |by_express| about.for_days(share * enough(about, by_express), season);
+    let careful = settings.leaves_room_for_each_material;
+    let level = |by_express| {
+        let amount = about.for_days(share * enough(about, by_express), season);
+        // At least a bike's worth, also in a warehouse that is far too small for all.
+        amount.max(if careful { about.one_bike() } else { 0 })
+    };
     let levels = Purchase {
         by_express: level(true),
         normally: level(false),
     };
-    Some(buying::fill_up(factory, floor, material, levels))
+    let wanted = buying::fill_up(factory, floor, material, levels);
+    Some(if careful {
+        leaving_room(stock, floor, material, wanted)
+    } else {
+        wanted
+    })
+}
+
+/// Never so much that one bike's worth of another material could not come in any more. Without this,
+/// the warehouse could fill up with what is only used after the material that ran out, and a bike
+/// would wait for that one for ever.
+fn leaving_room(
+    stock: &StockNumbers,
+    floor: &Floor,
+    material: usize,
+    wanted: Purchase,
+) -> Purchase {
+    let mut room = stock.warehouse_cm3;
+    for (other, (about, here)) in stock.materials.iter().zip(&floor.stock).enumerate() {
+        let mut keeps = here.with_what_is_on_the_way();
+        if other != material {
+            keeps = keeps.max(about.one_bike());
+        }
+        room = room.saturating_sub(about.cm3(keeps));
+    }
+    let fits = stock.materials[material].fits_in(room);
+    let by_express = wanted.by_express.min(fits);
+    Purchase {
+        by_express,
+        normally: wanted.normally.min(fits - by_express),
+    }
 }
 
 /// The conversions that are worth a thought, as their places in the list: one at most for each step
@@ -116,13 +162,23 @@ pub fn buys(
 /// week. That step must keep another machine that works. And none while a repair waits: that comes
 /// first.
 pub fn sensible_conversions(factory: &Factory, floor: &Floor, all: &[Exchange]) -> Vec<usize> {
+    one_for_each_missing_step(factory, floor, all, |exchange| exchange.keeps_one)
+}
+
+/// The same, of those that `may` be done.
+fn one_for_each_missing_step(
+    factory: &Factory,
+    floor: &Floor,
+    all: &[Exchange],
+    may: impl Fn(&Exchange) -> bool,
+) -> Vec<usize> {
     if waiting_repairs(floor).count() > 0 {
         return Vec::new();
     }
     let busy_without = |place: usize| all[place].old_step_without_it[1];
     let one_for = |&to: &usize| {
         let to_it =
-            (0..all.len()).filter(|&place| all[place].conversion.to == to && all[place].keeps_one);
+            (0..all.len()).filter(|&place| all[place].conversion.to == to && may(&all[place]));
         // Of equal ones, `min_by` takes the first.
         to_it.min_by(|&a, &b| busy_without(a).total_cmp(&busy_without(b)))
     };
@@ -133,20 +189,42 @@ pub fn sensible_conversions(factory: &Factory, floor: &Floor, all: &[Exchange]) 
 /// The steps with fewer machines than usual: one is broken for long, or was converted. A machine
 /// that is being converted counts as one of its new step.
 fn steps_that_miss_a_machine(factory: &Factory, floor: &Floor) -> Vec<usize> {
+    let there = machines_of_each_step(factory, floor, None);
+    let usual = &factory.numbers.machine_steps;
+    (0..factory.numbers.places.len())
+        .filter(|&step| there[step] < usual.iter().filter(|&&other| other == step).count())
+        .collect()
+}
+
+/// How many machines each step has that work, or will soon: not those that are missed for long.
+/// `but`: not this one.
+fn machines_of_each_step(factory: &Factory, floor: &Floor, but: Option<usize>) -> Vec<usize> {
     let numbers = &factory.numbers;
+    let mut there = vec![0; numbers.places.len()];
     let Some(rules) = &numbers.conversions else {
-        return Vec::new();
+        return there;
     };
     let minutes_out = minutes_out(factory, floor);
-    let machines = floor.machines.iter().zip(minutes_out);
-    let there: Vec<usize> = machines
-        .filter(|(_, minutes)| *minutes < rules.missed_after_minutes as f64)
-        .map(|(machine, _)| machine.step)
-        .collect();
-    let how_many = |steps: &[usize], step| steps.iter().filter(|&&other| other == step).count();
-    (0..numbers.places.len())
-        .filter(|&step| how_many(&there, step) < how_many(&numbers.machine_steps, step))
-        .collect()
+    for (place, (machine, minutes)) in floor.machines.iter().zip(minutes_out).enumerate() {
+        // One that is not in the hall has no step: not delivered yet, or sold.
+        let is_missed = minutes >= rules.missed_after_minutes as f64;
+        if Some(place) != but && !is_missed && machine.step != NO_STEP {
+            there[machine.step] += 1;
+        }
+    }
+    there
+}
+
+/// A converted machine whose own step it goes back to, from a step that has all its machines again
+/// without it.
+fn lent_and_not_needed(factory: &Factory, floor: &Floor, all: &[Exchange]) -> Option<usize> {
+    let usual = &factory.numbers.machine_steps;
+    all.iter().position(|exchange| {
+        let Conversion { machine, from, .. } = exchange.conversion;
+        exchange.goes_back
+            && machines_of_each_step(factory, floor, Some(machine))[from]
+                >= usual.iter().filter(|&&other| other == from).count()
+    })
 }
 
 /// The sensible conversion that eases the factory the most, if it is enough. The old step gets
@@ -161,7 +239,17 @@ pub fn choose_conversion(
     let mut best = None;
     let mut most = settings.conversion_must_ease;
     let exchanges = Exchange::all(factory, floor, conversions);
-    for place in sensible_conversions(factory, floor, &exchanges) {
+    if settings.takes_lent_machines_back && waiting_repairs(floor).count() == 0 {
+        let back = lent_and_not_needed(factory, floor, &exchanges);
+        if back.is_some() {
+            return back;
+        }
+    }
+    let may = |exchange: &Exchange| {
+        let two_stay = || how_many_work(factory, floor, exchange.conversion.from) > 2;
+        exchange.keeps_one && (!settings.lends_only_if_two_stay || exchange.goes_back || two_stay())
+    };
+    for place in one_for_each_missing_step(factory, floor, &exchanges, may) {
         let exchange = &exchanges[place];
         let busiest = |busy: [f64; 2]| busy[0].max(busy[1]);
         let then = busiest(exchange.new_step_with_it).max(busiest(exchange.old_step_without_it));
