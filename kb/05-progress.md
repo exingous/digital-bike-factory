@@ -100,7 +100,11 @@ People are ill by chance (E20-S04), in data/factory-with-ill-people.json: about 
 the mega factory $4,112 ± 908. No bike is late, but the last one is finished 9 open hours later, and Sand has only 2 people in each shift. So lessons (E20-S03) have something to win.
 One person teaches another (E20-S03), in data/factory-with-lessons.json: 20 lessons, then alone and slow at first. The network and the genetic
 algorithm choose whom, what and when; the report and the 3D show it (the learner holds a notebook). The numbers of a lesson are invented (D-069).
-`bikefactory whatif` breaks machines, lets people be ill or leave and adds rush orders, and says what that costs a week with the expert rule and the network (E07-S02). A click on a person comes with E20-S02.
+`bikefactory whatif` breaks machines, lets people be ill or leave and adds rush orders, and says what that costs a week with the expert rule and the network (E07-S02).
+A click on a person says what they can do and who can take over, and plays the same weeks without them (E20-S02). With the network in charge Noah
+leaving costs $31,818 ± 884 a week, and Nora learning Sand saves $24,159 ± 735 of it. The wage goes on, so nobody looks like money to save (D-064).
+Finished bikes may wait beside their machine when somebody says so in the morning (E15-S12, D-075), in data/factory-with-bikes-beside.json: with the
+expert rule +$1,018 ± 233 a week in the small factory. The page says today's rule under the title, and one sees the bikes that wait.
 The website has two factories (E19-S03): a menu in the title goes from the small one to the mega factory, a large hall in 3D with robots, a paint tunnel and assembly stations. The expert rule runs it, because
 no network has learned there yet (Q30). It loads only for whoever opens it, and stays smooth.
 One sees the warehouse (E21-S04): shelves behind the hall that are as full as it is, a truck when something is delivered, a sign when a material is missing. The reputation stands beside the

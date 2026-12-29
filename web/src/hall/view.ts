@@ -8,8 +8,8 @@ import { type Focus, middleOf, spotOf, thingAt, WAREHOUSE } from "../focus.ts";
 import { MINUTES_PER_DAY, type Moves } from "../moves.ts";
 import type { WarehouseAt } from "../shelves.ts";
 import type { Factory, Square } from "../simulator.ts";
-import { type Walks, walksOf } from "../walks.ts";
-import { bikeIn } from "../why.ts";
+import { spotsOfPeople, type Walks, walksOf } from "../walks.ts";
+import { bikeIn, personIn, thingOfPerson } from "../why.ts";
 import { Areas } from "./areas.ts";
 import { Bikes } from "./bikes.ts";
 import { Building, boundsOf } from "./building.ts";
@@ -26,6 +26,7 @@ import { Van } from "./van.ts";
 import { Warehouse } from "./warehouse.ts";
 
 const HEAD = 0.5; // above a machine: there its sign stands
+const PERSON = 0.48; // how high a figure is, before it is made larger or smaller
 
 /** What the page shows now. */
 export type Scene = {
@@ -56,6 +57,7 @@ export class View {
   private warehouse?: Warehouse; // in a factory with stock
   private spotlight!: Spotlight;
   private walks: Walks = { workers: [], mechanics: [] };
+  private figure = 1; // how large people are drawn
   private worked = 3; // seconds that the machines have moved
   private last?: Scene;
   private isMoving = false; // a wall sinks or rises
@@ -95,6 +97,7 @@ export class View {
     const large = this.large === "comes" ? undefined : this.large;
     const models = new Models(factory, this.kinds, large);
     const places = new Places(factory, models);
+    this.figure = 1.17 * models.size; // as in people.ts
     this.building = new Building(factory, materials);
     this.carts = new Carts(factory, materials);
     this.warehouse = factory.materials && new Warehouse(factory, materials);
@@ -209,7 +212,8 @@ export class View {
     };
     for (const part of this.parts) part.draw(moment);
     this.edge.empty();
-    if (chosen && chosen !== WAREHOUSE && bikeIn(chosen) === undefined) {
+    const isPlace = chosen !== WAREHOUSE && bikeIn(chosen) === undefined;
+    if (chosen && isPlace && personIn(chosen) === undefined) {
       const [x, z] = middleOf(this.factory, chosen);
       this.edge.add(placed([x, 0, z]));
     }
@@ -244,24 +248,58 @@ export class View {
   /** Where the words above this machine, area or bike are on the screen, in pixels. */
   onScreen(thing: string): [x: number, y: number] | undefined {
     const { factory, last } = this;
-    const bike = bikeIn(thing);
+    const [bike, person] = [bikeIn(thing), personIn(thing)];
     const at =
-      bike === undefined
-        ? middleOf(factory, thing)
-        : last && spotOf(factory, last.moves, bike, last.now);
+      person !== undefined
+        ? this.spotOfPerson(person)
+        : bike === undefined
+          ? middleOf(factory, thing)
+          : last && spotOf(factory, last.moves, bike, last.now);
     if (at === undefined) return undefined;
     const isMachine = factory.machines.some(({ sign }) => sign === thing);
     const shelves = thing === WAREHOUSE ? this.warehouse : undefined;
-    const high = shelves ? 1.02 : isMachine || bike !== undefined ? HEAD : 0.3;
-    const point = new THREE.Vector3(shelves?.signAt ?? at[0], high, at[1] - 0.1).project(
-      this.eye.camera,
-    );
+    let high = shelves ? 1.02 : isMachine || bike !== undefined ? HEAD : 0.3;
+    if (person !== undefined) high = PERSON * this.figure;
+    return this.pointOnScreen(shelves?.signAt ?? at[0], high, at[1] - 0.1);
+  }
+
+  private pointOnScreen(x: number, y: number, z: number): [x: number, y: number] {
+    const point = new THREE.Vector3(x, y, z).project(this.eye.camera);
     const [width, height] = this.size;
     return [((point.x + 1) / 2) * width, ((1 - point.y) / 2) * height];
   }
 
-  /** The machine, the area or the bike at this point of the screen. */
+  /** Everybody who can be seen in the last picture. */
+  private people() {
+    const { last, walks } = this;
+    return last ? spotsOfPeople(this.factory, walks, last.now - Math.floor(last.now)) : [];
+  }
+
+  private spotOfPerson(name: string): Point | undefined {
+    return this.people().find((one) => one.name === name)?.at;
+  }
+
+  /** Whose figure is at this point of the screen, from the feet to the head. */
+  private personAt(x: number, y: number): string | undefined {
+    let [nearest, distance] = [undefined as string | undefined, Number.POSITIVE_INFINITY];
+    for (const { name, at } of this.people()) {
+      const [fx, fy] = this.pointOnScreen(at[0], 0, at[1]);
+      const [hx, hy] = this.pointOnScreen(at[0], PERSON * this.figure, at[1]);
+      const [dx, dy] = [hx - fx, hy - fy];
+      const along = Math.min(Math.max(((x - fx) * dx + (y - fy) * dy) / (dx * dx + dy * dy), 0), 1);
+      const far = Math.hypot(x - fx - along * dx, y - fy - along * dy);
+      // As wide as the figure, and never too small for a finger.
+      if (far < Math.max(0.3 * Math.hypot(dx, dy), 7) && far < distance) {
+        [nearest, distance] = [name, far];
+      }
+    }
+    return nearest === undefined ? undefined : thingOfPerson(nearest);
+  }
+
+  /** The person, the machine, the area or the bike at this point of the screen. */
   thingAt(x: number, y: number): string | undefined {
+    const person = this.personAt(x, y);
+    if (person !== undefined) return person;
     const at = this.floorAt(x, y);
     if (at === undefined || this.last === undefined) return undefined;
     const { moves, floorOf, now } = this.last;

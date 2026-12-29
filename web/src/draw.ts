@@ -374,10 +374,59 @@ function drawNewColour(
 }
 
 /** Below the hall: everybody on shift has a spot here. It is empty while they are at a machine. */
+const ROOM_FOR_WORDS = 3.35; // squares, at the left of the room below the hall
+
+/** Where below the hall everybody on shift has a place, in squares of the map: a figure, or only a dot
+ * while at work. */
+function belowTheHall({ squares }: Factory, { workers, mechanics }: Floor) {
+  const [left, wide] = [0.95, squares[0].length - 1.9];
+  const y = squares.length - 0.95 + 0.12 + 0.37;
+  const on = (people: Person[]) => people.flatMap((one, number) => (one.onShift ? [number] : []));
+  const pitch = (wide - ROOM_FOR_WORDS - 1.7) / Math.max(on(workers).length, 1);
+  return {
+    ...{ left, wide, y },
+    workers: on(workers).map((number, place) => ({
+      number,
+      x: left + ROOM_FOR_WORDS + (place + 0.5) * pitch,
+    })),
+    mechanics: on(mechanics).map((number) => ({ number, x: left + wide - 0.7 })),
+  };
+}
+
+/** Everybody who is in the picture, in squares of the map: at a machine, and below the hall. */
+export function peopleInPicture(factory: Factory, floor: Floor, width: number) {
+  const named = width / shape(factory).columns >= NAMED;
+  const at = corners(factory);
+  // As drawMachine puts them: a teacher and a learner side by side.
+  const on = (machine: number, name: string, right: number) => {
+    const [x, y] = at.get(factory.machines[machine].sign) ?? [0, 0];
+    return { name, at: [x + right, y + (named ? 0.64 : 0.52)] as Point };
+  };
+  const atMachines = floor.machines.flatMap(({ job }, machine) => {
+    if (job === undefined) return [];
+    const [first, second] = job.workers.map((one) => factory.workers[one]);
+    if (job.lesson === undefined) return [on(machine, first, 0.79)];
+    return [on(machine, first, 0.68), on(machine, second, 0.88)];
+  });
+  const repairing = floor.mechanics.flatMap(({ machine }, one) =>
+    machine === undefined ? [] : [on(machine, factory.mechanics[one], 0.69)],
+  );
+  const room = belowTheHall(factory, floor);
+  const below = (names: string[], places: { number: number; x: number }[]) =>
+    places.map(({ number, x }) => ({ name: names[number], at: [x, room.y] as Point }));
+  return [
+    ...atMachines,
+    ...repairing,
+    ...below(factory.workers, room.workers),
+    ...below(factory.mechanics, room.mechanics),
+  ];
+}
+
 function drawBreakRoom(pen: Pen, factory: Factory, floor: Floor, size: number): void {
-  const left = 0.95 * size;
+  const room = belowTheHall(factory, floor);
+  const left = room.left * size;
   const top = (factory.squares.length - 0.95 + 0.12) * size;
-  const wide = (factory.squares[0].length - 1.9) * size;
+  const wide = room.wide * size;
   const high = 0.74 * size;
   pen.fillStyle = "rgba(255,255,255,.5)";
   pen.beginPath();
@@ -399,20 +448,15 @@ function drawBreakRoom(pen: Pen, factory: Factory, floor: Floor, size: number): 
   const workers = floor.workers.filter((worker) => worker.onShift);
   const free = workers.filter((worker) => worker.machine === undefined);
   const long = size >= NAMED;
-  const room = size * 3.35;
   pen.font = font(long ? size * 0.26 : 11);
   pen.textAlign = "left";
   pen.textBaseline = "middle";
   pen.fillStyle = TEXT;
   const words = `${free.length} free${long ? ` worker${free.length === 1 ? "" : "s"}` : ""}`;
-  pen.fillText(workers.length > 0 ? words : "closed", left + size * 0.2, middle, room);
-  const pitch = (wide - room - size * 1.7) / Math.max(workers.length, 1);
-  workers.forEach((worker, place) => {
-    spot(left + room + (place + 0.5) * pitch, worker, drawPerson);
-  });
-  floor.mechanics.forEach((mechanic) => {
-    if (mechanic.onShift) spot(left + wide - size * 0.7, mechanic, drawMechanic);
-  });
+  const forWords = ROOM_FOR_WORDS * size;
+  pen.fillText(workers.length > 0 ? words : "closed", left + size * 0.2, middle, forWords);
+  for (const { number, x } of room.workers) spot(x * size, floor.workers[number], drawPerson);
+  for (const { number, x } of room.mechanics) spot(x * size, floor.mechanics[number], drawMechanic);
 }
 
 /** What moves between two minutes: the carts, and how far each job is. `speed` is in minutes of the

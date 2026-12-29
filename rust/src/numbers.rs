@@ -236,6 +236,7 @@ pub fn of_page(file: &Value) -> Result<Value, String> {
         "squares": list(&squares, in_row),
         "machines": list(&machines, machine),
         "workers": names("workers"),
+        "mechanics": names("mechanics"),
         "models": names("models"),
         "colours": file.at("new_orders").at("colours").clone(),
         "currency": file.at("money").at("currency").clone(),

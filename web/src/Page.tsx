@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { aboutNow, BRAINS } from "./brains.ts";
+import type { FactoryFile } from "./create/file.ts";
 import { clock, dayName, type Floor, rememberFloors, type State } from "./day.ts";
 import { Legend } from "./FlatPicture.tsx";
 import { about, SIZES, type Size, STARTS } from "./factories.ts";
@@ -9,6 +10,7 @@ import type { View } from "./hall/view.ts";
 import { waitsOf } from "./jams.ts";
 import { MoneyPanel } from "./MoneyPanel.tsx";
 import { factoryAt, MINUTES_PER_DAY } from "./moves.ts";
+import { PersonPanel } from "./person/PersonPanel.tsx";
 import { ReputationPanel } from "./ReputationPanel.tsx";
 import { type About, Results } from "./Results.tsx";
 import { reputationAt } from "./reputation.ts";
@@ -22,7 +24,7 @@ import { type Coming, useHall } from "./useHall.tsx";
 import { WeekPanel } from "./WeekPanel.tsx";
 import type { Choice, Game, Played, Weeks } from "./weeks.ts";
 import { WhyThisOne } from "./why/WhyThisOne.tsx";
-import { bikeIn, orderIn } from "./why.ts";
+import { bikeIn, orderIn, personIn } from "./why.ts";
 import { cartRuleAt } from "./words.ts";
 
 // Wednesday, far enough from the empty factory of Monday morning. Soon the evening shift comes.
@@ -48,6 +50,7 @@ export function Page(props: {
   methods: Method[];
   weeks: Weeks;
   first: Game;
+  file: () => Promise<FactoryFile>; // the whole factory file
   hall?: Coming; // the 3D, if this screen can show it
   /** Opens the page where somebody puts a factory together, with this button. `isShown`: it is that one
    * that plays here, from the first Monday morning on. */
@@ -106,6 +109,17 @@ export function Page(props: {
     if (open?.what !== "thing") return undefined;
     return focusOn({ factory, moves, floor: floorOf(now) }, open.thing);
   }, [open, factory, moves, waits, floorOf, now]);
+  const person = open?.what === "thing" ? personIn(open.thing) : undefined;
+  // "Why this one?" for a machine or a bike.
+  const why = (thing: string) => (
+    <WhyThisOne
+      key={`${thing} ${game.choice.week} ${game.who.method.name}`}
+      {...{ here, thing }}
+      start={game.start}
+      who={game.who.method}
+      expert={methods.find(({ name }) => name === "expert")}
+    />
+  );
   const playerCalled = (who: string) => methods.find(({ name }) => name === who) ?? game.who.method;
   const label = inWords(floorOf(now), clock(factory, now - morning));
   const cartRule = cartRuleAt(moves, now);
@@ -212,19 +226,24 @@ export function Page(props: {
       )}
       {open?.what === "thing" && (
         <SidePanel title={titleOf(factory, open.thing)} onClose={close}>
-          <ThingPanel {...{ here }} thing={open.thing} onAsk={ask}>
-            <WhyThisOne
-              key={`${open.thing} ${game.choice.week} ${game.who.method.name}`}
-              {...{ here }}
-              thing={open.thing}
-              start={game.start}
+          {person === undefined ? (
+            <>
+              <ThingPanel {...{ here }} thing={open.thing} onAsk={ask}>
+                {why(open.thing)}
+              </ThingPanel>
+              <button type="button" className="ask" onClick={() => setOpen({ what: "waits" })}>
+                Where do bikes wait the most?
+              </button>
+            </>
+          ) : (
+            <PersonPanel
+              key={`${person} ${game.who.method.name}`}
+              {...{ here, why }}
+              name={person}
+              file={props.file}
               who={game.who.method}
-              expert={methods.find(({ name }) => name === "expert")}
             />
-          </ThingPanel>
-          <button type="button" className="ask" onClick={() => setOpen({ what: "waits" })}>
-            Where do bikes wait the most?
-          </button>
+          )}
         </SidePanel>
       )}
       {open?.what === "waits" && (

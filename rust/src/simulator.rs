@@ -789,7 +789,6 @@ impl Simulation {
             changes,
             coming,
             closes,
-            surprises,
             ..
         } = &*self.inputs;
         let numbers = &factory.numbers;
@@ -806,7 +805,6 @@ impl Simulation {
         let mut entries = money.entries(
             numbers, changes, coming, &self.log, &came, &finished, &late, *closes, now,
         );
-        surprises.save_wages(&mut entries, money.each_day.wages);
         // At the very end: until then nobody knows how long the customers will stay away.
         if now.is_none() {
             let weeks = self.reputation().unwrap_or_default();

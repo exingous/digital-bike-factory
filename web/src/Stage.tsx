@@ -24,7 +24,7 @@ import type { WarehouseAt } from "./shelves.ts";
 import type { Factory, Square } from "./simulator.ts";
 import { aboutWarehouse, emptyShelf } from "./stock.ts";
 import type { Time } from "./time.ts";
-import { bikeIn } from "./why.ts";
+import { bikeIn, personIn } from "./why.ts";
 import { type Sign, sentence, signsOf } from "./words.ts";
 
 /** What the page asks a picture: which machine, area or bike is at this point, and where one is. In
@@ -76,6 +76,7 @@ export function Stage(props: StageProps) {
   const warehouse = warehouseAt?.(time.now);
   const missing = warehouse && emptyShelf(factory, warehouse);
   const { columns, rows } = shape(factory);
+  const who = personIn(asked);
 
   /** On a new canvas the 3D goes on at the same moment. */
   const comeBack = useCallback(() => {
@@ -160,6 +161,10 @@ export function Stage(props: StageProps) {
         )}
         {(hall || !focus?.heat) &&
           focus?.notes.map((note) => <NoteAbove key={note.of} {...note} />)}
+        {/* The name goes with whoever the panel is about. */}
+        {asked !== undefined && who !== undefined && (
+          <NoteAbove of={asked} text={who} short={who} />
+        )}
         {!isCalm() &&
           time.speed <= FAST &&
           focus === undefined &&
@@ -249,7 +254,9 @@ function Chooser(props: {
   const { factory, chosen, setChosen, onAsk, children } = props;
   const { squares, machines } = factory;
   const last = useRef(machines[0].sign);
-  if (chosen && bikeIn(chosen) === undefined) last.current = chosen;
+  // The arrow keys start from a place: a bike and a person move.
+  if (chosen && bikeIn(chosen) === undefined && personIn(chosen) === undefined)
+    last.current = chosen;
   const press = (event: KeyboardEvent) => {
     const step = STEPS[event.key];
     if (step === undefined) return;

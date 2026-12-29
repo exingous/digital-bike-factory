@@ -1310,7 +1310,7 @@ The same tuning runs are played as they are and then with the change, by the exp
 | Sentence | What happens |
 |---|---|
 | `3 of 5 welding machines down for 4 hours`, `weld-1 down for 3 days` | they stand still for exactly so long, nights included. A job stops, and what is left of it can go on at another machine ([D-022](../kb/04-decisions.md)). `3 of 5` are the first three in the factory file. |
-| `Noah is ill for 5 days`, `Noah leaves` | a worker or a mechanic is missing from the opening on, for so many working days or for good. Whoever is ill is paid, whoever leaves is not. |
+| `Noah is ill for 5 days`, `Noah leaves` | a worker or a mechanic is missing from the opening on, for so many working days or for good. The wage of both goes on: whoever comes instead is paid too. |
 | `10 more rush orders` | they come on top of the others, with sizes, models and deadlines drawn as for other rush orders. They come whatever the reputation is. |
 
 - **When**: `day 8:` or `day 8 at 10:00:` before the sentence. That is also what counts if you leave it out. Day 1 to 15: on these
@@ -1327,6 +1327,10 @@ uv run bikefactory without Noah             # gone for good: half a minute with 
 uv run bikefactory without Noah --days 5    # ill for a week
 ```
 
+On the website, a click on a person opens the same: what this person knows and does now, who can take over, and both questions
+(`web/src/person/`). It plays the same 32 runs with half of the cores of the computer, so the numbers are those of
+`without` with `--rule` set to whoever runs the factory there.
+
 What it costs, who of the same shift can take over each step, which steps only one or two people of the shift know, and which lesson helps most
 ([D-064](../kb/04-decisions.md)). The rules are in `rust/src/absence.rs`.
 
@@ -1334,8 +1338,8 @@ What it costs, who of the same shift can take over each step, which steps only o
   Whoever is gone is missing from the first morning on, and the costs are those of a week.
   A factory that still has time until its orders are due may finish them all on time, but it pays more days of wages and rent for them. So it also says how many working days
   longer they take.
-- **The wage still counts as paid**, also for whoever is gone, because whoever comes instead is paid too. So the number says what the work is worth. (In `whatif` above, whoever
-  leaves is not paid.)
+- **The wage still counts as paid**, also for whoever is gone, because whoever comes instead is paid too. So the number says what the work is worth, and `whatif` above counts the same
+  way.
 - **If it isn't clear that it costs anything**, only that is said, and how much it could be at most. Nothing here ranks people, or says that the factory would be better off
   without somebody.
 - **Which lesson**: for each step that nobody or one other person of the shift knows then, somebody of the shift who doesn't know it learns it, 20 lessons at most. The
