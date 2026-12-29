@@ -242,6 +242,7 @@ pub fn entries(changes: &[Change], log: &[Event], until: u64, open_minutes: u64)
             cents,
             order: None,
             machine: Some(machine),
+            in_work: false,
         }));
     }
     entries

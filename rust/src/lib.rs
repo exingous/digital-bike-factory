@@ -4,6 +4,7 @@
 //! and `browser.rs` only pass numbers in and answers out: no rule is ever written there.
 
 pub mod absence;
+pub mod accounts;
 pub mod advice;
 pub mod beside;
 pub mod buying;

@@ -969,6 +969,15 @@ class Simulation:
         numbers = self._core.summary()
         return None if numbers is None else Summary.of_a_run(numbers, self._weeks)
 
+    def accounts(self) -> "bikefactory_core._Accounts | None":
+        """The money of a run that is over, added up in rust/src/accounts.rs; None without money."""
+        return self._core.accounts()
+
+    def wages_go_on(self) -> tuple[int, int]:
+        """Until which minute wages and rent are paid in a run that is over, and how many days have
+        new orders (D-067)."""
+        return self._core.wages_go_on()
+
     def entries(self) -> list[Entry] | None:
         """Every amount that came in or went out in a run that is over, by time; None if the
         factory file has no money. rust/src/money.rs works them out, for everybody."""

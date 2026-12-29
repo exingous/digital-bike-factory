@@ -89,6 +89,7 @@ fn one_spelling(text: &Bound<PyString>) -> PyResult<String> {
 #[pymodule]
 mod bikefactory_core {
     use crate::absence;
+    use crate::accounts::Accounts;
     use crate::advice;
     use crate::buying::Purchase;
     use crate::call_in::Call;
@@ -110,7 +111,6 @@ mod bikefactory_core {
     use crate::lessons;
     use crate::made_up::{self, BreakdownSize, Kind, LuckNumbers, Pool};
     use crate::map;
-    use crate::money::Reason;
     use crate::needs;
     use crate::network::{self, Network};
     use crate::numbers;
@@ -1249,13 +1249,20 @@ mod bikefactory_core {
             self.0.summary().map(summary_numbers)
         }
 
+        fn accounts(&self) -> Option<Accounts> {
+            self.0.accounts()
+        }
+
+        fn wages_go_on(&self) -> (u64, u64) {
+            self.0.wages_go_on()
+        }
+
         fn entries(&self) -> Option<Vec<EntryNumbers>> {
             let entries = self.0.entries()?.into_iter();
             let numbers = entries.map(|entry| {
-                let reason = reason_name(entry.reason);
                 (
                     entry.minute,
-                    reason,
+                    entry.reason.name(),
                     entry.cents,
                     entry.order,
                     entry.machine,
@@ -1396,34 +1403,6 @@ mod bikefactory_core {
                 ride.fetches,
                 ride.arrives,
             )
-        }
-    }
-
-    fn reason_name(reason: Reason) -> &'static str {
-        match reason {
-            Reason::Sale => "sale",
-            Reason::Materials => "materials",
-            Reason::Late => "late",
-            Reason::Paint => "paint",
-            Reason::Energy => "energy",
-            Reason::RepairParts => "repair parts",
-            Reason::ExpressPart => "express part",
-            Reason::WorkAfterTheShift => "work after the shift",
-            Reason::MechanicStays => "mechanic who stays",
-            Reason::MechanicCalledIn => "mechanic called in",
-            Reason::Conversion => "conversion",
-            Reason::Wages => "wages",
-            Reason::Rent => "rent",
-            Reason::WearOfTheMachines => "wear of the machines",
-            Reason::InsuranceAndOffice => "insurance and office",
-            Reason::ExpressMaterial => "express material",
-            Reason::MaterialLeft => "material left",
-            Reason::LostCustomers => "lost customers",
-            Reason::SeasonalPeople => "seasonal people",
-            Reason::MachineBought => "machine bought",
-            Reason::MachineSold => "machine sold",
-            Reason::WorthOfBought => "worth of a bought machine",
-            Reason::WorthOfSold => "worth of a sold machine",
         }
     }
 

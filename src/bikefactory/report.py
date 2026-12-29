@@ -5,7 +5,7 @@ Every number comes from results.py: this module only lays out text.
 
 import math
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from functools import partial
 from textwrap import fill
 
@@ -65,9 +65,9 @@ def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     log = run.log()
     numbers = run_numbers(factory, days, run)
     at = partial(clock, day_start=factory.opens, several_days=len(days) > 1)
-    parts = [_headline(factory, numbers, days), *_weeks(factory, numbers, run)]
+    parts = [_headline(factory, numbers, days, run), *_weeks(factory, numbers, run)]
     parts += _seasonal_people(factory, run, log)
-    parts += _ill_people(days, numbers, log)
+    parts += _ill_people(run, log)
     parts += _machines(factory, log, at)
     parts += _learned_speeds(run)
     parts += _lessons(factory, run)
@@ -316,7 +316,7 @@ def _stands_at(factory: Factory, bike: Order, log: Sequence[Event]) -> str:
     return f"waiting for {needed[needed.index(did[-1]) + 1]}"
 
 
-def _headline(factory: Factory, numbers: RunNumbers, days: Sequence[Day]) -> str:
+def _headline(factory: Factory, numbers: RunNumbers, days: Sequence[Day], run: Simulation) -> str:
     """The score, and the few numbers to compare two methods by."""
     if numbers.summary is None:
         return "No score: this run has no orders."
@@ -343,9 +343,7 @@ def _headline(factory: Factory, numbers: RunNumbers, days: Sequence[Day]) -> str
         a_week = "" if weeks == 1 else f" a week, for {weeks} weeks of orders"
         profit = f"Profit: {earned}{a_week} (`bikefactory money` says where it comes from)\n"
         if len(days) > 1:
-            finished = {result.bike.id: result.finished for result in numbers.bikes}
-            until = wages_go_on_until(factory, days, finished)
-            profit += f"Wages and rent are paid {until}\n"
+            profit += f"Wages and rent are paid {wages_go_on_until(factory, run)}\n"
     return (
         f"{profit}Score: {numbers.summary.score:.1f} of 100\n"
         f"{how}"
@@ -367,29 +365,17 @@ def _lateness(factory: Factory, minutes: int) -> str:
     return f"{count(days, 'day')} {duration(rest)}" if rest else count(days, "day")
 
 
-def wages_go_on_until(
-    factory: Factory, days: Sequence[Day], finished: Mapping[str, int | None]
-) -> str:
-    """Until when wages and rent are paid (D-067), in words. rust/src/money.rs works them out."""
-    never = sum(end is None for end in finished.values())
+def wages_go_on_until(factory: Factory, run: Simulation) -> str:
+    """Until when wages and rent are paid (D-067), in words. rust/src/money.rs works it out."""
+    never = sum(end is None for end in run.finished().values())
     if never:
         was = "was" if never == 1 else "were"
         return f"until the end of the run, because {count(never, 'bike')} {was} never finished"
-    until = _paid_until(days, finished)
-    last_day = _last_day_with_orders(days)
-    if until == last_day * MINUTES_PER_DAY:
-        return f"until the end of day {last_day}"
+    until, days_with_orders = run.wages_go_on()
+    if until == days_with_orders * MINUTES_PER_DAY:
+        return f"until the end of day {days_with_orders}"
     at = clock(until, factory.opens, several_days=True)
     return f"until the last bike was finished, {at}"
-
-
-def _paid_until(days: Sequence[Day], finished: Mapping[str, int | None]) -> int:
-    ends = [len(days) * MINUTES_PER_DAY if end is None else end for end in finished.values()]
-    return max([_last_day_with_orders(days) * MINUTES_PER_DAY, *ends])
-
-
-def _last_day_with_orders(days: Sequence[Day]) -> int:
-    return max((n for n, day in enumerate(days, start=1) if day.orders), default=len(days))
 
 
 def _weeks(factory: Factory, numbers: RunNumbers, run: Simulation) -> list[str]:
@@ -480,10 +466,10 @@ def _listed(names: Sequence[str]) -> str:
     return " and ".join([", ".join(names[:-1]), names[-1]]) if len(names) > 1 else names[0]
 
 
-def _ill_people(days: Sequence[Day], numbers: RunNumbers, log: Sequence[Event]) -> list[str]:
+def _ill_people(run: Simulation, log: Sequence[Event]) -> list[str]:
     """Who was missing and when, by the first day (D-070). Nobody is once all is done. No total for
     anybody (D-064)."""
-    until = _paid_until(days, {result.bike.id: result.finished for result in numbers.bikes})
+    until, _ = run.wages_go_on()
     times: list[tuple[str, list[int]]] = []  # who, and the days in a row
     for event in log:
         if not isinstance(event, IllEvent) or event.minute >= until:

@@ -19,6 +19,7 @@
 //! Where people may wait on purpose, the answer to `repairs()` and to `trios()` can also be nothing, see
 //! waiting.rs. `may_wait()` says so.
 
+use crate::accounts::{self, Accounts};
 use crate::buying::{self, Purchase};
 use crate::call_in::{Call, possible_call};
 use crate::carts::{Carts, Ride, next_ride, who_rides_along};
@@ -781,6 +782,50 @@ impl Simulation {
     /// itself may be further. From the last closing on, the run is over: then these are all entries.
     pub fn entries_until(&self, minute: u64) -> Option<Vec<Entry>> {
         self.entries_at(Some(minute).filter(|&minute| minute < self.inputs.closes))
+    }
+
+    /// All the money of a run that is over, added up once. `None` without money.
+    pub fn accounts(&self) -> Option<Accounts> {
+        let Inputs {
+            factory,
+            coming,
+            closes,
+            ..
+        } = &*self.inputs;
+        let used = self.log.iter().filter_map(|event| match event.what {
+            What::Used(used) => Some((self.floor.bikes[used.bike].number, used.amount as i64)),
+            _ => None,
+        });
+        Some(accounts::add_up(
+            &factory.numbers,
+            &self.entries()?,
+            coming,
+            &self.came(),
+            &self.finish_minutes(),
+            used,
+            *closes,
+        ))
+    }
+
+    /// Until which minute wages and rent are paid in a run that is over, and how many days have new orders
+    /// (D-067): `money.rs`.
+    pub fn wages_go_on(&self) -> (u64, u64) {
+        let Inputs { coming, closes, .. } = &*self.inputs;
+        money::paid_until(coming, &self.came(), &self.finish_minutes(), *closes)
+    }
+
+    /// What one more working day costs for these late orders at this minute, in cents, by their places in
+    /// the day file. 0 without money.
+    pub fn one_more_day(&self, orders: &[usize], now: u64) -> u64 {
+        let numbers = &self.inputs.factory.numbers;
+        let Some(money) = &numbers.money else {
+            return 0;
+        };
+        let coming = self.inputs.coming.iter();
+        let wanted = coming.filter(|bike| orders.contains(&bike.number));
+        wanted
+            .map(|bike| money.one_more_day(&bike.order, now, numbers.open_minutes))
+            .sum()
     }
 
     fn entries_at(&self, now: Option<u64>) -> Option<Vec<Entry>> {
