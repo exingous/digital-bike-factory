@@ -153,12 +153,14 @@ function Course(props: { state: State; learned: Learned; factory: FactoryFile; c
           <>
             With the {whoLearns(learned)} your factory earns <b>{amount(values[best], AIM)}</b> a
             week
-            {expert !== undefined && (
+            {expert === undefined ? (
+              ", in weeks that it doesn’t learn from."
+            ) : (
               <>
-                , with the expert rule <b>{amount(expert, AIM)}</b>
+                , with the expert rule <b>{amount(expert, AIM)}</b>. Both on the same weeks, and it
+                doesn’t learn from those.
               </>
             )}
-            . Both on the same weeks, and it doesn’t learn from those.
           </>
         )}
       </p>
