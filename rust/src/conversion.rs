@@ -67,6 +67,11 @@ pub fn possible_conversions(factory: &Factory, floor: &Floor) -> Vec<Conversion>
             let (Some(family), MachineState::Free) = (family, this.state) else {
                 continue;
             };
+            // A machine is not rebuilt while a bike waits beside it for room (D-075): made for the
+            // step that the bike waits for, it could block its own way.
+            if this.exit_spot.iter().any(|&bike| floor.has_no_place(bike)) {
+                continue;
+            }
             let stays = factory.stay.contains(&machine);
             let may_become =
                 |to: usize| to != from && (!stays || factory.usually_does(machine, to));

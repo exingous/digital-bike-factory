@@ -36,7 +36,12 @@ _START_FOR_CONVERSIONS = {"conversion_must_ease": (1.0, 1.0)}
 _START_FOR_BUYING = {"days_to_spare": (3.0, 0.5), "express_days_to_spare": (1.0, 0.5)}
 # The second one changes nothing where nobody may wait. It was chosen by playing both factories with
 # few orders and with many (DBF-1514).
-_NOT_TUNED = {"help_must_win_hours": 1.0, "waits_times_the_colour_change": 2.0}
+_NOT_TUNED = {
+    "help_must_win_hours": 1.0,
+    "waits_times_the_colour_change": 2.0,
+    # Good in the small factory, bad in the mega factory (D-075). It was chosen for the small one.
+    "bikes_may_wait_beside": True,
+}
 
 
 def tune(

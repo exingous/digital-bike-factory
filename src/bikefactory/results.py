@@ -67,6 +67,8 @@ class Visit:
     learner: str | None = None  # who learned along (D-069)
     ride: Ride | None = None  # from here to the next step
     missed: tuple[MissingEvent, ...] = ()  # the material that it had to wait for before
+    # Since when it waited beside the machine, and until when (D-075). None: not yet a place there.
+    beside: tuple[int, int | None] | None = None
 
 
 @dataclass(frozen=True)
@@ -288,8 +290,14 @@ def visits(bike: Order, log: Sequence[Event], factory: Factory | None = None) ->
         if isinstance(event, MissingEvent) and event.order == bike.id:
             missed.append(event)
         if isinstance(event, BlockedEvent) and event.order == bike.id:
-            left = event.minute if event.what == "moved on" else None
-            journey[-1] = replace(journey[-1], left=left)
+            visit = journey[-1]
+            if event.what == "put beside":  # it is off the machine, without a place (D-075)
+                journey[-1] = replace(visit, left=event.minute, beside=(event.minute, None))
+            elif event.what == "moved on" and visit.beside:  # now it has its place
+                journey[-1] = replace(visit, beside=(visit.beside[0], event.minute))
+            else:
+                left = event.minute if event.what == "moved on" else None
+                journey[-1] = replace(visit, left=left)
         if isinstance(event, RideEvent) and event.ride.order == bike.id:
             journey[-1] = replace(journey[-1], ride=event.ride)
         if isinstance(event, JobEvent) and event.trio.machine in large:
@@ -514,7 +522,7 @@ def _blocks(end_of_run: int, log: Sequence[Event], downtimes: Sequence[Downtime]
         if isinstance(event, BlockedEvent):
             if event.order in since:
                 spans.append((since.pop(event.order), event.minute))
-            if event.what != "moved on":
+            if event.what in ("blocked", "spot taken"):  # else the machine is free of it
                 since[event.order] = event
     spans += [(event, end_of_run) for event in since.values()]
     counted: dict[str, list[Span]] = {}  # machine -> when it was broken, or counts already

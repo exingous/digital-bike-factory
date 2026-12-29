@@ -20,9 +20,9 @@ const WEEKS: u64 = 3;
 const CHANGE: f64 = 0.05;
 /// How far a number moves in one generation, at most or nearly.
 const STEP: f64 = 0.02;
-/// How much of the numbers about seasonal people and about lessons melts away in each generation. Fewer than nobody
-/// can't come: far below that, every copy asks for nobody too, and there is nothing to learn from. This way a network
-/// that isn't sure comes back to where a small change makes a difference.
+/// How much of the numbers about seasonal people, about lessons and about the rule of the carts melts away in each
+/// generation. Fewer than nobody can't come: far below that, every copy asks for nobody too, and there is nothing to
+/// learn from. This way a network that isn't sure comes back to where a small change makes a difference.
 const MELTS: f64 = 0.05;
 /// Of each number of the network.
 const DECIMALS: u32 = 4;

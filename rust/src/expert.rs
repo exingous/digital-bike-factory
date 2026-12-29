@@ -70,6 +70,11 @@ pub struct ExpertSettings {
     pub days_to_spare: Option<f64>,
     /// The same for what it buys by express, because a normal delivery would come too late.
     pub express_days_to_spare: Option<f64>,
+
+    /// Finished bikes may wait beside their machine (D-075): what it says every morning, the whole run. Only
+    /// asked in a factory with that rule. Not tuned.
+    #[cfg_attr(feature = "python", pyo3(default))]
+    pub bikes_may_wait_beside: bool,
 }
 
 /// What to buy this morning of this material (D-065): enough for the days until the next delivery

@@ -3,12 +3,13 @@
 //! express part or a mechanic from home only paid for, if the sum is above 0. The genetic algorithm finds
 //! the weights.
 
+use crate::beside::Morning;
 use crate::buying::{self, Purchase, Supply};
 use crate::choices::{Repair, Trio};
 use crate::conversion::{Conversion, Exchange};
 use crate::factory::Factory;
 use crate::facts::{
-    AT_ONCE, BUYING_FACTS, BUYING_FACTS_WITH_SEASON, CONVERSION_FACTS,
+    AT_ONCE, BUYING_FACTS, BUYING_FACTS_WITH_SEASON, CART_FACTS, CONVERSION_FACTS,
     CONVERSION_FACTS_WITH_SEASON, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK,
     JOB_LATER_FACTS, Job, LESSON_FACTS, Lasts, Mending, Moment, NEXT_BIKE_FACTS, NextBike,
     REPAIR_FACTS, REPAIR_LATER_FACTS, SEASONAL_FACTS, SOONER_FACTS, Shelves,
@@ -27,6 +28,11 @@ use crate::sooner::{Help, Sooner};
 /// makes most jobs half as long again. If more than 0 were enough, 48 of 48 candidates with small random weights gave
 /// lessons, and lost $24,000 a week: then a training only learns never to teach. With 1 it was 22 of 48.
 const LESSON: f64 = 1.0;
+
+/// To let bikes wait beside their machine, the sum must be above this. Weights that never met the question, and
+/// the first candidates of a training, give 0: no. With more than 0 enough, any change would decide between
+/// never and always.
+const BESIDE: f64 = 0.5;
 
 pub struct Weights {
     job: Vec<f64>,
@@ -56,6 +62,9 @@ pub struct Weights {
     seasonal: Vec<f64>,
     /// Who learns along with a job. Empty if they were learned without lessons: then nobody does.
     lessons: Vec<f64>,
+    /// May bikes wait beside their machine today? Empty if they were learned where nobody asks that: then they
+    /// may not.
+    carts: Vec<f64>,
 }
 
 impl Weights {
@@ -64,7 +73,8 @@ impl Weights {
     /// `JOB_FACTS_WITH_STOCK` and `BUYING_FACTS`, after them maybe those of
     /// `JOB_FACTS_WITH_LARGE` and `NEXT_BIKE_FACTS`, and after them maybe those of `JOB_LATER_FACTS` and
     /// `REPAIR_LATER_FACTS`, and after them maybe those of `CONVERSION_FACTS_WITH_SEASON` and
-    /// `BUYING_FACTS_WITH_SEASON`, and after them maybe those of `SEASONAL_FACTS`, and after them maybe those of `LESSON_FACTS`. One too few would leave a fact out without a
+    /// `BUYING_FACTS_WITH_SEASON`, and after them maybe those of `SEASONAL_FACTS`, and after them maybe those of `LESSON_FACTS`,
+    /// and after them maybe those of `CART_FACTS`. One too few would leave a fact out without a
     /// word, so that is an error. So is a weight that is not a real number, as from a training gone
     /// wrong: such sums can't be compared.
     pub fn new(mut all: Vec<f64>) -> Result<Weights, String> {
@@ -78,6 +88,7 @@ impl Weights {
             with_waiting + CONVERSION_FACTS_WITH_SEASON.len() + BUYING_FACTS_WITH_SEASON.len();
         let with_seasonal = with_season + SEASONAL_FACTS.len();
         let with_lessons = with_seasonal + LESSON_FACTS.len();
+        let with_carts = with_lessons + CART_FACTS.len();
         let published = with_more - NEW_FACTS;
         let known = [
             facts,
@@ -89,6 +100,7 @@ impl Weights {
             with_season,
             with_seasonal,
             with_lessons,
+            with_carts,
             published,
         ];
         if !known.contains(&all.len()) {
@@ -98,7 +110,7 @@ impl Weights {
                  {with_sooner} with express parts and calls too, or {with_stock} with stock too, or \
                  {with_large} with large machines too, or {with_waiting} with waiting too, or \
                  {with_season} with seasons too, or {with_seasonal} with seasonal people too, or \
-                 {with_lessons} with lessons too"
+                 {with_lessons} with lessons too, or {with_carts} with the rule for the carts too"
             ));
         }
         if let Some(place) = all.iter().position(|weight| !weight.is_finite()) {
@@ -124,7 +136,8 @@ impl Weights {
             conversion_in_season.split_off(conversion_in_season.len().min(one_for_each));
         let one_for_each = BUYING_FACTS_WITH_SEASON.len();
         let mut seasonal = buying_in_season.split_off(buying_in_season.len().min(one_for_each));
-        let lessons = seasonal.split_off(seasonal.len().min(SEASONAL_FACTS.len()));
+        let mut lessons = seasonal.split_off(seasonal.len().min(SEASONAL_FACTS.len()));
+        let carts = lessons.split_off(lessons.len().min(LESSON_FACTS.len()));
         let repair = all.split_off(job_facts);
         Ok(Weights {
             job: all,
@@ -141,6 +154,7 @@ impl Weights {
             buying_in_season,
             seasonal,
             lessons,
+            carts,
         })
     }
 
@@ -266,6 +280,11 @@ pub fn who_learns(
     let sums = sums(&weights.lessons, LESSON_FACTS, &lessons);
     let best = highest(could_learn, &sums, |&learner| learner);
     (sums[best] > LESSON).then_some(best)
+}
+
+/// May finished bikes wait beside their machine today (D-075)? Not if they never learned this.
+pub fn lets_bikes_wait_beside(weights: &Weights, floor: &Floor) -> bool {
+    !weights.carts.is_empty() && sum(&weights.carts, CART_FACTS, Morning::new(floor)) > BESIDE
 }
 
 pub fn choose_job(weights: &Weights, factory: &Factory, floor: &Floor, trios: &[Trio]) -> usize {

@@ -125,10 +125,12 @@ class JobEvent:
 class BlockedEvent:
     """A bike that is done at a machine, but can't leave it. Blocked: no place is free before its
     next step (D-030). Spot taken: it has a place, but the bike before it still stands on the exit
-    spot, where no cart has fetched it yet (D-035). Moved on: it leaves the machine."""
+    spot, where no cart has fetched it yet (D-035). Put beside: it has no place yet, and waits
+    beside the machine, which is free of it (D-075). Moved on: it leaves the machine, or, of one
+    beside it, it has its place now."""
 
     minute: int
-    what: Literal["blocked", "spot taken", "moved on"]
+    what: Literal["blocked", "spot taken", "put beside", "moved on"]
     order: str
     machine: str  # the one it is on
     next_step: str
@@ -252,6 +254,15 @@ class AskedForEvent:
 
 
 @dataclass(frozen=True)
+class CartRuleEvent:
+    """The rule for the carts from this morning on (D-075): may a finished bike wait beside its
+    machine when the area before its next step is full?"""
+
+    minute: int
+    what: Literal["may wait beside", "may not wait beside"]
+
+
+@dataclass(frozen=True)
 class IllEvent:
     """This worker would be here today, and is ill (D-070). Once for each day, when it opens."""
 
@@ -338,6 +349,7 @@ Event = (
     | MissingEvent
     | WaitEvent
     | AskedForEvent
+    | CartRuleEvent
     | IllEvent
     | LessonEvent
     | MachineEvent
@@ -706,6 +718,16 @@ class Simulation:
         see stock.py. Of what doesn't fit in the warehouse any more, nothing comes."""
         self._core.buy(by_express, normally)
 
+    def asks_about_carts(self) -> bool:
+        """Is the rule for the carts to be said now (D-075)? Asked each morning after what is to
+        buy, before the first job. Never in a factory without that rule."""
+        return self._core.asks_about_carts()
+
+    def say_for_carts(self, may_wait_beside: bool) -> None:
+        """From now until the next morning a finished bike may wait beside its machine when the
+        area before its next step is full, or not. Those that wait there already stay."""
+        self._core.say_for_carts(may_wait_beside)
+
     def help(self) -> ExpressPart | Call | Repair | None:
         """What money can do now for a broken machine (rust/src/sooner.rs): a van brings its part,
         a mechanic comes from home, or the one who repairs it stays after his shift, which ends
@@ -824,7 +846,7 @@ class Simulation:
                 )
             elif event[1] == "cart sent":
                 events.append(RideEvent(event[0], event[1], self._named_ride(event[2])))
-            elif event[1] in ("blocked", "spot taken", "moved on"):
+            elif event[1] in ("blocked", "spot taken", "put beside", "moved on"):
                 order, machine, next_step = event[2]
                 events.append(
                     BlockedEvent(
@@ -860,6 +882,8 @@ class Simulation:
                 is_worker, place = event[2]
                 person = (self._workers if is_worker else self._mechanics)[place]
                 events.append(WaitEvent(event[0], event[1], person, is_worker))
+            elif event[1] in ("may wait beside", "may not wait beside"):
+                events.append(CartRuleEvent(event[0], event[1]))
             elif event[1] == "ill":
                 events.append(IllEvent(event[0], event[1], self._workers[event[2]]))
             elif event[1] in ("lesson", "lesson over"):

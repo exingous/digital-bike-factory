@@ -28,6 +28,7 @@
   "mechanic_called_in": { "allowed": false, "there_after_minutes": 60, "paid_at_least_hours": 4,
     "hours_of_rest": 11 },
   "people_may_wait": false,
+  "bikes_may_wait_beside": false,
   "step_time_variation_percent": 20,
   "paint_change": { "step": "Paint", "minutes": 8 },
   "steps": ["Cut", "Bend", "Weld", "Sand", "Paint", "Decals", "Wheels", "Drivetrain", "Assemble", "Test"],
