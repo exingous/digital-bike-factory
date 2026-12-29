@@ -44,6 +44,13 @@ dialog.watching {
   height: clamp(180px, 29vh, 380px);
   margin-top: 8px;
 }
+.watching .watch-it {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 16px;
+}
 .watching .under {
   display: grid;
   grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
@@ -65,6 +72,9 @@ dialog.watching {
 }
 .watching .tried circle {
   fill: var(--accent);
+}
+.watching .tried .break {
+  stroke: var(--quiet);
 }
 .watching .tried text {
   fill: var(--quiet);
@@ -101,6 +111,7 @@ dialog.watching {
 }
 .watching tbody td {
   font-size: 18px;
+  white-space: nowrap; /* never the minus sign on a line of its own */
 }
 .watching tbody td:nth-child(2) {
   font-weight: 600;
