@@ -12,7 +12,15 @@ import {
   weekOf,
 } from "./day.ts";
 import { inMoney } from "./money.ts";
-import { type Call, latest, MINUTES_PER_DAY, madeFor, type Order, type Stuck } from "./moves.ts";
+import {
+  type Call,
+  latest,
+  MINUTES_PER_DAY,
+  type Moves,
+  madeFor,
+  type Order,
+  type Stuck,
+} from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 import {
   bikeIn,
@@ -173,11 +181,33 @@ export function sentence(here: Here, sign: string): string {
   if (order !== undefined) return aboutOrder(here, order);
   const machine = here.factory.machines.findIndex((one) => one.sign === sign);
   if (machine >= 0) {
-    const said = aboutMachine(here, machine) + wasConverted(here, machine);
-    return said + aboutLessons(here, machine);
+    const said = aboutMachine(here, machine) + aboutNoRoom(here, machine);
+    return said + wasConverted(here, machine) + aboutLessons(here, machine);
   }
   const step = here.factory.areas.findIndex((one) => one.sign === sign);
   return aboutArea(here, step);
+}
+
+/** Today's rule for the carts (D-075). Nothing in a factory without it. */
+export function cartRuleAt({ cartRules }: Moves, minute: number): string | undefined {
+  const rule = latest(cartRules, minute, ({ from }) => from);
+  if (rule === undefined) return undefined;
+  return rule.mayWaitBeside
+    ? "Finished bikes may wait beside their machine today."
+    : "Today finished bikes stay on their machine until there is room.";
+}
+
+/** Of the finished bikes that wait beside this machine for a place before their next step. */
+function aboutNoRoom({ factory, floor }: Here, machine: number): string {
+  const { beside } = floor.machines[machine];
+  return factory.areas
+    .map(({ step }, before) => {
+      const { length } = beside.filter(({ noRoomBefore }) => noRoomBefore === before);
+      if (length === 0) return "";
+      const who = length === 1 ? "A finished bike waits" : `${length} finished bikes wait`;
+      return ` ${who} beside it until there is room before ${step}.`;
+    })
+    .join("");
 }
 
 /** What one is shown at a step, after "how to" and "can". The others: their name. */
@@ -249,6 +279,10 @@ function aboutBike(here: Here, number: number): string {
     case "stuck":
       return `${name} is done at ${factory.machines[move.machine].name}, but can't go on to ${before(move.nextStep)}.`;
     case "beside": {
+      if (move.noRoom && minute < move.noRoom.until) {
+        const room = `until there is room before ${before(move.noRoom.nextStep)}`;
+        return `${name} waits beside ${factory.machines[move.machine].name} ${room}.`;
+      }
       const cart = ride ? `one fetches it ${when(here, ride.fetches, "at ")}` : "all are busy";
       return `${name} stands beside ${factory.machines[move.machine].name} and waits for a cart: ${cart}.`;
     }
@@ -305,7 +339,8 @@ function aboutMachine(here: Here, machine: number): string {
       const { length } = floor.machines[machine].beside;
       const before =
         length === 1 ? `the bike before ${it} still stands` : `${length} bikes still stand`;
-      return `${done} ${before} beside the machine. ${aboutCart(here, machine)}`;
+      const cart = aboutCart(here, machine);
+      return `${done} ${before} beside the machine.${cart && ` ${cart}`}`;
     }
     case "waits for part": {
       const comes =
@@ -444,7 +479,9 @@ function expected(here: Here, until: number): string {
 }
 
 function aboutCart({ factory, moves, floor }: Here, machine: number): string {
-  const { beside } = floor.machines[machine];
+  // No cart comes for one that has no place yet: `aboutNoRoom` says that.
+  const beside = floor.machines[machine].beside.filter((bike) => bike.noRoomBefore === undefined);
+  if (beside.length === 0) return "";
   const rides = ridesAt(moves, floor.minute);
   const coming = rides.find(({ orders }) => orders.includes(beside[0]?.number));
   const here = { factory, moves, floor };

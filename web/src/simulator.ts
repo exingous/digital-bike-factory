@@ -139,6 +139,7 @@ export type Event = { minute: number } & (
   | AskedForEvent
   | IllEvent
   | LessonEvent
+  | CartRuleEvent
   | MachineEvent
 );
 // `order` is one bike in all of them: to Rust each bike is an order of its own. Those of
@@ -156,7 +157,9 @@ type JobEvent = {
   options: number; // what was picked: among how many; else 0
 };
 type BlockedEvent = {
-  what: "blocked" | "spot taken" | "moved on";
+  // Put beside: it leaves its machine without a place before its next step, and waits beside it for one
+  // (D-075). "moved on" of such a bike only says that it has its place now.
+  what: "blocked" | "spot taken" | "moved on" | "put beside";
   order: number;
   machine: number;
   nextStep: number;
@@ -251,6 +254,9 @@ type LessonEvent = {
   learner: number;
   lesson: number; // the first one of this learner and this step is 1
 };
+
+/** Each morning: may finished bikes wait beside their machine today? Only in a factory with that rule. */
+type CartRuleEvent = { what: "cart rule"; mayWaitBeside: boolean };
 
 /** The boss buys, moves or sells a machine: rust/src/changes.rs. */
 export type MachineEvent = {
@@ -511,6 +517,11 @@ const KINDS = [
   "ill",
   "lesson",
   "lesson over",
+  "down", // these three: no page shows them yet
+  "works again",
+  "absent",
+  "put beside",
+  "cart rule",
 ] as const;
 const NUMBERS_PER_EVENT = 11;
 
@@ -548,6 +559,13 @@ function readEvents(log: Uint32Array): Event[] {
       case "ill":
         events.push({ minute, what, worker: about(0) });
         break;
+      case "cart rule":
+        events.push({ minute, what, mayWaitBeside: about(0) === 1 });
+        break;
+      case "down":
+      case "works again":
+      case "absent":
+        break;
       case "lesson":
       case "lesson over":
         events.push({
@@ -566,6 +584,7 @@ function readEvents(log: Uint32Array): Event[] {
       case "blocked":
       case "spot taken":
       case "moved on":
+      case "put beside":
         events.push({ minute, what, order: about(0), machine: about(1), nextStep: about(2) });
         break;
       case "cart sent":

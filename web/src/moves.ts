@@ -19,6 +19,8 @@ export type Moves = {
   seasonal: Map<number, number[]>; // of each seasonal worker, the weeks in which they come, from 0
   ill: number[][]; // of each worker, the days when they are missing, from 0
   learned: Learned[]; // who has had the last lesson of a step, in order of time
+  /** Each morning, if the factory has that rule (D-075): may finished bikes wait beside their machine? */
+  cartRules: { from: number; mayWaitBeside: boolean }[];
   closes: number; // for the last time
 };
 
@@ -44,7 +46,8 @@ export type Order = {
 /** From this minute on, until the next move, the bike is there. */
 type Move = { minute: number } & (
   | { what: "works"; machine: number; place: number } // of the bikes that are on it together, from 0
-  | { what: "beside"; machine: number; place: number } // until a cart comes
+  /** Until a cart comes. `noRoom`: none comes yet, as there is no place before its next step (D-075). */
+  | { what: "beside"; machine: number; place: number; noRoom?: { nextStep: number; until: number } }
   // It is done, but can't leave the machine: no place before its next step, or no room beside it.
   | ({ what: "stuck"; machine: number; place: number } & Stuck)
   | { what: "rides" | "waits" | "gone" }
@@ -212,6 +215,7 @@ export function movesOf(
 
   const ill = factory.numbers.workers.map((): number[] => []);
   const learned: Learned[] = [];
+  const cartRules: Moves["cartRules"] = [];
   // Of each machine: who learns along with the job that starts there next.
   type Pupil = { learner: number; lesson: number };
   const pupils = factory.machines.map((): Pupil | undefined => undefined);
@@ -219,6 +223,10 @@ export function movesOf(
   for (const event of events) {
     if (event.what === "ill") {
       ill[event.worker].push(Math.floor(event.minute / MINUTES_PER_DAY));
+      continue;
+    }
+    if (event.what === "cart rule") {
+      cartRules.push({ from: event.minute, mayWaitBeside: event.mayWaitBeside });
       continue;
     }
     if (event.what === "lesson") {
@@ -335,10 +343,22 @@ export function movesOf(
         });
         break;
       }
+      case "put beside": {
+        // The machine is free of it, but it has no place yet.
+        getsAway(event.order, minute);
+        const noRoom = { nextStep: event.nextStep, until: NEVER };
+        orders[event.order].moves.push({ minute, what: "beside", machine, place: 0, noRoom });
+        break;
+      }
       case "spot taken":
       case "moved on": {
         const order = orders[event.order];
         const before = order.moves[order.moves.length - 1];
+        if (before.what === "beside" && before.noRoom?.until === NEVER) {
+          before.noRoom.until = minute; // it stands where it stood, and now has a place
+          keepPlace(order, event.nextStep, minute);
+          break;
+        }
         const since = before.what === "stuck" ? before.since : minute;
         const { nextStep } = event;
         getsAway(event.order, minute);
@@ -451,7 +471,8 @@ export function movesOf(
   for (const order of [...stands.keys()]) getsAway(order, closes);
   blocks.sort((one, other) => one.from - other.from);
   const ofMachines = { jobs, repairs, conversions, movings };
-  return { orders, ...ofMachines, halls, rides, blocks, waits, seasonal, ill, learned, closes };
+  const ofPeople = { waits, seasonal, ill, learned };
+  return { orders, ...ofMachines, ...ofPeople, halls, rides, blocks, cartRules, closes };
 }
 
 /** The last step of a job at this machine that begins with this one. */
