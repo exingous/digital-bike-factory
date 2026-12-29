@@ -284,12 +284,8 @@ impl Network {
         if trios.len() == 1 {
             return 0; // nothing to compare: saves time
         }
-        let (order, scores) = self.scores_of_jobs(
-            factory,
-            floor,
-            &Moment::of_jobs(factory, floor, &jobs.trios),
-            jobs,
-        );
+        let (order, scores) =
+            self.scores_of_jobs(&Moment::of_jobs(factory, floor, &jobs.trios), jobs);
         order[first_highest(&scores)]
     }
 
@@ -301,7 +297,7 @@ impl Network {
         }
         let moment = Moment::of_jobs(factory, floor, &jobs.trios);
         let ahead = Ahead::new(factory, floor, &moment);
-        let (order, scores) = self.scores_of_jobs(factory, floor, &moment, jobs);
+        let (order, scores) = self.scores_of_jobs(&moment, jobs);
         first_highest_now(&scores, |place| {
             let later = ahead.job(&jobs.trios[order[place]]);
             self.is_later(&self.job_later_facts, JOB_LATER_FACTS, later)
@@ -314,25 +310,13 @@ impl Network {
     }
 
     /// The jobs in the order of their names, and the score of each.
-    fn scores_of_jobs(
-        &self,
-        factory: &Factory,
-        floor: &Floor,
-        moment: &Moment,
-        jobs: &Jobs,
-    ) -> (Vec<usize>, Vec<f32>) {
-        let (order, read) = self.read_jobs(factory, floor, moment, jobs);
+    fn scores_of_jobs(&self, moment: &Moment, jobs: &Jobs) -> (Vec<usize>, Vec<f32>) {
+        let (order, read) = self.read_jobs(moment, jobs);
         (order, self.compare(read.units, &read.all))
     }
 
     /// The first half of that: what the first layer has after reading each job.
-    pub fn read_jobs(
-        &self,
-        factory: &Factory,
-        floor: &Floor,
-        moment: &Moment,
-        jobs: &Jobs,
-    ) -> (Vec<usize>, JobsRead) {
+    pub fn read_jobs(&self, moment: &Moment, jobs: &Jobs) -> (Vec<usize>, JobsRead) {
         let trios = &jobs.trios;
         let order = in_order_of(trios, |trio| (trio.bike, trio.worker, trio.machine));
         let shelves = self.can_buy().then(|| Shelves::new(moment));

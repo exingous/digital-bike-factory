@@ -169,7 +169,7 @@ impl Choice<'_> {
         chosen: usize,
     ) -> Choice<'a> {
         let moment = Moment::of_jobs(factory, floor, &jobs.trios);
-        let (order, read) = network.read_jobs(factory, floor, &moment, jobs);
+        let (order, read) = network.read_jobs(&moment, jobs);
         let trios: Vec<Trio> = order.iter().map(|&place| jobs.trios[place]).collect();
         let scores = network.scores_read(&read);
         let chosen = place_in(&order, chosen);
