@@ -147,7 +147,7 @@ from bikefactory.studio import training_room
 from bikefactory.text import amount, clock, count, table
 from bikefactory.training_file import alone, let_others_go_first, save_training
 from bikefactory.tuning import ROUNDS, ROUNDS_FOR_BUYING, RUNS_A_ROUND, tune
-from bikefactory.whatif import try_out, what_if_text
+from bikefactory.whatif import one_week, try_out, what_if_text
 from bikefactory.workload import eligible_workers, raw_load
 
 DEFAULT_FACTORY = Path("data/factory.json")
@@ -723,6 +723,9 @@ def _whatif(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
     methods = [method_called("expert"), method_called("network")]
     rules = [method.rule for method in methods]
+    if args.week:
+        names = [method.name for method in methods]
+        return one_week(factory, names, rules, args.change, args.week)
     answer = try_out(factory, rules, args.change, args.runs, args.cores, say=_say)
     # The answer comes first, also before a warning.
     doubts = (_warning(factory, methods) + _beginner(methods[1])).rstrip()
@@ -1537,8 +1540,15 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         metavar="SENTENCE",
         help="what happens: '3 of 5 welding machines down for 4 hours', 'weld-1 down for 3 days', "
-        "'Noah is ill for 5 days', 'Noah leaves' or '10 more rush orders'. When, if you want: 'day "
-        "8 at 10:00: weld-1 down for 4 hours'. Several times for several changes",
+        "'weld-1 has a large breakdown' (our mechanic repairs it), 'Noah is ill for 5 days', 'Noah "
+        "leaves' or '10 more rush orders'. When, if you want: 'day 8 at 10:00: weld-1 down for 4 "
+        "hours'. Several times for several changes",
+    )
+    whatif.add_argument(
+        "--week",
+        type=_one_or_more,
+        metavar="N",
+        help="only this week of the website, once, as a visitor of the page breaks it",
     )
     whatif.add_argument(
         "--runs",

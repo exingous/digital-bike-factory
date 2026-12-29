@@ -665,6 +665,16 @@ class WhatIf:
     def answer(self, played: Sequence[_Weeks]) -> _Answer:
         """Needs all its games."""
 
+def week_of_the_website(
+    file: object,
+    factory: _Factory,
+    luck: _Luck,
+    number: int,
+    changes: Sequence[str],
+    rule: _Rule,
+) -> tuple[float, int, list[str]]:
+    """One week of the website with these changes: profit, late bikes, the changes in words."""
+
 def skills(file: object, name: str) -> _Skills | None:
     """What one can say of a person without playing. None: nobody has this name."""
 

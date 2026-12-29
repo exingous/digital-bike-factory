@@ -1,0 +1,71 @@
+/* What a visitor changes (break/). */
+.break {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 12px 0 2px;
+  padding: 0;
+  border: 0;
+}
+.break legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 600;
+}
+.break button {
+  grid-row: span 1;
+  align-content: start;
+  justify-items: start;
+  gap: 2px;
+  padding: 7px 9px;
+  box-shadow: inset 0 0 0 1px var(--rule);
+  text-align: left;
+}
+.break button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.break strong::first-letter {
+  text-transform: uppercase;
+}
+.break span {
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.3;
+}
+.side .changed li {
+  align-items: center;
+  border-bottom: 1px solid var(--rule);
+  padding: 4px 0;
+}
+.side .changed small {
+  display: block;
+  color: var(--quiet);
+  font-size: 12px;
+}
+.side .changed + .ask {
+  margin-top: 10px;
+  font-size: 13px;
+}
+.outcome {
+  margin-top: 14px;
+}
+.side .outcome table {
+  margin-top: 10px;
+}
+/* Here the second column is what one reads. */
+.side .outcome td {
+  color: var(--quiet);
+}
+.side .outcome td + td {
+  color: var(--ink);
+  font-weight: 600;
+}
+.outcome .luck {
+  margin-top: 8px;
+  color: var(--quiet);
+  font-size: 12px;
+}

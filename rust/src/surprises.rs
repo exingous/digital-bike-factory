@@ -2,6 +2,9 @@
 //! come. Whoever plays asks for them before the run, and no method knows of them before they happen. Until
 //! then the run is the same as without them, event for event.
 //!
+//! - **Breakdowns**: at a minute, one more of those that happen by themselves (D-023): small, medium or large.
+//!   Our mechanic has to repair it, and how long that takes is drawn from the numbers of the factory file.
+//!   A machine that is broken already can't break again.
 //! - **Machines down**: from a minute on, for exactly so long. It stops a job like a breakdown (D-022). Who
 //!   repairs it is not our mechanic, and no van makes it faster: it takes as long as was said. What that
 //!   repair costs is not known, so it is not in the money. If the machine is broken already, our mechanic can
@@ -15,6 +18,7 @@
 
 use crate::check::{minute, steps_of};
 use crate::factory::MINUTES_PER_DAY;
+use crate::made_up::DAYS_TO_FINISH;
 use crate::numbers::opens;
 use crate::value::Value;
 use crate::waiting::Person;
@@ -29,17 +33,27 @@ const USUAL_ILLNESS: u64 = 5;
 const AT_MOST: u64 = 1000;
 
 const HOW_TO_SAY_IT: &str = "write it like \"3 of 5 welding machines down for 4 hours\", \
+    \"weld-1 has a large breakdown\", \
     \"weld-1 down for 3 days\", \"Noah is ill for 5 days\", \"Noah leaves\" or \"10 more rush \
     orders\", and before it, if you want, \"day 8:\" or \"day 8 at 10:00:\"";
 
 /// All of one run.
 #[derive(Clone, Default)]
 pub struct Surprises {
+    pub breaks: Vec<Breaks>,
     pub down: Vec<Down>,
     pub missing: Vec<Missing>,
     pub rush_orders: Vec<RushOrders>,
     /// Each sentence again, with all that was left out.
     pub in_words: Vec<String>,
+}
+
+/// `size`: of `breakdowns` in the factory file, from 0.
+#[derive(Clone, Copy)]
+pub struct Breaks {
+    pub minute: u64,
+    pub machine: usize,
+    pub size: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -94,8 +108,8 @@ impl Surprises {
     }
 }
 
-/// An error says which sentence can't be done, and why. `days`: so many days bring orders, and after them
-/// nothing begins any more.
+/// An error says which sentence can't be done, and why. `days`: so many days bring orders. Machines can
+/// still break in the days after them, in which the last bikes are finished.
 pub fn read(file: &Value, lines: &[String], days: u64) -> Result<Surprises, String> {
     let mut all = Surprises::default();
     for line in lines {
@@ -114,10 +128,15 @@ impl Surprises {
         };
         let when = when.map_or(Some((USUAL_DAY, None)), day_and_clock);
         let (day, clock) = when.ok_or(HOW_TO_SAY_IT)?;
-        if !(1..=days).contains(&day) {
-            return Err(format!(
-                "orders come on day 1 to {days}, so choose one of these"
-            ));
+        let breaks = what.contains(" breakdown");
+        let last = if breaks { days + DAYS_TO_FINISH } else { days };
+        if !(1..=last).contains(&day) {
+            let which = if breaks {
+                "the run has"
+            } else {
+                "orders come on"
+            };
+            return Err(format!("{which} day 1 to {last}, so choose one of these"));
         }
         if what.ends_with(" leaves") || what.contains(" is ill") {
             let said = self.miss_somebody(file, day, clock, what)?;
@@ -134,6 +153,8 @@ impl Surprises {
         let this_minute = (day - 1) * MINUTES_PER_DAY + since_opening;
         let said = if what.contains(" rush order") {
             self.order_more(this_minute, what)?
+        } else if breaks {
+            self.break_down(file, this_minute, what)?
         } else {
             self.take_down(file, this_minute, what)?
         };
@@ -141,6 +162,29 @@ impl Surprises {
         self.in_words
             .push(format!("day {day} at {hour:02}:{minute:02}: {said}"));
         Ok(())
+    }
+
+    fn break_down(&mut self, file: &Value, minute: u64, what: &str) -> Result<String, String> {
+        let (which, size) = what.split_once(" has a ").ok_or(HOW_TO_SAY_IT)?;
+        let [size, "breakdown"] = words(size)[..] else {
+            return Err(HOW_TO_SAY_IT.into());
+        };
+        let sizes = file.at("breakdowns").names();
+        let place = sizes.iter().position(|known| *known == size);
+        let size_at = place.ok_or_else(|| match sizes.is_empty() {
+            true => "nothing in this factory breaks".to_string(),
+            false => format!("a breakdown is one of: {}", sizes.join(", ")),
+        })?;
+        let machines = machines_called(file, which)?;
+        self.breaks
+            .extend(machines.iter().map(|&(machine, _)| Breaks {
+                minute,
+                machine,
+                size: size_at,
+            }));
+        let names: Vec<&str> = machines.iter().map(|&(_, name)| name).collect();
+        let has = if names.len() == 1 { "has" } else { "have" };
+        Ok(format!("{} {has} a {size} breakdown", in_a_row(&names)))
     }
 
     fn take_down(&mut self, file: &Value, from: u64, what: &str) -> Result<String, String> {

@@ -1,5 +1,8 @@
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { aboutNow, BRAINS } from "./brains.ts";
+import { BreakIt } from "./break/BreakIt.tsx";
+import type { Change } from "./break/changes.ts";
+import { InShort, WhatChanged } from "./break/WhatChanged.tsx";
 import type { FactoryFile } from "./create/file.ts";
 import { clock, dayName, type Floor, rememberFloors, type State } from "./day.ts";
 import { Legend } from "./FlatPicture.tsx";
@@ -38,7 +41,7 @@ const SPEEDS = [
 ];
 
 /** What the panel at the side is about. `thing`: a machine, an area or a bike (why.ts). */
-type Open = { what: About | "waits" | "learning" } | { what: "thing"; thing: string };
+type Open = { what: About | "waits" | "learning" | "changed" } | { what: "thing"; thing: string };
 
 // Only for those who open it.
 const LearningPanel = lazy(() =>
@@ -121,6 +124,15 @@ export function Page(props: {
     />
   );
   const playerCalled = (who: string) => methods.find(({ name }) => name === who) ?? game.who.method;
+  const changes = wanted.changes ?? [];
+  const isPlayingChanges = game.choice.changes !== wanted.changes;
+  const change = (next: Change[], file = wanted.file, at?: number) => {
+    choose({ ...wanted, changes: next, file });
+    // One sees it happen at once, also while the factory stands still.
+    if (at !== undefined) time.goTo(at);
+  };
+  const askedMachine =
+    open?.what === "thing" ? factory.machines.findIndex(({ sign }) => sign === open.thing) : -1;
   const label = inWords(floorOf(now), clock(factory, now - morning));
   const cartRule = cartRuleAt(moves, now);
 
@@ -156,7 +168,7 @@ export function Page(props: {
                   value={wanted.who}
                   onChange={({ target }) => {
                     if (open?.what === "learning") close();
-                    choose({ week: wanted.week, who: target.value });
+                    choose({ ...wanted, who: target.value, moment: undefined });
                   }}
                 >
                   {methods.toReversed().map(({ name }) => (
@@ -229,6 +241,29 @@ export function Page(props: {
           {person === undefined ? (
             <>
               <ThingPanel {...{ here }} thing={open.thing} onAsk={ask}>
+                {askedMachine >= 0 && (
+                  <BreakIt
+                    {...{ factory }}
+                    floor={here.floor}
+                    machine={askedMachine}
+                    days={game.week.days}
+                    read={props.file}
+                    isPlaying={isPlayingChanges}
+                    onBreak={(one, file) => change([...changes, one], file, one.minute)}
+                  />
+                )}
+                {changes.length > 0 && askedMachine >= 0 && (
+                  <>
+                    <InShort {...{ factory, game }} isPlaying={isPlayingChanges} />
+                    <button
+                      type="button"
+                      className="ask"
+                      onClick={() => setOpen({ what: "changed" })}
+                    >
+                      What you changed, and the numbers
+                    </button>
+                  </>
+                )}
                 {why(open.thing)}
               </ThingPanel>
               <button type="button" className="ask" onClick={() => setOpen({ what: "waits" })}>
@@ -244,6 +279,15 @@ export function Page(props: {
               who={game.who.method}
             />
           )}
+        </SidePanel>
+      )}
+      {open?.what === "changed" && (
+        <SidePanel title="What you changed" onClose={close}>
+          <WhatChanged
+            {...{ factory, game, changes }}
+            isPlaying={isPlayingChanges}
+            onChange={(next) => change(next)}
+          />
         </SidePanel>
       )}
       {open?.what === "waits" && (
@@ -287,10 +331,19 @@ export function Page(props: {
             // Other weeks have other orders.
             const thing = open?.what === "thing" ? open.thing : undefined;
             if (bikeIn(thing) !== undefined || orderIn(thing) !== undefined) close();
-            choose({ ...wanted, week: weeks.after(wanted.week) });
+            // What was broken was broken in this week only.
+            choose({ ...wanted, week: weeks.after(wanted.week), changes: undefined });
           }}
         >
           {isPast ? "New luck" : "New weeks"}
+        </button>
+        <button
+          type="button"
+          className="more"
+          aria-expanded={open?.what === "changed"}
+          onClick={() => setOpen(open?.what === "changed" ? undefined : { what: "changed" })}
+        >
+          {changes.length > 0 ? `Changes (${changes.length})` : "What if…"}
         </button>
         {hall && <CameraButtons view={view} />}
         <Help

@@ -29,6 +29,7 @@ use crate::training_file::FactoryToLearn;
 use crate::value::{Value, entries};
 use crate::waiting::Person;
 use crate::warehouse::{Pile, Shelf, Warehouse};
+use crate::what_if;
 use crate::why::{self, Drawing, Line, Mattered, Possible, Why};
 use wasm_bindgen::prelude::*;
 
@@ -144,6 +145,20 @@ impl MadeUpRun {
             ]
         });
         numbers.collect()
+    }
+
+    /// From a minute on something happens that nobody expected, as these sentences say it (`surprises.rs`).
+    /// Before that minute the run stays the same. `file`: of the factory. Before `orders` and `start`.
+    #[wasm_bindgen(js_name = whatIf)]
+    pub fn what_if(
+        &mut self,
+        luck: &JsValue,
+        file: &JsValue,
+        changes: Vec<String>,
+    ) -> Result<(), JsError> {
+        let numbers = FromJs::from_js(luck).map_err(js_error)?;
+        let file: Value = FromJs::from_js(file).map_err(js_error)?;
+        self.0.what_if(&numbers, &file, &changes).map_err(js_error)
     }
 
     /// The run at its first choice, in the factory with these numbers. `file`: the whole file of the factory,
@@ -538,6 +553,12 @@ impl Simulation {
     /// Points won out of 100, or `undefined` for a run without orders.
     pub fn score(&self) -> Option<f64> {
         self.0.score()
+    }
+
+    /// How many bikes were not done when they were due. Only ask when the run is over.
+    #[wasm_bindgen(js_name = lateBikes)]
+    pub fn late_bikes(&self) -> usize {
+        what_if::late_bikes(&self.0)
     }
 
     #[wasm_bindgen(js_name = colourChanges)]
