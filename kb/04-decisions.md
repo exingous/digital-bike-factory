@@ -558,6 +558,8 @@ Context: D-032 asks for one big training and one look at the test weeks. Whoever
 that flatters them, so this entry is older than the results.
 From the next big training on (E11-S05): 10 networks and 10 genetic algorithms, seeds 1 to 10, and 2.26 instead of 2.78 in the margin below (Student's t for 10). Why: with 5 the luck of a
 training makes the margin wide, and a real difference can end as a tie. One training of the small factory took about 1.8 hours on 2026-12-27, so all 20 take about 36: several nights, and it can be stopped.
+In the mega factory 3 of each, seeds 1 to 3, and 4.30 in the margin (Student's t for 3) (Leo, 2026-12-29, Q30). Why: a first idea of the luck of a training there too. One of each says nothing
+about that luck, and 10 of each take about five days and nights. It is about 35 hours, and the margin will be wide, so the small factory carries the claim.
 Decision (the numbers of the first one, E12-S07):
 - Who: 5 networks and 5 genetic algorithms, seeds 1 to 5, and the expert rule as tuned. Every one of them counts, also a bad one.
 - Same practice: both play 54,000 training weeks. For the genetic algorithm that is 150 generations instead of 60; no other
@@ -883,14 +885,15 @@ Consequences: + simple, and each gain has its margin of error / − two machines
 Built (E13-S04): the boss plans before a run what is bought, moved and sold on which day, in the terminal (`--change`), in the factory file (`planned_changes`) or by clicking on the page. No
 method ever does it. Choices of Claude, 2026-12-28:
 - The money to invest is a fixed amount, $50,000 in the small factory (invented). What the weeks earn doesn't add to it.
-- A run pays the price and gets back what the machine is still worth at its end, by its share of the wear (D-045): a bench of $5,000 costs a month $310. A sale gives up that worth: a cutter sold
-  for $18,000 costs $20,052, so a sale pays only after about 100 days, however short the run is. A new machine breaks down as often as an old one.
+- A run pays the price and gets back what the machine is still worth at its end, by its share of the wear (D-045): a bench of $5,000 costs a month $310 (about $50 since D-076). A sale gives up that worth: a cutter sold
+  for $18,000 costs $20,052, so a sale pays only after about 100 days (since D-076 after about 5 years, if nobody misses the machine), however short the run is. A new machine breaks down as often as an old one.
 - Moving takes 2 opening hours for a bench and up to 40 for a paint booth (invented), and nobody of the factory is needed.
 - The last machine that a sale leaves for a step stays with it: the genetic algorithm converted the last test bench, and every bike was stuck in 145 of 243 short runs.
 Built (E13-S05): `bikefactory advice` says what to buy or sell first, in one sentence, with the margin of error and the weeks until it is paid back. Choices of Claude, 2026-12-28:
 - 32 runs choose the best one and 64 others judge it, with every season as often. It stops at 4 changes: after more, whoever runs the factory has to learn it again first.
-- A machine is there from the first day of a run, so a long delivery needs no long run. Its price counts by what it wears off, so everything hangs on how long a machine lasts (Q31).
-- Today, with seasons: with the expert rule a paint booth brings $1,243 ± 518 more a week and is paid back in 28 weeks, and nothing else pays. With the network, buy nothing. So who runs the
+- A machine is there from the first day of a run, so a long delivery needs no long run. Its price counts by what it wears off, so everything hangs on how long a machine lasts: about 8 years (D-076).
+- Today, with seasons and machines that last 8 years (D-076): with the expert rule a paint booth brings $1,706 ± 518 more a week and is paid back in 28 weeks, and nothing else pays. With the
+  network, buy nothing (measured with the old wear). So who runs the
   factory does matter, other than in the first measurement: one asks with the method that one wants to work with.
 - Runs have 3 weeks of orders, which says too little for a machine that bikes wait for: with 6 weeks the same booth brings $2,991 ± 1,206.
 
@@ -1154,3 +1157,14 @@ Why: it is a real choice, good in one factory and bad in the other, so there is 
 brought nothing in the measurement.
 Rejected: A, the order of fetching brings nothing even with 5 times the carts, and bikes in another area lose money (up to a standstill); B, it saves four questions a week and gives up what Leo asked for.
 Consequences: + one sentence says which rule holds today / − not the many rules that Leo had in mind · Revisit if: after the big training it brings the network less than about $200 a week.
+
+## D-076 · A machine lasts about 8 years
+Status: accepted · 2026-12-29 · Decided by: Leo · Resolves: Q31
+Context: the wear was an invented amount a day. It meant that a machine is worth nothing after 64 weeks in the small factory with seasons, so the advice hardly ever said "buy" and a sale looked too good.
+Options: A) 8 years, and what is taken off goes to insurance and office  B) 8 years, and the factory simply earns more  C) as it was
+Decision: A. All machines together lose their price as new in 2,000 working days: $320 a day in the small factory (was $2,000), $3,400 in the mega factory (was $16,000). Insurance and office get the rest.
+Example: a bench of $5,000 loses $2.50 a day, about $13 a week, and no longer $79.
+Why: real machines last many years, and advice is only worth something if a boss finds it right. The profit of a week stays the same, so nothing that was measured in profit changes.
+Rejected: B, every published number would change for no better choice; C, careful advice, but not what a real boss knows.
+Consequences: + buying a good machine pays / − insurance and office are now an invented rest. In the two files with seasons, which the big training builds on. data/factory.json and data/mega-factory.json
+follow when the new methods are published (E11-S05): a price is part of the factory that the published ones learned in · Revisit if: Leo types in real offers with how long a machine lasts.

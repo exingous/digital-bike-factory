@@ -50,7 +50,7 @@
     "hour_of_a_mechanic_called_in": 54,
     "conversion_of_a_machine": 400,
     "wages_an_hour": { "worker": 30, "mechanic": 36 },
-    "each_day": { "rent": 12800, "wear_of_the_machines": 16000, "insurance_and_office": 12000 },
+    "each_day": { "rent": 12800, "wear_of_the_machines": 3400, "insurance_and_office": 24600 },
     "where_from": {
       "bikes": "invented: 10% less than in the small factory, because large chains of shops buy here. The materials cost 5% less, because it buys 5 times as much",
       "rush_order_pays_percent_more": "invented",
@@ -64,7 +64,7 @@
       "hour_of_a_mechanic_called_in": "4 hours at least at one and a half times the wage is a usual clause (Law Insider). There within the hour: invented. 11 hours of rest between two days of work, as in the European Union. Links in research_notes/choices",
       "conversion_of_a_machine": "invented: as in the small factory, because only the tables for decals can be converted",
       "wages_an_hour": "invented: what an hour costs the factory, with all that comes on top of the pay",
-      "each_day": "rent: as much for each square metre as in the small factory. The rest is invented: insurance and office 3 times the small one, wear of the machines 8 times. Lower than in mega-factory.json, because it builds 1,000 bikes a day and no longer 1,250, so that a quiet season earns money when it is run well (D-073)"
+      "each_day": "rent: as much for each square metre as in the small factory. Wear: the machines are worth $6,772,000 new and last 8 years of 250 working days (D-076). Insurance and office are invented. Together lower than in mega-factory.json, because it builds 1,000 bikes a day and no longer 1,250, so that a quiet season earns money when it is run well (D-073)"
     }
   }
 }

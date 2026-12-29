@@ -48,7 +48,7 @@
     "hour_of_a_mechanic_called_in": 54,
     "conversion_of_a_machine": 400,
     "wages_an_hour": { "worker": 30, "mechanic": 36 },
-    "each_day": { "rent": 3000, "wear_of_the_machines": 2000, "insurance_and_office": 4000 },
+    "each_day": { "rent": 3000, "wear_of_the_machines": 320, "insurance_and_office": 5680 },
     "where_from": {
       "bikes": "invented: sold to shops, and about a quarter of the price is left after the materials",
       "rush_order_pays_percent_more": "invented",
@@ -62,7 +62,7 @@
       "hour_of_a_mechanic_called_in": "4 hours at least at one and a half times the wage is a usual clause (Law Insider). There within the hour: invented. 11 hours of rest between two days of work, as in the European Union. Links in research_notes/choices",
       "conversion_of_a_machine": "invented: as much as the parts of a medium repair",
       "wages_an_hour": "invented: what an hour costs the factory, with all that comes on top of the pay",
-      "each_day": "invented: for a factory that builds 200 bikes a day and no longer 250, so that a quiet season earns money when it is run well (D-073)"
+      "each_day": "invented: for a factory that builds 200 bikes a day and no longer 250, so that a quiet season earns money when it is run well (D-073). Wear: the machines are worth $636,000 new and last 8 years of 250 working days (D-076)"
     }
   }
 }

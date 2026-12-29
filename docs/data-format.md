@@ -1256,8 +1256,8 @@ uv run bikefactory run --week 3 --days 20 --factory data/factory-with-machines-t
   any more, the money is not enough, or no machine would be left for a step that a bike needs.
 - **The money**: a machine lasts much longer than a run. So the price goes out, and what the machine is still worth at the end
   comes in. All machines together lose `wear_of_the_machines` a day, and each has a share of that by its price. In the small
-  factory a new Gear bench for $5,000 loses about $30 a day. A sold machine takes its worth with it: what it costs new, less
-  what it lost since the first day. So a sale brings less than it costs, however short the run is.
+  factory with seasons they last about 8 years (D-076), so a new Gear bench for $5,000 loses about $2.50 a day. A sold machine takes its
+  worth with it: what it costs new, less what it lost since the first day. So a sale brings less than it costs, however short the run is.
 
 ```json
 { "id": "Paint booth", "step": "Paint", "price": 35000, "sold_for": 10500, "there_after_working_days": 40,
