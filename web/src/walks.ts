@@ -9,6 +9,7 @@ import type { Floor, Person } from "./day.ts";
 import { placeOf } from "./moves.ts";
 import type { Factory, Square } from "./simulator.ts";
 import { standAt } from "./stands.ts";
+import { largeOf } from "./why.ts";
 
 const PACE = 14; // squares a minute: 5 km/h, as people walk. For a long way they hurry.
 const LONGEST = 0.9; // minutes
@@ -62,7 +63,8 @@ function along(way: Point[], squares: number): Point {
   return way[way.length - 1];
 }
 
-type Stand = { at: Point; square: Square };
+/** `isBehind`: who learns along stands behind the teacher. */
+type Stand = { at: Point; square: Square; isBehind?: boolean };
 
 /** Beside the machine, or on the benches in the last row, or outside the door. */
 function standOf(factory: Factory, person: Person, number: number, isMechanic: boolean): Stand {
@@ -71,7 +73,8 @@ function standOf(factory: Factory, person: Person, number: number, isMechanic: b
     const square = placeOf(factory, machines[person.machine].sign);
     const [row, column] = square;
     const { x, z } = standAt(factory, person.machine, isMechanic ? undefined : (person.place ?? 0));
-    return { at: [column + 0.5 + x, row + 0.5 + z], square };
+    const isBehind = person.place === 1 && !largeOf(factory, person.machine) && !isMechanic;
+    return { at: [column + 0.5 + x, row + 0.5 + z], square, isBehind };
   }
   if (isHome(person)) {
     const [row, column] = placeOf(factory, "IN");
@@ -128,9 +131,19 @@ function wayBetween({ squares }: Factory, from: Stand, to: Stand, number: number
 }
 
 /** A worker stands in front of the machine. This is the way around it to the square next to it. */
-function beside({ at, square }: Stand, next: Square | undefined, squares: string[][]): Point[] {
+function beside(stand: Stand, next: Square | undefined, squares: string[][]): Point[] {
+  const { at, square, isBehind } = stand;
   const [row, column] = square;
   if (next === undefined || row === squares.length - 1 || squares[row][column] === "IN") return [];
+  const isRight = next[0] === row && next[1] > column;
+  if (isBehind && (next[0] > row || isRight)) {
+    // Out to the left first, and past the teacher.
+    const out: Point[] = [
+      [column + 0.03, at[1]],
+      [column + 0.03, row + 0.97],
+    ];
+    return isRight ? [...out, [column + 1, row + 0.95]] : out;
+  }
   if (next[0] > row) return [[at[0], row + 1]];
   if (next[0] === row) return next[1] < column ? [] : [[column + 1, row + 0.95]];
   return [

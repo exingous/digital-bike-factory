@@ -172,9 +172,52 @@ export function sentence(here: Here, sign: string): string {
   const order = orderIn(sign);
   if (order !== undefined) return aboutOrder(here, order);
   const machine = here.factory.machines.findIndex((one) => one.sign === sign);
-  if (machine >= 0) return aboutMachine(here, machine) + wasConverted(here, machine);
+  if (machine >= 0) {
+    const said = aboutMachine(here, machine) + wasConverted(here, machine);
+    return said + aboutLessons(here, machine);
+  }
   const step = here.factory.areas.findIndex((one) => one.sign === sign);
   return aboutArea(here, step);
+}
+
+/** What one is shown at a step, after "how to" and "can". The others: their name. */
+const HOW: Record<string, string> = {
+  Decals: "put on decals",
+  Wheels: "fit wheels",
+  Drivetrain: "fit a drivetrain",
+};
+
+/** Who teaches whom here (D-069), who has had the last lesson here today, and who works here who is
+ * still slow after it. */
+function aboutLessons({ factory, moves, floor }: Here, machine: number): string {
+  const { lessons } = factory.numbers;
+  if (lessons === undefined) return "";
+  const { minute } = floor;
+  const name = (worker: number) => factory.workers[worker];
+  const how = (step: number) =>
+    HOW[factory.areas[step].step] ?? factory.areas[step].step.toLowerCase();
+  const { job } = floor.machines[machine];
+  const said: string[] = [];
+  if (job?.lesson !== undefined) {
+    const [teacher, learner] = job.workers;
+    const number = `lesson ${job.lesson} of ${lessons.lessons_needed}`;
+    said.push(`${name(teacher)} shows ${name(learner)} how to ${how(job.step)}, ${number}.`);
+  }
+  const today = Math.floor(minute / MINUTES_PER_DAY);
+  for (const { worker, step, from, alone, ...last } of moves.learned) {
+    if (from > minute) continue;
+    const isSlow = alone.filter((end) => end <= minute).length < lessons.jobs_to_usual_speed;
+    const worksHere =
+      job?.lesson === undefined && job?.step === step && job.workers.includes(worker);
+    if (worksHere && isSlow) {
+      said.push(`${name(worker)} has learned to ${how(step)}, and is still slow at it.`);
+    } else if (last.machine === machine && Math.floor(from / MINUTES_PER_DAY) === today) {
+      said.push(
+        `${name(worker)} can ${how(step)} now, after ${lessons.lessons_needed} lessons: first slowly.`,
+      );
+    }
+  }
+  return said.map((sentence) => ` ${sentence}`).join("");
 }
 
 function aboutOrder(here: Here, number: number): string {

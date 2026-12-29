@@ -48,6 +48,8 @@ export type Factory = {
     } | null;
     open_minutes: number; // each day
     paint_step: number;
+    /** One person can teach another (D-069). Missing: what people can do never changes. */
+    lessons?: { lessons_needed: number; jobs_to_usual_speed: number };
     conversions: { minutes: number } | null; // null: no machine can be converted
     /** In cents, on top of the usual price. Missing: no van brings a part sooner. */
     express_parts?: { price: number };
