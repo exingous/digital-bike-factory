@@ -9,8 +9,8 @@ import type { Factory, Warehouse } from "./simulator.ts";
 /** What the page knows at one minute. `warehouse`: only in a factory with stock. */
 export type Here = { factory: Factory; moves: Moves; floor: Floor; warehouse?: Warehouse };
 
-/** What one can click on: a machine or an area, by its sign on the map, a bike: "bike 411", or an order
- * of a customer: "order 87". */
+/** What one can click on: a machine or an area, by its sign on the map, a bike: "bike 411", an order
+ * of a customer: "order 87", or a worker or a mechanic: "person Noah". */
 const BIKE = "bike ";
 const ORDER = "order ";
 export const thingOf = (bike: number) => `${BIKE}${bike}`;
@@ -21,6 +21,26 @@ const numberIn = (thing: string | undefined, what: string) =>
 export const bikeIn = (thing: string | undefined) => numberIn(thing, BIKE);
 /** Its number, if this thing is an order. */
 export const orderIn = (thing: string | undefined) => numberIn(thing, ORDER);
+
+const PERSON = "person ";
+export const thingOfPerson = (name: string) => `${PERSON}${name}`;
+/** The name, if this thing is a person. */
+export const personIn = (thing: string | undefined) =>
+  thing?.startsWith(PERSON) ? thing.slice(PERSON.length) : undefined;
+
+/** Where the person of this name is in the lists of a floor. */
+export function findPerson({ workers, mechanics }: Factory, floor: Floor, name: string) {
+  const worker = workers.indexOf(name);
+  const isMechanic = worker < 0;
+  const person = isMechanic ? floor.mechanics[mechanics.indexOf(name)] : floor.workers[worker];
+  return { isMechanic, person };
+}
+
+/** The names of those who are at this machine now. */
+export const peopleAt = ({ workers, mechanics }: Factory, floor: Floor, machine: number) => [
+  ...workers.filter((_, one) => floor.workers[one].machine === machine),
+  ...mechanics.filter((_, one) => floor.mechanics[one].machine === machine),
+];
 
 /** Where this bike is, by the sign on the map. Nowhere: not ordered yet, on a cart, or finished. */
 export function signAt({ factory, moves, floor }: Here, bike: number): string | undefined {

@@ -44,7 +44,8 @@ The website is in `web/` and goes online from main by itself: the factory in 3D,
 it has earned next to the expert rule, and other weeks with one click. A click on the money shows
 what it is made of. A click on a machine says why it stands still and where the jam begins, and from there you can
 follow one bike, or see where bikes wait the most in the whole run. While it works, "Why this one?" says what
-made the network choose this job, which other ones were possible, and what the expert rule would have picked. An order is one line, and opens to its bikes. A click on "It learned from nothing, only by
+made the network choose this job, which other ones were possible, and what the expert rule would have picked. A click on a person says which steps this person
+knows, who can take over, what it would cost if this person were ill or left, and which lesson helps most. An order is one line, and opens to its bikes. A click on "It learned from nothing, only by
 playing" shows how the network learned: choose a generation, and it runs the factory at the same minute of the
 same weeks. The first menu in the title opens the mega factory: robots and large machines, for 1,250 bikes a day. No
 network has learned there yet, so the expert rule runs it. Phones, and computers without 3D, get a flat picture. Your browser makes up the week and plays

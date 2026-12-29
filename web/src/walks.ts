@@ -49,6 +49,15 @@ export function walkerAt(walk: Walk, minutes: number): { at: Point; ahead?: Poin
   return { at: along(way, done), ahead: along(way, done + 0.15) };
 }
 
+/** Where each person is who can be seen, this part of a minute after the walks began. */
+export function spotsOfPeople(factory: Factory, { workers, mechanics }: Walks, minutes: number) {
+  const spots = (walks: (Walk | undefined)[], names: string[]) =>
+    walks.flatMap((walk, one) =>
+      walk ? [{ name: names[one], at: walkerAt(walk, minutes).at }] : [],
+    );
+  return [...spots(workers, factory.workers), ...spots(mechanics, factory.mechanics)];
+}
+
 const isHome = ({ onShift, machine }: Person) => !onShift && machine === undefined;
 const distance = ([x1, y1]: Point, [x2, y2]: Point) => Math.hypot(x2 - x1, y2 - y1);
 

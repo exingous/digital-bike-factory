@@ -1,0 +1,43 @@
+/* What a person can do, and what it means without them (PersonPanel.tsx). */
+.person h3 + p,
+.person .few {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.person .questions {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+.person .questions button {
+  min-height: 34px;
+  background: var(--rule);
+  font-size: 14px;
+}
+.person .questions button:hover,
+.person .questions button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--sky);
+}
+.person .consequences {
+  margin-top: 12px;
+  padding-top: 2px;
+  border-top: 1px solid var(--rule);
+}
+.person .playing {
+  font-size: 13px;
+}
+.person progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}
+.person summary {
+  margin-top: 10px;
+  color: var(--quiet);
+  font-size: 13px;
+  cursor: pointer;
+}
+.person details p {
+  font-size: 13px;
+}

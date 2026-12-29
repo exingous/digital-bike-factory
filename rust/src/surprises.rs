@@ -6,16 +6,15 @@
 //!   repairs it is not our mechanic, and no van makes it faster: it takes as long as was said. What that
 //!   repair costs is not known, so it is not in the money. If the machine is broken already, our mechanic can
 //!   only begin after that time.
-//! - **People missing**: from the opening on, like the ill ones (illness.rs), but also mechanics. Whoever is
-//!   ill is paid. Whoever leaves never comes back, and is paid no more.
+//! - **People missing**: from the opening on, like the ill ones (illness.rs), but also mechanics. Whoever
+//!   leaves never comes back. The wage of both goes on (D-064): whoever comes instead is paid too, and nobody
+//!   looks like money to save.
 //! - **Rush orders**: more than would have come. Every one of them comes, whatever the reputation is.
 //!
 //! `read` understands them in the words of the boss.
 
-use crate::changes::in_cents;
 use crate::check::{minute, steps_of};
 use crate::factory::MINUTES_PER_DAY;
-use crate::money::{Entry, Reason, divided, minutes_at};
 use crate::numbers::opens;
 use crate::value::Value;
 use crate::waiting::Person;
@@ -57,8 +56,6 @@ pub struct Missing {
     pub first_day: u64,
     /// `None`: this person has left the factory.
     pub days: Option<u64>,
-    /// In cents. 0 for whoever is ill.
-    saves_a_day: u64,
 }
 
 #[derive(Clone, Copy)]
@@ -94,20 +91,6 @@ impl Surprises {
         });
         let all = down.chain(mornings.map(|day| day * MINUTES_PER_DAY));
         all.filter(|&minute| minute > now).min()
-    }
-
-    /// Whoever has left is paid no more. `wages`: of everybody, for a whole day.
-    pub fn save_wages(&self, entries: &mut [Entry], wages: u64) {
-        for entry in entries.iter_mut().filter(|it| it.reason == Reason::Wages) {
-            let day = entry.minute / MINUTES_PER_DAY;
-            let gone = self.missing.iter().filter(|it| it.includes(day));
-            let saved: u64 = gone.map(|it| it.saves_a_day).sum();
-            if saved > 0 {
-                // The last day is only paid until the last bike is done.
-                let paid = entry.cents.unsigned_abs() * wages.saturating_sub(saved);
-                entry.cents = -(divided(paid, wages) as i64);
-            }
-        }
     }
 }
 
@@ -207,7 +190,6 @@ impl Surprises {
             person,
             first_day: day - 1,
             days,
-            saves_a_day: days.map_or(wage_a_day(file, name), |_| 0),
         });
         Ok(match days {
             Some(days) => format!("{name} is ill for {}", count(days, "day")),
@@ -255,27 +237,6 @@ fn person_called(file: &Value, name: &str) -> Result<Person, String> {
     let worker = place_in("workers").map(Person::Worker);
     let person = worker.or_else(|| place_in("mechanics").map(Person::Mechanic));
     person.ok_or_else(|| format!("nobody here is called '{name}'"))
-}
-
-/// In cents. Seasonal people are only paid for the weeks when they are asked for (D-073), and nobody asks
-/// for one who has left.
-fn wage_a_day(file: &Value, name: &str) -> u64 {
-    if file
-        .at("seasonal_people")
-        .at("people")
-        .texts()
-        .contains(&name)
-    {
-        return 0;
-    }
-    let wages = file.at("money").at("wages_an_hour");
-    let (person, wage) = match file.at("workers").has(name) {
-        true => (file.at("workers").at(name), wages.at("worker")),
-        false => (file.at("mechanics").at(name), wages.at("mechanic")),
-    };
-    let shift = file.at("shifts").at(person.at("shift").text());
-    let minutes = minute(shift.at("end")).saturating_sub(minute(shift.at("start")));
-    minutes_at(minutes, in_cents(wage))
 }
 
 /// "weld-1", or "3 of 5 welding machines": the first three that the file has for this step.

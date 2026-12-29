@@ -10,9 +10,12 @@ import {
   type Here,
   orderIn,
   ordersOnPaper,
+  peopleAt,
+  personIn,
   reasonOf,
   thingOf,
   thingOfOrder,
+  thingOfPerson,
   waitingAt,
 } from "./why.ts";
 import {
@@ -38,6 +41,8 @@ type PanelProps = {
 };
 
 export function titleOf({ machines, areas }: Factory, thing: string): string {
+  const person = personIn(thing);
+  if (person !== undefined) return person;
   const bike = bikeIn(thing);
   if (bike !== undefined) return capital(bikeName(bike));
   const order = orderIn(thing);
@@ -133,8 +138,19 @@ function Why(props: PanelProps) {
   const onMachine = machine < 0 ? undefined : floor.machines[machine];
   const bikes = onMachine ? [...onMachine.bikes, ...onMachine.beside] : waitingAt(floor, area);
   const names = (some: number[]) => joined(some.map((one) => machines[one].name));
+  const people = machine < 0 ? [] : peopleAt(factory, floor, machine);
   return (
     <>
+      {people.length > 0 && (
+        <p className="bikes">
+          Here now{" "}
+          {people.map((name) => (
+            <Ask key={name} thing={thingOfPerson(name)} onAsk={onAsk}>
+              {name}
+            </Ask>
+          ))}
+        </p>
+      )}
       {area >= 0 && factory.numbers.places[area] === null && <Orders {...props} />}
       {links.length > 0 && <p className="lead">{whereItBegins(here, step)}</p>}
       {jam && (

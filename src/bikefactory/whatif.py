@@ -103,6 +103,6 @@ def _notes(answer: "bikefactory_core._Answer") -> list[str]:
         f"them: {WEEKS} times as much in all. Before and after are the same {answer['runs']} runs, "
         "equal until it happens. Nobody knows it before. ±: over endless runs it would be within "
         "that margin, 95 times out of 100.",
-        "What it costs to repair a machine that you break here is not in it. Whoever is ill is "
-        "paid, and whoever leaves is not.",
+        "What it costs to repair a machine that you break here is not in it. The wage of whoever "
+        "is ill or leaves still counts as paid: whoever comes instead is paid too.",
     ]

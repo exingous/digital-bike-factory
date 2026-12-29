@@ -1,14 +1,17 @@
 // One Web Worker: a program of its own beside the page, so that the page stays quick while this one
 // plays. It answers one question after the other. All of them learn the same, in Rust, so whoever is
-// free can play the next game.
+// free can play the next game. Also the weeks without one person are played here (person/absence.ts).
 
-import startRust, { Judge, Training } from "../../../rust/web/pkg/bikefactory_core.js";
+import startRust, { Absence, Judge, Training } from "../../../rust/web/pkg/bikefactory_core.js";
 import type { FactoryFile } from "../create/file.ts";
+import type { Answer } from "../person/absence.ts";
+import type { Method } from "../simulator.ts";
 import type { Learned, Round } from "./file.ts";
 
 let factory: FactoryFile;
 let judge: Judge;
 let training: Training;
+let absence: Absence;
 
 /** What the page can ask, see crew.ts. */
 const answers = {
@@ -32,6 +35,29 @@ const answers = {
   learn(played: Float64Array): { games: number; over?: { round: Round; now: object } } {
     const round: Round | undefined = training.goOn(played);
     return { games: training.games(), over: round && { round, now: training.now() } };
+  },
+
+  /** What it means without this person. Answers how many games it needs. `days`: undefined for good. */
+  miss(
+    ...[file, rule, lessons, name, days, runs]: [
+      FactoryFile,
+      Method["rule"],
+      object,
+      string,
+      number | undefined,
+      number,
+    ]
+  ): number {
+    absence = new Absence(file, rule, lessons, name, days, runs);
+    return absence.games();
+  },
+
+  playWithout: (game: number): Float64Array => absence.play(game, game + 1),
+
+  /** `played`: the numbers of all games. Answers all that is known by then, and how many it needs next. */
+  hear(played: Float64Array): { answer: Answer; games: number } {
+    const answer: Answer = absence.goOn(played);
+    return { answer, games: absence.games() };
   },
 };
 export type Answers = typeof answers;
