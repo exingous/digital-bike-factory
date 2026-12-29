@@ -600,6 +600,11 @@ weeks the AI learned from (D-023), so it has met surprises.
 Rejected: B, minutes of waiting, and it would answer another question, what the best possible brain could do.
 Consequences: + instant, fair to all methods / − the AI may do badly on events it never met, like a missing worker; then the page says so ·
 Revisit if: a factory with more or fewer machines for good is wanted (E13): that is a new factory, not a surprise.
+Built (E07-S02): `bikefactory whatif --change "3 of 5 welding machines down for 4 hours"` costs $227 ± 100 a week with the expert rule and $198 ± 67 with the network; Wanda, the only mechanic in
+the evening, ill for 5 days about $4,400 (20 runs). Choices of Claude, 2026-12-28:
+- "Down for 4 hours" is exactly 4 hours, without our mechanic, and the bill of the repair is not counted: the boss asks what the lost hours cost.
+- Whoever is ill is paid, whoever leaves is not. Extra rush orders come whatever the reputation is.
+- If all mechanics leave, nothing is ever repaired. A real factory would call another firm.
 
 ## D-042 · v1.0 is the factory Leo has in mind
 Status: accepted · 2026-12-24 · Decided by: Leo

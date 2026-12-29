@@ -5445,7 +5445,14 @@
           },
           "tags": [],
           "check": "`bikefactory whatif` with 3 of 5 welding machines down for 4 hours",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              135
+            ],
+            "model": "opus",
+            "tokens": 309000
+          }
         }
       ]
     },
