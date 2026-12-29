@@ -475,6 +475,12 @@ dt::after {
     padding: 6px 4px 0;
   }
 }
+/* The words move closer before one of them, or the help, would need a row of its own. */
+@container (max-width: 1000px) {
+  footer .more {
+    padding: 0 3px;
+  }
+}
 /* Narrower still: the words get their own row below it. */
 @container (max-width: 800px) {
   .more {

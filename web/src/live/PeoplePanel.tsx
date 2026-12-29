@@ -7,7 +7,7 @@ import type { FactoryFile } from "../create/file.ts";
 import { clock } from "../day.ts";
 import { type Here, thingOfPerson } from "../why.ts";
 import { joined } from "../words.ts";
-import { type Doing, doingOf, type Who, waitForMechanic } from "./people.ts";
+import { type Doing, doingOf, hoursOf, type Who, waitForMechanic } from "./people.ts";
 import "./live.css";
 
 type Props = {
@@ -21,16 +21,14 @@ type Props = {
 export function PeoplePanel({ here, days, changes, read, onAsk }: Props) {
   const file = useFile(read);
   if (!file) return null;
-  const { workers, mechanics, numbers } = here.factory;
-  const all: (Who & { shift: string; hours: { start: number; end: number } })[] = [
-    ...workers.map((name, number) => ({
-      ...{ name, number, isMechanic: false, shift: file.workers[name].shift },
-      hours: numbers.workers[number].shift,
-    })),
-    ...mechanics.map((name, number) => ({
-      ...{ name, number, isMechanic: true, shift: file.mechanics[name].shift },
-      hours: numbers.mechanics[number].shift,
-    })),
+  const { workers, mechanics } = here.factory;
+  const all: (Who & { shift: string })[] = [
+    ...workers.map((name, number) => {
+      return { name, number, isMechanic: false, shift: file.workers[name].shift };
+    }),
+    ...mechanics.map((name, number) => {
+      return { name, number, isMechanic: true, shift: file.mechanics[name].shift };
+    }),
   ];
   const shifts = [...new Set(all.map(({ shift }) => shift))];
   const waiting = waitForMechanic(here);
@@ -44,7 +42,7 @@ export function PeoplePanel({ here, days, changes, read, onAsk }: Props) {
       )}
       {shifts.map((shift) => {
         const people = all.filter((one) => one.shift === shift);
-        const { start, end } = people[0].hours;
+        const { start, end } = hoursOf(here.factory, people[0]);
         const doing = people.map((one) => ({ ...one, ...doingOf(here, one, days, changes) }));
         const atWork = doing.some((one) => one.atWork);
         return (
@@ -53,7 +51,7 @@ export function PeoplePanel({ here, days, changes, read, onAsk }: Props) {
               <strong>{shift} shift</strong>
               <small>
                 {clock(here.factory, start)} to {clock(here.factory, end)}
-                {!atWork && ", not here now"}
+                {atWork ? ", then home" : ", not here now"}
               </small>
             </summary>
             <ul>

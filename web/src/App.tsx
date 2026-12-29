@@ -7,6 +7,7 @@ import type { PastOrders } from "../../rust/web/pkg/bikefactory_core.js";
 import { BRAINS } from "./brains.ts";
 import type { FactoryFile } from "./create/file.ts";
 import { open, readFactory, type Shown, type Size } from "./factories.ts";
+import { nameOf, whoCanRun } from "./live/trained.ts";
 import { Page } from "./Page.tsx";
 import { NotLoaded } from "./SidePanel.tsx";
 import type { Factory, Method } from "./simulator.ts";
@@ -62,10 +63,8 @@ export function App(props: { first: Shown; all: Method[]; hall?: Coming }) {
   const [mine, setMine] = useState<Omit<Shown, "size"> & { learner?: Learner }>();
   if (isMaking) {
     const watch: Watch = async (factory, past, isWanted, file, learner) => {
-      // A network or a genetic algorithm only knows the factory that it learned in (D-056): none of those
-      // of the website runs this one, only one that has learned here. The expert rule stands beside it.
-      const experts = all.filter(({ name }) => name === "expert");
-      const methods = learner ? [methodOf(learner), ...experts] : experts;
+      // The expert rule stands beside whoever has learned here (live/trained.ts).
+      const methods = await whoCanRun(file, all, learner);
       const weeks = new Weeks(factory, methods, past);
       const first = await weeks.play({ week: 1, who: methods[0].name }, isWanted);
       if (first === undefined) return;
@@ -100,19 +99,9 @@ export function App(props: { first: Shown; all: Method[]; hall?: Coming }) {
   );
 }
 
-const nameOf = ({ who }: Learner) => (who === "neural network" ? "network" : "genetic");
-
-/** As one of those who can run a factory, like in methods.json. */
-const methodOf = (learner: Learner): Method => ({
-  name: nameOf(learner),
-  title: learner.who === "neural network" ? "Neural network" : "Genetic algorithm",
-  rule: learner.rule,
-  cant: "", // it takes all choices itself (D-052)
-});
-
 /** For the title of the page. */
 function runBy(learner: Learner): string {
-  const { inTitle } = BRAINS[nameOf(learner)];
+  const { inTitle } = BRAINS[nameOf(learner.who)];
   const { after } = learner;
   if (after === 0) return `${inTitle} that has not learned yet`;
   return `${inTitle} after ${after} ${after === 1 ? "round" : "rounds"}`;

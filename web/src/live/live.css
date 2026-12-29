@@ -97,7 +97,7 @@
   margin-top: 10px;
 }
 .now-orders .choice label {
-  padding: 4px 7px;
+  padding: 4px 5px;
   font-size: 12px;
 }
 .now-orders .choice span {
@@ -150,7 +150,7 @@
   margin-top: 12px;
   cursor: pointer;
 }
-.people summary small {
+.side .people summary small {
   display: block;
   color: var(--quiet);
   font-size: 12px;

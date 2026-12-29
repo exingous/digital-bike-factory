@@ -33,7 +33,7 @@ import { WeekPanel } from "./WeekPanel.tsx";
 import type { Choice, Game, Played, Weeks } from "./weeks.ts";
 import { WhyThisOne } from "./why/WhyThisOne.tsx";
 import { bikeIn, orderIn, personIn } from "./why.ts";
-import { cartRuleAt } from "./words.ts";
+import { capital, cartRuleAt } from "./words.ts";
 
 // Wednesday, far enough from the empty factory of Monday morning. Soon the evening shift comes.
 export const START = 2 * MINUTES_PER_DAY + 7 * 60 + 45;
@@ -133,6 +133,23 @@ export function Page(props: {
   );
   const playerCalled = (who: string) => methods.find(({ name }) => name === who) ?? game.who.method;
   const changes = wanted.changes ?? [];
+  const whoRunsIt = (
+    <select
+      aria-label="Who runs the factory"
+      data-tour="who"
+      value={wanted.who}
+      onChange={({ target }) => {
+        if (open?.what === "learning") close();
+        choose({ ...wanted, who: target.value, moment: undefined });
+      }}
+    >
+      {methods.toReversed().map(({ name }) => (
+        <option key={name} value={name}>
+          {BRAINS[name].inTitle}
+        </option>
+      ))}
+    </select>
+  );
   const isPlayingChanges = game.choice.changes !== wanted.changes;
   const change = (next: Change[], file = wanted.file, at?: number) => {
     choose({ ...wanted, changes: next, file });
@@ -163,7 +180,12 @@ export function Page(props: {
       <header>
         <div>
           {mine?.isShown ? (
-            <h1>My bike factory{mine.runBy && ` is run by ${mine.runBy}`}</h1>
+            <h1>
+              My bike factory
+              {mine.runBy
+                ? ` is run by ${mine.runBy}`
+                : methods.length > 1 && <> is run by {whoRunsIt}</>}
+            </h1>
           ) : (
             <h1>
               This{" "}
@@ -182,21 +204,7 @@ export function Page(props: {
               {site.isComing || methods.length === 1 ? (
                 <strong>{BRAINS[about(site.size).first].inTitle}</strong>
               ) : (
-                <select
-                  aria-label="Who runs the factory"
-                  data-tour="who"
-                  value={wanted.who}
-                  onChange={({ target }) => {
-                    if (open?.what === "learning") close();
-                    choose({ ...wanted, who: target.value, moment: undefined });
-                  }}
-                >
-                  {methods.toReversed().map(({ name }) => (
-                    <option key={name} value={name}>
-                      {BRAINS[name].inTitle}
-                    </option>
-                  ))}
-                </select>
+                whoRunsIt
               )}
             </h1>
           )}
@@ -204,7 +212,7 @@ export function Page(props: {
             {problem ??
               site.problem ??
               (mine?.isShown ? (
-                `${mine.runBy ? "The expert rule plays the same week beside it" : "The expert rule runs it"}${isPast ? ", with your orders" : ""}.`
+                aboutMine(game, isPast, mine.runBy !== undefined)
               ) : site.isComing ? (
                 STARTS
               ) : site.size === "mega" ? (
@@ -421,6 +429,19 @@ export function Page(props: {
       {hall === undefined && <Legend />}
     </main>
   );
+}
+
+/** Under the title of one's own factory: who runs it, and who plays the same week beside them. `isNamed`: the
+ * title says already which round of a training runs it. */
+function aboutMine({ who, rival }: Game, isPast: boolean, isNamed: boolean): string {
+  const orders = isPast ? ", with your orders" : "";
+  if (rival === undefined) return `The expert rule runs it${orders}.`;
+  if (isNamed) return `The expert rule plays the same week beside it${orders}.`;
+  const runs =
+    who.method.name === "expert"
+      ? `The expert rule runs it${orders}.`
+      : `It learned in this factory${orders}.`;
+  return `${runs} ${capital(BRAINS[rival.method.name].inTitle)} plays the same week beside it.`;
 }
 
 /** The week that is shown. After a new choice the old one stays until the new one is played: about a
