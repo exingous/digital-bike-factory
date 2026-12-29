@@ -24,7 +24,7 @@ libm = "0.2"
 pyo3 = { version = "0.30.1", features = ["abi3-py312"], optional = true }
 # Exact ("="), because the `wasm-bindgen` command must be the same version. The Makefile
 # reads the version from this line, so it is written only here.
-wasm-bindgen = { version = "=0.2.130", optional = true }
+wasm-bindgen = { version = "=0.2.131", optional = true }
 
 # How the browser version is built. A visitor downloads it, so it is made small: the compiler looks
 # at all the code at once and leaves out what nobody calls. Level 2 is 3% smaller, but plays a week a third slower.
