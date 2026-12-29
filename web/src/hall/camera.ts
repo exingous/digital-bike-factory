@@ -24,6 +24,7 @@ export class Eye {
   private readonly controls: OrbitControls;
   private corners: THREE.Vector3[] = [new THREE.Vector3()];
   private farthest = 60;
+  private aside = 8; // how far from the middle of the hall the eye can look
   private covered: Covered = { left: 0, right: 0, top: 0, bottom: 0 };
   private size: [width: number, height: number] = [1, 1];
   private hasMoved = true; // since the last picture
@@ -72,10 +73,8 @@ export class Eye {
     this.controls.cursor.copy(middle);
     const large = Math.max(1, middle.length() / 8.7); // 1: the hall of today
     this.farthest = 60 * large;
-    this.controls.maxDistance = this.farthest;
-    this.controls.maxTargetRadius = 8 * large;
-    this.camera.far = 2 * this.farthest;
-    this.camera.updateProjectionMatrix();
+    this.aside = 8 * large;
+    this.reach(this.farthest, this.aside);
     if (this.isHome) this.goHome(this.size[0] > 1);
   }
 
@@ -90,6 +89,11 @@ export class Eye {
     this.isHome = true;
     this.isTouched = false;
     this.flight = undefined;
+    // Where much is covered, like by a panel on a narrow screen, the first view is from farther than one
+    // can go by hand. Without this it would be pulled back, and the hall would be cut off.
+    const far = to.position.distanceTo(to.target);
+    const beside = to.target.distanceTo(this.controls.cursor);
+    this.reach(Math.max(this.farthest, far), Math.max(this.aside, beside));
     if (slowly) {
       const from = { position: this.camera.position.clone(), target: this.target.clone() };
       this.flight = { from, to, done: 0 };
@@ -147,6 +151,13 @@ export class Eye {
 
   end(): void {
     this.controls.dispose();
+  }
+
+  private reach(distance: number, aside: number): void {
+    this.controls.maxDistance = distance;
+    this.controls.maxTargetRadius = aside;
+    this.camera.far = 2 * distance;
+    this.camera.updateProjectionMatrix();
   }
 
   private leave(): void {
