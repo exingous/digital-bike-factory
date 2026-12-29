@@ -111,8 +111,20 @@ export function spotOf(factory: Factory, moves: Moves, bike: number, now: number
   }
 }
 
+/** It stands behind the hall, so it has no square of the map. */
+export const WAREHOUSE = "warehouse";
+/** Its floor in the 3D picture, in squares. Left of it is the way of the truck. */
+export function warehouseOf({ squares }: Factory) {
+  const right = squares[0].length - 0.47;
+  return { left: Math.min(3.6, right - 5), right, back: -0.95, front: 0.45 };
+}
+
 /** Of the square with this sign, or with this name: also an empty one has a name (`squareName`). */
 export function middleOf(factory: Factory, thing: string): Point {
+  if (thing === WAREHOUSE) {
+    const { left, right, back } = warehouseOf(factory);
+    return [(left + right) / 2, back + 0.3];
+  }
   if (thing.includes(",")) {
     const [row, column] = thing.split(",").map(Number);
     return [column + 0.5, row + 0.5];
@@ -130,10 +142,12 @@ export const tracksOf = (factory: Factory, moves: Moves, bike: number, now: numb
       .map(({ loaded }) => laneOf(factory, loaded, cart)),
   );
 
-/** The machine, the area or the bike in an aisle at this point of the map. */
+/** The machine, the area, the bike in an aisle or the warehouse at this point of the map. */
 export function thingAt(
   ...[factory, moves, floor, now, [x, y]]: [Factory, Moves, Floor, number, Point]
 ): string | undefined {
+  const isBehind = y < 0.9 && y > -2.2 && x > 1 && x < factory.squares[0].length;
+  if (factory.materials && isBehind) return WAREHOUSE;
   const sign = factory.squares[Math.floor(y)]?.[Math.floor(x)];
   if (sign === undefined || sign === "#") return undefined;
   if (![".", "IN", "OUT"].includes(sign)) return sign;

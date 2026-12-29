@@ -253,14 +253,14 @@ type FactoryProps = {
 };
 
 function Factory3DOrFlat({ factory, game, time, ...how }: FactoryProps) {
-  const { moves, booksAt } = game.who;
+  const { moves, booksAt, warehouseAt } = game.who;
   const floorOf = useMemo(() => rememberFloors(factory, moves), [factory, moves]);
   const books = useMemo(() => booksAt(time.now), [booksAt, time.now]);
   const label = inWords(floorOf(time.now), clock(factory, time.now % MINUTES_PER_DAY));
   return (
     <Stage
       {...{ factory, floorOf, time, label }}
-      {...{ moves, books }}
+      {...{ moves, books, warehouseAt }}
       covered={PANEL_WIDTH}
       edges={EDGES}
       {...how}

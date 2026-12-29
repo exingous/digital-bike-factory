@@ -9,7 +9,8 @@ import { askNetwork, type Network } from "./room.ts";
 
 /** Without a training nobody chooses, so nobody works. */
 export type Choice = { training: string | null; generation: number; week: number };
-type One = Pick<Played, "moves" | "booksAt"> & { generation: number; network?: Network };
+type One = Pick<Played, "moves" | "booksAt"> &
+  Partial<Pick<Played, "warehouseAt">> & { generation: number; network?: Network };
 /** The same week played by the generation that was chosen, and by another one to compare with. */
 export type Game = { choice: Choice; week: Week; who: One; rival?: One };
 

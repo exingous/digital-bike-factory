@@ -65,6 +65,25 @@ export const trouble = ({ waiting }: Shelf): string =>
     ? `${capital(count(waiting, "bike"))} ${waiting === 1 ? "waits" : "wait"} for it.`
     : "Used up before more is there, if things go on like this.";
 
+/** "No red paint", if bikes stand still because of that. */
+export function emptyShelf(factory: Factory, warehouse: Warehouse): string | undefined {
+  const number = awaited(warehouse);
+  return number === undefined ? undefined : `No ${nameOf(factory, number).toLowerCase()}`;
+}
+
+/** The number of the material that most bikes wait for now, if any do. */
+export function awaited({ shelves }: Warehouse): number | undefined {
+  const most = Math.max(...shelves.map(({ waiting }) => waiting));
+  return most > 0 ? shelves.findIndex(({ waiting }) => waiting === most) : undefined;
+}
+
+/** For whoever points at it. */
+export function aboutWarehouse(factory: Factory, warehouse: Warehouse): string {
+  const [first] = linesOf(factory, warehouse).short;
+  const full = `The warehouse is ${fullOf(warehouse)} full.`;
+  return first ? `${full} ${first.name} is short. ${trouble(first.first)}` : full;
+}
+
 /** In m³. What is on its way has its place already, so nothing else can be bought for it. */
 export function roomOf({ holds, shelves }: Warehouse) {
   const add = (some: { m3: number }[]) => some.reduce((sum, { m3 }) => sum + m3, 0);
