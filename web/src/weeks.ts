@@ -24,7 +24,13 @@ export type Choice = { week: number; who: string; moment?: Moment };
 export type Moment = { learning: Learning; generation: number };
 /** The same week, played twice: by the one who was chosen, and by another one to compare with. No rival
  * where only one can run the factory. */
-export type Game = { choice: Choice; week: Week; who: Played; rival?: Played };
+export type Game = {
+  choice: Choice;
+  week: Week;
+  start: Simulation; // before the first choice
+  who: Played;
+  rival?: Played;
+};
 export type Played = { method: Method; moves: Moves; booksAt: (minute: number) => Books } & Pick<
   PlayedWeek,
   "warehouseAt" | "reputation"
@@ -105,7 +111,7 @@ export class Weeks {
       }
       both.push(one);
     }
-    return { choice, week, who: both[0], rival: both[1] };
+    return { choice, week, start, who: both[0], rival: both[1] };
   }
 
   /** Next to a strong one stands the other (D-043). Next to a generation stands the trained network,

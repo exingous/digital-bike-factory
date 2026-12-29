@@ -21,6 +21,7 @@ import { type Time, useTime } from "./time.ts";
 import { type Coming, useHall } from "./useHall.tsx";
 import { WeekPanel } from "./WeekPanel.tsx";
 import type { Choice, Game, Played, Weeks } from "./weeks.ts";
+import { WhyThisOne } from "./why/WhyThisOne.tsx";
 import { bikeIn, orderIn } from "./why.ts";
 
 // Wednesday, far enough from the empty factory of Monday morning. Soon the evening shift comes.
@@ -208,7 +209,16 @@ export function Page(props: {
       )}
       {open?.what === "thing" && (
         <SidePanel title={titleOf(factory, open.thing)} onClose={close}>
-          <ThingPanel {...{ here }} thing={open.thing} onAsk={ask} />
+          <ThingPanel {...{ here }} thing={open.thing} onAsk={ask}>
+            <WhyThisOne
+              key={`${open.thing} ${game.choice.week} ${game.who.method.name}`}
+              {...{ here }}
+              thing={open.thing}
+              start={game.start}
+              who={game.who.method}
+              expert={methods.find(({ name }) => name === "expert")}
+            />
+          </ThingPanel>
           <button type="button" className="ask" onClick={() => setOpen({ what: "waits" })}>
             Where do bikes wait the most?
           </button>

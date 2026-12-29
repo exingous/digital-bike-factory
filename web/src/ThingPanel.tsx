@@ -34,6 +34,7 @@ type PanelProps = {
   here: Here;
   thing: string;
   onAsk: (thing: string) => void;
+  children?: ReactNode; // below its first sentence
 };
 
 export function titleOf({ machines, areas }: Factory, thing: string): string {
@@ -54,6 +55,7 @@ export function ThingPanel(props: PanelProps) {
   return (
     <>
       <p className="lead">{sentence(here, thing)}</p>
+      {props.children}
       {bike !== undefined ? (
         <Route {...props} bike={bike} />
       ) : order !== undefined ? (
@@ -114,8 +116,7 @@ function Orders({ here, onAsk }: PanelProps) {
   );
 }
 
-/** Of a machine or an area: where the jam begins, what it costs, and the bikes that are here. The
- * network's own reasons for its choices (E06-S05) can follow it. */
+/** Of a machine or an area: where the jam begins, what it costs, and the bikes that are here. */
 function Why(props: PanelProps) {
   const { here, thing, onAsk } = props;
   const { factory, moves, floor } = here;

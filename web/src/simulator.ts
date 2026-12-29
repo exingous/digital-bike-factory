@@ -26,6 +26,7 @@ export type Factory = {
   areas: { sign: string; step: string }[]; // one before each step
   /** In a factory with stock. Each colour of a paint is one of its own; others have none. */
   materials?: { name: string; colour: string | null }[];
+  workers: string[]; // their names
   models: string[];
   colours: string[];
   /** Like "2026-03-02", if the weeks are not made up: the orders are those that a company had. */

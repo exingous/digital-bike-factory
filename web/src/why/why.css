@@ -1,0 +1,57 @@
+/* Why the network started a job (WhyThisOne.tsx). */
+.why {
+  margin-top: 12px;
+}
+.why > button {
+  min-height: 32px;
+  margin-top: 6px;
+  background: var(--rule);
+  font-size: 14px;
+}
+.why > button:hover {
+  background: var(--accent);
+  color: var(--sky);
+}
+.why .because {
+  margin-top: 4px;
+  color: var(--ink);
+  font-size: 18px;
+  line-height: 1.35;
+}
+.why .jobs {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.why .jobs li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 3px 10px;
+  padding: 5px 0;
+  color: var(--quiet);
+}
+.why .jobs .chosen {
+  color: var(--ink);
+  font-weight: 600;
+}
+.why .jobs span:nth-of-type(2) {
+  color: inherit;
+}
+.why .jobs i {
+  grid-column: 1 / -1;
+  width: 100%; /* thing.css pushes the last thing of a line to the right */
+  height: 6px;
+  margin: 0;
+  border-radius: 3px;
+  background: linear-gradient(
+    to right,
+    var(--bar, color-mix(in srgb, var(--accent) 42%, transparent)) var(--points),
+    var(--rule) var(--points)
+  );
+}
+.why .jobs .chosen i {
+  --bar: var(--accent);
+}
+.why .expert {
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
