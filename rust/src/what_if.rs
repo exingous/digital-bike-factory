@@ -136,6 +136,32 @@ impl WhatIf {
     }
 }
 
+/// How many bikes were not done when they were due. Of a run that is over.
+pub fn late_bikes(played: &Simulation) -> usize {
+    let came = played.came().into_iter().zip(played.on_time());
+    came.filter(|&(came, on_time)| came && !on_time).count()
+}
+
+/// One week of the website, played by one method with these sentences, or as it is without any: what it
+/// earned, its late bikes, and the sentences again. The same run that a browser plays.
+pub fn week_of_the_website(
+    factory: FactoryNumbers,
+    luck: &LuckNumbers,
+    file: &Value,
+    number: u64,
+    changes: &[String],
+    rule: &Rule,
+) -> Result<(f64, usize, Vec<String>), String> {
+    let days = WEEKS * WORKING_DAYS;
+    let mut made_up = MadeUpRun::new(luck, Pool::Website, number, Kind::Normal, days, true)?;
+    made_up.what_if(luck, file, changes)?;
+    let mut played = made_up.start_as_planned(Factory::new(factory)?, file)?;
+    played.play(rule, None)?;
+    let profit = played.profit().ok_or("a run without money")?;
+    let in_words = made_up.surprises.in_words.clone();
+    Ok((profit, late_bikes(&played), in_words))
+}
+
 fn compared(before: Vec<f64>, after: Vec<f64>) -> Value {
     let average = |all: &[f64]| all.iter().sum::<f64>() / all.len() as f64;
     let Gain {

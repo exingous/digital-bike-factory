@@ -10,7 +10,7 @@ use crate::illness::{Illness, IllnessNumbers, illnesses};
 use crate::luck::Luck;
 use crate::seasons::{self, Demand, OrdersVary};
 use crate::simulator::{FromTheBoss, Plan, Simulation};
-use crate::surprises::Surprises;
+use crate::surprises::{self, Surprises};
 use crate::value::Value;
 
 pub const WORKING_DAYS: u64 = 5; // in a week
@@ -247,7 +247,41 @@ impl MadeUpRun {
         let varies = numbers.step_time_variation_percent;
         let percents = step_times(bikes.sum(), numbers.steps, varies, &whose);
         self.percents.extend(percents);
+        for broken in &surprises.breaks {
+            let about = &numbers.breakdowns[broken.size];
+            let (machine, minute) = (broken.machine, broken.minute);
+            let mut luck = Luck::of(&format!(
+                "breakdown of machine {machine} at {minute} in {}",
+                self.whose
+            ));
+            let (work, wait) = (about.hands_on_minutes, about.wait_for_part_minutes);
+            // Before one that would happen by itself in the same minute: that one then has no effect.
+            let place = self.breakdowns.partition_point(|it| it.minute < minute);
+            self.breakdowns.insert(
+                place,
+                Breakdown {
+                    minute,
+                    machine,
+                    size: broken.size,
+                    hands_on_minutes: luck.between(work.0, work.1),
+                    wait_for_part_minutes: luck.between(wait.0, wait.1),
+                },
+            );
+        }
         self.surprises = surprises;
+    }
+
+    /// The same run, but with what these sentences say (`surprises.rs`). `file`: of the factory. Ask once,
+    /// with all sentences: the machines of those that are not said stay as they are.
+    pub fn what_if(
+        &mut self,
+        numbers: &LuckNumbers,
+        file: &Value,
+        changes: &[String],
+    ) -> Result<(), String> {
+        let days_with_orders = self.days - DAYS_TO_FINISH;
+        self.surprise(numbers, surprises::read(file, changes, days_with_orders)?);
+        Ok(())
     }
 
     /// The run at its first choice.

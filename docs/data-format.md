@@ -1310,15 +1310,26 @@ The same tuning runs are played as they are and then with the change, by the exp
 | Sentence | What happens |
 |---|---|
 | `3 of 5 welding machines down for 4 hours`, `weld-1 down for 3 days` | they stand still for exactly so long, nights included. A job stops, and what is left of it can go on at another machine ([D-022](../kb/04-decisions.md)). `3 of 5` are the first three in the factory file. |
+| `weld-1 has a large breakdown` | one more of the breakdowns that happen by themselves: `small`, `medium` or `large`, as long as the factory file says. Our mechanic has to repair it, and whoever runs the factory sends him ([D-023](../kb/04-decisions.md)). A machine that is broken already can't break again. |
 | `Noah is ill for 5 days`, `Noah leaves` | a worker or a mechanic is missing from the opening on, for so many working days or for good. The wage of both goes on: whoever comes instead is paid too. |
 | `10 more rush orders` | they come on top of the others, with sizes, models and deadlines drawn as for other rush orders. They come whatever the reputation is. |
 
 - **When**: `day 8:` or `day 8 at 10:00:` before the sentence. That is also what counts if you leave it out. Day 1 to 15: on these
-  days orders come.
+  days orders come. A machine can also break on the days after them, in which the last bikes are finished.
 - **A surprise**: nobody knows it before. The machine and how long it will be down are known as soon as it stops. How long somebody will
   be ill, nobody knows.
 - **The repair** of a machine that is down in a what-if is not done by the own mechanics, and what it costs is not in the money. If the
   machine was broken already, its repair goes on after that time.
+
+### In the website
+
+A visitor clicks a machine and breaks it: the week of the website is played again with that sentence, from the next minute on. Everything
+before that minute stays as it was, event for event. A panel says for the network and for the expert rule what the whole run earned and
+how many bikes were late, with and without the changes. It is one run, so luck is part of it. The terminal says the same:
+
+```sh
+uv run bikefactory whatif --week 4 --change "day 3 at 10:01: weld-1 has a large breakdown"
+```
 
 ## If somebody is ill or leaves
 

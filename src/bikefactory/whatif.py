@@ -43,6 +43,40 @@ def try_out(
     return whatif.answer(played)
 
 
+def one_week(
+    factory: Factory,
+    names: Sequence[str],
+    rules: Sequence[Rule],
+    changes: Sequence[str],
+    week: int,
+) -> str:
+    """One week of the website, as it is and with the changes: what the page shows of it."""
+    currency = money_of(factory).currency
+    file, numbers = factory.model_dump(mode="json"), factory_for_rust(factory)
+    luck = luck_for_rust(factory)
+    head = ["", "money", "with the change", "late bikes", "with the change"]
+    rows, said = list[list[str]](), list[str]()
+    for name, rule in zip(names, rules, strict=True):
+        played = []
+        for these in ((), changes):
+            try:
+                played.append(
+                    bikefactory_core.week_of_the_website(
+                        file, numbers, luck, week, these, rule_for_rust(rule)
+                    )
+                )
+            except ValueError as problem:
+                raise DataError(str(problem)) from problem
+        (before, late, _), (after, late_after, said) = played
+        money = [amount(cents(value), currency, 0) for value in (before, after)]
+        rows.append([name, *money, str(late), str(late_after)])
+    asked = "\n".join(f"What if, on {change}?" for change in said)
+    note = "One run, so luck plays a part in it. Without --week many runs are compared."
+    return "\n\n".join(
+        [f"Week {week} of the website\n{asked}", table(head, rows, right=(1, 2, 3, 4)), note]
+    )
+
+
 def what_if_text(factory: Factory, names: Sequence[str], answer: "bikefactory_core._Answer") -> str:
     methods = list(zip(names, answer["methods"], strict=True))
     cost = ", and ".join(_cost(factory, name, one["profit"]) for name, one in methods)

@@ -697,6 +697,22 @@ mod bikefactory_core {
         }
     }
 
+    /// One week of the website, with these changes or as it is without any: the profit, the late bikes and
+    /// the changes in words. See `what_if.rs`.
+    #[pyfunction]
+    fn week_of_the_website(
+        file: Value,
+        factory: FactoryNumbers,
+        luck: LuckNumbers,
+        number: u64,
+        changes: Vec<String>,
+        rule: PythonRule,
+    ) -> PyResult<(f64, usize, Vec<String>)> {
+        let rule = rule.into_rule().map_err(PyValueError::new_err)?;
+        what_if::week_of_the_website(factory, &luck, &file, number, &changes, &rule)
+            .map_err(PyValueError::new_err)
+    }
+
     /// What one can say of a person without playing. `None`: nobody has this name.
     #[pyfunction]
     fn skills(file: Value, name: &str) -> Option<Value> {
