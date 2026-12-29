@@ -13,6 +13,7 @@ import { Help } from "./Help.tsx";
 import type { View } from "./hall/view.ts";
 import { waitsOf } from "./jams.ts";
 import { OrdersPanel } from "./live/OrdersPanel.tsx";
+import { PeoplePanel } from "./live/PeoplePanel.tsx";
 import { MoneyPanel } from "./MoneyPanel.tsx";
 import { factoryAt, MINUTES_PER_DAY } from "./moves.ts";
 import { PersonPanel } from "./person/PersonPanel.tsx";
@@ -46,7 +47,8 @@ const SPEEDS = [
 
 /** What the panel at the side is about. `thing`: a machine, an area or a bike (why.ts). */
 type Open =
-  { what: About | "waits" | "learning" | "changed" | "orders" } | { what: "thing"; thing: string };
+  | { what: About | "waits" | "learning" | "changed" | "orders" | "people" }
+  | { what: "thing"; thing: string };
 
 // Only for those who open it.
 const LearningPanel = lazy(() =>
@@ -311,12 +313,17 @@ export function Page(props: {
       {open?.what === "orders" && (
         <SidePanel title="Orders" onClose={close}>
           <OrdersPanel
-            {...{ factory, game, now, changes }}
+            {...{ factory, here, game, now, changes }}
             isPlaying={isPlayingChanges}
             read={props.file}
             onAdd={(orders, file) => change([...changes, ...orders], file, orders[0].minute)}
             onAsk={ask}
           />
+        </SidePanel>
+      )}
+      {open?.what === "people" && (
+        <SidePanel title="People" onClose={close}>
+          <PeoplePanel {...{ here, changes }} days={game.week.days} read={props.file} onAsk={ask} />
         </SidePanel>
       )}
       {open?.what === "changed" && (
@@ -384,6 +391,14 @@ export function Page(props: {
           onClick={() => setOpen(open?.what === "orders" ? undefined : { what: "orders" })}
         >
           Orders
+        </button>
+        <button
+          type="button"
+          className="more"
+          aria-expanded={open?.what === "people"}
+          onClick={() => setOpen(open?.what === "people" ? undefined : { what: "people" })}
+        >
+          People
         </button>
         <button
           type="button"
