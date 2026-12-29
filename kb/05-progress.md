@@ -95,10 +95,12 @@ of finished jobs (`--past-jobs`), but it earns nothing that one can measure.
 `bikefactory advice` tries every purchase and every sale and says what to buy first (E13-S05), in the terminal; the page gets it with E15-S05. Today: a paint booth with the expert rule, nothing with the network.
 People are ill by chance (E20-S04), in data/factory-with-ill-people.json: about one of 40 each day, and nobody knows it before the morning. With the expert rule it costs the small factory $5,191 ± 416 a week,
 the mega factory $4,112 ± 908. No bike is late, but the last one is finished 9 open hours later, and Sand has only 2 people in each shift. So lessons (E20-S03) have something to win.
+`bikefactory whatif` breaks machines, lets people be ill or leave and adds rush orders, and says what that costs a week with the expert rule and the network (E07-S02). A click on a person comes with E20-S02.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-28 · A PR on top of another one goes into the branch of that one, not into main, until its base is changed: PR 133 did. Look at the base before every merge.
 - 2026-12-28 · Before calling something a tie, look whether the margin is small enough to see what matters. 24 runs said -$64 ± 190 (and that was a third of the real amount); 96 said -$632 ± 274.
 - 2026-12-28 · An answer that can't go below nobody or above everybody is a trap for learning: past the edge all copies answer the same. Test a new choice with several seeds, and count how
   many copies answer differently at the end. One seed looked fine; five of six were stuck.

@@ -163,6 +163,8 @@ pub enum What {
     Down(Down),
     /// It was down, and no mechanic of ours was needed.
     WorksAgain(usize),
+    /// Only in a what-if: ill, or gone for good. Once for each day.
+    Absent(Person),
 }
 
 /// A bike that is stuck on a machine.
@@ -342,7 +344,7 @@ pub struct FromTheBoss {
     pub changes: Vec<Change>,
     /// The oldest first (`past_jobs.rs`). They only count where speeds are learned.
     pub past_jobs: Vec<Finished>,
-    /// What nobody in the factory knows before it happens.
+    /// What nobody in the factory knows before it happens. The rush orders are among the others already.
     pub surprises: Surprises,
 }
 
@@ -441,6 +443,7 @@ impl Simulation {
                 }
                 None => Vec::new(),
             },
+            mechanic_is_missing: vec![false; factory.numbers.mechanics.len()],
             worker_until: vec![0; factory.numbers.workers.len()],
             worked_until: vec![None; factory.numbers.mechanics.len()],
             areas: factory.numbers.places.iter().map(empty_area).collect(),
@@ -756,6 +759,7 @@ impl Simulation {
             changes,
             coming,
             closes,
+            surprises,
             ..
         } = &*self.inputs;
         let numbers = &factory.numbers;
@@ -772,6 +776,7 @@ impl Simulation {
         let mut entries = money.entries(
             numbers, changes, coming, &self.log, &came, &finished, &late, *closes, now,
         );
+        surprises.save_wages(&mut entries, money.each_day.wages);
         // At the very end: until then nobody knows how long the customers will stay away.
         if now.is_none() {
             let weeks = self.reputation().unwrap_or_default();
@@ -829,7 +834,11 @@ impl Simulation {
         };
         // 0 is this week, and 1 the next one.
         let week = (when.week - self.floor.now / MINUTES_PER_WEEK) as usize;
-        let who = who.to_vec();
+        let mut who = who.to_vec();
+        let today = self.floor.now / MINUTES_PER_DAY;
+        let surprises = &self.inputs.surprises;
+        who.retain(|&person| !surprises.has_left(Person::Worker(person), today));
+        let people = who.len();
         self.record(What::AskedFor { when, people });
         for person in who {
             self.floor.works[week][person] = true;
@@ -1419,6 +1428,7 @@ impl Simulation {
     fn hear_who_is_ill(&mut self) {
         let today = self.floor.now / MINUTES_PER_DAY;
         self.floor.is_ill.fill(false);
+        self.floor.mechanic_is_missing.fill(false);
         for illness in &self.inputs.illnesses {
             self.floor.is_ill[illness.worker] |= illness.includes(today);
         }
@@ -1426,6 +1436,14 @@ impl Simulation {
             if self.floor.is_ill[worker] && self.floor.works[0][worker] {
                 self.record(What::Ill(worker));
             }
+        }
+        let missing: Vec<Person> = self.inputs.surprises.is_missing(today).collect();
+        for person in missing {
+            match person {
+                Person::Worker(place) => self.floor.is_ill[place] = true,
+                Person::Mechanic(place) => self.floor.mechanic_is_missing[place] = true,
+            }
+            self.record(What::Absent(person));
         }
     }
 
@@ -2214,6 +2232,8 @@ mod tests {
     use crate::score::ScoreRules;
     use crate::seasons::USUAL;
     use crate::stock::{MaterialNumbers, StockNumbers};
+    use crate::surprises;
+    use crate::value::{Value, entries};
 
     fn usual_days(days: u64) -> Plan {
         Plan {
@@ -2437,18 +2457,27 @@ mod tests {
         assert_eq!(work_ahead(&run.inputs.factory, run.floor()), [10.0 + 20.0]);
     }
 
-    /// A run with a job of 20 minutes, two machines and two workers, and what a what-if does to it.
-    fn surprised(broken: Vec<Breakdown>, down: Vec<Down>) -> Simulation {
+    /// A run of three days with a job of 20 minutes, two machines and two workers, and what a what-if does
+    /// to it.
+    fn surprised(broken: Vec<Breakdown>, down: Vec<Down>, missing: &str) -> Simulation {
         let factory = factory(vec![0, 0], vec![Some(20.0)], vec![None], 2);
+        let people = |names: &[&str]| {
+            let all = names.iter().map(|name| (name.to_string(), Value::Nothing));
+            Value::Entries(all.collect())
+        };
+        let file = entries! { "workers": people(&["Ana", "Ben"]), "mechanics": people(&["Max"]) };
+        let missing = if missing.is_empty() {
+            vec![]
+        } else {
+            vec![missing.to_string()]
+        };
+        let surprises = surprises::read(&file, &missing, 3).unwrap();
         let from_the_boss = FromTheBoss {
-            surprises: Surprises {
-                down,
-                ..Surprises::default()
-            },
+            surprises: Surprises { down, ..surprises },
             ..FromTheBoss::default()
         };
         let (orders, percents) = (vec![order(110), order(119)], vec![vec![100]; 2]);
-        let plan = usual_days(1);
+        let plan = usual_days(3);
         Simulation::of_a_boss(
             factory,
             from_the_boss,
@@ -2474,7 +2503,7 @@ mod tests {
             from: 120,
             until: 180,
         };
-        let mut both = [vec![], vec![down]].map(|down| surprised(vec![], down));
+        let mut both = [vec![], vec![down]].map(|down| surprised(vec![], down, ""));
         for run in &mut both {
             run.choose(Some(0)).unwrap();
         }
@@ -2495,6 +2524,25 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_mechanic_repairs_nothing_until_he_is_back() {
+        let repaired = |missing| {
+            let mut run = surprised(vec![breakdown(5, 0)], vec![], missing);
+            run.play(&Rule::OldestFirst, None).unwrap();
+            minutes(&run, |what| matches!(what, What::Repaired(_)))
+        };
+        let at_once = repaired("")[0];
+        assert!(at_once < 480);
+        // Ill on days 1 and 2: he begins on the morning of day 3.
+        let morning = 2 * MINUTES_PER_DAY;
+        assert_eq!(
+            repaired("day 1: Max is ill for 2 days"),
+            [morning + at_once - 5]
+        );
+        assert_eq!(repaired("day 1: Max leaves"), []);
+        assert_eq!(repaired("day 1: Ana is ill"), [at_once]);
+    }
+
+    #[test]
     fn a_machine_that_is_broken_already_is_down_for_as_long_as_the_boss_says() {
         let down = Down {
             machine: 0,
@@ -2502,7 +2550,7 @@ mod tests {
             until: 300,
         };
         // Max is at it when it happens. He has done one minute, and does the others after that.
-        let mut run = surprised(vec![breakdown(5, 0)], vec![down]);
+        let mut run = surprised(vec![breakdown(5, 0)], vec![down], "");
         run.play(&Rule::OldestFirst, None).unwrap();
         assert_eq!(
             minutes(&run, |what| matches!(what, What::Sent { .. })),

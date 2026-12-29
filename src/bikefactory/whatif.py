@@ -1,5 +1,6 @@
-"""Says what a bad day costs (D-041), when machines are down. Everything is played and worked out in
-rust/src/what_if.rs. Here is what a terminal adds: the cores, how far it is, and the words."""
+"""Says what a bad day costs (D-041): machines down, people missing, more rush orders. Everything is
+played and worked out in rust/src/what_if.rs. Here is what a terminal adds: the cores, how far it
+is, and the words."""
 
 import math
 import textwrap
@@ -102,5 +103,6 @@ def _notes(answer: "bikefactory_core._Answer") -> list[str]:
         f"them: {WEEKS} times as much in all. Before and after are the same {answer['runs']} runs, "
         "equal until it happens. Nobody knows it before. ±: over endless runs it would be within "
         "that margin, 95 times out of 100.",
-        "What it costs to repair a machine that you break here is not in it.",
+        "What it costs to repair a machine that you break here is not in it. Whoever is ill is "
+        "paid, and whoever leaves is not.",
     ]

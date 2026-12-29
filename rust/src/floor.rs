@@ -39,6 +39,8 @@ pub struct Floor {
     /// How many jobs of each step somebody has done who didn't know it when the run began: the lessons, then
     /// those alone (D-069). `practice[worker][step]`. Empty in a factory without lessons.
     pub practice: Vec<Vec<u64>>,
+    /// The same for the mechanics, whom only a what-if can make ill (`surprises.rs`).
+    pub mechanic_is_missing: Vec<bool>,
     /// When the job of each busy worker should be over, as planned. It can take longer: then this is past.
     /// Means nothing for one who isn't busy.
     pub worker_until: Vec<u64>,
