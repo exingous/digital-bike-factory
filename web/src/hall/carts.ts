@@ -4,6 +4,8 @@ import type * as THREE from "three";
 import { type Cart, cartsAt } from "../carts.ts";
 import { latest, type Ride } from "../moves.ts";
 import type { Factory } from "../simulator.ts";
+import { sizeIn } from "../stands.ts";
+import { SHELF } from "./moment.ts";
 import { Crowd, type Materials, Model, placed } from "./shapes.ts";
 
 export class Carts {
@@ -14,12 +16,25 @@ export class Carts {
 
   constructor(factory: Factory, materials: Materials) {
     this.factory = factory;
+    // One for a single bike is narrow. One for all that leave a large machine has two levels.
+    const isLarge = factory.numbers.large_machines !== undefined;
+    const wide = isLarge ? 0.52 : 0.21;
+    const wheels = wide / 2 - 0.01;
     const shape = new Model()
-      .box("accent", [0.5, 0.05, 0.21], [0, 0.022, 0])
-      .box("shell", [0.46, 0.014, 0.17], [0, 0.07, 0])
-      .box("light", [0.008, 0.02, 0.13], [0.251, 0.036, 0])
-      .rod("rubber", [0.15, 0.028, -0.095], [0.15, 0.028, 0.095], 0.028, 14)
-      .rod("rubber", [-0.15, 0.028, -0.095], [-0.15, 0.028, 0.095], 0.028, 14);
+      .box("accent", [0.5, 0.05, wide], [0, 0.022, 0])
+      .box("shell", [0.46, 0.014, wide - 0.04], [0, 0.07, 0])
+      .box("light", [0.008, 0.02, wide - 0.08], [0.251, 0.036, 0])
+      .rod("rubber", [0.15, 0.028, -wheels], [0.15, 0.028, wheels], 0.028, 14)
+      .rod("rubber", [-0.15, 0.028, -wheels], [-0.15, 0.028, wheels], 0.028, 14);
+    if (isLarge) {
+      const high = 0.075 + SHELF / sizeIn(factory);
+      for (const x of [-0.23, 0.23]) {
+        shape
+          .rod("accent", [x, 0.07, -wheels], [x, high, -wheels], 0.012)
+          .rod("accent", [x, 0.07, wheels], [x, high, wheels], 0.012)
+          .rod("steel", [x, high, -wheels], [x, high, wheels], 0.01);
+      }
+    }
     this.crowd = new Crowd(shape.done(), materials, factory.numbers.carts?.number ?? 0);
     this.group = this.crowd.group;
   }
@@ -45,7 +60,7 @@ export class Carts {
   draw(carts: Cart[], headings: number[]): void {
     this.crowd.empty();
     carts.forEach(({ at: [x, z] }, cart) => {
-      this.crowd.add(placed([x, 0, z], headings[cart]));
+      this.crowd.add(placed([x, 0, z], headings[cart], sizeIn(this.factory)));
     });
     this.crowd.show();
   }

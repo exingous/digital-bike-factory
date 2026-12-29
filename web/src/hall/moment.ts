@@ -2,12 +2,13 @@
 
 import type { Camera } from "three";
 import { type Cart, cartsAt, exitSpot } from "../carts.ts";
-import { type Floor, looksLike } from "../day.ts";
+import type { Floor, Machine } from "../day.ts";
 import { middleOf } from "../focus.ts";
-import { latest, type Moves, type Order } from "../moves.ts";
+import { type Job, latest, type Moves, type Order } from "../moves.ts";
 import type { Factory } from "../simulator.ts";
 import type { Walks } from "../walks.ts";
-import type { MachineModel } from "./machines.ts";
+import type { BikeOn } from "./machines.ts";
+import type { Models } from "./models.ts";
 import type { Spot } from "./shapes.ts";
 
 export type Moment = {
@@ -27,25 +28,50 @@ export type Moment = {
 
 /** Where a thing is, and how it is turned. */
 export type Pose = { at: Spot; turn: number; size: number };
-export type BikePose = Pose & { machine?: number; isOnCart?: boolean };
+/** `on`: the machine that it is on, and how far it is there, from 0 to 1. */
+export type BikePose = Pose & { on?: { machine: number; done: number }; isOnCart?: boolean };
+
+/** How far a job is, from 0 to 1, without the time for a new colour. */
+export function shareOf({ from, minutes, newColour }: Job, now: number): number {
+  const began = newColour?.until ?? from;
+  return Math.min(Math.max((now - began) / (from + minutes - began), 0), 1);
+}
+
+/** How long the parts of this machine have moved, in seconds: from when all its people are there. Not all
+ * machines move alike. */
+export function turnedOf(machine: number, { state, job }: Machine, moment: Moment): number {
+  const { now, worked, floor, walks } = moment;
+  const isThere = (worker: number) =>
+    now - floor.minute >= (walks.workers[worker]?.minutes ?? Number.POSITIVE_INFINITY);
+  const works = state === "works" && job?.workers.every(isThere);
+  return (works ? worked : 0) + machine * 1.7;
+}
 
 const GLIDE = 0.45; // seconds from one place to the next
 
 /** A bike is drawn a little larger where there is room for it. */
 const SIZE = { machine: 1.35, cart: 1.3, beside: 1.25, area: 1.1 };
 
+/** From one shelf to the next, in squares. */
+export const SHELF = 0.19;
+
 /** Says where each bike is. */
 export class Places {
   readonly machines: [number, number][];
   readonly areas: [number, number][];
   private readonly factory: Factory;
-  private readonly models: MachineModel[]; // of each step
+  private readonly models: Models;
 
-  constructor(factory: Factory, models: MachineModel[]) {
+  constructor(factory: Factory, models: Models) {
     this.factory = factory;
     this.models = models;
     this.machines = factory.machines.map(({ sign }) => middleOf(factory, sign));
     this.areas = factory.areas.map(({ sign }) => middleOf(factory, sign));
+  }
+
+  /** Of the bikes in this hall. */
+  get size(): number {
+    return this.models.size;
   }
 
   /** The simulator counts whole minutes, so a bike changes its place at once. The picture shows how it
@@ -69,29 +95,54 @@ export class Places {
   }
 
   private standsAt(order: Order, moment: Moment): BikePose | undefined {
-    const { now, carts, headings, floor } = moment;
+    const { now, moves, carts, headings, floor } = moment;
+    const { size } = this.models;
     const cart = carts.findIndex(({ carries }) => carries.includes(order.number));
     if (cart >= 0) {
-      const [x, z] = carts[cart].at;
-      return { at: [x, 0.08, z], turn: headings[cart], size: SIZE.cart, isOnCart: true };
+      const { at, carries } = carts[cart];
+      const [x, z] = at;
+      const turn = headings[cart];
+      const [side, y] = this.onCart(carries.indexOf(order.number), carries.length);
+      const spot: Spot = [x + Math.sin(turn) * side, y, z + Math.cos(turn) * side];
+      return { at: spot, turn, size: SIZE.cart * size, isOnCart: true };
     }
     const move = latest(order.moves, now, ({ minute }) => minute);
     if (move === undefined) return undefined;
     if (move.what === "works" || move.what === "stuck") {
-      const { machine } = move;
+      const { machine, place } = move;
       const [x, z] = this.machines[machine];
-      const [dx, y, dz] = this.models[looksLike(floor.machines[machine])].bike.at;
-      return { at: [x + dx, y + 0.012, z + dz], turn: 0, size: SIZE.machine, machine };
+      const kind = this.models.of(machine, floor.machines[machine]);
+      const { bike, bikes } = kind.model;
+      const job = latest(moves.jobs[machine], now, ({ from }) => from);
+      const share = job && move.what === "works" ? shareOf(job, now) : 1;
+      const turned = turnedOf(machine, floor.machines[machine], moment);
+      const is: BikeOn = bikes?.(place, share, turned) ?? { ...bike, done: share };
+      const [dx, y, dz] = is.at.map((far) => far * kind.size);
+      return {
+        at: [x + dx, y + 0.012, z + dz],
+        turn: is.turn ?? 0,
+        size: (is.size ?? SIZE.machine) * kind.size,
+        on: { machine, done: is.done },
+      };
     }
     if (move.what === "beside") {
-      const [x, z] = exitSpot(this.factory, this.factory.machines[move.machine].sign);
-      return { at: [x, 0.006, z], turn: 0, size: SIZE.beside };
+      const { machine, place } = move;
+      const [x, z] = exitSpot(this.factory, this.factory.machines[machine].sign, place);
+      return { at: [x, 0.006, z], turn: 0, size: SIZE.beside * size };
     }
     const place = latest(order.places, now, ({ from }) => from);
     if (move.what !== "waits" || place === undefined) return undefined;
     const slots = this.slotsOf(place.area, floor);
     const at = this.slotAt(place.area, place.slot, slots);
-    return { at, turn: 0, size: SIZE.area };
+    return { at, turn: 0, size: SIZE.area * size };
+  }
+
+  /** Side by side, and more than six on two levels: how far to the side and how high. */
+  private onCart(place: number, bikes: number): [side: number, high: number] {
+    const level = Math.floor(place / 6);
+    const here = Math.min(bikes - 6 * level, 6);
+    const side = ((place % 6) - (here - 1) / 2) * Math.min(0.3 / here, 0.1);
+    return [side, 0.08 * this.models.size + level * SHELF];
   }
 
   /** More than there are places wait only after a breakdown. */
@@ -99,10 +150,24 @@ export class Places {
     return Math.max(this.factory.numbers.places[area] ?? 0, floor.areas[area].slots.length);
   }
 
-  /** Two bikes in each row. */
+  /** Two bikes in each row. Smaller ones stand three in a row, and where there are many also in shelves
+   * above each other. */
   slotAt(area: number, slot: number, slots: number): Spot {
     const [x, z] = this.areas[area];
-    const row = Math.floor(slot / 2) + 0.5;
-    return [x + (slot % 2 ? 0.225 : -0.235), 0.004, z - 0.43 + (row * 0.86) / Math.ceil(slots / 2)];
+    if (this.models.size === 1) {
+      const row = Math.floor(slot / 2) + 0.5;
+      const across = slot % 2 ? 0.225 : -0.235;
+      return [x + across, 0.004, z - 0.43 + (row * 0.86) / Math.ceil(slots / 2)];
+    }
+    const rows = Math.ceil(slots / 3 / this.shelvesOf(area));
+    const [shelf, row] = [Math.floor(slot / 3 / rows), Math.floor(slot / 3) % rows];
+    const across = ((slot % 3) - 1) * 0.3;
+    return [x + across, 0.004 + shelf * SHELF, z - 0.43 + ((row + 0.5) * 0.86) / rows];
+  }
+
+  /** How many shelves this area has, one above the other. */
+  shelvesOf(area: number): number {
+    if (this.models.size === 1) return 1;
+    return Math.min(Math.ceil((this.factory.numbers.places[area] ?? 0) / 48), 3);
   }
 }

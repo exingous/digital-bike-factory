@@ -1,12 +1,12 @@
 // The machines on their places: what each one does now, how far it is, and what is wrong with it.
 
 import * as THREE from "three";
-import { looksLike, type Machine } from "../day.ts";
+import type { Machine } from "../day.ts";
 import { latest, type Moves } from "../moves.ts";
 import type { Factory } from "../simulator.ts";
 import { COLOURS, FLOOR, paint, TROUBLE } from "./colours.ts";
-import type { MachineModel } from "./machines.ts";
-import type { Moment, Places } from "./moment.ts";
+import type { Kind, Models } from "./models.ts";
+import { type Moment, type Places, shareOf, turnedOf } from "./moment.ts";
 import { Crowds, type Materials, Model, placed, type Spot } from "./shapes.ts";
 
 const MOST_SPOTS = 80; // of light
@@ -19,13 +19,14 @@ export class Machinery {
   private readonly crowds: Crowds;
   private readonly factory: Factory;
   private readonly places: Places;
-  private readonly models: MachineModel[]; // of each step
+  private readonly models: Models;
+  private readonly made = new Set<Kind>(); // those that have stood here
   private readonly light = spotOfLight();
   private spots = 0; // of light, in this picture
   private known: Moves | undefined;
   private colours: { from: number; colour: string }[][] = []; // that each machine has painted
 
-  constructor(factory: Factory, places: Places, models: MachineModel[], materials: Materials) {
+  constructor(factory: Factory, places: Places, models: Models, materials: Materials) {
     this.factory = factory;
     this.places = places;
     this.models = models;
@@ -34,16 +35,6 @@ export class Machinery {
 
     const { crowds } = this;
     const most = factory.machines.length;
-    models.forEach((model, step) => {
-      crowds.make(`machine ${step}`, model.shape, most);
-      model.movers.forEach(({ shape }, n) => {
-        crowds.make(`mover ${step} ${n}`, shape, 5 * most);
-      });
-      if (model.colour) {
-        crowds.make("paint wall", model.colour.wall, 2 * most);
-        crowds.make("paint drum", model.colour.drum, most);
-      }
-    });
     const box = (size: Spot, at: Spot) => new Model().box("plain", size, at).done();
     crowds.make("pad", box([0.94, 0.012, 0.94], [0, 0, 0]), most);
     crowds.make("line", box([1, 0.01, 0.022], [0.5, 0, 0]), 2 * most, false);
@@ -56,6 +47,21 @@ export class Machinery {
     );
     const { solid: drop } = new Model().ball("plain", 0.05, [0, 0, 0], [1, 1, 1], 10).done();
     crowds.make("mist", { glass: drop }, 14 * most, false);
+  }
+
+  private make(kind: Kind): void {
+    this.made.add(kind);
+    const { crowds } = this;
+    const { name, model } = kind;
+    const most = this.factory.machines.length;
+    crowds.make(name, model.shape, most);
+    model.movers.forEach(({ shape, places }, n) => {
+      crowds.make(`${name} ${n}`, shape, places(0, 0).length * most);
+    });
+    if (model.colour) {
+      crowds.make(`${name} wall`, model.colour.wall, 2 * most);
+      crowds.make(`${name} drum`, model.colour.drum, most);
+    }
   }
 
   draw(moment: Moment): void {
@@ -83,60 +89,71 @@ export class Machinery {
   }
 
   private machine(machine: Machine, number: number, moment: Moment): void {
-    const { now, worked, lamps, floor, walks, heat } = moment;
-    const { state, job, conversion, repaired } = machine;
+    const { now, worked, lamps, heat } = moment;
+    const { state, job, conversion, repaired, stuck } = machine;
     const { crowds } = this;
-    const step = looksLike(machine); // another one after a conversion
-    const model = this.models[step];
+    const kind = this.models.of(number, machine); // another one after a conversion
+    if (!this.made.has(kind)) this.make(kind);
+    const { name, model, size } = kind;
     const [x, z] = this.places.machines[number];
-    const place = placed([x, 0, z]);
+    const place = placed([x, 0, z], 0, size);
     const isBroken = ["waits for part", "waits for mechanic", "in repair"].includes(state);
     const isOut = isBroken || conversion !== undefined || state === "moving";
     const tint = isOut ? BROKEN : undefined;
-    // It moves as soon as its worker is there.
-    const walk = job && walks.workers[job.workers[0]];
-    const works = state === "works" && walk !== undefined && now - floor.minute >= walk.minutes;
+    const turned = turnedOf(number, machine, moment);
+    const works = turned !== number * 1.7;
+    const share = job ? shareOf(job, now) : stuck ? 1 : 0;
 
-    crowds.add(`machine ${step}`, place, tint);
-    const turned = (works ? worked : 0) + number * 1.7;
+    crowds.add(name, place, tint);
     model.movers.forEach(({ places }, n) => {
-      for (const own of places(turned))
-        crowds.add(`mover ${step} ${n}`, own.premultiply(place), tint);
+      for (const own of places(turned, share)) {
+        crowds.add(`${name} ${n}`, own.premultiply(place), tint);
+      }
     });
-    crowds.add("pad", place, colour.set(state === "blocked" && !heat ? TROUBLE : FLOOR.pad));
-    if (isOut) crowds.add("fence", place);
-    if (model.colour) this.colour(machine, number, model.colour.at, now);
+    const square = placed([x, 0, z]);
+    crowds.add("pad", square, colour.set(state === "blocked" && !heat ? TROUBLE : FLOOR.pad));
+    if (isOut) crowds.add("fence", square);
+    if (model.colour) this.colour(machine, number, kind, place, now);
 
     // How far it is: a line on the floor in front of it.
     const since = conversion && (now - conversion.from) / (conversion.planned - conversion.from);
-    const share = job ? (now - job.from) / job.minutes : (since ?? repaired);
-    if (share !== undefined) {
+    const done = job ? (now - job.from) / job.minutes : (since ?? repaired);
+    if (done !== undefined) {
       const line = placed([x - 0.42, 0.01, z + 0.435]);
       const long = (part: number) => line.clone().scale(new THREE.Vector3(0.84 * part, 1, 1));
       crowds.add("line", long(1), colour.set(FLOOR.line));
       line.elements[13] += 0.003; // above the other one
-      crowds.add("line", long(Math.max(Math.min(share, 1), 0.001)), colour.set(COLOURS.accent));
+      crowds.add("line", long(Math.max(Math.min(done, 1), 0.001)), colour.set(COLOURS.accent));
     }
 
     if (!works) return;
     if (lamps > 0) this.shine([x, 0.02, z + 0.12], 1.65, "#ffdf9f", 0.36 * lamps);
-    if (model.sparks) this.weld(place, model.sparks, worked + number * 3.3, lamps);
+    for (const [n, spot] of (model.sparks?.(turned, share) ?? []).entries()) {
+      this.weld(place, spot, worked + number * 3.3 + n * 5.1, lamps);
+    }
+    for (const spot of model.dust?.(turned, share) ?? []) this.dust(place, spot, worked + number);
     if (model.spray) this.spray(place, model.spray, worked + number, this.colourOf(number, now));
   }
 
   /** The colour that is in the machine. While it changes, the new one rises from below. */
-  private colour({ state, job }: Machine, number: number, at: Spot, now: number): void {
-    const [x, z] = this.places.machines[number];
-    const wall = placed([x + at[0], at[1], z + at[2]]);
+  private colour(
+    { state, job }: Machine,
+    number: number,
+    { name, model }: Kind,
+    place: THREE.Matrix4,
+    now: number,
+  ): void {
+    if (model.colour === undefined) return;
+    const wall = place.clone().multiply(placed(model.colour.at));
     const change = state === "changes colour" ? job?.newColour : undefined;
     const old = change?.from ?? this.colourOf(number, now);
     colour.set(old ? paint(old) : COLOURS.soft);
-    this.crowds.add("paint wall", wall, colour);
-    this.crowds.add("paint drum", placed([x, 0, z]), colour);
+    this.crowds.add(`${name} wall`, wall, colour);
+    this.crowds.add(`${name} drum`, place, colour);
     if (change === undefined || job === undefined) return;
     const done = Math.max((now - job.from) / (change.until - job.from), 0.02);
     wall.scale(new THREE.Vector3(1, done, 1)).elements[14] += 0.004; // in front of the old one
-    this.crowds.add("paint wall", wall, colour.set(paint(change.to)));
+    this.crowds.add(`${name} wall`, wall, colour.set(paint(change.to)));
   }
 
   private colourOf(number: number, now: number): string | undefined {
@@ -165,6 +182,18 @@ export class Machinery {
       if (high < 0.012) continue;
       const spot: Spot = [x + Math.cos(angle) * far, high, z + Math.sin(angle) * far];
       this.crowds.add("spark", placed(spot, -angle, 1.3 - life, 0, 0.8 - 2 * life));
+    }
+  }
+
+  /** From where it is ground, down and to all sides. */
+  private dust(place: THREE.Matrix4, from: Spot, time: number): void {
+    const [x, y, z] = new THREE.Vector3(...from).applyMatrix4(place).toArray();
+    for (let puff = 0; puff < 9; puff++) {
+      const life = (time * 1.1 + puff / 9) % 1;
+      const angle = puff * 2.4 + Math.floor(time * 1.1 + puff / 9);
+      const far = 0.02 + 0.09 * life;
+      const at: Spot = [x + Math.cos(angle) * far, y - 0.1 * life ** 2, z + Math.sin(angle) * far];
+      this.crowds.add("mist", placed(at, puff, 0.1 + 0.4 * life), colour.set(COLOURS.wood));
     }
   }
 

@@ -5,8 +5,16 @@ import * as THREE from "three";
 import type { Area } from "../day.ts";
 import type { Factory } from "../simulator.ts";
 import { COLOURS, FLOOR, TROUBLE } from "./colours.ts";
-import type { Moment, Places } from "./moment.ts";
-import { Crowds, type Materials, Model, placed, type Spot } from "./shapes.ts";
+import { type Moment, type Places, SHELF } from "./moment.ts";
+import {
+  Crowds,
+  type Materials,
+  Model,
+  placed,
+  type Shape,
+  type Spot,
+  solidThing,
+} from "./shapes.ts";
 
 const MOST_SHEETS = 40;
 const colour = new THREE.Color();
@@ -26,7 +34,12 @@ export class Areas {
     const box = (size: Spot, high = 0) => new Model().box("plain", size, [0, high, 0]).done();
     this.crowds.make("edge", box([0.96, 0.004, 0.022], 0.005), sides, false);
     this.crowds.make("thick edge", box([1, 0.035, 0.05]), sides);
-    this.crowds.make("place", box([0.3, 0.003, 0.02], 0.006), 20 * factory.areas.length, false);
+    // More than there are places wait only after a breakdown, and then only a few.
+    const slots = factory.numbers.places.reduce((sum: number, own) => sum + (own ?? 0), 0);
+    const size = places.size;
+    const line = box([0.3 * size, 0.003, 0.02 * size], 0.006);
+    this.crowds.make("place", line, slots + 20 * factory.areas.length, false);
+    this.group.add(solidThing(shelves(places), materials));
     this.crowds.make("sheet", box([0.15, 0.016, 0.2]), MOST_SHEETS);
     const desk = new Model()
       .box("wood", [0.84, 0.026, 0.4], [0, 0.17, 0])
@@ -76,4 +89,23 @@ export class Areas {
       this.crowds.add("sheet", placed(at, 0.12 * Math.sin(sheet * 7.7)));
     }
   }
+}
+
+/** For the bikes that stand above others. */
+function shelves(places: Places): Shape {
+  const model = new Model();
+  places.areas.forEach(([x, z], area) => {
+    const above = places.shelvesOf(area) - 1;
+    if (above < 1) return;
+    const high = above * SHELF;
+    for (const side of [-0.455, -0.155, 0.155, 0.455]) {
+      for (const end of [-0.44, 0, 0.44]) {
+        model.rod("accent", [x + side, 0, z + end], [x + side, high + 0.12, z + end], 0.009, 6);
+      }
+      for (let shelf = 1; shelf <= above; shelf++) {
+        model.box("steel", [0.014, 0.012, 0.9], [x + side, shelf * SHELF - 0.012, z]);
+      }
+    }
+  });
+  return model.done();
 }

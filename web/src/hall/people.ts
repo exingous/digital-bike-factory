@@ -4,9 +4,10 @@
 import * as THREE from "three";
 import type { Person } from "../day.ts";
 import type { Factory } from "../simulator.ts";
+import { standAt } from "../stands.ts";
 import { type Walk, walkerAt } from "../walks.ts";
 import type { Role } from "./colours.ts";
-import type { MachineModel } from "./machines.ts";
+import type { Models } from "./models.ts";
 import type { Moment } from "./moment.ts";
 import { Crowds, type Materials, Model, placed, type Shape, type Spot } from "./shapes.ts";
 
@@ -72,10 +73,12 @@ const colour = new THREE.Color();
 export class People {
   readonly group: THREE.Group;
   private readonly crowds: Crowds;
-  private readonly models: MachineModel[]; // of each step
+  private readonly factory: Factory;
+  private readonly models: Models;
   private readonly turns = new Map<string, number>();
 
-  constructor(factory: Factory, models: MachineModel[], materials: Materials) {
+  constructor(factory: Factory, models: Models, materials: Materials) {
+    this.factory = factory;
     this.models = models;
     this.crowds = new Crowds(materials);
     this.group = this.crowds.group;
@@ -106,7 +109,7 @@ export class People {
   }
 
   private somebody(
-    { machine }: Person,
+    { machine, place: spot = 0 }: Person,
     walk: Walk | undefined,
     number: number,
     isMechanic: boolean,
@@ -119,20 +122,21 @@ export class People {
     }
     const { at, ahead } = walkerAt(walk, now - floor.minute);
     const [x, z] = at;
-    const step = machine === undefined ? 0 : floor.machines[machine].step;
     const works = ahead === undefined && machine !== undefined;
-    // A worker looks at the bike, a mechanic at the machine, and who is free into the hall.
-    let wanted = isMechanic ? 2.6 : 1.95;
-    if (!works) wanted = Math.PI + 1.1 * Math.sin(number * 9.1);
+    // Who is free looks into the hall.
+    let wanted = Math.PI + 1.1 * Math.sin(number * 9.1);
+    if (works) wanted = standAt(this.factory, machine, isMechanic ? undefined : spot).turn;
     if (ahead) wanted = Math.atan2(ahead[0] - x, ahead[1] - z);
     const turn = this.turnTo(`${job} ${number}`, wanted, seconds);
-    const size = 1.12 + 0.025 * ((number * 7) % 5); // not all are equally tall
+    const tall = 1.12 + 0.025 * ((number * 7) % 5); // not all are equally tall
+    const size = tall * this.models.size;
     const place = placed([x, machine === undefined || ahead ? 0.006 : 0.012, z], turn, size);
 
     const { crowds } = this;
     crowds.add(job, place);
     crowds.add("head", place, colour.set(SKIN[(number * 3) % SKIN.length]));
-    if (works && this.models[step].sparks && !isMechanic) crowds.add("welding mask", place);
+    const welds = works && this.models.of(machine, floor.machines[machine]).model.sparks;
+    if (welds && !isMechanic) crowds.add("welding mask", place);
     else if (isMechanic || number % 3 === 0) crowds.add("cap", place);
     else crowds.add("hair", place, colour.set(HAIR[(number * 5) % HAIR.length]));
     if (isMechanic) crowds.add("toolbox", place);

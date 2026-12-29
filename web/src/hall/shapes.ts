@@ -32,6 +32,12 @@ export class Model {
     light: [],
   };
   private kind: Kind = "solid";
+  private readonly isSimple: boolean;
+
+  /** `isSimple`: with few corners, for what is small and there many hundred times. */
+  constructor(isSimple = false) {
+    this.isSimple = isSimple;
+  }
 
   /** All that is added from now on would hide the bike from somebody behind the machine. */
   back(): this {
@@ -42,14 +48,18 @@ export class Model {
   /** `at` is the middle of its lower side. */
   box(role: Role, [w, h, d]: Spot, [x, y, z]: Spot, turn?: Turn): this {
     const round = Math.min(Math.min(w, h, d) * 0.28, 0.016);
-    return this.add(role, new RoundedBoxGeometry(w, h, d, 1, round), [x, y + h / 2, z], turn);
+    const shape = this.isSimple
+      ? new THREE.BoxGeometry(w, h, d)
+      : new RoundedBoxGeometry(w, h, d, 1, round);
+    return this.add(role, shape, [x, y + h / 2, z], turn);
   }
 
   /** A round bar from one point to another. */
   rod(role: Role, from: Spot, to: Spot, radius: number, sides = 8, end = radius): this {
     const [one, other] = [new THREE.Vector3(...from), new THREE.Vector3(...to)];
     const way = other.clone().sub(one);
-    const shape = new THREE.CylinderGeometry(end, radius, way.length(), sides);
+    const around = this.isSimple ? Math.min(sides, 5) : sides;
+    const shape = new THREE.CylinderGeometry(end, radius, way.length(), around);
     shape.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, way.normalize()));
     return this.add(role, shape, one.add(other).multiplyScalar(0.5).toArray());
   }
@@ -61,11 +71,13 @@ export class Model {
   }
 
   ring(role: Role, radius: number, thick: number, at: Spot, part = 1): this {
-    const sides = Math.max(8, Math.round(26 * part));
-    return this.add(role, new THREE.TorusGeometry(radius, thick, 6, sides, Math.PI * 2 * part), at);
+    const [around, sides] = this.isSimple ? [4, 16] : [6, Math.max(8, Math.round(26 * part))];
+    const shape = new THREE.TorusGeometry(radius, thick, around, sides, Math.PI * 2 * part);
+    return this.add(role, shape, at);
   }
 
-  ball(role: Role, radius: number, at: Spot, stretch: Spot = [1, 1, 1], detail = 14): this {
+  ball(role: Role, radius: number, at: Spot, stretch: Spot = [1, 1, 1], fine = 14): this {
+    const detail = this.isSimple ? 6 : fine;
     const shape = new THREE.SphereGeometry(radius, detail, Math.round(detail * 0.7));
     return this.add(role, shape.scale(...stretch), at);
   }
@@ -113,7 +125,7 @@ export class Model {
     };
     const belt = outline(new THREE.Shape(), radius);
     belt.holes.push(outline(new THREE.Path(), radius - thick));
-    const options = { depth: wide, bevelEnabled: false, curveSegments: 9 };
+    const options = { depth: wide, bevelEnabled: false, curveSegments: this.isSimple ? 3 : 9 };
     const shape = new THREE.ExtrudeGeometry(belt, options);
     return this.add(role, shape.translate(0, 0, -wide / 2), at, turn);
   }

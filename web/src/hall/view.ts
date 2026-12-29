@@ -16,7 +16,7 @@ import { type Covered, Eye } from "./camera.ts";
 import { Carts } from "./carts.ts";
 import { Light } from "./light.ts";
 import { Machinery } from "./machinery.ts";
-import { MACHINES, type MachineModel, plainBench } from "./machines.ts";
+import { type Kind, type LargeModels, Models } from "./models.ts";
 import { type Moment, Places } from "./moment.ts";
 import { People } from "./people.ts";
 import { Crowd, type Materials, Model, placed } from "./shapes.ts";
@@ -43,7 +43,8 @@ export class View {
   private readonly scene = new THREE.Scene();
   private readonly materials: Materials;
   private readonly edge: Crowd; // around what is chosen
-  private readonly models: Record<string, MachineModel> = {}; // of each step that was here
+  private readonly kinds = new Map<string, Kind>(); // of machines that were here
+  private large?: LargeModels | "comes"; // only for a factory that has some
   private factory!: Factory; // these five: see `furnish`
   private inside = new THREE.Group();
   private building!: Building;
@@ -86,10 +87,9 @@ export class View {
     const before = this.factory?.squares;
     this.factory = factory;
     if (before?.length !== rows || before[0].length !== columns) this.look(factory);
-    const models = factory.areas.map(({ step }) => {
-      this.models[step] ??= (MACHINES[step] ?? plainBench)();
-      return this.models[step];
-    });
+    if (factory.numbers.large_machines && this.large === undefined) this.getLarge();
+    const large = this.large === "comes" ? undefined : this.large;
+    const models = new Models(factory, this.kinds, large);
     const places = new Places(factory, models);
     this.building = new Building(factory, materials);
     this.carts = new Carts(factory, materials);
@@ -108,6 +108,18 @@ export class View {
     this.inside.add(...this.parts.map(({ group }) => group));
     this.scene.add(this.inside);
     this.last = undefined;
+  }
+
+  /** Until these models are here nothing is drawn. */
+  private async getLarge(): Promise<void> {
+    this.large = "comes";
+    try {
+      this.large = await import("./large.ts");
+    } catch (error) {
+      console.error(error);
+      this.large = { LARGE: {}, IN_LARGE_HALL: {} }; // then they look like small ones
+    }
+    this.furnish(this.factory);
   }
 
   private look(factory: Factory): void {
@@ -153,6 +165,7 @@ export class View {
   /** Draws one picture, `seconds` after the one before. If nothing has changed, there is no need to. */
   draw(scene: Scene, seconds: number): void {
     if (scene.factory !== this.factory) this.furnish(scene.factory);
+    if (this.large === "comes") return;
     const { last } = this;
     const hasMoved = this.eye.move(seconds);
     const isSame =

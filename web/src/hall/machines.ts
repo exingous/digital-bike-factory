@@ -8,14 +8,21 @@ import { Model, placed, type Shape, type Spot } from "./shapes.ts";
 
 export type MachineModel = {
   shape: Shape;
-  /** Parts that move while it works. `turned` counts the seconds of work. */
-  movers: { shape: Shape; places: (turned: number) => THREE.Matrix4[] }[];
+  /** Parts that move while it works. `turned` counts the seconds of work, and `share` says how far the
+   * job is, from 0 to 1. */
+  movers: { shape: Shape; places: (turned: number, share: number) => THREE.Matrix4[] }[];
   bike: { at: Spot; held?: boolean }; // held: the bike needs no stand of its own
-  sparks?: Spot; // where they fly from
+  /** Only a large machine has several, each on its own place. */
+  bikes?: (place: number, share: number, turned: number) => BikeOn;
+  sparks?: (turned: number, share: number) => Spot[]; // where they fly from
+  dust?: (turned: number, share: number) => Spot[];
   spray?: Spot; // where paint comes from
   rolls?: boolean; // the wheels of the bike turn
   colour?: { wall: Shape; drum: Shape; at: Spot }; // show the colour that is in the machine
 };
+
+/** Where a bike is on a machine, and how far it is itself, from 0 to 1. */
+export type BikeOn = { at: Spot; turn?: number; size?: number; done: number };
 
 const usual = {
   bike: { at: [0.09, 0, 0.17] as Spot },
@@ -146,7 +153,7 @@ function weld(): MachineModel {
     const at: Spot = [0.42 - (strip % 2) * 0.012, 0.05, -0.34 + strip * 0.138];
     place.box("glass", [0.008, 0.4, 0.13], at);
   }
-  return { ...usual, shape: place.done(), sparks: [0.02, 0.17, 0.19] };
+  return { ...usual, shape: place.done(), sparks: () => [[0.02, 0.17, 0.19]] };
 }
 
 /** A wide belt around two rollers, and a thick hose that takes the dust away. */
