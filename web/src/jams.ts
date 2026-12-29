@@ -87,9 +87,11 @@ function openMinutes({ numbers }: Factory, from: number, until: number): number 
 export function lateIn(factory: Factory, moves: Moves, floor: Floor, steps: number[]) {
   const { prices, rush_order_pays_percent_more, late_order_costs_percent } = factory.numbers.money;
   const { each_day, at_most } = late_order_costs_percent;
-  const stuck = floor.machines.flatMap(({ bikes }) =>
-    bikes.filter(({ stuck }) => stuck?.waitsFor === "room" && steps.includes(stuck.nextStep)),
-  );
+  // Also those that wait beside a machine for a place there (D-075).
+  const stuck = floor.machines.flatMap(({ bikes, beside }) => [
+    ...bikes.filter(({ stuck }) => stuck?.waitsFor === "room" && steps.includes(stuck.nextStep)),
+    ...beside.filter(({ noRoomBefore: step }) => step !== undefined && steps.includes(step)),
+  ]);
   const late = [...steps.flatMap((step) => waitingAt(floor, step)), ...stuck].filter(
     (bike) => bike.late,
   );

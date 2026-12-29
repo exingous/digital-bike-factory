@@ -3197,7 +3197,7 @@ No extra notes.
 
 > As a recruiter, I want to understand the point without reading, so that I keep looking.
 
-No extra notes.
+No extra notes. Seen on a phone of 390 pixels: the day is cut off ("Monday of wee"), and in "My factory" at 1280 x 800 the bar at the bottom covers the end of a long side panel (PRs 153 and 152).
 
 **Acceptance criteria**
 

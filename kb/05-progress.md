@@ -104,7 +104,7 @@ algorithm choose whom, what and when; the report and the 3D show it (the learner
 A click on a person says what they can do and who can take over, and plays the same weeks without them (E20-S02). With the network in charge Noah
 leaving costs $31,818 ± 884 a week, and Nora learning Sand saves $24,159 ± 735 of it. The wage goes on, so nobody looks like money to save (D-064).
 Finished bikes may wait beside their machine when somebody says so in the morning (E15-S12, D-075), in data/factory-with-bikes-beside.json: with the
-expert rule +$1,018 ± 233 a week in the small factory. The page comes next.
+expert rule +$1,018 ± 233 a week in the small factory. The page says today's rule under the title, and one sees the bikes that wait.
 The website has two factories (E19-S03): a menu in the title goes from the small one to the mega factory, a large hall in 3D with robots, a paint tunnel and assembly stations. The expert rule runs it, because
 no network has learned there yet (Q30). It loads only for whoever opens it, and stays smooth.
 One sees the warehouse (E21-S04): shelves behind the hall that are as full as it is, a truck when something is delivered, a sign when a material is missing. The reputation stands beside the

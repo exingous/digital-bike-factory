@@ -3556,8 +3556,14 @@
           },
           "tags": [],
           "check": "`bikefactory run --rule network` says which rules the carts followed, and when they changed",
-          "status": "todo",
-          "resolves": []
+          "status": "done",
+          "resolves": [],
+          "result": {
+            "prs": [
+              153
+            ],
+            "model": "sonnet"
+          }
         },
         {
           "id": "E15-S10",
@@ -5192,7 +5198,7 @@
           "title": "Make it clear in 30 seconds",
           "type": "feature",
           "user_story": "As a recruiter, I want to understand the point without reading, so that I keep looking.",
-          "description": "No extra notes.",
+          "description": "No extra notes. Seen on a phone of 390 pixels: the day is cut off (\"Monday of wee\"), and in \"My factory\" at 1280 x 800 the bar at the bottom covers the end of a long side panel (PRs 153 and 152).",
           "acceptance_criteria": [
             "The page opens already playing, with one sentence and one number that say what is special",
             "A short tour points at the four things to try",

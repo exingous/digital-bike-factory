@@ -25,6 +25,7 @@ import { WeekPanel } from "./WeekPanel.tsx";
 import type { Choice, Game, Played, Weeks } from "./weeks.ts";
 import { WhyThisOne } from "./why/WhyThisOne.tsx";
 import { bikeIn, orderIn, personIn } from "./why.ts";
+import { cartRuleAt } from "./words.ts";
 
 // Wednesday, far enough from the empty factory of Monday morning. Soon the evening shift comes.
 export const START = 2 * MINUTES_PER_DAY + 7 * 60 + 45;
@@ -121,6 +122,7 @@ export function Page(props: {
   );
   const playerCalled = (who: string) => methods.find(({ name }) => name === who) ?? game.who.method;
   const label = inWords(floorOf(now), clock(factory, now - morning));
+  const cartRule = cartRuleAt(moves, now);
 
   return (
     <main
@@ -190,6 +192,7 @@ export function Page(props: {
               ) : (
                 aboutNow(playerCalled(wanted.who))
               ))}
+            {cartRule && ` ${cartRule}`}
           </p>
           {mine && (
             <button type="button" className="main mine" onClick={mine.open}>
