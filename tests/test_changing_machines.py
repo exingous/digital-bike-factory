@@ -1,6 +1,7 @@
 """The boss buys, moves and sells machines while the factory works (D-058, D-059)."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,7 @@ import pytest
 from bikefactory.cli import main
 from bikefactory.factory import DataError, Factory, load_factory
 from bikefactory.orders import MINUTES_PER_DAY, Day, bikes_in_a_row
+from bikefactory.report import journey
 from bikefactory.runs import Runs
 from bikefactory.simulator import JobEvent, MachineEvent, RideEvent, Simulation
 
@@ -45,17 +47,20 @@ def hall(factory: Factory) -> Factory:
     return Factory.model_validate(data | {"money_to_invest": 700})
 
 
-def start(factory: Factory, *changes: str, days: int = 2) -> Simulation:
-    """Two City bikes are ordered each morning."""
+def two_bikes_each_morning(factory: Factory, days: int) -> list[Day]:
     order = {"model": "City", "quantity": 1, "deadline": "16:00"}
     orders = [order | {"id": "O1"}, order | {"id": "O2"}]
-    all_days = [
+    return [
         Day.model_validate(
             {"id": f"day {number}", "source": "test", "orders": orders},
             context={"factory": factory},
         )
         for number in range(1, days + 1)
     ]
+
+
+def start(factory: Factory, *changes: str, days: int = 2) -> Simulation:
+    all_days = two_bikes_each_morning(factory, days)
     bikes = [bike.id for bike in bikes_in_a_row(all_days)]
     as_planned = {bike: dict.fromkeys(factory.steps, 100) for bike in bikes}
     return Simulation(factory, all_days, as_planned, changes=changes)
@@ -117,6 +122,14 @@ def test_a_bought_machine_is_delivered_and_used_and_the_run_pays_what_it_wears_o
         (0, "machine bought", -400_00),
         (DAY_2 + MIDNIGHT, "worth of a bought machine", 394_00),
     ]
+
+
+def test_one_can_follow_a_bike_that_was_on_a_bought_machine(hall: Factory) -> None:
+    played = play(hall, BUY)
+    log = played.log()
+    on_the_saw = [e.trio.order for e in log if isinstance(e, JobEvent) and e.trio.machine == "Saw"]
+    shown = journey(hall, two_bikes_each_morning(hall, 2), played, on_the_saw[0])
+    assert re.search(r"^Cut +Saw +", shown, re.MULTILINE)
 
 
 def test_a_moved_machine_stands_still_first_and_then_works_at_its_new_place(hall: Factory) -> None:
