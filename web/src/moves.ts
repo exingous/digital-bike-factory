@@ -18,6 +18,7 @@ export type Moves = {
   waits: { workers: Wait[][]; mechanics: Wait[][] }; // on purpose, of each person
   seasonal: Map<number, number[]>; // of each seasonal worker, the weeks in which they come, from 0
   ill: number[][]; // of each worker, the days when they are missing, from 0
+  learned: Learned[]; // who has had the last lesson of a step, in order of time
   closes: number; // for the last time
 };
 
@@ -60,12 +61,23 @@ export type Job = {
   from: number;
   until: number;
   workers: number[]; // the first one, and who helps at a large machine
+  lesson?: number; // then the second one learns from the first. From 1: how many-th lesson
   bikes: number; // that went in together
   step: number;
   lastStep: number; // some large machines do several in one go. Else the same.
   minutes: number; // what it takes if the machine doesn't break. Nobody knows this before the end,
   planned: number; // but everybody knows this.
   newColour?: { from: string; to: string; until: number }; // the paint is changed first
+};
+
+/** From `from` on, this worker does the step alone: slowly at first (D-069). */
+export type Learned = {
+  worker: number;
+  teacher: number; // of the last lesson, which was at `machine`
+  step: number;
+  machine: number;
+  from: number;
+  alone: number[]; // when each job alone ended
 };
 
 /** One machine had a bike that could not leave it. */
@@ -199,13 +211,26 @@ export function movesOf(
   );
 
   const ill = factory.numbers.workers.map((): number[] => []);
+  const learned: Learned[] = [];
+  // Of each machine: who learns along with the job that starts there next.
+  type Pupil = { learner: number; lesson: number };
+  const pupils = factory.machines.map((): Pupil | undefined => undefined);
 
   for (const event of events) {
     if (event.what === "ill") {
       ill[event.worker].push(Math.floor(event.minute / MINUTES_PER_DAY));
       continue;
     }
-    if (event.what === "lesson" || event.what === "lesson over") continue; // not shown yet: E20-S03
+    if (event.what === "lesson") {
+      pupils[event.machine] = event; // it comes just before the start of its job
+      continue;
+    }
+    if (event.what === "lesson over") {
+      const { learner: worker, worker: teacher, step, machine, minute: from } = event;
+      if (event.lesson !== factory.numbers.lessons?.lessons_needed) continue;
+      learned.push({ worker, teacher, step, machine, from, alone: [] });
+      continue;
+    }
     if (event.what === "asked for") {
       const come = seasonalShifts[event.shift].people.slice(0, event.people);
       for (const worker of come) seasonal.get(worker)?.push(event.week);
@@ -245,6 +270,12 @@ export function movesOf(
           const lastStep = lastStepOf(factory, machine, step);
           const known = { minutes, planned: minutes };
           job = { from: minute, until: NEVER, workers, bikes: 0, step, lastStep, ...known };
+          const pupil = pupils[machine];
+          if (pupil) {
+            job.workers.push(pupil.learner);
+            job.lesson = pupil.lesson;
+            pupils[machine] = undefined;
+          }
           if (step <= paint_step && paint_step <= lastStep) {
             const [from, to] = [paint[machine], order.colour];
             const until = minute + paintChangeMinutes;
@@ -273,6 +304,10 @@ export function movesOf(
         const job = jobs[machine][jobs[machine].length - 1];
         job.until = minute;
         job.minutes = minute - job.from;
+        for (const one of learned) {
+          const did = job.workers.includes(one.worker) && job.step <= one.step;
+          if (did && one.step <= job.lastStep) one.alone.push(minute);
+        }
         const order = orders[event.order];
         if (job.step <= paint_step && paint_step <= job.lastStep) order.painted = minute;
         const next = order.steps.find((other) => other > job.lastStep);
@@ -416,7 +451,7 @@ export function movesOf(
   for (const order of [...stands.keys()]) getsAway(order, closes);
   blocks.sort((one, other) => one.from - other.from);
   const ofMachines = { jobs, repairs, conversions, movings };
-  return { orders, ...ofMachines, halls, rides, blocks, waits, seasonal, ill, closes };
+  return { orders, ...ofMachines, halls, rides, blocks, waits, seasonal, ill, learned, closes };
 }
 
 /** The last step of a job at this machine that begins with this one. */

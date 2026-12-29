@@ -4776,7 +4776,13 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Play a run with a method that teaches a third person to sand, and read who can sand at the end",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       149
+      ],
+      "model": "opus"
+     }
     },
     {
      "id": "E20-S04",
