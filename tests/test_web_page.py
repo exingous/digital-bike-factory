@@ -12,6 +12,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, get_args
 
 import pytest
@@ -73,6 +74,7 @@ from bikefactory.simulator import (
     Event,
     ExpressEvent,
     JobEvent,
+    LessonEvent,
     RepairEvent,
     RideEvent,
     WaitEvent,
@@ -494,13 +496,15 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
         new_network(1, with_waiting=True),  # it also lets people wait on purpose
         new_network(1, with_season=True),  # it also sees what season it is
         new_network(1, with_seasonal=True),  # it also says how many seasonal people come
+        *(new_network(seed, with_lessons=True) for seed in (1, 2)),  # and who learns what
     ):
         rules.append(Network([number or luck.gauss(0, 0.3) for number in new.numbers]))
     learned = load_factory(ROOT / "data/factory-with-learned-speeds.json")
     hard = shorter(Runs(learned, "tuning").run(1, "hard"))
     seasonal = shorter(Runs(load_factory(ROOT / "data/factory-with-seasons.json"), "tuning").run(3))
-    ill = shorter(Runs(load_factory(ROOT / "data/factory-with-ill-people.json"), "tuning").run(1))
-    runs = [website_week(1), hard, *_awkward_runs(), seasonal, ill]
+    # There some are ill too.
+    taught = shorter(Runs(load_factory(ROOT / "data/factory-with-lessons.json"), "tuning").run(1))
+    runs = [website_week(1), hard, *_awkward_runs(), seasonal, taught]
     runs[::3] = [with_waiting(run) for run in runs[::3]]
     runs[::2] = [replace(run, season=130) for run in runs[::2]]
     asked = [for_page(run) | {"rules": [rule_for_rust(rule) for rule in rules]} for run in runs]
@@ -528,7 +532,7 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
                 summary.colour_changes * weeks,
                 sum(entry.cents for entry in entries) / 100,
             )
-    assert len(seen) == 30  # every kind of event was compared
+    assert len(seen) == 32  # every kind of event was compared
     assert stayed_away > 1_000
 
 
@@ -651,7 +655,7 @@ def _in_numbers(run: Run, log: list[Event]) -> Iterator[dict[str, Any]]:
         "order": [bike.id for bike in bikes_in_a_row(run.days)],
         "machine": [machine.id for machine in factory.machines],
         **dict.fromkeys(("step", "next_step", "old_step", "new_step"), list(factory.steps)),
-        "worker": list(factory.workers),
+        **dict.fromkeys(("worker", "learner"), list(factory.workers)),
         "mechanic": list(factory.mechanics),
         "size": list(factory.breakdowns),
         "material": [kind.name for kind in kinds(factory)],
@@ -660,11 +664,15 @@ def _in_numbers(run: Run, log: list[Event]) -> Iterator[dict[str, Any]]:
     places = {key: {name: n for n, name in enumerate(names)} for key, names in lists.items()}
     for event in log:
         numbers: dict[str, Any] = {}
+        about: Any
         match event:
             case (
                 JobEvent(trio=about) | RepairEvent(repair=about) | ConversionEvent(conversion=about)
             ):
                 numbers["options"] = event.options or 0
+            case LessonEvent(trio=job, learner=learner, lesson=lesson):
+                who = {"worker": job.worker, "learner": learner}
+                about = SimpleNamespace(**who, machine=job.machine, step=job.step, lesson=lesson)
             case (
                 RideEvent(ride=about)
                 | BreakdownEvent(breakdown=about)

@@ -6,6 +6,7 @@ import re
 import signal
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import astuple, dataclass
 from pathlib import Path
@@ -194,6 +195,55 @@ def test_both_learn_to_have_fewer_seasonal_people_come_in_a_quiet_season(
         quiet, busy = come(evolved.best_weights)
     assert quiet < 0.2
     assert busy > 0.7
+
+
+@pytest.mark.parametrize(
+    ("who", "seed"),
+    [(who, seed) for who in ("neural network", "genetic algorithm") for seed in (2, 4)],
+)
+def test_both_learn_to_teach_what_too_few_people_can_do(
+    who: str, seed: int, small_file: Path, tmp_path: Path
+) -> None:
+    """Only Ben can paint and assemble, and that is more than he can do in a day. Ana cuts and
+    welds, and has time left. Ben never has any, so there is no need to show him her steps."""
+    content = json.loads(small_file.read_text("utf-8"))
+    can_do = {"Ana": ("Cut", "Weld"), "Ben": ("Paint", "Assemble")}
+    content["workers"] = {
+        name: {"shift": "Day", "speed": dict.fromkeys(steps, 1.0)} for name, steps in can_do.items()
+    }
+    numbers = {
+        "lessons_needed": 5,
+        "takes_percent_longer": 50,
+        "first_speed": 0.7,
+        "jobs_to_usual_speed": 20,
+    }
+    content["bikes_per_day"] = 11
+    content["lessons"] = numbers | {"where_from": dict.fromkeys(numbers, "invented")}
+    file = tmp_path / "factory.json"
+    file.write_text(json.dumps(content), "utf-8")
+    factory = load_factory(file)
+
+    def lessons(rule: Rule) -> tuple[float, float]:
+        """How many a run Ana gets, and Ben."""
+        had = Counter[str]()
+        weeks = Runs(factory, "tuning").started(range(701, 711))
+        for week in weeks:
+            week.play(rule)
+            for taught in week.who_taught_whom():
+                had[taught.learner] += taught.lessons
+        return had["Ana"] / len(weeks), had["Ben"] / len(weeks)
+
+    # Nobody tells them to teach, and at first they never do.
+    if who == "neural network":
+        start = begin(factory, seed)
+        assert lessons(Network(start.now.numbers)) == (0, 0)
+        *_, training = learn(factory, start, generations=20, judging_weeks=range(641, 661))
+        of_ana, of_ben = lessons(training.best_network)
+    else:
+        *_, evolved = evolve(factory, begin_evolution(factory, seed, 16, 2), range(641, 661))
+        of_ana, of_ben = lessons(evolved.best_weights)
+    assert of_ana >= 5  # enough to do one of the two steps alone
+    assert of_ben < 1
 
 
 def test_no_test_week_can_be_made_while_somebody_learns_and_else_nobody_learns(

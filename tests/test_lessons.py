@@ -22,7 +22,15 @@ from test_large_machines import a_day, changed, started
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import bikes_in_a_row
 from bikefactory.report import summary
-from bikefactory.rules import Network, load_expert, new_network
+from bikefactory.rules import (
+    ALL_FACTS,
+    LESSON_FACTS,
+    Network,
+    Rule,
+    Weights,
+    load_expert,
+    new_network,
+)
 from bikefactory.runs import Runs
 from bikefactory.simulator import (
     Breakdown,
@@ -38,6 +46,7 @@ from bikefactory.simulator import (
 ROOT = Path(__file__).parents[1]
 FILE = ROOT / "data/factory-with-lessons.json"
 EXPERT = load_expert(ROOT / "data/expert-rule.json").rule
+CLEAR_YES = 1.0  # so much is needed for a lesson, see LESSON in rust/src/weighted_sum.rs
 
 
 def lessons(needed: int, first_speed: float, jobs_to_usual_speed: int) -> dict[str, Any]:
@@ -150,6 +159,73 @@ def test_where_speeds_are_learned_lessons_and_beginners_give_nothing_away() -> N
     assert (run.now, run.speeds()["Ben"]["Weld"]) == (80, 1.0)
     choose(run, "Ana")
     assert run.speeds()["Ben"]["Weld"] == 0.8
+
+
+def weighing(**more: float) -> Weights:
+    """Weights that only look at some of the facts about lessons, by the words after the colon."""
+    counts = {f"lesson: {fact}": weight for fact, weight in more.items()}
+    assert counts.keys() <= LESSON_FACTS.keys()
+    return Weights(dict.fromkeys(ALL_FACTS, 0.0) | counts)
+
+
+def test_those_who_learn_see_what_a_boss_would_look_at() -> None:
+    """A bike is cut for 20 minutes and welded for 20. In the day shift Ben and Cleo can cut, and
+    Cleo paints too. Ana and Dan can weld, but Dan is ill. It takes 4 lessons."""
+    content = json.loads(welders().model_dump_json())
+    content["models"]["City"]["minutes"] = {"Cut": 20, "Weld": 20}
+    for machine, name, step in zip(
+        content["machines"], ("cut", "weld"), ("Cut", "Weld"), strict=True
+    ):
+        machine |= {"id": name, "step": step}
+    content["lessons"]["lessons_needed"] = 4
+    can = {"Ana": ["Weld"], "Dan": ["Weld"], "Ben": ["Cut"], "Cleo": ["Cut", "Paint"]}
+    can_late = {"Eve": ["Cut", "Weld"]}
+    content["workers"] = {
+        name: {"shift": shift, "speed": dict.fromkeys(steps, 1.0)}
+        for shift, people in (("Day", can), ("Late", can_late))
+        for name, steps in people.items()
+    }
+    factory = Factory.model_validate(content)
+    days = [a_day(factory, *["City red 24:00"] * 12), a_day(factory, "City red 24:00")]
+    exactly = {bike.id: dict.fromkeys(factory.steps, 100) for bike in bikes_in_a_row(days)}
+    run = Simulation(factory, days, exactly, illnesses=[Ill("Dan", 1, 1)])
+    # Ben learns in the first lesson, then Cleo in two. Whoever doesn't learn cuts.
+    pupils = ["Ben", "Cleo", "Cleo"]
+    while pupils or not (asked := run.could_learn()) or asked[0].step == "Cut":
+        if asked := run.could_learn():
+            learns = pupils and asked[0].step == "Weld" and pupils[0] in asked[1]
+            run.teach(asked[1].index(pupils.pop(0)) if learns else None)
+        else:
+            cuts = "Cleo" if pupils[:1] == ["Ben"] else "Ben"
+            who = [trio.worker for trio in run.trios()]
+            run.choose(who.index(cuts) if cuts in who else 0)
+    assert run.now == 130 and asked[0].worker == "Ana" and asked[1] == ["Cleo"]
+
+    def learns_along(rule: Rule) -> bool:
+        another = run.copy()
+        another.play(rule, stop_at=sum(run.choices_made()) + 1)
+        return any(event.minute == 130 and event.what == "lesson" for event in another.log())
+
+    seen = {
+        # Of a bike 10 minutes for each who can weld, 10 for each who can cut, and 0 for the two
+        # other steps. An average step has 5, so it is 100% more. Counted in halves.
+        "how much busier than others those of the shift are who can do the step": 2,
+        "share of them who are ill today": 1 / 2,
+        "share of the lessons that the learner has had": 2 / 4,
+        "share that another one of the shift has had, who can't do it yet": 1 / 4,
+        # Cleo knows 2, and the four of them 5 in all. Counted in pairs.
+        "how many steps more than others of the shift the learner knows": (2 - 5 / 4) / 2,
+        "how much longer the job takes": 10 / 10,
+        # Two bikes wait to be welded by Ana, and five to be cut by Ben or Cleo. In 2 hours.
+        "work that waits at the step for each who can do it": 2 * 20 / 120,
+        "work that waits for the learner at another step": 5 * 20 / 2 / 120,
+        "days left with new orders": (2 - 130 / 960) / 10,
+    }
+    assert len(seen) + 1 == len(LESSON_FACTS)
+    for fact, expected in seen.items():
+        for less, yes in (-0.005, True), (0.005, False):
+            weights = weighing(**{fact: 1, "always 1": CLEAR_YES - expected - less})
+            assert learns_along(weights) == yes, fact
 
 
 def test_whoever_never_teaches_plays_as_if_nobody_could_learn() -> None:
