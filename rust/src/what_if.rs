@@ -9,6 +9,7 @@ use crate::advice::{Gain, a_year};
 use crate::factory::{Factory, FactoryNumbers};
 use crate::made_up::{Kind, LuckNumbers, MadeUpRun, Pool, WEEKS, WORKING_DAYS};
 use crate::rules::Rule;
+use crate::simulator::Simulation;
 use crate::surprises::{self, Surprises};
 use crate::value::{Value, entries};
 
@@ -25,11 +26,11 @@ const MEASURES: [&str; 3] = ["profit", "late_orders", "on_time"];
 pub struct WhatIf {
     /// As it was read: the boss may have planned to buy, move or sell machines.
     file: Value,
-    factory: FactoryNumbers,
+    pub(crate) factory: FactoryNumbers,
     luck: LuckNumbers,
-    rules: Vec<Rule>,
+    pub(crate) rules: Vec<Rule>,
     surprises: Surprises,
-    runs: Vec<u64>,
+    pub(crate) runs: Vec<u64>,
 }
 
 impl WhatIf {
@@ -67,14 +68,25 @@ impl WhatIf {
     pub fn play(&self, place: usize) -> Result<Weeks, String> {
         let (part, run) = (place / self.runs.len(), self.runs[place % self.runs.len()]);
         let (rule, is_changed) = (&self.rules[part / 2], part % 2 == 1);
+        let (weeks, _) = self.play_run(run, rule, self.factory.clone(), is_changed)?;
+        Ok(weeks)
+    }
+
+    /// Any tuning run, in a factory that can have other numbers. `is_changed`: with what the boss imagines.
+    pub(crate) fn play_run(
+        &self,
+        run: u64,
+        rule: &Rule,
+        factory: FactoryNumbers,
+        is_changed: bool,
+    ) -> Result<(Weeks, Simulation), String> {
         let days = WEEKS * WORKING_DAYS;
         // `true`: as in a training, no test run can be made here.
         let mut made_up = MadeUpRun::new(&self.luck, Pool::Tuning, run, Kind::Normal, days, true)?;
         if is_changed {
             made_up.surprise(&self.luck, self.surprises.clone());
         }
-        let mut played =
-            made_up.start_as_planned(Factory::new(self.factory.clone())?, &self.file)?;
+        let mut played = made_up.start_as_planned(Factory::new(factory)?, &self.file)?;
         played.play(rule, None)?;
 
         let (came, on_time) = (played.came(), played.on_time());
@@ -88,11 +100,12 @@ impl WhatIf {
         };
         let orders = made_up.orders.iter().map(|order| order.quantity as usize);
         let late_orders = orders.map(is_late).filter(|&is_late| is_late).count();
-        Ok([
+        let weeks = [
             played.profit().ok_or("a run without money")? / WEEKS as f64,
             late_orders as f64 / WEEKS as f64,
             100.0 * bikes_on_time as f64 / bikes as f64,
-        ])
+        ];
+        Ok((weeks, played))
     }
 
     /// `played` is how each game went, in the order of their places. For each rule and each of `MEASURES`:

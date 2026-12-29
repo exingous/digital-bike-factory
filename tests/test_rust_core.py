@@ -24,8 +24,8 @@ ROOT = Path(__file__).parents[1]
 ASK_THE_BROWSER_VERSION = """
 import { readFileSync } from "node:fs";
 import {
-  beginTraining, bestGeneration, factoryMistakes, initSync, minutesForJob, networkScores,
-  pageNumbers, Training
+  Absence, beginTraining, bestGeneration, factoryMistakes, initSync, minutesForJob, networkScores,
+  pageNumbers, skillsOf, Training
 } from "./pkg/bikefactory_core.js";
 
 initSync({ module: readFileSync("pkg/bikefactory_core_bg.wasm") });

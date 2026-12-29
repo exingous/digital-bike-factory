@@ -1,5 +1,6 @@
 //! What a web page sees. No rules here, only the passage.
 
+use crate::absence;
 use crate::call_in::Call;
 use crate::changes::{self, MachineNews, Now};
 use crate::check;
@@ -196,7 +197,7 @@ impl Halls {
     }
 }
 
-/// The factory that somebody learns to run, from its file.
+/// The factory that somebody learns to run, or in which somebody is missing, from its file.
 fn to_learn(file: &JsValue) -> Result<FactoryToLearn, JsError> {
     let file = FromJs::from_js(file).map_err(js_error)?;
     let numbers = FromJs::from_js(&to_js(numbers::of_factory(&file))).map_err(js_error)?;
@@ -278,6 +279,59 @@ impl Training {
     /// For the file: with `about`, all that it needs to go on.
     pub fn now(&self) -> JsValue {
         to_js(self.0.now())
+    }
+}
+
+/// What one can say of a person without playing: `Skills` in web/src/absence.ts. `undefined`: nobody has this
+/// name. `factory`: its whole file.
+#[wasm_bindgen(js_name = skillsOf)]
+pub fn skills_of(factory: &JsValue, name: &str) -> Result<JsValue, JsError> {
+    let file = FromJs::from_js(factory).map_err(js_error)?;
+    Ok(absence::skills(&file, name).map_or(JsValue::UNDEFINED, to_js))
+}
+
+/// A JavaScript class around the runs without somebody: see absence.rs. Like for a training, each Web Worker
+/// can have one, and all get all the answers.
+#[wasm_bindgen]
+pub struct Absence(absence::Absence);
+
+#[wasm_bindgen]
+impl Absence {
+    /// `factory`: its whole file, without mistakes. `days`: `undefined` for good. `runs`: how many judge.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        factory: &JsValue,
+        rule: &JsValue,
+        usual_lessons: &JsValue,
+        name: &str,
+        days: Option<u32>,
+        runs: usize,
+    ) -> Result<Absence, JsError> {
+        let rule = read_rule(rule).map_err(js_error)?;
+        let lessons = FromJs::from_js(usual_lessons).map_err(js_error)?;
+        let days = days.map(u64::from);
+        absence::Absence::new(to_learn(factory)?, rule, lessons, name, days, runs)
+            .map(Absence)
+            .map_err(js_error)
+    }
+
+    /// How many it needs now. 0: it is over.
+    pub fn games(&self) -> usize {
+        self.0.games()
+    }
+
+    /// Plays those from this place on, but not the one at `end`. 3 numbers each, one after the other.
+    pub fn play(&self, start: usize, end: usize) -> Result<Vec<f64>, JsError> {
+        let played: Result<Vec<absence::Went>, _> =
+            (start..end).map(|place| self.0.play(place)).collect();
+        Ok(played.map_err(js_error)?.concat())
+    }
+
+    /// `played` has the numbers of all games, in the order of their places. Gives all that is known by then.
+    #[wasm_bindgen(js_name = goOn)]
+    pub fn go_on(&mut self, played: &[f64]) -> Result<JsValue, JsError> {
+        let (games, _) = played.as_chunks();
+        self.0.go_on(games).map(to_js).map_err(js_error)
     }
 }
 
