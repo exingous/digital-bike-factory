@@ -63,9 +63,9 @@ const weldingMask = () =>
 /** Open, in both hands: by this one tells who learns. */
 function notebook(): Shape {
   const tilt: Spot = [-0.55, 0, 0];
-  const book = new Model().box("accent", [0.15, 0.008, 0.1], [0, 0.25, 0.115], tilt);
+  const book = new Model().box("accent", [0.15, 0.008, 0.1], [0, 0.26, 0.115], tilt);
   for (const side of [-0.036, 0.036])
-    book.box("coat", [0.066, 0.008, 0.088], [side, 0.256, 0.115], tilt);
+    book.box("coat", [0.066, 0.008, 0.088], [side, 0.266, 0.115], tilt);
   return book.done();
 }
 const toolbox = () =>
@@ -157,7 +157,7 @@ export class People {
     for (const side of [-1, 1]) {
       const hands = -1.05 - 0.22 * Math.sin(worked * 5 + number + side);
       const shoulder: Spot = [side * 0.078, SHOULDER, 0];
-      const lift = learns ? -1 : works ? hands : side * swing - 0.06; // the notebook is held still
+      const lift = learns ? -1.1 : works ? hands : side * swing - 0.06; // the notebook is held still
       const armAt = placed(shoulder, 0, 1, lift, side * (works || learns ? -0.12 : 0.13));
       crowds.add(`${job} arm`, local.copy(armAt).premultiply(place));
       const legAt = placed([side * 0.034, HIP, 0], 0, 1, -side * swing);
