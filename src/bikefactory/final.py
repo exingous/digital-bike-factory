@@ -382,12 +382,15 @@ class Places:
 def places(factory_file: Path | str, big: BigTraining) -> Places:
     """A try keeps them in its own folder. The real one names them after its factory, so that the
     mega factory writes nothing over the small one."""
-    files = NETWORK_FILE, COURSE_FILE, GENETIC_FILE, REPORT_FILE
-    if big.tried_with:
-        kept = (big.folder / "published" / file.name for file in files[:3])
-        return Places(*kept, big.folder / REPORT_FILE.name)
     of = _of(factory_file)
-    return Places(*(file.with_name(f"{file.stem}{of}{file.suffix}") for file in files))
+
+    def place(file: Path) -> Path:
+        if big.tried_with:
+            inside = big.folder if file == REPORT_FILE else big.folder / "published"
+            return inside / file.name
+        return file.with_name(f"{file.stem}{of}{file.suffix}")
+
+    return Places(*map(place, (NETWORK_FILE, COURSE_FILE, GENETIC_FILE, REPORT_FILE)))
 
 
 def what_choices_bring(

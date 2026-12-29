@@ -5,9 +5,12 @@ the file in rust/src/training_file.rs. A web page uses both too. Here is only wh
 the cores, the clock, and the lock on the test runs.
 """
 
+import threading
 import time
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from concurrent.futures import Future
 from contextlib import contextmanager
+from functools import partial
 from typing import Any, NamedTuple
 
 import bikefactory_core
@@ -51,8 +54,23 @@ def play_generations(
         while True:
             began, judged = time.perf_counter(), None
             while judged is None:  # a lesson, then the judging weeks
-                judged = going_on.go_on(going_on.play(cores))
+                judged = going_on.go_on(_still_listening(partial(going_on.play, cores)))
             yield Played(going_on.now(), judged, round(time.perf_counter() - began, 1))
+
+
+def _still_listening[T](work: Callable[[], T]) -> T:
+    """`work()`, on a thread of its own. Python hears Ctrl+C only between two of its own steps, and
+    playing is one step in Rust that can last minutes. This one waits, and can be stopped."""
+    done: Future[T] = Future()
+
+    def run() -> None:
+        try:
+            done.set_result(work())
+        except BaseException as problem:  # also a panic of Rust: it belongs to whoever waits
+            done.set_exception(problem)
+
+    threading.Thread(target=run, daemon=True).start()  # daemon: it ends with the program
+    return done.result()
 
 
 def check_seed(seed: int) -> None:
