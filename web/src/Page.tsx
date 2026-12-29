@@ -60,7 +60,8 @@ export function Page(props: {
   hall?: Coming; // the 3D, if this screen can show it
   /** Opens the page where somebody puts a factory together, with this button. `isShown`: it is that one
    * that plays here, from the first Monday morning on. */
-  mine?: { isShown: boolean; button: string; open: () => void };
+  /** `runBy`: who has learned to run it, and how far, if it is not the expert rule. */
+  mine?: { isShown: boolean; button: string; runBy?: string; open: () => void };
   /** Which of the two factories of the website it is, or will be as soon as its weeks are played. */
   site: {
     size: Size;
@@ -152,7 +153,7 @@ export function Page(props: {
       <header>
         <div>
           {mine?.isShown ? (
-            <h1>My bike factory</h1>
+            <h1>My bike factory{mine.runBy && ` is run by ${mine.runBy}`}</h1>
           ) : (
             <h1>
               This{" "}
@@ -192,7 +193,7 @@ export function Page(props: {
             {problem ??
               site.problem ??
               (mine?.isShown ? (
-                `The expert rule runs it${isPast ? ", with your orders" : ""}.`
+                `${mine.runBy ? "The expert rule plays the same week beside it" : "The expert rule runs it"}${isPast ? ", with your orders" : ""}.`
               ) : site.isComing ? (
                 STARTS
               ) : site.size === "mega" ? (

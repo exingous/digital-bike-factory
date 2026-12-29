@@ -31,6 +31,16 @@ export type Test = { round: number; factory: string; more: number; margin: numbe
 export type Kept = { learned: Learned; expert?: Week; test?: Test };
 
 export type Who = "neural network" | "genetic algorithm";
+/** Who has learned so much, to watch it run the factory. `after`: the round. `at`: its place among the rounds,
+ * to come back to it. */
+export type Learner = {
+  who: Who;
+  after: number;
+  at: number;
+  rule: number[] | { numbers: number[] };
+};
+/** Plays a week of the factory on the page with this learner and shows it, if it is still wanted then. */
+export type Show = (learner: Learner, isWanted: () => boolean) => Promise<void>;
 export const whoLearns = ({ about }: Learned): Who =>
   "candidates" in about ? "genetic algorithm" : "neural network";
 

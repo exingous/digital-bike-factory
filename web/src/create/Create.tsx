@@ -9,6 +9,7 @@ import { CameraButtons } from "../Page.tsx";
 import { PANEL_WIDTH } from "../SidePanel.tsx";
 import type { Edges } from "../Stage.tsx";
 import type { Factory, Square } from "../simulator.ts";
+import type { Learner, Show } from "../train/file.ts";
 import { Train } from "../train/Train.tsx";
 import { type Coming, useHall } from "../useHall.tsx";
 import {
@@ -45,10 +46,11 @@ type Made = { file: FactoryFile; orders?: string };
 export function Create(props: {
   hall?: Coming;
   today: FactoryFile;
+  resume?: Learner;
   onWatch: Watch;
   onBack: () => void;
 }) {
-  const { today, onWatch, onBack } = props;
+  const { today, resume, onWatch, onBack } = props;
   const [made, setMade] = useState<Made>(() => {
     return { file: withPrices(kept() ?? today, today), orders: keptOrders() };
   });
@@ -60,7 +62,8 @@ export function Create(props: {
   const [isLater, setLater] = useState(false); // what one does with the picked one is for a later day
   const [chosen, setChosen] = useState<{ day: number; offer?: string }>({ day: 2 });
   const [why, setWhy] = useState<string>(); // the last wish for a later day can't be done
-  const [isStarting, setStarting] = useState(() => kept() === undefined);
+  // Not for who comes back to a training: that was in this factory, also if nothing was changed in it.
+  const [isStarting, setStarting] = useState(() => !resume && kept() === undefined);
   const [refused, setRefused] = useState<string[]>();
   const [playing, setPlaying] = useState<Factory>(); // it is played before one can watch it
   const [isBroken, setBroken] = useState(false); // that went wrong
@@ -147,15 +150,19 @@ export function Create(props: {
       wanted.current = undefined;
     };
   }, [isPlaying, factory]);
+  /** Plays a week of the factory as it is here, with the expert rule or with a learner. */
+  const play = (isWanted: () => boolean, learner?: Learner) => {
+    // With past orders, those say how many bikes a day are usual.
+    const whole = usable ? { ...file, bikes_per_day: factory.bikesPerDay } : file;
+    return onWatch(withPlan(factory, file, plan), usable, isWanted, whole, learner);
+  };
+  const show: Show = (learner, isWanted) => play(isWanted, learner);
   const watch = async () => {
     setPlaying(isPlaying ? undefined : factory);
     setBroken(false);
     if (isPlaying) return;
     try {
-      // With past orders, those say how many bikes a day are usual.
-      const whole = usable ? { ...file, bikes_per_day: factory.bikesPerDay } : file;
-      const isWanted = () => wanted.current === factory;
-      await onWatch(withPlan(factory, file, plan), usable, isWanted, whole);
+      await play(() => wanted.current === factory);
     } catch (error) {
       console.error(error);
       setPlaying(undefined);
@@ -246,7 +253,12 @@ export function Create(props: {
         style={{ "--width": `${PANEL_WIDTH}px` } as React.CSSProperties}
         aria-label="Machines, people and orders"
       >
-        <Train {...{ file }} past={usable} canPlay={mistakes.length === 0} />
+        <Train
+          {...{ file, resume }}
+          past={usable}
+          canPlay={mistakes.length === 0}
+          onShow={canPlay ? show : undefined}
+        />
         <Orders
           {...{ file, factory, past, mistakes }}
           onChange={(next) => change(next)}

@@ -9,7 +9,7 @@ import { saveFile } from "../create/keep.ts";
 import { Count } from "../create/Table.tsx";
 import { amount } from "../learning.ts";
 import { CORES } from "./crew.ts";
-import { type Learned, type Who, whoLearns, whyNot } from "./file.ts";
+import { type Learned, type Learner, type Show, type Who, whoLearns, whyNot } from "./file.ts";
 import { bestOf, ROUNDS, roundsOf, type State, trainer } from "./trainer.ts";
 import { Watch } from "./Watch.tsx";
 import { AIM, inShort, outlook, sentence, verdict } from "./words.ts";
@@ -28,25 +28,37 @@ const LEARNERS: { who: Who; about: string }[] = [
   },
 ];
 
-/** `canPlay`: the factory works. `past`: the orders of the company, which say how many bikes a day. */
-export function Train(props: { file: FactoryFile; past?: PastOrders; canPlay: boolean }) {
-  const { file, past, canPlay } = props;
+/** `canPlay`: the factory works. `past`: the orders of the company, which say how many bikes a day.
+ * `onShow`: a week of this factory can be watched. `resume`: one has just done that, and comes back. */
+export function Train(props: {
+  file: FactoryFile;
+  past?: PastOrders;
+  canPlay: boolean;
+  onShow?: Show;
+  resume?: Learner;
+}) {
+  const { file, past, canPlay, onShow, resume } = props;
   const state = useSyncExternalStore(trainer.subscribe, trainer.now);
   const factory = useMemo(
     () => (past ? { ...file, bikes_per_day: past.bikesPerDay() } : file),
     [file, past],
   );
   const { training, doing, why } = state;
-  const [isOpen, setOpen] = useState(false); // else there is nothing in it, and nothing to work out
+  // Closed, there is nothing in it, and nothing to work out.
+  const [isOpen, setOpen] = useState(resume !== undefined);
   return (
-    <details className="train" onToggle={({ currentTarget }) => setOpen(currentTarget.open)}>
+    <details
+      className="train"
+      open={isOpen}
+      onToggle={({ currentTarget }) => setOpen(currentTarget.open)}
+    >
       <summary>
         <strong>Let a computer learn to run it</strong>
         <small>{training ? inShort(state) : "It begins with nothing, and gets better"}</small>
       </summary>
       {isOpen &&
         (training ? (
-          <Course {...{ state, factory, canPlay }} learned={training.learned} />
+          <Course {...{ state, factory, canPlay, onShow, resume }} learned={training.learned} />
         ) : (
           <Begin {...{ factory, canPlay }} />
         ))}
@@ -128,12 +140,20 @@ function Begin(props: { factory: FactoryFile; canPlay: boolean; onBack?: () => v
 }
 
 /** How it goes, or went. */
-function Course(props: { state: State; learned: Learned; factory: FactoryFile; canPlay: boolean }) {
-  const { state, learned, factory, canPlay } = props;
+function Course(props: {
+  state: State;
+  learned: Learned;
+  factory: FactoryFile;
+  canPlay: boolean;
+  onShow?: Show;
+  resume?: Learner;
+}) {
+  const { state, learned, factory, canPlay, onShow, resume } = props;
   const { doing, training, part } = state;
   const { about, generations } = learned;
   const [isNew, setNew] = useState(false);
-  const [isWatched, setWatched] = useState(false);
+  const [isWatched, setWatched] = useState(resume !== undefined);
+  const [from, setFrom] = useState(resume?.at); // the round that the large view opens with
   // It never changes while it learns. To ask Rust takes a moment.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the rest of the training plays no role
   const why = useMemo(
@@ -187,7 +207,13 @@ function Course(props: { state: State; learned: Learned; factory: FactoryFile; c
         See how it learns
       </button>
       {isWatched && training && (
-        <Watch {...{ training, mark }} state={state} onClose={() => setWatched(false)} />
+        <Watch
+          {...{ training, mark, state, onShow, from }}
+          onClose={() => {
+            setWatched(false);
+            setFrom(undefined);
+          }}
+        />
       )}
       {best !== undefined && !isOver && <p>{outlook(values)}</p>}
       {doing === "in a test" && (

@@ -5,7 +5,15 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Curve } from "../Curve.tsx";
 import { amount } from "../learning.ts";
-import { type Kept, type Learned, type Week, type Who, whoLearns } from "./file.ts";
+import {
+  type Kept,
+  type Learned,
+  type Learner,
+  type Show,
+  type Week,
+  type Who,
+  whoLearns,
+} from "./file.ts";
 import { Tried } from "./Tried.tsx";
 import { bestOf, ROUNDS, roundsOf, type State } from "./trainer.ts";
 import {
@@ -38,13 +46,20 @@ const isAlike = (one: Learned, other: Learned) =>
     (name) => one.about[name] === other.about[name],
   );
 
-/** `mark`: the fingerprint of the factory on the page. */
-type Props = { training: Kept; state: State; mark?: string; onClose: () => void };
+/** `mark`: the fingerprint of the factory on the page. `from`: the round to open with. */
+type Props = {
+  training: Kept;
+  state: State;
+  mark?: string;
+  from?: number;
+  onShow?: Show;
+  onClose: () => void;
+};
 
-export function Watch({ training, state, mark, onClose }: Props) {
+export function Watch({ training, state, mark, from, onShow, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => dialog.current?.showModal(), []);
-  const [chosen, setChosen] = useState<number>(); // none: the last round, also when a new one comes
+  const [chosen, setChosen] = useState(from); // none: the last round, also when a new one comes
   const { learned, expert, test } = training;
   const { generations } = learned;
   const who = whoLearns(learned);
@@ -114,6 +129,10 @@ export function Watch({ training, state, mark, onClose }: Props) {
             name={other && who}
             onChoose={(round) => setChosen(round === latest ? undefined : round)}
           />
+          <WatchIt
+            {...{ training, mark, at }}
+            onShow={onShow && ((learner) => onShow(learner, () => dialog.current !== null))}
+          />
           <div className="under">
             <div>
               {other && (
@@ -147,6 +166,50 @@ export function Watch({ training, state, mark, onClose }: Props) {
       )}
     </dialog>,
     document.body,
+  );
+}
+
+/** One button: a week of the factory, run by it as it was after the round at this place. It only knows the
+ * factory that it learned in. */
+function WatchIt(props: {
+  training: Kept;
+  mark?: string;
+  at: number;
+  onShow?: (learner: Learner) => Promise<void>;
+}) {
+  const { training, mark, at, onShow } = props;
+  const { learned } = training;
+  const [isComing, setComing] = useState(false);
+  const [isBroken, setBroken] = useState(false);
+  if (mark !== undefined && mark !== learned.about.factory_fingerprint)
+    return (
+      <p className="small">
+        You have changed the factory since, so you can’t watch it here: it only knows the one that
+        it learned in.
+      </p>
+    );
+  if (onShow === undefined) return null; // something in the factory can't work yet
+  const after = at + firstOf(learned);
+  const show = async () => {
+    setComing(true);
+    setBroken(false);
+    const { numbers = [], weights } = learned.generations[at];
+    try {
+      await onShow({ who: whoLearns(learned), after, at, rule: weights ?? { numbers } });
+    } catch (error) {
+      console.error(error);
+      setBroken(true);
+    }
+    setComing(false);
+  };
+  const as = after ? `as after round ${after}` : "before it has learned";
+  return (
+    <p className="watch-it">
+      <button type="button" className="main" disabled={isComing} onClick={show}>
+        {isComing ? "Your browser plays the week…" : `Watch it run your factory, ${as}`}
+      </button>
+      {isBroken && <span role="alert">This week could not be played. Please reload the page.</span>}
+    </p>
   );
 }
 
