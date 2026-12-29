@@ -366,7 +366,7 @@ fn sums_of_jobs(
         sums(of_reputation, JOB_FACTS_WITH_REPUTATION, &jobs),
     );
     if !weights.material.is_empty() {
-        let shelves = Shelves::new(factory, floor);
+        let shelves = Shelves::new(moment);
         let lasts: Vec<Lasts> = trios.iter().map(|trio| shelves.lasts(trio)).collect();
         add_to(
             &mut all,

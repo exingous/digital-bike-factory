@@ -27,16 +27,22 @@ pub struct ThisWeek {
 }
 
 impl ThisWeek {
-    pub fn count(factory: &Factory, floor: &Floor) -> ThisWeek {
+    /// `runs`: all unfinished bikes, in runs of equal ones, see `Floor::equal_runs`.
+    pub fn count<'a>(
+        factory: &Factory,
+        floor: &Floor,
+        runs: impl Iterator<Item = &'a [usize]>,
+    ) -> ThisWeek {
         let Some(rules) = &factory.numbers.reputation else {
             return ThisWeek::default();
         };
         let (mut late, mut open) = (floor.out_late_this_week, 0_u64);
-        for &place in &floor.unfinished {
-            let bike = &floor.bikes[place];
+        // Equal bikes are due at the same time.
+        for equal in runs {
+            let bike = &floor.bikes[equal[0]];
             if is_due_this_week(floor, bike) {
                 let is_late = is_late(bike, floor.now, factory.numbers.open_minutes);
-                *(if is_late { &mut late } else { &mut open }) += 1;
+                *(if is_late { &mut late } else { &mut open }) += equal.len() as u64;
             }
         }
         ThisWeek {

@@ -335,7 +335,7 @@ impl Network {
     ) -> (Vec<usize>, JobsRead) {
         let trios = &jobs.trios;
         let order = in_order_of(trios, |trio| (trio.bike, trio.worker, trio.machine));
-        let shelves = self.can_buy().then(|| Shelves::new(factory, floor));
+        let shelves = self.can_buy().then(|| Shelves::new(moment));
         let mut units = vec![self.job_start; trios.len()];
         for (places, units) in order.chunks(AT_ONCE).zip(units.chunks_mut(AT_ONCE)) {
             let trios: Vec<Trio> = places.iter().map(|&place| trios[place]).collect();
@@ -378,7 +378,7 @@ impl Network {
     /// For why.rs: all that is known about each of these jobs.
     pub fn known_of(&self, factory: &Factory, floor: &Floor, jobs: &[Trio]) -> Vec<Known> {
         let moment = Moment::of_jobs(factory, floor, jobs);
-        let shelves = self.can_buy().then(|| Shelves::new(factory, floor));
+        let shelves = self.can_buy().then(|| Shelves::new(&moment));
         let known = |trio: &Trio| Known {
             job: moment.job(trio),
             lasts: shelves.as_ref().map(|shelves| shelves.lasts(trio)),

@@ -2597,7 +2597,8 @@ mod tests {
         let mut run =
             Simulation::new(factory, orders, percents, vec![], needs, usual_days(10)).unwrap();
         let week = |run: &Simulation| {
-            let week = ThisWeek::count(&run.inputs.factory, run.floor());
+            let floor = run.floor();
+            let week = ThisWeek::count(&run.inputs.factory, floor, floor.equal_runs());
             [week.lost, week.late, week.open]
         };
 

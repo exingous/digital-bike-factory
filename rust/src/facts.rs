@@ -753,6 +753,9 @@ pub struct Moment<'a> {
     late_bikes: f64,
     week: ThisWeek,
     minutes_out: Vec<f64>,
+    /// `Floor::equal_runs`, found once for the choice: whoever goes through all the bikes again looks at
+    /// one of each run. The floor can't change as long as the `Moment` borrows it.
+    runs: Vec<&'a [usize]>,
 }
 
 impl Moment<'_> {
@@ -780,6 +783,8 @@ impl Moment<'_> {
         for step in steps {
             pressing[step] = Some(0.0);
         }
+        // Many bikes in a row can be equal: what they bring is worked out once.
+        let runs: Vec<&[usize]> = floor.equal_runs().collect();
         let mut moment = Moment {
             factory,
             floor,
@@ -790,21 +795,18 @@ impl Moment<'_> {
             go_to_paint: Vec::new(),
             all_the_work: 0.0,
             late_bikes: 0.0,
-            week: ThisWeek::count(factory, floor),
+            week: ThisWeek::count(factory, floor, runs.iter().copied()),
             minutes_out: minutes_out(factory, floor),
+            runs: Vec::new(),
         };
         moment.count_machines();
         moment.count_workers();
         moment.count_places();
-        // Many bikes in a row can be equal: what they bring is worked out once.
-        let bikes = &floor.bikes;
-        let are_equal = |&one: &usize, &next: &usize| {
-            bikes[next].same_order_before == Some(one) && bikes[next].state == bikes[one].state
-        };
-        for equal in floor.unfinished.chunk_by(are_equal) {
-            let brings = moment.look_at(&bikes[equal[0]]);
+        for equal in &runs {
+            let brings = moment.look_at(&floor.bikes[equal[0]]);
             moment.add(&brings, equal.len());
         }
+        moment.runs = runs;
         for (step, pressing) in moment.steps.iter_mut().zip(&mut moment.pressing) {
             step.work_waiting /= step.capacity();
             if let Some(pressing) = pressing {
@@ -952,6 +954,11 @@ impl Moment<'_> {
     /// Opening minutes from now; below 0 for a time that is past. The night doesn't count.
     fn minutes_until(&self, minute: u64) -> f64 {
         open_minutes_until(minute, self.factory.numbers.open_minutes) as f64 - self.open_until_now
+    }
+
+    /// See the field.
+    pub fn runs(&self) -> &[&[usize]] {
+        &self.runs
     }
 
     /// For how many opening minutes each machine is out, see `outlook::minutes_out`.
@@ -1206,22 +1213,23 @@ pub struct Shelves<'a> {
 }
 
 impl Shelves<'_> {
-    pub fn new<'a>(factory: &'a Factory, floor: &'a Floor) -> Shelves<'a> {
+    pub fn new<'a>(moment: &Moment<'a>) -> Shelves<'a> {
+        let (factory, floor) = (moment.factory, moment.floor);
         let stock = factory.numbers.stock.iter();
         let mut materials: Vec<_> = (stock.flat_map(|stock| &stock.materials))
             .map(|about| (about, 0))
             .collect();
-        // Without stock there is nothing to count.
-        let bikes = if materials.is_empty() {
+        // Without stock there is nothing to count. Equal bikes need the same.
+        let runs: &[_] = if materials.is_empty() {
             &[]
         } else {
-            &floor.unfinished[..]
+            &moment.runs
         };
-        for &place in bikes {
-            let bike = &floor.bikes[place];
+        for equal in runs {
+            let bike = &floor.bikes[equal[0]];
             if is_on_the_floor(factory, bike) {
                 for (about, needed) in &mut materials {
-                    *needed += still_needs(about, bike);
+                    *needed += still_needs(about, bike) * equal.len() as u64;
                 }
             }
         }
@@ -2682,7 +2690,7 @@ mod tests {
             ("days until enough of it is there", 47.0 / 24.0 / 5.0),
         ];
         assert_eq!(expected.len(), JOB_FACTS_WITH_STOCK.len());
-        let shelves = Shelves::new(&factory, &floor);
+        let shelves = Shelves::new(&Moment::of_jobs(&factory, &floor, &[]));
         check(JOB_FACTS_WITH_STOCK, &shelves.lasts(paint), &expected);
 
         // Before its first step: that is when it can still stay on paper. It needs no paint, and all
@@ -2708,7 +2716,7 @@ mod tests {
             machine: 6,
             ..*paint
         };
-        let shelves = Shelves::new(&with_both, &floor);
+        let shelves = Shelves::new(&Moment::of_jobs(&with_both, &floor, &[]));
         for (trio, too_little) in [(paint, 1.0), (&both_steps, 0.0), (paint, 1.0)] {
             let fact = "too little of something is left for this bike";
             check(
@@ -2723,7 +2731,7 @@ mod tests {
         floor.stock[0].on_the_way.clear();
         for (there, too_little, days) in [(700_000, 0.0, 0.0), (699_999, 1.0, 2.0)] {
             floor.stock[0].there = there;
-            let lasts = Shelves::new(&factory, &floor).lasts(saw);
+            let lasts = Shelves::new(&Moment::of_jobs(&factory, &floor, &[])).lasts(saw);
             let expected = [
                 (expected[3].0, too_little),
                 ("days until enough of it is there", days),
@@ -2799,7 +2807,7 @@ mod tests {
 
         let trios = possible_jobs(&factory, &floor).trios;
         let paint = trios.iter().find(|trio| trio.bike == 0).unwrap();
-        let lasts = Shelves::new(&factory, &floor).lasts(paint);
+        let lasts = Shelves::new(&Moment::of_jobs(&factory, &floor, &[])).lasts(paint);
         // 60,000 of 80,000 a day. Of the parts, 50,000 too little.
         let expected = [
             ("how long the paint of its colour lasts", 0.75 / 5.0),

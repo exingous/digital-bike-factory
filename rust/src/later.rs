@@ -112,10 +112,12 @@ impl<'a> Ahead<'a> {
             coming: Vec::new(),
             large: Vec::new(),
         };
-        let unfinished = floor.unfinished.iter();
-        ahead.coming = unfinished.filter_map(|&bike| ahead.comes(bike)).collect();
+        // Bikes of a run are in the same state: if the first of them doesn't come, none does.
+        let runs = moment.runs().iter();
+        let coming = runs.flat_map(|run| run.iter().map_while(|&bike| ahead.comes(bike)));
+        ahead.coming = coming.collect();
         if factory.has_large_machines() {
-            ahead.large = ahead.large_machines_soon(&alike(factory, floor));
+            ahead.large = ahead.large_machines_soon(&alike(factory, floor, moment.runs()));
         }
         ahead
     }
@@ -298,7 +300,7 @@ impl<'a> Ahead<'a> {
 
 /// The bikes that wait for a step and have the material for it, counted by step, model and colour: for
 /// every large machine, those that are alike go in together or not at all.
-fn alike(factory: &Factory, floor: &Floor) -> Vec<Alike> {
+fn alike(factory: &Factory, floor: &Floor, runs: &[&[usize]]) -> Vec<Alike> {
     let base_minutes = &factory.numbers.base_minutes;
     let (models, steps) = (base_minutes.len(), base_minutes[0].len());
     let mut all: Vec<Alike> = Vec::new();
@@ -308,14 +310,24 @@ fn alike(factory: &Factory, floor: &Floor) -> Vec<Alike> {
     // Mostly one or two materials, or none.
     let is_short = |stock: &&InStock| !stock.missing_for.is_empty();
     let short: Vec<&InStock> = floor.stock.iter().filter(is_short).collect();
-    for &place in &floor.unfinished {
+    for &run in runs {
+        let place = run[0];
         let bike = &floor.bikes[place];
         let (BikeState::WaitingFor { step } | BikeState::Paused { step, .. }) = bike.state else {
             continue;
         };
-        // The list is in order of arrival, so looking in it is quick.
-        let is_in = |stock: &&InStock| stock.missing_for.binary_search(&place).is_ok();
-        if short.iter().any(is_in) {
+        // The lists of those without material name each bike. They are in order of arrival, so looking
+        // in one is quick.
+        let has_it = |place: &&usize| {
+            let is_in = |stock: &&InStock| stock.missing_for.binary_search(place).is_ok();
+            !short.iter().any(is_in)
+        };
+        let there = if short.is_empty() {
+            run.len()
+        } else {
+            run.iter().filter(has_it).count()
+        };
+        if there == 0 {
             continue;
         }
         // Each step, model and colour has a number of its own. 0 stands for no colour.
@@ -325,13 +337,13 @@ fn alike(factory: &Factory, floor: &Floor) -> Vec<Alike> {
             places.resize(kind + 1, None);
         }
         match places[kind] {
-            Some(found) => all[found].bikes += 1,
+            Some(found) => all[found].bikes += there,
             None => {
                 places[kind] = Some(all.len());
                 all.push(Alike {
                     step,
                     first: place,
-                    bikes: 1,
+                    bikes: there,
                 });
             }
         }
