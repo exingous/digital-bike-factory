@@ -309,6 +309,7 @@ pub fn free_mechanics(factory: &Factory, floor: &Floor) -> Vec<usize> {
     let shifts = &factory.numbers.mechanics;
     (0..shifts.len())
         .filter(|&mechanic| shifts[mechanic].includes(floor.now) && !is_busy(mechanic))
+        .filter(|&mechanic| !floor.mechanic_is_missing[mechanic])
         .collect()
 }
 

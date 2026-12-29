@@ -71,7 +71,7 @@ impl WhatIf {
         // `true`: as in a training, no test run can be made here.
         let mut made_up = MadeUpRun::new(&self.luck, Pool::Tuning, run, Kind::Normal, days, true)?;
         if is_changed {
-            made_up.surprises = self.surprises.clone();
+            made_up.surprise(&self.luck, self.surprises.clone());
         }
         let mut played =
             made_up.start_as_planned(Factory::new(self.factory.clone())?, &self.file)?;

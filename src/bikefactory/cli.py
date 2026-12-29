@@ -1515,16 +1515,16 @@ def build_parser() -> argparse.ArgumentParser:
     advice.set_defaults(handler=_advice)
 
     whatif = commands.add_parser(
-        "whatif", help="break machines for hours or days, and say what that costs"
+        "whatif", help="break machines, miss people or add rush orders, and say what that costs"
     )
     whatif.add_argument(
         "--change",
         action="append",
         required=True,
         metavar="SENTENCE",
-        help="what happens: '3 of 5 welding machines down for 4 hours' or 'weld-1 down for 3 "
-        "days'. When, if you want: 'day 8 at 10:00: weld-1 down for 4 hours'. Several times for "
-        "several changes",
+        help="what happens: '3 of 5 welding machines down for 4 hours', 'weld-1 down for 3 days', "
+        "'Noah is ill for 5 days', 'Noah leaves' or '10 more rush orders'. When, if you want: 'day "
+        "8 at 10:00: weld-1 down for 4 hours'. Several times for several changes",
     )
     whatif.add_argument(
         "--runs",

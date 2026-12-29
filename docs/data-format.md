@@ -1283,7 +1283,7 @@ doesn't clearly pay any more, 4 times at most. "Buy nothing" is an answer too. T
 
 ```sh
 uv run bikefactory whatif --change "3 of 5 welding machines down for 4 hours"
-uv run bikefactory whatif --change "day 6: weld-1 down for 3 days" --change "day 8 at 14:00: paint-1 down for 5 hours"
+uv run bikefactory whatif --change "day 6: Noah is ill for 5 days" --change "day 8 at 14:00: 10 more rush orders"
 ```
 
 The same tuning runs are played as they are and then with the change, by the expert rule and by the network
@@ -1293,10 +1293,13 @@ The same tuning runs are played as they are and then with the change, by the exp
 | Sentence | What happens |
 |---|---|
 | `3 of 5 welding machines down for 4 hours`, `weld-1 down for 3 days` | they stand still for exactly so long, nights included. A job stops, and what is left of it can go on at another machine ([D-022](../kb/04-decisions.md)). `3 of 5` are the first three in the factory file. |
+| `Noah is ill for 5 days`, `Noah leaves` | a worker or a mechanic is missing from the opening on, for so many working days or for good. Whoever is ill is paid, whoever leaves is not. |
+| `10 more rush orders` | they come on top of the others, with sizes, models and deadlines drawn as for other rush orders. They come whatever the reputation is. |
 
 - **When**: `day 8:` or `day 8 at 10:00:` before the sentence. That is also what counts if you leave it out. Day 1 to 15: on these
   days orders come.
-- **A surprise**: nobody knows it before. The machine and how long it will be down are known as soon as it stops.
+- **A surprise**: nobody knows it before. The machine and how long it will be down are known as soon as it stops. How long somebody will
+  be ill, nobody knows.
 - **The repair** of a machine that is down in a what-if is not done by the own mechanics, and what it costs is not in the money. If the
   machine was broken already, its repair goes on after that time.
 
