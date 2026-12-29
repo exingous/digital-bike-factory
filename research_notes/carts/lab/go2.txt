@@ -1,0 +1,74 @@
+SAME
+# small, places -, expert, tuning runs 41001 to 41200; dollars a week against today; then quiet (<90), usual, busy (>110)
+nearest                                         33,327       +0 ± 0      | +0 ± 0 | +0 ± 0 | +0 ± 0   11s
+beside                                          34,355   +1,028 ± 230    | +42 ± 445 | +904 ± 287 | +1,929 ± 202   13s
+place to closest deadline                       33,259      -68 ± 135    | -29 ± 99 | -234 ± 267 | -33 ± 275   18s
+place to rush                                   33,284      -43 ± 179    | -155 ± 391 | -24 ± 219 | +45 ± 211   14s
+place to colour on a machine                    33,377      +50 ± 194    | -117 ± 425 | +128 ± 320 | +162 ± 206   17s
+place to colour of most                         32,715     -612 ± 198    | -516 ± 402 | -496 ± 320 | -743 ± 254   18s
+beside + place to closest deadline              33,983     +656 ± 221    | -49 ± 404 | +668 ± 322 | +1,261 ± 284   14s
+beside + place to rush                          34,191     +863 ± 250    | +6 ± 462 | +613 ± 305 | +1,706 ± 298   12s
+beside + place to colour on a machine           34,774   +1,447 ± 181    | +412 ± 116 | +1,381 ± 348 | +2,367 ± 250   12s
+beside + place to colour of most                33,481     +153 ± 243    | -569 ± 453 | +352 ± 334 | +696 ± 319   13s
+elsewhere, half kept                            33,021     -306 ± 147    | +180 ± 120 | -502 ± 353 | -645 ± 257   14s
+elsewhere, 3/4 kept                             33,332       +5 ± 179    | -104 ± 403 | +147 ± 235 | +41 ± 188   14s
+beside, then elsewhere, half kept               34,122     +795 ± 153    | +328 ± 95 | +700 ± 299 | +1,236 ± 289   14s
+beside, then elsewhere, 3/4 kept                34,244     +917 ± 239    | +97 ± 466 | +793 ± 391 | +1,677 ± 244   13s
+# small, places -, network, tuning runs 41001 to 41120; dollars a week against today; then quiet (<90), usual, busy (>110)
+nearest                                         39,144       +0 ± 0      | +0 ± 0 | +0 ± 0 | +0 ± 0   22s
+closest deadline                                39,145       +2 ± 64     | +38 ± 73 | +99 ± 147 | -55 ± 104   25s
+blocks, then idle                               39,117      -27 ± 62     | +48 ± 67 | -32 ± 138 | -73 ± 103   24s
+soonest in the way                              39,111      -33 ± 67     | +25 ± 58 | +73 ± 129 | -105 ± 116   26s
+luck 1                                          39,135       -8 ± 77     | +41 ± 61 | +2 ± 108 | -43 ± 141   30s
+beside                                          39,678     +534 ± 119    | +156 ± 212 | +392 ± 226 | +818 ± 144   28s
+elsewhere, keep 1                               36,434   -2,710 ± 614    | -21 ± 99 | -1,419 ± 728 | -4,829 ± 890   26s
+elsewhere, keep 2                               37,897   -1,247 ± 308    | +2 ± 65 | -622 ± 396 | -2,240 ± 466   28s
+elsewhere, keep 4                               38,999     -145 ± 101    | +8 ± 73 | -74 ± 111 | -265 ± 186   26s
+beside, then elsewhere                          38,431     -713 ± 270    | +10 ± 81 | -313 ± 390 | -1,301 ± 467   38s
+beside, then elsewhere, keep 2                  39,052      -91 ± 181    | +20 ± 92 | +48 ± 215 | -209 ± 342   43s
+place to closest deadline                       39,033     -111 ± 103    | +18 ± 68 | +63 ± 109 | -251 ± 189   31s
+place to rush                                   39,129      -15 ± 90     | +12 ± 57 | +54 ± 95 | -56 ± 170   27s
+place to colour on a machine                    39,135       -8 ± 100    | +32 ± 46 | +76 ± 119 | -63 ± 190   29s
+place to colour of most                         39,103      -41 ± 91     | -9 ± 39 | +6 ± 111 | -78 ± 174   29s
+beside + place to closest deadline              39,525     +381 ± 123    | +35 ± 69 | +197 ± 187 | +659 ± 206   26s
+beside + place to rush                          39,633     +489 ± 112    | +62 ± 87 | +268 ± 185 | +831 ± 163   26s
+beside + place to colour on a machine           39,697     +553 ± 122    | +224 ± 214 | +318 ± 202 | +838 ± 157   26s
+beside + place to colour of most                39,638     +494 ± 113    | +161 ± 215 | +326 ± 217 | +759 ± 129   26s
+elsewhere, half kept                            38,801     -343 ± 158    | +49 ± 61 | -120 ± 209 | -664 ± 277   25s
+elsewhere, 3/4 kept                             39,187      +43 ± 119    | +159 ± 202 | +3 ± 161 | -15 ± 188   25s
+beside, then elsewhere, half kept               39,517     +373 ± 100    | +92 ± 83 | +244 ± 237 | +593 ± 153   26s
+beside, then elsewhere, 3/4 kept                39,617     +474 ± 98     | +99 ± 96 | +253 ± 163 | +783 ± 135   25s
+# small, places 1, expert, tuning runs 41001 to 41120; dollars a week against today; then quiet (<90), usual, busy (>110)
+nearest                                         27,603       +0 ± 0      | +0 ± 0 | +0 ± 0 | +0 ± 0   9s
+closest deadline                                27,374     -229 ± 185    | -174 ± 107 | -67 ± 436 | -319 ± 325   9s
+blocks, then idle                               27,457     -146 ± 173    | -145 ± 194 | -200 ± 518 | -129 ± 266   11s
+beside                                          29,876   +2,273 ± 346    | +287 ± 209 | +2,108 ± 670 | +3,568 ± 365   9s
+place to closest deadline                       27,118     -485 ± 218    | -209 ± 159 | -240 ± 336 | -741 ± 392   9s
+place to rush                                   27,447     -155 ± 148    | -221 ± 111 | -508 ± 360 | +7 ± 248   9s
+place to colour on a machine                    27,659      +56 ± 179    | -21 ± 139 | +112 ± 317 | +85 ± 326   9s
+place to colour of most                         25,757   -1,846 ± 265    | -951 ± 172 | -1,364 ± 396 | -2,569 ± 418   9s
+beside + place to closest deadline              28,706   +1,104 ± 274    | -106 ± 174 | +890 ± 622 | +1,930 ± 364   9s
+beside + place to rush                          29,814   +2,211 ± 362    | +281 ± 189 | +2,225 ± 668 | +3,409 ± 454   9s
+beside + place to colour on a machine           30,857   +3,254 ± 423    | +844 ± 259 | +2,959 ± 756 | +4,857 ± 458   10s
+beside + place to colour of most                27,992     +389 ± 248    | -725 ± 183 | +709 ± 445 | +973 ± 361   10s
+elsewhere, half kept                            26,677     -926 ± 199    | -190 ± 138 | -682 ± 396 | -1,469 ± 295   9s
+elsewhere, 3/4 kept                             27,407     -196 ± 196    | -116 ± 126 | -312 ± 497 | -205 ± 340   9s
+beside, then elsewhere, half kept               29,299   +1,696 ± 325    | +122 ± 193 | +1,433 ± 516 | +2,768 ± 439   10s
+beside, then elsewhere, 3/4 kept                29,720   +2,117 ± 356    | +300 ± 228 | +1,938 ± 603 | +3,311 ± 456   10s
+# small, places 1, network, tuning runs 41001 to 41080; dollars a week against today; then quiet (<90), usual, busy (>110)
+nearest                                         35,191       +0 ± 0      | +0 ± 0 | +0 ± 0 | +0 ± 0   17s
+closest deadline                                35,175      -16 ± 99     | -12 ± 57 | +110 ± 198 | -72 ± 186   16s
+blocks, then idle                               35,119      -72 ± 83     | -38 ± 82 | -17 ± 147 | -119 ± 154   17s
+beside                                          36,964   +1,773 ± 384    | -47 ± 105 | +1,297 ± 704 | +3,219 ± 335   17s
+place to closest deadline                       35,045     -146 ± 99     | -143 ± 87 | -158 ± 188 | -143 ± 185   16s
+place to rush                                   35,124      -66 ± 73     | -30 ± 88 | -5 ± 151 | -118 ± 127   16s
+place to colour on a machine                    35,173      -17 ± 89     | -10 ± 55 | +9 ± 92 | -33 ± 181   16s
+place to colour of most                         35,076     -115 ± 80     | -113 ± 78 | -70 ± 142 | -136 ± 151   17s
+beside + place to closest deadline              36,519   +1,329 ± 352    | -199 ± 129 | +627 ± 476 | +2,670 ± 370   17s
+beside + place to rush                          36,783   +1,593 ± 345    | -81 ± 80 | +1,032 ± 544 | +2,974 ± 265   19s
+beside + place to colour on a machine           36,977   +1,786 ± 371    | +52 ± 101 | +1,139 ± 566 | +3,244 ± 325   17s
+beside + place to colour of most                36,903   +1,712 ± 396    | -125 ± 67 | +1,029 ± 546 | +3,258 ± 377   15s
+elsewhere, half kept                            34,574     -617 ± 168    | -8 ± 123 | -241 ± 252 | -1,192 ± 205   13s
+elsewhere, 3/4 kept                             35,199       +8 ± 85     | -5 ± 84 | +37 ± 159 | +4 ± 158   20s
+beside, then elsewhere, half kept               36,735   +1,545 ± 346    | +11 ± 70 | +1,046 ± 543 | +2,804 ± 379   18s
+beside, then elsewhere, 3/4 kept                36,985   +1,794 ± 381    | +22 ± 112 | +1,299 ± 719 | +3,216 ± 340   21s

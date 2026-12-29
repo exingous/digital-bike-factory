@@ -1,0 +1,31 @@
+# mega, places -, expert, tuning runs 41001 to 41040; dollars a week against today; then quiet (<90), usual, busy (>110)
+nearest                                        201,281       +0 ± 0      | +0 ± 0 | +0 ± 0 | +0 ± 0   42s
+closest deadline                               201,271      -10 ± 550    | -198 ± 321 | -50 ± 1,116 | +126 ± 1,027   43s
+blocks, then idle                              201,198      -84 ± 466    | -186 ± 251 | -719 ± 1,014 | +205 ± 839   45s
+luck 1                                         201,765     +484 ± 481    | -79 ± 248 | +32 ± 753 | +1,008 ± 867   44s
+beside                                         193,164   -8,118 ± 2,651  | +1,096 ± 497 | -7,114 ± 6,672 | -14,458 ± 2,117   44s
+elsewhere, 3/4 kept                            187,786  -13,496 ± 4,716  | -165 ± 427 | -3,412 ± 2,946 | -25,690 ± 5,443   60s
+beside, then elsewhere, 3/4 kept               184,357  -16,924 ± 4,790  | -54 ± 524 | -10,370 ± 8,510 | -30,184 ± 3,176   55s
+place to closest deadline                      201,528     +246 ± 510    | +17 ± 314 | +495 ± 766 | +309 ± 975   32s
+place to rush                                  201,774     +493 ± 493    | +28 ± 232 | -290 ± 533 | +1,068 ± 898   34s
+place to colour on a machine                   201,213      -68 ± 468    | +123 ± 281 | -261 ± 505 | -125 ± 912   33s
+place to colour of most                        201,326      +45 ± 410    | -225 ± 276 | -97 ± 1,232 | +270 ± 686   35s
+beside + place to closest deadline             193,602   -7,679 ± 2,403  | +535 ± 341 | -6,629 ± 6,182 | -13,386 ± 1,976   39s
+beside + place to rush                         193,568   -7,713 ± 2,526  | +859 ± 430 | -6,332 ± 5,862 | -13,769 ± 2,259   40s
+beside + place to colour on a machine          193,531   -7,750 ± 2,638  | +1,180 ± 439 | -6,893 ± 5,979 | -13,854 ± 2,544   39s
+beside + place to colour of most               192,897   -8,385 ± 2,769  | +503 ± 363 | -7,903 ± 8,293 | -14,330 ± 2,507   42s
+# mega, places -, network, tuning runs 41001 to 41024; dollars a week against today; then quiet (<90), usual, busy (>110)
+nearest                                        218,813       +0 ± 0      | +0 ± 0 | +0 ± 0 | +0 ± 0   73s
+closest deadline                               218,319     -494 ± 1,549  | +105 ± 508 | -12 ± 5,067 | -947 ± 1,837   97s
+blocks, then idle                              219,362     +549 ± 971    | +102 ± 575 | +344 ± 700 | +815 ± 1,774   68s
+luck 1                                         220,260   +1,447 ± 1,597  | +319 ± 637 | +3,732 ± 4,667 | +826 ± 1,931   48s
+beside                                         218,469     -344 ± 826    | +37 ± 445 | -676 ± 549 | -337 ± 1,516   53s
+beside, then elsewhere, 3/4 kept               206,859  -11,954 ± 8,013  | +818 ± 1,148 | -9,537 ± 11,311 | -17,981 ± 13,032   69s
+place to closest deadline                      219,875   +1,062 ± 1,202  | +469 ± 215 | +801 ± 676 | +1,411 ± 2,220   47s
+place to rush                                  219,246     +433 ± 671    | +80 ± 667 | +702 ± 740 | +444 ± 1,185   47s
+place to colour on a machine                   219,175     +362 ± 1,014  | +280 ± 355 | +114 ± 426 | +509 ± 1,890   47s
+place to colour of most                        219,411     +599 ± 968    | +295 ± 282 | +467 ± 670 | +776 ± 1,787   47s
+beside + place to closest deadline             217,661   -1,152 ± 1,224  | -266 ± 630 | -828 ± 853 | -1,642 ± 2,219   53s
+beside + place to rush                         218,128     -685 ± 1,378  | +70 ± 648 | +1,465 ± 3,206 | -1,967 ± 1,845   53s
+beside + place to colour on a machine          218,575     -238 ± 845    | +32 ± 386 | -505 ± 681 | -218 ± 1,549   53s
+beside + place to colour of most               219,094     +281 ± 1,539  | +4 ± 447 | +3,231 ± 5,268 | -975 ± 1,102   53s
