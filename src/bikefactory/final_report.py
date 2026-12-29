@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 from bikefactory.aim import aim, in_words
 from bikefactory.comparison import KINDS, Claim, Difference
 from bikefactory.factory import Factory
-from bikefactory.final import BRINGING_WEEKS, CHOOSING_WEEKS, Choice, Final, Progress
+from bikefactory.final import Choice, Final, Progress, bringing_weeks, choosing_weeks
 from bikefactory.rules import Method
 from bikefactory.runs import WEEKS
 from bikefactory.text import markdown_table, table
@@ -42,9 +42,9 @@ def choice_table(factory: Factory, *choices: Choice) -> str:
         for choice in choices
         for method, profit in zip(choice.methods, choice.profits, strict=True)
     ]
+    weeks = choices[0].weeks
     return (
-        f"Average profit a week on {len(CHOOSING_WEEKS)} normal tuning runs "
-        f"({CHOOSING_WEEKS[0]} to {CHOOSING_WEEKS[-1]}):\n"
+        f"Average profit a week on {len(weeks)} normal tuning runs ({weeks[0]} to {weeks[-1]}):\n"
         + table(["", "Profit", ""], rows, right=(1,))
     )
 
@@ -110,14 +110,16 @@ def report(
         ),
         _paragraph(
             f"Spread: how far one training typically is from the average of the {many} (standard "
-            f"deviation). Published: {who_is_published}, the middle ones on {len(CHOOSING_WEEKS)} "
+            f"deviation). Published: {who_is_published}, the middle ones on "
+            f"{len(choosing_weeks(tried_with))} "
             "tuning runs, chosen before any of these played a test run."
         ),
         f"## The {many} neural networks before they learned",
         _profits(factory, _of_each(factory, final, players.beginners, published)),
     ]
     if brings:
-        parts += ["## What each choice brings", _brought(factory, published, brings)]
+        explained = _brought(factory, published, brings, bringing_weeks(tried_with))
+        parts += ["## What each choice brings", explained]
     return "\n\n".join([*parts, played])
 
 
@@ -202,13 +204,16 @@ def _of_each(
 
 
 def _brought(
-    factory: Factory, published: Sequence[Method], brings: Mapping[str, Sequence[Difference]]
+    factory: Factory,
+    published: Sequence[Method],
+    brings: Mapping[str, Sequence[Difference]],
+    weeks: range,
 ) -> str:
     headers = ["The choice to", *(method.name for method in published), "expert rule"]
     rows = [[choice, *(_gap(gap, factory) for gap in gaps)] for choice, gaps in brings.items()]
     explained = _paragraph(
         "Profit a week that the choice brings, ± the margin of error (95%): the same one plays "
-        f"{len(BRINGING_WEEKS)} tuning runs ({BRINGING_WEEKS[0]} to {BRINGING_WEEKS[-1]}) with the "
+        f"{len(weeks)} tuning runs ({weeks[0]} to {weeks[-1]}) with the "
         "choice, and in the same factory without it. Below 0: it would be better off without."
     )
     return f"{markdown_table(headers, rows)}\n\n{explained}"

@@ -48,11 +48,12 @@ from bikefactory.factory import (
     load_factory,
 )
 from bikefactory.final import (
-    CHOOSING_WEEKS,
     PARTS,
     TRAININGS,
     BigTraining,
+    bringing_weeks,
     choose,
+    choosing_weeks,
     places,
     play_final,
     players,
@@ -939,14 +940,14 @@ def _publish(args: argparse.Namespace) -> str:
             "on them (D-037), so nothing was changed."
         )
     let_others_go_first()
+    weeks = choosing_weeks(big.tried_with)
     networks, genetics = (
-        choose(factory, each, args.cores) for each in (who.networks, who.genetics)
+        choose(factory, each, weeks, args.cores) for each in (who.networks, who.genetics)
     )
     network, genetic = networks.middle, genetics.middle
     learned = big.network(int(network.seed))
     evolution = big.genetic(int(genetic.seed))
-    chosen = f"the middle one of {len(big.seeds)} on tuning weeks "
-    chosen += f"{CHOOSING_WEEKS[0]} to {CHOOSING_WEEKS[-1]}"
+    chosen = f"the middle one of {len(big.seeds)} on tuning weeks {weeks[0]} to {weeks[-1]}"
     about = {"factory": str(args.factory), "chosen": chosen}
     to.network.parent.mkdir(parents=True, exist_ok=True)
     save_network(learned.best_network, to.network, factory, {**about, **learned.note})
@@ -998,10 +999,11 @@ def _judge(args: argparse.Namespace) -> str:
     let_others_go_first()
     _say(
         "First once more the tuning weeks that chose who is published, then the final weeks. This\n"
-        "takes several minutes."
+        "can take hours, and can't be stopped halfway: it would start again from the beginning."
     )
+    weeks = choosing_weeks(big.tried_with)
     network, genetic = (
-        choose(factory, each, args.cores).middle for each in (who.networks, who.genetics)
+        choose(factory, each, weeks, args.cores).middle for each in (who.networks, who.genetics)
     )
     how_it_learned = course(big.network(int(network.seed)))
     published: tuple[tuple[Path, Callable[[], bool]], ...] = (
@@ -1016,9 +1018,11 @@ def _judge(args: argparse.Namespace) -> str:
                 f"ones,\nbefore anybody plays a test week: `{_next_command('publish', args)}`"
             )
     try:
-        final = play_final(factory, who, pool, args.cores, say=_say)
-        _say("What each choice brings, on tuning weeks: some more minutes.")
-        brings = what_choices_bring(factory, [network, genetic, final.expert], args.cores)
+        final = play_final(factory, who, pool, args.cores, say=_say, tried_with=big.tried_with)
+        _say("What each choice brings, on tuning weeks.")
+        published_and_expert = [network, genetic, final.expert]
+        bringing = bringing_weeks(big.tried_with)
+        brings = what_choices_bring(factory, published_and_expert, bringing, args.cores)
     except KeyboardInterrupt:
         raise Stopped("\nStopped before the end. No result was shown or written.") from None
     played = f"Played with commit {version[0]}."

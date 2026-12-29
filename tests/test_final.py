@@ -155,12 +155,13 @@ def test_the_report_says_who_wins_in_profit_against_whom_and_in_which_weeks() ->
     assert "and the expert rule tie: -$10 ± $20 a week." in third
 
 
-def test_a_choice_brings_nothing_to_who_never_takes_it(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_choice_brings_nothing_to_who_never_takes_it() -> None:
     """What each choice brings is measured by taking it away, so the runs must stay the same. The
     rule "oldest first" never converts, pays, waits or teaches: nothing may change for it."""
-    monkeypatch.setattr(final, "BRINGING_WEEKS", range(5001, 5004))
     factory = load_factory(ROOT / "data/factory-with-everything.json")
-    brings = what_choices_bring(factory, [Method("oldest first", "oldest-first")])
+    brings = what_choices_bring(
+        factory, [Method("oldest first", "oldest-first")], range(5001, 5004)
+    )
     assert "convert a machine" in brings and "ask for seasonal people" in brings
     del brings["ask for seasonal people"]  # it asks for enough of them, so they matter to it
     assert {(gap.average, gap.margin) for [gap] in brings.values()} == {(0, 0)}

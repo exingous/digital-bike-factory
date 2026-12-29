@@ -50,6 +50,8 @@ from bikefactory.training_file import alone, refuse_another, save_training
 TRAININGS = 10  # of each method (D-037). The mega factory gets 3: `--trainings 3`
 CHOOSING_WEEKS = range(4701, 5001)  # normal tuning weeks, for nothing else than the middle one
 BRINGING_WEEKS = range(5001, 5101)  # normal tuning weeks, for what each choice brings
+# A try judges on so few, or it would take a night in the mega factory.
+TRY_WEEKS, TRY_BRINGING = 20, 5
 SIMPLE_RULES: tuple[RuleName, ...] = ("oldest-first", "closest-deadline", "quickest-first")
 # What a folder is for. Not a .json: the training room takes each of those for a training.
 PLAN = "what-is-trained.txt"
@@ -316,6 +318,7 @@ class Choice:
 
     methods: tuple[Method, ...]
     profits: tuple[float, ...]
+    weeks: range  # that the profits are from
 
     @property
     def middle(self) -> Method:
@@ -323,11 +326,21 @@ class Choice:
         return self.methods[from_low_to_high[(len(self.profits) - 1) // 2]]
 
 
-def choose(factory: Factory, methods: tuple[Method, ...], cores: int = HALF_OF_THE_CORES) -> Choice:
+def choose(
+    factory: Factory, methods: tuple[Method, ...], weeks: range, cores: int = HALF_OF_THE_CORES
+) -> Choice:
     with training(factory):  # no test week can be made in here
-        weeks = Runs(factory, "tuning").started(CHOOSING_WEEKS)
-        played = play_many(weeks, [method.rule for method in methods], cores)
-    return Choice(methods, tuple(aim(average(each)) for each in played))
+        met = Runs(factory, "tuning").started(weeks)
+        played = play_many(met, [method.rule for method in methods], cores)
+    return Choice(methods, tuple(aim(average(each)) for each in played), weeks)
+
+
+def choosing_weeks(tried_with: int | None) -> range:
+    return CHOOSING_WEEKS[:TRY_WEEKS] if tried_with else CHOOSING_WEEKS
+
+
+def bringing_weeks(tried_with: int | None) -> range:
+    return BRINGING_WEEKS[:TRY_BRINGING] if tried_with else BRINGING_WEEKS
 
 
 @dataclass(frozen=True)
@@ -394,15 +407,15 @@ def places(factory_file: Path | str, big: BigTraining) -> Places:
 
 
 def what_choices_bring(
-    factory: Factory, who: Sequence[Method], cores: int = HALF_OF_THE_CORES
+    factory: Factory, who: Sequence[Method], weeks: range, cores: int = HALF_OF_THE_CORES
 ) -> dict[str, list[Difference]]:
     """For each choice of this factory: how much more profit each of these makes a week than in the
     same factory without that choice. On the same tuning weeks, with the same luck."""
 
     def profits(where: Factory) -> list[list[float]]:
         with training(where):  # no test week can be made in here
-            weeks = Runs(where, "tuning").started(BRINGING_WEEKS)
-            played = play_many(weeks, [method.rule for method in who], cores)
+            met = Runs(where, "tuning").started(weeks)
+            played = play_many(met, [method.rule for method in who], cores)
         return [[aim(week) for week in each] for each in played]
 
     there = profits(factory)
@@ -423,10 +436,12 @@ def play_final(
     pool: ComparedPool,
     cores: int = HALF_OF_THE_CORES,
     say: Callable[[str], None] = print,
+    tried_with: int | None = None,
 ) -> Final:
     """Everybody plays the same 300 normal, 300 calm and 300 hard weeks. A rehearsal on tuning weeks
-    has as many."""
-    weeks = FINAL_WEEKS if pool == "test" else usual_weeks(pool, len(FINAL_WEEKS))
+    has as many, and one of a try only a few."""
+    how_many = TRY_WEEKS if tried_with else len(FINAL_WEEKS)
+    weeks = FINAL_WEEKS if pool == "test" else usual_weeks(pool, how_many)
     simple = tuple(method_called(name) for name in SIMPLE_RULES)
     expert = expert_for(factory)
     methods = [*simple, expert, *who.genetics, *who.networks, *who.beginners]
