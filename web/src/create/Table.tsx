@@ -23,6 +23,9 @@ const MOST = { people: 300, machines: 200 };
 /** In metres. In a larger hall one sees no machine any more, and in a smaller one there is no room to walk. */
 const HALL = { length: [36, 180], width: [18, 90] } as const;
 
+const WAREHOUSE = "stock.warehouse_m3"; // in the file
+const MOST_M3 = 100_000;
+
 const NO_ROOM = "no square is left where another one stands out of the way of the carts";
 
 export function Table(props: {
@@ -44,12 +47,14 @@ export function Table(props: {
     );
   const shifts = Object.keys(file.shifts);
   const hall = hallOf(file);
+  const { stock } = file;
   /** The step that a mistake is about, or its first word. */
   const about = ({ place }: Mistake) => {
+    if (place === WAREHOUSE) return place;
     const [first, second] = place.split(".");
     return first === "steps" ? second : first;
   };
-  const known = [...file.steps, "bikes_per_day", "mechanics", "machines_to_buy"];
+  const known = [...file.steps, "bikes_per_day", "mechanics", "machines_to_buy", WAREHOUSE];
   const why = (what: string, more: Mistake[] = []) => (
     <Why mistakes={[...mistakes.filter((one) => about(one) === what), ...more]} />
   );
@@ -94,6 +99,22 @@ export function Table(props: {
         </span>
       </div>
       {atLimit("hall")}
+      {stock && (
+        <>
+          <div className="orders">
+            <span>Warehouse, in m³</span>
+            <Count
+              name="Warehouse, in m³"
+              value={stock.warehouse_m3}
+              least={1}
+              most={MOST_M3}
+              step={10}
+              onChange={(m3) => onChange({ ...file, stock: { ...stock, warehouse_m3: m3 } })}
+            />
+          </div>
+          {why(WAREHOUSE)}
+        </>
+      )}
       <Why mistakes={others} />
       <table>
         <thead>

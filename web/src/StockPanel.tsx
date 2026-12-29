@@ -8,12 +8,11 @@ import {
   type Line,
   linesOf,
   MOST_DAYS,
-  nameOf,
   roomOf,
   trouble,
 } from "./stock.ts";
 import type { Here } from "./why.ts";
-import { count, dueDay, shortDay } from "./words.ts";
+import { count, dueDay, forBikes, inBikes, nameOf, shortDay } from "./words.ts";
 import "./stock.css";
 
 const EXPRESS = 5; // the last ones
@@ -85,8 +84,7 @@ export function StockPanel({ here, warehouse }: { here: Here; warehouse: Warehou
               .map(({ minute, material, bikes, more }) => (
                 <li key={`${minute} ${material}`}>
                   <span>
-                    {nameOf(factory, material)} for{" "}
-                    {bikes < 1 ? "less than 1 bike" : inBikes(bikes)}
+                    {nameOf(factory, material)} for {forBikes(bikes)}
                   </span>
                   <span>
                     {shortDay(factory, minute)}, +{inMoney(factory, more)}
@@ -101,8 +99,6 @@ export function StockPanel({ here, warehouse }: { here: Here; warehouse: Warehou
 }
 
 const inM3 = (m3: number) => `${Math.round(m3)} m³`;
-const inBikes = (bikes: number) =>
-  count(Math.floor(bikes), "bike").replace(/\B(?=(\d{3})+ )/g, ",");
 
 function Material(props: { here: Here; line: Line; isOpen: boolean; onPress: () => void }) {
   const { here, line, isOpen, onPress } = props;

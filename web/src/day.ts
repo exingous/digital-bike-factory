@@ -59,7 +59,7 @@ export const looksLike = ({ step, conversion }: Machine) => conversion?.oldStep 
 
 export type Area = {
   onPaper: number; // bikes that nobody has started
-  lacking: number; // of all that wait here, those without the material for this step
+  lacking: number[]; // a material for each bike that waits here without what this step needs
   slots: (Bike | "kept" | undefined)[]; // kept: for a bike that is not here yet
   full: boolean;
 };
@@ -104,7 +104,7 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
         ? { step: stepAt(factory, moves, machine, minute), state: "idle", bikes: [], beside: [] }
         : { step: -1, state: "away", bikes: [], beside: [] },
     ),
-    areas: factory.areas.map(() => ({ onPaper: 0, lacking: 0, slots: [], full: false })),
+    areas: factory.areas.map(() => ({ onPaper: 0, lacking: [], slots: [], full: false })),
     workers: workers.map((_, number) => worker(number)),
     mechanics: mechanics.map((shift, number) => person(shift, moves.waits.mechanics[number])),
   };
@@ -151,11 +151,11 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
     if (order.arrives > minute || order.gone <= minute) continue;
     const bike = bikeOf(order, minute);
     const move = latest(order.moves, minute, (move) => move.minute);
-    const lacks = order.lacks.some(({ from, until }) => from <= minute && minute < until);
+    const lacks = order.lacks.find(({ from, until }) => from <= minute && minute < until);
     switch (move?.what) {
       case undefined:
         floor.areas[order.steps[0]].onPaper++;
-        if (lacks) floor.areas[order.steps[0]].lacking++;
+        if (lacks) floor.areas[order.steps[0]].lacking.push(lacks.material);
         break;
       case "works":
         floor.machines[move.machine].bikes.push(bike);
@@ -177,7 +177,7 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
     const place = latest(order.places, minute, ({ from }) => from);
     if (place !== undefined && minute < place.until) {
       floor.areas[place.area].slots[place.slot] = move?.what === "waits" ? bike : "kept";
-      if (lacks) floor.areas[place.area].lacking++;
+      if (lacks) floor.areas[place.area].lacking.push(lacks.material);
     }
   }
   floor.areas.forEach((area, step) => {

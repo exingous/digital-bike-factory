@@ -1,6 +1,7 @@
 """Material that is used up, bought and delivered (D-065)."""
 
 import json
+import math
 import random
 from collections import Counter
 from dataclasses import replace
@@ -386,4 +387,5 @@ def test_a_stock_that_could_not_work_is_refused_with_every_reason(tmp_path: Path
     full = m3_when_full(load_factory(WITH_STOCK))
     assert load_factory(changed({"warehouse_m3": full})).stock
     too_small = refused({"warehouse_m3": round(full - 0.000_001, 6)})
-    assert f"too small for all that is bought up to buy_for_days: that takes {full}" in too_small
+    words = f"250 bikes a day need a warehouse of at least {math.ceil(full)} m³"
+    assert words in too_small

@@ -2,7 +2,7 @@
 // and no React here.
 
 import type { Coming, Factory, Shelf, Warehouse } from "./simulator.ts";
-import { capital, count } from "./words.ts";
+import { capital, count, nameOf } from "./words.ts";
 
 /** One line of the panel: a material, or several colours of a paint, as many as are not short. */
 export type Line = {
@@ -39,12 +39,6 @@ export function linesOf(factory: Factory, { shelves }: Warehouse): { short: Line
 }
 
 const isMissing = ({ waiting, isShort }: Shelf) => waiting > 0 || isShort;
-
-/** "Red paint" */
-export function nameOf({ materials = [] }: Factory, number: number): string {
-  const { name, colour } = materials[number];
-  return colour ? `${capital(colour)} ${name.toLowerCase()}` : name;
-}
 
 /** Working days until so many bikes have used it up. Infinity: nothing uses it any more. */
 export const daysOf = ({ bikes, bikesADay }: Pick<Shelf, "bikes" | "bikesADay">): number =>

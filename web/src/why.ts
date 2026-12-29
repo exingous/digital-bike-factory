@@ -4,10 +4,10 @@
 
 import type { Bike, Floor } from "./day.ts";
 import { latest, MINUTES_PER_DAY, type Moves, type Order, type Stuck } from "./moves.ts";
-import type { Factory } from "./simulator.ts";
+import type { Factory, Warehouse } from "./simulator.ts";
 
-/** What the page knows at one minute. */
-export type Here = { factory: Factory; moves: Moves; floor: Floor };
+/** What the page knows at one minute. `warehouse`: only in a factory with stock. */
+export type Here = { factory: Factory; moves: Moves; floor: Floor; warehouse?: Warehouse };
 
 /** What one can click on: a machine or an area, by its sign on the map, a bike: "bike 411", or an order
  * of a customer: "order 87". */
@@ -77,6 +77,7 @@ export type Reason =
     }
   | { why: "in conversion" | "moving"; until: number }
   | { why: "away" }
+  | { why: "no material"; materials: number[] } // all bikes that wait need some of these
   | { why: "on purpose" } // bikes wait, and somebody who knows the step waits for something better
   | { why: "nobody"; know: number } // bikes wait, but of those here who know the step, nobody is free
   | { why: "too few"; know: number; free: number; needs: number } // a large machine needs several
@@ -156,12 +157,15 @@ export function stepsAtOnce(factory: Factory, machine: number, step: number): nu
   return large?.in_one_go ? [step, ...large.also].sort((one, other) => one - other) : [step];
 }
 
-/** A free machine has no bike or no worker, or whoever could work there waits on purpose. */
+/** A free machine has no bike, no material or no worker, or whoever could work there waits on purpose. */
 function whyFree(factory: Factory, moves: Moves, floor: Floor, machine: number): Reason {
   const { step } = floor.machines[machine];
   if (!floor.workers.some(({ onShift }) => onShift)) return { why: "closed" };
   const { onPaper, lacking, slots } = floor.areas[step];
   const bikes = onPaper + waitingAt(floor, step).length;
+  if (bikes > 0 && bikes <= lacking.length) {
+    return { why: "no material", materials: [...new Set(lacking)] };
+  }
   if (bikes > 0) {
     const steps = stepsAtOnce(factory, machine, step);
     const { workers } = factory.numbers;
@@ -171,7 +175,7 @@ function whyFree(factory: Factory, moves: Moves, floor: Floor, machine: number):
     // material of the later ones.
     const needs = largeOf(factory, machine)?.people ?? 1;
     const areEnough = know.filter(({ waits }) => waits).length >= needs;
-    if (areEnough && bikes > lacking && steps.length === 1) return { why: "on purpose" };
+    if (areEnough && steps.length === 1) return { why: "on purpose" };
     const free = know.filter(({ machine }) => machine === undefined).length;
     if (0 < free && free < needs) return { why: "too few", know: know.length, free, needs };
     return { why: "nobody", know: know.length };

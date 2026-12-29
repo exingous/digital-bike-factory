@@ -93,6 +93,16 @@ export const bikeName = (number: number) => `bike ${number + 1}`;
 export const orderName = (number: number) => `order ${number + 1}`;
 export const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
+/** Of a material: "Red paint". */
+export function nameOf({ materials = [] }: Factory, material: number): string {
+  const { name, colour } = materials[material];
+  return colour ? `${capital(colour)} ${name.toLowerCase()}` : name;
+}
+/** How much there is of it: enough for "1,020 bikes". */
+export const inBikes = (bikes: number) =>
+  count(Math.floor(bikes), "bike").replace(/\B(?=(\d{3})+ )/g, ",");
+export const forBikes = (bikes: number) => (bikes < 1 ? "less than 1 bike" : inBikes(bikes));
+
 const dayOf = ({ opens }: Factory, minute: number) =>
   Math.floor((opens + minute - 1) / MINUTES_PER_DAY);
 
@@ -281,6 +291,13 @@ function aboutMachine(here: Here, machine: number): string {
     }
     case "in conversion":
       return `A mechanic turns ${name} into a machine for ${step} until ${when(here, reason.until)}.`;
+    case "no material": {
+      const comes = reason.materials.map((material) => aboutDelivery(here, material));
+      return [
+        `${name} stands still: ${bikesWait(here, number)} for ${namesOf(here, reason.materials)}.`,
+        ...comes,
+      ].join(" ");
+    }
     case "on purpose":
       return `${name} is free and ${bikesWait(here, number)}. Somebody who knows ${step} is free too, but waits on purpose.`;
     case "nobody": {
@@ -313,6 +330,20 @@ function aboutMachine(here: Here, machine: number): string {
 function bikesWait({ floor }: Here, step: number): string {
   const bikes = floor.areas[step].onPaper + waitingAt(floor, step).length;
   return `${count(bikes, "bike")} ${bikes === 1 ? "waits" : "wait"}`;
+}
+
+/** "red paint and blue paint" */
+const namesOf = ({ factory }: Here, materials: number[]) =>
+  joined(materials.map((material) => nameOf(factory, material).toLowerCase()));
+
+/** The next one of this material, of those that were bought until now. */
+function aboutDelivery(here: Here, material: number): string {
+  const { coming = [] } = here.warehouse?.shelves[material] ?? {};
+  const what = namesOf(here, [material]);
+  if (coming.length === 0) return `No ${what} is on its way yet.`;
+  const next = Math.min(...coming.map(({ arrives }) => arrives));
+  const bikes = coming.reduce((sum, one) => sum + (one.arrives === next ? one.bikes : 0), 0);
+  return `A delivery of ${what} for ${forBikes(bikes)} comes ${when(here, next, "at ")}.`;
 }
 
 /** How long the mechanic stays after the shift, and what that costs. */
@@ -433,8 +464,8 @@ export function whereItBegins(here: Here, first: number): string {
 }
 
 const ORDER = [
-  ...(["broken", "in conversion", "blocked", "no cart", "nobody", "too few"] as const),
-  "on purpose" as const,
+  ...(["broken", "in conversion", "blocked", "no cart", "no material", "nobody"] as const),
+  ...(["too few", "on purpose"] as const),
   ...(["moving", "no bike", "closed", "colour", "busy", "away"] as const),
 ];
 type Kind = (typeof ORDER)[number];
@@ -509,6 +540,8 @@ function doing(here: Here, step: string, kind: Kind, until: number[]): string {
       return `${are} blocked too`;
     case "no cart":
       return `can't get rid of ${isOne ? "its bike" : "their bikes"}, because no cart has come yet`;
+    case "no material":
+      return `${isOne ? "waits" : "wait"} for material that is used up`;
     case "nobody":
       return `${isOne ? "has" : "have"} no free worker who knows ${step}`;
     case "too few":
@@ -552,6 +585,8 @@ export function shortly(here: Here, reason: Reason): string {
       return `moved, ready ${when(here, reason.until, "at ")}`;
     case "away":
       return "not here";
+    case "no material":
+      return `waits for ${namesOf(here, reason.materials)}`;
     case "nobody":
       return "free, but no worker for it is";
     case "too few":

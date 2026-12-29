@@ -3,6 +3,7 @@ somebody who trains a network opens the training room."""
 
 import functools
 import json
+import math
 import os
 import queue
 import re
@@ -15,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from random_days import m3_when_full
 from what_happened import money_at, numbers_at, play
 
 from bikefactory.cli import main
@@ -833,8 +835,8 @@ def test_a_visitor_opens_an_example_with_stock_and_reputation_and_clicks_on_both
     """Every other test of this file sees no word about them, because the factory has none."""
     example = json.loads((ROOT / "data/factory-with-stock.json").read_text("utf-8"))
     reputation = json.loads((ROOT / "data/factory-with-reputation.json").read_text("utf-8"))
-    example["stock"]["warehouse_m3"] = 420  # for more bikes a day than the factory can build
-    content = json.dumps(example | {"reputation": reputation["reputation"], "bikes_per_day": 420})
+    example |= {"reputation": reputation["reputation"]}
+    content = json.dumps(example)
     steps = (
         f"const example = {json.dumps(content)};"
         + MAKER
@@ -842,6 +844,10 @@ def test_a_visitor_opens_an_example_with_stock_and_reputation_and_clicks_on_both
       await until(isPlayed);
       await press("Create my factory");
       await open("factory-with-stock.json", example);
+      await write("Bikes ordered a day", 420);  // more than the factory can build
+      seen.push({ wrong: [...document.querySelectorAll(".mistake")].map((one) => one.textContent),
+        canWatch: !named("Watch a week").disabled });
+      await write("Warehouse, in m³", 420);
       await press("Watch a week");
       await until(() => one(".clock") && one(".about"));
       choose(".clock select", "22");
@@ -859,11 +865,16 @@ def test_a_visitor_opens_an_example_with_stock_and_reputation_and_clicks_on_both
       look();
     """
     )
-    stock, late, order = visit(website, "?week=1", steps, "--disable-3d-apis")
+    too_small, stock, late, order = visit(website, "?week=1", steps, "--disable-3d-apis")
 
-    (tmp_path / "opened.json").write_text(content, "utf-8")
+    example["stock"]["warehouse_m3"] = 420
+    example["bikes_per_day"] = 420
+    (tmp_path / "opened.json").write_text(json.dumps(example), "utf-8")
     shutil.copy(ROOT / "data/factory.json", tmp_path / example["same_as"])
     factory = load_factory(tmp_path / "opened.json")
+    enough = math.ceil(m3_when_full(factory))
+    words = f"420 bikes a day need a warehouse of at least {enough} m³."
+    assert too_small == {"wrong": [words], "canWatch": False}
     this = play(Runs(factory, "website").run(1), "expert")
     day, log = 22, this.simulation.log()  # the first week after one with late bikes
     now = day * MINUTES_PER_DAY + 465
