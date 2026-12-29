@@ -8,9 +8,10 @@
 //! `format.rs` must have been able to read it.
 
 use crate::check::{Mistake, drawing_of, is_ordinary, minute, steps_of, unreadable};
-use crate::factory::MINUTES_PER_DAY;
+use crate::format::minute_of_day;
 use crate::map::Drawing;
 use crate::needs::{self, cm3};
+use crate::orders;
 use crate::value::{Value, entries};
 
 const WORKING_DAYS: [&str; 5] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
@@ -39,7 +40,7 @@ pub fn of_factory(file: &Value) -> Value {
         "places": list(&steps, |step| waiting_places(file, step)),
         "carts": carts(file),
         "mechanics": list(file.at("mechanics").entries(), |(_, person)| shift_of(person)),
-        "open_minutes": MINUTES_PER_DAY - opens(file),
+        "open_minutes": orders::open_minutes(opens(file)),
         "paint_step": place_of(paint.at("step")),
         "paint_change_minutes": paint.at("minutes").whole(),
         "score": file.at("score").clone(),
@@ -160,7 +161,7 @@ pub fn of_luck(file: &Value) -> Value {
         "colours": new.at("colours").list().len(),
         "steps": file.at("steps").list().len(),
         "machines": file.at("machines").list().len(),
-        "open_minutes": MINUTES_PER_DAY - opens(file),
+        "open_minutes": orders::open_minutes(opens(file)),
         "bikes_per_day": file.at("bikes_per_day").whole(),
         "orders_by_size": list(&sizes, |&(size, orders)| vec![size.into(), orders.into()]),
         "percent_on_monday_morning": new.at("percent_on_monday_morning").number(),
@@ -269,8 +270,8 @@ pub(crate) fn list<From, To: Into<Value>>(all: &[From], each: impl Fn(&From) -> 
 /// The minute of the day when the first shift begins.
 pub fn opens(file: &Value) -> u64 {
     let shifts = file.at("shifts").entries().iter();
-    let starts = shifts.map(|(_, shift)| minute(shift.at("start")));
-    starts.min().unwrap_or(0)
+    let starts: Vec<&str> = shifts.map(|(_, shift)| shift.at("start").text()).collect();
+    minute_of_day(orders::opens(&starts)).unwrap_or(0)
 }
 
 fn if_allowed<'a>(file: &'a Value, rules: &str) -> Option<&'a Value> {

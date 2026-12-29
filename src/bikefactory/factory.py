@@ -6,7 +6,6 @@ rust/src/check.rs all the other rules (D-068).
 """
 
 import json
-import re
 import textwrap
 import unicodedata
 from collections import Counter
@@ -77,10 +76,8 @@ ClockTime = Annotated[str, Field(pattern=CLOCK_PATTERN)]  # "HH:MM"; midnight at
 
 @cache  # asked for each order of each week, always with the same few times
 def minute_of_day(clock: str) -> int:
-    if not re.fullmatch(CLOCK_PATTERN, clock):
-        raise ValueError(f"expected minutes or 'HH:MM', got '{clock}'")
-    hours, minutes = clock.split(":")
-    return int(hours) * 60 + int(minutes)
+    """From midnight. rust/src/orders.rs reads it."""
+    return bikefactory_core.minute_of_day(clock)
 
 
 class _Record(BaseModel):
@@ -491,7 +488,8 @@ class Factory(_Record):
 
     @property
     def opens(self) -> str:
-        return min(shift.start for shift in self.shifts.values())
+        """When its first shift starts."""
+        return bikefactory_core.opens([shift.start for shift in self.shifts.values()])
 
     @property
     def machines_can_be_converted(self) -> bool:

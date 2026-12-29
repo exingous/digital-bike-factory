@@ -3,13 +3,15 @@
 An order is some bikes of one model and one colour (D-061). Each bike goes through the factory by
 itself, so everything after this file is about bikes: `bikes_in_a_row`.
 
+Here the file is read: the names and the types of its entries. The rules about times and orders are
+in rust/src/orders.rs (D-068), with the sentences for what is wrong.
+
 Every time is stored as whole minutes from the day start. A file may also write it as
 "HH:MM", and model names are checked, so validating needs the factory: pass it as
 ``context={"factory": factory}``, or use load_day.
 """
 
 import json
-import math
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, Any
@@ -22,19 +24,18 @@ from bikefactory.factory import (
     DataError,
     Factory,
     Name,
-    _duplicates,
     _load,
     _Record,
     minute_of_day,
 )
 
-MINUTES_PER_DAY = 24 * 60
+MINUTES_PER_DAY = bikefactory_core.MINUTES_PER_DAY
 WORKING_DAYS = bikefactory_core.WORKING_DAYS  # in a week
 
 
 def open_minutes(factory: Factory) -> int:
     """How long the factory is open each day: from the first shift to midnight."""
-    return MINUTES_PER_DAY - minute_of_day(factory.opens)
+    return bikefactory_core.open_minutes(factory.opens)
 
 
 class DayError(DataError):
@@ -43,10 +44,7 @@ class DayError(DataError):
 
 def parse_time(clock: str, day_start: str) -> int:
     """Turn "HH:MM" into minutes from the day start (when the factory opens)."""
-    minutes = minute_of_day(clock) - minute_of_day(day_start)
-    if minutes < 0:
-        raise ValueError(f"'{clock}' is before the day starts at {day_start}")
-    return minutes
+    return bikefactory_core.since_opening(clock, day_start)
 
 
 def format_time(minutes: int, day_start: str) -> str:
@@ -72,9 +70,8 @@ def _to_minutes(value: Any, info: ValidationInfo) -> Any:
 
 
 def _known_model(model: str, info: ValidationInfo) -> str:
-    models = _factory(info).models
-    if model not in models:
-        raise ValueError(f"unknown model '{model}' (known: {', '.join(models)})")
+    if problem := bikefactory_core.unknown_model(model, list(_factory(info).models)):
+        raise ValueError(problem)
     return model
 
 
@@ -89,11 +86,9 @@ def _known_paint(colour: str | None, info: ValidationInfo) -> str | None:
     factory = _factory(info)
     if factory.stock is None or factory.new_orders is None:
         return colour
-    of_each_colour = any(m.one_for_each_colour for m in factory.stock.materials.values())
-    if of_each_colour and colour not in factory.new_orders.colours:
-        known = ", ".join(factory.new_orders.colours)
-        which = "an order without a colour" if colour is None else f"the colour '{colour}'"
-        raise ValueError(f"no paint is bought for {which} (known: {known})")
+    by_colour = any(m.one_for_each_colour for m in factory.stock.materials.values())
+    if problem := bikefactory_core.no_paint(colour, factory.new_orders.colours, by_colour):
+        raise ValueError(problem)
     return colour
 
 
@@ -116,17 +111,12 @@ class Order(_Record):
     @property
     def bikes(self) -> list[str]:
         """Their names: "O3-1", "O3-2" and so on, or that of the order if it is only one."""
-        if self.quantity == 1:
-            return [self.id]
-        return [f"{self.id}-{number}" for number in range(1, self.quantity + 1)]
+        return bikefactory_core.bike_names(self.id, self.quantity)
 
     @model_validator(mode="after")
     def _check_deadline(self) -> "Order":
-        if self.deadline < self.release:
-            raise ValueError(
-                f"order '{self.id}': deadline (minute {self.deadline}) "
-                f"is before release (minute {self.release})"
-            )
+        if problem := bikefactory_core.due_too_early(self.id, self.release, self.deadline):
+            raise ValueError(problem)
         return self
 
 
@@ -140,10 +130,9 @@ class Day(_Record):
 
     @model_validator(mode="after")
     def _check_day(self) -> "Day":
-        errors = _duplicates("orders", [bike for order in self.orders for bike in order.bikes])
-        if self.seed is None and self.source is None:
-            errors.append("day: needs a seed or a source")
-        if errors:
+        bikes = [bike for order in self.orders for bike in order.bikes]
+        says_where_from = self.seed is not None or self.source is not None
+        if errors := bikefactory_core.day_mistakes(bikes, says_where_from):
             raise ValueError("\n".join(errors))
         return self
 
@@ -168,19 +157,15 @@ def orders_in_a_row(days: Day | Sequence[Day]) -> list[Order]:
     Two days may both have an "O1", so with several days the ids become "day 1 O1", "day 2 O1".
     """
     days = [days] if isinstance(days, Day) else days
-    if len(days) == 1:
-        return list(days[0].orders)
-    return [
-        order.model_copy(
-            update={
-                "id": f"day {number} {order.id}",
-                "release": order.release + (number - 1) * MINUTES_PER_DAY,
-                "deadline": order.deadline + (number - 1) * MINUTES_PER_DAY,
-            }
-        )
-        for number, day in enumerate(days, start=1)
-        for order in day.orders
-    ]
+    orders = []
+    for number, day in enumerate(days, start=1):
+        for order in day.orders:
+            name, before = bikefactory_core.in_a_run(order.id, number, len(days))
+            if name != order.id:
+                later = {"release": order.release + before, "deadline": order.deadline + before}
+                order = order.model_copy(update={"id": name, **later})
+            orders.append(order)
+    return orders
 
 
 def bikes_of(order: Order) -> list[Order]:
@@ -211,5 +196,4 @@ def weeks_of_orders(days: Day | Sequence[Day]) -> int:
     """How many working weeks bring new orders, at least 1. A run goes on after them until its
     orders are finished, so what it earns is shown for each of these weeks."""
     days = [days] if isinstance(days, Day) else days
-    last = max((number for number, day in enumerate(days, start=1) if day.orders), default=1)
-    return math.ceil(last / WORKING_DAYS)
+    return bikefactory_core.weeks_of_orders([bool(day.orders) for day in days])
