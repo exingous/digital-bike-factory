@@ -22,6 +22,7 @@ LONG = {
     "test_a_visitor_changes_the_week_reads_the_money_of_python_and_takes_it_all_back",
     "test_a_new_ai_lets_everything_be_and_a_small_change_is_not_enough_for_a_yes",
     "test_tuning_leaves_the_settings_alone_that_change_nothing_in_this_factory",
+    "test_who_learned_in_my_factory_runs_it_beside_the_expert_rule_until_it_is_changed",
     "test_tuning_finds_better_settings_the_same_from_the_same_seed_without_test_weeks",
 }
 # From those files, but always played, because main publishes the website: its files are today's,
