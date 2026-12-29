@@ -1133,3 +1133,18 @@ Example: two assembly benches are broken until Friday. A gear bench gets their t
 Why: whatever a method does must be a good choice in a real factory (D-072), and nobody turns a cutter into a bender.
 Rejected: B, one could still make a bender out of a cutter; C, see the Why.
 Consequences: + every conversion is one that a boss would do / − it cures fewer breakdowns, so a broken test bench hurts more · Revisit if: a trained method never converts anything.
+
+## D-075 · One rule for the carts: may a finished bike wait beside its machine?
+Status: accepted · 2026-12-29 · Decided by: Leo (the network sets the rules of the carts, D-052), Claude (which rule, and how often) · Changes: D-035
+Context: E15-S12 was to give the network several rules for the carts. Each one was measured first in throwaway code (research_notes/carts), in both factories.
+Options: A) all rules: which bike is fetched first, putting bikes into another area, waiting beside the machine  B) only the last one, asked on Mondays  C) only the last one, asked every morning
+Decision: C.
+- When the area before the next step is full, a finished bike stays on its machine today and blocks it. With a yes it waits beside the machine, which goes on. There is room for as many bikes as the
+  machine works on at once.
+- It is asked every morning for the whole factory, like buying. The genetic algorithm gets the same question; the expert rule gets it as a setting. What nobody learned is a no.
+- Switched off in data/factory.json, on in an example file.
+Example, a week with seasons: in the small factory yes brings the expert rule $1,028 ± 230 and the network $534 ± 119. In the mega factory it costs the expert rule $8,118 ± 2,651.
+Why: it is a real choice, good in one factory and bad in the other, so there is something to learn. Leo wants the rules to change during the week, so every morning, although changing it from day to day
+brought nothing in the measurement.
+Rejected: A, the order of fetching brings nothing even with 5 times the carts, and bikes in another area lose money (up to a standstill); B, it saves four questions a week and gives up what Leo asked for.
+Consequences: + one sentence says which rule holds today / − not the many rules that Leo had in mind · Revisit if: after the big training it brings the network less than about $200 a week.
