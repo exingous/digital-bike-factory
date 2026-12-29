@@ -79,6 +79,7 @@ export type Reason =
   | { why: "away" }
   | { why: "on purpose" } // bikes wait, and somebody who knows the step waits for something better
   | { why: "nobody"; know: number } // bikes wait, but of those here who know the step, nobody is free
+  | { why: "too few"; know: number; free: number; needs: number } // a large machine needs several
   | { why: "no bike"; onTheWay: number; comes?: number } // comes: with a cart that has it, or fetches it
   | { why: "closed" };
 
@@ -146,6 +147,15 @@ function repairOf(factory: Factory, moves: Moves, floor: Floor, machine: number)
   };
 }
 
+export const largeOf = ({ numbers }: Factory, machine: number) =>
+  numbers.large_machines?.find((one) => one.machine === machine);
+
+/** What a job there is about, in the order of the work. Whoever works there has to know all of it. */
+export function stepsAtOnce(factory: Factory, machine: number, step: number): number[] {
+  const large = largeOf(factory, machine);
+  return large?.in_one_go ? [step, ...large.also].sort((one, other) => one - other) : [step];
+}
+
 /** A free machine has no bike or no worker, or whoever could work there waits on purpose. */
 function whyFree(factory: Factory, moves: Moves, floor: Floor, machine: number): Reason {
   const { step } = floor.machines[machine];
@@ -153,13 +163,17 @@ function whyFree(factory: Factory, moves: Moves, floor: Floor, machine: number):
   const { onPaper, lacking, slots } = floor.areas[step];
   const bikes = onPaper + waitingAt(floor, step).length;
   if (bikes > 0) {
-    const knows = (worker: number) => factory.numbers.workers[worker].speeds[step] !== null;
+    const steps = stepsAtOnce(factory, machine, step);
+    const { workers } = factory.numbers;
+    const knows = (worker: number) => steps.every((one) => workers[worker].speeds[one] !== null);
     const know = floor.workers.filter(({ onShift }, worker) => onShift && knows(worker));
     // Only if a job could start here. For several steps in one go the page can't tell: that also needs the
-    // skills and the material of the later ones.
-    const large = factory.numbers.large_machines?.find((one) => one.machine === machine);
-    const areEnough = know.filter(({ waits }) => waits).length >= (large?.people ?? 1);
-    if (areEnough && bikes > lacking && !large?.in_one_go) return { why: "on purpose" };
+    // material of the later ones.
+    const needs = largeOf(factory, machine)?.people ?? 1;
+    const areEnough = know.filter(({ waits }) => waits).length >= needs;
+    if (areEnough && bikes > lacking && steps.length === 1) return { why: "on purpose" };
+    const free = know.filter(({ machine }) => machine === undefined).length;
+    if (0 < free && free < needs) return { why: "too few", know: know.length, free, needs };
     return { why: "nobody", know: know.length };
   }
   const arrivals = ridesAt(moves, floor.minute)

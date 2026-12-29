@@ -1,9 +1,18 @@
 // What the page says about a machine, a waiting area or a bike, at one minute of the week. Why it is
 // so comes from why.ts. No drawing and no React here.
 
-import { type Bike, bikeOf, clock, dateOf, dayName, type Floor, weekOf } from "./day.ts";
+import {
+  type Bike,
+  bikeOf,
+  clock,
+  dateOf,
+  dayName,
+  type Floor,
+  type Machine,
+  weekOf,
+} from "./day.ts";
 import { inMoney } from "./money.ts";
-import { type Call, latest, MINUTES_PER_DAY, madeFor, type Order } from "./moves.ts";
+import { type Call, latest, MINUTES_PER_DAY, madeFor, type Order, type Stuck } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
 import {
   bikeIn,
@@ -12,12 +21,14 @@ import {
   type Here,
   isEnd,
   type Link,
+  largeOf,
   orderIn,
   ordersOnPaper,
   type Reason,
   reasonOf,
   ridesAt,
   signAt,
+  stepsAtOnce,
   waitingAt,
 } from "./why.ts";
 
@@ -171,7 +182,7 @@ function aboutBike(here: Here, number: number): string {
   const before = (step: number) => factory.areas[step].step;
   const move = latest(order.moves, minute, (move) => move.minute);
   const place = latest(order.places, minute, ({ from }) => from);
-  const ride = ridesAt(moves, minute).find((ride) => ride.order === number);
+  const ride = ridesAt(moves, minute).find(({ orders }) => orders.includes(number));
   switch (move?.what) {
     case undefined:
       if (order.arrives > minute) return `${name} is not ordered yet.`;
@@ -211,33 +222,42 @@ function aboutArea({ factory, moves, floor }: Here, step: number): string {
 function aboutMachine(here: Here, machine: number): string {
   const { factory, moves, floor } = here;
   const { name } = factory.machines[machine];
-  const { step: number, bike, job, stuck, express, call } = floor.machines[machine];
+  const { step: number, bikes, job, stuck, express, call } = floor.machines[machine];
   const van = express ? `${aboutExpress(here, machine)} ` : "";
   const reason = reasonOf(factory, moves, floor, machine);
   const at = (minute: number) => when(here, minute, "at ");
   if (reason.why === "away") return `${name} is not in the hall now.`;
   const { step } = factory.areas[number];
+  const work = joined(stepsAtOnce(factory, machine, number).map((one) => factory.areas[one].step));
+  const room = largeOf(factory, machine)?.bikes ?? 1;
+  const isFull = bikes.length >= room;
   switch (reason.why) {
     case "moving":
       return `${name} was moved here. It is set up until ${when(here, reason.until)}.`;
     case "works":
-      return `${name} works on ${named(bike)}${expected(here, reason.until)}.`;
+      return `${name} works on ${all(bikes)}${expected(here, reason.until)}.${isFull ? "" : ` There is room for ${room}.`}`;
     case "changes colour":
-      return `${name} is cleaned: ${job?.newColour?.from} goes out, ${job?.newColour?.to} comes in. Then it paints ${named(bike)}${expected(here, reason.until)}.`;
+      return `${name} is cleaned: ${job?.newColour?.from} goes out, ${job?.newColour?.to} comes in. Then it paints ${all(bikes)}${expected(here, reason.until)}.`;
     case "blocked": {
-      const done = `${name} finished ${named(bike)} ${hours(floor.minute - reason.since)} ago, but`;
+      const these = alike(bikes, reason);
+      const it = these.length === 1 ? "it" : "them";
+      const done = `${name} finished ${all(these)} ${hours(floor.minute - reason.since)} ago, but`;
       if (reason.waitsFor === "room") {
-        return `${done} there is no place for it before ${factory.areas[reason.nextStep].step}.`;
+        return `${done} there is no place for ${it} before ${factory.areas[reason.nextStep].step}.`;
       }
-      return `${done} the bike before it still stands beside the machine. ${aboutCart(here, machine)}`;
+      const { length } = floor.machines[machine].beside;
+      const before =
+        length === 1 ? `the bike before ${it} still stands` : `${length} bikes still stand`;
+      return `${done} ${before} beside the machine. ${aboutCart(here, machine)}`;
     }
     case "waits for part": {
       const comes =
         van || `The new part comes ${at(reason.until)}, and only then the mechanic can start. `;
-      return `${name} is broken. ${comes.trimEnd()}${leftOn(factory, bike, stuck)}`;
+      return `${name} is broken. ${comes.trimEnd()}${leftOn(factory, bikes, stuck)}`;
     }
     case "waits for mechanic": {
-      if (call) return `${name} is broken. ${aboutCall(here, call)}${leftOn(factory, bike, stuck)}`;
+      if (call)
+        return `${name} is broken. ${aboutCall(here, call)}${leftOn(factory, bikes, stuck)}`;
       const mechanic = reason.waits
         ? "A mechanic is free, and waits on purpose."
         : reason.busyAt !== undefined
@@ -245,7 +265,7 @@ function aboutMachine(here: Here, machine: number): string {
           : reason.lastAt !== undefined
             ? `The mechanic only stays to finish ${factory.machines[reason.lastAt].name}, and then goes home.`
             : "No mechanic is here now.";
-      return `${name} is broken. ${van}${mechanic}${leftOn(factory, bike, stuck)}`;
+      return `${name} is broken. ${van}${mechanic}${leftOn(factory, bikes, stuck)}`;
     }
     case "in repair": {
       const { minutesAfterShift: more, mayStay } = reason;
@@ -253,7 +273,7 @@ function aboutMachine(here: Here, machine: number): string {
       const end = reason.isDone
         ? `The mechanic repairs it until ${when(here, reason.until)}${more ? aboutStaying(factory, more) : ""}.`
         : `The mechanic is at work, but goes home ${at(reason.until)}, before it is done${mayStay ? ", unless the mechanic is asked to stay" : ""}.`;
-      return `${name} is broken. ${help}${end}${leftOn(factory, bike, stuck)}`;
+      return `${name} is broken. ${help}${end}${leftOn(factory, bikes, stuck)}`;
     }
     case "in conversion":
       return `A mechanic turns ${name} into a machine for ${step} until ${when(here, reason.until)}.`;
@@ -262,11 +282,16 @@ function aboutMachine(here: Here, machine: number): string {
     case "nobody": {
       const who =
         reason.know === 0
-          ? `nobody on this shift knows ${step}`
+          ? `nobody on this shift knows ${work}`
           : reason.know === 1
-            ? `the only worker here who knows ${step} is busy`
-            : `${reason.know === 2 ? "both" : `all ${reason.know}`} workers here who know ${step} are busy`;
+            ? `the only worker here who knows ${work} is busy`
+            : `${reason.know === 2 ? "both" : `all ${reason.know}`} workers here who know ${work} are busy`;
       return `${name} is free and ${bikesWait(here, number)}, but ${who}.`;
+    }
+    case "too few": {
+      const { know, free, needs } = reason;
+      const who = `only ${free} of the ${know} here who know ${work} ${free === 1 ? "is" : "are"} free`;
+      return `${name} is free and ${bikesWait(here, number)}, but it needs ${needs} people, and ${who}.`;
     }
     case "no bike": {
       if (reason.comes !== undefined) {
@@ -343,22 +368,41 @@ function expected(here: Here, until: number): string {
 function aboutCart({ factory, moves, floor }: Here, machine: number): string {
   const { beside } = floor.machines[machine];
   const rides = ridesAt(moves, floor.minute);
-  const coming = rides.find(({ order }) => order === beside?.number);
+  const coming = rides.find(({ orders }) => orders.includes(beside[0]?.number));
   const here = { factory, moves, floor };
-  if (coming) return `A cart comes for it ${when(here, coming.fetches, "at ")}.`;
+  const it = beside.length === 1 ? "it" : "them";
+  if (coming) return `A cart comes for ${it} ${when(here, coming.fetches, "at ")}.`;
   const first = Math.min(...rides.map(({ arrives }) => arrives));
   return `All ${rides.length} carts are busy, the first until ${when(here, first)}.`;
 }
 
-function leftOn(factory: Factory, bike: Bike | undefined, stuck?: { nextStep: number }): string {
+function leftOn(factory: Factory, bikes: Machine["bikes"], stuck?: Stuck): string {
   if (stuck === undefined) return "";
-  return ` ${capital(named(bike))} is done, but could not leave: it goes to ${factory.areas[stuck.nextStep].step}.`;
+  const these = alike(bikes, stuck);
+  const next = factory.areas[stuck.nextStep].step;
+  return these.length === 1
+    ? ` ${capital(named(these[0]))} is done, but could not leave: it goes to ${next}.`
+    : ` ${capital(all(these))} are done, but could not leave: they go to ${next}.`;
 }
 
-function named(bike: Bike | undefined): string {
-  if (bike === undefined) return "a bike";
+/** Those on a machine that wait for the same as this one. */
+const alike = (bikes: Machine["bikes"], { waitsFor, nextStep }: Omit<Stuck, "since">) =>
+  bikes.filter(({ stuck }) => stuck?.waitsFor === waitsFor && stuck.nextStep === nextStep);
+
+function named(bike: Bike): string {
   const what = [bike.rush ? "a rush order" : "", bike.late ? "late" : ""].filter(Boolean);
   return bikeName(bike.number) + (what.length > 0 ? ` (${what.join(", ")})` : "");
+}
+
+/** "bike 12 (late)", or "12 bikes (1 late)" on a large machine. */
+function all(bikes: Bike[]): string {
+  if (bikes.length === 1) return named(bikes[0]);
+  const [rush, late] = [bikes.filter(({ rush }) => rush), bikes.filter(({ late }) => late)];
+  const what = [
+    rush.length > 0 ? count(rush.length, "rush order") : "",
+    late.length > 0 ? `${late.length} late` : "",
+  ].filter(Boolean);
+  return count(bikes.length, "bike") + (what.length > 0 ? ` (${what.join(", ")})` : "");
 }
 
 const NUMBERS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
@@ -385,7 +429,8 @@ export function whereItBegins(here: Here, first: number): string {
 }
 
 const ORDER = [
-  ...(["broken", "in conversion", "blocked", "no cart", "nobody", "on purpose"] as const),
+  ...(["broken", "in conversion", "blocked", "no cart", "nobody", "too few"] as const),
+  "on purpose" as const,
   ...(["moving", "no bike", "closed", "colour", "busy", "away"] as const),
 ];
 type Kind = (typeof ORDER)[number];
@@ -462,6 +507,8 @@ function doing(here: Here, step: string, kind: Kind, until: number[]): string {
       return `can't get rid of ${isOne ? "its bike" : "their bikes"}, because no cart has come yet`;
     case "nobody":
       return `${isOne ? "has" : "have"} no free worker who knows ${step}`;
+    case "too few":
+      return `${isOne ? "has" : "have"} too few free workers who know ${step}`;
     case "on purpose":
       return `${isOne ? "stands" : "stand"} still, because whoever is free waits on purpose`;
     case "no bike":
@@ -503,6 +550,8 @@ export function shortly(here: Here, reason: Reason): string {
       return "not here";
     case "nobody":
       return "free, but no worker for it is";
+    case "too few":
+      return `free, but only ${reason.free} of the ${reason.needs} people it needs ${reason.free === 1 ? "is" : "are"}`;
     case "on purpose":
       return "free, a worker waits on purpose";
     case "no bike":

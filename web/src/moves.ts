@@ -42,9 +42,10 @@ export type Order = {
 
 /** From this minute on, until the next move, the bike is there. */
 type Move = { minute: number } & (
-  | { what: "works" | "beside"; machine: number } // beside it, until a cart comes
+  | { what: "works"; machine: number; place: number } // of the bikes that are on it together, from 0
+  | { what: "beside"; machine: number; place: number } // until a cart comes
   // It is done, but can't leave the machine: no place before its next step, or no room beside it.
-  | ({ what: "stuck"; machine: number } & Stuck)
+  | ({ what: "stuck"; machine: number; place: number } & Stuck)
   | { what: "rides" | "waits" | "gone" }
 );
 
@@ -58,7 +59,10 @@ type Place = { area: number; from: number; until: number; slot: number };
 export type Job = {
   from: number;
   until: number;
-  worker: number;
+  workers: number[]; // the first one, and who helps at a large machine
+  bikes: number; // that went in together
+  step: number;
+  lastStep: number; // some large machines do several in one go. Else the same.
   minutes: number; // what it takes if the machine doesn't break. Nobody knows this before the end,
   planned: number; // but everybody knows this.
   newColour?: { from: string; to: string; until: number }; // the paint is changed first
@@ -70,6 +74,7 @@ export type Block = {
   before?: number; // the step without a free place before it. None: a cart was missing.
   from: number;
   until: number;
+  number: number; // in the order in which they ended, also within a minute
 };
 
 export type Broken = {
@@ -121,7 +126,7 @@ export type Ride = {
   sent: number;
   fetches: number;
   arrives: number;
-  order: number;
+  orders: number[]; // several only from a large machine
   machine: number;
   nextStep: number;
   empty: Square[]; // the way to the machine
@@ -169,9 +174,19 @@ export function movesOf(
   const movings: Wait[][] = factory.machines.map(() => []);
   const halls: Hall[] = [{ from: 0, factory }];
   const rides: Ride[][] = Array.from({ length: carts?.number ?? 0 }, () => []);
+  const blocks: Block[] = [];
+  const stands = new Map<number, Block>(); // by order: a bike that can't leave its machine now
+  const getsAway = (order: number, until: number) => {
+    const block = stands.get(order);
+    stands.delete(order);
+    if (block === undefined || until <= block.from) return; // not for a part of a minute
+    blocks.push({ ...block, until, number: blocks.length });
+  };
   const paint = factory.machines.map((): string | undefined => undefined); // on each machine now
   const keepPlace = (order: Order, area: number, from: number) =>
     order.places.push({ area, from, until: NEVER, slot: 0 });
+
+  const helpers: number[][] = factory.machines.map(() => []); // who has come for the next job
 
   const waits: Moves["waits"] = {
     workers: factory.numbers.workers.map(() => []),
@@ -217,20 +232,29 @@ export function movesOf(
     if (!("machine" in event)) continue; // the rest about material, which nothing here shows yet
     const { minute, what, machine } = event;
     switch (what) {
+      case "helps":
+        helpers[machine].push(event.worker);
+        break;
       case "start": {
         const order = orders[event.order];
-        const { worker, plannedMinutes, paintChangeMinutes } = event;
-        const minutes = plannedMinutes + paintChangeMinutes;
-        const job: Job = { from: minute, until: NEVER, worker, minutes, planned: minutes };
-        if (event.step === paint_step) {
-          const [from, to] = [paint[machine], order.colour];
-          const until = minute + paintChangeMinutes;
-          if (from !== undefined && until > minute) job.newColour = { from, to, until };
-          paint[machine] = to;
+        const { step, worker, plannedMinutes, paintChangeMinutes } = event;
+        let job = jobs[machine].at(-1);
+        if (job?.until !== NEVER) {
+          const minutes = plannedMinutes + paintChangeMinutes;
+          const workers = [worker, ...helpers[machine].splice(0)];
+          const lastStep = lastStepOf(factory, machine, step);
+          const known = { minutes, planned: minutes };
+          job = { from: minute, until: NEVER, workers, bikes: 0, step, lastStep, ...known };
+          if (step <= paint_step && paint_step <= lastStep) {
+            const [from, to] = [paint[machine], order.colour];
+            const until = minute + paintChangeMinutes;
+            if (from !== undefined && until > minute) job.newColour = { from, to, until };
+            paint[machine] = to;
+          }
+          jobs[machine].push(job);
         }
-        jobs[machine].push(job);
         endAll(order.lacks, minute);
-        order.moves.push({ minute, what: "works", machine });
+        order.moves.push({ minute, what: "works", machine, place: job.bikes++ });
         const place = order.places.at(-1);
         if (place) place.until = minute;
         break;
@@ -250,14 +274,13 @@ export function movesOf(
         job.until = minute;
         job.minutes = minute - job.from;
         const order = orders[event.order];
-        const { step } = event;
-        if (step === paint_step) order.painted = minute;
-        const next = order.steps.find((other) => other > step);
+        if (job.step <= paint_step && paint_step <= job.lastStep) order.painted = minute;
+        const next = order.steps.find((other) => other > job.lastStep);
         if (next === undefined) {
           order.gone = minute;
           order.moves.push({ minute, what: "gone" });
         } else {
-          order.moves.push({ minute, what: "beside", machine });
+          order.moves.push({ minute, what: "beside", machine, place: 0 });
           keepPlace(order, next, minute);
         }
         break;
@@ -267,7 +290,14 @@ export function movesOf(
         order.places.pop(); // there was none
         const { nextStep } = event;
         const stuck: Stuck = { since: minute, waitsFor: "room", nextStep };
-        order.moves.push({ minute, what: "stuck", machine, ...stuck });
+        order.moves.push({ minute, what: "stuck", machine, place: placeOn(order), ...stuck });
+        stands.set(event.order, {
+          machine,
+          before: nextStep,
+          from: minute,
+          until: NEVER,
+          number: 0,
+        });
         break;
       }
       case "spot taken":
@@ -276,10 +306,13 @@ export function movesOf(
         const before = order.moves[order.moves.length - 1];
         const since = before.what === "stuck" ? before.since : minute;
         const { nextStep } = event;
+        getsAway(event.order, minute);
         if (what === "spot taken") {
-          order.moves.push({ minute, what: "stuck", machine, since, waitsFor: "cart", nextStep });
+          stands.set(event.order, { machine, from: minute, until: NEVER, number: 0 });
+          const stuck: Stuck = { since, waitsFor: "cart", nextStep };
+          order.moves.push({ minute, what: "stuck", machine, place: placeOn(order), ...stuck });
         } else {
-          order.moves.push({ minute, what: "beside", machine });
+          order.moves.push({ minute, what: "beside", machine, place: 0 });
         }
         // It was blocked, and now a place is free.
         if (order.places.at(-1)?.until !== NEVER) keepPlace(order, nextStep, minute);
@@ -292,6 +325,11 @@ export function movesOf(
           { minute: arrives, what: "waits" },
         );
         const before = rides[cart].at(-1);
+        // One that stood beside it rides along.
+        if (before?.sent === minute) {
+          before.orders.push(order);
+          break;
+        }
         const stood = before ? factory.areas[before.nextStep].sign : "IN";
         const { sign } = factory.machines[machine];
         const hall = halls.length - 1;
@@ -301,7 +339,7 @@ export function movesOf(
           sent: minute,
           fetches,
           arrives,
-          order,
+          orders: [order],
           machine,
           nextStep,
           empty,
@@ -373,11 +411,23 @@ export function movesOf(
     }
   }
   giveSlots(orders, factory.areas.length);
+  givePlacesBeside(orders, factory.machines.length);
   const closes = (week.days - 1) * MINUTES_PER_DAY + factory.numbers.open_minutes; // for the last time
-  const blocks = blocksOf(orders, closes);
+  for (const order of [...stands.keys()]) getsAway(order, closes);
+  blocks.sort((one, other) => one.from - other.from);
   const ofMachines = { jobs, repairs, conversions, movings };
   return { orders, ...ofMachines, halls, rides, blocks, waits, seasonal, ill, closes };
 }
+
+/** The last step of a job at this machine that begins with this one. */
+export function lastStepOf({ numbers }: Factory, machine: number, step: number): number {
+  const large = numbers.large_machines?.find((one) => one.machine === machine);
+  return large?.in_one_go ? Math.max(step, ...large.also) : step;
+}
+
+/** Which one it is of the bikes that went into its machine together. */
+const placeOn = ({ moves }: Order): number =>
+  moves.findLast((move) => move.what === "works")?.place ?? 0;
 
 /** The factory after this machine came, moved or left. */
 function hallAfter(
@@ -421,18 +471,22 @@ export function stepAt(factory: Factory, moves: Moves, machine: number, minute: 
   return last.isLost && last.until <= minute ? last.oldStep : last.newStep;
 }
 
-function blocksOf(orders: Order[], closes: number): Block[] {
-  const blocks = orders.flatMap(({ moves }) =>
-    moves.flatMap((move, place): Block[] => {
-      if (move.what !== "stuck") return [];
-      const { machine, minute: from, waitsFor, nextStep } = move;
-      const until = moves[place + 1]?.minute ?? closes;
-      return [{ machine, before: waitsFor === "room" ? nextStep : undefined, from, until }];
+/** The same beside each machine: several bikes stand there only at a large one. */
+function givePlacesBeside(orders: Order[], machines: number): void {
+  const freeFrom: number[][] = Array.from({ length: machines }, () => []);
+  const stands = orders.flatMap(({ moves }) =>
+    moves.flatMap((move, n) => {
+      const until = moves[n + 1]?.minute ?? NEVER;
+      // One that can't leave its machine stood there for no time.
+      return move.what === "beside" && move.minute < until ? [{ move, until }] : [];
     }),
   );
-  return blocks
-    .filter(({ from, until }) => from < until) // not for a part of a minute
-    .sort((one, other) => one.from - other.from);
+  for (const { move, until } of stands.sort((a, b) => a.move.minute - b.move.minute)) {
+    const places = freeFrom[move.machine];
+    const free = places.findIndex((minute) => minute <= move.minute);
+    move.place = free === -1 ? places.length : free;
+    places[move.place] = until;
+  }
 }
 
 /** Each bike gets the first free slot of its area and keeps it, so that it doesn't jump around when

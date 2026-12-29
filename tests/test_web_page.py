@@ -161,11 +161,11 @@ const person = ({ onShift, machine }) =>
 
 function onScreen(floor, carts) {
   const seen = {};
-  floor.machines.forEach(({ state, job, bike, beside }, n) => {
+  floor.machines.forEach(({ state, job, bikes, beside }, n) => {
     const { from, to } = (state === "changes colour" && job.newColour) || {};
     seen[`machine ${n}`] = from ? `${from} to ${to}` : state;
-    if (bike) seen[`order ${bike.number}`] = look(`on ${n}`, bike);
-    if (beside) seen[`order ${beside.number}`] = look(`beside ${n}`, beside);
+    for (const bike of bikes) seen[`order ${bike.number}`] = look(`on ${n}`, bike);
+    for (const bike of beside) seen[`order ${bike.number}`] = look(`beside ${n}`, bike);
   });
   floor.areas.forEach(({ onPaper, slots, full }, n) => {
     seen[`area ${n}`] = `${onPaper} ${slots.filter((slot) => slot === "kept").length} ${full}`;
@@ -175,7 +175,9 @@ function onScreen(floor, carts) {
   });
   floor.workers.forEach((worker, n) => { seen[`worker ${n}`] = person(worker); });
   floor.mechanics.forEach((mechanic, n) => { seen[`mechanic ${n}`] = person(mechanic); });
-  carts.forEach(({ carries }, n) => { seen[`cart ${n}`] = `${carries ?? "empty"}`; });
+  carts.forEach(({ carries }, n) => {
+    seen[`cart ${n}`] = carries.toSorted((a, b) => a - b).join(" ") || "empty";
+  });
   return seen;
 }
 
@@ -262,7 +264,13 @@ async function play(factory, week, method, moments) {
   );
   const { rides } = moves;
   const waits = waitsOf(factory, moves);
-  console.log(JSON.stringify({ numbers, money, screen, rides, under, steps, routes, late, waits }));
+  // How many places the bikes took that waited for a cart beside each machine.
+  const beside = factory.machines.map(() => 0);
+  for (const { what, machine, place } of moves.orders.flatMap((order) => order.moves)) {
+    if (what === "beside") beside[machine] = Math.max(beside[machine], place + 1);
+  }
+  const all = { numbers, money, screen, rides, under, steps, routes, late, waits, beside };
+  console.log(JSON.stringify(all));
 }
 
 for (const { week, numbers, rules, moments } of asked) {
@@ -369,6 +377,19 @@ def website_week(
     return run if breakdowns is None else replace(run, breakdowns=tuple(breakdowns))
 
 
+def with_large(run: Run) -> Run:
+    """With one of each kind of large machine (D-063): one for 2 bikes, one that does 2 steps in one
+    go, a tunnel, and one where 4 people work at 4 bikes."""
+    data = json.loads(run.factory.model_dump_json())
+    machines = {machine["id"]: machine for machine in data["machines"]}
+    machines["cut-1"] |= {"also": ["Bend"], "in_one_go": True, "bikes": 4, "minutes": 6}
+    machines["weld-1"] |= {"bikes": 2, "minutes": 14}
+    machines["paint-1"] |= {"bikes": 6, "people": 2, "minutes": 20}
+    machines["drivetrain-1"] |= {"also": ["Assemble"], "in_one_go": True}
+    machines["drivetrain-1"] |= {"bikes": 4, "people": 4, "minutes": 40}
+    return replace(run, factory=Factory.model_validate(data))
+
+
 def with_waiting(run: Run) -> Run:
     return replace(run, factory=run.factory.model_copy(update={"people_may_wait": True}))
 
@@ -416,7 +437,8 @@ def played(browser_version: None) -> list[PlayedTwice]:
     reputation, and it begins with 70 points, so some never come. In a third week machines are
     converted, and the first one breaks meanwhile. In a fourth one a van brings a part, and in a
     fifth one mechanics stay after the shift twice. In the sixth one all three are possible, and a
-    mechanic is called in twice. In the last one people wait on purpose."""
+    mechanic is called in twice. In the seventh one people wait on purpose, and in the last one some
+    machines are large."""
     by: dict[RuleName, Rule] = {name: method_called(name).rule for name in get_args(RuleName)}
     games: list[tuple[Run, dict[RuleName, Rule]]] = [
         (website_week(1), by),
@@ -426,6 +448,7 @@ def played(browser_version: None) -> list[PlayedTwice]:
         (website_week(4, STAYS, breakdowns=FOR_STAYS), {"expert": by["expert"]}),
         (website_week(5, VANS, STAYS, CALLS, breakdowns=FOR_CALLS), {"expert": by["expert"]}),
         (with_waiting(website_week(6)), {"genetic": WAITS}),
+        (with_large(website_week(7)), {"expert": by["expert"]}),
     ]
     asked = []
     for run, rules in games:
@@ -767,6 +790,7 @@ def test_the_reason_why_a_machine_stands_still_is_true_at_every_minute(
                 assert all(this.happened[f"area {step}"][minute].endswith("true") for step in chain)
     assert kinds.keys() == {
         *("works", "changes colour", "blocked", "nobody", "on purpose", "no bike", "closed"),
+        "too few",
         *("waits for part", "waits for mechanic", "in repair", "in conversion"),
         "a mechanic on purpose",
     }
@@ -1089,6 +1113,51 @@ def test_jams_begin_when_and_cost_what_bikefactory_run_says(played: list[PlayedT
         assert waits["machines"] == [lost_by[machine] for machine in machines]
 
 
+ASK_FOR_SENTENCES = """
+import { floorAt } from "./src/day.ts";
+import { movesOf } from "./src/moves.ts";
+import { sentence } from "./src/words.ts";
+
+const { week, numbers, minutes, rule, sign } = asked;
+const factory = { ...JSON.parse(readFileSync("src/files/factory.json", "utf8")), numbers };
+const start = openWeek(factory, week);
+const moves = movesOf(factory, week, await playWeek(start, { rule }), waysOf(start));
+for (const minute of minutes) {
+  const floor = floorAt(factory, moves, minute);
+  console.log(JSON.stringify(sentence({ factory, moves, floor }, sign)));
+}
+"""
+
+
+def test_a_large_machine_says_how_many_bikes_are_in_it_and_that_too_few_people_are_free(
+    played: list[PlayedTwice],
+) -> None:
+    """It never says that all who know the step are busy, when one of two is free."""
+    this = played[-1]
+    tunnel = [machine.id for machine in this.run.factory.machines].index("paint-1")
+    bikes_in = Counter[int]()  # each minute with a job
+    for journey in this.journeys:
+        for visit in journey:
+            if visit.machine == "paint-1":
+                bikes_in.update(range(visit.start + visit.paint_change_minutes, visit.end))
+    why = why_at_each_minute(this, this.happened)[f"why {tunnel}"]
+    too_few = [minute for minute, reason in enumerate(why) if reason.startswith("too few")]
+    full = [minute for minute, bikes in bikes_in.items() if bikes == 6]
+    some = [minute for minute, bikes in bikes_in.items() if 1 < bikes < 6]
+    assert too_few and full and some
+    minutes = [full[0], some[0], too_few[0]]
+    question = for_page(this.run) | {"minutes": minutes, "sign": "P1"}
+    question["rule"] = rule_for_rust(method_called("expert").rule)
+    says = [json.loads(line) for line in ask_node(ASK_FOR_SENTENCES, question)]
+
+    assert says[0].startswith("Paint 1 works on 6 bikes")
+    assert says[1].startswith(f"Paint 1 works on {bikes_in[some[0]]} bikes")
+    assert says[1].endswith("There is room for 6.")
+    know = why[too_few[0]].split("know ")[1].split(",")[0]
+    assert "but it needs 2 people, and only 1 of" in says[2]
+    assert says[2].endswith(f"only 1 of the {know} here who know Paint is free.")
+
+
 def test_a_late_order_in_a_jam_costs_each_day_what_the_customer_takes_off(
     played: list[PlayedTwice],
 ) -> None:
@@ -1126,6 +1195,9 @@ def test_carts_drive_the_way_and_the_time_that_the_simulator_counted(
     areas = {step: at[letters[step].lower()] for step in factory.steps}
 
     for this in played:
+        # Beside each machine is room for the bikes of one job, and each has a place of its own.
+        for machine, places in zip(this.run.factory.machines, this.page["beside"], strict=True):
+            assert places <= machine.bikes, machine.id
         for cart, (drawn_rides, under) in enumerate(
             zip(this.page["rides"], this.page["under"], strict=True)
         ):
@@ -1138,7 +1210,10 @@ def test_carts_drive_the_way_and_the_time_that_the_simulator_counted(
                 for event in this.simulation.log()
                 if isinstance(event, RideEvent) and event.ride.cart == cart + 1
             ]
-            for ride, drawn in zip(rides, drawn_rides, strict=True):
+            # Those that ride together are one ride on the page.
+            together = list({ride.arrives: ride for ride in rides}.values())
+            assert len(rides) == sum(len(drawn["orders"]) for drawn in drawn_rides)
+            for ride, drawn in zip(together, drawn_rides, strict=True):
                 fetched_at, area = machines[ride.machine], areas[ride.next_step]
                 for drawn_way, start, end, metres in (
                     (drawn["empty"], stands, fetched_at, ride.empty_metres),
@@ -1156,6 +1231,7 @@ def test_carts_drive_the_way_and_the_time_that_the_simulator_counted(
                     _, row, column = under[bisect.bisect(moments, minute) - 1]
                     assert _side_by_side((row, column), place), f"{this.name}, {cart}, {ride}"
                 stands = area
+    assert max(played[-1].page["beside"]) == 6  # all that leave the tunnel together
 
 
 def _map_of(factory: Factory) -> tuple[list[list[str]], dict[str, Square], dict[str, Square]]:

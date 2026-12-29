@@ -130,10 +130,7 @@ function Why(props: PanelProps) {
   const steps = links.map((link) => link.step);
   const late = lateIn(factory, moves, floor, steps);
   const onMachine = machine < 0 ? undefined : floor.machines[machine];
-  const bikes =
-    machine < 0
-      ? waitingAt(floor, area)
-      : [onMachine?.bike, onMachine?.beside].filter((bike) => bike !== undefined);
+  const bikes = onMachine ? [...onMachine.bikes, ...onMachine.beside] : waitingAt(floor, area);
   const names = (some: number[]) => joined(some.map((one) => machines[one].name));
   return (
     <>

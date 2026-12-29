@@ -41,10 +41,12 @@ export type Machine = {
   step: number; // during a conversion already the new one. -1: away
   state: State;
   conversion?: Conversion; // the one that goes on
-  bike?: Bike; // also on a broken machine, if it was done and could not leave
+  /** Those that are on it: several only on a large machine. Also on a broken one, if they were done and
+   * could not leave. */
+  bikes: (Bike & { stuck?: Stuck })[];
   job?: Job;
-  stuck?: Stuck; // the bike on it is done
-  beside?: Bike; // waits here for a cart
+  stuck?: Stuck; // a bike on it is done: the one that can't leave for the longest time
+  beside: Bike[]; // they wait here for a cart. Several only at a large machine.
   partArrives?: number;
   express?: Express; // a van brings that part, or has brought it
   call?: Call; // somebody comes from home to repair it, or is at work
@@ -66,6 +68,7 @@ export type Area = {
 export type Person = {
   onShift: boolean; // never when ill, nor in a week for which a seasonal worker was not asked
   machine?: number;
+  place?: number; // of the people at that machine: from 0
   waits: boolean; // on purpose: there is something to do
 };
 
@@ -98,8 +101,8 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
     minute,
     machines: factory.machines.map(({ sign }, machine) =>
       isInHall(now, sign)
-        ? { step: stepAt(factory, moves, machine, minute), state: "idle" }
-        : { step: -1, state: "away" },
+        ? { step: stepAt(factory, moves, machine, minute), state: "idle", bikes: [], beside: [] }
+        : { step: -1, state: "away", bikes: [], beside: [] },
     ),
     areas: factory.areas.map(() => ({ onPaper: 0, lacking: 0, slots: [], full: false })),
     workers: workers.map((_, number) => worker(number)),
@@ -112,7 +115,9 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
       machine.job = job;
       const changes = job.newColour && minute < job.newColour.until;
       machine.state = changes ? "changes colour" : "works";
-      floor.workers[job.worker].machine = number;
+      job.workers.forEach((worker, place) => {
+        Object.assign(floor.workers[worker], { machine: number, place });
+      });
     }
     const broken = latest(moves.repairs[number], minute, ({ from }) => from);
     if (broken !== undefined && minute < broken.until) {
@@ -153,17 +158,20 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
         if (lacks) floor.areas[order.steps[0]].lacking++;
         break;
       case "works":
-        floor.machines[move.machine].bike = bike;
+        floor.machines[move.machine].bikes.push(bike);
         break;
       case "stuck": {
         const machine = floor.machines[move.machine];
-        machine.bike = bike;
-        machine.stuck = move;
+        machine.bikes.push({ ...bike, stuck: move });
+        // One without a place says more than one that only waits for a cart.
+        const isWorse = ({ waitsFor, since }: Stuck) =>
+          waitsFor === move.waitsFor ? since > move.since : waitsFor === "cart";
+        if (machine.stuck === undefined || isWorse(machine.stuck)) machine.stuck = move;
         if (machine.state === "idle") machine.state = "blocked"; // else it is broken too
         break;
       }
       case "beside":
-        floor.machines[move.machine].beside = bike;
+        floor.machines[move.machine].beside.push(bike);
         break;
     }
     const place = latest(order.places, minute, ({ from }) => from);

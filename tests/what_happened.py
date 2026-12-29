@@ -7,7 +7,7 @@ from fractions import Fraction
 from itertools import zip_longest
 from typing import Any
 
-from bikefactory.factory import Factory
+from bikefactory.factory import Factory, Machine
 from bikefactory.money import EVERY_DAY, Reason, cents
 from bikefactory.orders import MINUTES_PER_DAY, Order, bikes_in_a_row, open_minutes, parse_time
 from bikefactory.results import Visit, visits
@@ -45,13 +45,22 @@ def play(run: Run, name: RuleName, rule: Rule | None = None) -> Played:
     simulation = run.start()
     simulation.play(rule or method_called(name).rule)
     own: dict[str, list[Event]] = {order.id: [] for order in orders}  # quicker than the whole log
+    # Who and what comes to the next job of each machine: each of its bikes has to know that.
+    comes_to: dict[str, list[Event]] = {}
     for event in simulation.log():
         match event:
+            case JobEvent(what="choice" | "helps" | "goes in too", trio=about):
+                if event.what == "choice":
+                    comes_to[about.machine] = []
+                comes_to[about.machine].append(event)
+            case JobEvent(what="start", trio=about):
+                own[about.order] += [*comes_to[about.machine], event]
             case JobEvent(trio=about) | RideEvent(ride=about):
                 own[about.order].append(event)
             case BlockedEvent():
                 own[event.order].append(event)
-    journeys = [visits(order, own[order.id]) for order in orders]
+    factory = run.factory if run.factory.has_large_machines else None
+    journeys = [visits(order, own[order.id], factory) for order in orders]
     return Played(name, run, orders, simulation, journeys)
 
 
@@ -169,7 +178,8 @@ def what_happened(
 
     def at_machine(person: str, start: int, end: int, machine: int) -> None:
         for minute in range(start, min(end, minutes)):
-            overtime = ", late" if states[person][minute] == "home" else ""
+            is_over = states[person][minute] == "home" or states[person][minute].endswith("late")
+            overtime = ", late" if is_over else ""
             states[person][minute] = f"at {machine}{overtime}"
 
     # The bikes, and with them the workers, the carts and the machines that don't break.
@@ -178,6 +188,7 @@ def what_happened(
     on_paper, on_the_way, taken = ([[0] * minutes for _ in factory.steps] for _ in range(3))
     kept = _when_a_blocked_bike_got_its_place(simulation)
     paint_jobs: list[tuple[Visit, str]] = []
+    riding: dict[tuple[int, int, int], list[str]] = {}  # together, from a large machine
     for number, (order, journey) in enumerate(zip(orders, journeys, strict=True)):
         bike = f"order {number}"
         states[bike] = [""] * minutes
@@ -192,14 +203,11 @@ def what_happened(
             left = minutes if visit.left is None else visit.left
             during(f"machine {machine}", visit.start, visit.end, "works")
             during(f"machine {machine}", visit.end, left, "blocked")
-            at_machine(
-                f"worker {list(factory.workers).index(visit.worker)}",
-                visit.start,
-                visit.end,
-                machine,
-            )
+            for name in (visit.worker, *visit.helpers):
+                worker = f"worker {list(factory.workers).index(name)}"
+                at_machine(worker, visit.start, visit.end, machine)
             during(bike, visit.start, left, f"on {machine}")
-            if visit.step == factory.paint_change.step:
+            if factory.paint_change.step in (visit.step, *visit.also):
                 paint_jobs.append((visit, str(order.colour)))
                 painted = minutes if visit.broke else visit.end
             started_again = following.start if following else minutes
@@ -211,7 +219,7 @@ def what_happened(
                 step, there = factory.steps.index(ride.next_step), ride.arrives
                 during(bike, left, ride.fetches, f"beside {machine}")
                 during(bike, ride.fetches, there, "")  # the page tells it with the cart
-                during(f"cart {ride.cart - 1}", ride.fetches, there, str(number))
+                riding.setdefault((ride.cart - 1, ride.fetches, there), []).append(str(number))
                 place_since = kept.get((order.id, visit.machine, ride.next_step), visit.end)
             else:
                 continue
@@ -226,8 +234,13 @@ def what_happened(
                 look += ["rush"] * order.rush + ["late"] * (minute > order.deadline)
                 states[bike][minute] += " " + " ".join(look)
 
+    for (cart, fetches, there), bikes in riding.items():
+        during(f"cart {cart}", fetches, there, " ".join(bikes))
+
     colour_in: dict[str, str] = {}
-    for visit, colour in sorted(paint_jobs, key=lambda job: job[0].start):
+    # All bikes of one job have its colour.
+    one_each = {(visit.start, visit.machine): (visit, colour) for visit, colour in paint_jobs}
+    for visit, colour in sorted(one_each.values(), key=lambda job: job[0].start):
         ready = visit.start + visit.paint_change_minutes
         if visit.paint_change_minutes:
             change = f"{colour_in[visit.machine]} to {colour}"
@@ -325,7 +338,10 @@ def why_at_each_minute(this: Played, happened: dict[str, list[str]]) -> dict[str
     before = [[-1] * minutes for _ in machines]  # the step without a place for its bike
     broken: list[list[str]] = [[""] * minutes for _ in machines]
     comes: list[list[int | None]] = [[None] * minutes for _ in steps]  # the next cart with a bike
-    since: dict[str, int] = {}
+    # The bikes that can't leave each machine: do they wait for a cart, since when, their number and
+    # their next step.
+    since: list[dict[str, tuple[bool, int, int, int]]] = [{} for _ in machines]
+    number_of = {order.id: number for number, order in enumerate(this.orders)}
     came_in: set[tuple[str, int]] = (
         set()
     )  # mechanic and day: then there is no rest left to stay too
@@ -346,15 +362,16 @@ def why_at_each_minute(this: Played, happened: dict[str, list[str]]) -> dict[str
                     change(they_wait, event.person)
             case BlockedEvent(what=what):
                 machine, step = machines[event.machine], steps.index(event.next_step)
-                if what == "blocked":
-                    since[event.order] = now
-                start = since.setdefault(event.order, now)
-                waits = f"since {start}, waitsFor {'room' if what == 'blocked' else 'cart'}"
-                text = "" if what == "moved on" else f"blocked, {waits}, nextStep {step}"
+                _, start, *_ = since[machine].pop(event.order, (True, now, 0, 0))
+                if what != "moved on":
+                    number = number_of[event.order]
+                    since[machine][event.order] = (what != "blocked", start, number, step)
+                # One without a place says more than one that waits for a cart, then the earliest.
+                for_cart, start, _, step = min(since[machine].values(), default=(True, 0, 0, -1))
+                waits = f"since {start}, waitsFor {'cart' if for_cart else 'room'}"
+                text = f"blocked, {waits}, nextStep {step}" if since[machine] else ""
                 stuck[machine][now:] = [text] * (minutes - now)
-                before[machine][now:] = [step if what == "blocked" else -1] * (minutes - now)
-                if what == "moved on":
-                    del since[event.order]
+                before[machine][now:] = [-1 if for_cart else step] * (minutes - now)
             case RideEvent(ride=ride):
                 row = comes[steps.index(ride.next_step)]
                 for minute in range(now, min(ride.arrives, minutes)):
@@ -424,7 +441,8 @@ def why_at_each_minute(this: Played, happened: dict[str, list[str]]) -> dict[str
         for n, worker in enumerate(factory.workers.values())
     ]
 
-    def why_free(step: int, minute: int) -> str:
+    def why_free(machine: Machine, step: int, minute: int) -> str:
+        together = [steps.index(it) for it in machine.also] if machine.in_one_go else []
         here = [
             (states[minute], knows)
             for states, (start, end), knows in workers
@@ -434,10 +452,13 @@ def why_at_each_minute(this: Played, happened: dict[str, list[str]]) -> dict[str
             return "closed"
         on_paper, on_the_way, _ = happened[f"area {step}"][minute].split()
         if int(on_paper) + waiting[step][minute] > 0:
-            able = [state for state, knows in here if step in knows]
+            able = [state for state, knows in here if knows >= {step, *together}]
             if any(steps[step] in factory.workers[one].speed for one in waiters[True][minute]):
                 return "on purpose"
-            assert "free" not in able  # nobody leaves a job undone that can start (D-021)
+            free = able.count("free")
+            if 0 < free < machine.people:
+                return f"too few, know {len(able)}, free {free}, needs {machine.people}"
+            assert free == 0  # nobody leaves a job undone that can start (D-021)
             return f"nobody, know {len(able)}"
         cart = comes[step][minute]
         return f"no bike, onTheWay {on_the_way}" + ("" if cart is None else f", comes {cart}")
@@ -474,7 +495,7 @@ def why_at_each_minute(this: Played, happened: dict[str, list[str]]) -> dict[str
                     steps_of_jam = chain(before[machine][minute], minute)
                     reason += f", chain {' '.join(map(str, steps_of_jam))}"
             elif state == "idle":
-                reason = why_free(step_at[minute], minute)
+                reason = why_free(factory.machines[machine], step_at[minute], minute)
             elif state == "in conversion":
                 reason = planned[machine][minute]
             else:
@@ -538,14 +559,20 @@ def route_at(
         if visit.start > now:
             break
         step, machine = steps.index(visit.step), machines.index(visit.machine)
+        in_one_go = [step, *map(steps.index, visit.also)]
         if visit.end > now:
-            route[step] = {"step": step, "is": "in work", "machine": machine, "since": visit.start}
+            work = {"is": "in work", "machine": machine, "since": visit.start}
+            for one in in_one_go:
+                route[one] = {"step": one, **work}
         elif visit.broke:
+            for one in in_one_go:
+                route[one] = {"step": one, "is": "to come"}
             route[step] = {"step": step, "is": "waits", "since": visit.end}
         else:
             done = {"machine": machine, "from": visit.start, "until": visit.end}
-            route[step] = {"step": step, "is": "done", **done}
-            following = [n for n in needed if n > step]
+            for one in in_one_go:
+                route[one] = {"step": one, "is": "done", **done}
+            following = [n for n in needed if n > in_one_go[-1]]
             if not following:
                 break
             route[following[0]] = {"step": following[0], "is": "on its way", "since": visit.end}

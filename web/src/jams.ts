@@ -41,17 +41,38 @@ export function waitsOf(factory: Factory, { blocks, repairs }: Moves): Waits {
     cart: 0,
     machines: factory.machines.map(() => 0),
   };
-  for (const { machine, before, from, until } of blocks) {
-    let minutes = openMinutes(factory, from, until);
-    for (const broken of repairs[machine]) {
-      const [start, end] = [Math.max(from, broken.from), Math.min(until, broken.until)];
-      if (start < end) minutes -= openMinutes(factory, start, end);
+  // Of several bikes on one machine, a minute counts for the first one that got away. So each machine
+  // has its times that counted already, one after the other.
+  const counted: Span[][] = factory.machines.map(() => []);
+  for (const { machine, before, from, until } of blocks.toSorted((a, b) => a.number - b.number)) {
+    const own = counted[machine];
+    const others = own.splice(own.findLastIndex((span) => span.until < from) + 1);
+    own.push({ from: Math.min(from, ...others.map((span) => span.from)), until });
+    let minutes = 0;
+    for (const span of without({ from, until }, [...others, ...repairs[machine]])) {
+      minutes += openMinutes(factory, span.from, span.until);
     }
     waits.machines[machine] += minutes;
     if (before === undefined) waits.cart += minutes;
     else waits.before[before] += minutes;
   }
   return waits;
+}
+
+type Span = { from: number; until: number };
+
+/** What is left of this time without the others. */
+function without(time: Span, others: Span[]): Span[] {
+  let left = [time];
+  for (const { from, until } of others) {
+    left = left
+      .flatMap((span) => [
+        { from: span.from, until: Math.min(span.until, from) },
+        { from: Math.max(span.from, until), until: span.until },
+      ])
+      .filter((span) => span.from < span.until);
+  }
+  return left;
 }
 
 function openMinutes({ numbers }: Factory, from: number, until: number): number {
@@ -66,8 +87,8 @@ function openMinutes({ numbers }: Factory, from: number, until: number): number 
 export function lateIn(factory: Factory, moves: Moves, floor: Floor, steps: number[]) {
   const { prices, rush_order_pays_percent_more, late_order_costs_percent } = factory.numbers.money;
   const { each_day, at_most } = late_order_costs_percent;
-  const stuck = floor.machines.flatMap(({ bike, stuck }) =>
-    bike && stuck?.waitsFor === "room" && steps.includes(stuck.nextStep) ? [bike] : [],
+  const stuck = floor.machines.flatMap(({ bikes }) =>
+    bikes.filter(({ stuck }) => stuck?.waitsFor === "room" && steps.includes(stuck.nextStep)),
   );
   const late = [...steps.flatMap((step) => waitingAt(floor, step)), ...stuck].filter(
     (bike) => bike.late,

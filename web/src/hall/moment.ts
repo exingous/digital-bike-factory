@@ -70,7 +70,7 @@ export class Places {
 
   private standsAt(order: Order, moment: Moment): BikePose | undefined {
     const { now, carts, headings, floor } = moment;
-    const cart = carts.findIndex(({ carries }) => carries === order.number);
+    const cart = carts.findIndex(({ carries }) => carries.includes(order.number));
     if (cart >= 0) {
       const [x, z] = carts[cart].at;
       return { at: [x, 0.08, z], turn: headings[cart], size: SIZE.cart, isOnCart: true };

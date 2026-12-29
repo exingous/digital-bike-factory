@@ -36,6 +36,7 @@ from bikefactory.simulator import average, play_many, rule_for_rust
 
 # Relative to the repository root.
 FACTORY = Path("data/factory.json")
+MEGA_FACTORY = Path("data/mega-factory.json")
 FOLDER = Path("web/src/files")
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
 
@@ -45,6 +46,7 @@ def website_files() -> Mapping[str, str]:
     factory = load_factory(FACTORY)
     files: dict[str, object] = {
         "factory.json": factory_for_page(factory),
+        "mega-factory.json": factory_for_page(load_factory(MEGA_FACTORY)),
         "methods.json": [
             {
                 "name": name,
