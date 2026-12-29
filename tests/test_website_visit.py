@@ -968,6 +968,59 @@ def test_the_large_view_of_a_training_has_the_numbers_of_its_file_for_the_chosen
     assert "saved when only the money of a round was kept" in without["words"]
 
 
+def test_a_boss_watches_the_chosen_round_run_his_factory_and_comes_back_to_it(
+    website: Path, small_file: Path
+) -> None:
+    small = load_factory(small_file)
+    *_, training = islice(learn(small, begin(small, seed=1), cores=3), 5)  # rounds 0 to 4
+    steps = (
+        f"""
+      localStorage.setItem("my-factory", {json.dumps(small_file.read_text("utf-8"))});
+      """
+        + TRAINING
+        + f"""
+      await until(() => named("Open a saved one") && !named("Open a saved one").disabled);
+      await openTraining({json.dumps(training.model_dump_json())});
+      await isTested();
+      await press("See how it learns");
+      await until(() => one(slider));  // once the curve has its size
+      slide(slider, 1);
+      await press("Watch it run your factory, as after round 1");
+      await until(() => one(".clock"));
+      choose(".clock select", "2");
+      await pause(0.1);
+      setTime(465);
+      await until(() => one(".clock strong").textContent === "15:45");
+      seen.push({{ title: one("h1").textContent, rows: rowsOf("header tbody") }});
+      await press("Back to the training");
+      await until(() => view()?.open);
+      seen.push({{ said: view().querySelector(".said").textContent }});
+      view().querySelector("button").click();  // "Close"
+      await pause(0.1);
+      await write("Bikes ordered a day", 7);
+      await press("See how it learns");
+      seen.push({{ words: view().innerText, canWatch: !!named("Watch it run your factory") }});
+    """
+    )
+
+    watched, back, changed = visit(website, "?view=flat", steps)
+
+    run = Runs(small, "website").run(1)
+    wednesday = 2 * MINUTES_PER_DAY
+    now = wednesday + 7 * 60 + 45
+    table = []
+    for title, numbers in ((NETWORK, training.generations[1].numbers), (EXPERT, None)):
+        this = play(run, "expert") if numbers is None else play(run, "network", Network(numbers))
+        [counted] = numbers_at(this, [(wednesday, now)])
+        earned = amount(money_at(this, now).total(), "$", 0)
+        table.append([title, earned, str(counted["finished"]), str(counted["late"])])
+    assert watched["rows"] == table
+    assert watched["title"] == "My bike factory is run by a neural network after 1 round"
+    assert back["said"].startswith("After 1 round it")
+    assert not changed["canWatch"]
+    assert "You have changed the factory since" in changed["words"]
+
+
 def test_each_dot_is_what_one_candidate_earned_in_the_round_that_is_played(
     website: Path, small_file: Path
 ) -> None:

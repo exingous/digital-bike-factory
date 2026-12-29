@@ -1323,3 +1323,27 @@ def test_everybody_walks_through_free_squares_and_is_at_work_within_the_minute(
                     assert max(abs(a - b) for a, b in zip(square, following, strict=True)) == 1
                     is_free = following[0] == benches or squares[following[0]][following[1]] == "."
                     assert is_free or stands_at(before, following) or stands_at(state, following)
+
+
+FAR_ONES = """
+import { farFrom, farInWords } from "./src/train/far.ts";
+for (const profits of asked) {
+  const far = profits.filter(farFrom(profits));
+  console.log(JSON.stringify([far, farInWords(profits, { currency: "$" })]));
+}
+"""
+
+
+def test_a_try_far_from_the_others_leaves_them_the_line_and_is_said_with_its_amount() -> None:
+    close = [38_000 + n for n in range(59)]
+    spread = [1_000 * n for n in range(60)]
+    many_lost = [-600_000] * 20 + close[:40]  # one of three: they are part of the picture
+
+    answers = ask_node(FAR_ONES, [[*close, -604_120], spread, many_lost])
+
+    said = "1 lost far more than the others: −$604,120 a week. Its dot is apart, at the left end."
+    assert [json.loads(line) for line in answers] == [
+        [[-604_120], [said]],
+        [[], []],
+        [[], []],
+    ]
