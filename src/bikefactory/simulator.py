@@ -6,7 +6,9 @@ the names back on what it answers.
 import copy
 import os
 import statistics
+import threading
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import Future
 from dataclasses import dataclass
 from functools import cached_property
 from typing import Any, Literal
@@ -457,6 +459,21 @@ def average(played: Sequence[Summary]) -> Summary:
 HALF_OF_THE_CORES = max((os.cpu_count() or 1) // 2, 1)
 
 
+def still_listening[T](work: Callable[[], T]) -> T:
+    """`work()`, on a thread of its own. Python hears Ctrl+C only between two of its own steps, and
+    playing is one step in Rust that can last minutes. This one waits, and can be stopped."""
+    done: Future[T] = Future()
+
+    def run() -> None:
+        try:
+            done.set_result(work())
+        except BaseException as problem:  # also a panic of Rust: it belongs to whoever waits
+            done.set_exception(problem)
+
+    threading.Thread(target=run, daemon=True).start()  # daemon: it ends with the program
+    return done.result()
+
+
 def play_games(
     games: Sequence[tuple["Simulation", Rule]], cores: int = HALF_OF_THE_CORES
 ) -> list[Summary]:
@@ -465,9 +482,9 @@ def play_games(
     One call plays them all in Rust, on several cores at once, so everything that needs many weeks
     uses this. The answer doesn't depend on the number of cores.
     """
-    played = bikefactory_core.play_games(
-        [run._core for run, _ in games], [rule_for_rust(rule) for _, rule in games], cores
-    )
+    starts = [run._core for run, _ in games]
+    rules = [rule_for_rust(rule) for _, rule in games]
+    played = still_listening(lambda: bikefactory_core.play_games(starts, rules, cores))
     weeks = [run._weeks for run, _ in games]
     return [Summary.of_a_run(numbers, w) for numbers, w in zip(played, weeks, strict=True)]
 

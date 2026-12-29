@@ -8,12 +8,14 @@ the cores, the clock, and the lock on the test runs.
 import time
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
+from functools import partial
 from typing import Any, NamedTuple
 
 import bikefactory_core
 
 from bikefactory.factory import DataError, Factory
 from bikefactory.runs import training
+from bikefactory.simulator import still_listening
 
 
 class Played(NamedTuple):
@@ -51,7 +53,7 @@ def play_generations(
         while True:
             began, judged = time.perf_counter(), None
             while judged is None:  # a lesson, then the judging weeks
-                judged = going_on.go_on(going_on.play(cores))
+                judged = going_on.go_on(still_listening(partial(going_on.play, cores)))
             yield Played(going_on.now(), judged, round(time.perf_counter() - began, 1))
 
 

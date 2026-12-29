@@ -952,44 +952,57 @@ missing, `--rule network` plays with a new network that has learned nothing, and
 ## The big training and the final comparison
 
 ```sh
-uv run bikefactory train all    # 5 networks and 5 genetic algorithms, one after the other: hours
-uv run bikefactory publish      # the middle one of each goes in data/
-make website-files              # gives the website the published ones. Commit all this
+uv run bikefactory train all    # networks and genetic algorithms, one after the other: days
+uv run bikefactory publish      # the middle one of each
 uv run bikefactory judge        # all of them play the test weeks, once
 ```
 
-How this is judged was fixed before the training ([D-037](../kb/04-decisions.md)). Each command says what comes next.
+The commands for the two factories, to copy, are in [big-training.md](big-training.md): there it runs
+in a folder of its own, that nobody updates while it trains. How this is judged was fixed
+before the training ([D-037](../kb/04-decisions.md)). Each command says what comes next.
 
-**`train all`** does for the seeds 1 to 5 what `train network` and `train genetic` do, with the same
-result. It can be stopped at any moment, also by switching off the computer, and the same command goes on. After each
-generation it says which of the 10 parts it is at, and roughly how long all the rest takes. Each part has a file of its own in
-`trainings/final/`: `network-1.json`, `genetic-1.json` and so on. `data/` is not touched. A
-file in there that belongs to another training is refused at the start: another seed, factory or list of facts, or a longer one.
+**`train all`** does for the seeds 1 to N what `train network` and `train genetic` do, with the same result. N is
+`--trainings`, 10 if it is not said, and 3 for the mega factory. It can be stopped at any moment, also by switching off
+the computer, and the same command goes on. After each generation it says which part it is at, and roughly how long all
+the rest takes. Each part has a file of its own in its folder: `network-1.json`, `genetic-1.json` and so on. The folder
+is `trainings/final` for `data/factory.json`, and has the name of any other factory file after it, like
+`trainings/final-factory-with-everything`. `data/` is not touched.
 
-**After a change of the program that changes how the factory runs or how anybody learns, use a new folder:**
-`--folder trainings/final-2` for all three commands. The files don't say which version of the program made them. So
-`train all` would take the old trainings as finished, and mix two versions in one comparison.
+`what-is-trained.txt` in that folder keeps N, the number of generations of a try and a fingerprint of the Rust code, so
+that nothing gets mixed up days later. Refused before anything is trained:
 
-**`publish`** lets the 5 networks play tuning runs 4701 to 5000, which are used for nothing else, and writes the one
-with the middle profit to `data/network.json`, and how it learned to `data/network-training.json`. The same for the genetic
-algorithms and `data/genetic-algorithm.json`. It refuses as soon as `results/runs.tsv` has a result of one of them on
-test weeks, also one of `compare`: these weeks must not have a say in who is published.
+- another `--trainings` than the folder was begun with, so `publish` and `judge` don't need the option;
+- going on after the Rust code has changed: two versions of the rules would end up in one comparison. The message says
+  how to go back;
+- a file that belongs to another training: another seed, factory or list of facts, or a longer one;
+- a second `train all` in the same folder while one runs.
 
-**`judge`** lets all 10, the expert rule and the simple rules play test runs 301 to 600: normal, calm and hard ones, with the
-networks also as they were before learning. Its report still counts in points of the score, as D-037 fixed it. No other command compares
-anybody on these weeks: `compare` stops at 300. It shows the report, writes it to `results/final-comparison.md`, and then adds
-lines to `results/runs.tsv`. It refuses, before it plays, if
+**`publish`** lets the N networks play tuning runs 4701 to 5000, which are used for nothing else, and takes the one with
+the middle profit (of 10, the lower of the two in the middle). The same for the genetic algorithms. It writes
+`data/network.json`, how that network learned to `data/network-training.json`, and `data/genetic-algorithm.json`; for
+another factory file than `factory.json`, each name ends with the name of that file. It refuses as soon as
+`results/runs.tsv` has a result of one of them on test weeks: these weeks must not have a say in who is published.
+
+**`judge`** lets all of them, the expert rule of that factory and the simple rules play test runs 601 to 900: normal,
+calm and hard ones, with the networks also as they were before learning. It reports profit, with bikes on time beside
+it: the average of the networks against that of the genetic algorithms, and each of the two against the expert rule.
+Then, on tuning runs 5001 to 5100, what each choice brings: the published ones and the expert rule play with the choice
+and without it. No other command compares anybody on the test runs: `compare` stops at 300. It shows the report, writes
+it to `results/final-comparison.md` (again with the name of the factory), and adds lines to `results/runs.tsv`. It
+refuses, before it plays, if
 
 - `data/` doesn't hold the middle ones, or not how that network learned: it chooses them again to know;
 - something is not committed, because the results name a commit;
 - these trainings have played the test weeks before. `--again` plays all the same.
 
-A win or a loss needs a difference between the averages that is larger than its margin. The margin covers the luck of the weeks and that
-of the 5 trainings: √((1.96 × error of the weeks)² + (2.78 × error of the trainings)²). An error is spread / √how many, and
-the errors of two methods that were both trained 5 times are added as squares.
+A win or a loss needs a difference between the averages that is larger than its margin. The margin covers the luck of the
+weeks and that of the trainings: √((1.96 × error of the weeks)² + (t × error of the trainings)²). t is Student's t for
+N trainings: 2.26 for 10, 4.30 for 3. An error is spread / √how many, and the errors of two methods that were both
+trained N times are added as squares.
 
-To try all three in about 15 minutes: `--generations 2` for each, and `judge --pool tuning`, which plays no test week. Do
-it in a copy of the repository, because `publish` writes in `data/`.
+**A try.** With `--generations N`, each training gets only N. A try has a folder of its own (`trainings/try-N`, and the
+name of the factory), keeps the published files and the report inside it, and `judge` plays tuning runs, never test
+runs. Give all three commands the same `--generations`.
 
 ## Comparing methods
 

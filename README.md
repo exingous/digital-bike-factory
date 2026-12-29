@@ -188,7 +188,7 @@ Afterwards `uv run bikefactory studio` is enough.
 
 ```sh
 uv run bikefactory tune             # tunes the expert rule again, in 10 minutes
-uv run bikefactory train all        # the 5 networks and 5 genetic algorithms, in about 3 hours; can be stopped
+uv run bikefactory train all        # the one big training, days: docs/big-training.md
 uv run bikefactory train network    # one network learns, from nothing, in about 25 minutes
 uv run bikefactory train genetic    # evolves one genetic algorithm, in about 15 minutes
 ```
