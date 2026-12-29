@@ -6,12 +6,23 @@ from pathlib import Path
 
 import pytest
 
+from bikefactory import final
 from bikefactory.factory import Factory, load_factory
 from bikefactory.genetic import begin_evolution
 from bikefactory.learning import begin
-from bikefactory.rules import ALL_FACTS, Network, Rule, Weights, new_network
+from bikefactory.rules import (
+    ALL_FACTS,
+    ExpertSettings,
+    Network,
+    Rule,
+    Weights,
+    expert_for,
+    factory_fingerprint,
+    load_expert,
+    new_network,
+)
 from bikefactory.runs import Run, Runs
-from bikefactory.simulator import Event
+from bikefactory.simulator import ConversionEvent, Event
 
 ROOT = Path(__file__).parents[1]
 SMALL = load_factory(ROOT / "data/factory-with-everything.json")
@@ -103,3 +114,38 @@ def test_a_training_there_begins_with_numbers_for_every_choice(factory: Factory)
     network = begin(factory, seed=1).now.numbers
     assert len(network) == len(new_network(1, with_carts=True).numbers)
     assert len(begin_evolution(factory, 1).now.candidates[0]) == len(ALL_FACTS)
+
+
+def test_the_expert_rule_there_gets_back_a_machine_that_it_lent_or_lends_none() -> None:
+    """The published rule makes one of the two Decals machines work for another step, and leaves it
+    there: when the other one breaks, no bike gets its decals. Where it is tuned, it may bring the
+    machine back, or lend only from a step where two stay."""
+    run = Runs(SMALL, "tuning").run(2, days=10)
+    published = load_expert().rule
+    assert isinstance(published, ExpertSettings)
+
+    def lent(**switches: bool) -> list[tuple[str, str]]:
+        log = play(run, published.model_copy(update=switches))
+        converted = [e for e in log if isinstance(e, ConversionEvent) and e.what == "converting"]
+        return [(e.conversion.machine, e.conversion.new_step) for e in converted]
+
+    assert lent() == [("decals-1", "Drivetrain")]
+    assert lent(takes_lent_machines_back=True) == [
+        ("decals-1", "Drivetrain"),
+        ("decals-1", "Decals"),
+    ]
+    assert lent(lends_only_if_two_stay=True) == []
+
+
+# Long: it only matters before a training. A change to a factory asks for tuning again.
+@pytest.mark.long
+@pytest.mark.parametrize("factory", [SMALL, MEGA], ids=["small", "mega"])
+def test_the_expert_rule_there_is_the_one_that_was_tuned_for_it(
+    factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It is the opponent to beat (D-053), also in the comparison that judges the big training.
+    After a change to such a factory: `bikefactory tune --factory <file> --save data/<settings>`."""
+    expert = expert_for(factory)
+    assert expert.made_for == factory_fingerprint(factory)
+    monkeypatch.setattr(final, "compare", lambda *asked: None)  # who would play, without playing
+    assert final.play_final(factory, final.Players((), (), ()), "tuning").expert == expert

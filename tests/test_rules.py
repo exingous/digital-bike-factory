@@ -494,13 +494,16 @@ def test_tuning_leaves_the_settings_alone_that_change_nothing_in_this_factory() 
         # Not seed 2: there one setting happens to be best where it began.
         return dict(tune(factory, 3, rounds, runs=1, say=lambda line: None))
 
-    start = tuned(True, rounds=0)
-    # Nor what it buys: here everything is always there.
+    # Nor what it buys: here everything is always there. And no bike waits beside a machine.
     never_tuned = {"help_must_win_hours", "waits_times_the_colour_change"}
-    never_tuned |= {"days_to_spare", "express_days_to_spare"}
+    never_tuned |= {"days_to_spare", "express_days_to_spare", "bikes_may_wait_beside"}
+    never_tuned |= {"leaves_room_for_each_material"}
+    # Yes or no about conversions: tried both ways, so either can stay.
+    switches = {"lends_only_if_two_stay", "takes_lent_machines_back"}
     for converts, unchanged in (False, {"conversion_must_ease"}), (True, set()):
-        now = tuned(converts)
-        assert {name for name in start if now[name] == start[name]} == unchanged | never_tuned
+        start, now = tuned(converts, rounds=0), tuned(converts)
+        same = {name for name in start if now[name] == start[name]}
+        assert same - switches == unchanged | never_tuned
 
     # Where material has to be bought, that can be tuned alone. All the rest stays as it was.
     with_stock = load_factory(ROOT / "data/factory-with-stock.json")

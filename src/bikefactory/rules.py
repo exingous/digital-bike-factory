@@ -43,8 +43,15 @@ class ExpertSettings(_Record):
     # How much material it buys (D-065). None: the simple rule buys for it.
     days_to_spare: _Marks | None = None
     express_days_to_spare: _Marks | None = None
-    # Finished bikes may wait beside their machine, every day of the run (D-075). Not tuned.
+    # The switches: `tune` tries each of the first three with yes and with no, where the factory has
+    # the choice.
+    # Finished bikes may wait beside their machine, every day of the run (D-075).
     bikes_may_wait_beside: bool = False
+    # About conversions. Not written out while off: the published settings stay as they are.
+    lends_only_if_two_stay: bool = Field(default=False, exclude_if=lambda it: not it)
+    takes_lent_machines_back: bool = Field(default=False, exclude_if=lambda it: not it)
+    # About material, with stock. Not tuned: it only matters where the warehouse is tight.
+    leaves_room_for_each_material: bool = Field(default=False, exclude_if=lambda it: not it)
 
 
 _Weight = Annotated[float, Field(strict=True, allow_inf_nan=False)]
@@ -398,7 +405,7 @@ class Method:
     def is_made_for(self, factory: Factory) -> bool:
         """False if it learned in another factory: it still plays, but maybe badly. Rules that
         learned nothing suit any factory."""
-        return self.made_for is None or self.made_for == _factory_fingerprint(factory)
+        return self.made_for is None or self.made_for == factory_fingerprint(factory)
 
 
 def settings_of(rule: Rule) -> str:
@@ -409,14 +416,14 @@ def settings_of(rule: Rule) -> str:
         case Weights():
             return f"weights with fingerprint {_fingerprint(json.dumps(rule.in_order()))}"
         case ExpertSettings():
-            return ", ".join(f"{name}={value}" for name, value in rule)
+            return ", ".join(f"{name}={value}" for name, value in rule.model_dump().items())
         case _:
             return ""
 
 
 def trained_method(name: str, rule: Rule, seed: int, factory: Factory) -> Method:
     """Someone who was just trained in this factory."""
-    return Method(name, rule, settings_of(rule), seed, made_for=_factory_fingerprint(factory))
+    return Method(name, rule, settings_of(rule), seed, made_for=factory_fingerprint(factory))
 
 
 def _fingerprint(content: str) -> str:
@@ -424,7 +431,7 @@ def _fingerprint(content: str) -> str:
     return hashlib.sha256(content.encode()).hexdigest()[:12]
 
 
-def _factory_fingerprint(factory: Factory) -> str:
+def factory_fingerprint(factory: Factory) -> str:
     """Of all in it that can change a choice (rust/src/fingerprint.rs)."""
     return bikefactory_core.factory_fingerprint(factory.model_dump(mode="json"))
 
@@ -434,7 +441,7 @@ FINGERPRINTS = "factory_fingerprint", "facts_fingerprint"  # in each file of som
 
 def learned_in(factory: Factory, trained: Mapping[str, str | int | float]) -> bool:
     """Whether it is still the same factory, and the program shows it the same as then."""
-    same = trained.get("factory_fingerprint") == _factory_fingerprint(factory)
+    same = trained.get("factory_fingerprint") == factory_fingerprint(factory)
     return same and _knows_todays_facts(trained)
 
 
@@ -481,7 +488,7 @@ def load_expert(path: Path = EXPERT_FILE) -> Method:
 def save_expert(
     settings: ExpertSettings, path: Path, factory: Factory, tuned: Mapping[str, str | int]
 ) -> None:
-    how = {**tuned, "factory_fingerprint": _factory_fingerprint(factory)}
+    how = {**tuned, "factory_fingerprint": factory_fingerprint(factory)}
     _save(path, {"tuned": how, "settings": settings.model_dump()})
 
 
@@ -543,7 +550,7 @@ def _with_fingerprints(
 ) -> Mapping[str, str | int | float]:
     return {
         **trained,
-        "factory_fingerprint": _factory_fingerprint(factory),
+        "factory_fingerprint": factory_fingerprint(factory),
         "facts_fingerprint": bikefactory_core.facts_fingerprint(factory.model_dump(mode="json")),
     }
 
@@ -553,9 +560,21 @@ def _save(path: Path, content: Mapping[str, object]) -> None:
     path.write_text(text + "\n", encoding="utf-8")
 
 
-def method_called(name: RuleName) -> Method:
+def expert_for(factory: Factory) -> Method:
+    """The expert rule as tuned for this factory, if a file beside EXPERT_FILE has settings for
+    exactly it; else the published ones, and whoever uses them says so."""
+    fingerprint = factory_fingerprint(factory)
+    for path in sorted(EXPERT_FILE.parent.glob("expert-rule-*.json")):
+        method = load_expert(path)
+        if method.made_for == fingerprint:
+            return method
+    return load_expert()
+
+
+def method_called(name: RuleName, factory: Factory | None = None) -> Method:
+    """`factory`: the one that it will play, for the expert rule that was tuned for it."""
     if name == "expert":
-        return load_expert()
+        return load_expert() if factory is None else expert_for(factory)
     if name == "genetic":
         return load_genetic()
     if name == "network":

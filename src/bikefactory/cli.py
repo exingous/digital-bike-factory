@@ -109,6 +109,7 @@ from bikefactory.rules import (
     Network,
     RuleName,
     Weights,
+    expert_for,
     load_expert,
     load_genetic,
     load_network,
@@ -598,7 +599,7 @@ def _compare(args: argparse.Namespace) -> str:
         str(args.factory)
     )  # now: somebody may change a file while the weeks are played
     # From naive to the one on trial: the last one is compared with all the others.
-    methods = [method_called(name) for name in ABOUT]
+    methods = [method_called(name, factory) for name in ABOUT]
     weeks = usual_weeks(args.pool, args.weeks)
     comparison = compare(factory, methods, args.pool, weeks, args.cores, say=_say)
     pairs = {kind: comparison.pairs(kind) for kind in KINDS}
@@ -710,7 +711,8 @@ def _check_folder_of(file: Path) -> None:
 
 
 def _advice(args: argparse.Namespace) -> str:
-    factory, method = load_factory(args.factory), method_called(args.rule)
+    factory = load_factory(args.factory)
+    method = method_called(args.rule, factory)
     if not factory.machines_to_buy:
         raise DataError(_no_offers(args.factory))
     advice = advise(factory, method.rule, args.runs, args.cores, say=_say)
@@ -721,7 +723,7 @@ def _advice(args: argparse.Namespace) -> str:
 
 def _whatif(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
-    methods = [method_called("expert"), method_called("network")]
+    methods = [method_called("expert", factory), method_called("network")]
     rules = [method.rule for method in methods]
     if args.week:
         names = [method.name for method in methods]
@@ -734,7 +736,8 @@ def _whatif(args: argparse.Namespace) -> str:
 
 
 def _without(args: argparse.Namespace) -> str:
-    factory, method = load_factory(args.factory), method_called(args.rule)
+    factory = load_factory(args.factory)
+    method = method_called(args.rule, factory)
     answer = without(factory, method.rule, args.name, args.days, args.runs, args.cores, say=_say)
     # The answer comes first, also before a warning.
     doubts = (_warning(factory, [method]) + _beginner(method)).rstrip()
@@ -759,7 +762,17 @@ def _tune(args: argparse.Namespace) -> str:
         )
         save_expert_buying(settings, args.save, how)
     else:
-        settings = tune(factory, args.seed, rounds, cores=args.cores, say=_say)
+        # Every round is kept there, so that a tuning of hours is not lost.
+        rounds_so_far = Path(f"trainings/tune-{args.save.stem}-seed-{args.seed}.json")
+        try:
+            settings = tune(
+                factory, args.seed, rounds, cores=args.cores, say=_say, checkpoint=rounds_so_far
+            )
+        except KeyboardInterrupt:
+            raise Stopped(
+                f"\nStopped. The rounds that ended are in {rounds_so_far}. The same command\n"
+                "goes on from there, as if it had never been stopped."
+            ) from None
         save_expert(settings, args.save, factory, how)
     took = time.perf_counter() - began
     return f"Tuned on {runs} in {took:.0f} s. Wrote {args.save}."
@@ -767,7 +780,7 @@ def _tune(args: argparse.Namespace) -> str:
 
 def _train_genetic(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
-    expert = load_expert()
+    expert = expert_for(factory)
     _check_folder_of(args.save)
     file = args.training or Path(f"trainings/genetic-seed-{args.seed}.json")
     evolution = begin_evolution(factory, args.seed, args.generations)
@@ -824,7 +837,7 @@ def _to_the_end[T: (Training, Evolution)](
 
 def _train_network(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
-    opponents = [load_expert(), load_genetic()]
+    opponents = [expert_for(factory), load_genetic()]
     _check_folder_of(args.save)
     file = args.training or Path(f"trainings/network-seed-{args.seed}.json")
     start = load_network(args.start_from).rule if args.start_from else None
@@ -1127,10 +1140,9 @@ def _show_genetic(args: argparse.Namespace) -> str:
 
 
 def _studio(args: argparse.Namespace) -> str:
+    factory = load_factory(args.factory)
     try:
-        training_room(
-            load_factory(args.factory), args.folder, [load_genetic(), load_expert()], _say
-        )
+        training_room(factory, args.folder, [load_genetic(), expert_for(factory)], _say)
     except KeyboardInterrupt:
         raise Stopped from None  # what there was to say has been said
     return ""
@@ -1169,7 +1181,7 @@ def _played(
         title += f"\nHow fast people are at the start: from {jobs.in_words()}, in {args.past_jobs}."
         title += f"\n{jobs.left_out()}." if jobs.left_out() else ""
     played = run.start()
-    method = method_called(args.rule)
+    method = method_called(args.rule, factory)
     played.play(method.rule)
     if args.order is not None:
         text = about_one_order(played.factory, run.days, played, args.order)

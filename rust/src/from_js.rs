@@ -277,7 +277,14 @@ by_name!(ExpertSettings {
     conversion_must_ease,
     help_must_win_hours,
     waits_times_the_colour_change
-} or none { days_to_spare, express_days_to_spare, bikes_may_wait_beside });
+} or none {
+    days_to_spare,
+    express_days_to_spare,
+    bikes_may_wait_beside,
+    lends_only_if_two_stay,
+    takes_lent_machines_back,
+    leaves_room_for_each_material
+});
 
 impl FromJs for f64 {
     fn from_js(value: &JsValue) -> Result<f64, String> {

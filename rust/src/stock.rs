@@ -75,11 +75,15 @@ impl MaterialNumbers {
         self.needs[order.model]
     }
 
+    /// The most that one bike needs.
+    pub fn one_bike(&self) -> u64 {
+        self.needs.iter().copied().max().unwrap_or(0)
+    }
+
     /// What a day of this season uses, if all models are ordered equally. At least what one bike needs,
     /// or it could never be built.
     pub fn used_a_day(&self, season: u64) -> u64 {
-        let one_bike = self.needs.iter().copied().max().unwrap_or(0);
-        in_season(self.used_on_a_usual_day, season).max(one_bike)
+        in_season(self.used_on_a_usual_day, season).max(self.one_bike())
     }
 
     /// How many bikes of such a day need it. Few for one colour of paint, so its use goes up and down
@@ -110,7 +114,7 @@ impl MaterialNumbers {
     }
 
     /// The largest amount that takes no more than this.
-    fn fits_in(&self, room: u64) -> u64 {
+    pub fn fits_in(&self, room: u64) -> u64 {
         let (cm3, of) = self.place;
         (u128::from(room) * u128::from(of) / u128::from(cm3)) as u64
     }

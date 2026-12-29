@@ -29,7 +29,7 @@ from bikefactory.rules import (
     Method,
     Network,
     RuleName,
-    load_expert,
+    expert_for,
     method_called,
     trained_method,
 )
@@ -269,6 +269,6 @@ def play_final(
     has as many."""
     weeks = FINAL_WEEKS if pool == "test" else usual_weeks(pool, len(FINAL_WEEKS))
     simple = tuple(method_called(name) for name in SIMPLE_RULES)
-    expert = load_expert()
+    expert = expert_for(factory)
     methods = [*simple, expert, *who.genetics, *who.networks, *who.beginners]
     return Final(compare(factory, methods, pool, weeks, cores, say), who, expert, simple)
