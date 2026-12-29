@@ -272,14 +272,17 @@ const NUMBERS_PER_ORDER = 6;
 /** Makes up the weeks with this number, the same as `--pool website` in Python. `start`: the first
  * Monday morning, before the first choice. Rust knows there how long each step will take and what
  * will break; the page doesn't get to see it. With `past` the orders are always these, and only the rest
- * is made up. */
+ * is made up. `changes`: what happens during the week that nobody expects, with the factory file that has
+ * the names in its sentences. */
 export function openWeek(
   factory: Factory,
   number: number,
   past?: PastOrders,
+  changes?: { sentences: string[]; file: object },
 ): { week: Week; start: Simulation } {
   const { luck } = factory;
   const run = past?.run(luck, number) ?? new MadeUpRun(luck, "website", number, "normal");
+  if (changes) run.whatIf(luck, changes.file, changes.sentences);
   const numbers = run.orders();
   const orders = Array.from({ length: numbers.length / NUMBERS_PER_ORDER }, (_, n) => {
     const first = n * NUMBERS_PER_ORDER;
@@ -414,6 +417,7 @@ export type PlayedWeek = {
   colourChanges: number;
   // In the currency of the factory file, if it has one. Of the whole week.
   profit?: number;
+  lateBikes: number; // of the whole week: not done when they were due
 };
 
 // A phone plays about this many choices in 30 milliseconds. A page that is busy for longer than
@@ -457,6 +461,7 @@ export async function playWeek(
     score: run.score() ?? 0,
     colourChanges: run.colourChanges(),
     profit: run.profit(),
+    lateBikes: run.lateBikes(),
   };
 }
 
