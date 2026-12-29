@@ -618,6 +618,31 @@ def _read(path: str | Path) -> Any:
         return json.loads(file.read(), object_pairs_hook=_reject_duplicate_keys)
 
 
+def read_factory_file(path: str | Path) -> Any:
+    """What a factory file says, with all that it builds on. `same_as` names a file beside it, or a
+    list of them: what a file doesn't say itself is as there. Each file counts once, after those
+    that it builds on. Where two of a list say the same entry, the later one goes."""
+    counted: dict[str, dict[str, Any]] = {}  # in the order in which they count
+
+    def count(name: str, data: Any, above: frozenset[str]) -> None:
+        if not isinstance(data, dict):
+            raise ValueError(f"same_as: '{name}' is no factory")
+        others = data.pop("same_as", [])
+        for other in others if isinstance(others, list) else [others]:
+            other = str(other)
+            if other in above:
+                raise ValueError(f"same_as: '{other}' is the same as itself")
+            if other not in counted:  # all of them stand beside the first one
+                count(other, _read(Path(path).parent / other), above | {other})
+        counted[name] = data
+
+    data = _read(path)
+    if not isinstance(data, dict):
+        return data  # the check says what is wrong with it
+    count("", data, frozenset())
+    return {name: value for one in counted.values() for name, value in one.items()}
+
+
 def _load[R: _Record](
     path: str | Path,
     record: type[R],
@@ -633,15 +658,7 @@ def _load[R: _Record](
         return error_type(f"{path}:\n{textwrap.indent(problems, '  ')}")
 
     try:
-        data = _read(path)
-        others: set[str] = set()
-        while record is Factory and isinstance(data, dict) and "same_as" in data:
-            # Beside this file, and it can name another one. What this one says itself goes first.
-            other = str(data.pop("same_as"))
-            if other in others:
-                raise ValueError(f"same_as: '{other}' is the same as itself")
-            others.add(other)
-            data = _read(Path(path).parent / other) | data
+        data = read_factory_file(path) if record is Factory else _read(path)
         return record.model_validate(data, context=context)
     except ValidationError as error:
         raise invalid(_describe(error)) from error

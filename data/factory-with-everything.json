@@ -1,0 +1,25 @@
+{
+  "same_as": [
+    "factory-with-seasons.json",
+    "factory-with-stock.json",
+    "factory-with-reputation.json",
+    "factory-with-learned-speeds.json",
+    "factory-with-lessons.json",
+    "factory-with-waiting.json",
+    "factory-with-bikes-beside.json"
+  ],
+  "conversions": {
+    "allowed": true,
+    "families": [["Decals", "Drivetrain", "Assemble"]],
+    "minutes": 60,
+    "missed_after_hours": 12
+  },
+  "express_parts": { "allowed": true, "there_after_hours": 6 },
+  "mechanic_stays": { "allowed": true, "at_most_hours": 4 },
+  "mechanic_called_in": {
+    "allowed": true,
+    "there_after_minutes": 60,
+    "paid_at_least_hours": 4,
+    "hours_of_rest": 11
+  }
+}

@@ -10,7 +10,7 @@ from typing import Any, cast
 import pytest
 from bikefactory_core import Training, facts, minutes_for_job, network_scores, play_games
 
-from bikefactory.factory import FactoryError, load_factory
+from bikefactory.factory import FactoryError, load_factory, read_factory_file
 from bikefactory.genetic import begin_evolution, evolve, load_evolution
 from bikefactory.learning import begin, learn, load_training
 from bikefactory.rules import new_network
@@ -74,8 +74,8 @@ def ask_python(jobs: list[tuple[str, str]]) -> list[int | str]:
 
 
 def read_factory(name: str) -> dict[str, Any]:
-    data: dict[str, Any] = json.loads((ROOT / "data" / name).read_text("utf-8"))
-    return read_factory(data.pop("same_as")) | data if "same_as" in data else data
+    data: dict[str, Any] = read_factory_file(ROOT / "data" / name)
+    return data
 
 
 def refusal(folder: Path, factory: object) -> list[str]:
@@ -199,6 +199,8 @@ def test_a_factory_file_becomes_the_same_numbers_in_python_and_in_the_browser(
         "factory-with-stock",
         "factory-with-reputation",
         "mega-factory-with-seasons",
+        "factory-with-everything",
+        "mega-factory-with-everything",
     )
     files = [read_factory(f"{name}.json") for name in names]
     # A browser puts "1" before "12", wherever they stand in the file.
