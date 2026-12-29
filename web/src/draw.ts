@@ -4,6 +4,7 @@
 
 import { cartsAt, exitSpot, type Point } from "./carts.ts";
 import { type Area, bikeOf, type Floor, type Machine, type Person, type State } from "./day.ts";
+import { drawWarehouse } from "./drawWarehouse.ts";
 import {
   BUSY,
   DARK,
@@ -30,14 +31,17 @@ import {
 } from "./figures.ts";
 import { type Focus, spotOf, tracksOf } from "./focus.ts";
 import { MINUTES_PER_DAY, type Moves, madeFor, type Order } from "./moves.ts";
-import type { Factory } from "./simulator.ts";
+import type { Factory, Warehouse } from "./simulator.ts";
 
 // The outer ring of the map is wall. Only a strip of it is shown, so that the squares are larger.
 const CUT = 0.9;
 const ROOM = 0.92; // the height of the break room, below the hall
+const STOCK = 0.86; // the height of the warehouse, above it
+/** Where the picture begins on the map. */
+const topOf = ({ materials }: Factory) => (materials ? CUT - STOCK : CUT);
 export const shape = (factory: Factory) => ({
   columns: factory.squares[0].length - 2 * CUT,
-  rows: factory.squares.length - 2 * CUT + ROOM,
+  rows: factory.squares.length - CUT - topOf(factory) + ROOM,
 });
 
 export const NAMED = 42; // pixels. In a smaller square nobody could read a name.
@@ -64,19 +68,19 @@ export function penFor(
 /** Moves the pen, so that it counts from the corner of the map, and gives the size of a square. */
 function onTheMap(pen: Pen, factory: Factory, width: number): number {
   const size = width / shape(factory).columns;
-  pen.translate(-CUT * size, -CUT * size);
+  pen.translate(-CUT * size, -topOf(factory) * size);
   return size;
 }
 
 /** From a point of a picture of this width to the squares of the map, */
 export function toMap(factory: Factory, width: number, [x, y]: Point): Point {
   const size = width / shape(factory).columns;
-  return [x / size + CUT, y / size + CUT];
+  return [x / size + CUT, y / size + topOf(factory)];
 }
 /** and back. */
 export function toPicture(factory: Factory, width: number, [x, y]: Point): Point {
   const size = width / shape(factory).columns;
-  return [(x - CUT) * size, (y - CUT) * size];
+  return [(x - CUT) * size, (y - topOf(factory)) * size];
 }
 
 /** The upper left corner of each thing on the map, in squares. */
@@ -90,7 +94,9 @@ function corners(factory: Factory): Map<string, [x: number, y: number]> {
   return at;
 }
 
-export function drawFloor(pen: Pen, factory: Factory, floor: Floor, width: number): void {
+export function drawFloor(
+  ...[pen, factory, floor, width, warehouse]: [Pen, Factory, Floor, number, Warehouse?]
+): void {
   const size = onTheMap(pen, factory, width);
   const at = corners(factory);
   const corner = (sign: string): [number, number] => {
@@ -117,6 +123,9 @@ export function drawFloor(pen: Pen, factory: Factory, floor: Floor, width: numbe
     drawMachine(pen, ...corner(sign), size, label, machine, floor.minute, worker);
   });
   drawBreakRoom(pen, factory, floor, size);
+  const wide = (factory.squares[0].length - 1.9) * size;
+  const strip = [0.95 * size, (CUT - STOCK + 0.02) * size, wide, (STOCK - 0.12) * size] as const;
+  if (factory.materials) drawWarehouse(pen, factory, warehouse, [...strip]);
 }
 
 function drawBuilding(

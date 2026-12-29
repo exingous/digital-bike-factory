@@ -190,3 +190,49 @@ def test_the_reputation_says_which_late_orders_changed_it_and_never_what_is_stil
             assert it["points"] == pytest.approx(expected.total() * points)
         seen.append(shown)
     assert seen[-1]["now"] < 95  # or all this would have compared nothing
+
+
+ASK_ABOUT_SHELVES = """
+import { columnsOf, onShelves, truckAt } from "./src/shelves.ts";
+
+const [MORNING, PAINT] = [1440, { name: "Paint", colour: "red" }];
+const materials = [{ name: "Tubes", colour: null }, { name: "Wheels", colour: null }, PAINT];
+const shelf = (m3, coming = []) => ({ m3, coming });
+const warehouse = (...shelves) => ({ holds: 20, shelves, byExpress: [] });
+const columns = columnsOf({ materials }, warehouse(shelf(9), shelf(9), shelf(0.1)), 2);
+const come = [{ arrives: MORNING, m3: 6 }, { arrives: 2 * MORNING, m3: 1 }];
+const yesterday = warehouse(shelf(7, come), shelf(3, [{ arrives: 2 * MORNING, m3: 1 }]), shelf(0));
+const today = warehouse(shelf(13, come.slice(1)), yesterday.shelves[1], shelf(0));
+const letter = (it) => (it ? (it.isThere ? "TW" : "tw")[it.material] : ".");
+const asWritten = (places) => places.map(letter).join("").replace(/^.{5}/, "$& ");
+const warehouseAt = (minute) => (minute < MORNING ? yesterday : today);
+console.log(JSON.stringify({
+  columns,
+  before: asWritten(onShelves(yesterday, columns)),
+  after: asWritten(onShelves(today, columns)),
+  trucks: [0, MORNING, MORNING + 5, MORNING + 15, MORNING + 25, MORNING + 33].map((minute) => {
+    const truck = truckAt(warehouseAt, minute);
+    const inShelves = onShelves(warehouseAt(minute), columns, truck?.holds);
+    return truck ? [truck.away, truck.holds[0], asWritten(inShelves)] : null;
+  }),
+}));
+"""
+
+
+@pytest.mark.usefixtures("browser_version")
+def test_the_shelves_of_the_picture_are_as_full_as_the_warehouse() -> None:
+    """20 m3 in 2 columns of 5 places: 2 m3 in each. A capital letter: it is there. A small one: its
+    place is kept until it comes. What has no room in its own column lies in the other one."""
+    [answer] = map(json.loads, ask_node(ASK_ABOUT_SHELVES, {}))
+    assert answer["columns"] == [[0, 1], [1, 2], [2, 2]]  # paint has a small shelf of its own
+    before, after = "TTTTt WWtt.", "TTTTT WWTT."
+    assert (answer["before"], answer["after"]) == (before, after)
+    # 6 m3 of tubes come on the second morning. Their places are kept until the truck is empty.
+    assert answer["trucks"] == [
+        None,  # on the first morning everything is there already
+        [1, 6, before],  # it comes
+        [0, 6, before],  # it stands at its door
+        [0, 3, "TTTTT WWtt."],
+        [0, 0, after],
+        None,  # it has left
+    ]

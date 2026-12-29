@@ -31,7 +31,7 @@ from bikefactory.rules import (
     load_network,
 )
 from bikefactory.runs import Runs
-from bikefactory.simulator import DeliveryEvent, UsedEvent, average, play_many
+from bikefactory.simulator import DeliveryEvent, MissingEvent, UsedEvent, average, play_many
 from bikefactory.stock import kinds
 from bikefactory.studio import PatientServer, Room, room_server
 from bikefactory.text import amount, duration
@@ -894,3 +894,44 @@ def test_a_visitor_opens_an_example_with_stock_and_reputation_and_clicks_on_both
     assert "on its way" in stock["words"]
     assert f"Week {day // 5}\n\n{weeks[day // 5 - 1].late} late bikes: it fell" in late["words"]
     assert "due" in order["words"]  # and it says more about the order that was clicked
+
+
+def test_in_3d_the_warehouse_says_what_is_missing_and_a_click_on_it_tells_more(
+    website: Path, tmp_path: Path
+) -> None:
+    content = (ROOT / "data/factory-with-stock.json").read_text("utf-8")
+    steps = (
+        f"const example = {json.dumps(content)};"
+        + MAKER
+        + """
+      const title = () => one(".side h2")?.textContent;
+      const missing = () => one('.broken[data-of="warehouse"]');
+      await until(isPlayed);
+      await press("Create my factory");
+      await open("factory-with-stock.json", example);
+      await press("Watch a week");
+      await until(() => one(".clock") && one(".about") && page.dataset.near);
+      choose(".clock select", "2");
+      await pause(0.1);
+      setTime(465);
+      await pause(0.5);
+      seen.push({ sign: missing()?.innerText });
+      setTime(640);
+      await until(missing);
+      seen.push({ sign: missing().innerText });
+      click("warehouse");
+      await until(title);
+      seen.push({ title: title() });
+    """
+    )
+    before, then, panel = visit(website, "?week=1", steps)
+
+    (tmp_path / "opened.json").write_text(content, "utf-8")
+    shutil.copy(ROOT / "data/factory.json", tmp_path)
+    this = play(Runs(load_factory(tmp_path / "opened.json"), "website").run(1), "expert")
+    log = this.simulation.log()
+    missing = [event for event in log if isinstance(event, MissingEvent)]
+    assert 465 < missing[0].minute - 2 * MINUTES_PER_DAY < 640
+    colour = missing[0].material.removeprefix("Paint ")
+    assert (before, then) == ({}, {"sign": f"No {colour} paint"})
+    assert panel == {"title": "The warehouse"}

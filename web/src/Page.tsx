@@ -3,7 +3,7 @@ import { aboutNow, BRAINS } from "./brains.ts";
 import { clock, dayName, type Floor, rememberFloors, type State } from "./day.ts";
 import { Legend } from "./FlatPicture.tsx";
 import { about, SIZES, type Size, STARTS } from "./factories.ts";
-import { focusOn, heatOf } from "./focus.ts";
+import { focusOn, heatOf, WAREHOUSE } from "./focus.ts";
 import { Help } from "./Help.tsx";
 import type { View } from "./hall/view.ts";
 import { waitsOf } from "./jams.ts";
@@ -81,7 +81,8 @@ export function Page(props: {
     setOpened(next);
   };
   const close = () => setOpen(undefined);
-  const ask = (thing: string) => setOpen({ what: "thing", thing });
+  const ask = (thing: string) =>
+    setOpen(thing === WAREHOUSE ? { what: "stock" } : { what: "thing", thing });
   const { moves } = game.who;
   const factory = factoryAt(moves, now);
   const floorOf = useMemo(() => rememberFloors(factory, moves), [factory, moves]);
@@ -232,7 +233,10 @@ export function Page(props: {
         <Stage
           {...{ factory, moves, floorOf, books, time, label, focus, hall, view }}
           covered={open ? PANEL_WIDTH : 0}
-          asked={open?.what === "thing" ? open.thing : undefined}
+          warehouseAt={game.who.warehouseAt}
+          asked={
+            open?.what === "thing" ? open.thing : open?.what === "stock" ? WAREHOUSE : undefined
+          }
           onAsk={ask}
           onLost={lose}
         />

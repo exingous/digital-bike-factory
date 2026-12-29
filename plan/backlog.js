@@ -4430,7 +4430,13 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`make demo`",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       141
+      ],
+      "model": "opus"
+     }
     },
     {
      "id": "E21-S05",

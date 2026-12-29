@@ -44,7 +44,17 @@ export async function letPlay(
   const { moneyUntil, warehouseAt, reputation } = run;
   const closes = (week.days - 1) * MINUTES_PER_DAY + factory.numbers.open_minutes;
   const booksAt = (minute: number) => booksOf(moneyUntil(minute), minute, minute >= closes);
-  return { method, moves, booksAt, warehouseAt, reputation };
+  return { method, moves, booksAt, warehouseAt: remembered(warehouseAt), reputation };
+}
+
+/** The picture asks in each frame for the same minutes. */
+function remembered(warehouseAt: PlayedWeek["warehouseAt"]): PlayedWeek["warehouseAt"] {
+  const known = new Map<number, ReturnType<PlayedWeek["warehouseAt"]>>();
+  return (minute) => {
+    if (known.size > 9) known.clear();
+    if (!known.has(minute)) known.set(minute, warehouseAt(minute));
+    return known.get(minute);
+  };
 }
 
 export async function read<Content>(file: string): Promise<Content> {

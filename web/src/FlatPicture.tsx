@@ -8,7 +8,7 @@ import { bikeIn } from "./why.ts";
 
 /** The factory from above, moving. */
 export function FlatPicture(props: PictureProps) {
-  const { factory, moves, floorOf, time, label, focus, picture, onDrawn } = props;
+  const { factory, moves, floorOf, warehouseAt, time, label, focus, picture, onDrawn } = props;
   const { columns, rows } = shape(factory);
   const still = useRef<HTMLCanvasElement>(null);
   const moving = useRef<HTMLCanvasElement>(null);
@@ -44,14 +44,14 @@ export function FlatPicture(props: PictureProps) {
       const floor = floorOf(Math.floor(now));
       if (floor !== drawn) {
         const pen = penFor(still.current, width, height);
-        if (pen) drawFloor(pen, factory, floor, width);
+        if (pen) drawFloor(pen, factory, floor, width, warehouseAt?.(floor.minute));
         drawn = floor;
       }
       const pen = penFor(moving.current, width, height);
       if (pen) drawMotion(pen, factory, moves, floor, now, speed, width, focus);
       onDrawn(); // what lies above the picture can go with a bike
     });
-  }, [listen, factory, moves, floorOf, width, rows, columns, focus, picture, onDrawn]);
+  }, [listen, factory, moves, floorOf, warehouseAt, width, rows, columns, focus, picture, onDrawn]);
 
   return (
     <div role="img" aria-label={label}>

@@ -14,13 +14,15 @@ import {
 import type { Floor } from "./day.ts";
 import { shape } from "./draw.ts";
 import { FlatPicture } from "./FlatPicture.tsx";
-import type { Focus, Note } from "./focus.ts";
+import { type Focus, type Note, WAREHOUSE } from "./focus.ts";
 import type { Covered } from "./hall/camera.ts";
 import { paint } from "./hall/colours.ts";
 import type { View } from "./hall/view.ts";
 import { type Books, inMoney, newsOf } from "./money.ts";
 import { type Moves, placeOf } from "./moves.ts";
+import type { WarehouseAt } from "./shelves.ts";
 import type { Factory, Square } from "./simulator.ts";
+import { aboutWarehouse, emptyShelf } from "./stock.ts";
 import type { Time } from "./time.ts";
 import { bikeIn } from "./why.ts";
 import { type Sign, sentence, signsOf } from "./words.ts";
@@ -37,6 +39,7 @@ export type PictureProps = {
   factory: Factory;
   moves: Moves;
   floorOf: (minute: number) => Floor;
+  warehouseAt?: WarehouseAt; // in a factory with stock
   time: Time;
   label: string; // the picture in words, for visitors who can't see it
   chosen?: string;
@@ -62,7 +65,7 @@ type StageProps = Omit<PictureProps, "chosen" | "picture" | "onDrawn"> & {
 
 export function Stage(props: StageProps) {
   const { hall, view, onLost, books, covered, edges = EDGES, asked, onAsk, ...shown } = props;
-  const { factory, moves, floorOf, time, focus } = shown;
+  const { factory, moves, floorOf, warehouseAt, time, focus } = shown;
   const picture = useRef<Picture>(null);
   const signs = useRef<HTMLDivElement>(null);
   const [chosen, setChosen] = useState<string>();
@@ -70,6 +73,8 @@ export function Stage(props: StageProps) {
   const losses = useRef<number[]>([]);
   const [canvas, setCanvas] = useState(0); // which one
   const floor = floorOf(time.now);
+  const warehouse = warehouseAt?.(time.now);
+  const missing = warehouse && emptyShelf(factory, warehouse);
   const { columns, rows } = shape(factory);
 
   /** On a new canvas the 3D goes on at the same moment. */
@@ -147,6 +152,12 @@ export function Stage(props: StageProps) {
           signsOf(factory, floor).map((sign) => (
             <SignAbove key={sign.of} {...sign} isBack={isBack(sign.of)} />
           ))}
+        {hall && missing && !focus?.heat && (
+          <SignAbove
+            {...{ of: WAREHOUSE, kind: "broken", text: missing, short: missing }}
+            isBack={isBack(WAREHOUSE)}
+          />
+        )}
         {(hall || !focus?.heat) &&
           focus?.notes.map((note) => <NoteAbove key={note.of} {...note} />)}
         {!isCalm() &&
@@ -165,7 +176,11 @@ export function Stage(props: StageProps) {
             ),
           )}
         <Chooser {...{ factory, chosen, setChosen, onAsk }}>
-          {chosen && chosen !== asked ? sentence({ factory, moves, floor }, chosen) : undefined}
+          {chosen === undefined || chosen === asked
+            ? undefined
+            : chosen === WAREHOUSE
+              ? warehouse && aboutWarehouse(factory, warehouse)
+              : sentence({ factory, moves, floor }, chosen)}
         </Chooser>
       </div>
     </div>
@@ -240,13 +255,15 @@ function Chooser(props: {
     if (step === undefined) return;
     event.preventDefault();
     event.stopPropagation(); // the camera has the same keys
-    let [row, column] = placeOf(factory, last.current);
+    // The warehouse is behind the first row.
+    let [row, column] = last.current === WAREHOUSE ? [0, 2] : placeOf(factory, last.current);
     do {
       row += step[0];
       column += step[1];
     } while (squares[row]?.[column] === ".");
     const next = squares[row]?.[column];
-    if (next !== undefined && !["#", "IN", "OUT"].includes(next)) setChosen(next);
+    if (row === 0 && factory.materials) setChosen(WAREHOUSE);
+    else if (next !== undefined && !["#", "IN", "OUT"].includes(next)) setChosen(next);
   };
   return (
     <button
@@ -278,12 +295,12 @@ export function Hall(
   props: PictureProps &
     Required<Pick<StageProps, "hall" | "view" | "onLost" | "covered" | "edges">>,
 ) {
-  const { factory, moves, floorOf, time, label, chosen, focus, picture, onDrawn } = props;
-  const { hall, view, onLost, covered, edges } = props;
+  const { factory, moves, floorOf, warehouseAt, time, label, chosen, focus } = props;
+  const { hall, view, onLost, covered, edges, picture, onDrawn } = props;
   const { listen } = time;
   const canvas = useRef<HTMLCanvasElement>(null);
-  const shown = useRef({ factory, moves, floorOf, chosen, focus });
-  shown.current = { factory, moves, floorOf, chosen, focus };
+  const shown = useRef({ factory, moves, floorOf, warehouseAt, chosen, focus });
+  shown.current = { factory, moves, floorOf, warehouseAt, chosen, focus };
   const right = useRef(covered);
 
   useEffect(() => {

@@ -5,6 +5,7 @@ import { type Cart, cartsAt, exitSpot } from "../carts.ts";
 import type { Floor, Machine } from "../day.ts";
 import { middleOf } from "../focus.ts";
 import { type Job, latest, type Moves, type Order } from "../moves.ts";
+import type { WarehouseAt } from "../shelves.ts";
 import type { Factory } from "../simulator.ts";
 import type { Walks } from "../walks.ts";
 import type { BikeOn } from "./machines.ts";
@@ -24,6 +25,8 @@ export type Moment = {
   walks: Walks;
   camera: Camera;
   heat?: Map<string, number>; // of the week, by sign: then nothing else is orange
+  warehouseAt?: WarehouseAt;
+  chosen?: string; // see view.ts
 };
 
 /** Where a thing is, and how it is turned. */

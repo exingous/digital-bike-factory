@@ -80,8 +80,10 @@ export class Building {
     const [x, z] = [(left + right) / 2, (back + front) / 2];
     // Along the left wall one walks from the front to the back.
     const doors = ["IN", "OUT"].map((sign) => front - middleOf(factory, sign)[1]);
+    // To the warehouse behind the hall, from the last aisle that ends at the back wall.
+    const gates = factory.materials ? [factory.squares[1].lastIndexOf(".") + 0.5 - left] : [];
     const sides: [length: number, at: Spot, turn: number, doors: number[]][] = [
-      [wide, [x, 0, back], 0, []],
+      [wide, [x, 0, back], 0, gates],
       [wide, [x, 0, front], Math.PI, []],
       [deep, [left, 0, z], Math.PI / 2, doors],
       [deep, [right, 0, z], -Math.PI / 2, []],
@@ -124,7 +126,7 @@ export class Building {
 }
 
 /** Flat things of one colour, joined into one. */
-function painted(colour: string, high: number, pieces: Rectangle[]): THREE.Mesh {
+export function painted(colour: string, high: number, pieces: Rectangle[]): THREE.Mesh {
   const shapes = pieces.map(([x, z, wide, deep]) =>
     new THREE.PlaneGeometry(wide, deep).rotateX(-Math.PI / 2).translate(x, high, z),
   );
@@ -175,7 +177,7 @@ function namesOf(factory: Factory): Name[] {
 }
 
 /** Letters painted on the floor. */
-function written(text: string): { mesh: THREE.Mesh; wide: number } {
+export function written(text: string): { mesh: THREE.Mesh; wide: number } {
   const canvas = document.createElement("canvas");
   const pen = canvas.getContext("2d") as CanvasRenderingContext2D;
   const size = 160; // pixels: sharp also from near

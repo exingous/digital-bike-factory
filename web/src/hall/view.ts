@@ -4,8 +4,9 @@
 import * as THREE from "three";
 import { cartsAt, type Point } from "../carts.ts";
 import type { Floor } from "../day.ts";
-import { type Focus, middleOf, spotOf, thingAt } from "../focus.ts";
+import { type Focus, middleOf, spotOf, thingAt, WAREHOUSE } from "../focus.ts";
 import { MINUTES_PER_DAY, type Moves } from "../moves.ts";
+import type { WarehouseAt } from "../shelves.ts";
 import type { Factory, Square } from "../simulator.ts";
 import { type Walks, walksOf } from "../walks.ts";
 import { bikeIn } from "../why.ts";
@@ -22,6 +23,7 @@ import { People } from "./people.ts";
 import { Crowd, type Materials, Model, placed } from "./shapes.ts";
 import { Spotlight } from "./spotlight.ts";
 import { Van } from "./van.ts";
+import { Warehouse } from "./warehouse.ts";
 
 const HEAD = 0.5; // above a machine: there its sign stands
 
@@ -32,6 +34,7 @@ export type Scene = {
   speed: number;
   moves: Moves;
   floorOf: (minute: number) => Floor;
+  warehouseAt?: WarehouseAt; // in a factory with stock
   chosen?: string; // the sign of a machine or an area: it gets an edge
   focus?: Focus;
 };
@@ -45,11 +48,12 @@ export class View {
   private readonly edge: Crowd; // around what is chosen
   private readonly kinds = new Map<string, Kind>(); // of machines that were here
   private large?: LargeModels | "comes"; // only for a factory that has some
-  private factory!: Factory; // these five: see `furnish`
+  private factory!: Factory; // these six: see `furnish`
   private inside = new THREE.Group();
   private building!: Building;
   private carts!: Carts;
   private parts: { group: THREE.Group; draw(moment: Moment): void }[] = [];
+  private warehouse?: Warehouse; // in a factory with stock
   private spotlight!: Spotlight;
   private walks: Walks = { workers: [], mechanics: [] };
   private worked = 3; // seconds that the machines have moved
@@ -93,12 +97,14 @@ export class View {
     const places = new Places(factory, models);
     this.building = new Building(factory, materials);
     this.carts = new Carts(factory, materials);
+    this.warehouse = factory.materials && new Warehouse(factory, materials);
     this.parts = [
       new Areas(factory, places, materials),
       new Machinery(factory, places, models, materials),
       new Bikes(factory, places, models, materials),
       new People(factory, models, materials),
       new Van(factory, materials),
+      ...(this.warehouse ? [this.warehouse] : []),
     ];
     this.spotlight = new Spotlight(factory, materials);
     this.scene.remove(this.inside);
@@ -134,8 +140,9 @@ export class View {
       Math.max(squares.length / 2 - 0.8, 3.2),
     ];
     const [x, z] = [squares[0].length / 2, squares.length / 2 + 0.1];
+    const start = factory.materials ? Math.min(z - deep, -0.7) : z - deep; // with its warehouse
     const corners = [x - wide, x + wide].flatMap((x) =>
-      [z - deep, z + deep].map((z) => new THREE.Vector3(x, 0, z)),
+      [start, z + deep].map((z) => new THREE.Vector3(x, 0, z)),
     );
     this.eye.lookAt(corners, middle);
   }
@@ -198,10 +205,11 @@ export class View {
       speed: scene.speed,
       seconds: passed,
       heat: focus?.heat,
+      ...{ chosen, warehouseAt: scene.warehouseAt },
     };
     for (const part of this.parts) part.draw(moment);
     this.edge.empty();
-    if (chosen && bikeIn(chosen) === undefined) {
+    if (chosen && chosen !== WAREHOUSE && bikeIn(chosen) === undefined) {
       const [x, z] = middleOf(this.factory, chosen);
       this.edge.add(placed([x, 0, z]));
     }
@@ -243,8 +251,11 @@ export class View {
         : last && spotOf(factory, last.moves, bike, last.now);
     if (at === undefined) return undefined;
     const isMachine = factory.machines.some(({ sign }) => sign === thing);
-    const high = isMachine || bike !== undefined ? HEAD : 0.3;
-    const point = new THREE.Vector3(at[0], high, at[1] - 0.1).project(this.eye.camera);
+    const shelves = thing === WAREHOUSE ? this.warehouse : undefined;
+    const high = shelves ? 1.02 : isMachine || bike !== undefined ? HEAD : 0.3;
+    const point = new THREE.Vector3(shelves?.signAt ?? at[0], high, at[1] - 0.1).project(
+      this.eye.camera,
+    );
     const [width, height] = this.size;
     return [((point.x + 1) / 2) * width, ((1 - point.y) / 2) * height];
   }
