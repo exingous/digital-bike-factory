@@ -26,7 +26,6 @@ use crate::training_file::FactoryToLearn;
 use crate::value::{Value, entries};
 use crate::waiting::Person;
 use crate::warehouse::{Pile, Shelf, Warehouse};
-use crate::weighted_sum::Weights;
 use wasm_bindgen::prelude::*;
 
 // `#[wasm_bindgen]` asks for the JavaScript that connects the function to the page.
@@ -708,7 +707,7 @@ fn read_rule(rule: &JsValue) -> Result<Rule, String> {
         return Rule::simple(&String::from_js(rule)?);
     }
     if rule.is_array() {
-        return Weights::new(Vec::from_js(rule)?).map(Rule::WeightedSum);
+        return Rule::with_weights(Vec::from_js(rule)?);
     }
     if JsValue::from_str("numbers").js_in(rule) {
         let numbers: Vec<f32> = key(rule, "numbers")?;

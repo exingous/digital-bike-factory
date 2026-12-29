@@ -1050,6 +1050,12 @@ Rejected: B, nothing gets done in it, and small factories learn at the machine; 
 Where from: the numbers are invented, no page gave real ones; that work gets slower for a while is known.
 Consequences: + the brain can make the team stronger / − a cost now for a gain much later is hard to learn, and in a run without ill people a lesson brings nothing (+$111 ± 298 a week,
 research_notes/people) · Revisit if: after the training nobody ever teaches, although people are ill by chance (D-070).
+Built, part 1 (E20-S03): the rule, on only in data/factory-with-lessons.json. A lesson is a whole job that somebody learns along with: 20 of them, each job 50% longer, then alone at 0.7 of the usual speed, up to
+1.0 after 100 jobs. All four numbers are invented. Only within a shift, not at large machines, and nobody learns to be a mechanic. A player made by hand who teaches one more person to sand in each shift earns
+$1,650 ± 287 a week more.
+Built, part 2: the network and the genetic algorithm find out by themselves whom to teach, from ten facts. In the tiny factory 5 of 5 genetic algorithms and 6 of 12 networks did. In the full one, with the expert
+rule for everything else, 2 of 4 trainings did and earned $2,242 ± 498 and $2,146 ± 470 a week more, with one more person to sand in each shift and one to bend. The others teach nobody.
+Learned: the question comes about 21,000 times in a run, so it needs a clear yes. When any sum above 0 was one, all 48 random starts taught too much and lost $24,125 ± 4,057 a week.
 
 ## D-070 · People are ill by chance during a run
 Status: accepted · 2026-12-27 · Decided by: Leo (yes), Claude (the numbers) · Resolves: Q27 · Changes: D-064 (illness was only a what-if)
