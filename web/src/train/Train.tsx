@@ -68,10 +68,16 @@ export function Train(props: { file: FactoryFile; past?: PastOrders; canPlay: bo
 function Begin(props: { factory: FactoryFile; canPlay: boolean; onBack?: () => void }) {
   const { factory, canPlay, onBack } = props;
   const [who, setWho] = useState<Who>("neural network");
+  const { training, other } = useSyncExternalStore(trainer.subscribe, trainer.now);
+  const isForgotten = [training, other].some((one) => one && whoLearns(one.learned) === who);
   return (
     <>
       {onBack ? (
-        <p>This forgets what the last one has learned, unless you save it first.</p>
+        <p>
+          {isForgotten
+            ? `This forgets what the last ${who} has learned, unless you save it first.`
+            : "What has been learned so far is kept, to compare both."}
+        </p>
       ) : (
         <p>
           It plays made-up weeks in your factory, again and again, and keeps what earned more. The

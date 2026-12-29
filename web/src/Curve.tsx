@@ -16,6 +16,9 @@ type Props = {
   playing?: number; // the generation that runs the factory
   onChoose?: (generation: number) => void;
   slider?: string; // what the slider says to people who hear the page
+  /** Another one that learned, to compare. `points`: where each value stands, in generations of this one. */
+  beside?: { name: string; points: [generation: number, value: number][] };
+  name?: string; // of the training, at the end of its line
   /** A point on each generation that can be chosen, where not all can. */
   marksKept?: boolean;
   /** While there is no training: a value to leave room for, and what to say. */
@@ -31,7 +34,7 @@ const THUMB = 9; // half of the point of the slider
 export function Curve(props: Props) {
   const { title, aim, others, training, end, playing, onChoose, marksKept, empty, children } =
     props;
-  const { unit = "generation", first = 0 } = props;
+  const { unit = "generation", first = 0, beside, name = `last ${unit}` } = props;
   const place = useRef<HTMLDivElement>(null);
   const id = useId(); // two curves can be on a page at once
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
@@ -48,21 +51,29 @@ export function Curve(props: Props) {
   const last = values.length - 1;
 
   const isNarrow = width < 560;
-  const right = width - (isNarrow ? 18 : 198); // the names stand there
+  const key = beside && !isNarrow ? 18 : 0; // a piece of the line before each name, to tell two apart
+  const right = width - (isNarrow ? 18 : 198 + key); // the names stand there
   const bottom = height - BOTTOM;
   // Close up: only around the others and the best, where a small difference can be seen.
   const canBeClose = values.length > 1 && lines.length > 0;
-  const shown = isClose && canBeClose ? [...lines, Math.max(...values)] : [...lines, ...values];
+  const its = beside?.points.map(([, value]) => value) ?? [];
+  const both = [...values, ...its];
+  const shown = isClose && canBeClose ? [...lines, Math.max(...both)] : [...lines, ...both];
   if (!training && empty?.value !== undefined) shown.push(empty.value);
   const [low, high, step] = scale(shown, height / 44);
   const x = (generation: number) => LEFT + ((right - LEFT) * generation) / end;
   const y = (value: number) => bottom - ((bottom - TOP) * (value - low)) / (high - low);
 
-  const names = apart([
-    ...others.map(({ name, value }) => ({ name, value, at: y(value) })),
-    ...(training ? [{ name: `last ${unit}`, value: values[last], at: y(values[last]) }] : []),
-  ]);
+  const ends = [
+    ...(training ? [{ name, value: values[last], line: "network" }] : []),
+    ...(beside && its.length
+      ? [{ name: beside.name, value: its[its.length - 1], line: "beside" }]
+      : []),
+  ];
+  const lined = others.map((one) => ({ ...one, line: `other ${lineOf(one.name)}` }));
+  const names = apart([...lined, ...ends].map((one) => ({ ...one, at: y(one.value) })));
   const at = pointed === null || pointed > last ? null : pointed;
+  const itsAt = at === null ? undefined : beside?.points.findLast(([place]) => place <= at)?.[1];
   const point = ({ clientX, currentTarget, type }: PointerEvent<SVGSVGElement>) => {
     const from = currentTarget.getBoundingClientRect().left;
     const wanted = Math.round(((clientX - from - LEFT) / (right - LEFT)) * end);
@@ -94,9 +105,12 @@ export function Curve(props: Props) {
         )}
         {isNarrow && (
           <ul className="names">
-            {others.map(({ name, value }) => (
+            {[...lined, ...(beside ? ends : [])].map(({ name, value, line }) => (
               <li key={name}>
-                <Sample kind={name} /> {name} <b>{amount(value, aim)}</b>
+                <svg className="sample" viewBox="0 0 28 8" aria-hidden="true">
+                  <line className={line} x1={0} x2={28} y1={4} y2={4} />
+                </svg>{" "}
+                {name} <b>{amount(value, aim)}</b>
               </li>
             ))}
           </ul>
@@ -142,6 +156,16 @@ export function Curve(props: Props) {
                 y2={y(value)}
               />
             ))}
+            {beside && (
+              <g clipPath={`url(#${id}inside)`}>
+                <polyline
+                  className="beside"
+                  points={beside.points
+                    .map(([place, value]) => `${x(place).toFixed(1)},${y(value).toFixed(1)}`)
+                    .join(" ")}
+                />
+              </g>
+            )}
             {training && (
               <g clipPath={`url(#${id}inside)`}>
                 <polyline
@@ -178,10 +202,15 @@ export function Curve(props: Props) {
               </g>
             )}
             {!isNarrow &&
-              names.map(({ name, value, at }) => (
-                <text key={name} className="label" x={right + 14} y={at + 4}>
-                  <tspan className="value">{amount(value, aim)}</tspan> {name}
-                </text>
+              names.map(({ name, value, at, line }) => (
+                <g key={name}>
+                  {key > 0 && (
+                    <line className={line} x1={right + 12} x2={right + 26} y1={at} y2={at} />
+                  )}
+                  <text className="label" x={right + 14 + key} y={at + 4}>
+                    <tspan className="value">{amount(value, aim)}</tspan> {name}
+                  </text>
+                </g>
               ))}
             {at !== null && (
               <g className="pointed">
@@ -212,6 +241,7 @@ export function Curve(props: Props) {
         {at !== null && (
           <output className="pointed" style={{ left: Math.min(Math.max(x(at), 70), width - 70) }}>
             <b>{amount(values[at], aim)}</b> {unit} {(at + first).toLocaleString("en")}
+            {itsAt !== undefined && ` · ${beside?.name} ${amount(itsAt, aim)}`}
           </output>
         )}
         {!training && empty && width > 0 && (
@@ -235,28 +265,20 @@ function nextKept(training: Learned, from: number, wanted: number): number {
 /** Told apart by the kind of line, not by a colour. */
 const lineOf = (name: string) => (name === "expert rule" ? "dotted" : "dashed");
 
-function Sample({ kind }: { kind: string }) {
-  return (
-    <svg className="sample" viewBox="0 0 28 8" aria-hidden="true">
-      <line className={`other ${lineOf(kind)}`} x1={0} x2={28} y1={4} y2={4} />
-    </svg>
-  );
-}
-
-function niceStep(atLeast: number): number {
+export function niceStep(atLeast: number): number {
   const size = 10 ** Math.floor(Math.log10(atLeast));
   return size * ([1, 2, 5].find((times) => times * size >= atLeast) ?? 10);
 }
 
 /** From below the lowest value to above the highest, in round steps. */
-function scale(values: number[], lines: number): [low: number, high: number, step: number] {
+export function scale(values: number[], lines: number): [low: number, high: number, step: number] {
   const [lowest, highest] = values.length ? [Math.min(...values), Math.max(...values)] : [0, 1];
   const step = niceStep((highest - lowest || Math.abs(highest) || 1) / Math.max(lines, 2));
   const low = Math.floor(lowest / step) * step;
   return [low === lowest ? low - step : low, Math.ceil(highest / step + 0.1) * step, step];
 }
 
-function ticks(from: number, to: number, step: number): number[] {
+export function ticks(from: number, to: number, step: number): number[] {
   const count = Math.floor((to - from) / step + 0.001) + 1;
   return Array.from({ length: count }, (_, place) => from + place * step);
 }

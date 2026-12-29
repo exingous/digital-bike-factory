@@ -29,8 +29,15 @@ const RUNS = [...judgingRuns()];
 const UNSEEN = [...unseenRuns()];
 const NUMBERS_PER_GAME = 5; // `Played` in rust/src/training.rs
 
+/** What has been tried in a round: the profit of a week of each who has played, in the order in which they
+ * were done. `of`: how many there are. */
+export type Tries = { round: number; of: number; profits: number[] };
+
 export type State = {
   training?: Kept;
+  /** The last one of the other kind. */
+  other?: Kept;
+  tries?: Tries;
   doing: "nothing" | "learning" | "on a break" | "in a test";
   /** How much of this round, or of the test, is played, from 0 to 1. */
   part: number;
@@ -61,8 +68,8 @@ class Trainer {
   private readonly listeners = new Set<() => void>();
 
   constructor() {
-    kept().then((training) => {
-      if (this.state.training === undefined) this.tell({ training });
+    kept().then(([training, other]) => {
+      if (this.state.training === undefined) this.tell({ training, other });
     });
   }
 
@@ -72,12 +79,18 @@ class Trainer {
   };
   readonly now = () => this.state;
 
+  /** The last one of this kind, or of the other one. */
+  private last(who: Who, isThis = true): Kept | undefined {
+    const { training, other } = this.state;
+    return [training, other].find((one) => one && (whoLearns(one.learned) === who) === isThis);
+  }
+
   /** From nothing. The same training again would learn the same, so it gets the next number for its luck. */
   begin(who: Who, factory: FactoryFile): void {
-    const last = this.state.training?.learned.about.seed;
+    const seed = this.last(who)?.learned.about.seed;
     this.leave();
-    const learned: Learned = beginTraining(who, factory, Number(last ?? 0) + 1);
-    this.tell({ training: { learned } });
+    const learned: Learned = beginTraining(who, factory, Number(seed ?? 0) + 1);
+    this.tell({ training: { learned }, other: this.last(who, false), tries: undefined });
     this.goOn(factory);
   }
 
@@ -85,6 +98,7 @@ class Trainer {
     try {
       const learned = readLearned(text, factory);
       this.leave();
+      this.tell({ other: this.last(whoLearns(learned), false), tries: undefined });
       this.keep({ learned });
       this.test(factory);
     } catch (error) {
@@ -191,7 +205,7 @@ class Trainer {
   private async learn(crew: Crew): Promise<void> {
     if (this.state.training === undefined) return;
     const { about, now, generations } = this.state.training.learned;
-    let [games] = await crew.all("goOn", { about, now }, generations.length);
+    let [{ games, players }] = await crew.all("goOn", { about, now }, generations.length);
     let { learned, expert, test } = await this.withExpert(crew, this.state.training);
     let began = crew.milliseconds();
     let played = 0; // of this round
@@ -199,16 +213,28 @@ class Trainer {
       // A round is two parts: a lesson, then the weeks that judge it.
       const here = played;
       const all = here + games + (here === 0 && games > RUNS.length ? RUNS.length : 0);
+      // In a lesson, what each one earned is shown as soon as all of its games are played.
+      const [inRound, of, runs] = [roundsOf(learned) + 1, players, games / players];
+      const [sums, left] = [new Array(of).fill(0), new Array(of).fill(runs)];
+      const profits: number[] = [];
+      const tries = () => (of > 1 ? { round: inRound, of, profits: [...profits] } : undefined);
       const answers = await crew.share(
         games,
-        (helper, game) => helper.ask("play", game),
-        (done) => this.say((here + done) / all),
+        async (helper, game) => {
+          const answer = await helper.ask("play", game);
+          const one = Math.floor(game / runs); // who played it
+          sums[one] += answer[0]; // the profit is the first of the numbers
+          if (--left[one] === 0) profits.push(sums[one] / runs);
+          return answer;
+        },
+        (done) => this.say((here + done) / all, tries()),
       );
+      if (of > 1) this.tell({ tries: tries() });
       played += games;
       const numbers = new Float64Array(games * NUMBERS_PER_GAME);
       for (const [game, answer] of answers.entries()) numbers.set(answer, game * NUMBERS_PER_GAME);
       const [next] = await crew.all("learn", numbers);
-      games = next.games;
+      ({ games, players } = next);
       if (next.over === undefined) continue;
       const seconds = Math.round((crew.milliseconds() - began) / 100) / 10;
       const round = { ...next.over.round, seconds };
@@ -230,11 +256,11 @@ class Trainer {
 
   /** Not after each game: some take a millisecond. */
   private said = 0;
-  private say(part: number): void {
+  private say(part: number, tries?: Tries): void {
     const now = performance.now();
     if (now - this.said < 200) return;
     this.said = now;
-    this.tell({ part });
+    this.tell(tries ? { part, tries } : { part });
   }
 
   private tell(news: Partial<State>): void {

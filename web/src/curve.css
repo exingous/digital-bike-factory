@@ -65,6 +65,13 @@
   stroke-linejoin: round;
   stroke-linecap: round;
 }
+.beside {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  opacity: 0.55;
+}
 .dot {
   fill: var(--accent);
   stroke: #fff;

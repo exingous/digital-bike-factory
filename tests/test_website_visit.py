@@ -16,6 +16,7 @@ from itertools import islice
 from pathlib import Path
 from typing import Any
 
+import bikefactory_core
 import pytest
 from random_days import m3_when_full
 from what_happened import money_at, numbers_at, play
@@ -35,6 +36,7 @@ from bikefactory.rules import (
     load_network,
 )
 from bikefactory.runs import Runs
+from bikefactory.runs import training as training_runs
 from bikefactory.simulator import (
     DeliveryEvent,
     JobEvent,
@@ -877,6 +879,33 @@ def test_a_factory_is_trained_on_the_page_as_in_the_terminal_and_the_file_goes_o
     assert without_seconds(further) == without_seconds(trained_with(further).model_dump_json())
 
 
+def as_written(profit: float, on_time: float, hours: float, changes: float) -> list[str]:
+    """As the large view of a training has a week: money in whole dollars, halves rounded up."""
+    whole = [math.floor(number + 0.5) for number in (100 * on_time, hours, changes)]
+    money = amount(100 * profit, "$", 0).replace("−", "-")
+    return [money, f"{whole[0]}%", f"{whole[1]} h", f"{whole[2]:,}"]
+
+
+def a_round(one: Any) -> list[str]:
+    """Of the file of a training."""
+    return as_written(one.profit, one.on_time, one.hours_in_factory, one.colour_changes)
+
+
+# My factory, with the training panel open and a saved training to choose.
+TRAINING = (
+    MAKER
+    + TRAINER
+    + """
+      await until(isPlayed);
+      (named("My factory") ?? named("Create my factory")).click();
+      await until(() => inTraining(""));
+      inTraining("").open = true;
+      const view = () => one("dialog.watching");
+      const slider = "dialog.watching input[type=range]";
+"""
+)
+
+
 def test_the_large_view_of_a_training_has_the_numbers_of_its_file_for_the_chosen_round(
     website: Path, small_file: Path
 ) -> None:
@@ -890,24 +919,20 @@ def test_the_large_view_of_a_training_has_the_numbers_of_its_file_for_the_chosen
         for one in older["generations"]
     ]
     steps = (
-        MAKER
-        + TRAINER
-        + f"""
+        f"""
       localStorage.setItem("my-factory", {json.dumps(small_file.read_text("utf-8"))});
-      await until(isPlayed);
-      (named("My factory") ?? named("Create my factory")).click();
-      await until(() => inTraining(""));
-      inTraining("").open = true;
+      """
+        + TRAINING
+        + f"""
       await until(() => named("Open a saved one") && !named("Open a saved one").disabled);
-      const view = () => one("dialog.watching");
       const note = () => seen.push({{ said: view().querySelector(".said").textContent,
         rows: rowsOf("dialog.watching"), words: view().innerText }});
       await openTraining({json.dumps(file)});
       await isTested();
       await press("See how it learns");
       note();
-      await until(() => one("dialog.watching input[type=range]"));  // once the curve has its size
-      slide("dialog.watching input[type=range]", 0);
+      await until(() => one(slider));  // once the curve has its size
+      slide(slider, 0);
       await pause(0.2);
       note();
       view().querySelector("button").click();  // "Close"
@@ -926,18 +951,12 @@ def test_the_large_view_of_a_training_has_the_numbers_of_its_file_for_the_chosen
     )
     assert expert.profit is not None
 
-    def written(profit: float, on_time: float, hours: float, changes: float) -> list[str]:
-        """As the table has a week: money in whole dollars, halves rounded up."""
-        whole = [math.floor(number + 0.5) for number in (100 * on_time, hours, changes)]
-        money = amount(100 * profit, "$", 0).replace("−", "-")
-        return [money, f"{whole[0]}%", f"{whole[1]} h", f"{whole[2]:,}"]
-
-    theirs = written(expert.profit, expert.on_time, expert.hours_in_factory, expert.colour_changes)
+    theirs = as_written(
+        expert.profit, expert.on_time, expert.hours_in_factory, expert.colour_changes
+    )
     for seen, number in ((last, 3), (first, 1)):
         its = training.generations[number - 1]
-        assert its.on_time is not None and its.hours_in_factory is not None
-        assert its.colour_changes is not None
-        mine = written(its.profit, its.on_time, its.hours_in_factory, its.colour_changes)
+        mine = a_round(its)
         assert [row[1] for row in seen["rows"]] == [f"Round {number}", *mine]
         assert [row[2] for row in seen["rows"]] == ["Expert rule", *theirs]
         rounds = "1 round" if number == 1 else f"{number} rounds"
@@ -947,6 +966,96 @@ def test_the_large_view_of_a_training_has_the_numbers_of_its_file_for_the_chosen
         assert f"earns {'more' if more > 0 else 'less'} than the expert rule." in seen["said"]
     assert [row[1] for row in without["rows"]] == ["Round 3", last["rows"][1][1], "–", "–", "–"]
     assert "saved when only the money of a round was kept" in without["words"]
+
+
+def test_each_dot_is_what_one_candidate_earned_in_the_round_that_is_played(
+    website: Path, small_file: Path
+) -> None:
+    small = load_factory(small_file)
+    *_, training = islice(evolve(small, begin_evolution(small, seed=1), cores=3), 2)
+    steps = (
+        f"""
+      localStorage.setItem("my-factory", {json.dumps(small_file.read_text("utf-8"))});
+      """
+        + TRAINING
+        + f"""
+      await until(() => named("Open a saved one") && !named("Open a saved one").disabled);
+      await openTraining({json.dumps(training.model_dump_json())});
+      await isTested();
+      await press("See how it learns");
+      let found;  // the first time that all of them are there, and in which round
+      new MutationObserver(() => {{
+        const all = [...document.querySelectorAll("dialog.watching .tried circle")];
+        if (all.length === 60) found ??= {{ dots: all.map((one) => one.textContent),
+          round: all[0].closest("svg").getAttribute("aria-label"), words: view().innerText }};
+      }}).observe(document.body, {{ childList: true, subtree: true }});
+      named("Go on").click();
+      await until(() => found);
+      seen.push(found);
+    """
+    )
+
+    [seen] = visit(website, "?view=flat", steps)
+
+    # The same round in Python: 60 candidates, 2 runs each. A quick computer may be past round 3.
+    number = int(seen["round"].split()[-1])
+    *_, training = [training, *islice(evolve(small, training, cores=3), number - 3)]
+    file: Any = {"about": dict(training.about), "now": training.now.model_dump()}
+    factory = small.model_dump(mode="json")
+    with training_runs(small):  # the lock on the test runs
+        games = bikefactory_core.Training(factory, list(JUDGING_WEEKS), file, number - 1).play(3)
+    earned = [(one[0] + other[0]) / 2 for one, other in zip(games[::2], games[1::2], strict=True)]
+    assert len(set(earned)) > 30  # they really differ
+    theirs = [f"{as_written(profit, 0, 0, 0)[0]} a week" for profit in earned]
+    assert sorted(dot.replace("−", "-") for dot in seen["dots"]) == sorted(theirs)
+    assert "60 rivals" in seen["words"]
+
+
+def test_the_last_training_of_each_kind_is_kept_and_compared_after_the_same_practice(
+    website: Path, small_file: Path
+) -> None:
+    small = load_factory(small_file)
+    *_, network = islice(learn(small, begin(small, seed=1), cores=3), 5)  # rounds 0 to 4
+    *_, genetic = islice(evolve(small, begin_evolution(small, seed=1), cores=3), 2)
+    files = [json.dumps(one.model_dump_json()) for one in (network, genetic)]
+    steps = (
+        f"""
+      localStorage.setItem("my-factory", {json.dumps(small_file.read_text("utf-8"))});
+      """
+        + TRAINING
+        + f"""
+      if (!sessionStorage.getItem("again")) {{
+        for (const file of [{", ".join(files)}]) {{
+          await until(() => named("Open a saved one") && !named("Open a saved one").disabled);
+          await openTraining(file);
+          await isTested();
+        }}
+        await pause(1);  // until the browser has kept them
+        sessionStorage.setItem("again", "yes");
+        location.reload();
+        await pause(60);
+      }}
+      await press("See how it learns");
+      const note = () => seen.push({{ rows: rowsOf("dialog.watching"), words: view().innerText,
+        curves: view().querySelectorAll("polyline.network, polyline.beside").length }});
+      await until(() => one(slider));  // once the curve has its size
+      note();
+      slide(slider, 0);
+      await pause(0.2);
+      note();
+    """
+    )
+
+    last, first = visit(website, "?view=flat", steps)
+
+    # A round is 360 weeks of orders for both: 60 pairs of copies with 3 weeks, 60 rivals with 6.
+    for seen, number in ((last, 2), (first, 1)):
+        assert seen["curves"] == 2
+        assert f"After {360 * number} weeks of practice each" in seen["words"]
+        header, *rows = seen["rows"]
+        assert header[1:] == ["Genetic algorithm", "Neural network", "Expert rule"]
+        assert [row[1] for row in rows] == a_round(genetic.generations[number - 1])
+        assert [row[2] for row in rows] == a_round(network.generations[number])
 
 
 def test_a_page_from_before_an_update_loads_itself_again_but_only_once(

@@ -13,6 +13,10 @@ let judge: Judge;
 let training: Training;
 let absence: Absence;
 
+/** So many games, and so many who play them. */
+type Needed = { games: number; players: number };
+const needed = (): Needed => ({ games: training.games(), players: training.players() });
+
 /** What the page can ask, see crew.ts. */
 const answers = {
   enter(file: FactoryFile): void {
@@ -23,18 +27,18 @@ const answers = {
   /** What somebody's week in this tuning run brings. */
   week: (rule: unknown, run: number): Week => judge.week(rule, run),
 
-  /** Goes on from there. Answers how many games it needs, as `learn` does. */
-  goOn(file: Pick<Learned, "about" | "now">, rounds: number): number {
+  /** Goes on from there. Answers what it needs now, as `learn` does. */
+  goOn(file: Pick<Learned, "about" | "now">, rounds: number): Needed {
     training = new Training(factory, file, rounds);
-    return training.games();
+    return needed();
   },
 
   play: (game: number): Float64Array => training.play(game, game + 1),
 
   /** `played`: the numbers of all games, one after the other. `over`: the round that is over with them. */
-  learn(played: Float64Array): { games: number; over?: { round: Round; now: object } } {
+  learn(played: Float64Array): Needed & { over?: { round: Round; now: object } } {
     const round: Round | undefined = training.goOn(played);
-    return { games: training.games(), over: round && { round, now: training.now() } };
+    return { ...needed(), over: round && { round, now: training.now() } };
   },
 
   /** What it means without this person. Answers how many games it needs. `days`: undefined for good. */
