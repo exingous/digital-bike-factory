@@ -1,0 +1,42 @@
+nearest {(0, 0.3): 30648, (0, 1): 30816, (0, 3): 30606, (0.3, 0.3): 31443, (0.3, 1): 31616, (0.3, 3): 31523, (1, 0.3): 31719, (1, 1): 32065, (1, 3): 31848, (3, 0.3): 30980, (3, 1): 31670, (3, 3): 31513} best (1, 1)
+beside {(0, 0.3): 31685, (0, 1): 31886, (0, 3): 31607, (0.3, 0.3): 32218, (0.3, 1): 32563, (0.3, 3): 32429, (1, 0.3): 32439, (1, 1): 33121, (1, 3): 32485, (3, 0.3): 31776, (3, 1): 32422, (3, 3): 32106} best (1, 1)
+small, fresh runs 43001 to 43300: today, old settings 33,098
+nearest   (1, 1): +0 ± 0
+nearest   (1, 1): +0 ± 0
+beside    (1, 1): +975 ± 165
+beside    (1, 1): +975 ± 165
+# small, places -, expert, runs 44001 to 44060, all days beside earns 33,100 a week
+always nearest                                            -1,117 ± 282
+always beside + place to colour on a machine              +389 ± 226
+always beside, then elsewhere, 3/4 kept                   -26 ± 209
+best rule for each run, afterwards (4)                    +620 ± 180
+the same with 3 rules that mean nothing                   +572 ± 148
+best rule for each day, afterwards                        +1,233 ± 204
+124s
+the same with rules that mean nothing                     +1,130 ± 170
+  difference of the two +103 ± 111
+# small, places -, network, runs 44001 to 44030, all days beside earns 46,450 a week
+always nearest                                            -788 ± 315
+always beside + place to colour on a machine              -69 ± 136
+always beside, then elsewhere, 3/4 kept                   -76 ± 109
+best rule for each run, afterwards (4)                    +144 ± 69
+the same with 3 rules that mean nothing                   +183 ± 80
+best rule for each day, afterwards                        +513 ± 135
+229s
+the same with rules that mean nothing                     +508 ± 111
+  difference of the two +6 ± 59
+# mega, places -, expert, runs 44001 to 44016, all days nearest earns 224,107 a week
+always beside                                             -10,762 ± 3,904
+best rule for each run, afterwards (2)                    +379 ± 359
+the same with 1 rules that mean nothing                   +1,014 ± 549
+best rule for each day, afterwards                        +1,383 ± 463
+298s
+the same with rules that mean nothing                     +1,990 ± 599
+  difference of the two -607 ± 679
+nearest {(0, 0.3): 180473, (0, 1): 181658, (0, 3): 181698, (0.3, 0.3): 180558, (0.3, 1): 180837, (0.3, 3): 181235, (1, 0.3): 179737, (1, 1): 180368, (1, 3): 180584, (3, 0.3): 178462, (3, 1): 178510, (3, 3): 178876} best (0, 3)
+beside {(0, 0.3): 173250, (0, 1): 174025, (0, 3): 175131, (0.3, 0.3): 173022, (0.3, 1): 173750, (0.3, 3): 175504, (1, 0.3): 172866, (1, 1): 173462, (1, 3): 174250, (3, 0.3): 174193, (3, 1): 173144, (3, 3): 172933} best (0.3, 3)
+mega, fresh runs 43001 to 43040: today, old settings 190,660
+nearest   (1, 1): +0 ± 0
+nearest   (0, 3): +1,699 ± 946
+beside    (1, 1): -7,364 ± 2,375
+beside    (0.3, 3): -6,994 ± 2,365

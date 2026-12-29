@@ -3,7 +3,7 @@ from lab import *
 which, places, n0, n, name, labels = sys.argv[1:7]
 n0, n = int(n0), int(n)
 kw = {} if places == "-" else dict(places=int(places))
-groups = {"fetch": list(RULES)[1:9], "luck": [k for k in RULES if k.startswith("luck")], "put": list(RULES)[17:23], "gets": [k for k in RULES if "place to" in k], "all": list(RULES)[1:]}
+groups = {"steps": [k for k in RULES if "only for" in k], "fetch": list(RULES)[1:9], "luck": [k for k in RULES if k.startswith("luck")], "put": list(RULES)[17:23], "gets": [k for k in RULES if "place to" in k], "all": list(RULES)[1:]}
 labels = ["nearest"] + [x for l in labels.split(";") for x in groups.get(l, [l])]
 runs = [inner(r) for r in Runs(factory(MEGA if which == "mega" else SMALL, **kw), "tuning").started(range(n0, n0 + n))]
 seasons = [r.season() for r in runs]

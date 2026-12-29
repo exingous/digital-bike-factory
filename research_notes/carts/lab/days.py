@@ -4,8 +4,8 @@ which, places, n0, n, name, base, labels = sys.argv[1:8]
 n0, n = int(n0), int(n)
 kw = {} if places == "-" else dict(places=int(places))
 real = labels.split(";")
-first, put, keep, _, gets = RULES[base]
-luck = {f"luck {k}": (first, put, keep, k, gets) for k in range(1, len(real) + 1)}
+first, put, keep, _, gets, steps = RULES[base]
+luck = {f"luck {k}": (first, put, keep, k, gets, steps) for k in range(1, len(real) + 1)}
 runs = [inner(r) for r in Runs(factory(MEGA if which == "mega" else SMALL, **kw), "tuning").started(range(n0, n0 + n))]
 rule = rule_for_rust(method_called(name).rule)
 fixed = {l: play(runs, method_called(name).rule, RULES[l]) for l in [base] + real}

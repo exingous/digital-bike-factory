@@ -1675,7 +1675,7 @@ impl Simulation {
                     let BikeState::Blocked { machine, next_step, .. } = self.floor.bikes[place].state else { continue };
                     let spot_is_free = self.floor.machines[machine].exit_spot.len() < self.inputs.factory.bikes_at_once(machine);
                     let bike = BlockedBike { bike: place, machine, next_step };
-                    if matches!(put, 1 | 3) && spot_is_free {
+                    if matches!(put, 1 | 3) && spot_is_free && (self.floor.rules.steps == 0 || self.floor.rules.steps >> step & 1 == 1) {
                         self.floor.machines[machine].exit_spot.push(place);
                         self.floor.bikes[place].state = BikeState::OnTheWay { machine, next_step, leg: Leg::Beside };
                         self.one_is_off(machine);

@@ -11,6 +11,10 @@ RULES |= {name: (0, 0, 1, 0, n) for n, name in GETS.items()}
 RULES |= {"beside + " + name: (0, 1, 1, 0, n) for n, name in GETS.items()}
 RULES |= {f"beside, luck {k}": (0, 1, 1, k, 0) for k in range(1, 9)}
 RULES |= {"elsewhere, half kept": (0, 2, 150, 0, 5), "elsewhere, 3/4 kept": (0, 2, 175, 0, 5), "beside, then elsewhere, half kept": (0, 3, 150, 0, 5), "beside, then elsewhere, 3/4 kept": (0, 3, 175, 0, 5)}
+RULES = {k: (*v, 0) for k, v in RULES.items()}
+STEPS = ["Cut", "Bend", "Weld", "Sand", "Paint", "Decals", "Wheels", "Drivetrain", "Assemble", "Test"]
+RULES |= {f"beside, only for {s}": (0, 1, 1, 0, 0, 1 << n) for n, s in enumerate(STEPS) if n}
+RULES |= {f"beside, all but {s}": (0, 1, 1, 0, 0, 1023 - (1 << n)) for n, s in enumerate(STEPS) if n}
 
 def starts(file, n0, n, **kw):
     return [r._core if hasattr(r, "_core") else r for r in Runs(factory(file, **kw), "tuning").started(range(n0, n0 + n))]

@@ -74,6 +74,8 @@ pub struct CartRules {
     /// deadline. 2: a rush order. 3, before Paint: a colour that a machine there has now. 4, before Paint: the
     /// colour that most bikes there have. 5: a bike that stands in another area, before one that blocks its machine.
     pub gets: u8,
+    /// Only bikes that go to these steps may stand beside: bit 4 is step 4. 0: all.
+    pub steps: u16,
 }
 
 impl Floor {

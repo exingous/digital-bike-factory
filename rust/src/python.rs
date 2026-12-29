@@ -346,7 +346,7 @@ mod bikefactory_core {
         py: Python<'_>,
         runs: Vec<PyRef<'_, Simulation>>,
         rule: PythonRule,
-        options: Vec<(u8, u8, u8, u64, u8)>,
+        options: Vec<(u8, u8, u8, u64, u8, u16)>,
         greedy: bool,
         cores: usize,
     ) -> PyResult<Vec<(f64, Vec<(Vec<f64>, Vec<f64>)>)>> {
@@ -354,7 +354,7 @@ mod bikefactory_core {
         let starts: Vec<_> = runs.iter().map(|run| &run.0).collect();
         let options: Vec<_> = options
             .into_iter()
-            .map(|(first, put, keep, luck, gets)| crate::floor::CartRules { first, put, keep, luck, gets })
+            .map(|(first, put, keep, luck, gets, steps)| crate::floor::CartRules { first, put, keep, luck, gets, steps })
             .collect();
         py.detach(|| {
             play_many::on_many_cores(starts.len(), cores, |n| {
@@ -904,9 +904,9 @@ mod bikefactory_core {
         }
 
         /// LAB
-        fn with_rules(&self, first: u8, put: u8, keep: u8, luck: u64, gets: u8) -> Simulation {
+        fn with_rules(&self, first: u8, put: u8, keep: u8, luck: u64, gets: u8, steps: u16) -> Simulation {
             let mut run = self.0.clone();
-            run.follow(crate::floor::CartRules { first, put, keep, luck, gets });
+            run.follow(crate::floor::CartRules { first, put, keep, luck, gets, steps });
             Simulation(run)
         }
 
