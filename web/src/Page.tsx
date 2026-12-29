@@ -248,7 +248,7 @@ export function Page(props: {
         <SidePanel title={titleOf(factory, open.thing)} onClose={close}>
           {person === undefined ? (
             <>
-              <ThingPanel {...{ here }} thing={open.thing} onAsk={ask}>
+              <ThingPanel {...{ here }} thing={open.thing} onAsk={ask} run={game.who.run}>
                 {askedMachine >= 0 && (
                   <BreakIt
                     {...{ factory }}

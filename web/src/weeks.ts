@@ -6,7 +6,7 @@ import type { Change } from "./break/changes.ts";
 import { type Learning, playerOf } from "./learning.ts";
 import { type Answer, type Effect, lastBatch } from "./live/order.ts";
 import { type Books, booksOf } from "./money.ts";
-import { MINUTES_PER_DAY, type Moves, movesOf } from "./moves.ts";
+import { type Moves, movesOf } from "./moves.ts";
 import {
   type Factory,
   type Method,
@@ -64,8 +64,7 @@ export async function letPlay(
   if (run === undefined) return undefined;
   const moves = movesOf(factory, week, run, run.findWay);
   const { moneyUntil, warehouseAt, reputation, run: inRust } = run;
-  const closes = (week.days - 1) * MINUTES_PER_DAY + factory.numbers.open_minutes;
-  const booksAt = (minute: number) => booksOf(moneyUntil(minute), minute, minute >= closes);
+  const booksAt = (minute: number) => booksOf(moneyUntil(minute), minute);
   const end = { profit: run.profit ?? 0, lateBikes: run.lateBikes };
   const kept = { warehouseAt: remembered(warehouseAt), reputation, run: inRust };
   return { method, moves, booksAt, end, ...kept };

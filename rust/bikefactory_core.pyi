@@ -316,6 +316,11 @@ _Reason = Literal[
     "express material",
     "material left",
     "lost customers",
+    "seasonal people",
+    "machine bought",
+    "machine sold",
+    "worth of a bought machine",
+    "worth of a sold machine",
 ]
 # Minute, reason, cents, order, machine.
 _Entry = tuple[int, _Reason, int, int | None, int | None]
@@ -760,6 +765,34 @@ class PastJobs:
     def left_out(self) -> str | None:
         """What says nothing about the people here, and why."""
 
+class _DayAccounts:
+    bikes: int
+    comes_in: int
+    goes_out: int
+
+class _ModelAccounts:
+    bikes: int
+    sales: int
+    own_costs: int
+    share: int
+    profit: int
+
+class _Accounts:
+    """A run in cents, added up (src/accounts.rs). `totals` and `times` have every reason."""
+
+    totals: dict[_Reason, int]
+    times: dict[_Reason, int]
+    days: list[_DayAccounts]
+    models: list[tuple[int, _ModelAccounts]]
+    paid_days: tuple[int, int]
+    bikes: int
+    profit: int
+    every_day: int
+    left: int
+    lateness_cost: int
+    left_if_on_time: int
+    bikes_needed: int | None
+
 class Simulation:
     """A run being played, in numbers. `bikefactory.simulator` is the same with names."""
 
@@ -819,6 +852,8 @@ class Simulation:
     def score(self) -> float | None: ...
     def summary(self) -> _Summary | None: ...
     def entries(self) -> list[_Entry] | None: ...
+    def accounts(self) -> _Accounts | None: ...
+    def wages_go_on(self) -> tuple[int, int]: ...
     def log(
         self,
         since: int = 0,

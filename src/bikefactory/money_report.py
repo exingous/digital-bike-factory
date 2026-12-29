@@ -3,16 +3,17 @@ file and from money.py: this module only lays out text."""
 
 import textwrap
 from collections.abc import Mapping, Sequence
+from fractions import Fraction
 from functools import partial
 from pathlib import Path
+
+import bikefactory_core
 
 from bikefactory.factory import Factory
 from bikefactory.money import (
     BY_CHOICE,
     EVERY_DAY,
-    Accounts,
     Reason,
-    add_up,
     cents,
     money_of,
     paid_each_day,
@@ -200,9 +201,9 @@ def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     finished, planned, weeks = run.finished(), bikes_in_a_row(days), weeks_of_orders(days)
     bikes = [bike for bike in planned if bike.id in finished]
     stayed_away = len(planned) - len(bikes)
-    log = run.log()
-    used = [(event.order, event.amount) for event in log if isinstance(event, UsedEvent)]
-    sums = add_up(factory, bikes, len(days), run.entries() or [], finished, used)
+    money_of(factory)  # DataError without it
+    sums = run.accounts()
+    assert sums is not None
     shown = _Shown(money_of(factory).currency, sums.totals["sale"])
     never = sum(finished[bike.id] is None for bike in bikes)
     late = len(bikes) - never - sum(run.on_time().values())
@@ -241,20 +242,27 @@ def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
         f"Profit: {shown(sums.profit)}"
         + (f", {shown(sums.profit / weeks)} for each week of orders" if weeks > 1 else ""),
         _reason_by_reason(sums, shown, details)
-        + (_paid_days(sums, wages_go_on_until(factory, days, finished)) if len(days) > 1 else "")
+        + (_paid_days(sums, wages_go_on_until(factory, run)) if len(days) > 1 else "")
         + (_who_was_lost(weeks) if sums.totals["lost customers"] else ""),
         _to_stop_losing_money(sums, shown, not_on_time),
     ]
     if len(days) > 1:
         parts.append(_day_by_day(sums, shown, factory.stock is not None))
     if bikes:
-        parts.append(_model_by_model(sums, shown))
+        parts.append(_model_by_model(factory, sums, shown))
     return "\n\n".join(parts)
 
 
-def _reason_by_reason(sums: Accounts, shown: _Shown, details: Mapping[Reason, str]) -> str:
+def _paid(sums: "bikefactory_core._Accounts") -> Fraction:
+    """The days with wages and rent (D-067)."""
+    return Fraction(*sums.paid_days)
+
+
+def _reason_by_reason(
+    sums: "bikefactory_core._Accounts", shown: _Shown, details: Mapping[Reason, str]
+) -> str:
     def row(title: str, total: int, detail: str = "") -> list[str]:
-        a_day, a_bike = shown(float(total / sums.paid_days)), shown.for_one(total, sums.bikes)
+        a_day, a_bike = shown(float(total / _paid(sums))), shown.for_one(total, sums.bikes)
         return [title, shown(total), a_day, a_bike, detail]
 
     def rows(reasons: Sequence[Reason]) -> list[list[str]]:
@@ -286,8 +294,8 @@ def _reason_by_reason(sums: Accounts, shown: _Shown, details: Mapping[Reason, st
     )
 
 
-def _paid_days(sums: Accounts, until: str) -> str:
-    number = f"{float(sums.paid_days):.1f}".removesuffix(".0")
+def _paid_days(sums: "bikefactory_core._Accounts", until: str) -> str:
+    number = f"{float(_paid(sums)):.1f}".removesuffix(".0")
     days = f"{number} day" if number == "1" else f"{number} days"
     return "\n" + textwrap.fill(
         f"Wages, rent and the rest are paid for {days}, {until}. "
@@ -306,11 +314,13 @@ def _who_was_lost(weeks: int) -> str:
     )
 
 
-def _to_stop_losing_money(sums: Accounts, shown: _Shown, not_on_time: str) -> str:
+def _to_stop_losing_money(
+    sums: "bikefactory_core._Accounts", shown: _Shown, not_on_time: str
+) -> str:
     if not sums.bikes:
         return "Not one bike was finished, so nobody can say how many are needed to earn money."
     a_bike = shown.for_one(sums.left_if_on_time, sums.bikes)
-    a_day = shown(float(-sums.every_day / sums.paid_days))
+    a_day = shown(float(-sums.every_day / _paid(sums)))
     if sums.bikes_needed is None:
         text = (
             f"More bikes would not help: even on time, one leaves {a_bike} on average, before "
@@ -320,7 +330,7 @@ def _to_stop_losing_money(sums: Accounts, shown: _Shown, not_on_time: str) -> st
     text = (
         f"To stop losing money: {count(sums.bikes_needed, 'bike')} a day, all on time. Wages, "
         f"rent and the rest cost {a_day} a day, and a bike on time leaves {a_bike} for them. "
-        f"Finished here: {float(sums.bikes / sums.paid_days):,.0f} a day."
+        f"Finished here: {float(sums.bikes / _paid(sums)):,.0f} a day."
     )
     if sums.profit < 0 <= sums.profit - sums.lateness_cost:
         text += (
@@ -336,7 +346,7 @@ def _to_stop_losing_money(sums: Accounts, shown: _Shown, not_on_time: str) -> st
     return textwrap.fill(text, 80)
 
 
-def _day_by_day(sums: Accounts, shown: _Shown, has_stock: bool) -> str:
+def _day_by_day(sums: "bikefactory_core._Accounts", shown: _Shown, has_stock: bool) -> str:
     rows = [
         [number, day.bikes, *map(shown, (day.comes_in, day.goes_out, day.comes_in + day.goes_out))]
         for number, day in enumerate(sums.days, start=1)
@@ -350,7 +360,9 @@ def _day_by_day(sums: Accounts, shown: _Shown, has_stock: bool) -> str:
     return f"Day by day. {paid}:\n" + table(headers, rows, right=range(1, 5))
 
 
-def _model_by_model(sums: Accounts, shown: _Shown) -> str:
+def _model_by_model(factory: Factory, sums: "bikefactory_core._Accounts", shown: _Shown) -> str:
+    names = list(factory.models)
+    models = [(names[place], model) for place, model in sums.models]
     rows = [
         [
             name,
@@ -358,7 +370,7 @@ def _model_by_model(sums: Accounts, shown: _Shown) -> str:
             *map(shown, (model.sales, model.own_costs, model.share, model.profit)),
             shown.for_one(model.profit, model.bikes),
         ]
-        for name, model in sorted(sums.models.items(), key=lambda item: -item[1].profit)
+        for name, model in sorted(models, key=lambda item: -item[1].profit)
     ]
     headers = ["Model", "Bikes", "Sales", "Own costs", "Its share", "Profit", "A bike"]
     return (

@@ -6,7 +6,7 @@ use crate::factory::{FactoryNumbers, MINUTES_PER_DAY, Order};
 use crate::floor::Bike;
 use crate::made_up::WORKING_DAYS;
 use crate::reputation::Week;
-use crate::score::open_minutes_until;
+use crate::score::{open_minutes_between, open_minutes_until};
 use crate::simulator::{Event, What};
 
 /// The money of the factory file, in cents.
@@ -110,6 +110,42 @@ pub struct Entry {
     /// The place of the order in the day file. `None`: it belongs to no order.
     pub order: Option<usize>,
     pub machine: Option<usize>,
+    /// The material of a bike that is not sold yet, and may still be: it is not lost, it stands in the
+    /// factory. Never in a run that is over.
+    pub in_work: bool,
+}
+
+impl Reason {
+    /// Each reason with its name, in the order of the enum.
+    pub const ALL: [(Reason, &str); 23] = [
+        (Reason::Sale, "sale"),
+        (Reason::Materials, "materials"),
+        (Reason::Late, "late"),
+        (Reason::Paint, "paint"),
+        (Reason::Energy, "energy"),
+        (Reason::RepairParts, "repair parts"),
+        (Reason::ExpressPart, "express part"),
+        (Reason::WorkAfterTheShift, "work after the shift"),
+        (Reason::MechanicStays, "mechanic who stays"),
+        (Reason::MechanicCalledIn, "mechanic called in"),
+        (Reason::Conversion, "conversion"),
+        (Reason::Wages, "wages"),
+        (Reason::Rent, "rent"),
+        (Reason::WearOfTheMachines, "wear of the machines"),
+        (Reason::InsuranceAndOffice, "insurance and office"),
+        (Reason::ExpressMaterial, "express material"),
+        (Reason::MaterialLeft, "material left"),
+        (Reason::LostCustomers, "lost customers"),
+        (Reason::SeasonalPeople, "seasonal people"),
+        (Reason::MachineBought, "machine bought"),
+        (Reason::MachineSold, "machine sold"),
+        (Reason::WorthOfBought, "worth of a bought machine"),
+        (Reason::WorthOfSold, "worth of a sold machine"),
+    ];
+
+    pub fn name(self) -> &'static str {
+        Reason::ALL[self as usize].1
+    }
 }
 
 impl MoneyNumbers {
@@ -149,10 +185,7 @@ impl MoneyNumbers {
             let days_late = late.div_ceil(factory.open_minutes);
             entries.extend(self.of_the_customer(bike, end, days_late, closes, now));
         }
-        let ends = ordered().map(|bike| finished[bike.number].unwrap_or(closes));
-        let last_bike = ends.max();
-        let orders_end = (last_day_with_orders(bikes, closes) + 1) * MINUTES_PER_DAY;
-        let paid_until = last_bike.map_or(orders_end, |end| end.max(orders_end));
+        let (paid_until, _) = paid_until(bikes, came, finished, closes);
         let paid_until = paid_until.min(now.unwrap_or(closes));
         let open_minutes = factory.open_minutes;
         entries.extend(changes::entries(
@@ -163,6 +196,12 @@ impl MoneyNumbers {
         ));
         entries.extend(self.of_each_day(paid_until, factory.open_minutes));
         entries.extend(of_the_seasonal_people(factory, &log[..happened]));
+        if now.is_some() {
+            for entry in &mut entries {
+                let is_unsold = entry.order.is_some_and(|order| finished[order].is_none());
+                entry.in_work = entry.reason == Reason::Materials && is_unsold;
+            }
+        }
         entries
     }
 
@@ -361,6 +400,15 @@ impl MoneyNumbers {
         self.materials[order.model]
     }
 
+    /// What one more working day costs for this late order at the minute `now`: nothing once it costs the
+    /// most that it can.
+    pub fn one_more_day(&self, order: &Order, now: u64, open_minutes: u64) -> u64 {
+        let late = open_minutes_between(order.deadline, now, open_minutes);
+        let days = late.div_ceil(open_minutes);
+        let price = self.price(order);
+        self.penalty(price, days + 1) - self.penalty(price, days)
+    }
+
     /// What is paid whatever happens, for each day that has begun before the minute `until`. The last
     /// one of them only counts for the minutes that the factory was open by then.
     fn of_each_day(&self, until: u64, open_minutes: u64) -> Vec<Entry> {
@@ -379,6 +427,23 @@ impl MoneyNumbers {
         let days = until.div_ceil(MINUTES_PER_DAY);
         (0..days).flat_map(on).collect()
     }
+}
+
+/// Until which minute wages and rent are paid (D-067), and how many days have new orders: those are paid
+/// whole. After them each minute counts that the factory is open, until the last bike is finished; one that
+/// never is means until the run `closes`.
+pub fn paid_until(
+    bikes: &[Bike],
+    came: &[bool],
+    finished: &[Option<u64>],
+    closes: u64,
+) -> (u64, u64) {
+    let days = last_day_with_orders(bikes, closes) + 1;
+    let ordered = bikes.iter().filter(|bike| came[bike.number]);
+    let ends = ordered.map(|bike| finished[bike.number].unwrap_or(closes));
+    let orders_end = days * MINUTES_PER_DAY;
+    let until = ends.max().map_or(orders_end, |end| end.max(orders_end));
+    (until, days)
 }
 
 /// The wages of the seasonal people of each shift, for the whole week for which they were asked (D-073). It
@@ -447,6 +512,7 @@ fn goes_out(minute: u64, reason: Reason, cents: u64) -> Entry {
         cents: -(cents as i64),
         order: None,
         machine: None,
+        in_work: false,
     }
 }
 
