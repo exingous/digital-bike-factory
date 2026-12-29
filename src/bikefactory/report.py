@@ -40,6 +40,7 @@ from bikefactory.rules import (
 from bikefactory.simulator import (
     AskedForEvent,
     BlockedEvent,
+    CartRuleEvent,
     DeliveryEvent,
     Event,
     IllEvent,
@@ -50,7 +51,7 @@ from bikefactory.simulator import (
     Simulation,
     Week,
 )
-from bikefactory.text import amount, clock, count, duration, table
+from bikefactory.text import WEEKDAYS, amount, clock, count, duration, table
 
 # So that three weeks of 1,250 bikes still fit on a screen.
 MOST_ROWS_LISTED = 4
@@ -70,6 +71,7 @@ def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     parts += _machines(factory, log, at)
     parts += _learned_speeds(run)
     parts += _lessons(factory, run)
+    parts += _carts(factory, log)
     parts += _bikes(run.factory, numbers, log, at)
     parts += _reputation(factory, numbers, run, len(days))
     parts.append(_steps(factory, numbers))
@@ -99,6 +101,7 @@ _CHOICES = (
     ("Which bike goes in too, or start?", "goes in too", "goes in too"),
     ("How many seasonal people come?", None, "seasonal people"),
     ("Who learns along with this job?", "lesson", "lessons"),
+    ("May finished bikes wait beside their machine today?", "may wait beside", "carts"),
 )
 
 
@@ -117,6 +120,7 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
         any(machine.bikes > 1 for machine in factory.machines),
         factory.seasonal_people,
         factory.lessons,
+        factory.bikes_may_wait_beside,
     )
     log = run.log()
     happened = Counter[str](event.what for event in log if not isinstance(event, DeliveryEvent))
@@ -142,7 +146,7 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
         if factory.people_may_wait and can_choose(rule, facts)
     ]
     nothing = [0 if yes in says_no else only_one[yes] for yes in ("choice", "sent")]
-    nothing += [run.conversions_unseen(), 0, 0, 0, 0, only_one["helps"], 0, 0, 0]
+    nothing += [run.conversions_unseen(), 0, 0, 0, 0, only_one["helps"], 0, 0, 0, 0]
     rows = []
     kinds = zip(_CHOICES, exists, run.choices_made(), nothing, strict=True)
     for (question, yes, facts), there_is, asked, no_choice in kinds:
@@ -271,6 +275,10 @@ def _note(visit: Visit, at: partial[str]) -> str:
         notes.append("then blocked")
     elif visit.left > visit.end:
         notes.append(f"then blocked until {at(visit.left)}")
+    if visit.beside:
+        until = visit.beside[1]
+        room = f"until {at(until)}" if until else "with no room to the end"
+        notes.append(f"then beside the machine {room}")
     if visit.ride:
         ride = visit.ride
         notes.append(f"then {ride.loaded_metres} m, there {at(ride.arrives)}")
@@ -295,6 +303,8 @@ def _stands_at(factory: Factory, bike: Order, log: Sequence[Event]) -> str:
     if isinstance(last, BlockedEvent):
         if last.what == "blocked":
             return f"blocked on {last.machine}, no place before {last.next_step}"
+        if last.what == "put beside":
+            return f"beside {last.machine}, no place before {last.next_step}"
         return f"waiting for {last.next_step}"
     # The run only ends when every started job has ended or was stopped by a breakdown, and when
     # every cart has arrived.
@@ -431,6 +441,43 @@ def _seasonal_people(factory: Factory, run: Simulation, log: Sequence[Event]) ->
         f"Seasonal people, who only come in the weeks when they are asked for, at {each} an hour:\n"
         + table(["Week", *shifts, "Cost"], rows, right=range(1, len(shifts) + 2))
     ]
+
+
+def _carts(factory: Factory, log: Sequence[Event]) -> list[str]:
+    """The rule for the carts of each morning, and when it changed (D-075)."""
+    if not factory.bikes_may_wait_beside:
+        return []
+    said = [event.what == "may wait beside" for event in log if isinstance(event, CartRuleEvent)]
+    weeks = [said[n : n + WORKING_DAYS] for n in range(0, len(said), WORKING_DAYS)]
+    waited = sum(isinstance(event, BlockedEvent) and event.what == "put beside" for event in log)
+    bikes = f"Bikes waited beside their machine {count(waited, 'time')}."
+    if len(weeks) == 1:
+        rule = f"finished bikes may wait beside their machine {_on_the_days(weeks[0])}."
+        return [fill(f"Rules for the carts: {rule} {bikes}", 88)]
+    rows = [f"  Week {n}  {_on_the_days(week)}" for n, week in enumerate(weeks, start=1)]
+    head = "Rules for the carts: may finished bikes wait beside their machine?"
+    return ["\n".join([head, *rows, bikes])]
+
+
+def _on_the_days(week: Sequence[bool]) -> str:
+    """On which of these days the answer was yes, Monday first: "on Monday and Tuesday, not from
+    Wednesday on"."""
+    if all(week):
+        return "every day"
+    if not any(week):
+        return "on no day"
+    change = week.index(not week[0])
+    if set(week[change:]) == {not week[0]}:  # it changed once
+        if week[0]:
+            return f"on {_listed(WEEKDAYS[:change])}, not from {WEEKDAYS[change]} on"
+        return f"from {WEEKDAYS[change]} on, not before"
+    days = [name for name, yes in zip(WEEKDAYS, week, strict=False) if yes]
+    return f"on {_listed(days)}, not on the other days"
+
+
+def _listed(names: Sequence[str]) -> str:
+    """ex. "Monday", "Monday and Tuesday", "Monday, Tuesday and Friday"."""
+    return " and ".join([", ".join(names[:-1]), names[-1]]) if len(names) > 1 else names[0]
 
 
 def _ill_people(days: Sequence[Day], numbers: RunNumbers, log: Sequence[Event]) -> list[str]:

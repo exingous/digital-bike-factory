@@ -5,6 +5,8 @@ from collections.abc import Collection, Sequence
 
 from bikefactory.orders import MINUTES_PER_DAY, format_time, parse_time
 
+WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")  # a run starts on a Monday
+
 
 def clock(minutes: int, day_start: str, several_days: bool = False) -> str:
     """HH:MM for a time counted from the first day start.
