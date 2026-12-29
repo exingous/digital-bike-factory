@@ -175,7 +175,7 @@ pub fn add_up(
         let comes_in = u128::from(paid_days.0) * left_if_on_time as u128;
         goes_out.div_ceil(comes_in) as u64
     });
-    let by_name = Reason::ALL.into_iter().map(Reason::name);
+    let by_name = Reason::ALL.iter().map(|&(_, name)| name);
     let ordered = models.into_iter().zip(&minutes).enumerate();
     Accounts {
         totals: by_name.clone().zip(totals).collect(),
