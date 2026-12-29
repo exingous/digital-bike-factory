@@ -108,8 +108,9 @@ git worktree remove ../bike-factory-training   # deletes the folder, with everyt
 
 ## A rehearsal first, if you like
 
-In `bike-factory-training`, before the real one. A try has its own folder, writes nothing in `data/` or `results/final-*`, judges on 20 runs instead of 900, and never
-plays a test week. It takes a few minutes in the small factory, and about an hour and a half in the mega factory:
+In `bike-factory-training`, before the real one. A try has its own folder, writes nothing in `data/` or
+`results/final-*`, judges on 20 runs instead of 900, and never plays a test week. It takes about 10 minutes in the small
+factory, and about an hour and a half in the mega factory:
 
 ```sh
 uv run bikefactory train all --factory data/factory-with-everything.json --generations 1 --trainings 2
