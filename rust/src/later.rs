@@ -115,10 +115,7 @@ impl<'a> Ahead<'a> {
         let unfinished = floor.unfinished.iter();
         ahead.coming = unfinished.filter_map(|&bike| ahead.comes(bike)).collect();
         if factory.has_large_machines() {
-            let waiting = alike(factory, floor);
-            let machines = 0..floor.machines.len();
-            let large = machines.filter_map(|it| ahead.large_soon(it, &waiting));
-            ahead.large = large.collect();
+            ahead.large = ahead.large_machines_soon(&alike(factory, floor));
         }
         ahead
     }
@@ -169,8 +166,40 @@ impl<'a> Ahead<'a> {
         self.factory.colour_from(machine, step, order)
     }
 
-    /// `None` for an ordinary machine, and as long as no bike waits for this one. `waiting`: see
-    /// `alike`.
+    /// The large machines that bikes wait for. `waiting`: see `alike`.
+    ///
+    /// Machines of one kind wait for the same bikes and the same people. So that is worked out once for
+    /// them: only when the machine itself is free is its own.
+    fn large_machines_soon(&self, waiting: &[Alike]) -> Vec<LargeSoon> {
+        let (factory, floor) = (self.factory, self.floor);
+        let steps_of = |machine: usize| factory.steps_of(machine, &floor.machines[machine]);
+        // One machine of each kind, and what was found for it.
+        let mut kinds: Vec<(usize, Option<LargeSoon>)> = Vec::new();
+        let mut all = Vec::new();
+        for machine in 0..floor.machines.len() {
+            // The steps too: a machine that was taken out does none.
+            let is_like_it = |(other, _): &&(usize, Option<LargeSoon>)| {
+                factory.are_alike(floor, *other, machine) && steps_of(*other) == steps_of(machine)
+            };
+            let found = match kinds.iter().find(is_like_it) {
+                Some(&(_, found)) => found,
+                None => {
+                    let found = self.large_soon(machine, waiting);
+                    kinds.push((machine, found));
+                    found
+                }
+            };
+            all.extend(found.map(|soon| LargeSoon {
+                machine,
+                starts_in: soon.starts_in.max(self.machines[machine]),
+                ..soon
+            }));
+        }
+        all
+    }
+
+    /// `None` for an ordinary machine, and as long as no bike waits for this one. It starts when enough
+    /// people are free: whether the machine is, is not looked at here.
     fn large_soon(&self, machine: usize, waiting: &[Alike]) -> Option<LargeSoon> {
         let room = self.factory.bikes_at_once(machine);
         let needs = self.factory.people_needed(machine);
@@ -203,7 +232,7 @@ impl<'a> Ahead<'a> {
             machine,
             step,
             lacks: needs as f64 - are_free as f64,
-            starts_in: people_in.max(self.machines[machine]),
+            starts_in: people_in,
             filled: bikes.min(room) as f64 / room as f64,
         })
     }
