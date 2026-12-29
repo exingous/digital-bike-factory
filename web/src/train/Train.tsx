@@ -1,7 +1,11 @@
 // Step 2 of "My factory" (D-056): somebody learns to run it, in this browser, while the page goes on.
 
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { PastOrders } from "../../../rust/web/pkg/bikefactory_core.js";
+import {
+  factoryFingerprint,
+  type PastOrders,
+  stillLearns,
+} from "../../../rust/web/pkg/bikefactory_core.js";
 import { Curve } from "../Curve.tsx";
 import { FileInput } from "../create/FileInput.tsx";
 import type { FactoryFile } from "../create/file.ts";
@@ -10,7 +14,7 @@ import { Count } from "../create/Table.tsx";
 import { amount } from "../learning.ts";
 import { duration } from "../words.ts";
 import { CORES } from "./crew.ts";
-import { type Learned, type Who, whoLearns, whyNot } from "./file.ts";
+import { type Learned, type Test, type Who, whoLearns, whyNot } from "./file.ts";
 import { bestOf, ROUNDS, roundsOf, type State, trainer } from "./trainer.ts";
 import "../curve.css";
 import "./train.css";
@@ -135,6 +139,10 @@ function Course(props: { state: State; learned: Learned; factory: FactoryFile; c
     () => (canPlay ? whyNot(factory, learned) : undefined),
     [factory, about, canPlay],
   );
+  const mark = useMemo(
+    () => (canPlay ? factoryFingerprint(factory) : undefined),
+    [factory, canPlay],
+  );
   if (isNew) return <Begin {...{ factory, canPlay }} onBack={() => setNew(false)} />;
 
   const rounds = roundsOf(learned);
@@ -153,12 +161,14 @@ function Course(props: { state: State; learned: Learned; factory: FactoryFile; c
           <>
             With the {whoLearns(learned)} your factory earns <b>{amount(values[best], AIM)}</b> a
             week
-            {expert !== undefined && (
+            {expert === undefined ? (
+              ", in weeks that it doesn’t learn from."
+            ) : (
               <>
-                , with the expert rule <b>{amount(expert, AIM)}</b>
+                , with the expert rule <b>{amount(expert, AIM)}</b>. Both on the same weeks, and it
+                doesn’t learn from those.
               </>
             )}
-            . Both on the same weeks, and it doesn’t learn from those.
           </>
         )}
       </p>
@@ -171,6 +181,16 @@ function Course(props: { state: State; learned: Learned; factory: FactoryFile; c
           training={{ values, learned: values.length - 1, kept: null }}
           end={ROUNDS - first}
         />
+      )}
+      {best !== undefined && !isOver && <p>{outlook(values)}</p>}
+      {doing === "in a test" && (
+        <p>
+          It is put to the test: 300 weeks that it has never seen, and the expert rule plays them
+          too.
+        </p>
+      )}
+      {doing === "nothing" && training?.test && training.test.factory === mark && (
+        <p>{verdict(training.test, whoLearns(learned), why !== undefined)}</p>
       )}
       {why !== undefined && doing === "nothing" && <p className="mistake">{sentence(why)}</p>}
       {why !== undefined && doing !== "nothing" && (
@@ -198,7 +218,12 @@ function Course(props: { state: State; learned: Learned; factory: FactoryFile; c
         )}
         {doing !== "nothing" && (
           <button type="button" onClick={() => trainer.stop()}>
-            Stop
+            {doing === "in a test" ? "Skip the test" : "Stop"}
+          </button>
+        )}
+        {doing === "nothing" && best !== undefined && mark && training?.test?.factory !== mark && (
+          <button type="button" onClick={() => trainer.test(factory)}>
+            {why === undefined ? "Test it" : "Test it in this one"}
           </button>
         )}
         <button
@@ -257,11 +282,37 @@ function Open({ factory, canPlay }: { factory: FactoryFile; canPlay: boolean }) 
   );
 }
 
+/** Whether it is worth going on. */
+function outlook(profits: number[]): string {
+  const learns = stillLearns(profits);
+  if (learns === undefined) return "It is too early to say how good it gets.";
+  if (learns) return "It still gets better, so it is worth going on.";
+  return "The last 30 rounds have brought less than 1% more. You can stop here.";
+}
+
+/** What came out on weeks that nobody has used before. */
+function verdict({ more, margin }: Test, who: Who, isElsewhere: boolean): string {
+  const where = isElsewhere
+    ? "In your changed factory"
+    : "In a test on 300 weeks that it had never seen";
+  const gap = `${amount(Math.abs(more), AIM)} (± ${amount(margin, AIM)})`;
+  if (more > margin) {
+    const saying = `${where}, the ${who} earns ${gap} a week more than the expert rule.`;
+    return isElsewhere ? `${saying} It needs no new training.` : saying;
+  }
+  const saying =
+    more < -margin
+      ? `${where}, the ${who} earns ${gap} a week less than the expert rule.`
+      : `${where}, the ${who} and the expert rule earn the same: the difference of ${gap} a week can be luck.`;
+  return isElsewhere ? `${saying} A new training is worth it.` : saying;
+}
+
 /** For whoever has closed the panel. */
 function inShort({ training, doing, part }: State): string {
   if (training === undefined) return "";
   const { learned } = training;
   const rounds = roundsOf(learned);
+  if (doing === "in a test") return `In a test, after ${rounds} of ${ROUNDS} rounds`;
   if (doing === "nothing")
     return rounds < ROUNDS
       ? `Stopped after ${rounds} of ${ROUNDS} rounds`

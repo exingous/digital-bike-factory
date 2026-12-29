@@ -85,6 +85,9 @@ network and 4.5 for the genetic algorithm, on 6 cores (worked out, not trained):
 depends on. The days until material is there were kept by bike, but they depend on the machine too. An independent reviewer found it; it would have disturbed the big training.
 Both methods learn in Rust now (E18-S02), number for number the same in the terminal and in the browser, and each goes on from the file of the other. So the website can train without a second
 copy of the learning (E18-S05). The random numbers are other ones than before: a training from before can't go on. The published methods are the same.
+One trains for the own factory on the page now (E18-S05): start, pause, stop, choose the cores, and the file goes on in the terminal and back with the same
+numbers. With 4 cores Chrome was 13% and 2% slower than the terminal. After it, 300 weeks that it has never seen say what it is worth against the expert
+rule, and one reads whether going on is worth it, or a new training after a change (D-060). The website needs a browser of March 2023 or later (SIMD).
 A quiet season earns money (Leo, D-073, E20-S05 part 1): some people are seasonal and only come in the weeks when they are asked for. With the expert rule the small factory earns
 $11,731 ± 2,282 a week in one, where it lost about $20,000. The network and the genetic algorithm learn by themselves how many come (part 2), and whoever was
 promised a week is paid all of it. On in the example files with seasons until the big training.
