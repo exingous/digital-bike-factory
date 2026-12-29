@@ -2,8 +2,6 @@
 //! and what they change. "When is it ready, and what does it change for the others?" is answered with the
 //! same week played twice, without them and with them. Nothing is guessed.
 
-use std::collections::HashSet;
-
 use crate::csv;
 use crate::dates::{self, Date};
 use crate::factory::MINUTES_PER_DAY;
@@ -108,8 +106,12 @@ pub struct Effect {
     /// Of the others: on time without and late with, and the other way round.
     pub now_late: usize,
     pub now_on_time: usize,
-    /// So much more the whole run earns with them. Less than nothing if they cost more than they bring.
-    pub money: f64,
+    /// So much more the factory earns with them, in cents, less than nothing if it earns less. Without
+    /// what is paid day by day whatever happens (D-045).
+    pub money: i64,
+    /// So much more of that is paid, because the run ends with its last bike (D-067), which can now be
+    /// later. A real factory pays these days anyway.
+    pub each_day: i64,
 }
 
 /// Both runs must be over.
@@ -126,7 +128,8 @@ pub fn effect(without: &Simulation, with: &Simulation) -> Effect {
         sooner: 0,
         now_late: 0,
         now_on_time: 0,
-        money: with.profit().unwrap_or(0.0) - without.profit().unwrap_or(0.0),
+        money: 0,
+        each_day: 0,
     };
     for (bike, (came, on_time)) in came.zip(on_time).enumerate() {
         // A customer who stayed away in one of the two runs has no bike to compare (D-066).
@@ -138,15 +141,26 @@ pub fn effect(without: &Simulation, with: &Simulation) -> Effect {
         effect.now_late += usize::from(on_time == (true, false));
         effect.now_on_time += usize::from(on_time == (false, true));
     }
-    let added: HashSet<usize> = (others..after.len()).collect();
-    let sales = with.entries().unwrap_or_default().into_iter();
-    effect.paid = sales
-        .filter(|entry| {
-            matches!(entry.reason, Reason::Sale)
-                && entry.order.is_some_and(|it| added.contains(&it))
-        })
-        .map(|entry| entry.cents)
-        .sum();
+    let is_each_day = |reason| {
+        use Reason::{InsuranceAndOffice, Rent, Wages, WearOfTheMachines};
+        matches!(
+            reason,
+            Wages | Rent | WearOfTheMachines | InsuranceAndOffice
+        )
+    };
+    for (run, sign) in [(without, -1), (with, 1)] {
+        for entry in run.entries().unwrap_or_default() {
+            if is_each_day(entry.reason) {
+                effect.each_day -= sign * entry.cents; // it goes out, so it is below 0
+            } else {
+                effect.money += sign * entry.cents;
+            }
+            let is_added = entry.order.is_some_and(|bike| bike >= others);
+            if sign > 0 && is_added && entry.reason == Reason::Sale {
+                effect.paid += entry.cents;
+            }
+        }
+    }
     effect
 }
 

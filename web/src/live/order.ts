@@ -18,7 +18,8 @@ export type Effect = {
   sooner: number;
   nowLate: number; // of the others
   nowOnTime: number;
-  money: number; // so much more the whole run earns with them
+  money: number; // cents: so much more is earned with them, without what each day costs anyway
+  eachDay: number; // cents: so much more is paid for days, because the weeks end later
 };
 
 /** `orders`: their places among the orders of the week. */

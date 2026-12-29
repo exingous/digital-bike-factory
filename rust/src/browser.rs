@@ -660,7 +660,7 @@ impl Simulation {
             "paid": effect.paid as f64,
             "later": effect.later, "sooner": effect.sooner,
             "nowLate": effect.now_late, "nowOnTime": effect.now_on_time,
-            "money": effect.money,
+            "money": effect.money as f64, "eachDay": effect.each_day as f64,
         })
     }
 

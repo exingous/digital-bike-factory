@@ -1,15 +1,14 @@
-"""A boss types in an order while the week runs, and reads when it is ready and what it changes (E18-S07)."""
+"""A boss types in an order while the week runs, and reads when it is ready and what it changes."""
 
 import json
 import re
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
 import pytest
 from test_web_page import ask_node
 from test_website_visit import visit, website
-
-from bikefactory.cli import main
 
 __all__ = ["website"]  # the fixture of the visits
 
@@ -34,12 +33,11 @@ for (const changes of [undefined, { sentences: asked, file }]) {
   runs.push({ week, ...(await playWeek(start, expert)) });
 }
 const [without, changed] = runs;
-const books = changed.moneyUntil(1e9);
 console.log(JSON.stringify({
   without: { orders: without.week.orders, events: without.events, profit: without.profit },
   changed: { orders: changed.week.orders, events: changed.events, profit: changed.profit },
   effect: changed.run.changedSince(without.run),
-  sales: books.filter(({ reason }) => reason === "sale"),
+  books: [without, changed].map((run) => run.moneyUntil(1e9)),
 }));
 """
 
@@ -79,27 +77,19 @@ TYPE_AN_ORDER = """
 """
 
 
-def test_a_typed_order_is_answered_with_the_money_of_python_and_can_be_followed(
-    website: Path, capsys: pytest.CaptureFixture[str]
+def test_a_typed_order_and_a_table_are_answered_on_the_page_and_can_be_followed(
+    website: Path,
 ) -> None:
     typed, followed, table = visit(website, "?week=4&view=3d", TYPE_AN_ORDER)
 
-    said = "day 3 at 10:01: an order for 8 City bikes in red, due day 13"
-    factory = f"--factory={ROOT / 'data/factory.json'}"
-    assert main(["whatif", "--week=4", "--change", said, factory]) == 0
-    lines = capsys.readouterr().out.splitlines()
-    [row] = [line for line in lines if line.strip().startswith("neural network")][:1]
-    without, with_it = (_dollars(cell) for cell in re.split(r"\s{2,}", row.strip())[1:3])
+    # The customer pays the price of 8 City bikes, as the factory file has it.
+    data = json.loads((ROOT / "data/factory.json").read_text("utf-8"))
+    price = 8 * data["money"]["bikes"]["City"]["price"]
     assert re.search("(Ready|Not ready)", typed["words"])
-    [(amount, direction)] = re.findall(r"earns \$([\d,]+) (more|less)", typed["words"])
-    on_page = _dollars(amount) * (1 if direction == "more" else -1)
-    assert abs(on_page - (with_it - without)) <= 1  # each side is rounded to whole dollars
-    assert "8 City bikes, red" in followed["words"] or "City" in followed["words"]
+    assert f"The customer pays ${price:,}." in typed["words"]
+    assert "too late" in typed["words"]
+    assert "8 red City bikes" in followed["words"]
     assert table["words"].count("Follow order") == 2
-
-
-def _dollars(words: str) -> int:
-    return int(words.replace("$", "").replace(",", ""))
 
 
 @pytest.mark.usefixtures("browser_version")
@@ -124,8 +114,17 @@ def test_the_answer_to_a_new_order_is_the_difference_of_the_week_with_and_withou
     later = [bike for bike in before if _day(after.get(bike)) > _day(before[bike])]
     sooner = [bike for bike in after if bike in before and _day(after[bike]) < _day(before[bike])]
     assert (effect["later"], effect["sooner"]) == (len(later), len(sooner))
-    assert effect["money"] == pytest.approx(changed["profit"] - without["profit"])
-    assert effect["paid"] == sum(sale["cents"] for sale in answer["sales"] if sale["order"] in added)
+    # The money, without what each day costs whatever happens (D-045), which is said on its own.
+    days = ("wages", "rent", "wear of the machines", "insurance and office")
+    old, new = answer["books"]
+    money = _sum(e for e in new if e["reason"] not in days)
+    assert effect["money"] == money - _sum(e for e in old if e["reason"] not in days)
+    assert effect["money"] - effect["eachDay"] == _sum(new) - _sum(old)
+    assert effect["paid"] == _sum(e for e in new if e["reason"] == "sale" and e["order"] in added)
+
+
+def _sum(entries: Iterable[dict[str, Any]]) -> int:
+    return sum(entry["cents"] for entry in entries)
 
 
 def _done(run: dict[str, Any]) -> dict[int, int]:

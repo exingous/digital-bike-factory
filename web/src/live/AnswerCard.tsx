@@ -7,7 +7,7 @@ import { MINUTES_PER_DAY } from "../moves.ts";
 import type { Factory } from "../simulator.ts";
 import type { Game } from "../weeks.ts";
 import { thingOfOrder } from "../why.ts";
-import { capital, count, orderName, whatIsOrdered } from "../words.ts";
+import { count, orderName, whatIsOrdered } from "../words.ts";
 import type { Answer } from "./order.ts";
 
 const SHOWN = 6; // of the orders of a file: one can scroll through the others in the factory
@@ -55,12 +55,14 @@ export function AnswerCard({ factory, game, onAsk }: Props) {
         ))}
       </ul>
       {orders.length > SHOWN && <p>And {count(orders.length - SHOWN, "order")} more.</p>}
-      <p>{forTheOthers(answer)}</p>
+      <p className="others">{forTheOthers(answer)}</p>
       <p>{inMoneyWords(factory, answer)}</p>
+      {answer.eachDay !== 0 && <p>{forTheDays(factory, answer)}</p>}
       <p className="luck">
-        Found by playing the week twice, with and without it, run by{" "}
-        {game.who.method.title.toLowerCase()}. With other luck in breakdowns and working times it
-        can come out differently.
+        {answer.later + answer.sooner > 0 && `${movedAround(answer)} `}
+        Found by playing these weeks twice, with and without it, run by the{" "}
+        {game.who.method.title.toLowerCase()}. It is one run each, so part of a difference is
+        chance.
       </p>
     </div>
   );
@@ -77,33 +79,33 @@ function whenReady(factory: Factory, ready: number | undefined, deadline: number
   return `${at}, ${count(early, "working day")} before it is due.`;
 }
 
-function forTheOthers({ later, sooner, nowLate, nowOnTime }: Answer): string {
-  if (later + sooner === 0) return "No other bike is done on another day.";
+/** Who gets too late because of it is what matters. That the work is done in another order comes after. */
+function forTheOthers({ nowLate, nowOnTime }: Answer): string {
   const bikes = (number: number) => `${count(number, "other bike")} ${number === 1 ? "is" : "are"}`;
-  const tooLate = nowLate === 0 ? "none of them too late" : `${nowLate} of them now too late`;
-  const words = [
-    later === 0
-      ? "No other bike is done a day later."
-      : `${bikes(later)} done a day or more later, ${tooLate}.`,
-  ];
-  if (sooner > 0) {
-    const inTime = nowOnTime === 0 ? "" : `, ${nowOnTime} of them now in time`;
-    words.push(`${capital(bikes(sooner))} done sooner${inTime}.`);
-  }
-  return words.join(" ");
+  if (nowLate === 0 && nowOnTime === 0) return "No other bike gets too late because of it.";
+  const late = nowLate === 0 ? "No other bike gets too late" : `${bikes(nowLate)} now too late`;
+  const inTime = nowOnTime === 0 ? "" : `, and ${nowOnTime} that were late are now in time`;
+  return `${late}${inTime}.`;
+}
+
+function movedAround({ later, sooner }: Answer): string {
+  const [after, before] = [later, sooner].map((bikes) => bikes.toLocaleString("en-US"));
+  return `The work is done in another order now: other bikes done a day or more later: ${after}, sooner: ${before}.`;
 }
 
 function inMoneyWords(factory: Factory, { paid, money, orders }: Answer): string {
   const whole = (cents: number) => inMoney(factory, Math.round(cents / 100) * 100);
-  const it = orders.length === 1 ? "it" : "them";
+  const [it, customer] = orders.length === 1 ? ["it", "customer pays"] : ["them", "customers pay"];
   const pays =
     paid > 0
-      ? `The ${orders.length === 1 ? "customer pays" : "customers pay"} ${whole(paid)}.`
+      ? `The ${customer} ${whole(paid)}.`
       : "Nothing of it is paid before these weeks are over.";
-  const much = whole(Math.abs(money * 100));
-  const earns =
-    money >= 0
-      ? `With ${it}, the factory earns ${much} more by the end of these weeks.`
-      : `With ${it}, the factory earns ${much} less by the end of these weeks: here ${it === "it" ? "it costs" : "they cost"} more than ${it === "it" ? "it brings" : "they bring"}.`;
-  return `${pays} ${earns}`;
+  const more = money >= 0 ? "more" : "less";
+  return `${pays} After materials, paint, energy and late bikes, the factory earns ${whole(Math.abs(money))} ${more} with ${it}.`;
+}
+
+function forTheDays(factory: Factory, { eachDay }: Answer): string {
+  const amount = inMoney(factory, Math.round(Math.abs(eachDay) / 100) * 100);
+  const [end, more] = eachDay > 0 ? ["later", "more"] : ["sooner", "less"];
+  return `The last of all bikes now leaves ${end}: ${amount} ${more} for wages and rent, which a factory that goes on pays anyway.`;
 }

@@ -46,8 +46,12 @@
   font-weight: 600;
   line-height: 1.35;
 }
-.side .answer li p + p {
-  margin-top: 2px;
+.side .answer li > p + p {
+  margin: 2px 0 0;
+  text-align: left;
+}
+.side .answer .others {
+  color: var(--ink);
 }
 .answer .luck {
   color: var(--quiet);
