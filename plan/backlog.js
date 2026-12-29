@@ -4225,7 +4225,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Play a week in your own factory",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       172
+      ],
+      "model": "sonnet",
+      "tokens": 313000
+     }
     },
     {
      "id": "E18-S10",
