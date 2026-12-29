@@ -18,12 +18,14 @@ import {
   bikeIn,
   bikesOf,
   chainFrom,
+  findPerson,
   type Here,
   isEnd,
   type Link,
   largeOf,
   orderIn,
   ordersOnPaper,
+  personIn,
   type Reason,
   reasonOf,
   ridesAt,
@@ -167,6 +169,8 @@ export function whereNow(here: Here, bike: number): string {
 
 /** What this machine, area or bike does now, and why it stands still. */
 export function sentence(here: Here, sign: string): string {
+  const person = personIn(sign);
+  if (person !== undefined) return aboutPerson(here, person);
   const bike = bikeIn(sign);
   if (bike !== undefined) return aboutBike(here, bike);
   const order = orderIn(sign);
@@ -218,6 +222,25 @@ function aboutLessons({ factory, moves, floor }: Here, machine: number): string 
     }
   }
   return said.map((sentence) => ` ${sentence}`).join("");
+}
+
+/** What somebody does at this minute. Never how well (D-064). */
+export function aboutPerson({ factory, floor }: Here, name: string): string {
+  const { isMechanic, person } = findPerson(factory, floor, name);
+  const { machine, onShift, waits } = person;
+  if (machine !== undefined) {
+    const learns = floor.machines[machine].job?.lesson !== undefined && person.place === 1;
+    const does = !isMechanic
+      ? learns
+        ? "learns at"
+        : "works on"
+      : floor.machines[machine].state === "in repair"
+        ? "repairs"
+        : "is at";
+    return `${name} ${does} ${factory.machines[machine].name}.`;
+  }
+  if (!onShift) return `${name} is not at work now.`;
+  return waits ? `${name} is free, and waits on purpose.` : `${name} is free.`;
 }
 
 function aboutOrder(here: Here, number: number): string {

@@ -1112,3 +1112,176 @@ def test_in_3d_the_warehouse_says_what_is_missing_and_a_click_on_it_tells_more(
     colour = missing[0].material.removeprefix("Paint ")
     assert (before, then) == ({}, {"sign": f"No {colour} paint"})
     assert panel == {"title": "The warehouse"}
+
+
+# The mouse goes over the whole picture, and notes where each of its sentences was said.
+EXPLORER = """
+      const found = {};
+      const mouse = (type, [x, y]) => one(".stage").dispatchEvent(
+        new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, pointerType: "mouse" }));
+      async function explore(step) {
+        const { prototype } = Element;  // a mouse that is made up is refused by these two
+        prototype.setPointerCapture = prototype.releasePointerCapture = () => {};
+        const { left, top, width, height } = one(".stage").getBoundingClientRect();
+        for (let y = top; y < top + height; y += step) {
+          for (let x = left; x < left + width; x += step) {
+            // The page answers a press at once, a move only a moment later.
+            mouse("pointerdown", [x, y]);
+            await new Promise((goOn) => queueMicrotask(goOn));
+            (found[one(".about").ariaLabel] ??= []).push([x, y]);
+          }
+        }
+      }
+"""
+
+
+@pytest.mark.parametrize("view", ["3d", "flat"])
+def test_a_click_on_a_person_finds_who_stands_there(website: Path, view: str) -> None:
+    factory = load_factory(ROOT / "data/factory.json")
+    this = play(Runs(factory, "website").run(1), "expert")
+    now = 2 * MINUTES_PER_DAY + 7 * 60 + 45  # where the page begins
+    at: dict[str, tuple[str, int]] = {}  # who is at which machine then, and since when
+    for event in this.simulation.log():
+        if isinstance(event, JobEvent) and event.minute <= now:
+            if event.what == "start":
+                at[event.trio.worker] = event.trio.machine, event.minute
+            elif event.what in ("end", "pause"):
+                at.pop(event.trio.worker, None)
+    page = json.loads((ROOT / "web/src/files/factory.json").read_text("utf-8"))
+    names = {
+        machine.id: its["name"]
+        for machine, its in zip(factory.machines, page["machines"], strict=True)
+    }
+    steps = (
+        EXPLORER
+        + """
+      await until(isPlayed);
+      await until(() => one(".stage canvas") && one(".about"));
+      // A panel moves the picture out of its way. With one open from the start, nothing moves.
+      one("button.money").click();
+      await pause(1);
+      await explore(8);
+      seen.push({ found });
+    """
+    )
+
+    [seen] = visit(website, f"?week=1&run=expert&view={view}", steps)
+
+    found: dict[str, list[list[float]]] = seen["found"]
+    middles = {}  # of each machine, where its own sentences were said
+    for name in names.values():
+        spots = [s for said, all in found.items() if re.match(rf"{name}\b", said) for s in all]
+        middles[name] = [sum(axis) / len(spots) for axis in zip(*spots, strict=True)]
+    clicks = {}  # for each who is at a machine: a point where the picture says so, next to it
+    for worker, (machine, since) in at.items():
+        said = f"{worker} works on {names[machine]}."
+        assert said in found  # everybody can be found
+        nearest = [
+            spot
+            for spot in found[said]
+            if min(middles, key=lambda name: math.dist(spot, middles[name])) == names[machine]
+        ]
+        if since < now:  # who has only just begun is still on the way
+            assert nearest, f"{worker} doesn't stand at {names[machine]}"
+            clicks[worker] = nearest[len(nearest) // 2]
+    assert len(clicks) > 5
+
+    steps = (
+        EXPLORER
+        + f"""
+      await until(isPlayed);
+      await until(() => one(".stage canvas") && one(".about"));
+      one("button.money").click();
+      await pause(1);
+      const {{ prototype }} = Element;
+      prototype.setPointerCapture = prototype.releasePointerCapture = () => {{}};
+      for (const spot of {json.dumps(list(clicks.values()))}) {{
+        for (const type of ["pointermove", "pointerdown", "pointerup"]) mouse(type, spot);
+        await pause(0.1);
+        seen.push({{ title: one(".side h2").textContent }});
+      }}
+    """
+    )
+
+    clicked = visit(website, f"?week=1&run=expert&view={view}", steps)
+
+    assert [each["title"] for each in clicked] == list(clicks)
+
+
+def test_the_panel_of_a_person_says_what_the_terminal_says_and_closing_it_stops_the_work(
+    website: Path, small_file: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mine = tmp_path / "mine.json"
+    mine.write_text(small_file.read_text("utf-8"), "utf-8")
+    factory = load_factory(mine)
+    this = play(Runs(factory, "website").run(1), "expert")
+    first = next(  # somebody cuts the first tubes
+        event
+        for event in this.simulation.log()
+        if isinstance(event, JobEvent) and (event.what, event.trio.machine) == ("start", "cut")
+    )
+    day, minute = divmod(first.minute, MINUTES_PER_DAY)
+    who = first.trio.worker
+    steps = (
+        MAKER
+        + f"""
+      const asked = [];  // what the workers of the browser were asked
+      let ended = 0;  // and how many of them were sent home
+      const {{ postMessage, terminate }} = Worker.prototype;
+      Worker.prototype.postMessage = function (...all) {{
+        asked.push(all[0][0]);
+        postMessage.apply(this, all);
+      }};
+      Worker.prototype.terminate = function () {{
+        ended++;
+        terminate.call(this);
+      }};
+      localStorage.setItem("my-factory", {json.dumps(mine.read_text("utf-8"))});
+      await until(isPlayed);
+      (named("My factory") ?? named("Create my factory")).click();
+      await press("Watch a week");
+      await until(() => one(".clock") && one(".about"));
+      choose(".clock select", "{day}");
+      setTime({minute + 1});
+      one(".about").focus();  // the first machine
+      await pause(0.2);
+      one(".about").click();  // for a keyboard or a finger: from there to who works on it
+      await press("{who}");
+      await until(() => named("What if {who} leaves?"));
+      const title = one(".side h2").textContent;
+      await press("What if {who} leaves?");
+      await until(() => one(".person details"));
+      const words = one(".side").innerText;
+
+      const before = {{ ended, asked: asked.length }};
+      named("What if {who} is ill").click();
+      while (!asked.slice(before.asked).includes("playWithout")) await pause(0.001);
+      button("Close").click();
+      await pause(0.1);
+      const closed = {{ asked: asked.length, ended: ended - before.ended }};
+      await pause(2);
+      seen.push({{ title, words, closed, later: asked.length,
+        games: asked.slice(before.asked).filter((it) => it === "playWithout").length }});
+    """
+    )
+
+    [seen] = visit(website, "?view=flat", steps)
+
+    capsys.readouterr()
+    assert main(["without", who, "--factory", str(mine), "--cores", "3"]) == 0
+    terminal = " ".join(capsys.readouterr().out.split())
+    page = " ".join(seen["words"].split())
+    assert seen["title"] == who
+    costs = re.search(rf"Each week without {who} costs \$[\d,]+ ± [\d,]+\.", terminal)
+    longer = re.search(r"take [\d.]+ ± [\d.]+ working days longer, and .*? late\.", terminal)
+    saves = re.search(r"That saves \$[\d,]+ ± [\d,]+ of it each week\.", terminal)
+    lesson = re.search(r"somebody shows (\S+) the step (\S+) before that", terminal)
+    assert costs and longer and saves and lesson
+    assert costs[0] in page
+    assert longer[0] in page
+    assert saves[0] in page
+    assert f"teach {lesson[1]} the step {lesson[2]} first" in page
+    # Closed while it played: nobody is asked anything more, and every worker was sent home.
+    assert seen["games"] < 64  # not even the first of the three rounds was over
+    assert seen["closed"]["ended"] >= 1
+    assert seen["later"] == seen["closed"]["asked"]

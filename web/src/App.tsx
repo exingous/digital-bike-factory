@@ -31,6 +31,7 @@ export type Watch = (
   factory: Factory,
   past: PastOrders | undefined,
   isWanted: () => boolean,
+  file: FactoryFile, // the whole of it
 ) => Promise<void>;
 type Leave = {
   hall?: Coming;
@@ -55,13 +56,13 @@ export function App(props: { first: Shown; all: Method[]; hall?: Coming }) {
   const [isMaking, setMaking] = useState(false);
   const [mine, setMine] = useState<Omit<Shown, "size">>();
   if (isMaking) {
-    const watch: Watch = async (factory, past, isWanted) => {
+    const watch: Watch = async (factory, past, isWanted, file) => {
       // A network or a genetic algorithm only knows the factory that it learned in (D-056).
       const methods = all.filter(({ name }) => name === "expert");
       const weeks = new Weeks(factory, methods, past);
       const first = await weeks.play({ week: 1, who: "expert" }, isWanted);
       if (first === undefined) return;
-      setMine({ factory, methods, weeks, first });
+      setMine({ factory, methods, weeks, first, file: async () => file });
       setMaking(false);
     };
     const back = () => {

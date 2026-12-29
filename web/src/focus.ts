@@ -14,6 +14,7 @@ import {
   type Here,
   isEnd,
   orderIn,
+  personIn,
   reasonOf,
   signAt,
   thingOf,
@@ -32,6 +33,7 @@ export type Note = { of: string; text: string; short: string };
 /** The jam behind this machine or area, the way of this bike, or where the bikes of this order are. */
 export function focusOn(here: Here, thing: string): Focus | undefined {
   const { factory, moves, floor } = here;
+  if (personIn(thing) !== undefined) return undefined; // only their name goes with them
   const bike = bikeIn(thing);
   if (bike !== undefined) {
     const signs = routeOf(factory, moves, bike, floor.minute).flatMap((stop) => {

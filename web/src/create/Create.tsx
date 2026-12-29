@@ -152,7 +152,10 @@ export function Create(props: {
     setBroken(false);
     if (isPlaying) return;
     try {
-      await onWatch(withPlan(factory, file, plan), usable, () => wanted.current === factory);
+      // With past orders, those say how many bikes a day are usual.
+      const whole = usable ? { ...file, bikes_per_day: factory.bikesPerDay } : file;
+      const isWanted = () => wanted.current === factory;
+      await onWatch(withPlan(factory, file, plan), usable, isWanted, whole);
     } catch (error) {
       console.error(error);
       setPlaying(undefined);
