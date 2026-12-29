@@ -4,8 +4,21 @@
 import { Training } from "../../../rust/web/pkg/bikefactory_core.js";
 import type { FactoryFile } from "../create/file.ts";
 
-/** A page calls it a round, the file a generation. The network has `numbers`, the genetic algorithm `weights`. */
-export type Round = { profit: number; seconds: number; numbers?: number[]; weights?: number[] };
+/** What a week in the factory brings, in the names of `KEPT` in rust/src/training.rs. */
+export type Week = {
+  profit: number;
+  on_time: number; // of 100 bikes, so many are done by their date: a share from 0 to 1
+  hours_in_factory: number; // of a bike, only the hours that the factory is open
+  colour_changes: number;
+};
+/** A page calls it a round, the file a generation. The network has `numbers`, the genetic algorithm `weights`.
+ * Its older files have only the profit of a week. */
+export type Round = Partial<Week> & {
+  profit: number;
+  seconds: number;
+  numbers?: number[];
+  weights?: number[];
+};
 export type Learned = {
   about: Record<string, string | number>;
   now: object;
@@ -15,7 +28,7 @@ export type Learned = {
  * and the margin of error. `factory`: the fingerprint of the one in which it played. */
 export type Test = { round: number; factory: string; more: number; margin: number };
 /** `expert`: what the expert rule earns on the weeks that judge each round. */
-export type Kept = { learned: Learned; expert?: number; test?: Test };
+export type Kept = { learned: Learned; expert?: Week; test?: Test };
 
 export type Who = "neural network" | "genetic algorithm";
 export const whoLearns = ({ about }: Learned): Who =>
@@ -75,4 +88,7 @@ export const keep = (training: Kept): Promise<unknown> =>
 
 /** The last one on this device, if there is one and this browser can keep things. */
 export const kept = (): Promise<Kept | undefined> =>
-  ask<Kept | undefined>("readonly", (store) => store.get(NAME)).catch(() => undefined);
+  ask<Kept | undefined>("readonly", (store) => store.get(NAME))
+    // Before, only the profit of the expert rule was kept. Then it is tested again, on a click.
+    .then((found) => (typeof found?.expert === "number" ? { learned: found.learned } : found))
+    .catch(() => undefined);

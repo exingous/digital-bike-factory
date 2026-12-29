@@ -151,10 +151,7 @@ impl Training {
             ));
         }
         if self.is_judged {
-            let averages = (0..KEPT.len()).map(|kept| average(played, kept).into());
-            let names = KEPT.map(String::from).into_iter();
-            let averages = Value::Entries(names.zip(averages).collect());
-            let over = self.learner.generation(averages);
+            let over = self.learner.generation(averages(played));
             self.generation += 1;
             self.now = self.learner.now();
             self.begin_generation()?;
@@ -219,10 +216,17 @@ impl FactoryToLearn {
         ])
     }
 
-    /// What it earns a week in this tuning run.
-    pub fn earned(&self, rule: &Rule, run: u64) -> Result<f64, String> {
-        Ok(self.play(rule, Pool::Tuning, run)?[AIM])
+    /// What a week of this tuning run brings, by name: see `KEPT`.
+    pub fn week(&self, rule: &Rule, run: u64) -> Result<Value, String> {
+        Ok(averages(&[self.play(rule, Pool::Tuning, run)?]))
     }
+}
+
+/// What is kept of these games, on average, by name.
+fn averages(played: &[Played]) -> Value {
+    let of_each = (0..KEPT.len()).map(|kept| average(played, kept).into());
+    let names = KEPT.map(String::from).into_iter();
+    Value::Entries(names.zip(of_each).collect())
 }
 
 /// The place of the generation whose leader is kept: the first one with the highest profit. `None`: there is

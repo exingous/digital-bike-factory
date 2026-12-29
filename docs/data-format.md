@@ -911,8 +911,9 @@ what it would have been. The program says so. Such a training of a network can s
 | ... `numbers` | the network itself, in the order of `rust/src/network.rs` |
 | `now` | only needed to go on, with `about`: the numbers, and how they moved so far |
 
-The file of a genetic algorithm has the same parts. Its `generations` only have `profit`, `seconds` and the `weights` of the best candidate, and
-`now` has the 60 `candidates` of the next generation.
+The file of a genetic algorithm has the same parts. Its `generations` have the `weights` of the best candidate where the network has
+`numbers`, and `now` has the 60 `candidates` of the next generation. A file written before keeps only `profit` and `seconds` of the old
+generations. It opens and goes on, and the large view of the page says what is missing.
 
 The file grows by about 10 kB per generation, and git ignores its folder. `data/network-training.json` is the same
 file made small, 150 kB: `numbers` is empty except for the best generation and for generations 0, 1, 2, 5, 10, 15, 20, 30, 50 and 100,

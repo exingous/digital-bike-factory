@@ -18,6 +18,7 @@ from bikefactory.genetic import (
     UNSEEN_WEEKS,
     begin_evolution,
     evolve,
+    load_evolution,
     lost_without,
 )
 from bikefactory.rules import (
@@ -107,6 +108,23 @@ def test_the_same_seed_gives_the_same_weights_in_another_launch(tmp_path: Path) 
     first = train(1, "1")
     assert train(1, "2") == first
     assert train(2, "1") != first
+
+
+def test_a_training_that_kept_only_the_profit_of_each_round_goes_on(
+    small_file: Path, tmp_path: Path
+) -> None:
+    small = load_factory(small_file)
+    asked = begin_evolution(small, 1, 2, 1)
+    old = next(evolve(small, asked, [641])).model_dump(mode="json")
+    for name in ("score", "on_time", "hours_in_factory", "colour_changes"):
+        del old["generations"][0][name]
+    (tmp_path / "old.json").write_text(json.dumps(old), "utf-8")
+
+    opened = load_evolution(tmp_path / "old.json", asked)
+    first, second = next(evolve(small, opened, [641])).generations
+
+    assert first.on_time is None
+    assert second.on_time is not None and second.colour_changes is not None
 
 
 def test_a_fact_is_worth_the_profit_that_ignoring_it_costs() -> None:

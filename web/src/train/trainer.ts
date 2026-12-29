@@ -12,7 +12,16 @@ import {
 } from "../../../rust/web/pkg/bikefactory_core.js";
 import type { FactoryFile } from "../create/file.ts";
 import { CORES, Crew } from "./crew.ts";
-import { type Kept, keep, kept, type Learned, readLearned, type Who, whoLearns } from "./file.ts";
+import {
+  type Kept,
+  keep,
+  kept,
+  type Learned,
+  readLearned,
+  type Week,
+  type Who,
+  whoLearns,
+} from "./file.ts";
 
 /** As many as `bikefactory train` plays if nobody says otherwise: `GENERATIONS` in rust/src/training.rs. */
 export const ROUNDS = 150;
@@ -126,9 +135,10 @@ class Trainer {
       const isItsOwn = factoryFingerprint(factory) === training.learned.about.factory_fingerprint;
       if (isItsOwn) training = await this.withExpert(crew, training); // a file doesn't say it
       const { numbers, weights } = training.learned.generations[round];
-      const its = await this.earned(crew, weights ?? { numbers }, UNSEEN, [0, 0.5]);
-      const others = await this.earned(crew, expertFile.settings, UNSEEN, [0.5, 1]);
-      const [more, margin] = moreProfit(its, others);
+      const its = await this.weeks(crew, weights ?? { numbers }, UNSEEN, [0, 0.5]);
+      const others = await this.weeks(crew, expertFile.settings, UNSEEN, [0.5, 1]);
+      const profits = (weeks: Week[]) => weeks.map(({ profit }) => profit);
+      const [more, margin] = moreProfit(profits(its), profits(others));
       const test = { round, factory: factoryFingerprint(factory), more, margin };
       this.keep({ ...training, test });
       this.leave();
@@ -153,25 +163,27 @@ class Trainer {
     });
   }
 
-  /** What somebody earns a week in each of these runs. `from`, `to`: the part of the work that this is. */
-  private earned(
-    crew: Crew,
-    rule: unknown,
-    runs: number[],
-    [from, to] = [0, 0],
-  ): Promise<number[]> {
+  /** How somebody's week goes in each of these runs. `from`, `to`: the part of the work that this is. */
+  private weeks(crew: Crew, rule: unknown, runs: number[], [from, to] = [0, 0]): Promise<Week[]> {
     return crew.share(
       runs.length,
-      (helper, n) => helper.ask("earns", rule, runs[n]),
+      (helper, n) => helper.ask("week", rule, runs[n]),
       (done) => this.say(from + ((to - from) * done) / runs.length),
     );
   }
 
-  /** With what the expert rule earns on the weeks that judge each round. */
+  /** With how the expert rule does on the weeks that judge each round. */
   private async withExpert(crew: Crew, training: Kept): Promise<Kept> {
     if (training.expert !== undefined) return training;
-    const earned = await this.earned(crew, expertFile.settings, RUNS);
-    const expert = earned.reduce((sum, one) => sum + one, 0) / RUNS.length;
+    const weeks = await this.weeks(crew, expertFile.settings, RUNS);
+    const average = (what: keyof Week) =>
+      weeks.reduce((sum, week) => sum + week[what], 0) / weeks.length;
+    const expert: Week = {
+      profit: average("profit"),
+      on_time: average("on_time"),
+      hours_in_factory: average("hours_in_factory"),
+      colour_changes: average("colour_changes"),
+    };
     this.keep({ ...training, expert });
     return { ...training, expert };
   }
