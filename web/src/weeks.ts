@@ -4,6 +4,7 @@ import type { PastOrders, Simulation } from "../../rust/web/pkg/bikefactory_core
 import { rivalOf } from "./brains.ts";
 import type { Change } from "./break/changes.ts";
 import { type Learning, playerOf } from "./learning.ts";
+import { type Answer, type Effect, lastBatch } from "./live/order.ts";
 import { type Books, booksOf } from "./money.ts";
 import { MINUTES_PER_DAY, type Moves, movesOf } from "./moves.ts";
 import {
@@ -40,6 +41,8 @@ export type Game = {
   rival?: Played;
   /** With changes: the same week without them, played by `who` and `rival`, in this order. */
   plain?: Played[];
+  /** With orders that were added: what the last ones did, as `who` runs the factory. */
+  answer?: Answer;
 };
 export type Played = {
   method: Method;
@@ -47,7 +50,7 @@ export type Played = {
   booksAt: (minute: number) => Books;
   /** How the whole week ends. */
   end: { profit: number; lateBikes: number };
-} & Pick<PlayedWeek, "warehouseAt" | "reputation">;
+} & Pick<PlayedWeek, "warehouseAt" | "reputation" | "run">;
 
 /** `start`: the week before the first choice. No answer as soon as it is no longer wanted. */
 export async function letPlay(
@@ -60,11 +63,12 @@ export async function letPlay(
   const run = await playWeek(start, method, isWanted);
   if (run === undefined) return undefined;
   const moves = movesOf(factory, week, run, run.findWay);
-  const { moneyUntil, warehouseAt, reputation } = run;
+  const { moneyUntil, warehouseAt, reputation, run: inRust } = run;
   const closes = (week.days - 1) * MINUTES_PER_DAY + factory.numbers.open_minutes;
   const booksAt = (minute: number) => booksOf(moneyUntil(minute), minute, minute >= closes);
   const end = { profit: run.profit ?? 0, lateBikes: run.lateBikes };
-  return { method, moves, booksAt, end, warehouseAt: remembered(warehouseAt), reputation };
+  const kept = { warehouseAt: remembered(warehouseAt), reputation, run: inRust };
+  return { method, moves, booksAt, end, ...kept };
 }
 
 /** The picture asks in each frame for the same minutes. */
@@ -98,7 +102,7 @@ export class Weeks {
   private readonly methods: Method[];
   private readonly past?: PastOrders;
   private plain?: Open;
-  private changed?: Open; // only the newest changes
+  private changed: Open[] = []; // the newest changes, and those before
 
   /** `past`: the orders of a company, instead of made-up ones. Then another week is only other luck. */
   constructor(factory: Factory, methods: Method[], past?: PastOrders) {
@@ -121,20 +125,34 @@ export class Weeks {
   /** No answer if the visitor has chosen something else before the end. */
   async play(choice: Choice, isWanted = () => true): Promise<Game | undefined> {
     const open = this.weekOf(choice.week, choice);
-    const both = await this.playedIn(open, choice, isWanted);
+    const players = this.playersOf(choice);
+    const both = await this.playedIn(open, players, isWanted);
     if (both === undefined) return undefined;
     let plain: Played[] | undefined;
     if (open.changes) {
-      plain = await this.playedIn(this.weekOf(choice.week), choice, isWanted);
+      plain = await this.playedIn(this.weekOf(choice.week), players, isWanted);
       if (plain === undefined) return undefined;
     }
     const { week, start } = open;
-    return { choice, week, start, who: both[0], rival: both[1], plain };
+    let answer: Answer | undefined;
+    const batch = lastBatch(choice.changes);
+    if (batch !== undefined) {
+      const others = choice.changes?.filter((change) => change.batch !== batch);
+      const without = this.weekOf(choice.week, { ...choice, changes: others });
+      const [before] = (await this.playedIn(without, players.slice(0, 1), isWanted)) ?? [];
+      if (before === undefined) return undefined;
+      const effect: Effect = both[0].run.changedSince(before.run);
+      // The orders that were said last are the last ones of the week.
+      const added = week.orders.length - without.week.orders.length;
+      const orders = Array.from({ length: added }, (_, n) => week.orders.length - added + n);
+      answer = { ...effect, orders };
+    }
+    return { choice, week, start, who: both[0], rival: both[1], plain, answer };
   }
 
-  private async playedIn({ week, start, played }: Open, choice: Choice, isWanted: () => boolean) {
-    const both: Played[] = [];
-    for (const method of this.playersOf(choice)) {
+  private async playedIn({ week, start, played }: Open, who: Method[], isWanted: () => boolean) {
+    const all: Played[] = [];
+    for (const method of who) {
       let one = played.get(method.name);
       if (one === undefined) {
         one = await letPlay(this.factory, week, start, method, isWanted);
@@ -143,9 +161,9 @@ export class Weeks {
         if (played.size >= REMEMBERED) played.delete(oldest);
         played.set(method.name, one);
       }
-      both.push(one);
+      all.push(one);
     }
-    return both;
+    return all;
   }
 
   /** Next to a strong one stands the other (D-043). Next to a generation stands the trained network,
@@ -164,21 +182,22 @@ export class Weeks {
     });
   }
 
-  /** Only one week is kept, as it is and with the newest changes: all of them, played by everybody,
-   * would fill the memory of a phone. */
+  /** Only one week is kept, as it is and with the newest changes and those before: all of them, played by
+   * everybody, would fill the memory of a phone. */
   private weekOf(number: number, { changes = [], file }: Partial<Choice> = {}): Open {
     if (this.plain && this.plain.number !== number) {
       this.plain = undefined;
-      this.changed = undefined;
+      this.changed = [];
     }
     const sentences = changes.map(({ sentence }) => sentence);
     const key = sentences.join("\n");
-    const kept = key ? this.changed : this.plain;
-    if (kept?.number === number && kept.changes === key) return kept;
+    const known = key ? this.changed : [this.plain];
+    const kept = known.find((one) => one?.number === number && one.changes === key);
+    if (kept) return kept;
     const what = key && file ? { sentences, file } : undefined;
     const opened = openWeek(this.factory, number, this.past, what);
     const open = { number, changes: key, ...opened, played: new Map() };
-    if (key) this.changed = open;
+    if (key) this.changed = [open, ...this.changed.slice(0, 1)];
     else this.plain = open;
     return open;
   }

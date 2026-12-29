@@ -1,0 +1,109 @@
+// What the order that was added last gets: when it is ready, what it does to the others, and what it
+// brings. All of it is the difference of two runs of the same week, which Rust plays and compares.
+
+import { clock, dayName } from "../day.ts";
+import { inMoney } from "../money.ts";
+import { MINUTES_PER_DAY } from "../moves.ts";
+import type { Factory } from "../simulator.ts";
+import type { Game } from "../weeks.ts";
+import { thingOfOrder } from "../why.ts";
+import { capital, count, orderName, whatIsOrdered } from "../words.ts";
+import type { Answer } from "./order.ts";
+
+const SHOWN = 6; // of the orders of a file: one can scroll through the others in the factory
+
+type Props = { factory: Factory; game: Game; onAsk: (thing: string) => void };
+
+export function AnswerCard({ factory, game, onAsk }: Props) {
+  const { answer } = game;
+  if (answer === undefined) return null;
+  const { moves } = game.who;
+  let place = 0;
+  const orders = answer.orders.map((order) => {
+    const bikes = moves.orders.filter(({ of }) => of === order);
+    const done = answer.done.slice(place, place + bikes.length);
+    place += bikes.length;
+    const ready = done.includes(-1) ? undefined : Math.max(...done);
+    return { order, bikes, ready, deadline: bikes[0].deadline };
+  });
+  const isLate = ({ ready, deadline }: (typeof orders)[number]) =>
+    ready === undefined || ready > deadline;
+  const late = orders.filter(isLate).length;
+  return (
+    <div className="answer" role="status">
+      {orders.length > 1 && (
+        <p className="lead">
+          {late === 0
+            ? `All ${orders.length} orders are ready in time.`
+            : `${late} of ${orders.length} orders ${late === 1 ? "is" : "are"} too late.`}
+        </p>
+      )}
+      <ul>
+        {orders.slice(0, SHOWN).map((one) => (
+          <li key={one.order}>
+            <p className={orders.length === 1 ? "lead" : undefined}>
+              {whenReady(factory, one.ready, one.deadline)}
+            </p>
+            <p>
+              <button type="button" className="ask" onClick={() => onAsk(thingOfOrder(one.order))}>
+                Follow {orderName(one.order)}
+              </button>
+              : {whatIsOrdered(factory, one.bikes)}
+              {one.bikes[0].rush && ", rush"}
+            </p>
+          </li>
+        ))}
+      </ul>
+      {orders.length > SHOWN && <p>And {count(orders.length - SHOWN, "order")} more.</p>}
+      <p>{forTheOthers(answer)}</p>
+      <p>{inMoneyWords(factory, answer)}</p>
+      <p className="luck">
+        Found by playing the week twice, with and without it, run by{" "}
+        {game.who.method.title.toLowerCase()}. With other luck in breakdowns and working times it
+        can come out differently.
+      </p>
+    </div>
+  );
+}
+
+/** "Ready Thursday, week 2 at 14:20, 2 working days before it is due." */
+function whenReady(factory: Factory, ready: number | undefined, deadline: number): string {
+  if (ready === undefined) return "Not ready before the last day of these weeks.";
+  const day = (minute: number) => Math.floor(minute / MINUTES_PER_DAY);
+  const at = `Ready ${dayName(factory, day(ready))} at ${clock(factory, ready % MINUTES_PER_DAY)}`;
+  const early = day(deadline) - day(ready);
+  if (ready > deadline) return `${at}: ${count(-early, "working day")} too late.`;
+  if (early === 0) return `${at}, on the day it is due.`;
+  return `${at}, ${count(early, "working day")} before it is due.`;
+}
+
+function forTheOthers({ later, sooner, nowLate, nowOnTime }: Answer): string {
+  if (later + sooner === 0) return "No other bike is done on another day.";
+  const bikes = (number: number) => `${count(number, "other bike")} ${number === 1 ? "is" : "are"}`;
+  const tooLate = nowLate === 0 ? "none of them too late" : `${nowLate} of them now too late`;
+  const words = [
+    later === 0
+      ? "No other bike is done a day later."
+      : `${bikes(later)} done a day or more later, ${tooLate}.`,
+  ];
+  if (sooner > 0) {
+    const inTime = nowOnTime === 0 ? "" : `, ${nowOnTime} of them now in time`;
+    words.push(`${capital(bikes(sooner))} done sooner${inTime}.`);
+  }
+  return words.join(" ");
+}
+
+function inMoneyWords(factory: Factory, { paid, money, orders }: Answer): string {
+  const whole = (cents: number) => inMoney(factory, Math.round(cents / 100) * 100);
+  const it = orders.length === 1 ? "it" : "them";
+  const pays =
+    paid > 0
+      ? `The ${orders.length === 1 ? "customer pays" : "customers pay"} ${whole(paid)}.`
+      : "Nothing of it is paid before these weeks are over.";
+  const much = whole(Math.abs(money * 100));
+  const earns =
+    money >= 0
+      ? `With ${it}, the factory earns ${much} more by the end of these weeks.`
+      : `With ${it}, the factory earns ${much} less by the end of these weeks: here ${it === "it" ? "it costs" : "they cost"} more than ${it === "it" ? "it brings" : "they bring"}.`;
+  return `${pays} ${earns}`;
+}
