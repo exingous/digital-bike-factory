@@ -263,6 +263,45 @@ def test_the_first_page_plays_by_itself_and_says_what_the_network_brings(website
         assert f"it earns ${abs(more):,.0f} {word} than the expert rule" in first["about"]
 
 
+def test_the_tour_points_at_four_buttons_and_never_comes_back_once_closed(website: Path) -> None:
+    steps = """
+      await until(isPlayed);
+      const offer = () => [...document.querySelectorAll("button")]
+        .find((one) => one.textContent.endsWith("Four things to try"));
+      offer().click();
+      const step = async (number, at) => {
+        const card = () => one(".tour:popover-open");
+        await until(() => card()?.textContent.startsWith(`${number} of 4`)
+          && one("[data-pointed]")?.dataset.tour === at);
+        seen.push({ keyboard: document.activeElement.textContent });
+        return card();
+      };
+      (await step(1, "who")).querySelector("button").click();
+      (await step(2, "break")).querySelector("button").click();
+      await step(3, "learned");
+      choose(WHO, "expert");  // then that button is gone, and the step shows the way back
+      await step(3, "who");
+      choose(WHO, "network");
+      await step(3, "learned");
+      const key = new KeyboardEvent("keydown", { key: "Escape", bubbles: true });
+      document.activeElement.dispatchEvent(key);
+      await until(() => one(".tour") === null);
+      seen.push({ keyboard: document.activeElement.textContent });
+      for (const size of ["mega", "small"]) {  // the page is built again
+        choose(WHICH, size);
+        await until(() => isPlayed() && one("h1 select").value === size);
+      }
+      await until(() => one(WHO));
+      if (offer()) complain("the tour is offered again");
+    """
+
+    *during, after = visit(website, "?week=1", steps, "--disable-3d-apis")
+
+    # The keyboard is on "Next" at each new step, and after Escape on the button of the last one.
+    assert [step["keyboard"] for step in during[:3]] == ["Next"] * 3
+    assert after["keyboard"] == "See how it learned"
+
+
 def test_a_visitor_changes_who_runs_the_factory_and_the_week_but_not_the_view(
     website: Path,
 ) -> None:

@@ -26,6 +26,7 @@ import { type Factory, type Method, OtherVersion } from "./simulator.ts";
 import { ThingPanel, titleOf } from "./ThingPanel.tsx";
 import { type Time, useTime } from "./time.ts";
 import { Claim } from "./tour/Claim.tsx";
+import { Tour } from "./tour/Tour.tsx";
 import { type Coming, useHall } from "./useHall.tsx";
 import { WeekPanel } from "./WeekPanel.tsx";
 import type { Choice, Game, Played, Weeks } from "./weeks.ts";
@@ -180,6 +181,7 @@ export function Page(props: {
               ) : (
                 <select
                   aria-label="Who runs the factory"
+                  data-tour="who"
                   value={wanted.who}
                   onChange={({ target }) => {
                     if (open?.what === "learning") close();
@@ -212,6 +214,7 @@ export function Page(props: {
                     type="button"
                     className="ask"
                     title="See how it learned"
+                    data-tour="learned"
                     aria-expanded={open?.what === "learning"}
                     onClick={() =>
                       setOpen(open?.what === "learning" ? undefined : { what: "learning" })
@@ -225,11 +228,14 @@ export function Page(props: {
               ))}
             {cartRule && ` ${cartRule}`}
           </p>
-          {mine && (
-            <button type="button" className="main mine" onClick={mine.open}>
-              {mine.button}
-            </button>
-          )}
+          <div className="actions">
+            {mine && (
+              <button type="button" className="main mine" data-tour="mine" onClick={mine.open}>
+                {mine.button}
+              </button>
+            )}
+            {!mine?.isShown && site.size === "small" && !site.isComing && <Tour />}
+          </div>
         </div>
         <Results
           {...{ factory, now }}
@@ -381,6 +387,7 @@ export function Page(props: {
         <button
           type="button"
           className="more"
+          data-tour="break"
           aria-expanded={open?.what === "changed"}
           onClick={() => setOpen(open?.what === "changed" ? undefined : { what: "changed" })}
         >

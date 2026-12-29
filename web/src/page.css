@@ -20,9 +20,15 @@ header p {
   margin-top: 8px;
   color: var(--quiet);
 }
-/* Another factory: my own. */
-button.mine {
+/* Another factory: my own. Beside it the offer of the tour. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
   margin-top: 14px;
+}
+button.mine {
   padding: 0 16px;
   pointer-events: auto;
   text-shadow: none; /* it has a ground of its own */
