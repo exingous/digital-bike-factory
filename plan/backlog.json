@@ -5088,7 +5088,13 @@
           },
           "tags": [],
           "check": "Click any choice and read why",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              147
+            ],
+            "model": "sonnet"
+          }
         },
         {
           "id": "E06-S06",

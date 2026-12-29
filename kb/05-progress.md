@@ -101,6 +101,8 @@ no network has learned there yet (Q30). It loads only for whoever opens it, and 
 One sees the warehouse (E21-S04): shelves behind the hall that are as full as it is, a truck when something is delivered, a sign when a material is missing. The reputation stands beside the
 profit, and a click says which late orders changed it. Only in a factory with these rules, for example `data/factory-with-stock.json`, not in the published week yet.
 Measured (E15-S12, research_notes/carts): of all rules for the carts only one is worth building, a finished bike that may wait beside its machine (D-075).
+One can ask the network why (E06-S05): a click on a machine or a bike, "Why this one?", and one measured sentence, the points of the best five jobs, what the expert rule would have picked, and one click further
+the network drawn with the signals of that choice. Not yet for repairs and purchases.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
