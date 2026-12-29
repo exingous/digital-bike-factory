@@ -73,6 +73,9 @@ dialog.watching {
 .watching .tried circle {
   fill: var(--accent);
 }
+.watching .tried .break {
+  stroke: var(--quiet);
+}
 .watching .tried text {
   fill: var(--quiet);
   font-size: 12px;
