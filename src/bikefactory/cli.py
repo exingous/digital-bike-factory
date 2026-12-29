@@ -1541,8 +1541,9 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="SENTENCE",
         help="what happens: '3 of 5 welding machines down for 4 hours', 'weld-1 down for 3 days', "
         "'weld-1 has a large breakdown' (our mechanic repairs it), 'Noah goes home' (for the rest "
-        "of that day), 'Noah is ill for 5 days', 'Noah leaves' or '10 more rush orders'. When, if "
-        "you want: 'day 8 at 10:00: weld-1 down for 4 hours'. Several times for several changes",
+        "of that day), 'Noah is ill for 5 days', 'Noah leaves', '10 more rush orders' or 'an order "
+        "for 8 City bikes in red, due day 13' ('a rush order for ...'). When, if you want: 'day 8 "
+        "at 10:00: weld-1 down for 4 hours'. Several times for several changes",
     )
     whatif.add_argument(
         "--week",

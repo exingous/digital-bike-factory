@@ -16,11 +16,15 @@
 //!   leaves never comes back. The wage of both goes on (D-064): whoever comes instead is paid too, and nobody
 //!   looks like money to save.
 //! - **Rush orders**: more than would have come. Every one of them comes, whatever the reputation is.
+//! - **An order**: one that the boss has in hand: so many bikes of one model and colour, due at the closing of
+//!   a day, rush or not. It comes like the others, and what it changes is in `new_orders.rs`.
 //!
 //! `read` understands them in the words of the boss.
 
 use crate::check::{minute, steps_of};
-use crate::factory::MINUTES_PER_DAY;
+use crate::csv;
+use crate::factory::{MINUTES_PER_DAY, Order};
+use crate::format::MOST_BIKES_IN_AN_ORDER;
 use crate::made_up::DAYS_TO_FINISH;
 use crate::numbers::opens;
 use crate::value::Value;
@@ -38,8 +42,8 @@ const AT_MOST: u64 = 1000;
 const HOW_TO_SAY_IT: &str = "write it like \"3 of 5 welding machines down for 4 hours\", \
     \"weld-1 has a large breakdown\", \
     \"Noah goes home\", \
-    \"weld-1 down for 3 days\", \"Noah is ill for 5 days\", \"Noah leaves\" or \"10 more rush \
-    orders\", and before it, if you want, \"day 8:\" or \"day 8 at 10:00:\"";
+    \"weld-1 down for 3 days\", \"Noah is ill for 5 days\", \"Noah leaves\", \"10 more rush \
+    orders\" or \"an order for 8 City bikes in blue, due day 12\", and before it, if you want, \"day 8:\" or \"day 8 at 10:00:\"";
 
 /// All of one run.
 #[derive(Clone, Default)]
@@ -49,6 +53,8 @@ pub struct Surprises {
     pub down: Vec<Down>,
     pub missing: Vec<Missing>,
     pub rush_orders: Vec<RushOrders>,
+    /// In the order in which they were said.
+    pub new_orders: Vec<NewOrder>,
     /// Each sentence again, with all that was left out.
     pub in_words: Vec<String>,
 }
@@ -87,6 +93,13 @@ pub struct Missing {
 pub struct RushOrders {
     pub minute: u64,
     pub how_many: u64,
+}
+
+#[derive(Clone)]
+pub struct NewOrder {
+    pub quantity: u64,
+    /// `release` is when it comes.
+    pub each: Order,
 }
 
 impl Missing {
@@ -172,7 +185,12 @@ impl Surprises {
                 .ok_or_else(|| format!("the factory is closed at {clock}"))?,
         };
         let this_minute = (day - 1) * MINUTES_PER_DAY + since_opening;
-        let said = if what.contains(" rush order") {
+        let order = ["an order for ", "a rush order for "];
+        let said = if order.iter().any(|start| what.starts_with(start)) {
+            let closes = |day: u64| day * MINUTES_PER_DAY - opens; // of that day, from 1
+            let days = (day, days + DAYS_TO_FINISH);
+            self.order_these(file, this_minute, what, days, closes)?
+        } else if what.contains(" rush order") {
             self.order_more(this_minute, what)?
         } else if breaks {
             self.break_down(file, this_minute, what)?
@@ -269,6 +287,54 @@ impl Surprises {
             Some(days) => format!("{name} is ill for {}", count(days, "day")),
             None => format!("{name} leaves"),
         })
+    }
+
+    /// "an order for 8 City bikes in blue, due day 12", or "a rush order for ...". `today` is the day on
+    /// which it comes, `last` the last one of the run, and `closes` the last minute of a day.
+    fn order_these(
+        &mut self,
+        file: &Value,
+        minute: u64,
+        what: &str,
+        (today, last): (u64, u64),
+        closes: impl Fn(u64) -> u64,
+    ) -> Result<String, String> {
+        let (start, rush) = match what.strip_prefix("a rush order for ") {
+            Some(rest) => (rest, true),
+            None => (what.trim_start_matches("an order for "), false),
+        };
+        let (bikes, due) = start.rsplit_once(", due day ").ok_or(HOW_TO_SAY_IT)?;
+        let (number, which) = bikes.split_once(' ').ok_or(HOW_TO_SAY_IT)?;
+        let many = which.split_once(" bikes in ");
+        let both = many.or_else(|| which.split_once(" bike in "));
+        let (model, colour) = both.ok_or(HOW_TO_SAY_IT)?;
+        let how_many = number.parse().ok();
+        let how_many = how_many.filter(|bikes| (1..=MOST_BIKES_IN_AN_ORDER).contains(bikes));
+        let quantity =
+            how_many.ok_or_else(|| format!("an order has 1 to {MOST_BIKES_IN_AN_ORDER} bikes"))?;
+        let models = file.at("models").names();
+        let colours = file.at("new_orders").at("colours").texts();
+        let model_at = csv::one_of("model", &models, model)?;
+        let colour_at = csv::one_of("colour", &colours, colour)?;
+        let due = due.parse().ok();
+        let due = due.filter(|due| (today..=last).contains(due));
+        let due = due.ok_or_else(|| format!("it can be due on day {today} to {last}"))?;
+        self.new_orders.push(NewOrder {
+            quantity,
+            each: Order {
+                model: model_at,
+                release: minute,
+                deadline: closes(due),
+                colour: Some(colour_at),
+                rush,
+            },
+        });
+        let kind = if rush { "a rush order" } else { "an order" };
+        let bikes = if quantity == 1 { "bike" } else { "bikes" };
+        let (model, colour) = (models[model_at], colours[colour_at]);
+        Ok(format!(
+            "{kind} for {quantity} {model} {bikes} in {colour}, due day {due}"
+        ))
     }
 
     fn order_more(&mut self, minute: u64, what: &str) -> Result<String, String> {

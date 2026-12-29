@@ -19,6 +19,7 @@ use crate::learning::{self, LearningNetwork};
 use crate::made_up::{self, DAYS_TO_FINISH, Kind, Pool, WEEKS, WORKING_DAYS};
 use crate::money::Entry;
 use crate::network::Network;
+use crate::new_orders;
 use crate::numbers::{self, list};
 use crate::past_orders;
 use crate::reputation::Week;
@@ -465,6 +466,29 @@ pub fn date_of_day(first_monday: &str, day: u32) -> Result<String, JsError> {
     Ok(past_orders::date_of_day(monday, day.into()).in_numbers())
 }
 
+/// The orders in a table that somebody opens while a week runs, see `new_orders.rs`: `NewOrder[]` in
+/// web/src/live/order.ts. `today`, `last`: the days of the run, from 1. An Error with one line for each thing
+/// that makes no sense.
+#[wasm_bindgen(js_name = newOrdersIn)]
+pub fn new_orders_in(
+    text: &str,
+    factory: &JsValue,
+    today: u32,
+    last: u32,
+    first_monday: Option<String>,
+) -> Result<JsValue, JsError> {
+    let factory = FromJs::from_js(factory).map_err(js_error)?;
+    let days = (today.into(), last.into());
+    let lines = new_orders::read(text, &factory, days, first_monday.as_deref())
+        .map_err(|why| js_error(why.join("\n")))?;
+    Ok(to_js(Value::List(list(&lines, |line| {
+        entries! {
+            "model": &*line.model, "colour": &*line.colour, "bikes": line.bikes, "due": line.due,
+            "rush": line.rush,
+        }
+    }))))
+}
+
 /// The text of a file with orders for this factory, to see how it must be.
 #[wasm_bindgen(js_name = exampleOrders)]
 pub fn example_orders(factory: &JsValue, luck: &JsValue) -> Result<String, JsError> {
@@ -622,6 +646,21 @@ impl Simulation {
         to_js(entries! {
             "aLateBikeCosts": rules.costs_a_late_bike(),
             "weeks": list(&weeks, of_week),
+        })
+    }
+
+    /// What orders that somebody added did: this run and `without` them, both over. `Effect` in
+    /// web/src/live/order.ts.
+    #[wasm_bindgen(js_name = changedSince)]
+    pub fn changed_since(&self, without: &Simulation) -> JsValue {
+        let effect = new_orders::effect(&without.0, &self.0);
+        let done = |minute: &Option<u64>| minute.map_or(Value::from(-1.0), Value::from);
+        to_js(entries! {
+            "done": effect.done.iter().map(done).collect::<Vec<_>>(),
+            "paid": effect.paid as f64,
+            "later": effect.later, "sooner": effect.sooner,
+            "nowLate": effect.now_late, "nowOnTime": effect.now_on_time,
+            "money": effect.money,
         })
     }
 
