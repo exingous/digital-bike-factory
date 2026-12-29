@@ -472,7 +472,15 @@ def played(browser_version: None) -> list[PlayedTwice]:
     return both
 
 
-def test_the_files_of_the_website_are_those_of_todays_network_and_factory() -> None:
+def test_the_files_of_the_website_are_those_of_todays_network_and_factory(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # What the network brings takes 200 runs, minutes on the machines of CI. The long test of the
+    # first page plays them (test_website_visit.py).
+    methods = json.loads((ROOT / FOLDER / "methods.json").read_text(encoding="utf-8"))
+    [gain] = [method["gain"] for method in methods if "gain" in method]
+    monkeypatch.setattr("bikefactory.website_files.gain_over_expert", lambda factory: gain)
+
     # Compared outside the assert: pytest would try to show the difference of 100 kB.
     old = [
         name
