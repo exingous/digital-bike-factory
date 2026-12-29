@@ -5,6 +5,9 @@
 //! - **Breakdowns**: at a minute, one more of those that happen by themselves (D-023): small, medium or large.
 //!   Our mechanic has to repair it, and how long that takes is drawn from the numbers of the factory file.
 //!   A machine that is broken already can't break again.
+//! - **Sent home**: from a minute on until the next morning. A job in hand is still finished, like after a
+//!   shift. A mechanic lets go of the repair he has in hand, and whoever comes next goes on with it. Who is
+//!   sent home is paid.
 //! - **Machines down**: from a minute on, for exactly so long. It stops a job like a breakdown (D-022). Who
 //!   repairs it is not our mechanic, and no van makes it faster: it takes as long as was said. What that
 //!   repair costs is not known, so it is not in the money. If the machine is broken already, our mechanic can
@@ -34,6 +37,7 @@ const AT_MOST: u64 = 1000;
 
 const HOW_TO_SAY_IT: &str = "write it like \"3 of 5 welding machines down for 4 hours\", \
     \"weld-1 has a large breakdown\", \
+    \"Noah goes home\", \
     \"weld-1 down for 3 days\", \"Noah is ill for 5 days\", \"Noah leaves\" or \"10 more rush \
     orders\", and before it, if you want, \"day 8:\" or \"day 8 at 10:00:\"";
 
@@ -41,6 +45,7 @@ const HOW_TO_SAY_IT: &str = "write it like \"3 of 5 welding machines down for 4 
 #[derive(Clone, Default)]
 pub struct Surprises {
     pub breaks: Vec<Breaks>,
+    pub goes_home: Vec<GoesHome>,
     pub down: Vec<Down>,
     pub missing: Vec<Missing>,
     pub rush_orders: Vec<RushOrders>,
@@ -54,6 +59,12 @@ pub struct Breaks {
     pub minute: u64,
     pub machine: usize,
     pub size: usize,
+}
+
+#[derive(Clone, Copy)]
+pub struct GoesHome {
+    pub minute: u64,
+    pub person: Person,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -103,7 +114,12 @@ impl Surprises {
             let back = it.days.map(|days| it.first_day + days);
             [Some(it.first_day), back].into_iter().flatten()
         });
+        // The morning after, whoever went home is back.
+        let next_morning = |minute| (minute / MINUTES_PER_DAY + 1) * MINUTES_PER_DAY;
+        let gone = self.goes_home.iter().map(|it| it.minute);
+        let gone = gone.flat_map(|minute| [minute, next_morning(minute)]);
         let all = down.chain(mornings.map(|day| day * MINUTES_PER_DAY));
+        let all = all.chain(gone);
         all.filter(|&minute| minute > now).min()
     }
 }
@@ -129,9 +145,14 @@ impl Surprises {
         let when = when.map_or(Some((USUAL_DAY, None)), day_and_clock);
         let (day, clock) = when.ok_or(HOW_TO_SAY_IT)?;
         let breaks = what.contains(" breakdown");
-        let last = if breaks { days + DAYS_TO_FINISH } else { days };
+        let goes = what.ends_with(" goes home");
+        let last = if breaks || goes {
+            days + DAYS_TO_FINISH
+        } else {
+            days
+        };
         if !(1..=last).contains(&day) {
-            let which = if breaks {
+            let which = if breaks || goes {
                 "the run has"
             } else {
                 "orders come on"
@@ -155,6 +176,8 @@ impl Surprises {
             self.order_more(this_minute, what)?
         } else if breaks {
             self.break_down(file, this_minute, what)?
+        } else if goes {
+            self.send_home(file, this_minute, what)?
         } else {
             self.take_down(file, this_minute, what)?
         };
@@ -185,6 +208,13 @@ impl Surprises {
         let names: Vec<&str> = machines.iter().map(|&(_, name)| name).collect();
         let has = if names.len() == 1 { "has" } else { "have" };
         Ok(format!("{} {has} a {size} breakdown", in_a_row(&names)))
+    }
+
+    fn send_home(&mut self, file: &Value, minute: u64, what: &str) -> Result<String, String> {
+        let name = what.trim_end_matches(" goes home");
+        let person = person_called(file, name)?;
+        self.goes_home.push(GoesHome { minute, person });
+        Ok(format!("{name} goes home"))
     }
 
     fn take_down(&mut self, file: &Value, from: u64, what: &str) -> Result<String, String> {
