@@ -1,5 +1,6 @@
 // What is true at one whole minute. No drawing and no React here.
 
+import { dateOfDay } from "../../rust/web/pkg/bikefactory_core.js";
 import {
   type Call,
   type Conversion,
@@ -248,12 +249,10 @@ export function dayName(factory: Factory, day: number, withWeek = true): string 
     ? `${name} of week ${weekOf(factory, day)}`
     : `${name.slice(0, 3)} ${date}`;
 }
-/** "9 March". Made-up weeks have no dates. */
-export function dateOf({ workingDays, firstMonday }: Factory, day: number): string | undefined {
+/** "9 March". Made-up weeks have no dates. rust/src/past_orders.rs says which day of the calendar it is. */
+export function dateOf({ firstMonday }: Factory, day: number): string | undefined {
   if (firstMonday === undefined) return undefined;
-  const date = new Date(firstMonday); // at midnight in Greenwich, and read there again
-  const week = Math.floor(day / workingDays.length);
-  date.setUTCDate(date.getUTCDate() + 7 * week + (day % workingDays.length));
+  const date = new Date(dateOfDay(firstMonday, day)); // at midnight in Greenwich, and read there again
   return date.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
 }
 export const weekOf = ({ workingDays }: Pick<Factory, "workingDays">, day: number) =>

@@ -22,6 +22,7 @@ import { readFileSync } from "node:fs";
 import { exampleOrders, initSync } from "../rust/web/pkg/bikefactory_core.js";
 import { factoryOf } from "./src/create/file.ts";
 import { readOrders } from "./src/create/keep.ts";
+import { dateOf } from "./src/day.ts";
 import { openWeek, playWeek } from "./src/simulator.ts";
 
 initSync({ module: readFileSync("../rust/web/pkg/bikefactory_core_bg.wasm") });
@@ -33,7 +34,8 @@ const past = readOrders(text, file);
 const factory = factoryOf(file, past);
 const { start } = openWeek(factory, 1, past);
 const { profit } = await playWeek(start, methods.find(({ name }) => name === "expert"));
-console.log(JSON.stringify({ text, profit, monday: factory.firstMonday }));
+const dayAfterFiveDays = dateOf(factory, 5);
+console.log(JSON.stringify({ text, profit, monday: factory.firstMonday, dayAfterFiveDays }));
 """
 
 
@@ -71,6 +73,7 @@ def test_the_same_orders_earn_the_same_on_the_page_and_in_the_terminal(tmp_path:
     played.play(method_called("expert").rule)
 
     assert page["monday"] == "2026-03-02"
+    assert page["dayAfterFiveDays"] == "9 March"  # Monday to Friday only: the weekend is left out
     assert sum(len(day.orders) for day in run.days) == page["text"].count("\n2026")
     a_week = played.summary()
     assert a_week is not None and a_week.profit is not None

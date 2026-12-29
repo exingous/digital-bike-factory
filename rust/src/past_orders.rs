@@ -236,15 +236,18 @@ impl PastOrders {
     }
 }
 
+/// The date of a day of the weeks that began on this Monday, from day 0. Only Monday to Friday are days
+/// of the factory.
+pub fn date_of_day(first_monday: Date, day: u64) -> Date {
+    Date(first_monday.0 + day / WORKING_DAYS * 7 + day % WORKING_DAYS)
+}
+
 /// A file as it must be, for this factory: three made-up weeks.
 pub fn example(factory: &Value, numbers: &LuckNumbers) -> Result<String, String> {
     let days = WEEKS * WORKING_DAYS;
     let run = MadeUpRun::new(numbers, Pool::Website, 1, Kind::Normal, days, true)?;
     let monday = Date::new(2026, 3, 2).ok_or("the calendar is wrong")?;
-    let day_of = |minute: u64| {
-        let day = minute / MINUTES_PER_DAY;
-        Date(monday.0 + day / WORKING_DAYS * 7 + day % WORKING_DAYS).in_numbers()
-    };
+    let day_of = |minute: u64| date_of_day(monday, minute / MINUTES_PER_DAY).in_numbers();
     let models = factory.at("models").names();
     let colours = factory.at("new_orders").at("colours").texts();
     let mut text = csv::line_of(&COLUMNS.map(String::from));
