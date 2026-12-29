@@ -25,6 +25,7 @@ uv run bikefactory show floor                                 # the map: where e
 uv run bikefactory show money                                 # what everything brings and costs
 uv run bikefactory show machines                              # what more machines would cost: examples, or your own prices
 uv run bikefactory advice                                     # which one to buy first, and when it is paid back (2 minutes)
+uv run bikefactory whatif --change "3 of 5 welding machines down for 4 hours"   # what a bad day costs
 uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factory.json
 uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.json
 uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.json --order O1   # one order
