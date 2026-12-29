@@ -2,7 +2,7 @@
 // week at the next minute.
 
 import { useId, useRef, useState } from "react";
-import { newOrdersIn } from "../../../rust/web/pkg/bikefactory_core.js";
+import { mostBikesInAnOrder, newOrdersIn } from "../../../rust/web/pkg/bikefactory_core.js";
 import { type Change, isOrderDay, nextMinute } from "../break/changes.ts";
 import { FileInput } from "../create/FileInput.tsx";
 import type { FactoryFile } from "../create/file.ts";
@@ -83,7 +83,7 @@ export function NewOrderForm(props: Props) {
           id={`${id}bikes`}
           type="number"
           min={1}
-          max={100}
+          max={mostBikesInAnOrder()}
           required
           value={Number.isNaN(bikes) ? "" : bikes}
           onChange={({ target }) => setBikes(target.valueAsNumber)}

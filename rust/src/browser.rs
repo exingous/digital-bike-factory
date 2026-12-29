@@ -12,6 +12,7 @@ use crate::durations;
 use crate::express::ExpressPart;
 use crate::factory::Factory;
 use crate::fingerprint;
+use crate::format::MOST_BIKES_IN_AN_ORDER;
 use crate::from_js::{FromJs, key, to_js};
 use crate::genetic::{self, Evolution};
 use crate::hall;
@@ -464,6 +465,12 @@ impl PastOrders {
 pub fn date_of_day(first_monday: &str, day: u32) -> Result<String, JsError> {
     let monday = dates::read(first_monday, None).map_err(js_error)?;
     Ok(past_orders::date_of_day(monday, day.into()).in_numbers())
+}
+
+/// As many bikes can one order have, see `format.rs`: the form of a new order stops there.
+#[wasm_bindgen(js_name = mostBikesInAnOrder)]
+pub fn most_bikes_in_an_order() -> u32 {
+    MOST_BIKES_IN_AN_ORDER as u32
 }
 
 /// The orders in a table that somebody opens while a week runs, see `new_orders.rs`: `NewOrder[]` in

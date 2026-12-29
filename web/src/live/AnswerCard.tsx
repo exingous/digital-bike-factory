@@ -55,15 +55,20 @@ export function AnswerCard({ factory, game, onAsk }: Props) {
         ))}
       </ul>
       {orders.length > SHOWN && <p>And {count(orders.length - SHOWN, "order")} more.</p>}
-      <p className="others">{forTheOthers(answer)}</p>
+      <p>{forTheOthers(answer)}</p>
       <p>{inMoneyWords(factory, answer)}</p>
-      {answer.eachDay !== 0 && <p>{forTheDays(factory, answer)}</p>}
-      <p className="luck">
-        {answer.later + answer.sooner > 0 && `${movedAround(answer)} `}
-        Found by playing these weeks twice, with and without it, run by the{" "}
-        {game.who.method.title.toLowerCase()}. It is one run each, so part of a difference is
-        chance.
-      </p>
+      <p className="luck">One run each, so luck plays a part.</p>
+      <details>
+        <summary>How this was found</summary>
+        {answer.eachDay !== 0 && <p>{forTheDays(factory, answer)}</p>}
+        {answer.later + answer.sooner > 0 && <p>{movedAround(answer)}</p>}
+        <p>
+          These weeks were played twice, with and without{" "}
+          {answer.orders.length === 1 ? "it" : "them"}, run by the{" "}
+          {game.who.method.title.toLowerCase()}. With other luck in breakdowns and working times it
+          can come out differently.
+        </p>
+      </details>
     </div>
   );
 }
@@ -80,12 +85,15 @@ function whenReady(factory: Factory, ready: number | undefined, deadline: number
 }
 
 /** Who gets too late because of it is what matters. That the work is done in another order comes after. */
-function forTheOthers({ nowLate, nowOnTime }: Answer): string {
-  const bikes = (number: number) => `${count(number, "other bike")} ${number === 1 ? "is" : "are"}`;
-  if (nowLate === 0 && nowOnTime === 0) return "No other bike gets too late because of it.";
-  const late = nowLate === 0 ? "No other bike gets too late" : `${bikes(nowLate)} now too late`;
-  const inTime = nowOnTime === 0 ? "" : `, and ${nowOnTime} that were late are now in time`;
-  return `${late}${inTime}.`;
+function forTheOthers({ nowLate, nowOnTime, orders }: Answer): string {
+  const number = (bikes: number) => bikes.toLocaleString("en-US");
+  const because = `because of ${orders.length === 1 ? "it" : "them"}`;
+  const late =
+    nowLate === 0
+      ? "No other bike gets too late"
+      : `${number(nowLate)} ${nowLate === 1 ? "other bike is" : "other bikes are"} now too late`;
+  const inTime = nowOnTime === 0 ? "" : `, and ${number(nowOnTime)} that were late are now in time`;
+  return `${late} ${because}${inTime}.`;
 }
 
 function movedAround({ later, sooner }: Answer): string {

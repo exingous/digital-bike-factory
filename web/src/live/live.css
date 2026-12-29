@@ -40,24 +40,39 @@
 .side .answer li {
   display: block;
 }
+.side .answer {
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 12px;
+}
+.answer summary {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.answer details {
+  margin-top: 6px;
+  color: var(--quiet);
+  font-size: 12px;
+}
 .side .answer .lead {
   color: var(--ink);
   font-size: 17px;
   font-weight: 600;
   line-height: 1.35;
 }
-.side .answer li > p + p {
-  margin: 2px 0 0;
-  text-align: left;
-}
-.side .answer .others {
+.side .answer > p {
   color: var(--ink);
+  font-size: 14px;
 }
-.answer .luck {
+.side .answer > .luck {
+  margin-top: 6px;
   color: var(--quiet);
   font-size: 12px;
 }
-.side .answer {
-  border-bottom: 1px solid var(--rule);
-  padding-bottom: 12px;
+.side .answer details p {
+  font-size: 12px;
+}
+.side .answer li > p + p {
+  margin: 2px 0 0;
+  text-align: left;
 }
