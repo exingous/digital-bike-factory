@@ -45,7 +45,7 @@ GENERATIONS = bikefactory_core.GENERATIONS
 MOMENTS = (0, 1, 2, 5, 10, 15, 20, 30, 50, 100)
 
 NOTHING = "nothing"  # where a training starts: random numbers
-UNSEEN_WEEKS = range(2601, 2901)  # tuning runs that nobody learned from or was picked on
+UNSEEN_WEEKS = range(*bikefactory_core.UNSEEN_RUNS)  # nobody learned from them or was picked on
 
 
 class Generation(_Record):

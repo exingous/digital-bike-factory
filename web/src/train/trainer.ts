@@ -5,7 +5,10 @@ import expertFile from "../../../data/expert-rule.json";
 import {
   beginTraining,
   bestGeneration,
+  factoryFingerprint,
   judgingRuns,
+  moreProfit,
+  unseenRuns,
 } from "../../../rust/web/pkg/bikefactory_core.js";
 import type { FactoryFile } from "../create/file.ts";
 import { CORES, Crew } from "./crew.ts";
@@ -14,14 +17,13 @@ import { type Kept, keep, kept, type Learned, readLearned, type Who, whoLearns }
 /** As many as `bikefactory train` plays if nobody says otherwise: `GENERATIONS` in rust/src/training.rs. */
 export const ROUNDS = 150;
 const RUNS = [...judgingRuns()];
+const UNSEEN = [...unseenRuns()];
 const NUMBERS_PER_GAME = 5; // `Played` in rust/src/training.rs
 
 export type State = {
   training?: Kept;
-  doing: "nothing" | "learning" | "on a break";
-  /** The factory in which it learns. */
-  factory?: FactoryFile;
-  /** How much of this round is played, from 0 to 1. */
+  doing: "nothing" | "learning" | "on a break" | "in a test";
+  /** How much of this round, or of the test, is played, from 0 to 1. */
   part: number;
   cores: number;
   /** It could not go on, or the file was not opened. */
@@ -46,6 +48,7 @@ class Trainer {
     isKept: true,
   };
   private crew?: Crew;
+  private factory?: FactoryFile; // in which the crew plays
   private readonly listeners = new Set<() => void>();
 
   constructor() {
@@ -63,7 +66,7 @@ class Trainer {
   /** From nothing. The same training again would learn the same, so it gets the next number for its luck. */
   begin(who: Who, factory: FactoryFile): void {
     const last = this.state.training?.learned.about.seed;
-    this.stop();
+    this.leave();
     const learned: Learned = beginTraining(who, factory, Number(last ?? 0) + 1);
     this.tell({ training: { learned } });
     this.goOn(factory);
@@ -72,8 +75,9 @@ class Trainer {
   open(text: string, factory: FactoryFile): void {
     try {
       const learned = readLearned(text, factory);
-      this.stop();
+      this.leave();
       this.keep({ learned });
+      this.test(factory);
     } catch (error) {
       this.tell({ why: (error as Error).message });
     }
@@ -84,8 +88,17 @@ class Trainer {
     this.tell({ doing: "on a break" });
   }
 
-  /** The round that is not over is played again if it goes on later. */
+  /** The round that is not over is played again if it goes on later. What it has learned is put to the test. */
   stop(): void {
+    const { doing, training } = this.state;
+    this.leave();
+    if (doing === "in a test" || !this.factory || !training) return;
+    const { learned, test } = training;
+    const isTested = test?.factory === learned.about.factory_fingerprint;
+    if (!isTested || bestOf(learned) !== test?.round) this.test(this.factory);
+  }
+
+  private leave(): void {
     this.crew?.leave();
     this.crew = undefined;
     this.tell({ doing: "nothing", part: 0, why: undefined });
@@ -97,34 +110,70 @@ class Trainer {
   }
 
   goOn(factory: FactoryFile): void {
-    this.tell({ doing: "learning", why: undefined });
-    if (this.crew) {
-      this.crew.goOn();
-      return;
-    }
+    if (this.state.doing === "on a break") {
+      this.tell({ doing: "learning" });
+      this.crew?.goOn();
+    } else this.work("learning", factory, (crew) => this.learn(crew));
+  }
+
+  /** The best round against the expert rule, on weeks that nobody has used before. The factory can be another
+   * one than where it learned: a change does not always need a new training (D-060). */
+  test(factory: FactoryFile): void {
+    this.work("in a test", factory, async (crew) => {
+      const { training } = this.state;
+      const round = training && bestOf(training.learned);
+      if (training === undefined || round === undefined) return this.leave();
+      const { numbers, weights } = training.learned.generations[round];
+      const its = await this.earned(crew, weights ?? { numbers }, UNSEEN, [0, 0.5]);
+      const others = await this.earned(crew, expertFile.settings, UNSEEN, [0.5, 1]);
+      const [more, margin] = moreProfit(its, others);
+      const test = { round, factory: factoryFingerprint(factory), more, margin };
+      this.keep({ ...training, test });
+      this.leave();
+    });
+  }
+
+  private work(
+    doing: State["doing"],
+    factory: FactoryFile,
+    how: (crew: Crew) => Promise<void>,
+  ): void {
+    this.leave();
     const crew = new Crew(this.state.cores);
-    this.crew = crew;
-    this.tell({ factory });
-    this.learn(crew, factory).catch((error: Error) => {
+    [this.crew, this.factory] = [crew, factory];
+    this.tell({ doing });
+    const all = crew.all("enter", factory).then(() => how(crew));
+    all.catch((error: Error) => {
       if (this.crew !== crew) return;
       console.error(error);
-      this.stop();
+      this.leave();
       this.tell({ why: `It had to stop: ${error.message}` });
     });
   }
 
-  private async learn(crew: Crew, factory: FactoryFile): Promise<void> {
+  /** What somebody earns a week in each of these runs. `from`, `to`: the part of the work that this is. */
+  private earned(
+    crew: Crew,
+    rule: unknown,
+    runs: number[],
+    [from, to] = [0, 0],
+  ): Promise<number[]> {
+    return crew.share(
+      runs.length,
+      (helper, n) => helper.ask("earns", rule, runs[n]),
+      (done) => this.say(from + ((to - from) * done) / runs.length),
+    );
+  }
+
+  private async learn(crew: Crew): Promise<void> {
     if (this.state.training === undefined) return;
-    let { learned, expert } = this.state.training;
-    await crew.all("enter", factory);
+    let { learned, expert, test } = this.state.training;
     const { about, now, generations } = learned;
     let [games] = await crew.all("goOn", { about, now }, generations.length);
     if (expert === undefined) {
-      const earned = await crew.share(RUNS.length, (helper, n) =>
-        helper.ask("earns", expertFile.settings, RUNS[n]),
-      );
+      const earned = await this.earned(crew, expertFile.settings, RUNS);
       expert = earned.reduce((sum, one) => sum + one, 0) / RUNS.length;
-      this.keep({ learned, expert });
+      this.keep({ learned, expert, test });
     }
     let began = crew.milliseconds();
     let played = 0; // of this round
@@ -146,7 +195,7 @@ class Trainer {
       const seconds = Math.round((crew.milliseconds() - began) / 100) / 10;
       const round = { ...next.over.round, seconds };
       learned = { about, now: next.over.now, generations: [...learned.generations, round] };
-      this.keep({ learned, expert });
+      this.keep({ learned, expert, test });
       this.tell({ part: 0 });
       [began, played] = [crew.milliseconds(), 0];
     }

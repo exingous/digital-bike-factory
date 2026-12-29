@@ -472,6 +472,8 @@ mod bikefactory_core {
     const WEEKS_A_CANDIDATE: u64 = genetic::WEEKS;
     #[pymodule_export]
     const JUDGING_RUNS: (u64, u64) = (training::JUDGING_RUNS.start, training::JUDGING_RUNS.end);
+    #[pymodule_export]
+    const UNSEEN_RUNS: (u64, u64) = (training::UNSEEN_RUNS.start, training::UNSEEN_RUNS.end);
 
     #[pyfunction]
     fn new_network(seed: u64, choices: usize) -> Vec<f64> {

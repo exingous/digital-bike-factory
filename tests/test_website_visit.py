@@ -22,8 +22,8 @@ from what_happened import money_at, numbers_at, play
 
 from bikefactory.cli import main
 from bikefactory.factory import load_factory
-from bikefactory.genetic import JUDGING_WEEKS
-from bikefactory.learning import Training, begin, learn, load_training
+from bikefactory.genetic import JUDGING_WEEKS, duel
+from bikefactory.learning import UNSEEN_WEEKS, Training, begin, learn, load_training
 from bikefactory.orders import MINUTES_PER_DAY, orders_in_a_row
 from bikefactory.rules import (
     Network,
@@ -759,6 +759,8 @@ TRAINER = """
         const end = inRound() + more;
         await until(() => inRound() > end);  // so many are over since then
       };
+      const isTested = () =>
+        until(() => inTraining("small").textContent.startsWith("Stopped after"));
       const openTraining = async (content) => {
         const files = new DataTransfer();
         files.items.add(new File([content], "training.json"));
@@ -809,9 +811,13 @@ def test_a_factory_is_trained_on_the_page_as_in_the_terminal_and_the_file_goes_o
       await how();
       await press("Go on");
       await rounds(1);
-      await press("Stop");
+      await press("Stop");  // then comes the test
+      await isTested();
       await how();
       await write("Bikes ordered a day", 7);
+      await how();
+      await press("Test it in this one");
+      await isTested();
       await how();
       await press("Undo");
       await openTraining({json.dumps(of_another.model_dump_json())});
@@ -820,11 +826,12 @@ def test_a_factory_is_trained_on_the_page_as_in_the_terminal_and_the_file_goes_o
       await press("Go on");
       await rounds(2);
       await press("Stop");
+      await isTested();
       await how();
     """
     )
 
-    paused, still, stopped, changed, refused, gone_on = visit(website, "?view=flat", steps)
+    paused, still, stopped, changed, tested, refused, gone_on = visit(website, "?view=flat", steps)
 
     def without_seconds(text: str) -> Any:
         file = json.loads(text)
@@ -846,6 +853,18 @@ def test_a_factory_is_trained_on_the_page_as_in_the_terminal_and_the_file_goes_o
     assert "it learned in another factory" in changed["words"].lower()
     assert "it learned in another factory" in refused["words"].lower()
     assert refused["file"] == stopped["file"]  # what was there is still there
+
+    # What the test says: on tuning runs that nobody has used before, as in the terminal.
+    trained = trained_with(stopped["file"]).best_network
+    more = json.loads(small_file.read_text("utf-8")) | {"bikes_per_day": 7}
+    (tmp_path / "more.json").write_text(json.dumps(more), "utf-8")
+    for seen, factory in ((stopped, small), (tested, load_factory(tmp_path / "more.json"))):
+        gap = duel(factory, trained, load_expert().rule, UNSEEN_WEEKS[:100]).difference
+        assert gap.verdict != "tie"
+        numbers = [amount(100 * abs(n), "$", 0) for n in (gap.average, gap.margin)]
+        said = f"earns {numbers[0]} (± {numbers[1]}) a week {'more' if gap.average > 0 else 'less'}"
+        assert f"{said} than the expert rule." in seen["words"]
+    assert "In your changed factory" in tested["words"]
 
     # And back in the terminal.
     (tmp_path / "page.json").write_text(gone_on["file"], "utf-8")

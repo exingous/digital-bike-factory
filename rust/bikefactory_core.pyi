@@ -538,6 +538,7 @@ def begin_genetic(factory: object, seed: int, generations: int, weeks: int) -> _
 GENERATIONS: int  # of a training, if nobody says otherwise
 WEEKS_A_CANDIDATE: int  # of orders in each generation, the same
 JUDGING_RUNS: tuple[int, int]  # the first tuning run that judges, and the one after the last
+UNSEEN_RUNS: tuple[int, int]  # the same, of those that nobody has used before
 WORKING_DAYS: int  # in a week
 MOST_BIKES_IN_AN_ORDER: int  # also of one in a day file
 WEEKS: int  # with new orders, one after the other, in each made-up run

@@ -28,6 +28,9 @@ pub const GENERATIONS: u64 = 150;
 /// The tuning runs that judge every generation, 641 to 674. Nobody was tuned on them.
 pub const JUDGING_RUNS: Range<u64> = 641..675;
 
+/// Tuning runs that nobody learned from or was picked on. So nobody had luck with them before.
+pub const UNSEEN_RUNS: Range<u64> = 2601..2901;
+
 /// What is kept of a game, in this order. Money and changes are those of one week with orders.
 const KEPT: [&str; 5] = [
     "profit",
@@ -227,6 +230,19 @@ impl FactoryToLearn {
 pub fn best(profits: &[f64]) -> Option<usize> {
     let highest = profits.iter().copied().reduce(f64::max)?;
     profits.iter().position(|&profit| profit == highest)
+}
+
+/// A training hardly gets better any more when the last 30 generations have brought less than 1%. In 12 whole
+/// trainings, 11 for points and one for profit, that was so after 46 to 129 generations, and at most 1.2% came after it.
+const LATELY: usize = 30;
+const HARDLY: f64 = 0.01;
+
+/// Whether going on is still worth it. `None`: it is too early to say.
+pub fn still_learns(profits: &[f64]) -> Option<bool> {
+    let highest = |profits: &[f64]| profits.iter().copied().reduce(f64::max);
+    let then = highest(&profits[..profits.len().checked_sub(LATELY)?])?;
+    let now = highest(profits)?;
+    Some(now - then >= HARDLY * now.abs())
 }
 
 /// The training runs of one generation. All the luck of a generation comes from its number, and not

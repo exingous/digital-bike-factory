@@ -91,7 +91,7 @@ pub(crate) struct Gain {
 
 impl Gain {
     /// Run by run: a hard week is hard for both, and that cancels out. `beside` comes in each week too.
-    fn of(with_it: &[f64], without: &[f64], beside: f64) -> Gain {
+    pub fn of(with_it: &[f64], without: &[f64], beside: f64) -> Gain {
         let Gain { average, margin } = Gain::not_rounded(with_it, without);
         Gain {
             average: (average + beside).round(),
