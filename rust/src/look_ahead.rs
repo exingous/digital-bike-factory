@@ -306,19 +306,26 @@ impl Simulation {
         let here = self.floor.bikes.len();
         let mut left = 0;
         // Every other bike to come never comes, and the others are due a day later.
-        inputs.coming = std::mem::take(&mut inputs.coming)
-            .into_iter()
-            .enumerate()
-            .filter_map(|(place, mut bike)| {
-                if place < here {
-                    return Some(bike);
-                }
+        let mut needs = Vec::new();
+        let mut coming = Vec::new();
+        for (place, mut bike) in std::mem::take(&mut inputs.coming).into_iter().enumerate() {
+            if place >= here {
                 left += 1;
+                if left % 2 == 1 {
+                    continue;
+                }
                 bike.order.deadline += MINUTES_PER_DAY;
                 bike.same_order_before = None;
-                (left % 2 == 0).then_some(bike)
-            })
-            .collect();
+            }
+            needs.push(inputs.needs_reputation.get(bike.number).copied().unwrap_or(0.0));
+            // A number is a place among all that come: the bikes that are here keep theirs.
+            if place >= here {
+                bike.number = coming.len();
+            }
+            coming.push(bike);
+        }
+        inputs.coming = coming;
+        inputs.needs_reputation = needs;
         for row in &mut inputs.percents {
             row.fill(190);
         }
