@@ -28,6 +28,7 @@ use crate::choices::{
     Jobs, Repair, Trio, free_mechanics, list_additions, list_jobs, possible_repairs,
 };
 use crate::conversion::{Conversion, how_many_work, possible_conversions};
+use crate::counted;
 use crate::express::{ExpressPart, possible_express_part};
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, NO_STEP, Order};
 use crate::floor::{
@@ -782,6 +783,16 @@ impl Simulation {
     /// itself may be further. From the last closing on, the run is over: then these are all entries.
     pub fn entries_until(&self, minute: u64) -> Option<Vec<Entry>> {
         self.entries_at(Some(minute).filter(|&minute| minute < self.inputs.closes))
+    }
+
+    /// To count a run that is over: `counted.rs`.
+    pub fn over(&self) -> counted::Run<'_> {
+        counted::Run {
+            factory: &self.inputs.factory.numbers,
+            log: &self.log,
+            bikes: &self.floor.bikes,
+            closes: self.inputs.closes,
+        }
     }
 
     /// All the money of a run that is over, added up once. `None` without money.

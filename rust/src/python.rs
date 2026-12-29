@@ -1249,6 +1249,10 @@ mod bikefactory_core {
             self.0.summary().map(summary_numbers)
         }
 
+        fn counted(&self) -> Value {
+            self.0.over().counted()
+        }
+
         fn accounts(&self) -> Option<Accounts> {
             self.0.accounts()
         }
