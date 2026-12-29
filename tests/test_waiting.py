@@ -265,7 +265,8 @@ def test_each_fact_about_waiting_can_change_what_an_ai_does() -> None:
             return run.log()
 
         weights = {name: luck.gauss(0, 1) for name in names}
-        numbers = [luck.gauss(0, 0.3) for _ in new_network(1, *[True] * 5).numbers]
+        # With all kinds of choices, so that its last rows are those of the last names.
+        numbers = [luck.gauss(0, 0.3) for _ in new_network(1, with_lessons=True).numbers]
 
         def without(name: str, numbers: list[float] = numbers) -> list[float]:
             row = len(numbers) - 16 * (len(names) - names.index(name))
