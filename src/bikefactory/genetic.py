@@ -42,6 +42,11 @@ class Leader(_Record):
     """The best candidate of a generation."""
 
     profit: float  # on the judging weeks, the same for all generations
+    # The rest of what such a week brought, as for the network. Older files don't have it.
+    score: float | None = None
+    on_time: float | None = None
+    hours_in_factory: float | None = None
+    colour_changes: float | None = None
     seconds: float  # that the generation took
     weights: Candidate
 

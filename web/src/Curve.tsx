@@ -2,7 +2,7 @@
 // generation that runs the factory. An SVG, no library.
 // A page that shows it imports curve.css after shared.css.
 
-import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type PointerEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { type Aim, amount, type Learned, nearest, type Other } from "./learning.ts";
 
 type Props = {
@@ -15,6 +15,7 @@ type Props = {
   first?: number; // the number of the first one
   playing?: number; // the generation that runs the factory
   onChoose?: (generation: number) => void;
+  slider?: string; // what the slider says to people who hear the page
   /** A point on each generation that can be chosen, where not all can. */
   marksKept?: boolean;
   /** While there is no training: a value to leave room for, and what to say. */
@@ -32,6 +33,7 @@ export function Curve(props: Props) {
     props;
   const { unit = "generation", first = 0 } = props;
   const place = useRef<HTMLDivElement>(null);
+  const id = useId(); // two curves can be on a page at once
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const [isClose, setClose] = useState(false);
   const [pointed, setPointed] = useState<number | null>(null);
@@ -81,7 +83,7 @@ export function Curve(props: Props) {
               <label key={String(close)}>
                 <input
                   type="radio"
-                  name="close"
+                  name={`${id}close`}
                   checked={isClose === close}
                   onChange={() => setClose(close)}
                 />
@@ -113,7 +115,7 @@ export function Curve(props: Props) {
             onPointerDown={point}
             onPointerLeave={() => setPointed(null)}
           >
-            <clipPath id="inside">
+            <clipPath id={`${id}inside`}>
               <rect x={LEFT} y={TOP - 4} width={right - LEFT + 6} height={bottom - TOP + 4} />
             </clipPath>
             {ticks(low, high, step).map((value) => (
@@ -141,7 +143,7 @@ export function Curve(props: Props) {
               />
             ))}
             {training && (
-              <g clipPath="url(#inside)">
+              <g clipPath={`url(#${id}inside)`}>
                 <polyline
                   className="network"
                   points={values
@@ -194,8 +196,8 @@ export function Curve(props: Props) {
         {training && playing !== undefined && width > 0 && (
           <input
             type="range"
-            aria-label="Generation that runs the factory"
-            aria-valuetext={`generation ${playing}, ${amount(values[playing] ?? 0, aim)}`}
+            aria-label={props.slider ?? "Generation that runs the factory"}
+            aria-valuetext={`${unit} ${playing + first}, ${amount(values[playing] ?? 0, aim)}`}
             min={0}
             max={end}
             value={playing}

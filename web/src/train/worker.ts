@@ -6,7 +6,7 @@ import startRust, { Absence, Judge, Training } from "../../../rust/web/pkg/bikef
 import type { FactoryFile } from "../create/file.ts";
 import type { Answer } from "../person/absence.ts";
 import type { Method } from "../simulator.ts";
-import type { Learned, Round } from "./file.ts";
+import type { Learned, Round, Week } from "./file.ts";
 
 let factory: FactoryFile;
 let judge: Judge;
@@ -20,8 +20,8 @@ const answers = {
     judge = new Judge(file);
   },
 
-  /** What somebody earns a week in this tuning run. */
-  earns: (rule: unknown, run: number): number => judge.earns(rule, run),
+  /** What somebody's week in this tuning run brings. */
+  week: (rule: unknown, run: number): Week => judge.week(rule, run),
 
   /** Goes on from there. Answers how many games it needs, as `learn` does. */
   goOn(file: Pick<Learned, "about" | "now">, rounds: number): number {

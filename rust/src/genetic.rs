@@ -162,7 +162,7 @@ impl Learner for Evolution {
     }
 
     fn generation(&self, averages: Value) -> Value {
-        entries! { "profit": averages.at("profit").number(), "weights": self.leader() }
+        averages.with("weights", self.leader())
     }
 
     fn rule(&self, numbers: &[f64]) -> Result<Rule, String> {

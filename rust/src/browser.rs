@@ -288,7 +288,7 @@ pub fn factory_fingerprint(factory: &JsValue) -> Result<String, JsError> {
     Ok(fingerprint::of_factory(&file))
 }
 
-/// Says what anybody earns in a factory, to compare them on the same runs.
+/// Says how anybody's weeks go in a factory, to compare them on the same runs.
 #[wasm_bindgen]
 pub struct Judge(FactoryToLearn);
 
@@ -300,10 +300,10 @@ impl Judge {
         to_learn(factory).map(Judge)
     }
 
-    /// In a week of this tuning run.
-    pub fn earns(&self, rule: &JsValue, run: u32) -> Result<f64, JsError> {
+    /// What a week of this tuning run brings: `Week` in web/src/train/file.ts.
+    pub fn week(&self, rule: &JsValue, run: u32) -> Result<JsValue, JsError> {
         let rule = read_rule(rule).map_err(js_error)?;
-        self.0.earned(&rule, run.into()).map_err(js_error)
+        self.0.week(&rule, run.into()).map(to_js).map_err(js_error)
     }
 }
 
