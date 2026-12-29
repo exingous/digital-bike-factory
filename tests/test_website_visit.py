@@ -75,6 +75,8 @@ VISITOR = """
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(slider, value);
     slider.dispatchEvent(new Event("input", { bubbles: true }));
   }
+  const [WHICH, WHO] = ["Which factory", "Who runs the factory"].map((it) =>
+    `h1 select[aria-label="${it}"]`);
   const setTime = (minute) => slide(".day input", minute);
   const curve = "input[aria-label^=Generation]"; // the slider below it
   // With the mouse, on the machine below this sign of the 3D factory.
@@ -193,10 +195,12 @@ def visit(
     return list(saw["seen"])
 
 
-def rows(week: int, names: dict[RuleName | int, str], day: int) -> list[list[str]]:
+def rows(
+    week: int, names: dict[RuleName | int, str], day: int, file: str = "factory.json"
+) -> list[list[str]]:
     """The table of the page at 15:45 on this day, from Python's simulator. A number is a generation
     of the published training."""
-    run = Runs(load_factory(ROOT / "data/factory.json"), "website").run(week)
+    run = Runs(load_factory(ROOT / "data" / file), "website").run(week)
     morning = day * MINUTES_PER_DAY
     now = morning + 7 * 60 + 45
     table = []
@@ -228,7 +232,7 @@ def test_a_visitor_changes_who_runs_the_factory_and_the_week_but_not_the_view(
       document.body.dispatchEvent(key);
       await until(() => page.dataset.near === "true");
       look();
-      choose("h1 select", "closest-deadline");
+      choose(WHO, "closest-deadline");
       await until(isPlayed);
       look();
       button("Other made-up weeks").click();
@@ -254,6 +258,39 @@ def test_a_visitor_changes_who_runs_the_factory_and_the_week_but_not_the_view(
     assert turned["now"] == weak["now"] == new_week["now"] == "Thursday of week 1 15:45"
     assert first["machine"] != turned["machine"] == weak["machine"] == new_week["machine"]
     assert back["machine"] == first["machine"]
+
+
+def test_a_visitor_switches_to_the_mega_factory_which_only_comes_then_and_back(
+    website: Path,
+) -> None:
+    steps = """
+      const files = () => performance.getEntriesByType("resource").map(({ name }) => name);
+      const drawn = () => page.dataset.near === "false";
+      const go = async (size) => {
+        delete page.dataset.near;
+        choose(WHICH, size);
+        await until(() => one("main").ariaBusy === "true");
+        look();
+        await until(() => isPlayed() && one(".about") && drawn());
+        look();
+      };
+      await until(drawn);
+      seen.push(files());
+      await go("mega");
+      seen.push(files());
+      await go("small");
+    """
+
+    before, starts, mega, after, _, small = visit(website, "?week=1&view=3d", steps)
+
+    own = re.compile(r"/(mega-factory|large)-[^/]*$")
+    assert [name for name in before if own.search(name)] == []
+    assert len({name for name in after if own.search(name)}) == 2  # its file and its machines
+    assert starts["title"].endswith("is run by the expert rule")
+    assert starts["about"].startswith("It is starting")
+    assert mega["rows"] == rows(1, {"expert": EXPERT}, 2, "mega-factory.json")
+    assert "No neural network has learned here yet" in mega["about"]
+    assert small["rows"] == rows(1, {"network": NETWORK, "expert": EXPERT}, 2)
 
 
 def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_same_minute(
@@ -343,7 +380,7 @@ def test_a_network_from_an_older_version_says_so_and_the_one_before_goes_on(
     file.write_text(json.dumps(methods), "utf-8")
     steps = """
       await until(isPlayed);
-      choose("h1 select", "genetic");
+      choose(WHO, "genetic");
       await until(() => /older version/.test(one("header p").textContent) && isPlayed());
       look();
     """

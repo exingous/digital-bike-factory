@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { aboutNow, BRAINS } from "./brains.ts";
 import { clock, dayName, type Floor, rememberFloors, type State } from "./day.ts";
 import { Legend } from "./FlatPicture.tsx";
+import { about, SIZES, type Size, STARTS } from "./factories.ts";
 import { focusOn, heatOf } from "./focus.ts";
 import { Help } from "./Help.tsx";
 import type { View } from "./hall/view.ts";
@@ -47,8 +48,15 @@ export function Page(props: {
   /** Opens the page where somebody puts a factory together, with this button. `isShown`: it is that one
    * that plays here, from the first Monday morning on. */
   mine?: { isShown: boolean; button: string; open: () => void };
+  /** Which of the two factories of the website it is, or will be as soon as its weeks are played. */
+  site: {
+    size: Size;
+    isComing: boolean;
+    problem?: string;
+    goTo: (size: Size, week: number) => void;
+  };
 }) {
-  const { methods, weeks, first, mine } = props;
+  const { methods, weeks, first, mine, site } = props;
   const { game, wanted, choose, problem } = useGame(weeks, first);
   const { hall, lose, note } = useHall(props.hall);
   const view = useRef<View>(null);
@@ -98,7 +106,7 @@ export function Page(props: {
   return (
     <main
       className={`${hall === undefined ? "flat" : "in-3d"}${open ? " has-panel" : ""}`}
-      aria-busy={game.choice !== wanted}
+      aria-busy={game.choice !== wanted || site.isComing}
     >
       <header>
         <div>
@@ -106,27 +114,48 @@ export function Page(props: {
             <h1>My bike factory</h1>
           ) : (
             <h1>
-              This bike factory is run by{" "}
+              This{" "}
               <select
-                aria-label="Who runs the factory"
-                value={wanted.who}
-                onChange={({ target }) => {
-                  if (open?.what === "learning") close();
-                  choose({ week: wanted.week, who: target.value });
-                }}
+                aria-label="Which factory"
+                value={site.size}
+                onChange={({ target }) => site.goTo(target.value as Size, wanted.week)}
               >
-                {methods.toReversed().map(({ name }) => (
-                  <option key={name} value={name}>
-                    {BRAINS[name].inTitle}
+                {SIZES.map(({ size, inTitle }) => (
+                  <option key={size} value={size}>
+                    {inTitle}
                   </option>
                 ))}
-              </select>
+              </select>{" "}
+              is run by{" "}
+              {site.isComing || methods.length === 1 ? (
+                <strong>{BRAINS[about(site.size).first].inTitle}</strong>
+              ) : (
+                <select
+                  aria-label="Who runs the factory"
+                  value={wanted.who}
+                  onChange={({ target }) => {
+                    if (open?.what === "learning") close();
+                    choose({ week: wanted.week, who: target.value });
+                  }}
+                >
+                  {methods.toReversed().map(({ name }) => (
+                    <option key={name} value={name}>
+                      {BRAINS[name].inTitle}
+                    </option>
+                  ))}
+                </select>
+              )}
             </h1>
           )}
           <p>
             {problem ??
+              site.problem ??
               (mine?.isShown ? (
                 `The expert rule runs it${isPast ? ", with your orders" : ""}.`
+              ) : site.isComing ? (
+                STARTS
+              ) : site.size === "mega" ? (
+                `It has orders for ${props.factory.bikesPerDay.toLocaleString("en-US")} bikes a day. No neural network has learned here yet.`
               ) : wanted.who === "network" ? (
                 <button
                   type="button"
