@@ -13,7 +13,7 @@ const WORKER: Stand = { x: -0.33, z: 0.27, turn: 1.95 };
 const MECHANIC: Stand = { x: -0.14, z: 0.26, turn: 2.6 };
 // Who learns along stands behind the teacher and watches the bike (D-069). In the paint cabin farther
 // in: its walls and its rail are in the way there.
-const LEARNER: Stand = { x: -0.42, z: -0.02, turn: 1.21 };
+const LEARNER: Stand = { x: -0.42, z: -0.02, turn: 1.45 };
 const LEARNER_AT_PAINT: Stand = { x: -0.27, z: -0.19, turn: 0.79 };
 const back = (x: number, z: number, more = 0): Stand => ({ x, z, turn: Math.PI + more });
 

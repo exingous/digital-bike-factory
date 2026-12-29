@@ -210,7 +210,7 @@ function aboutLessons({ factory, moves, floor }: Here, machine: number): string 
     const worksHere =
       job?.lesson === undefined && job?.step === step && job.workers.includes(worker);
     if (worksHere && isSlow) {
-      said.push(`${name(worker)} has learned to ${how(step)}, and is still slow at it.`);
+      said.push(`${name(worker)} can ${how(step)} now, but still slowly.`);
     } else if (last.machine === machine && Math.floor(from / MINUTES_PER_DAY) === today) {
       said.push(
         `${name(worker)} can ${how(step)} now, after ${lessons.lessons_needed} lessons: first slowly.`,
