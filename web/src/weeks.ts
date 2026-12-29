@@ -27,7 +27,7 @@ export type Moment = { learning: Learning; generation: number };
 export type Game = { choice: Choice; week: Week; who: Played; rival?: Played };
 export type Played = { method: Method; moves: Moves; booksAt: (minute: number) => Books } & Pick<
   PlayedWeek,
-  "warehouseAt"
+  "warehouseAt" | "reputation"
 >;
 
 /** `start`: the week before the first choice. No answer as soon as it is no longer wanted. */
@@ -41,10 +41,10 @@ export async function letPlay(
   const run = await playWeek(start, method, isWanted);
   if (run === undefined) return undefined;
   const moves = movesOf(factory, week, run, run.findWay);
-  const { moneyUntil, warehouseAt } = run;
+  const { moneyUntil, warehouseAt, reputation } = run;
   const closes = (week.days - 1) * MINUTES_PER_DAY + factory.numbers.open_minutes;
   const booksAt = (minute: number) => booksOf(moneyUntil(minute), minute, minute >= closes);
-  return { method, moves, booksAt, warehouseAt };
+  return { method, moves, booksAt, warehouseAt, reputation };
 }
 
 export async function read<Content>(file: string): Promise<Content> {

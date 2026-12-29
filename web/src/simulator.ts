@@ -376,6 +376,17 @@ export type Coming = {
   arrives: number; // a morning
 };
 
+/** How the reputation went, as in rust/src/reputation.rs: in points, 100 is the best. */
+export type Reputation = { aLateBikeCosts: number; weeks: WeekOfReputation[] };
+type WeekOfReputation = {
+  reputation: number; // from Monday morning on
+  due: number;
+  late: number[]; // of these the bikes that were not out in time
+  bringsOrders: boolean;
+  stayedAway: number; // bikes of customers who went somewhere else
+  lost: number; // what those would have left, in cents
+};
+
 export type PlayedWeek = {
   events: Event[];
   /** Bikes of the week that nobody ordered, because the reputation was too low by then. */
@@ -387,6 +398,8 @@ export type PlayedWeek = {
   moneyUntil: (minute: number) => Entry[];
   /** Nothing in a factory where all material is always there. */
   warehouseAt: (minute: number) => Warehouse | undefined;
+  /** Nothing in a factory where late orders cost none. All weeks: the page only says what was known. */
+  reputation?: Reputation;
   score: number;
   colourChanges: number;
   // In the currency of the factory file, if it has one. Of the whole week.
@@ -430,6 +443,7 @@ export async function playWeek(
     placesIn: (hall) => Array.from(halls.places(hall), (places) => (places < 0 ? null : places)),
     moneyUntil: (minute) => readEntries(run.money(minute)),
     warehouseAt: (minute) => run.warehouse(minute),
+    reputation: run.reputation(),
     score: run.score() ?? 0,
     colourChanges: run.colourChanges(),
     profit: run.profit(),

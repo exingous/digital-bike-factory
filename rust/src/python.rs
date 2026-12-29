@@ -1068,7 +1068,7 @@ mod bikefactory_core {
                 (
                     week.reputation,
                     week.due,
-                    week.late,
+                    week.late.len() as u64,
                     week.ordered,
                     week.stayed_away,
                     week.lost,

@@ -17,6 +17,7 @@ use crate::money::Entry;
 use crate::network::Network;
 use crate::numbers::{self, list};
 use crate::past_orders;
+use crate::reputation::Week;
 use crate::rules::Rule;
 use crate::simulator::{self, BlockedBike, Event, What};
 use crate::stock::Delivery;
@@ -435,6 +436,19 @@ impl Simulation {
         warehouse.map_or(JsValue::UNDEFINED, |one| to_js(in_warehouse(&one)))
     }
 
+    /// Each week of a run that is over (D-066): `Reputation` in web/src/simulator.ts. `undefined` for a
+    /// factory without reputation.
+    pub fn reputation(&self) -> JsValue {
+        let rules = &self.0.factory().numbers.reputation;
+        let (Some(rules), Some(weeks)) = (rules, self.0.reputation()) else {
+            return JsValue::UNDEFINED;
+        };
+        to_js(entries! {
+            "aLateBikeCosts": rules.costs_a_late_bike(),
+            "weeks": list(&weeks, of_week),
+        })
+    }
+
     /// Of this run before its first choice: how the hall changed until `played`, a copy of it, was over.
     pub fn halls(&self, played: &Simulation) -> Result<Halls, JsError> {
         let (changes, log) = (played.0.changes(), played.0.log());
@@ -667,6 +681,17 @@ fn in_warehouse(warehouse: &Warehouse) -> Value {
         "holds": m3(warehouse.holds_cm3),
         "shelves": list(&warehouse.shelves, shelf),
         "byExpress": list(&warehouse.by_express, express),
+    }
+}
+
+fn of_week(week: &Week) -> Value {
+    entries! {
+        "reputation": week.reputation,
+        "due": week.due,
+        "late": list(&week.late, |&bike| bike),
+        "bringsOrders": week.ordered.is_some(),
+        "stayedAway": week.stayed_away,
+        "lost": week.lost,
     }
 }
 
