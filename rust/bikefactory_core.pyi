@@ -382,6 +382,48 @@ class _Answer(TypedDict):
     methods: Sequence[_OneMethod]  # in the order of the rules
     runs: int
 
+class _Cost(TypedDict):
+    """Without somebody, less with. Over endless runs it would be within the margin of the average,
+    95 times out of 100."""
+
+    average: float | None  # None: it isn't clear that it costs anything
+    margin: float
+    at_most: float
+
+class _Costs(TypedDict):
+    money: _Cost
+    late_orders: _Cost
+    work_days: _Cost  # more working days until all orders are done
+
+class _BestLesson(TypedDict):
+    learner: str
+    step: str
+    saves: _Costs
+
+class _Absence(TypedDict):
+    days: int | None  # None: gone for good, and the costs are those of a week. Else all of it
+    runs: int
+    lessons_needed: int
+    costs: _Costs
+    lessons_tried: int
+    best_lesson: NotRequired[_BestLesson]
+
+class _KnownStep(TypedDict):
+    step: str
+    can_take_over: Sequence[str]
+
+class _FewKnow(TypedDict):
+    step: str
+    people: Sequence[str]
+
+class _Skills(TypedDict):
+    name: str
+    shift: str
+    is_mechanic: bool
+    steps: Sequence[_KnownStep]
+    other_mechanics: Sequence[str]  # of the shift. Empty for anybody else
+    few_know: Sequence[_FewKnow]  # the steps that only one or two of the shift know, or nobody
+
 def facts() -> list[tuple[str, str, float, float, float]]:
     """What the AI sees of a job, then of a repair (src/facts.rs): name, group, what the number is
     divided by, lowest and highest value."""
@@ -617,6 +659,29 @@ class WhatIf:
         """How each of these games went."""
     def answer(self, played: Sequence[_Weeks]) -> _Answer:
         """Needs all its games."""
+
+def skills(file: object, name: str) -> _Skills | None:
+    """What one can say of a person without playing. None: nobody has this name."""
+
+class Absence:
+    """The same runs with and without one person (src/absence.rs). Raises ValueError if nobody has
+    this name. `file`: the factory as `json` has read it. `days`: None for good."""
+
+    def __init__(
+        self,
+        file: object,
+        rule: _Rule,
+        usual_lessons: object,
+        name: str,
+        days: int | None,
+        runs: int,
+    ) -> None: ...
+    def games(self) -> int:
+        """How many it needs now. 0: it is over."""
+    def play(self, first: int, how_many: int, cores: int) -> list[_Weeks]:
+        """How each of these games went."""
+    def go_on(self, played: Sequence[_Weeks]) -> _Absence:
+        """Learns from all its games. Gives all that is known by then."""
 
 class Changes:
     """What the boss buys, moves and sells during a run, in sentences. rust/src/changes.rs reads

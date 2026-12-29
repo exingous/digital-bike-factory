@@ -88,6 +88,7 @@ fn one_spelling(text: &Bound<PyString>) -> PyResult<String> {
 // `#[...]` lines ask PyO3 to write the code that connects the function to Python.
 #[pymodule]
 mod bikefactory_core {
+    use crate::absence;
     use crate::advice;
     use crate::buying::Purchase;
     use crate::call_in::Call;
@@ -683,6 +684,59 @@ mod bikefactory_core {
 
         fn answer(&self, played: Vec<Weeks>) -> PyResult<Value> {
             self.0.answer(&played).map_err(PyValueError::new_err)
+        }
+    }
+
+    /// What one can say of a person without playing. `None`: nobody has this name.
+    #[pyfunction]
+    fn skills(file: Value, name: &str) -> Option<Value> {
+        absence::skills(&file, name)
+    }
+
+    /// A Python class around the runs without somebody, see `absence.rs`.
+    #[pyclass]
+    struct Absence(absence::Absence);
+
+    #[pymethods]
+    impl Absence {
+        /// `file`: the factory as it was read. `days`: `None` for good. `runs`: how many judge.
+        #[new]
+        fn new(
+            py: Python<'_>,
+            file: Value,
+            rule: PythonRule,
+            usual_lessons: Value,
+            name: &str,
+            days: Option<u64>,
+            runs: usize,
+        ) -> PyResult<Absence> {
+            let rule = rule.into_rule().map_err(PyValueError::new_err)?;
+            absence::Absence::new(to_learn(py, file)?, rule, usual_lessons, name, days, runs)
+                .map(Absence)
+                .map_err(PyValueError::new_err)
+        }
+
+        /// How many it needs now. 0: it is over.
+        fn games(&self) -> usize {
+            self.0.games()
+        }
+
+        /// How each of these games went. Only some of them, so that Python can be stopped in between.
+        fn play(
+            &self,
+            py: Python<'_>,
+            first: usize,
+            how_many: usize,
+            cores: usize,
+        ) -> PyResult<Vec<absence::Went>> {
+            let play = |place| self.0.play(first + place);
+            // See `play_games`.
+            py.detach(|| play_many::on_many_cores(how_many, cores, play))
+                .map_err(PyValueError::new_err)
+        }
+
+        fn go_on(&mut self, played: Vec<absence::Went>) -> PyResult<Value> {
+            self.0.go_on(&played).map_err(PyValueError::new_err)
         }
     }
 

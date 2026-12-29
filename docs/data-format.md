@@ -1314,6 +1314,30 @@ The same tuning runs are played as they are and then with the change, by the exp
 - **The repair** of a machine that is down in a what-if is not done by the own mechanics, and what it costs is not in the money. If the
   machine was broken already, its repair goes on after that time.
 
+## If somebody is ill or leaves
+
+```sh
+uv run bikefactory without Noah             # gone for good: half a minute with 4 cores
+uv run bikefactory without Noah --days 5    # ill for a week
+```
+
+What it costs, who of the same shift can take over each step, which steps only one or two people of the shift know, and which lesson helps most
+([D-064](../kb/04-decisions.md)). The rules are in `rust/src/absence.rs`.
+
+- **What it costs**: the same tuning runs are played with and without this person. Whoever is ill is missing from the second Monday on, and the costs are all of it.
+  Whoever is gone is missing from the first morning on, and the costs are those of a week.
+  A factory that still has time until its orders are due may finish them all on time, but it pays more days of wages and rent for them. So it also says how many working days
+  longer they take.
+- **The wage still counts as paid**, also for whoever is gone, because whoever comes instead is paid too. So the number says what the work is worth. (In `whatif` above, whoever
+  leaves is not paid.)
+- **If it isn't clear that it costs anything**, only that is said, and how much it could be at most. Nothing here ranks people, or says that the factory would be better off
+  without somebody.
+- **Which lesson**: for each step that nobody or one other person of the shift knows then, somebody of the shift who doesn't know it learns it, 20 lessons at most. The
+  same runs are played again without the missing person, and the learner knows the step from the first day on, always at the `first_speed` of [lessons](#lessons).
+  A fourth as many other runs choose the best one, so few that another learner could be nearly as good. The lessons themselves are not played. Where the file has no `lessons`, those of `data/factory-with-lessons.json`
+  count.
+- **No lessons** at large machines, for repairs, or for seasonal people, who are not always there.
+
 ## Waiting on purpose
 
 ```sh

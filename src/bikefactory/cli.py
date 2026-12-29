@@ -1,6 +1,6 @@
 """Command line: `bikefactory show factory|floor|machines|money|day|genetic`, `run`, `money`,
-`compare`, `advice`, `whatif`, `tune`, `train genetic|network|all`, `studio`, `publish`, `judge` and
-`schema` (D-012).
+`compare`, `advice`, `whatif`, `without`, `tune`, `train genetic|network|all`, `studio`, `publish`,
+`judge` and `schema` (D-012).
 
 Every number comes from the loaders, workload.py, the Rust code, results.py, comparison.py,
 genetic.py, learning.py and final.py: this module, report.py, money_report.py and final_report.py
@@ -24,6 +24,7 @@ from typing import get_args
 
 from bikefactory_core import minutes_for_job
 
+from bikefactory.absence import absence_text, without
 from bikefactory.advice import advice_text, advise
 from bikefactory.aim import aim, in_words
 from bikefactory.comparison import (
@@ -727,6 +728,14 @@ def _whatif(args: argparse.Namespace) -> str:
     doubts = (_warning(factory, methods) + _beginner(methods[1])).rstrip()
     names = [method.name for method in methods]
     return "\n\n".join(filter(None, [what_if_text(factory, names, answer), doubts]))
+
+
+def _without(args: argparse.Namespace) -> str:
+    factory, method = load_factory(args.factory), method_called(args.rule)
+    answer = without(factory, method.rule, args.name, args.days, args.runs, args.cores, say=_say)
+    # The answer comes first, also before a warning.
+    doubts = (_warning(factory, [method]) + _beginner(method)).rstrip()
+    return "\n\n".join(filter(None, [absence_text(factory, args.name, answer), doubts]))
 
 
 def _tune(args: argparse.Namespace) -> str:
@@ -1542,6 +1551,34 @@ def build_parser() -> argparse.ArgumentParser:
     _add_cores_option(whatif)
     _add_factory_option(whatif)
     whatif.set_defaults(handler=_whatif)
+
+    without_ = commands.add_parser(
+        "without", help="say what it means if one person is ill or gone, and which lesson helps"
+    )
+    without_.add_argument("name", metavar="NAME", help="a worker or a mechanic of the factory file")
+    without_.add_argument(
+        "--days",
+        type=_one_or_more,
+        metavar="N",
+        help="ill for so many working days (default: gone for good)",
+    )
+    without_.add_argument(
+        "--rule",
+        choices=get_args(RuleName),
+        default="expert",
+        help="who runs the factory (default: expert)",
+    )
+    without_.add_argument(
+        "--runs",
+        type=_weeks_to_compare,
+        default=32,
+        metavar="N",
+        help=f"how many runs judge, {FEWEST_WEEKS} or more, and a fourth as many others choose the "
+        "lesson (default: 32). 4 times as many take 4 times as long and halve the margins",
+    )
+    _add_cores_option(without_)
+    _add_factory_option(without_)
+    without_.set_defaults(handler=_without)
 
     tune_ = commands.add_parser("tune", help="search for the settings of the expert rule")
     tune_.add_argument("--seed", type=int, default=1, help="same seed, same settings (default: 1)")
