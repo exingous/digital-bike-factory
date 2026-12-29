@@ -9,7 +9,9 @@ import type { View } from "./hall/view.ts";
 import { waitsOf } from "./jams.ts";
 import { MoneyPanel } from "./MoneyPanel.tsx";
 import { factoryAt, MINUTES_PER_DAY } from "./moves.ts";
+import { ReputationPanel } from "./ReputationPanel.tsx";
 import { type About, Results } from "./Results.tsx";
+import { reputationAt } from "./reputation.ts";
 import { NotLoaded, PANEL_WIDTH, SidePanel } from "./SidePanel.tsx";
 import { isCalm, Stage } from "./Stage.tsx";
 import { StockPanel } from "./StockPanel.tsx";
@@ -84,14 +86,15 @@ export function Page(props: {
   const factory = factoryAt(moves, now);
   const floorOf = useMemo(() => rememberFloors(factory, moves), [factory, moves]);
   const players = useMemo(() => {
-    const player = ({ method, moves, booksAt, warehouseAt }: Played) => ({
+    const player = ({ method, moves, booksAt, warehouseAt, reputation }: Played) => ({
       title: method.title,
       moves,
       books: booksAt(now),
       warehouse: warehouseAt(now),
+      reputation: reputation && reputationAt(props.factory, reputation, now),
     });
     return game.rival ? [player(game.who), player(game.rival)] : [player(game.who)];
-  }, [game, now]);
+  }, [game, now, props.factory]);
   const [{ books, warehouse }] = players;
   const waits = useMemo(() => waitsOf(factory, moves), [factory, moves]);
   const here = { factory, moves, floor: floorOf(now) };
@@ -190,6 +193,11 @@ export function Page(props: {
       {open?.what === "money" && (
         <SidePanel title="The money so far" onClose={close}>
           <MoneyPanel {...{ factory }} who={players[0]} rival={players[1]} />
+        </SidePanel>
+      )}
+      {open?.what === "reputation" && game.who.reputation && (
+        <SidePanel title="The reputation" onClose={close}>
+          <ReputationPanel {...{ here }} reputation={game.who.reputation} onAsk={ask} />
         </SidePanel>
       )}
       {open?.what === "stock" && warehouse && (

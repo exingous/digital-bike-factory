@@ -35,7 +35,8 @@ pub struct Week {
     pub reputation: f64,
     /// So many bikes should have been out by a moment of this week, and so many of them were not.
     pub due: u64,
-    pub late: u64,
+    /// The places of those in the day file.
+    pub late: Vec<usize>,
     /// The bikes that were ordered. `None` after the last week that brings orders.
     pub ordered: Option<u64>,
     /// The bikes of the customers who went somewhere else. After the last week that brings orders: so
@@ -55,6 +56,11 @@ impl ReputationRules {
             let falls = self.falls_if_all_are_late * late as f64 / self.usual_week();
             (before - falls).max(0.0)
         }
+    }
+
+    /// What one late bike takes off, in points.
+    pub fn costs_a_late_bike(&self) -> f64 {
+        self.falls_if_all_are_late / self.usual_week()
     }
 
     /// How many bikes a week brings with the best reputation.
@@ -88,6 +94,7 @@ impl ReputationRules {
             } else {
                 self.usual_week() * (BEST - reputation) / BEST
             };
+            let next = self.after(reputation, late.len() as u64);
             weeks.push(Week {
                 reputation,
                 due,
@@ -96,25 +103,27 @@ impl ReputationRules {
                 stayed_away,
                 lost: (stayed_away * a_bike_leaves(money)).round() as u64,
             });
-            reputation = self.after(reputation, late);
+            reputation = next;
         }
         weeks
     }
 }
 
-/// How many bikes were due in this week, which is over, and how many of them were late. An order
-/// that never came was never due.
+/// How many bikes were due in this week, which is over, and the places in the day file of those that were
+/// late. An order that never came was never due.
 pub fn due_in<'a>(
     week: u64,
     bikes: impl Iterator<Item = &'a Bike>,
     open_each_day: u64,
-) -> (u64, u64) {
+) -> (u64, Vec<usize>) {
     let is_due =
         |bike: &&Bike| week_of(bike.order.deadline) == week && bike.state != BikeState::NeverCame;
-    let (mut due, mut late) = (0, 0);
+    let (mut due, mut late) = (0, Vec::new());
     for bike in bikes.filter(is_due) {
         due += 1;
-        late += u64::from(!was_on_time(bike, open_each_day));
+        if !was_on_time(bike, open_each_day) {
+            late.push(bike.number);
+        }
     }
     (due, late)
 }

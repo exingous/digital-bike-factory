@@ -827,11 +827,14 @@ def test_a_plan_made_by_clicking_plays_as_in_python(website: Path, tmp_path: Pat
     assert watched["rows"][0][:2] == [EXPERT, amount(money_at(this, the_end).total(), "$", 0)]
 
 
-def test_a_visitor_opens_the_example_with_stock_and_clicks_on_the_warehouse(
+def test_a_visitor_opens_an_example_with_stock_and_reputation_and_clicks_on_both(
     website: Path, tmp_path: Path
 ) -> None:
-    """Every other test of this file sees no word about it, because the factory has none."""
-    content = (ROOT / "data/factory-with-stock.json").read_text("utf-8")
+    """Every other test of this file sees no word about them, because the factory has none."""
+    example = json.loads((ROOT / "data/factory-with-stock.json").read_text("utf-8"))
+    reputation = json.loads((ROOT / "data/factory-with-reputation.json").read_text("utf-8"))
+    example["stock"]["warehouse_m3"] = 420  # for more bikes a day than the factory can build
+    content = json.dumps(example | {"reputation": reputation["reputation"], "bikes_per_day": 420})
     steps = (
         f"const example = {json.dumps(content)};"
         + MAKER
@@ -841,22 +844,28 @@ def test_a_visitor_opens_the_example_with_stock_and_clicks_on_the_warehouse(
       await open("factory-with-stock.json", example);
       await press("Watch a week");
       await until(() => one(".clock") && one(".about"));
-      choose(".clock select", "17");
+      choose(".clock select", "22");
       await pause(0.1);
       setTime(465);
       await until(() => one(".clock strong").textContent === "15:45");
       button("What is there").click();
       await until(() => one(".stock"));
       look();
+      button("What late orders").click();
+      await until(() => one(".side .orders"));
+      look();
+      one(".side .orders .ask").click();
+      await until(() => one(".side h2").textContent.startsWith("Order"));
+      look();
     """
     )
-    [stock] = visit(website, "?week=1", steps, "--disable-3d-apis")
+    stock, late, order = visit(website, "?week=1", steps, "--disable-3d-apis")
 
     (tmp_path / "opened.json").write_text(content, "utf-8")
-    shutil.copy(ROOT / "data/factory.json", tmp_path)
+    shutil.copy(ROOT / "data/factory.json", tmp_path / example["same_as"])
     factory = load_factory(tmp_path / "opened.json")
     this = play(Runs(factory, "website").run(1), "expert")
-    day, log = 17, this.simulation.log()
+    day, log = 22, this.simulation.log()  # the first week after one with late bikes
     now = day * MINUTES_PER_DAY + 465
     m3 = {kind.name: kind.m3_for_1 for kind in kinds(factory)}
     there, earned = 0.0, money_at(this, now).total()
@@ -870,14 +879,18 @@ def test_a_visitor_opens_the_example_with_stock_and_clicks_on_the_warehouse(
                 * event.delivery.amount
                 * m3[event.delivery.material]
             )
-    assert factory.stock
+    weeks = this.simulation.reputation()
+    assert weeks and factory.stock
     [counted] = numbers_at(this, [(day * MINUTES_PER_DAY, now)])
     assert stock["rows"] == [
         [
             EXPERT,
             amount(earned, "$", 0),
+            f"{round(weeks[day // 5].reputation, 2):g}%",
             f"{there / factory.stock.warehouse_m3:.0%}",
             *[str(counted[what]) for what in ("finished", "late")],
         ]
     ]
     assert "on its way" in stock["words"]
+    assert f"Week {day // 5}\n\n{weeks[day // 5 - 1].late} late bikes: it fell" in late["words"]
+    assert "due" in order["words"]  # and it says more about the order that was clicked

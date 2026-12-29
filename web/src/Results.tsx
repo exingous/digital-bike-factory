@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { clock, dayName, type Numbers, numbersAt } from "./day.ts";
 import { type Books, inMoney } from "./money.ts";
 import { MINUTES_PER_DAY, type Moves, resultsOf } from "./moves.ts";
+import { inPoints } from "./reputation.ts";
 import type { Factory, Warehouse } from "./simulator.ts";
 import { fullOf } from "./stock.ts";
 
@@ -13,17 +14,18 @@ const COUNTED: Counted[] = [
 ];
 
 /** The numbers that a panel tells more about. */
-export type About = "money" | "stock";
+export type About = "money" | "reputation" | "stock";
 type Row = {
   title: string;
   moves: Moves;
   books: Books;
-  warehouse?: Warehouse; // only if the factory has one
+  reputation?: number; // these two only if the factory has them
+  warehouse?: Warehouse;
 };
 type Cell = { about: About; name: string; title: string; value: (row: Row) => string };
 
 /** How the one who runs the factory does until now, large, and a second one, small. With a `panel` the
- * money and the warehouse are buttons that open it. */
+ * money, the reputation and the warehouse are buttons that open it. */
 export function Results(props: {
   factory: Factory;
   now: number;
@@ -37,6 +39,11 @@ export function Results(props: {
       value: ({ books }) => inMoney(factory, books.earned),
     },
   ];
+  if (rows[0].reputation !== undefined)
+    cells.push({
+      ...{ about: "reputation", name: "reputation", title: "What late orders did to it" },
+      value: ({ reputation = 100 }) => `${inPoints(reputation)}%`,
+    });
   if (rows[0].warehouse)
     cells.push({
       ...{ about: "stock", name: "warehouse full", title: "What is there, and what is on its way" },

@@ -1,8 +1,9 @@
-"""What the page says about the warehouse (D-065)."""
+"""What the page says about the warehouse (D-065) and the reputation (D-066)."""
 
 import json
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 import pytest
 from test_money import a_day, one_worker
@@ -10,7 +11,7 @@ from test_stock import FRAMES
 from test_web_page import ask_node, for_page
 
 from bikefactory.factory import Factory, load_factory
-from bikefactory.orders import MINUTES_PER_DAY, Day, bikes_in_a_row
+from bikefactory.orders import MINUTES_PER_DAY, Day, bikes_in_a_row, bikes_of, orders_in_a_row
 from bikefactory.runs import Run, Runs
 from bikefactory.simulator import DeliveryEvent, UsedEvent
 from bikefactory.stock import kinds
@@ -134,3 +135,58 @@ def test_every_material_of_the_large_factory_is_there_as_pythons_log_says() -> N
     begins = {name: about.buy_for_days for name, about in WITH_STOCK.stock.materials.items()}
     lasts = {name: float(days.split()[0]) for name, _, days in pages[0]["rest"]}
     assert lasts == pytest.approx({"Paint, 5 colours": begins.pop("Paint"), **begins}, abs=0.15)
+
+
+ASK_ABOUT_REPUTATION = """
+import { judged, reputationAt } from "./src/reputation.ts";
+import { movesOf } from "./src/moves.ts";
+
+const { week, numbers, minutes } = asked;
+const factory = { ...JSON.parse(readFileSync("src/files/factory.json", "utf8")), numbers };
+const start = openWeek(factory, week);
+const run = await playWeek(start, { rule: "closest-deadline" });
+const moves = movesOf(factory, week, run, waysOf(start));
+for (const now of minutes) console.log(JSON.stringify({
+  now: reputationAt(factory, run.reputation, now),
+  weeks: judged(factory, moves, run.reputation, now),
+}));
+"""
+
+
+@pytest.mark.usefixtures("browser_version")
+def test_the_reputation_says_which_late_orders_changed_it_and_never_what_is_still_to_come() -> None:
+    """With more orders than the factory can build. D-066: a late bike takes off a quarter of 100
+    points, divided by the bikes of a usual week."""
+    rules = load_factory(ROOT / "data/factory-with-reputation.json").reputation
+    factory = load_factory(ROOT / "data/factory.json")
+    busy = factory.model_copy(update={"reputation": rules, "bikes_per_day": 420})
+    run = Runs(busy, "website").run(1)
+    played = run.start()
+    played.play("closest-deadline")
+    weeks, late = played.reputation(), played.minutes_late()
+    assert weeks
+    points = 25 / (5 * 420)
+    seen: list[Any] = []
+    for week, minute in ((1, at(3)), (3, at(13, 600)), (4, at(16)), (5, at(24, 300))):
+        [page] = ask_node(ASK_ABOUT_REPUTATION, for_page(run) | {"minutes": [minute]})
+        shown = json.loads(page)
+        assert shown["now"] == weeks[week - 1].reputation
+        assert [it["week"] for it in shown["weeks"]] == list(range(week, 0, -1))
+        for it in shown["weeks"]:
+            number = it["week"]
+            is_over = number < week
+            assert it["before"] == weeks[number - 1].reputation
+            assert it.get("after") == (weeks[number].reputation if is_over else None)
+            # Of the orders in Python: which ones were due in that week, by now, and are late.
+            expected = Counter[int]()
+            for place, order in enumerate(orders_in_a_row(run.days)):
+                expected[place] = sum(
+                    late.get(bike.id, 0) > 0
+                    for bike in bikes_of(order)
+                    if at(5 * number - 4) <= bike.deadline < min(at(5 * number + 1), minute)
+                )
+            expected += Counter()  # without those that have none
+            assert {one["order"]: one["bikes"] for one in it["orders"]} == dict(expected)
+            assert it["points"] == pytest.approx(expected.total() * points)
+        seen.append(shown)
+    assert seen[-1]["now"] < 95  # or all this would have compared nothing
