@@ -76,3 +76,82 @@
   margin: 2px 0 0;
   text-align: left;
 }
+
+/* The orders and the people of now. Each line is one button: easy to hit with a finger. */
+.now-orders {
+  margin-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+.now-orders input[type="search"] {
+  width: 100%;
+  margin-top: 8px;
+  padding: 3px 0;
+  border: 0;
+  border-bottom: 1.5px solid var(--accent);
+  border-radius: 0;
+  background: none;
+  font-size: 14px;
+}
+.now-orders .choice {
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.now-orders .choice label {
+  padding: 4px 5px;
+  font-size: 12px;
+}
+.now-orders .choice span {
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+.side :is(.now-orders, .people) ul {
+  margin-top: 6px;
+}
+.side :is(.now-orders, .people) li {
+  display: block;
+  padding: 0;
+  border-bottom: 1px solid var(--rule);
+  /* Of hundreds only those in sight are laid out. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 46px;
+}
+.side :is(.now-orders, .people) li button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  justify-content: stretch;
+  align-items: baseline;
+  gap: 0 10px;
+  width: 100%;
+  padding: 5px 2px;
+  border-radius: 6px;
+  font-weight: inherit;
+  text-align: left;
+}
+.side :is(.now-orders, .people) li span {
+  justify-self: end;
+  color: var(--quiet);
+  font-size: 13px;
+  text-align: right;
+}
+.side :is(.now-orders, .people) li small {
+  grid-column: 1 / -1;
+  justify-self: start;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.side .people li small.next {
+  color: var(--quiet);
+}
+.now-orders > .ask {
+  margin-top: 10px;
+  font-size: 13px;
+}
+.people summary {
+  margin-top: 12px;
+  cursor: pointer;
+}
+.side .people summary small {
+  display: block;
+  color: var(--quiet);
+  font-size: 12px;
+}

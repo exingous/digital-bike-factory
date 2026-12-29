@@ -174,7 +174,8 @@ export class Weeks {
       return [generation, other].map((one) => playerOf(learning, one));
     }
     if (this.methods.length === 1) return this.methods;
-    return [who, rivalOf(who)].map((name) => {
+    const names = this.methods.map(({ name }) => name);
+    return [who, rivalOf(who, names)].map((name) => {
       const method = this.methods.find((method) => method.name === name);
       if (method === undefined) throw new Error(`nobody is called ${name}`);
       return method;

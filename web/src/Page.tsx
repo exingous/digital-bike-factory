@@ -13,6 +13,7 @@ import { Help } from "./Help.tsx";
 import type { View } from "./hall/view.ts";
 import { waitsOf } from "./jams.ts";
 import { OrdersPanel } from "./live/OrdersPanel.tsx";
+import { PeoplePanel } from "./live/PeoplePanel.tsx";
 import { MoneyPanel } from "./MoneyPanel.tsx";
 import { factoryAt, MINUTES_PER_DAY } from "./moves.ts";
 import { PersonPanel } from "./person/PersonPanel.tsx";
@@ -32,7 +33,7 @@ import { WeekPanel } from "./WeekPanel.tsx";
 import type { Choice, Game, Played, Weeks } from "./weeks.ts";
 import { WhyThisOne } from "./why/WhyThisOne.tsx";
 import { bikeIn, orderIn, personIn } from "./why.ts";
-import { cartRuleAt } from "./words.ts";
+import { capital, cartRuleAt } from "./words.ts";
 
 // Wednesday, far enough from the empty factory of Monday morning. Soon the evening shift comes.
 export const START = 2 * MINUTES_PER_DAY + 7 * 60 + 45;
@@ -46,7 +47,8 @@ const SPEEDS = [
 
 /** What the panel at the side is about. `thing`: a machine, an area or a bike (why.ts). */
 type Open =
-  { what: About | "waits" | "learning" | "changed" | "orders" } | { what: "thing"; thing: string };
+  | { what: About | "waits" | "learning" | "changed" | "orders" | "people" }
+  | { what: "thing"; thing: string };
 
 // Only for those who open it.
 const LearningPanel = lazy(() =>
@@ -131,6 +133,23 @@ export function Page(props: {
   );
   const playerCalled = (who: string) => methods.find(({ name }) => name === who) ?? game.who.method;
   const changes = wanted.changes ?? [];
+  const whoRunsIt = (
+    <select
+      aria-label="Who runs the factory"
+      data-tour="who"
+      value={wanted.who}
+      onChange={({ target }) => {
+        if (open?.what === "learning") close();
+        choose({ ...wanted, who: target.value, moment: undefined });
+      }}
+    >
+      {methods.toReversed().map(({ name }) => (
+        <option key={name} value={name}>
+          {BRAINS[name].inTitle}
+        </option>
+      ))}
+    </select>
+  );
   const isPlayingChanges = game.choice.changes !== wanted.changes;
   const change = (next: Change[], file = wanted.file, at?: number) => {
     choose({ ...wanted, changes: next, file });
@@ -161,7 +180,12 @@ export function Page(props: {
       <header>
         <div>
           {mine?.isShown ? (
-            <h1>My bike factory{mine.runBy && ` is run by ${mine.runBy}`}</h1>
+            <h1>
+              My bike factory
+              {mine.runBy
+                ? ` is run by ${mine.runBy}`
+                : methods.length > 1 && <> is run by {whoRunsIt}</>}
+            </h1>
           ) : (
             <h1>
               This{" "}
@@ -180,21 +204,7 @@ export function Page(props: {
               {site.isComing || methods.length === 1 ? (
                 <strong>{BRAINS[about(site.size).first].inTitle}</strong>
               ) : (
-                <select
-                  aria-label="Who runs the factory"
-                  data-tour="who"
-                  value={wanted.who}
-                  onChange={({ target }) => {
-                    if (open?.what === "learning") close();
-                    choose({ ...wanted, who: target.value, moment: undefined });
-                  }}
-                >
-                  {methods.toReversed().map(({ name }) => (
-                    <option key={name} value={name}>
-                      {BRAINS[name].inTitle}
-                    </option>
-                  ))}
-                </select>
+                whoRunsIt
               )}
             </h1>
           )}
@@ -202,7 +212,7 @@ export function Page(props: {
             {problem ??
               site.problem ??
               (mine?.isShown ? (
-                `${mine.runBy ? "The expert rule plays the same week beside it" : "The expert rule runs it"}${isPast ? ", with your orders" : ""}.`
+                aboutMine(game, isPast, mine.runBy !== undefined)
               ) : site.isComing ? (
                 STARTS
               ) : site.size === "mega" ? (
@@ -311,12 +321,17 @@ export function Page(props: {
       {open?.what === "orders" && (
         <SidePanel title="Orders" onClose={close}>
           <OrdersPanel
-            {...{ factory, game, now, changes }}
+            {...{ factory, here, game, now, changes }}
             isPlaying={isPlayingChanges}
             read={props.file}
             onAdd={(orders, file) => change([...changes, ...orders], file, orders[0].minute)}
             onAsk={ask}
           />
+        </SidePanel>
+      )}
+      {open?.what === "people" && (
+        <SidePanel title="People" onClose={close}>
+          <PeoplePanel {...{ here, changes }} days={game.week.days} read={props.file} onAsk={ask} />
         </SidePanel>
       )}
       {open?.what === "changed" && (
@@ -388,6 +403,14 @@ export function Page(props: {
         <button
           type="button"
           className="more"
+          aria-expanded={open?.what === "people"}
+          onClick={() => setOpen(open?.what === "people" ? undefined : { what: "people" })}
+        >
+          People
+        </button>
+        <button
+          type="button"
+          className="more"
           data-tour="break"
           aria-expanded={open?.what === "changed"}
           onClick={() => setOpen(open?.what === "changed" ? undefined : { what: "changed" })}
@@ -406,6 +429,19 @@ export function Page(props: {
       {hall === undefined && <Legend />}
     </main>
   );
+}
+
+/** Under the title of one's own factory: who runs it, and who plays the same week beside them. `isNamed`: the
+ * title says already which round of a training runs it. */
+function aboutMine({ who, rival }: Game, isPast: boolean, isNamed: boolean): string {
+  const orders = isPast ? ", with your orders" : "";
+  if (rival === undefined) return `The expert rule runs it${orders}.`;
+  if (isNamed) return `The expert rule plays the same week beside it${orders}.`;
+  const runs =
+    who.method.name === "expert"
+      ? `The expert rule runs it${orders}.`
+      : `It learned in this factory${orders}.`;
+  return `${runs} ${capital(BRAINS[rival.method.name].inTitle)} plays the same week beside it.`;
 }
 
 /** The week that is shown. After a new choice the old one stays until the new one is played: about a

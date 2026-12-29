@@ -45,5 +45,9 @@ function aboutThen({ learning, generation }: Moment): string {
 }
 export const UNTRAINED = "It knows nothing yet: whatever it chooses is pure luck.";
 
-/** The result is always shown next to a strong one, never only next to a weak one (D-043). */
-export const rivalOf = (name: string) => (name === "expert" ? "network" : "expert");
+/** The result is always shown next to a strong one, never only next to a weak one (D-043). Beside the expert
+ * rule stands the network, or in one's own factory whoever else has learned it. `all`: who can run it. */
+export function rivalOf(name: string, all: string[]): string {
+  if (name !== "expert") return "expert";
+  return all.includes("network") ? "network" : (all.find((one) => one !== "expert") ?? name);
+}
