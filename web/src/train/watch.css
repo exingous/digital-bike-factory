@@ -72,6 +72,9 @@ dialog.watching {
   font-weight: 400;
   text-align: left;
 }
+.watching th[scope="row"] {
+  white-space: normal; /* page.css keeps them in one line */
+}
 .watching thead th {
   white-space: nowrap;
   color: var(--quiet);
