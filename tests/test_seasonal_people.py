@@ -18,6 +18,7 @@ from bikefactory.genetic import begin_evolution
 from bikefactory.orders import MINUTES_PER_DAY, Day, bikes_in_a_row
 from bikefactory.rules import (
     ALL_FACTS,
+    LESSON_FACTS,
     SEASONAL_FACTS,
     Network,
     Rule,
@@ -196,7 +197,7 @@ def test_a_new_ai_begins_with_everybody_and_a_small_change_can_send_somebody_hom
     # Those who learned before this choice was there are in the second half.
     names, everybody = list(facts_in(factory)), [4, 4, 4, 4]
     first = begin_evolution(factory, 1).now.candidates[0]
-    before = {name: 1.0 for name in ALL_FACTS if name not in SEASONAL_FACTS}
+    before = dict.fromkeys(ALL_FACTS.keys() - SEASONAL_FACTS.keys() - LESSON_FACTS.keys(), 1.0)
     new = new_network(1, with_seasonal=True)
     for rule in Weights(dict(zip(names, first, strict=True))), new:
         assert can_choose(rule, "seasonal people") and come(rule) == everybody

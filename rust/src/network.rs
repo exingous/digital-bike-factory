@@ -22,11 +22,12 @@ use crate::facts::things::Known;
 use crate::facts::{
     AT_ONCE, BUYING_FACTS, BUYING_FACTS_WITH_SEASON, CONVERSION_FACTS,
     CONVERSION_FACTS_WITH_SEASON, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK,
-    JOB_LATER_FACTS, Job, Lasts, Mending, Moment, NEXT_BIKE_FACTS, NextBike, REPAIR_FACTS,
-    REPAIR_LATER_FACTS, SEASONAL_FACTS, SOONER_FACTS, Shelves,
+    JOB_LATER_FACTS, Job, LESSON_FACTS, Lasts, Mending, Moment, NEXT_BIKE_FACTS, NextBike,
+    REPAIR_FACTS, REPAIR_LATER_FACTS, SEASONAL_FACTS, SOONER_FACTS, Shelves,
 };
 use crate::floor::Floor;
 use crate::later::{Ahead, repair_later};
+use crate::lessons::LessonToGive;
 use crate::published::{
     CONVERSION_FACTS_THEN, FACTS_ABOUT_CONVERSIONS_THEN, JOB_FACTS_KNOWN_THEN, JOB_FACTS_THEN,
     NEW_FACTS, REPAIR_FACTS_THEN,
@@ -90,6 +91,8 @@ pub struct Network {
     repair_later_facts: Vec<Units>,
     /// How many seasonal people come. Empty if it learned without any: then everybody comes.
     seasonal_facts: Vec<Units>,
+    /// Who learns along with a job. Empty if it learned without lessons: then nobody does.
+    lesson_facts: Vec<Units>,
     /// What the units have before they read any fact: their own start, and the things that are
     /// the same for all the options of a choice.
     job_start: Units,
@@ -118,16 +121,18 @@ impl Network {
     ///   for the next bike that goes in, which starts at 0 too;
     /// - after them maybe two first layers that start at 0: for a job that could start later, and for a repair;
     /// - after them maybe a row per fact about the season, for a conversion and then for buying;
-    /// - after them maybe the first layer for the seasonal people, which starts at 0 too.
+    /// - after them maybe the first layer for the seasonal people, which starts at 0 too;
+    /// - after them maybe the one for lessons, which starts at 0 too.
     pub fn new(numbers: &[f32]) -> Result<Network, String> {
-        let needed = first_sizes(false, false, false, false, false, false, false).len();
-        let with_more = first_sizes(true, false, false, false, false, false, false).len();
-        let with_sooner = first_sizes(true, true, false, false, false, false, false).len();
-        let with_stock = first_sizes(true, true, true, false, false, false, false).len();
-        let with_large = first_sizes(true, true, true, true, false, false, false).len();
-        let with_waiting = first_sizes(true, true, true, true, true, false, false).len();
-        let with_season = first_sizes(true, true, true, true, true, true, false).len();
-        let with_seasonal = first_sizes(true, true, true, true, true, true, true).len();
+        let needed = first_sizes(0).len();
+        let with_more = first_sizes(1).len();
+        let with_sooner = first_sizes(2).len();
+        let with_stock = first_sizes(3).len();
+        let with_large = first_sizes(4).len();
+        let with_waiting = first_sizes(5).len();
+        let with_season = first_sizes(6).len();
+        let with_seasonal = first_sizes(7).len();
+        let with_lessons = first_sizes(8).len();
         let published = with_more - NEW_FACTS * UNITS;
         let known = [
             needed,
@@ -138,6 +143,7 @@ impl Network {
             with_waiting,
             with_season,
             with_seasonal,
+            with_lessons,
             published,
         ];
         if !known.contains(&numbers.len()) {
@@ -145,7 +151,8 @@ impl Network {
                 "{} numbers for a network of {needed}, or {with_more} with conversions, or \
                  {with_sooner} with express parts and calls too, or {with_stock} with stock too, or \
                  {with_large} with large machines too, or {with_waiting} with waiting too, or \
-                 {with_season} with seasons too, or {with_seasonal} with seasonal people too",
+                 {with_season} with seasons too, or {with_seasonal} with seasonal people too, or \
+                 {with_lessons} with lessons too",
                 numbers.len()
             ));
         }
@@ -191,6 +198,7 @@ impl Network {
         conversion_facts.extend(take(CONVERSION_FACTS_WITH_SEASON.len()));
         buying_facts.extend(take(BUYING_FACTS_WITH_SEASON.len()));
         let seasonal_facts = take(SEASONAL_FACTS.len());
+        let lesson_facts = take(LESSON_FACTS.len());
 
         let job_start = for_all[1];
         let mut repair_start = job_start;
@@ -205,6 +213,7 @@ impl Network {
             job_later_facts,
             repair_later_facts,
             seasonal_facts,
+            lesson_facts,
             job_start,
             repair_start,
             own,
@@ -488,10 +497,32 @@ impl Network {
         let week = WeekToCome::new(factory, floor, asked)?;
         let counts = &self.seasonal_facts;
         let score = self.scores_of(&[0.0; UNITS], counts, SEASONAL_FACTS, &[week])[0];
-        let one_week = 0..1;
-        let without_facts = self.compare(vec![[0.0; UNITS]], &[one_week])[0];
-        let score = f64::from((score - without_facts) / YES);
+        let score = f64::from((score - self.without_facts()) / YES);
         Some(seasonal::from_score(factory, asked, score))
+    }
+
+    /// The score of an option of which nothing is known, alone.
+    fn without_facts(&self) -> f32 {
+        let one_option = 0..1;
+        self.compare(vec![[0.0; UNITS]], &[one_option])[0]
+    }
+
+    /// Who of these learns along with this job, or nobody. It takes a clear yes, as for a conversion, so in a
+    /// new network nobody learns anything. And only what the facts add counts, as for `seasonal_people`.
+    pub fn who_learns(
+        &self,
+        factory: &Factory,
+        floor: &Floor,
+        job: &Trio,
+        could_learn: &[usize],
+    ) -> Option<usize> {
+        if self.lesson_facts.is_empty() {
+            return None;
+        }
+        let lessons = LessonToGive::all(factory, floor, job, could_learn);
+        let scores = self.scores_of(&[0.0; UNITS], &self.lesson_facts, LESSON_FACTS, &lessons);
+        let best = first_highest(&scores);
+        (scores[best] - self.without_facts() > YES).then_some(best)
     }
 
     /// The score of each option of one choice: all jobs, or all repairs. `facts` holds those of
@@ -670,30 +701,11 @@ fn bend(units: Units) -> Units {
 /// is 0, clearly below `YES`: a new network lets it be. With random numbers it would convert machine
 /// after machine. Nothing holds it there, so it is free to learn a yes.
 ///
-/// `with_more`: for a factory where machines can be converted. `with_sooner`: also for one
-/// with express parts or mechanics who are called in, and these rows are never without the ones before them.
-/// The same goes for `with_stock`, `with_large`, `with_waiting`, `with_season` and `with_seasonal`. The rows
-/// about seasonal people begin at 0 too: then everybody comes.
-pub fn first_sizes(
-    with_more: bool,
-    with_sooner: bool,
-    with_stock: bool,
-    with_large: bool,
-    with_waiting: bool,
-    with_season: bool,
-    with_seasonal: bool,
-) -> Vec<f64> {
+/// `choices`: it gets rows for so many of the kinds in `kinds_of_choices`, from the first one on. The rows
+/// about seasonal people begin at 0 too: then everybody comes. So do those about lessons: then there are none.
+pub fn first_sizes(choices: usize) -> Vec<f64> {
     let inputs = JOB_FACTS.len() + REPAIR_FACTS.len() + 1;
-    let with_season = with_season || with_seasonal;
-    let with_waiting = with_waiting || with_season;
-    let with_large = with_large || with_waiting;
-    let with_stock = with_stock || with_large;
-    let with_sooner = with_sooner || with_stock;
-    let if_more = |facts: usize| if with_more || with_sooner { facts } else { 0 };
-    let if_sooner = if with_sooner { SOONER_FACTS.len() } else { 0 };
-    let if_stock = |facts: usize| if with_stock { facts } else { 0 };
-    let if_large = |facts: usize| if with_large { facts } else { 0 };
-    let if_season = |facts: usize| if with_season { facts } else { 0 };
+    let of_kind = |kind: usize, facts: usize| if choices >= kind { facts } else { 0 };
     let later = JOB_LATER_FACTS.len() + REPAIR_LATER_FACTS.len();
     let one_of = |n: usize| 1.0 / (n as f64).sqrt();
     let rows = [
@@ -702,36 +714,30 @@ pub fn first_sizes(
         (2 * UNITS, one_of(2 * UNITS)),
         (1, 0.0),
         (1, one_of(UNITS)),
-        (if_more(CONVERSION_FACTS.len()), 0.0),
-        (if_sooner, 0.0),
-        (if_stock(JOB_FACTS_WITH_STOCK.len()), one_of(inputs)),
-        (if_stock(BUYING_FACTS.len()), one_of(BUYING_FACTS.len())),
-        (if_large(JOB_FACTS_WITH_LARGE.len()), one_of(inputs)),
-        (if_large(NEXT_BIKE_FACTS.len()), 0.0),
-        (if with_waiting { later } else { 0 }, 0.0),
-        (if_season(CONVERSION_FACTS_WITH_SEASON.len()), 0.0),
+        (of_kind(1, CONVERSION_FACTS.len()), 0.0),
+        (of_kind(2, SOONER_FACTS.len()), 0.0),
+        (of_kind(3, JOB_FACTS_WITH_STOCK.len()), one_of(inputs)),
+        (of_kind(3, BUYING_FACTS.len()), one_of(BUYING_FACTS.len())),
+        (of_kind(4, JOB_FACTS_WITH_LARGE.len()), one_of(inputs)),
+        (of_kind(4, NEXT_BIKE_FACTS.len()), 0.0),
+        (of_kind(5, later), 0.0),
+        (of_kind(6, CONVERSION_FACTS_WITH_SEASON.len()), 0.0),
         (
-            if_season(BUYING_FACTS_WITH_SEASON.len()),
+            of_kind(6, BUYING_FACTS_WITH_SEASON.len()),
             one_of(BUYING_FACTS.len()),
         ),
-        (
-            if with_seasonal {
-                SEASONAL_FACTS.len()
-            } else {
-                0
-            },
-            0.0,
-        ),
+        (of_kind(7, SEASONAL_FACTS.len()), 0.0),
+        (of_kind(8, LESSON_FACTS.len()), 0.0),
     ];
     rows.into_iter()
         .flat_map(|(rows, size)| vec![size; rows * UNITS])
         .collect()
 }
 
-/// Where the rows about seasonal people are, in a network of so many numbers. Nowhere if it learned without.
-pub fn about_seasonal_people(numbers: usize) -> Range<usize> {
-    let before = first_sizes(true, true, true, true, true, true, false).len();
-    before.min(numbers)..numbers
+/// Where the rows are that melt a little in each generation, in a network of so many numbers: those about
+/// seasonal people and about lessons. Nowhere if it learned without. See `MELTS` in learning.rs.
+pub fn that_melt(numbers: usize) -> Range<usize> {
+    first_sizes(6).len().min(numbers)..numbers
 }
 
 #[cfg(test)]

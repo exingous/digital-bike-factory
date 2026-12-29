@@ -584,9 +584,10 @@ impl Simulation {
     }
 
     /// If the next choice is which job starts: the jobs that could. Not while one at a large machine is put
-    /// together.
+    /// together, nor while it is asked who learns along with the last one.
     pub fn jobs(&self) -> Option<&Jobs> {
-        let is_asked = self.floor.loading.is_none() && !self.jobs.trios.is_empty();
+        let is_free = self.floor.loading.is_none() && self.to_show.is_none();
+        let is_asked = is_free && !self.jobs.trios.is_empty();
         is_asked.then_some(&self.jobs)
     }
 

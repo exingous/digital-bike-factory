@@ -11,6 +11,7 @@ use crate::factory::Factory;
 use crate::floor::{Bike, BikeState, Floor, Machine, MachineState};
 use crate::large::Loading;
 use crate::later::{Later, RepairLater};
+use crate::lessons::LessonToGive;
 use crate::outlook::minutes_out;
 use crate::score::open_minutes_until;
 use crate::seasonal::WeekToCome;
@@ -154,7 +155,7 @@ impl<Of> Fact<Of> {
 pub type FactNumbers = (&'static str, &'static str, f64, f64, f64);
 
 /// Without the jobs and the repairs, which every factory has: see `kinds_of_choices` in training_file.rs.
-pub const KINDS_OF_CHOICES: usize = 7;
+pub const KINDS_OF_CHOICES: usize = 8;
 
 /// The facts that come with this kind of choice, in the order of the weights. 0: those about a job, then
 /// about a repair. The others only count where there is something to choose, or was for some training.
@@ -167,7 +168,8 @@ pub fn of_kind(kind: usize) -> Vec<FactNumbers> {
         4 => both(JOB_FACTS_WITH_LARGE, NEXT_BIKE_FACTS),
         5 => both(JOB_LATER_FACTS, REPAIR_LATER_FACTS),
         6 => both(CONVERSION_FACTS_WITH_SEASON, BUYING_FACTS_WITH_SEASON),
-        KINDS_OF_CHOICES => numbers_of(SEASONAL_FACTS),
+        7 => numbers_of(SEASONAL_FACTS),
+        KINDS_OF_CHOICES => numbers_of(LESSON_FACTS),
         _ => Vec::new(),
     }
 }
@@ -414,6 +416,22 @@ pub static SEASONAL_FACTS: &[Fact<WeekToCome>] = &[
     fact!("seasonal people", "seasonal people: for next week, not for this one", |week| yes(week.is_next_week), 1.0, YES_OR_NO),
     fact!("seasonal people", "seasonal people: no new orders come that week", |week| yes(!week.brings_orders), 1.0, YES_OR_NO),
     fact!("seasonal people", "seasonal people: always 1", |_| 1.0, 1.0, YES_OR_NO),
+];
+
+/// What is known about somebody who could learn along with the job that was just chosen (D-069). The last one
+/// says how much is enough.
+#[rustfmt::skip]
+pub static LESSON_FACTS: &[Fact<LessonToGive>] = &[
+    fact!("lessons", "lesson: how much busier than others those of the shift are who can do the step", |of| of.busier, 0.5, (-2.0, 3.0)),
+    fact!("lessons", "lesson: share of them who are ill today", |of| of.ill, 1.0, YES_OR_NO),
+    fact!("lessons", "lesson: share of the lessons that the learner has had", |of| of.has_had, 1.0, YES_OR_NO),
+    fact!("lessons", "lesson: share that another one of the shift has had, who can't do it yet", |of| of.other_has_had, 1.0, YES_OR_NO),
+    fact!("lessons", "lesson: how many steps more than others of the shift the learner knows", |of| of.knows_more, 2.0, (-2.0, 2.0)),
+    fact!("lessons", "lesson: how much longer the job takes", |of| of.longer, 10.0, (0.0, 3.0)),
+    fact!("lessons", "lesson: work that waits at the step for each who can do it", |of| of.waits_here, 2.0 * HOUR, (0.0, 3.0)),
+    fact!("lessons", "lesson: work that waits for the learner at another step", |of| of.waits_for_learner, 2.0 * HOUR, (0.0, 3.0)),
+    fact!("lessons", "lesson: days left with new orders", |of| of.days_left, 10.0, (0.0, 3.0)),
+    fact!("lessons", "lesson: always 1", |_| 1.0, 1.0, YES_OR_NO),
 ];
 
 /// 0.3 with 130%, and -0.3 with 70%.
