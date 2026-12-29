@@ -53,13 +53,18 @@ export function saveFile(name: string, text: string): void {
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
-/** The factory in this file, or why it can't be one. */
-export async function readFile(chosen: File): Promise<FactoryFile | string[]> {
-  let file: FactoryFile;
+/** The factory in this file, or why it can't be one. The example files in data/ only say what is different
+ * from `today`: they begin with "same_as". */
+export async function readFile(chosen: File, today: FactoryFile): Promise<FactoryFile | string[]> {
+  let file: FactoryFile & { same_as?: string };
   try {
     file = JSON.parse(await chosen.text());
   } catch {
     return ["This is no factory: a file from “Save” ends with .json."];
+  }
+  if (file?.same_as === "factory.json") {
+    const { same_as, ...others } = file;
+    file = { ...today, ...others };
   }
   const mistakes = mistakesOf(file);
   if (mistakes.length > 0)

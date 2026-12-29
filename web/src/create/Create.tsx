@@ -116,7 +116,7 @@ export function Create(props: {
     setStarting(false);
   };
   const open = async (chosen: File) => {
-    const answer = await readFile(chosen);
+    const answer = await readFile(chosen, today);
     if (Array.isArray(answer)) setRefused(answer);
     else begin(withPrices(answer, today));
   };

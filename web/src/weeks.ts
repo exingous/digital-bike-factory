@@ -5,7 +5,14 @@ import { rivalOf } from "./brains.ts";
 import { type Learning, playerOf } from "./learning.ts";
 import { type Books, booksOf } from "./money.ts";
 import { MINUTES_PER_DAY, type Moves, movesOf } from "./moves.ts";
-import { type Factory, type Method, openWeek, playWeek, type Week } from "./simulator.ts";
+import {
+  type Factory,
+  type Method,
+  openWeek,
+  type PlayedWeek,
+  playWeek,
+  type Week,
+} from "./simulator.ts";
 
 /** How many a visitor can watch, from number 1 on. They are made up in the browser, in a pool of
  * their own: no method learned from them, was tuned on them or was chosen by them. */
@@ -18,7 +25,10 @@ export type Moment = { learning: Learning; generation: number };
 /** The same week, played twice: by the one who was chosen, and by another one to compare with. No rival
  * where only one can run the factory. */
 export type Game = { choice: Choice; week: Week; who: Played; rival?: Played };
-export type Played = { method: Method; moves: Moves; booksAt: (minute: number) => Books };
+export type Played = { method: Method; moves: Moves; booksAt: (minute: number) => Books } & Pick<
+  PlayedWeek,
+  "warehouseAt"
+>;
 
 /** `start`: the week before the first choice. No answer as soon as it is no longer wanted. */
 export async function letPlay(
@@ -31,10 +41,10 @@ export async function letPlay(
   const run = await playWeek(start, method, isWanted);
   if (run === undefined) return undefined;
   const moves = movesOf(factory, week, run, run.findWay);
-  const { moneyUntil } = run;
+  const { moneyUntil, warehouseAt } = run;
   const closes = (week.days - 1) * MINUTES_PER_DAY + factory.numbers.open_minutes;
   const booksAt = (minute: number) => booksOf(moneyUntil(minute), minute, minute >= closes);
-  return { method, moves, booksAt };
+  return { method, moves, booksAt, warehouseAt };
 }
 
 export async function read<Content>(file: string): Promise<Content> {

@@ -24,6 +24,8 @@ export type Factory = {
   /** The whole file, if machines come, move or leave: Rust reads there which ones. */
   file?: object;
   areas: { sign: string; step: string }[]; // one before each step
+  /** In a factory with stock. Each colour of a paint is one of its own; others have none. */
+  materials?: { name: string; colour: string | null }[];
   models: string[];
   colours: string[];
   /** Like "2026-03-02", if the weeks are not made up: the orders are those that a company had. */
@@ -54,7 +56,7 @@ export type Factory = {
     /** One who is at home can be called in for a repair. In cents. Missing: nobody is called. */
     mechanic_called_in?: { paid_at_least_minutes: number; price_of_an_hour: number };
     /** Material that has to be bought (D-065). Missing: all of it is always there. */
-    stock?: { warehouse_cm3: number; express_percent_more: number };
+    stock?: { express_percent_more: number };
     /** For several steps, bikes or people at once (D-063). Missing: there are none. */
     large_machines?: LargeMachine[];
     /** Who only comes in the weeks for which somebody asked, the first ones first (D-073). Missing: all
@@ -350,6 +352,30 @@ const REASONS = [
 export type Reason = (typeof REASONS)[number];
 const NUMBERS_PER_ENTRY = 5;
 
+/** What was in the warehouse at one minute, as in rust/src/warehouse.rs. An amount is said in bikes: it is
+ * enough for so many average ones. */
+export type Warehouse = {
+  holds: number; // m³
+  shelves: Shelf[]; // of each material
+  byExpress: { minute: number; material: number; bikes: number; paid: number; more: number }[]; // cents
+};
+export type Shelf = {
+  bikes: number;
+  m3: number;
+  bikesADay: number; // that is used, as things go now
+  isShort: boolean; // then it is used up before more can be there
+  waiting: number; // bikes that stand still now, because too little is there
+  coming: Coming[];
+};
+/** Bought, and not there yet. The warehouse keeps its place free. */
+export type Coming = {
+  bikes: number;
+  m3: number;
+  paid: number; // cents
+  express: boolean;
+  arrives: number; // a morning
+};
+
 export type PlayedWeek = {
   events: Event[];
   /** Bikes of the week that nobody ordered, because the reputation was too low by then. */
@@ -359,6 +385,8 @@ export type PlayedWeek = {
   placesIn: (hall: number) => (number | null)[];
   /** What has come in and gone out until this minute, with nothing from the time after it. */
   moneyUntil: (minute: number) => Entry[];
+  /** Nothing in a factory where all material is always there. */
+  warehouseAt: (minute: number) => Warehouse | undefined;
   score: number;
   colourChanges: number;
   // In the currency of the factory file, if it has one. Of the whole week.
@@ -401,6 +429,7 @@ export async function playWeek(
     findWay: waysIn(halls),
     placesIn: (hall) => Array.from(halls.places(hall), (places) => (places < 0 ? null : places)),
     moneyUntil: (minute) => readEntries(run.money(minute)),
+    warehouseAt: (minute) => run.warehouse(minute),
     score: run.score() ?? 0,
     colourChanges: run.colourChanges(),
     profit: run.profit(),

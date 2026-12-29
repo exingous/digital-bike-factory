@@ -8,15 +8,16 @@ import type { View } from "./hall/view.ts";
 import { waitsOf } from "./jams.ts";
 import { MoneyPanel } from "./MoneyPanel.tsx";
 import { factoryAt, MINUTES_PER_DAY } from "./moves.ts";
-import { Results } from "./Results.tsx";
+import { type About, Results } from "./Results.tsx";
 import { NotLoaded, PANEL_WIDTH, SidePanel } from "./SidePanel.tsx";
 import { isCalm, Stage } from "./Stage.tsx";
+import { StockPanel } from "./StockPanel.tsx";
 import { type Factory, type Method, OtherVersion } from "./simulator.ts";
 import { ThingPanel, titleOf } from "./ThingPanel.tsx";
 import { type Time, useTime } from "./time.ts";
 import { type Coming, useHall } from "./useHall.tsx";
 import { WeekPanel } from "./WeekPanel.tsx";
-import type { Choice, Game, Weeks } from "./weeks.ts";
+import type { Choice, Game, Played, Weeks } from "./weeks.ts";
 import { bikeIn, orderIn } from "./why.ts";
 
 // Wednesday, far enough from the empty factory of Monday morning. Soon the evening shift comes.
@@ -30,7 +31,7 @@ const SPEEDS = [
 ];
 
 /** What the panel at the side is about. `thing`: a machine, an area or a bike (why.ts). */
-type Open = { what: "money" | "waits" | "learning" } | { what: "thing"; thing: string };
+type Open = { what: About | "waits" | "learning" } | { what: "thing"; thing: string };
 
 // Only for those who open it.
 const LearningPanel = lazy(() =>
@@ -69,16 +70,21 @@ export function Page(props: {
       choose({ ...wanted, moment: undefined });
     setOpened(next);
   };
-  const isMoneyOpen = open?.what === "money";
   const close = () => setOpen(undefined);
   const ask = (thing: string) => setOpen({ what: "thing", thing });
   const { moves } = game.who;
   const factory = factoryAt(moves, now);
   const floorOf = useMemo(() => rememberFloors(factory, moves), [factory, moves]);
-  const [books, rivalBooks] = useMemo(
-    () => [game.who.booksAt(now), game.rival?.booksAt(now)] as const,
-    [game, now],
-  );
+  const players = useMemo(() => {
+    const player = ({ method, moves, booksAt, warehouseAt }: Played) => ({
+      title: method.title,
+      moves,
+      books: booksAt(now),
+      warehouse: warehouseAt(now),
+    });
+    return game.rival ? [player(game.who), player(game.rival)] : [player(game.who)];
+  }, [game, now]);
+  const [{ books, warehouse }] = players;
   const waits = useMemo(() => waitsOf(factory, moves), [factory, moves]);
   const here = { factory, moves, floor: floorOf(now) };
   const focus = useMemo(() => {
@@ -87,12 +93,6 @@ export function Page(props: {
     return focusOn({ factory, moves, floor: floorOf(now) }, open.thing);
   }, [open, factory, moves, waits, floorOf, now]);
   const playerCalled = (who: string) => methods.find(({ name }) => name === who) ?? game.who.method;
-  const players = [
-    { title: game.who.method.title, moves: game.who.moves, books },
-    ...(game.rival && rivalBooks
-      ? [{ title: game.rival.method.title, moves: game.rival.moves, books: rivalBooks }]
-      : []),
-  ];
   const label = inWords(floorOf(now), clock(factory, now - morning));
 
   return (
@@ -153,14 +153,19 @@ export function Page(props: {
           {...{ factory, now }}
           rows={players}
           panel={{
-            isOpen: isMoneyOpen,
-            press: () => setOpen(isMoneyOpen ? undefined : { what: "money" }),
+            open: open?.what,
+            press: (what) => setOpen(open?.what === what ? undefined : { what }),
           }}
         />
       </header>
-      {isMoneyOpen && (
+      {open?.what === "money" && (
         <SidePanel title="The money so far" onClose={close}>
           <MoneyPanel {...{ factory }} who={players[0]} rival={players[1]} />
+        </SidePanel>
+      )}
+      {open?.what === "stock" && warehouse && (
+        <SidePanel title="The warehouse" onClose={close}>
+          <StockPanel {...{ here, warehouse }} />
         </SidePanel>
       )}
       {open?.what === "thing" && (

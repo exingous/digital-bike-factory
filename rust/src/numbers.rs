@@ -227,7 +227,7 @@ pub fn of_page(file: &Value) -> Result<Value, String> {
     let squares = file.at("map").at("squares").texts();
     let in_row = |row: &&str| -> Vec<Value> { row.split_whitespace().map(Value::from).collect() };
     let names = |of: &str| list(&file.at(of).names(), |name| *name);
-    Ok(entries! {
+    let mut page = entries! {
         "opens": opens(file),
         "bikesPerDay": file.at("bikes_per_day").whole(),
         "workingDays": list(&WORKING_DAYS, |day| *day),
@@ -241,10 +241,24 @@ pub fn of_page(file: &Value) -> Result<Value, String> {
         }),
         "numbers": of_factory(file),
         "luck": of_luck(file),
-    })
+    };
+    let has_stock = file.at("stock").is_there();
+    page.add_if_there("materials", has_stock.then(|| names_of_materials(file)));
+    Ok(page)
 }
 
-fn list<From, To: Into<Value>>(all: &[From], each: impl Fn(&From) -> To) -> Vec<Value> {
+/// In the order in which the simulator knows them: each colour of a paint is one of its own.
+fn names_of_materials(file: &Value) -> Vec<Value> {
+    let names = file.at("stock").at("materials").names();
+    let colours = file.at("new_orders").at("colours").texts();
+    let name = |it: &needs::Material| {
+        let colour = it.numbers.colour.map(|colour| colours[colour]);
+        entries! { "name": names[it.place_in_file], "colour": colour }
+    };
+    list(&needs::materials(file), name)
+}
+
+pub(crate) fn list<From, To: Into<Value>>(all: &[From], each: impl Fn(&From) -> To) -> Vec<Value> {
     all.iter().map(|one| each(one).into()).collect()
 }
 

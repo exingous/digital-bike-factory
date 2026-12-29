@@ -49,6 +49,7 @@ use crate::stays::{cut_short, end_shift, may_stay};
 use crate::stock::{self, Delivery, Used};
 use crate::surprises::{Down, Surprises};
 use crate::waiting::{Person, Waiting};
+use crate::warehouse::{self, Warehouse};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -628,6 +629,12 @@ impl Simulation {
         let too_late = &self.inputs.coming[bikes.len()..];
         let bikes: Vec<&Bike> = bikes.iter().chain(too_late).collect();
         Some(rules.weeks(&bikes, with_orders, money, numbers.open_minutes))
+    }
+
+    /// What was in the warehouse at this minute, with nothing from the time after it. `None` in a factory
+    /// without stock.
+    pub fn warehouse(&self, now: u64) -> Option<Warehouse> {
+        warehouse::at(&self.inputs.factory, &self.floor, &self.log, now)
     }
 
     /// What an average bike leaves after its material, in cents. `None` without money.

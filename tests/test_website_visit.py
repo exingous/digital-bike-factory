@@ -31,7 +31,8 @@ from bikefactory.rules import (
     load_network,
 )
 from bikefactory.runs import Runs
-from bikefactory.simulator import average, play_many
+from bikefactory.simulator import DeliveryEvent, UsedEvent, average, play_many
+from bikefactory.stock import kinds
 from bikefactory.studio import PatientServer, Room, room_server
 from bikefactory.text import amount, duration
 
@@ -569,6 +570,14 @@ MAKER = """
         field.blur();
         await pause(0.1);
       };
+      const open = async (name, content) => {
+        const files = new DataTransfer();
+        files.items.add(new File([content], name));
+        await until(() => one("input[type=file]"));
+        one("input[type=file]").files = files.files;
+        one("input[type=file]").dispatchEvent(new Event("change", { bubbles: true }));
+        await until(() => one("[role=alert]") || !one("dialog[open]"));
+      };
 """
 
 
@@ -578,13 +587,6 @@ def test_a_visitor_makes_a_factory_and_watches_it_play_as_in_python(
     steps = (
         MAKER
         + """
-      const open = async (name, content) => {
-        const files = new DataTransfer();
-        files.items.add(new File([content], name));
-        one("input[type=file]").files = files.files;
-        one("input[type=file]").dispatchEvent(new Event("change", { bubbles: true }));
-        await until(() => one("[role=alert]") || !one("dialog[open]"));
-      };
       const mine = () => seen.push({ file: localStorage.getItem("my-factory"),
         wrong: [...document.querySelectorAll(".mistake")].map((one) => one.textContent),
         canWatch: !named("Watch a week").disabled, alert: one("[role=alert]")?.innerText });
@@ -786,3 +788,59 @@ def test_a_plan_made_by_clicking_plays_as_in_python(website: Path, tmp_path: Pat
     the_end = 25 * MINUTES_PER_DAY + 960
     assert watched["now"] == "Monday of week 6 24:00"
     assert watched["rows"][0][:2] == [EXPERT, amount(money_at(this, the_end).total(), "$", 0)]
+
+
+def test_a_visitor_opens_the_example_with_stock_and_clicks_on_the_warehouse(
+    website: Path, tmp_path: Path
+) -> None:
+    """Every other test of this file sees no word about it, because the factory has none."""
+    content = (ROOT / "data/factory-with-stock.json").read_text("utf-8")
+    steps = (
+        f"const example = {json.dumps(content)};"
+        + MAKER
+        + """
+      await until(isPlayed);
+      await press("Create my factory");
+      await open("factory-with-stock.json", example);
+      await press("Watch a week");
+      await until(() => one(".clock") && one(".about"));
+      choose(".clock select", "17");
+      await pause(0.1);
+      setTime(465);
+      await until(() => one(".clock strong").textContent === "15:45");
+      button("What is there").click();
+      await until(() => one(".stock"));
+      look();
+    """
+    )
+    [stock] = visit(website, "?week=1", steps, "--disable-3d-apis")
+
+    (tmp_path / "opened.json").write_text(content, "utf-8")
+    shutil.copy(ROOT / "data/factory.json", tmp_path)
+    factory = load_factory(tmp_path / "opened.json")
+    this = play(Runs(factory, "website").run(1), "expert")
+    day, log = 17, this.simulation.log()
+    now = day * MINUTES_PER_DAY + 465
+    m3 = {kind.name: kind.m3_for_1 for kind in kinds(factory)}
+    there, earned = 0.0, money_at(this, now).total()
+    for event in log:
+        if isinstance(event, UsedEvent) and event.minute <= now:
+            there -= event.amount * m3[event.material]
+            earned -= event.amount  # what is left is still worth what it cost (D-065)
+        if isinstance(event, DeliveryEvent) and event.what == "bought":
+            there += (
+                (event.delivery.arrives <= now)
+                * event.delivery.amount
+                * m3[event.delivery.material]
+            )
+    assert factory.stock
+    [counted] = numbers_at(this, [(day * MINUTES_PER_DAY, now)])
+    assert stock["rows"] == [
+        [
+            EXPERT,
+            amount(earned, "$", 0),
+            f"{there / factory.stock.warehouse_m3:.0%}",
+            *[str(counted[what]) for what in ("finished", "late")],
+        ]
+    ]
+    assert "on its way" in stock["words"]

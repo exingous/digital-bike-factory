@@ -2,7 +2,8 @@ import { useMemo } from "react";
 import { clock, dayName, type Numbers, numbersAt } from "./day.ts";
 import { type Books, inMoney } from "./money.ts";
 import { MINUTES_PER_DAY, type Moves, resultsOf } from "./moves.ts";
-import type { Factory } from "./simulator.ts";
+import type { Factory, Warehouse } from "./simulator.ts";
+import { fullOf } from "./stock.ts";
 
 /** What is counted today, next to the money. */
 type Counted = { name: string; value: (numbers: Numbers) => string };
@@ -11,15 +12,36 @@ const COUNTED: Counted[] = [
   { name: "bikes late today", value: ({ late }) => String(late) },
 ];
 
+/** The numbers that a panel tells more about. */
+export type About = "money" | "stock";
+type Row = {
+  title: string;
+  moves: Moves;
+  books: Books;
+  warehouse?: Warehouse; // only if the factory has one
+};
+type Cell = { about: About; name: string; title: string; value: (row: Row) => string };
+
 /** How the one who runs the factory does until now, large, and a second one, small. With a `panel` the
- * money is a button that opens it. */
+ * money and the warehouse are buttons that open it. */
 export function Results(props: {
   factory: Factory;
   now: number;
-  rows: { title: string; moves: Moves; books: Books }[];
-  panel?: { isOpen: boolean; press: () => void };
+  rows: Row[];
+  panel?: { open?: string; press: (about: About) => void };
 }) {
   const { factory, now, rows, panel } = props;
+  const cells: Cell[] = [
+    {
+      ...{ about: "money", name: "earned so far", title: "What came in, and what went out" },
+      value: ({ books }) => inMoney(factory, books.earned),
+    },
+  ];
+  if (rows[0].warehouse)
+    cells.push({
+      ...{ about: "stock", name: "warehouse full", title: "What is there, and what is on its way" },
+      value: ({ warehouse }) => (warehouse ? fullOf(warehouse) : ""),
+    });
   return (
     <table>
       <caption className="hidden">
@@ -29,7 +51,11 @@ export function Results(props: {
       <thead>
         <tr>
           <td />
-          <th scope="col">earned so far</th>
+          {cells.map(({ name }) => (
+            <th key={name} scope="col">
+              {name}
+            </th>
+          ))}
           {COUNTED.map(({ name }) => (
             <th key={name} scope="col">
               {name}
@@ -38,25 +64,27 @@ export function Results(props: {
         </tr>
       </thead>
       <tbody>
-        {rows.map(({ title, moves, books }, row) => (
-          <tr key={title} className={row === 0 ? "runs" : "rival"}>
-            <th scope="row">{title}</th>
-            <td>
-              {row === 0 && panel ? (
-                <button
-                  type="button"
-                  className="money"
-                  title="What came in, and what went out"
-                  aria-expanded={panel.isOpen}
-                  onClick={panel.press}
-                >
-                  {inMoney(factory, books.earned)}
-                </button>
-              ) : (
-                inMoney(factory, books.earned)
-              )}
-            </td>
-            <Today {...{ factory, moves, now }} />
+        {rows.map((row, place) => (
+          <tr key={row.title} className={place === 0 ? "runs" : "rival"}>
+            <th scope="row">{row.title}</th>
+            {cells.map(({ about, name, title, value }) => (
+              <td key={name}>
+                {place === 0 && panel ? (
+                  <button
+                    type="button"
+                    className="money"
+                    title={title}
+                    aria-expanded={panel.open === about}
+                    onClick={() => panel.press(about)}
+                  >
+                    {value(row)}
+                  </button>
+                ) : (
+                  value(row)
+                )}
+              </td>
+            ))}
+            <Today moves={row.moves} {...{ factory, now }} />
           </tr>
         ))}
       </tbody>

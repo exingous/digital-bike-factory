@@ -112,7 +112,11 @@ export function when({ factory, floor }: Here, minute: number, at = ""): string 
 export function dueDay({ factory, floor }: Here, deadline: number): string {
   if (deadline < floor.minute) return "late";
   const day = dayOf(factory, deadline);
-  if (day === dayOf(factory, floor.minute)) return "today";
+  return day === dayOf(factory, floor.minute) ? "today" : shortDay(factory, deadline);
+}
+/** "Wed, week 2", or "Wed 11 March". */
+export function shortDay(factory: Factory, minute: number): string {
+  const day = dayOf(factory, minute);
   if (dateOf(factory, day) !== undefined) return dayName(factory, day);
   return `${dayName(factory, day, false).slice(0, 3)}, week ${weekOf(factory, day)}`;
 }
