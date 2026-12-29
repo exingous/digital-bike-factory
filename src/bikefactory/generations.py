@@ -1,26 +1,36 @@
 """Plays the generations of a training on this computer.
 
-What they play and what is learned from it is decided in rust/src/training.rs, which a web page
-uses too. Here is only what a terminal adds: the cores, the clock, and the lock on the test runs.
+What they play and what is learned from it is decided in rust/src/training.rs, and what stands in
+the file in rust/src/training_file.rs. A web page uses both too. Here is only what a terminal adds:
+the cores, the clock, and the lock on the test runs.
 """
 
 import time
 from collections.abc import Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from typing import Any, NamedTuple
 
 import bikefactory_core
 
 from bikefactory.factory import DataError, Factory
-from bikefactory.runs import luck_for_rust, training
-from bikefactory.simulator import factory_for_rust
+from bikefactory.runs import training
 
 
 class Played(NamedTuple):
     """A generation that is over."""
 
     now: Mapping[str, Any]  # where the training stands: all it needs to go on
-    judged: Mapping[str, Any]  # its averages on the judging weeks, and the `numbers` that played
+    judged: Mapping[str, Any]  # as it stands in the file, but for the seconds
     seconds: float
+
+
+@contextmanager
+def refusals_are_explained() -> Iterator[None]:
+    """What Rust refuses becomes the error that a terminal shows as a sentence."""
+    try:
+        yield
+    except ValueError as problem:
+        raise DataError(str(problem)) from problem
 
 
 def play_generations(
@@ -34,12 +44,10 @@ def play_generations(
     """Goes on without end after the `learned` generations that are over, from where the training
     stands at the start. Whoever stops asking stops it."""
     with training(factory):  # from here on, no test week can be made
-        numbers = factory_for_rust(factory), luck_for_rust(factory)
         file: bikefactory_core._TrainingFile = {"about": dict(about), "now": dict(start)}
-        try:
-            going_on = bikefactory_core.Training(*numbers, list(judging_weeks), file, learned)
-        except ValueError as problem:
-            raise DataError(str(problem)) from problem
+        with refusals_are_explained():
+            here = factory.model_dump(mode="json")
+            going_on = bikefactory_core.Training(here, list(judging_weeks), file, learned)
         while True:
             began, judged = time.perf_counter(), None
             while judged is None:  # a lesson, then the judging weeks

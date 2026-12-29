@@ -100,11 +100,8 @@ mod bikefactory_core {
     use crate::expert::ExpertSettings;
     use crate::express::ExpressPart;
     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
-    use crate::facts::{
-        BUYING_FACTS, BUYING_FACTS_WITH_SEASON, CONVERSION_FACTS, CONVERSION_FACTS_WITH_SEASON,
-        Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK, JOB_LATER_FACTS,
-        NEXT_BIKE_FACTS, REPAIR_FACTS, REPAIR_LATER_FACTS, SEASONAL_FACTS, SOONER_FACTS,
-    };
+    use crate::facts::{FactNumbers, of_kind};
+    use crate::fingerprint;
     use crate::format;
     use crate::genetic::{self, Evolution};
     use crate::illness::Illness;
@@ -126,6 +123,7 @@ mod bikefactory_core {
     use crate::sooner::Help;
     use crate::stock::{Delivery, Used};
     use crate::training::{self, Played};
+    use crate::training_file::{self, FactoryToLearn};
     use crate::value::Value;
     use crate::waiting::Person;
     use crate::weighted_sum::Weights;
@@ -157,69 +155,46 @@ mod bikefactory_core {
         durations::minutes_for_job(base_minutes, speed).map_err(PyValueError::new_err)
     }
 
-    /// Name, group, what it is divided by, lowest and highest value.
-    type FactNumbers = (&'static str, &'static str, f64, f64, f64);
-
     /// The facts in the order of the weights: about a job, then about a repair.
     #[pyfunction]
     fn facts() -> Vec<FactNumbers> {
-        let jobs = JOB_FACTS.iter().map(fact_numbers);
-        jobs.chain(REPAIR_FACTS.iter().map(fact_numbers)).collect()
+        of_kind(0)
     }
 
-    /// Those about a conversion. They only count where machines can be converted.
+    /// Those that come with each kind of choice, see `facts::of_kind`.
     #[pyfunction]
     fn more_facts() -> Vec<FactNumbers> {
-        CONVERSION_FACTS.iter().map(fact_numbers).collect()
+        of_kind(1)
     }
 
-    /// Those about a machine that could work again sooner for money. They only count where there
-    /// are express parts, or where a mechanic can be called in or stay.
     #[pyfunction]
     fn sooner_facts() -> Vec<FactNumbers> {
-        SOONER_FACTS.iter().map(fact_numbers).collect()
+        of_kind(2)
     }
 
-    /// Those about the material that a job needs, then those about buying it. They only count where
-    /// material has to be bought.
     #[pyfunction]
     fn stock_facts() -> Vec<FactNumbers> {
-        let jobs = JOB_FACTS_WITH_STOCK.iter().map(fact_numbers);
-        jobs.chain(BUYING_FACTS.iter().map(fact_numbers)).collect()
+        of_kind(3)
     }
 
-    /// Those about a job where there are large machines, then those about the next bike that goes in.
-    /// They only count where there are such machines.
     #[pyfunction]
     fn large_facts() -> Vec<FactNumbers> {
-        let jobs = JOB_FACTS_WITH_LARGE.iter().map(fact_numbers);
-        jobs.chain(NEXT_BIKE_FACTS.iter().map(fact_numbers))
-            .collect()
+        of_kind(4)
     }
 
-    /// Those about a job that could also start later, then those about a repair. They only count where
-    /// people may wait on purpose.
     #[pyfunction]
     fn waiting_facts() -> Vec<FactNumbers> {
-        let jobs = JOB_LATER_FACTS.iter().map(fact_numbers);
-        jobs.chain(REPAIR_LATER_FACTS.iter().map(fact_numbers))
-            .collect()
+        of_kind(5)
     }
 
-    /// What the season says about a conversion, then about buying. They only count where orders go up and
-    /// down.
     #[pyfunction]
     fn season_facts() -> Vec<FactNumbers> {
-        let conversions = CONVERSION_FACTS_WITH_SEASON.iter().map(fact_numbers);
-        conversions
-            .chain(BUYING_FACTS_WITH_SEASON.iter().map(fact_numbers))
-            .collect()
+        of_kind(6)
     }
 
-    /// Those about a week for which seasonal people can be asked. They only count where there are some.
     #[pyfunction]
     fn seasonal_facts() -> Vec<FactNumbers> {
-        SEASONAL_FACTS.iter().map(fact_numbers).collect()
+        of_kind(7)
     }
 
     /// All that can't work in this factory, as its file describes it: where, and a sentence.
@@ -274,11 +249,6 @@ mod bikefactory_core {
             },
         );
         numbers.collect()
-    }
-
-    fn fact_numbers<Of>(fact: &Fact<Of>) -> FactNumbers {
-        let (lowest, highest) = fact.limits;
-        (fact.name, fact.group, fact.divided_by, lowest, highest)
     }
 
     /// How large each number of a new network should typically be.
@@ -517,33 +487,80 @@ mod bikefactory_core {
         learning::new_network(seed, choices)
     }
 
-    /// `about` and `now` in the file of a new training. `start`: another name than "nothing", and the
-    /// numbers of the network that it goes on with.
+    #[pyfunction]
+    fn factory_fingerprint(factory: Value) -> String {
+        fingerprint::of_factory(&factory)
+    }
+
+    #[pyfunction]
+    fn facts_fingerprint(py: Python<'_>, factory: Value) -> PyResult<String> {
+        let kinds = to_learn(py, factory)?.kinds_of_choices();
+        Ok(fingerprint::of_facts(kinds))
+    }
+
+    #[pyfunction]
+    fn runs_fingerprint(luck: LuckNumbers, has_reputation: bool) -> PyResult<String> {
+        fingerprint::of_runs(&luck, has_reputation).map_err(PyValueError::new_err)
+    }
+
+    #[pyfunction]
+    fn are_todays_facts(fingerprint: &str) -> bool {
+        fingerprint::are_todays_facts(fingerprint)
+    }
+
+    /// Of what two trainings are `about`, see training_file.rs.
+    #[pyfunction]
+    fn differences(was: Value, wanted: Value) -> Vec<String> {
+        training_file::differences(&was, &wanted)
+    }
+
+    #[pyfunction]
+    fn best_generation(profits: Vec<f64>) -> Option<usize> {
+        training::best(&profits)
+    }
+
+    /// PyO3 fills our structs from what Python has, so the numbers of `numbers.rs` go through a dict.
+    fn to_learn(py: Python<'_>, file: Value) -> PyResult<FactoryToLearn> {
+        let numbers = numbers::of_factory(&file).into_pyobject(py)?.extract()?;
+        let luck = numbers::of_luck(&file).into_pyobject(py)?.extract()?;
+        Ok(FactoryToLearn {
+            file,
+            numbers,
+            luck,
+        })
+    }
+
+    /// The file of a new training. `start`: another name than "nothing", and the numbers of the network
+    /// that it goes on with.
     #[pyfunction]
     fn begin_network(
-        factory: FactoryNumbers,
-        luck: LuckNumbers,
+        py: Python<'_>,
+        factory: Value,
         seed: u64,
         start: Option<(String, Vec<f64>)>,
-    ) -> Value {
+    ) -> PyResult<Value> {
+        let factory = to_learn(py, factory)?;
         let new = || {
-            let choices = training::kinds_of_choices(&factory, &luck);
+            let choices = factory.kinds_of_choices();
             ("nothing".into(), learning::new_network(seed, choices))
         };
         let (started_from, numbers) = start.unwrap_or_else(new);
-        training::new_file(&LearningNetwork::new(seed, started_from, numbers))
+        let file = factory.new_file(&LearningNetwork::new(seed, started_from, numbers));
+        file.map_err(PyValueError::new_err)
     }
 
     #[pyfunction]
     fn begin_genetic(
-        factory: FactoryNumbers,
-        luck: LuckNumbers,
+        py: Python<'_>,
+        factory: Value,
         seed: u64,
         generations: u64,
         weeks: u64,
-    ) -> Value {
-        let choices = training::kinds_of_choices(&factory, &luck);
-        training::new_file(&Evolution::new(seed, choices, generations, weeks))
+    ) -> PyResult<Value> {
+        let factory = to_learn(py, factory)?;
+        let choices = factory.kinds_of_choices();
+        let file = factory.new_file(&Evolution::new(seed, choices, generations, weeks));
+        file.map_err(PyValueError::new_err)
     }
 
     /// A Python class around a training that goes on.
@@ -554,13 +571,13 @@ mod bikefactory_core {
     impl Training {
         #[new]
         fn new(
-            factory: FactoryNumbers,
-            luck: LuckNumbers,
+            py: Python<'_>,
+            factory: Value,
             judging_runs: Vec<u64>,
             file: Value,
             generations: u64,
         ) -> PyResult<Training> {
-            training::Training::new(factory, luck, judging_runs, &file, generations)
+            training::Training::new(to_learn(py, factory)?, judging_runs, &file, generations)
                 .map(Training)
                 .map_err(PyValueError::new_err)
         }

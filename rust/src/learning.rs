@@ -40,7 +40,7 @@ pub struct LearningNetwork {
     square: Vec<f64>,
 }
 
-/// Random numbers: it has learned nothing. `choices`: see `kinds_of_choices`.
+/// Random numbers: it has learned nothing. `choices`: see `kinds_of_choices` in training_file.rs.
 pub fn new_network(seed: u64, choices: usize) -> Vec<f64> {
     let has = |kind: usize| choices >= kind;
     let sizes = first_sizes(has(1), has(2), has(3), has(4), has(5), has(6), has(7));
@@ -71,6 +71,12 @@ impl LearningNetwork {
             square: numbers_in(now.at("square"))?,
         };
         let all = network.numbers.len();
+        if all == 0 {
+            let why = "to watch it, so it can't go on";
+            return Err(format!(
+                "this file only keeps the course of a training, {why}"
+            ));
+        }
         if network.direction.len() != all || network.square.len() != all {
             return Err("this is not the file of a training: its lists are not as long".into());
         }
@@ -167,6 +173,10 @@ impl Learner for LearningNetwork {
 
     fn leader(&self) -> &[f64] {
         &self.numbers // the only one there is
+    }
+
+    fn generation(&self, averages: Value) -> Value {
+        averages.with("numbers", self.leader())
     }
 
     fn rule(&self, numbers: &[f64]) -> Result<Rule, String> {

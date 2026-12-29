@@ -13,13 +13,12 @@
 //! tuning runs, always the same ones, so that the generations can be compared. No other run is ever
 //! asked for in here, so a training never meets a test run.
 
-use crate::factory::{Factory, FactoryNumbers};
-use crate::genetic::Evolution;
-use crate::learning::LearningNetwork;
+use crate::factory::Factory;
 use crate::luck::Luck;
-use crate::made_up::{Kind, LuckNumbers, MadeUpRun, Pool, WEEKS, WORKING_DAYS};
+use crate::made_up::{Kind, MadeUpRun, Pool, WEEKS, WORKING_DAYS};
 use crate::rules::Rule;
-use crate::value::{Value, entries};
+use crate::training_file::FactoryToLearn;
+use crate::value::Value;
 use std::ops::Range;
 
 /// How many a training gets if nobody says otherwise. Then both ways of learning play 54,000 weeks of
@@ -28,10 +27,6 @@ pub const GENERATIONS: u64 = 150;
 
 /// The tuning runs that judge every generation, 641 to 674. Nobody was tuned on them.
 pub const JUDGING_RUNS: Range<u64> = 641..675;
-
-/// Which random numbers a training draws. Count this up when they change: a training that began with
-/// others can't go on as if it had not been stopped. The first ones were those of Python.
-const LUCK: u64 = 2;
 
 /// What is kept of a game, in this order. Money and changes are those of one week with orders.
 const KEPT: [&str; 5] = [
@@ -71,13 +66,15 @@ pub trait Learner: Send + Sync {
     /// The numbers of whoever is judged for this generation.
     fn leader(&self) -> &[f64];
 
+    /// How this generation stands in the file. `averages`: of its leader on the judging runs, see `KEPT`.
+    fn generation(&self, averages: Value) -> Value;
+
     /// Whoever plays with these numbers.
     fn rule(&self, numbers: &[f64]) -> Result<Rule, String>;
 }
 
 pub struct Training {
-    factory: FactoryNumbers,
-    luck: LuckNumbers,
+    factory: FactoryToLearn,
     judging_runs: Vec<u64>,
     learner: Box<dyn Learner>, // a `Box<dyn ...>` holds any type that keeps the promise
     /// Where it stood after the last generation that is over.
@@ -90,23 +87,22 @@ pub struct Training {
 }
 
 impl Training {
-    /// `file` has the `about` and the `now` of a training, and `generations` are over in it.
+    /// `file` has the `about` and the `now` of a training, and `generations` are over in it. `Err`: it can't go
+    /// on in this factory, and why.
     pub fn new(
-        factory: FactoryNumbers,
-        luck: LuckNumbers,
+        factory: FactoryToLearn,
         judging_runs: Vec<u64>,
         file: &Value,
         generations: u64,
     ) -> Result<Training, String> {
-        if factory.money.is_none() {
+        if factory.numbers.money.is_none() {
             return Err(
                 "this factory file has no \"money\", so nobody can play for profit in it".into(),
             );
         }
-        let learner = learner_of(file)?;
+        let learner = factory.learner_of(file)?;
         let mut training = Training {
             factory,
-            luck,
             judging_runs,
             now: learner.now(),
             learner,
@@ -132,8 +128,8 @@ impl Training {
             Pool::Training
         };
         let days = WEEKS * WORKING_DAYS;
-        let made_up = MadeUpRun::new(&self.luck, pool, run, Kind::Normal, days, true)?;
-        let mut played = made_up.start(Factory::new(self.factory.clone())?)?;
+        let made_up = MadeUpRun::new(&self.factory.luck, pool, run, Kind::Normal, days, true)?;
+        let mut played = made_up.start(Factory::new(self.factory.numbers.clone())?)?;
         played.play(&self.players[player], None)?;
         let summary = played.summary().ok_or("a run without orders")?;
         let a_week = |of_the_run: f64| of_the_run / WEEKS as f64;
@@ -147,7 +143,7 @@ impl Training {
     }
 
     /// `played` is how each game ended, in the order of their places. Gives the generation when it is
-    /// over, for the file: its averages on the judging runs, and the `numbers` of whoever played them.
+    /// over, as it stands in the file but for the `seconds`.
     pub fn go_on(&mut self, played: &[Played]) -> Result<Option<Value>, String> {
         if played.len() != self.games.len() {
             let (came, needed) = (played.len(), self.games.len());
@@ -166,8 +162,8 @@ impl Training {
         if self.is_judged {
             let averages = (0..KEPT.len()).map(|kept| average(played, kept).into());
             let names = KEPT.map(String::from).into_iter();
-            let mut over = Value::Entries(names.zip(averages).collect());
-            over.add_if_there("numbers", Some(self.learner.leader()));
+            let averages = Value::Entries(names.zip(averages).collect());
+            let over = self.learner.generation(averages);
             self.generation += 1;
             self.now = self.learner.now();
             self.begin_generation()?;
@@ -214,51 +210,11 @@ impl Training {
     }
 }
 
-/// The file of a training that has not begun yet, but for what only the reader needs.
-pub fn new_file(learner: &dyn Learner) -> Value {
-    entries! { "about": about(learner), "now": learner.now() }
-}
-
-fn about(learner: &dyn Learner) -> Value {
-    let mut about = learner.about();
-    about.add_if_there("luck", Some(LUCK));
-    about
-}
-
-fn learner_of(file: &Value) -> Result<Box<dyn Learner>, String> {
-    let (was, now) = (file.at("about"), file.at("now"));
-    let learner: Box<dyn Learner> = if now.has("candidates") {
-        Box::new(Evolution::from_file(was, now)?)
-    } else {
-        Box::new(LearningNetwork::from_file(was, now)?)
-    };
-    for (name, today) in about(&*learner).entries() {
-        if was.at(name) != today {
-            return Err(format!(
-                "this training can't go on: its \"{name}\" is from another version of the program"
-            ));
-        }
-    }
-    Ok(learner)
-}
-
-/// What there is to choose in a factory beside the next job and the next repair, as one number. The seven
-/// kinds are in the order of this list. Whoever learns where there is one of them also gets numbers for
-/// all those before it.
-pub fn kinds_of_choices(factory: &FactoryNumbers, luck: &LuckNumbers) -> usize {
-    let there = [
-        factory.conversions.is_some(),
-        factory.express_parts.is_some()
-            || factory.mechanic_called_in.is_some()
-            || factory.mechanic_stays.is_some(),
-        factory.stock.is_some(),
-        factory.large_machines.is_some(),
-        factory.people_may_wait,
-        luck.orders_vary.is_some(),
-        factory.seasonal.is_some(),
-    ];
-    let last = there.iter().rposition(|&is_there| is_there);
-    last.map_or(0, |place| place + 1)
+/// The place of the generation whose leader is kept: the first one with the highest profit. `None`: there is
+/// no generation yet.
+pub fn best(profits: &[f64]) -> Option<usize> {
+    let highest = profits.iter().copied().reduce(f64::max)?;
+    profits.iter().position(|&profit| profit == highest)
 }
 
 /// The training runs of one generation. All the luck of a generation comes from its number, and not

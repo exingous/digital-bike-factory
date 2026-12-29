@@ -8,6 +8,7 @@ from collections.abc import Iterator, Mapping
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
+import bikefactory_core
 from pydantic import BaseModel
 
 from bikefactory.factory import DataError
@@ -70,15 +71,7 @@ def refuse_another(
     option: str = "a file of its own: --training FILE",
 ) -> None:
     """An error if the file holds another training than the wanted one: they would get mixed up."""
-    odd = [
-        "it played weeks that were made up in another way than today's"
-        if name == "runs_fingerprint"
-        else "it drew its random numbers in an earlier version of the program, so it can't go on"
-        if name == "luck"
-        else f"{name.replace('_', ' ')} is {was.get(name)}, not {wanted.get(name)}"
-        for name in {**was, **wanted}
-        if was.get(name) != wanted.get(name)
-    ]
+    odd = bikefactory_core.differences(dict(was), dict(wanted))
     if odd:
         raise DataError(
             f"{path} holds another training:\n  {'\n  '.join(odd)}\nGive the new one {option}"

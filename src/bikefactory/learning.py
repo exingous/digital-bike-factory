@@ -1,7 +1,8 @@
 """A training of the neural network: what is kept of it, and how it begins and goes on.
 
 It learns from nothing, only by running the factory (D-018). How it does that is in
-rust/src/learning.rs, for the terminal and for a web page.
+rust/src/learning.rs, and what its file must say in rust/src/training_file.rs, for the terminal and
+for a web page.
 
 A run is three weeks of orders. Three kinds of runs, never the same ones: it learns on training
 runs, picks the best generation on the tuning runs that also judge the genetic algorithm, and is
@@ -18,13 +19,12 @@ from pydantic import model_validator
 
 from bikefactory.aim import aim, refuse_what_played_for_points
 from bikefactory.factory import DataError, Factory, _load, _Record
-from bikefactory.generations import check_seed, play_generations
+from bikefactory.generations import check_seed, play_generations, refusals_are_explained
 from bikefactory.genetic import JUDGING_WEEKS
 from bikefactory.rules import (
     Method,
     Network,
     _fingerprint,
-    _with_fingerprints,
     can_ask_for_people,
     can_buy,
     can_fill_up,
@@ -34,8 +34,8 @@ from bikefactory.rules import (
     learned_from_few,
     sees_the_season,
 )
-from bikefactory.runs import Runs, luck_for_rust, runs_fingerprint
-from bikefactory.simulator import HALF_OF_THE_CORES, Summary, factory_for_rust, play_many
+from bikefactory.runs import Runs
+from bikefactory.simulator import HALF_OF_THE_CORES, Summary, play_many
 from bikefactory.training_file import refuse_another
 
 GENERATIONS = bikefactory_core.GENERATIONS
@@ -93,7 +93,9 @@ class Training(_Record):
     @property
     def best(self) -> int:
         worth = [aim(generation) for generation in self.generations]
-        return worth.index(max(worth))
+        best = bikefactory_core.best_generation(worth)
+        assert best is not None  # it was judged before it learned anything
+        return best
 
     @property
     def best_network(self) -> Network:
@@ -184,10 +186,10 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
     if start:
         fingerprint = _fingerprint(json.dumps(tuple(start.numbers)))
         goes_on_with = f"network {fingerprint}", start.numbers
-    numbers = factory_for_rust(factory), luck_for_rust(factory)
-    new = bikefactory_core.begin_network(*numbers, seed, goes_on_with)
-    about = {**new["about"], "runs_fingerprint": runs_fingerprint(factory)}
-    return Training(about=_with_fingerprints(about, factory), now=Position(**new["now"]))
+    with refusals_are_explained():
+        file = factory.model_dump(mode="json")
+        new = bikefactory_core.begin_network(file, seed, goes_on_with)
+    return Training.model_validate(new)
 
 
 def learn(

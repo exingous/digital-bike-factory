@@ -147,6 +147,41 @@ impl<Of> Fact<Of> {
     }
 }
 
+/// What there is to know of a fact, whatever it is about: its name and group, what it is divided by, the
+/// lowest and the highest value.
+pub type FactNumbers = (&'static str, &'static str, f64, f64, f64);
+
+/// Without the jobs and the repairs, which every factory has: see `kinds_of_choices` in training_file.rs.
+pub const KINDS_OF_CHOICES: usize = 7;
+
+/// The facts that come with this kind of choice, in the order of the weights. 0: those about a job, then
+/// about a repair. The others only count where there is something to choose, or was for some training.
+pub fn of_kind(kind: usize) -> Vec<FactNumbers> {
+    match kind {
+        0 => both(JOB_FACTS, REPAIR_FACTS),
+        1 => numbers_of(CONVERSION_FACTS),
+        2 => numbers_of(SOONER_FACTS),
+        3 => both(JOB_FACTS_WITH_STOCK, BUYING_FACTS),
+        4 => both(JOB_FACTS_WITH_LARGE, NEXT_BIKE_FACTS),
+        5 => both(JOB_LATER_FACTS, REPAIR_LATER_FACTS),
+        6 => both(CONVERSION_FACTS_WITH_SEASON, BUYING_FACTS_WITH_SEASON),
+        KINDS_OF_CHOICES => numbers_of(SEASONAL_FACTS),
+        _ => Vec::new(),
+    }
+}
+
+fn both<One, Other>(first: &[Fact<One>], then: &[Fact<Other>]) -> Vec<FactNumbers> {
+    [numbers_of(first), numbers_of(then)].concat()
+}
+
+fn numbers_of<Of>(facts: &[Fact<Of>]) -> Vec<FactNumbers> {
+    let numbers = |fact: &Fact<Of>| {
+        let (lowest, highest) = fact.limits;
+        (fact.name, fact.group, fact.divided_by, lowest, highest)
+    };
+    facts.iter().map(numbers).collect()
+}
+
 /// So many options are read together: many, but few enough for the fastest memory of the computer.
 pub const AT_ONCE: usize = 32;
 

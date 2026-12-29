@@ -40,12 +40,11 @@ from bikefactory.rules import (
     load_network,
     new_network,
 )
-from bikefactory.runs import PoolError, Runs, luck_for_rust
+from bikefactory.runs import PoolError, Runs
 from bikefactory.simulator import (
     AskedForEvent,
     Summary,
     average,
-    factory_for_rust,
     play_games,
 )
 from bikefactory.training_file import save_training
@@ -214,9 +213,8 @@ def test_no_test_week_can_be_made_while_somebody_learns_and_else_nobody_learns(
         "about": dict(begun.about),
         "now": begun.now.model_dump(),
     }
-    numbers = factory_for_rust(small), luck_for_rust(small)
     with pytest.raises(PoolError, match="with training"):
-        bikefactory_core.Training(*numbers, judging, file, 1).play(1)
+        bikefactory_core.Training(small.model_dump(mode="json"), judging, file, 1).play(1)
 
 
 @dataclass
@@ -296,10 +294,6 @@ def test_a_training_from_before_the_random_numbers_changed_does_not_go_on_as_if_
         assert main(["train", who, *options, "--save", str(tmp_path / "best.json")]) == 2
         assert "random numbers in a" in capsys.readouterr().err
         assert json.loads(file.read_text("utf-8")) == content
-    # A web page reads files too, without Python.
-    numbers = factory_for_rust(small), luck_for_rust(small)
-    with pytest.raises(ValueError, match="another version of the program"):
-        bikefactory_core.Training(*numbers, [641], network, 1)
 
 
 def test_the_best_network_is_kept_and_what_is_shown_is_how_it_plays(

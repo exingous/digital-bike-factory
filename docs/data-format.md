@@ -744,7 +744,7 @@ Weights only mean something with the facts and the factory they were trained wit
 
 - **Another list of facts, or another scale or limit**: the weights are refused, and must be trained again. One older
   list is still accepted, that of the [published files](#converting-a-machine).
-- **Another factory file, or another number in it**: it plays, with a warning in the output of
+- **Another factory, or a number in it that can change a choice** (not a comment, a person's name or a machine for sale): it plays, with a warning in the output of
   `run`, `compare`, `train genetic` and `show genetic`, because trying a changed factory with the
   same method is a fair question. `bikefactory tune` and `bikefactory train genetic` adapt them.
 
@@ -829,7 +829,9 @@ In each generation:
    change makes a difference.
 
 [`rust/src/learning.rs`](../rust/src/learning.rs) does this, and [`rust/src/training.rs`](../rust/src/training.rs) says which
-games a generation needs, for both ways of learning. Any core can play any of them, on a computer or in a browser: the numbers
+games a generation needs, for both ways of learning. [`rust/src/training_file.rs`](../rust/src/training_file.rs) says what stands in the
+file, and why one can't go on in some factory, so the terminal and a browser go on with each other's files.
+Any core can play any of the games, on a computer or in a browser: the numbers
 at the end are the same.
 
 After each generation the network plays tuning runs 641 to 674, and the generation

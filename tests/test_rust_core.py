@@ -4,7 +4,6 @@ import json
 import random
 import subprocess
 from copy import deepcopy
-from itertools import islice
 from pathlib import Path
 from typing import Any, cast
 
@@ -12,12 +11,11 @@ import pytest
 from bikefactory_core import Training, facts, minutes_for_job, network_scores, play_games
 
 from bikefactory.factory import FactoryError, load_factory
-from bikefactory.generations import play_generations
-from bikefactory.genetic import JUDGING_WEEKS, begin_evolution
-from bikefactory.learning import begin
+from bikefactory.genetic import begin_evolution, evolve, load_evolution
+from bikefactory.learning import begin, learn, load_training
 from bikefactory.rules import new_network
-from bikefactory.runs import luck_for_rust, training
-from bikefactory.simulator import factory_for_rust
+from bikefactory.runs import training
+from bikefactory.training_file import save_training
 from bikefactory.website_files import factory_for_page
 
 ROOT = Path(__file__).parents[1]
@@ -26,7 +24,8 @@ ROOT = Path(__file__).parents[1]
 ASK_THE_BROWSER_VERSION = """
 import { readFileSync } from "node:fs";
 import {
-  beginTraining, factoryMistakes, initSync, minutesForJob, networkScores, pageNumbers, Training
+  beginTraining, bestGeneration, factoryMistakes, initSync, minutesForJob, networkScores,
+  pageNumbers, Training
 } from "./pkg/bikefactory_core.js";
 
 initSync({ module: readFileSync("pkg/bikefactory_core_bg.wasm") });
@@ -44,22 +43,23 @@ MINUTES_FOR_JOB = "minutesForJob(...question.map(Number))"
 # `Array.from`: JSON knows no Float32Array. Every f32 has an exact text, so no digit gets lost.
 NETWORK_SCORES = "Array.from(networkScores(...question))"
 # As two Web Workers would do it: the second one plays two thirds of the games and is ready first.
-# Then both learn from all of them.
+# Then both learn from all of them. The answer is what the page saves, and whom it keeps.
 LEARN = """((asked) => {
-  const file = asked.file ?? beginTraining(asked.who, asked.factory, asked.luck, 3);
-  const open = () => new Training(asked.factory, asked.luck, file, asked.learned);
+  const file = asked.file ?? beginTraining(asked.who, asked.factory, 3);
+  const open = () => new Training(asked.factory, file, file.generations.length);
   const workers = [open(), open()];
-  const judged = [];
-  while (judged.length < asked.generations) {
+  while (file.generations.length < asked.generations) {
     const games = workers[0].games();
     const cut = Math.floor(games / 3);
     const last = workers[1].play(cut, games);
     const played = new Float64Array([...workers[0].play(0, cut), ...last]);
     const [generation] = workers.map((worker) => worker.goOn(played));
-    if (generation) judged.push(generation);
+    if (generation) file.generations.push({ ...generation, seconds: 0 });
   }
-  return { about: file.about, now: workers[1].now(), judged };
+  file.now = workers[1].now();
+  return { file, best: bestGeneration(file.generations.map((it) => it.profit)) };
 })(question)"""
+GAMES_OF_A_TRAINING = "new Training(question.factory, question.file, 1).games()"
 FACTORY_MISTAKES = "factoryMistakes(question).map((it) => `${it.place}: ${it.sentence}`)"
 
 
@@ -234,34 +234,80 @@ def test_the_network_gives_the_same_scores_to_the_last_digit_in_python_and_in_th
 @pytest.mark.usefixtures("browser_version")
 @pytest.mark.parametrize("who", ["neural network", "genetic algorithm"])
 def test_a_method_learns_the_same_in_python_and_in_the_browser_and_each_goes_on_for_the_other(
-    who: str, small_file: Path
+    who: str, small_file: Path, tmp_path: Path
 ) -> None:
     small = load_factory(small_file)
-    numbers = {"factory": factory_for_rust(small), "luck": luck_for_rust(small)}
+    # For the page as somebody wrote it: the entries can have any order.
+    as_written = json.loads(small_file.read_text("utf-8"))
+    as_written["score"] = dict(reversed(as_written["score"].items()))
+    is_network = who == "neural network"
+    begun: Any = begin(small, seed=3) if is_network else begin_evolution(small, 3)
 
-    def in_python(about: Any = None, now: Any = None, learned: int = 0) -> list[Any]:
-        """The first four generations, or those of them that are missing."""
-        begun: Any = begin(small, seed=3) if who == "neural network" else begin_evolution(small, 3)
-        start = now or begun.now.model_dump()
-        played = play_generations(small, about or begun.about, start, learned, JUDGING_WEEKS, 3)
-        return list(islice(played, 4 - learned))
+    def in_python(generations: int, so_far: Any = begun) -> Any:
+        after_each: Any = (learn if is_network else evolve)(small, so_far, cores=3)
+        return next(it for it in after_each if len(it.generations) == generations)
 
-    def in_the_browser(generations: int, file: object = None, learned: int = 0) -> Any:
-        question = {"who": who, "file": file, "learned": learned, "generations": generations}
-        [answer] = cast(list[Any], ask_browser(LEARN, [question | numbers]))
+    def saved(training: Any) -> Any:
+        """What stands in its file. How long it took is another time each time."""
+        save_training(training, tmp_path / "python.json")
+        file = json.loads((tmp_path / "python.json").read_text("utf-8"))
+        file["generations"] = [each | {"seconds": 0} for each in file["generations"]]
+        return file
+
+    def in_the_browser(generations: int, file: object = None) -> Any:
+        question = {"who": who, "factory": as_written, "file": file, "generations": generations}
+        [answer] = cast(list[Any], ask_browser(LEARN, [question]))
         assert isinstance(answer, dict), answer
         return answer
 
-    first, second, _, last = here = in_python()
+    straight = in_python(4)
     there = in_the_browser(4)
-    assert there["now"] == json.loads(json.dumps(last.now))
-    assert there["judged"] == json.loads(json.dumps([each.judged for each in here]))
-    assert last.now != first.now
+    assert there["file"] == saved(straight)
+    assert there["best"] == (straight.best if is_network else straight.best - 1)
+    assert straight.now != begun.now
 
-    begun = in_the_browser(2)
-    assert in_python(begun["about"], begun["now"], learned=2)[-1].now == last.now
-    file = {"about": begun["about"], "now": second.now}
-    assert in_the_browser(2, file, learned=2)["now"] == there["now"]
+    from_the_page = tmp_path / "page.json"
+    from_the_page.write_text(json.dumps(in_the_browser(2)["file"]), "utf-8")
+    opened: Any = (load_training if is_network else load_evolution)(from_the_page, begun)
+    assert saved(in_python(4, opened)) == saved(straight)
+    assert in_the_browser(4, saved(in_python(2)))["file"] == saved(straight)
+
+
+@pytest.mark.usefixtures("browser_version")
+def test_the_page_only_goes_on_with_a_training_that_fits_the_factory_and_else_says_why(
+    small_file: Path,
+) -> None:
+    factory = json.loads(small_file.read_text("utf-8"))
+    file = json.loads(begin(load_factory(small_file), seed=3).model_dump_json())
+    dearer = deepcopy(factory)
+    dearer["money"]["each_day"]["rent"] += 1
+    asked: list[tuple[object, object]] = [
+        (factory, file),
+        (dearer, file),
+        (factory, file | {"about": file["about"] | {"luck": 1}}),
+        (factory, file | {"about": file["about"] | {"runs_fingerprint": "of other weeks"}}),
+        # Like data/network-training.json, which is only there to watch it.
+        (factory, file | {"now": dict.fromkeys(file["now"], [])}),
+        (factory, factory),
+    ]
+
+    questions = [{"factory": here, "file": training} for here, training in asked]
+    games, *refused = cast(list[Any], ask_browser(GAMES_OF_A_TRAINING, questions))
+
+    assert games == 60 * 2  # one run for each copy of the network
+    for why, says in zip(
+        refused,
+        (
+            "it learned in another factory",
+            "it drew its random numbers in an earlier version",
+            "it played weeks that were made up in another way",
+            "only keeps the course",
+            "not the file of a training",
+        ),
+        strict=True,
+    ):
+        assert says in why
+    assert ", and " not in refused[0]  # the other facts and weeks are no reasons of their own
 
 
 @pytest.mark.parametrize("who", ["neural network", "genetic algorithm"])
@@ -272,9 +318,8 @@ def test_a_generation_that_is_not_over_is_not_saved_and_a_hole_in_the_answers_is
     small = load_factory(small_file)
     begun: Any = begin(small, seed=3) if who == "neural network" else begin_evolution(small, 3)
     file: Any = {"about": dict(begun.about), "now": begun.now.model_dump()}
-    numbers = factory_for_rust(small), luck_for_rust(small)
     with training(small):
-        going_on = Training(*numbers, [641], file, 1)
+        going_on = Training(small.model_dump(mode="json"), [641], file, 1)
         lesson = going_on.play(2)
         with pytest.raises(ValueError, match="game 5 ended with something that is not a number"):
             going_on.go_on([*lesson[:5], (float("nan"), *lesson[5][1:]), *lesson[6:]])

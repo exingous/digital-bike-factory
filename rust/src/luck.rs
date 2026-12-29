@@ -7,15 +7,18 @@ pub struct Luck {
     state: [u64; 4],
 }
 
+/// One number for a text, another one for nearly every other text (FNV-1a). Two that differ in one digit
+/// never have the same. `wrapping_mul` lets a number that gets too large begin again at 0, which is wanted
+/// here.
+pub fn number_of(text: &str) -> u64 {
+    let mix = |mixed: u64, byte| (mixed ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, mix)
+}
+
 impl Luck {
     /// Each name has a row of its own, like "orders of test 3, week 1".
     pub fn of(name: &str) -> Luck {
-        // FNV-1a makes one number of the text, SplitMix64 four of that one. `wrapping_mul` lets a
-        // number that gets too large begin again at 0, which is wanted here.
-        let mut mixed = 0xcbf2_9ce4_8422_2325;
-        for byte in name.bytes() {
-            mixed = (mixed ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
-        }
+        let mut mixed = number_of(name); // SplitMix64 makes four of this one
         let mut next = || {
             mixed = mixed.wrapping_add(0x9e37_79b9_7f4a_7c15);
             let z = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);

@@ -15,6 +15,9 @@ use crate::floor::Floor;
 use crate::rules::Rule;
 use std::sync::LazyLock;
 
+/// Of the facts that they learned from, see `fingerprint.rs`. It was made in another way than today's.
+pub const FACTS_FINGERPRINT: &str = "9e317c0d70c5";
+
 /// This is how they are recognised: they have numbers for the first ten facts about a conversion,
 /// and whoever learns now has some for all of `CONVERSION_FACTS`.
 pub const CONVERSION_FACTS_THEN: usize = 10;

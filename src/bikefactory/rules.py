@@ -95,10 +95,6 @@ _SINCE_PUBLISHED = {
 }
 
 
-# Of the facts that they learned from: their names, scales and limits, see `_facts_fingerprint`.
-_PUBLISHED_WITH = "ab59f4e35a3b"
-
-
 def facts_in(factory: Factory) -> Mapping[str, str]:
     """What the AI sees in this factory. Each of these groups comes with all those before it, also
     where there is nothing to see for one of them: then its facts say 0."""
@@ -400,46 +396,8 @@ def _fingerprint(content: str) -> str:
 
 
 def _factory_fingerprint(factory: Factory) -> str:
-    """Of what the file says, not of its spaces and line breaks, nor of where its numbers are from.
-    Nor of the machines to buy, because no method buys one (D-059): only those that are there count.
-    The prices themselves count: everybody plays for profit. Only not that of something that this
-    factory can't do."""
-    says_nothing = {"where_from"}
-    if not factory.parts_can_come_by_van:
-        says_nothing.add("express_part")
-    if not factory.mechanics_can_stay:
-        says_nothing.add("hour_of_a_mechanic_who_stays")
-    if not factory.mechanics_can_be_called_in:
-        says_nothing.add("hour_of_a_mechanic_called_in")
-    for_the_boss = dict.fromkeys(["machines_to_buy", "money_to_invest", "planned_changes"], True)
-    return _fingerprint(
-        factory.model_dump_json(exclude={"money": says_nothing, "where_from": True, **for_the_boss})
-    )
-
-
-def _facts_fingerprint(
-    with_more: bool,
-    with_sooner: bool,
-    with_stock: bool,
-    with_large: bool,
-    with_waiting: bool,
-    with_season: bool,
-    with_seasonal: bool,
-) -> str:
-    """Of the names, groups, scales and limits. A fact that gets another meaning needs another
-    name: that can't be seen from here."""
-    with_season = with_season or with_seasonal
-    with_waiting = with_waiting or with_season
-    with_large = with_large or with_waiting
-    with_stock = with_stock or with_large
-    more = bikefactory_core.more_facts() if with_more else []
-    more += bikefactory_core.sooner_facts() if with_sooner or with_stock else []
-    more += bikefactory_core.stock_facts() if with_stock else []
-    more += bikefactory_core.large_facts() if with_large else []
-    more += bikefactory_core.waiting_facts() if with_waiting else []
-    more += bikefactory_core.season_facts() if with_season else []
-    more += bikefactory_core.seasonal_facts() if with_seasonal else []
-    return _fingerprint(json.dumps(bikefactory_core.facts() + more))
+    """Of all in it that can change a choice (rust/src/fingerprint.rs)."""
+    return bikefactory_core.factory_fingerprint(factory.model_dump(mode="json"))
 
 
 FINGERPRINTS = "factory_fingerprint", "facts_fingerprint"  # in each file of something trained
@@ -452,8 +410,7 @@ def learned_in(factory: Factory, trained: Mapping[str, str | int | float]) -> bo
 
 
 def _knows_todays_facts(trained: Mapping[str, str | int | float]) -> bool:
-    known = [_facts_fingerprint(*_first(kinds)) for kinds in range(8)]
-    return trained.get("facts_fingerprint") in [*known, _PUBLISHED_WITH]
+    return bikefactory_core.are_todays_facts(str(trained.get("facts_fingerprint")))
 
 
 class _ExpertFile(_Record):
@@ -558,15 +515,7 @@ def _with_fingerprints(
     return {
         **trained,
         "factory_fingerprint": _factory_fingerprint(factory),
-        "facts_fingerprint": _facts_fingerprint(
-            factory.has_more_choices,
-            factory.has_sooner_for_money,
-            bool(factory.stock),
-            factory.has_large_machines,
-            factory.people_may_wait,
-            factory.orders_vary is not None,
-            factory.seasonal_people is not None,
-        ),
+        "facts_fingerprint": bikefactory_core.facts_fingerprint(factory.model_dump(mode="json")),
     }
 
 
