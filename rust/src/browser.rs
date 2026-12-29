@@ -637,6 +637,11 @@ impl Simulation {
         numbers.collect()
     }
 
+    /// Each bike of a run that is over that stayed on a machine: `Block` in web/src/moves.ts.
+    pub fn blocks(&self) -> JsValue {
+        to_js(self.0.over().blocks_for_page())
+    }
+
     /// What one more working day costs for these late orders at this minute, in cents. By their places in
     /// the week.
     #[wasm_bindgen(js_name = oneMoreDay)]

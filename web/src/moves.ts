@@ -85,13 +85,14 @@ export type Learned = {
   alone: number[]; // when each job alone ended
 };
 
-/** One machine had a bike that could not leave it. */
+/** One machine had a bike that could not leave it (rust/src/counted.rs). */
 export type Block = {
   machine: number;
-  before?: number; // the step without a free place before it. None: a cart was missing.
+  before: number | null; // the step without a free place before it. None: a cart was missing.
   from: number;
   until: number;
-  number: number; // in the order in which they ended, also within a minute
+  lost: number; // the minutes of opening hours that the machine stood still because of it
+  jam: number; // which jam it was part of
 };
 
 export type Broken = {
@@ -159,7 +160,8 @@ function endAll(spans: { until: number }[], minute: number) {
 export function movesOf(
   factory: Factory,
   week: Week,
-  run: Pick<PlayedWeek, "events" | "neverOrdered"> & Partial<Pick<PlayedWeek, "placesIn">>,
+  run: Pick<PlayedWeek, "events" | "neverOrdered"> &
+    Partial<Pick<PlayedWeek, "placesIn" | "blocks">>,
   findWay: FindWay,
 ): Moves {
   const { events, neverOrdered, placesIn } = run;
@@ -191,14 +193,6 @@ export function movesOf(
   const movings: Wait[][] = factory.machines.map(() => []);
   const halls: Hall[] = [{ from: 0, factory }];
   const rides: Ride[][] = Array.from({ length: carts?.number ?? 0 }, () => []);
-  const blocks: Block[] = [];
-  const stands = new Map<number, Block>(); // by order: a bike that can't leave its machine now
-  const getsAway = (order: number, until: number) => {
-    const block = stands.get(order);
-    stands.delete(order);
-    if (block === undefined || until <= block.from) return; // not for a part of a minute
-    blocks.push({ ...block, until, number: blocks.length });
-  };
   const paint = factory.machines.map((): string | undefined => undefined); // on each machine now
   const keepPlace = (order: Order, area: number, from: number) =>
     order.places.push({ area, from, until: NEVER, slot: 0 });
@@ -341,18 +335,10 @@ export function movesOf(
         const { nextStep } = event;
         const stuck: Stuck = { since: minute, waitsFor: "room", nextStep };
         order.moves.push({ minute, what: "stuck", machine, place: placeOn(order), ...stuck });
-        stands.set(event.order, {
-          machine,
-          before: nextStep,
-          from: minute,
-          until: NEVER,
-          number: 0,
-        });
         break;
       }
       case "put beside": {
         // The machine is free of it, but it has no place yet.
-        getsAway(event.order, minute);
         const noRoom = { nextStep: event.nextStep, until: NEVER };
         orders[event.order].moves.push({ minute, what: "beside", machine, place: 0, noRoom });
         break;
@@ -368,9 +354,7 @@ export function movesOf(
         }
         const since = before.what === "stuck" ? before.since : minute;
         const { nextStep } = event;
-        getsAway(event.order, minute);
         if (what === "spot taken") {
-          stands.set(event.order, { machine, from: minute, until: NEVER, number: 0 });
           const stuck: Stuck = { since, waitsFor: "cart", nextStep };
           order.moves.push({ minute, what: "stuck", machine, place: placeOn(order), ...stuck });
         } else {
@@ -475,8 +459,7 @@ export function movesOf(
   giveSlots(orders, factory.areas.length);
   givePlacesBeside(orders, factory.machines.length);
   const closes = (week.days - 1) * MINUTES_PER_DAY + factory.numbers.open_minutes; // for the last time
-  for (const order of [...stands.keys()]) getsAway(order, closes);
-  blocks.sort((one, other) => one.from - other.from);
+  const blocks = (run.blocks ?? []).toSorted((one, other) => one.from - other.from);
   const ofMachines = { jobs, repairs, conversions, movings };
   const ofPeople = { waits, seasonal, ill, gone, learned };
   return { orders, ...ofMachines, ...ofPeople, halls, rides, blocks, cartRules, closes };

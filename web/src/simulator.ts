@@ -7,6 +7,7 @@ import {
   type PastOrders,
   type Simulation,
 } from "../../rust/web/pkg/bikefactory_core.js";
+import type { Block } from "./moves.ts";
 
 // Two files, written by src/bikefactory/website_files.py. What Rust gets of them (`numbers`, `luck`
 // and `rule`) goes there as it is. rust/src/factory.rs and made_up.rs explain it; here is only what
@@ -429,6 +430,8 @@ export type PlayedWeek = {
   lateBikes: number; // of the whole week: not done when they were due
   /** In Rust, to compare it with another run of the same week. */
   run: Simulation;
+  /** Each bike that stayed on its machine, in the order in which it got away. */
+  blocks: Block[];
 };
 
 // A phone plays about this many choices in 30 milliseconds. A page that is busy for longer than
@@ -474,6 +477,7 @@ export async function playWeek(
     profit: run.profit(),
     lateBikes: run.lateBikes(),
     run,
+    blocks: run.blocks(),
   };
 }
 

@@ -14,6 +14,7 @@ pub mod changes;
 pub mod check;
 pub mod choices;
 pub mod conversion;
+pub mod counted;
 pub mod csv;
 pub mod dates;
 pub mod durations;

@@ -9,7 +9,7 @@ import statistics
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Literal
+from typing import Any, Literal
 
 import bikefactory_core
 
@@ -968,6 +968,10 @@ class Simulation:
         """The run in a few numbers, or None for a run without orders."""
         numbers = self._core.summary()
         return None if numbers is None else Summary.of_a_run(numbers, self._weeks)
+
+    def counted(self) -> dict[str, Any]:
+        """All that rust/src/counted.rs counts of a run that is over, by places in the file."""
+        return self._core.counted()
 
     def accounts(self) -> "bikefactory_core._Accounts | None":
         """The money of a run that is over, added up in rust/src/accounts.rs; None without money."""
