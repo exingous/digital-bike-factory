@@ -180,7 +180,7 @@ export function Stage(props: StageProps) {
             ? undefined
             : chosen === WAREHOUSE
               ? warehouse && aboutWarehouse(factory, warehouse)
-              : sentence({ factory, moves, floor }, chosen)}
+              : sentence({ factory, moves, floor, warehouse }, chosen)}
         </Chooser>
       </div>
     </div>

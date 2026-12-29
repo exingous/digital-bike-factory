@@ -20,6 +20,8 @@ export type FactoryFile = {
   workers: Record<string, { shift: string; speed: Record<string, number> }>;
   mechanics: Record<string, { shift: string }>;
   money?: unknown;
+  /** Material that has to be bought. The page only changes how much fits in the warehouse. */
+  stock?: { warehouse_m3: number };
   money_to_invest?: number;
   machines_to_buy?: Offer[];
   /** What the boss does later: "day 6: buy Gear bench for row 4, column 8". */

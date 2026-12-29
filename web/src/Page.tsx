@@ -98,7 +98,7 @@ export function Page(props: {
   }, [game, now, props.factory]);
   const [{ books, warehouse }] = players;
   const waits = useMemo(() => waitsOf(factory, moves), [factory, moves]);
-  const here = { factory, moves, floor: floorOf(now) };
+  const here = { factory, moves, floor: floorOf(now), warehouse };
   const focus = useMemo(() => {
     if (open?.what === "waits") return heatOf(factory, waits);
     if (open?.what !== "thing") return undefined;

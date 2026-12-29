@@ -11,6 +11,7 @@
 use crate::format::{self, FACTORY, Kind, MOST_BIKES_IN_AN_ORDER, minute_of_day};
 use crate::map::{Drawing, FloorMap, WrongMap};
 use crate::needs::{self, Material};
+use crate::past_orders::with_commas;
 use crate::value::Value;
 
 /// `say!(found, "workers.{name}" => "why")`: a macro, because both texts are like those of `println!`.
@@ -629,7 +630,8 @@ fn most_people_who_know(factory: &Value, steps: &[&str]) -> u64 {
     most.unwrap_or(0) as u64
 }
 
-/// Then the last material would never be bought, and no bike that needs it be built.
+/// Then the last material would never be bought, and no bike that needs it be built. The sentence is for a
+/// boss who knows the bikes a day and the size of the warehouse, and it names a size that is enough.
 fn too_small_a_warehouse(factory: &Value, found: &mut Found) {
     let stock = factory.at("stock");
     if !stock.is_there() {
@@ -651,9 +653,9 @@ fn too_small_a_warehouse(factory: &Value, found: &mut Found) {
     let full: u64 = full.sum();
     let warehouse = stock.at("warehouse_m3").number();
     if needs::cm3(warehouse) < full {
-        let full = full as f64 / 1_000_000.0;
+        let bikes = with_commas(factory.at("bikes_per_day").whole());
+        let m3 = with_commas(full.div_ceil(1_000_000)); // 1 m³ is a million cm³
         say!(found, "stock.warehouse_m3" =>
-            "{warehouse} is too small for all that is bought up to buy_for_days: that takes \
-             {full}");
+            "{bikes} bikes a day need a warehouse of at least {m3} m³");
     }
 }

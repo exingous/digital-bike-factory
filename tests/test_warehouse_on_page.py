@@ -12,8 +12,9 @@ from test_web_page import ask_node, for_page
 
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import MINUTES_PER_DAY, Day, bikes_in_a_row, bikes_of, orders_in_a_row
+from bikefactory.rules import method_called
 from bikefactory.runs import Run, Runs
-from bikefactory.simulator import DeliveryEvent, UsedEvent
+from bikefactory.simulator import DeliveryEvent, MissingEvent, UsedEvent, rule_for_rust
 from bikefactory.stock import kinds
 
 ROOT = Path(__file__).parents[1]
@@ -135,6 +136,55 @@ def test_every_material_of_the_large_factory_is_there_as_pythons_log_says() -> N
     begins = {name: about.buy_for_days for name, about in WITH_STOCK.stock.materials.items()}
     lasts = {name: float(days.split()[0]) for name, _, days in pages[0]["rest"]}
     assert lasts == pytest.approx({"Paint, 5 colours": begins.pop("Paint"), **begins}, abs=0.15)
+
+
+ASK_ABOUT_MACHINES = """
+import { floorAt } from "./src/day.ts";
+import { movesOf } from "./src/moves.ts";
+import { sentence } from "./src/words.ts";
+
+const { week, numbers, rule, minutes, materials } = asked;
+const file = JSON.parse(readFileSync("src/files/factory.json", "utf8"));
+const factory = { ...file, numbers, materials };
+const start = openWeek(factory, week);
+const run = await playWeek(start, { rule });
+const moves = movesOf(factory, week, run, waysOf(start));
+for (const minute of minutes) {
+  const here = { factory, moves, floor: floorAt(factory, moves, minute) };
+  const warehouse = run.warehouseAt(minute);
+  const said = factory.machines.map(({ sign }) => sentence({ ...here, warehouse }, sign));
+  console.log(JSON.stringify(said.filter((_, machine) => !here.floor.machines[machine].job)));
+}
+"""
+
+
+@pytest.mark.usefixtures("browser_version")
+def test_a_machine_that_stands_still_says_which_material_is_missing_and_when_it_comes() -> None:
+    run = Runs(WITH_STOCK, "website").run(1)
+    rule = method_called("expert").rule
+    names = [
+        {"name": "Paint" if it.colour else it.name, "colour": it.colour} for it in kinds(WITH_STOCK)
+    ]
+    asked = for_page(run) | {"minutes": [at(3, 465), at(3, 640)], "materials": names}
+    answers = ask_node(ASK_ABOUT_MACHINES, asked | {"rule": rule_for_rust(rule)})
+    before, then = map(json.loads, answers)
+
+    played = run.start()
+    played.play(rule)
+    log = [event for event in played.log() if event.minute <= at(3, 640)]
+    wait = {event.order for event in log if isinstance(event, MissingEvent) and event.order}
+    wait -= {
+        event.order for event in log if isinstance(event, UsedEvent) and "red" in event.material
+    }
+    bought = [event.delivery for event in log if isinstance(event, DeliveryEvent)]
+    coming = [it.arrives for it in bought if it.material == "Paint red" and it.arrives > at(3)]
+    assert min(coming) == at(4)
+    said = (
+        f"stands still: {len(wait)} bikes wait for red paint. "
+        "A delivery of red paint for 173 bikes comes tomorrow at 08:00."
+    )
+    assert [one for one in before if "stands still" in one] == []
+    assert [one for one in then if "Paint" in one[:5]] == [f"Paint {n} {said}" for n in (1, 2)]
 
 
 ASK_ABOUT_REPUTATION = """
