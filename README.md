@@ -12,7 +12,7 @@ a neural network learns to choose, from nothing, only by running the factory aga
 
 > **Status: a first network has learned with the new orders.** They come in batches of one model and colour, are due in
 > weeks, and must all be taken. One network and one genetic algorithm learned from nothing, in one night (results below). It is
-> one training of each, not the final judgement, and stock, reputation and a mega factory are still to come. Full plan:
+> one training of each, not the final judgement, and stock and reputation are still to come. Full plan:
 > [plan/ROADMAP.md](plan/ROADMAP.md).
 
 You need [uv](https://docs.astral.sh/uv/), [Rust](https://rustup.rs) (with rustup) and
@@ -44,11 +44,14 @@ it has earned next to the expert rule, and other weeks with one click. A click o
 what it is made of. A click on a machine says why it stands still and where the jam begins, and from there you can
 follow one bike, or see where bikes wait the most in the whole run. An order is one line, and opens to its bikes. A click on "It learned from nothing, only by
 playing" shows how the network learned: choose a generation, and it runs the factory at the same minute of the
-same weeks. Phones, and computers without 3D, get a flat picture. Your browser makes up the week and plays
+same weeks. The first menu in the title opens the mega factory: robots and large machines, for 1,250 bikes a day. No
+network has learned there yet, so the expert rule runs it. Phones, and computers without 3D, get a flat picture. Your browser makes up the week and plays
 it with the same Rust code that Python uses. `make demo` opens it on your computer. After a change of the network, the
 factory or the rules, `make website-files` writes the files it needs again.
 
 ![The factory on the first Wednesday at 15:47, run by the neural network](docs/website.jpg)
+
+![The mega factory at the same moment, run by the expert rule](docs/website-mega.jpg)
 
 "Create my factory" opens the same hall to put another factory in it: from today's one or from an empty hall. Make the
 hall longer or wider, place and move machines, say how many people can do each step in each shift and how many bikes are
