@@ -957,7 +957,8 @@ uv run bikefactory publish      # the middle one of each
 uv run bikefactory judge        # all of them play the test weeks, once
 ```
 
-The commands for the two factories, to copy, are in [big-training.md](big-training.md). How this is judged was fixed
+The commands for the two factories, to copy, are in [big-training.md](big-training.md): there it runs
+in a folder of its own, that nobody updates while it trains. How this is judged was fixed
 before the training ([D-037](../kb/04-decisions.md)). Each command says what comes next.
 
 **`train all`** does for the seeds 1 to N what `train network` and `train genetic` do, with the same result. N is
