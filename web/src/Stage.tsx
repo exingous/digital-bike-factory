@@ -50,7 +50,7 @@ export type PictureProps = {
 
 /** What covers the 3D picture above and below, in pixels. */
 export type Edges = Pick<Covered, "top" | "bottom">;
-const EDGES = { top: 120, bottom: 20 }; // the title, and the time
+const EDGES = { top: 190, bottom: 20 }; // the title with the words below it, and the time
 
 type StageProps = Omit<PictureProps, "chosen" | "picture" | "onDrawn"> & {
   books: Books;

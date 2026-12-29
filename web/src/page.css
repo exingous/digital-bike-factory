@@ -16,15 +16,22 @@ header {
   padding: var(--edge);
 }
 header p {
-  max-width: 330px;
+  max-width: 500px;
   margin-top: 8px;
   color: var(--quiet);
 }
-/* Another factory: my own. */
-button.mine {
+/* Another factory: my own. Beside it the offer of the tour. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
   margin-top: 14px;
+}
+button.mine {
   padding: 0 16px;
   pointer-events: auto;
+  text-shadow: none; /* it has a ground of its own */
 }
 h1 select {
   font-weight: 700;
@@ -155,6 +162,11 @@ button.money:hover {
   z-index: 1;
   flex-wrap: nowrap;
   pointer-events: none; /* the factory can be turned here too */
+  /* Small words may lie on the factory: a ground of the sky's colour around each letter. */
+  text-shadow:
+    0 0 3px var(--sky),
+    0 0 8px var(--sky),
+    0 0 16px var(--sky);
 }
 .in-3d h1 {
   pointer-events: auto;
@@ -319,8 +331,10 @@ footer {
   z-index: 1;
   bottom: calc(var(--edge) * 0.8);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  container-type: inline-size; /* what fits in one row depends on the bar, not on the screen */
   width: calc(100% - 2 * var(--edge));
   max-width: 1100px;
   margin: 14px var(--edge) calc(var(--edge) * 0.8);
@@ -427,19 +441,6 @@ dt::after {
   content: ": ";
 }
 
-/* Not wide enough for one row: the time of day gets its own one, and the panel ends above it. */
-@media (min-width: 761px) and (max-width: 1000px) {
-  footer {
-    flex-wrap: wrap;
-  }
-  .day {
-    order: 1;
-    flex: 1 0 100%;
-  }
-  main > .side {
-    max-height: calc(100dvh - 128px - 136px);
-  }
-}
 @media (max-width: 760px) {
   table {
     width: 100%;
@@ -458,20 +459,40 @@ dt::after {
   .runs td {
     font-size: 22px;
   }
-  footer {
-    flex-wrap: wrap;
-    gap: 8px 12px;
-  }
+}
+/* Too narrow for one row: the slider gets its own. */
+@container (max-width: 930px) {
   .clock {
     flex: 1;
+    min-width: max-content; /* the whole name of the day */
+  }
+  .clock select {
+    max-width: none;
   }
   .day {
     order: 1;
     flex: 1 0 100%;
     padding: 6px 4px 0;
   }
+}
+/* Narrower still: the words get their own row below it. */
+@container (max-width: 800px) {
   .more {
     order: 2;
     background: var(--rule);
+  }
+  .camera {
+    order: 3;
+    margin-left: auto;
+  }
+}
+/* On a phone everything moves a little closer, so that the day and the speeds fit in one row. */
+@media (max-width: 480px) {
+  footer {
+    width: calc(100% - 20px);
+    margin-inline: 10px;
+  }
+  .choice label {
+    padding-inline: 6px;
   }
 }

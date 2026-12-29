@@ -1,0 +1,70 @@
+/* The sentence about what the network brings, and the short tour (Claim.tsx, Tour.tsx). */
+
+header .claim {
+  color: var(--ink);
+}
+.claim strong {
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.claim small {
+  color: var(--quiet);
+  font-size: 12px;
+}
+
+.offer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: auto;
+}
+.offer .icon {
+  min-width: 28px;
+  min-height: 28px;
+}
+
+.tour.panel {
+  position: fixed;
+  inset: auto;
+  width: min(270px, 100vw - 24px);
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: normal;
+  text-align: left;
+  pointer-events: auto;
+  background: var(--sky);
+  box-shadow:
+    0 0 0 1.5px var(--accent),
+    0 12px 32px rgb(20 40 40 / 0.25);
+}
+.tour span {
+  display: block;
+}
+.tour .number {
+  color: var(--quiet);
+  font-size: 12px;
+}
+.tour .buttons {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+.tour .next {
+  background: var(--ink);
+  color: var(--sky);
+}
+.tour .next:hover {
+  background: var(--accent);
+}
+[data-pointed] {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent) 28%, transparent);
+}

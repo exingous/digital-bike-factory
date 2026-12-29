@@ -101,6 +101,13 @@
 .learning {
   min-height: 450px;
 }
+/* Narrower than this, the bar with the time has more than one row (page.css), and the panel ends above
+ * them. */
+@media (min-width: 761px) and (max-width: 991px) {
+  .in-3d .side {
+    max-height: calc(100dvh - 128px - 170px);
+  }
+}
 /* Below the factory comes the panel, then the time: that would cover the panel if it stayed in sight. */
 @media (max-width: 760px) {
   .side {
@@ -123,8 +130,13 @@
     margin: 0;
     overflow-y: auto;
   }
-  .flat.has-panel :is(.stage, .below, .why-flat) {
+  .flat.has-panel :is(.stage, .below, .why-flat, .legend) {
     width: calc(100% - 372px - 2 * var(--edge));
     margin: 0;
+  }
+  /* The bar with the time never lies on the panel. Flat, it is not at the bottom of the screen, so it
+   * makes room at the side. */
+  .flat.has-panel footer {
+    max-width: calc(100% - 372px - 3 * var(--edge));
   }
 }
