@@ -41,24 +41,29 @@ def that_likes(**facts: float) -> list[float]:
 
 
 @pytest.mark.parametrize(
-    ("likes", "decided", "two_decided", "reasons"),
+    ("likes", "decided", "two_decided", "reasons", "scores"),
     [
         # As without the rush: 0 points, like the others.
-        ({"rush_order": 1}, ["rush"], False, ["rush"]),
+        ({"rush_order": 1}, ["rush"], False, ["rush"], [1, 0, 0]),
         # 20 minutes are 1/3 of an hour, 10 are 1/6. So bike 2 has 1 + 2 = 3, and the others have 1.
         # Without the rush it has 2, with 10 minutes it has 2 too: more. With neither it has 1.
-        ({"rush_order": 1, "work_left": 6}, [], True, ["rush", "work left"]),
+        ({"rush_order": 1, "work_left": 6}, [], True, ["rush", "work left"], [3, 1, 1]),
         # The length of the job is counted in tens of minutes: 1 more for bike 2, and 1 more reason.
         (
             {"rush_order": 1, "work_left": 6, "length_of_this_job": 1},
             [],
             False,
             ["rush", "work left", "length"],
+            [5, 2, 2],
         ),
     ],
 )
 def test_what_mattered_is_what_would_have_changed_the_choice(
-    likes: dict[str, float], decided: list[str], two_decided: bool, reasons: list[str]
+    likes: dict[str, float],
+    decided: list[str],
+    two_decided: bool,
+    reasons: list[str],
+    scores: list[int],
 ) -> None:
     """Ana can begin one of three bikes. Bike 2 is a rush order and takes 20 minutes, the others
     take 10. Bike 1 is due first, so that is what the simple rule would have picked."""
@@ -90,6 +95,14 @@ def test_what_mattered_is_what_would_have_changed_the_choice(
     assert why["twoDecided"] == two_decided
     # It is a rush order while the others are none.
     assert (why["mattered"][0]["here"], why["mattered"][0]["others"]) == (1, 0)
+    # What is drawn for each of the three jobs: the signals into the score add up to its score, which
+    # here is the sum in the comments above. Each thing that the network likes adds its part.
+    drawings = why["drawings"]
+    drawn = [sum(line["adds"] for line in one["toScore"]) for one in drawings]
+    assert drawn == pytest.approx(scores)
+    facts = {fact["name"]: fact["adds"] for fact in drawings[0]["facts"]}
+    assert facts.keys() == {name.replace("_", " ") for name in likes}
+    assert sum(facts.values()) == pytest.approx(scores[0])
 
 
 def test_the_job_that_is_explained_is_the_one_that_was_started() -> None:

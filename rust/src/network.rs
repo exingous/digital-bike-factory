@@ -61,6 +61,25 @@ const YES: f32 = 0.1;
 /// let somebody wait now and then (DBF-1513).
 const LATER: f32 = 0.3;
 
+/// What one part of the network hands to the next for one job, for the drawing of it (why/drawn.rs).
+/// Every number is what it adds to the score of this job: below 0 it takes away.
+pub struct Signals {
+    /// Each fact about the job, and what it adds through each unit of the first layer.
+    pub facts: Vec<FactSignal>,
+    /// For each unit of the first layer, what it adds through each unit of the second one.
+    pub first: [Units; UNITS],
+    /// The same for what the average of all the jobs adds.
+    pub average: Units,
+    /// What each unit of the second layer adds. All 16 together are the score.
+    pub second: Units,
+}
+
+pub struct FactSignal {
+    pub group: &'static str,
+    pub name: &'static str,
+    pub adds: Units,
+}
+
 /// Some jobs after the first layer has read them.
 pub struct JobsRead {
     units: Vec<Units>,
@@ -556,6 +575,60 @@ impl Network {
         self.compare(units, &[each_once])
     }
 
+    /// For why.rs: what goes through the network for the job at `place`, of which `known` is all that is
+    /// known.
+    pub fn signals(&self, read: &JobsRead, place: usize, known: &Known) -> Signals {
+        let mut units = read.units.clone();
+        for units in &mut units {
+            *units = bend(*units);
+        }
+        let average = average_of(&units, &read.all);
+        let first = units[place];
+        let start = self::read(&self.second_start, &average, &self.average);
+        let second = bend(self::read(&start, &first, &self.own));
+        // A unit below 0 gives 0: nothing that goes into it reaches the score. So each number on the
+        // way counts with what the units after it make of it, if they are awake.
+        let awake: Units =
+            std::array::from_fn(|v| if second[v] > 0.0 { self.last[v] } else { 0.0 });
+        let of_average = self::read(&[0.0; UNITS], &average, &self.average);
+        // What one more in a unit of the first layer adds to the score, through all of the second one.
+        let onwards: Units = std::array::from_fn(|u| {
+            let through = (0..UNITS).map(|v| self.own[u][v] * awake[v]);
+            if first[u] > 0.0 { through.sum() } else { 0.0 }
+        });
+
+        let job_facts = self.knows().0;
+        let (counts, more) = self.job_facts.split_at(job_facts.len());
+        let (of_material, of_large) = more.split_at(more.len().min(JOB_FACTS_WITH_STOCK.len()));
+        let mut facts = Vec::new();
+        add_signals(&mut facts, job_facts, counts, &known.job, &onwards);
+        if let Some(lasts) = &known.lasts {
+            add_signals(
+                &mut facts,
+                JOB_FACTS_WITH_STOCK,
+                of_material,
+                lasts,
+                &onwards,
+            );
+        }
+        add_signals(
+            &mut facts,
+            JOB_FACTS_WITH_LARGE,
+            of_large,
+            &known.job,
+            &onwards,
+        );
+
+        Signals {
+            facts,
+            first: std::array::from_fn(|u| {
+                std::array::from_fn(|v| first[u] * self.own[u][v] * awake[v])
+            }),
+            average: std::array::from_fn(|v| of_average[v] * awake[v]),
+            second: std::array::from_fn(|v| second[v] * self.last[v]),
+        }
+    }
+
     /// The rest, from what the units of the first layer have after reading each option.
     ///
     /// `all` says which options the average is made of, in the order in which they are added up. The
@@ -564,13 +637,7 @@ impl Network {
         for units in &mut first {
             *units = bend(*units);
         }
-        let mut average = [0.0; UNITS];
-        let share = 1.0 / all.iter().map(Range::len).sum::<usize>() as f32;
-        for options in all {
-            for units in &first[options.clone()] {
-                add(&mut average, share, units);
-            }
-        }
+        let average = average_of(&first, all);
         // The average is the same for all the options, so the second layer reads it only once.
         let start = read(&self.second_start, &average, &self.average);
         let score = |second: Units| -> f32 {
@@ -592,6 +659,37 @@ impl Network {
         let of_one = |first: &Units| score(read(&start, first, &self.own));
         scores.extend(others.iter().map(of_one));
         scores
+    }
+}
+
+/// The average of what the units gave, over the options that `all` names: see `Network::compare`.
+fn average_of(first: &[Units], all: &[Range<usize>]) -> Units {
+    let mut average = [0.0; UNITS];
+    let share = 1.0 / all.iter().map(Range::len).sum::<usize>() as f32;
+    for options in all {
+        for units in &first[options.clone()] {
+            add(&mut average, share, units);
+        }
+    }
+    average
+}
+
+/// For `Network::signals`: what each of these facts of one job adds through each unit of the first layer.
+/// `onwards`: what one more in such a unit adds to the score.
+fn add_signals<Of>(
+    signals: &mut Vec<FactSignal>,
+    facts: &'static [Fact<Of>],
+    counts: &[Units],
+    option: &Of,
+    onwards: &Units,
+) {
+    for (fact, counts) in facts.iter().zip(counts) {
+        let value = fact.of_each(std::slice::from_ref(option))[0] as f32;
+        signals.push(FactSignal {
+            group: fact.group,
+            name: fact.name,
+            adds: std::array::from_fn(|u| value * counts[u] * onwards[u]),
+        });
     }
 }
 
