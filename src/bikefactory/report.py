@@ -70,7 +70,7 @@ def summary(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     parts += _machines(factory, log, at)
     parts += _learned_speeds(run)
     parts += _lessons(factory, run)
-    parts += _bikes(factory, numbers, log, at)
+    parts += _bikes(run.factory, numbers, log, at)
     parts += _reputation(factory, numbers, run, len(days))
     parts.append(_steps(factory, numbers))
     parts += _jams(factory, numbers, at)
@@ -176,6 +176,7 @@ def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
 def journey(factory: Factory, days: Sequence[Day], run: Simulation, name: str) -> str:
     """What `bikefactory run --order` prints: where one bike went, and what it waited for. Or, for
     an order of several bikes, when each of them was done."""
+    factory = run.factory  # the bike may have been on a machine that was bought during the run
     order = called(name, days)
     at = partial(clock, day_start=factory.opens, several_days=len(days) > 1)
     if never := never_came(order, run, at):
