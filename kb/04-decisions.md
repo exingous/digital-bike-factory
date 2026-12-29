@@ -986,6 +986,7 @@ Decision: A.
   cost nothing any more, E21-S01.)
 Example: the drivetrains run out on Friday. Normal ones come in two weeks, too late for an order due next Thursday. Express ones come on Wednesday and cost 30% more.
 Why: a real factory lives with this, and buying too early, too late or too much are three different mistakes.
+Built: E21-S01, S03, S04. On the page "lasts 4 days" looks at the use of the last 5 working days, and "full" counts what is there, not what is on its way. (Claude, 2026-12-28)
 Where from: paint from stock the next day (Thermaset), tubes in 8 days (TW Metals), a drivetrain in about two weeks (a guide about Shimano), 30% for the hurry (D-051); all read in summaries of
 search results. The other times and all m³ are invented; a whole boxed bike takes 0.25 m³.
 Rejected: B, nobody could follow it; C, not realistic.

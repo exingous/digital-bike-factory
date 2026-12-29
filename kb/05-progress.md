@@ -98,6 +98,8 @@ the mega factory $4,112 ± 908. No bike is late, but the last one is finished 9 
 `bikefactory whatif` breaks machines, lets people be ill or leave and adds rush orders, and says what that costs a week with the expert rule and the network (E07-S02). A click on a person comes with E20-S02.
 The website has two factories (E19-S03): a menu in the title goes from the small one to the mega factory, a large hall in 3D with robots, a paint tunnel and assembly stations. The expert rule runs it, because
 no network has learned there yet (Q30). It loads only for whoever opens it, and stays smooth.
+One sees the warehouse (E21-S04): shelves behind the hall that are as full as it is, a truck when something is delivered, a sign when a material is missing. The reputation stands beside the
+profit, and a click says which late orders changed it. Only in a factory with these rules, for example `data/factory-with-stock.json`, not in the published week yet.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
