@@ -12,6 +12,7 @@ import subprocess
 import threading
 from collections.abc import Iterator
 from http.server import SimpleHTTPRequestHandler
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,8 @@ from what_happened import money_at, numbers_at, play
 
 from bikefactory.cli import main
 from bikefactory.factory import load_factory
-from bikefactory.learning import Training
+from bikefactory.genetic import JUDGING_WEEKS
+from bikefactory.learning import Training, begin, learn, load_training
 from bikefactory.orders import MINUTES_PER_DAY, orders_in_a_row
 from bikefactory.rules import (
     Network,
@@ -745,6 +747,111 @@ def test_a_visitor_makes_a_factory_and_watches_it_play_as_in_python(
     today = [str(counted[what]) for what in ("finished", "late")]
     assert watched["rows"] == [[EXPERT, amount(money_at(this, now).total(), "$", 0), *today]]
     assert (begins["title"], begins["now"]) == ("My bike factory", "Monday of week 1 08:00")
+
+
+TRAINER = """
+      let saved;
+      URL.createObjectURL = (file) => { saved = file; return ""; };
+      HTMLAnchorElement.prototype.click = () => {};  // no window that asks where to save it
+      const inTraining = (what) => one(`.train ${what}`);
+      const inRound = () => Number(/\\d+/.exec(inTraining("small").textContent)?.[0] ?? 0);
+      const rounds = async (more) => {
+        const end = inRound() + more;
+        await until(() => inRound() > end);  // so many are over since then
+      };
+      const openTraining = async (content) => {
+        const files = new DataTransfer();
+        files.items.add(new File([content], "training.json"));
+        inTraining("input[type=file]").files = files.files;
+        inTraining("input[type=file]").dispatchEvent(new Event("change", { bubbles: true }));
+        await pause(0.5);
+      };
+      const how = async () => {
+        await press("Save this training");
+        seen.push({ file: await saved.text(), short: inTraining("small").textContent,
+          words: inTraining("").innerText, canGoOn: !!named("Go on") && !named("Go on").disabled });
+      };
+"""
+
+
+@pytest.mark.long
+def test_a_factory_is_trained_on_the_page_as_in_the_terminal_and_the_file_goes_on_in_both(
+    website: Path, small_file: Path, tmp_path: Path
+) -> None:
+    small = load_factory(small_file)
+    in_terminal = learn(small, begin(small, seed=1), cores=3)
+    after_each = list(islice(in_terminal, 3))
+
+    def trained_with(file: str) -> Training:
+        """In the terminal, for as many rounds as the page has in this file."""
+        rounds = len(json.loads(file)["generations"])
+        after_each.extend(islice(in_terminal, max(rounds - len(after_each), 0)))
+        return after_each[rounds - 1]
+
+    of_another = begin(load_factory(ROOT / "data/factory.json"), seed=1)
+    steps = (
+        MAKER
+        + TRAINER
+        + f"""
+      localStorage.setItem("my-factory", {json.dumps(small_file.read_text("utf-8"))});
+      await until(isPlayed);
+      (named("My factory") ?? named("Create my factory")).click();
+      await until(() => inTraining(""));
+      inTraining("").open = true;
+      await until(() => named("Start"));
+      await write("Cores", 2);
+      await press("Start");
+      await rounds(2);
+      await press("Pause");
+      await pause(0.5);  // whoever plays ends that game first
+      await how();
+      await pause(1);
+      await how();
+      await press("Go on");
+      await rounds(1);
+      await press("Stop");
+      await how();
+      await write("Bikes ordered a day", 7);
+      await how();
+      await press("Undo");
+      await openTraining({json.dumps(of_another.model_dump_json())});
+      await how();
+      await openTraining({json.dumps(after_each[2].model_dump_json())});
+      await press("Go on");
+      await rounds(2);
+      await press("Stop");
+      await how();
+    """
+    )
+
+    paused, still, stopped, changed, refused, gone_on = visit(website, "?view=flat", steps)
+
+    def without_seconds(text: str) -> Any:
+        file = json.loads(text)
+        file["generations"] = [each | {"seconds": 0} for each in file["generations"]]
+        return file
+
+    [expert] = play_many(Runs(small, "tuning").started(JUDGING_WEEKS), [load_expert().rule])
+    theirs = amount(100 * (average(expert).profit or 0), "$", 0).replace("-", "−")
+    for seen in (paused, stopped, gone_on):
+        in_python = trained_with(seen["file"])
+        assert without_seconds(seen["file"]) == without_seconds(in_python.model_dump_json())
+        best = max(each.profit for each in in_python.generations)
+        its = amount(100 * best, "$", 0).replace("-", "−")
+        assert f"earns {its} a week, with the expert rule {theirs}." in seen["words"]
+    assert "on a break" in paused["short"]
+    assert still["file"] == paused["file"]
+
+    assert (stopped["canGoOn"], changed["canGoOn"], refused["canGoOn"]) == (True, False, True)
+    assert "it learned in another factory" in changed["words"].lower()
+    assert "it learned in another factory" in refused["words"].lower()
+    assert refused["file"] == stopped["file"]  # what was there is still there
+
+    # And back in the terminal.
+    (tmp_path / "page.json").write_text(gone_on["file"], "utf-8")
+    opened = load_training(tmp_path / "page.json", begin(small, seed=1))
+    further = next(learn(small, opened, cores=3)).model_dump_json()
+    assert without_seconds(further) == without_seconds(trained_with(further).model_dump_json())
 
 
 def test_a_page_from_before_an_update_loads_itself_again_but_only_once(

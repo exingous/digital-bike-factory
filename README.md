@@ -66,6 +66,11 @@ too (`uv run bikefactory run --factory my-factory.json --week 1 --rule expert`, 
 
 ![An empty hall with the first machines. The table at the side says what is still missing](docs/create-my-factory.jpg)
 
+"Let a computer learn to run it" trains a neural network or a genetic algorithm for that factory, in your browser: with
+as many cores as you like, while you go on with the page. You can pause it, stop it, and save it as a file. It is the same
+training as in the terminal, to the last digit, so the file goes on there too (`uv run bikefactory train network --factory
+my-factory.json --training my-training.json`), and a file from there goes on here.
+
 ![A click on the new orders: one line for each order, the one that is due first at the top, and below where the jam begins](docs/website-orders.jpg)
 
 To see the first piece of Rust run in your browser; it goes on until you press Ctrl+C:

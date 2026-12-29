@@ -236,6 +236,31 @@ pub fn best_generation(profits: &[f64]) -> Option<usize> {
     training::best(profits)
 }
 
+/// The tuning runs that judge every generation. Whoever plays them too can be compared with it.
+#[wasm_bindgen(js_name = judgingRuns)]
+pub fn judging_runs() -> Vec<u32> {
+    training::JUDGING_RUNS.map(|run| run as u32).collect()
+}
+
+/// Says what anybody earns in a factory, to compare them on the same runs.
+#[wasm_bindgen]
+pub struct Judge(FactoryToLearn);
+
+#[wasm_bindgen]
+impl Judge {
+    /// `factory`: its whole file, without mistakes.
+    #[wasm_bindgen(constructor)]
+    pub fn new(factory: &JsValue) -> Result<Judge, JsError> {
+        to_learn(factory).map(Judge)
+    }
+
+    /// In a week of this tuning run.
+    pub fn earns(&self, rule: &JsValue, run: u32) -> Result<f64, JsError> {
+        let rule = read_rule(rule).map_err(js_error)?;
+        self.0.earned(&rule, run.into()).map_err(js_error)
+    }
+}
+
 /// A JavaScript class around a training that goes on: see training.rs. Each Web Worker can have one of
 /// the same file and play a part of the games. When all of them get all the answers, they stay the same.
 #[wasm_bindgen]

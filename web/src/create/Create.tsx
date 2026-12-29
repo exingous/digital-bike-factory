@@ -9,6 +9,7 @@ import { CameraButtons } from "../Page.tsx";
 import { PANEL_WIDTH } from "../SidePanel.tsx";
 import type { Edges } from "../Stage.tsx";
 import type { Factory, Square } from "../simulator.ts";
+import { Train } from "../train/Train.tsx";
 import { type Coming, useHall } from "../useHall.tsx";
 import {
   addMachine,
@@ -242,6 +243,7 @@ export function Create(props: {
         style={{ "--width": `${PANEL_WIDTH}px` } as React.CSSProperties}
         aria-label="Machines, people and orders"
       >
+        <Train {...{ file }} past={usable} canPlay={mistakes.length === 0} />
         <Orders
           {...{ file, factory, past, mistakes }}
           onChange={(next) => change(next)}

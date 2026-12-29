@@ -1,0 +1,74 @@
+/* Somebody learns to run the factory (Train.tsx). */
+.train {
+  margin: -2px 0 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+.train summary {
+  cursor: pointer;
+}
+.train summary strong {
+  font-weight: 600;
+}
+.train summary small {
+  padding-left: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.create .side .train small {
+  display: block;
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.train fieldset {
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+.train legend {
+  padding: 0;
+  font-weight: 600;
+}
+.train label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 6px;
+  cursor: pointer;
+}
+.train input[type="radio"] {
+  flex: none;
+  margin-top: 4px;
+  accent-color: var(--accent);
+}
+.train progress {
+  width: 100%;
+  height: 6px;
+  margin-top: 10px;
+  accent-color: var(--accent);
+}
+.train .cores {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: inherit;
+}
+.train .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+/* The buttons of the curve. In create.css the same word means the panel above a picked square. */
+.train .above {
+  position: static;
+  gap: 14px;
+  margin-top: 8px;
+}
+.train .above .choice {
+  order: 1;
+  margin: 0 0 0 auto;
+}
+.train .names {
+  flex: 1;
+}

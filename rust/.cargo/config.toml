@@ -1,0 +1,4 @@
+# For the version in the browser: instructions that do four sums at once. The network plays with them about a
+# sixth quicker, and to the same last digit (D-055). Every browser since March 2023 knows them.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+simd128"]

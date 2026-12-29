@@ -11,8 +11,10 @@ type Props = {
   others: Other[];
   training?: Learned; // none: only the others
   end: number; // the last generation there is room for
+  unit?: string; // what the page calls a generation
+  first?: number; // the number of the first one
   playing?: number; // the generation that runs the factory
-  onChoose: (generation: number) => void;
+  onChoose?: (generation: number) => void;
   /** A point on each generation that can be chosen, where not all can. */
   marksKept?: boolean;
   /** While there is no training: a value to leave room for, and what to say. */
@@ -28,6 +30,7 @@ const THUMB = 9; // half of the point of the slider
 export function Curve(props: Props) {
   const { title, aim, others, training, end, playing, onChoose, marksKept, empty, children } =
     props;
+  const { unit = "generation", first = 0 } = props;
   const place = useRef<HTMLDivElement>(null);
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const [isClose, setClose] = useState(false);
@@ -55,7 +58,7 @@ export function Curve(props: Props) {
 
   const names = apart([
     ...others.map(({ name, value }) => ({ name, value, at: y(value) })),
-    ...(training ? [{ name: "last generation", value: values[last], at: y(values[last]) }] : []),
+    ...(training ? [{ name: `last ${unit}`, value: values[last], at: y(values[last]) }] : []),
   ]);
   const at = pointed === null || pointed > last ? null : pointed;
   const point = ({ clientX, currentTarget, type }: PointerEvent<SVGSVGElement>) => {
@@ -64,7 +67,7 @@ export function Curve(props: Props) {
     if (training === undefined) return;
     const generation = nearest(training, wanted);
     setPointed(generation);
-    if (type === "pointerdown") onChoose(generation);
+    if (type === "pointerdown") onChoose?.(generation);
   };
 
   return (
@@ -103,7 +106,7 @@ export function Curve(props: Props) {
             role="img"
             aria-label={
               training
-                ? `The ${aim.name} after each of ${last} generations, from ${amount(values[0], aim)} to ${amount(values[last], aim)}`
+                ? `The ${aim.name} after each of ${last} ${unit}s, from ${amount(values[0], aim)} to ${amount(values[last], aim)}`
                 : `The ${aim.name} of the others`
             }
             onPointerMove={point}
@@ -123,8 +126,8 @@ export function Curve(props: Props) {
             ))}
             {ticks(0, end, Math.max(niceStep(end / (width / 110)), 1)).map((generation) => (
               <text key={generation} x={x(generation)} y={height - 3} textAnchor="middle">
-                {generation === 0 && "generation "}
-                {generation.toLocaleString("en")}
+                {generation === 0 && `${unit} `}
+                {(generation + first).toLocaleString("en")}
               </text>
             ))}
             {others.map(({ name, value }) => (
@@ -200,13 +203,13 @@ export function Curve(props: Props) {
             // With the keys, an earlier one that was not kept is jumped over.
             onChange={({ target }) => {
               const wanted = target.valueAsNumber;
-              onChoose(nextKept(training, playing, wanted));
+              onChoose?.(nextKept(training, playing, wanted));
             }}
           />
         )}
         {at !== null && (
           <output className="pointed" style={{ left: Math.min(Math.max(x(at), 70), width - 70) }}>
-            <b>{amount(values[at], aim)}</b> generation {at.toLocaleString("en")}
+            <b>{amount(values[at], aim)}</b> {unit} {(at + first).toLocaleString("en")}
           </output>
         )}
         {!training && empty && width > 0 && (

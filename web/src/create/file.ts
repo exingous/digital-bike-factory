@@ -19,7 +19,7 @@ export type FactoryFile = {
   map: { signs: Record<string, string>; squares: string[]; metres_per_square: number };
   workers: Record<string, { shift: string; speed: Record<string, number> }>;
   mechanics: Record<string, { shift: string }>;
-  money?: unknown;
+  money?: { currency: string };
   /** Material that has to be bought. The page only changes how much fits in the warehouse. */
   stock?: { warehouse_m3: number };
   money_to_invest?: number;
