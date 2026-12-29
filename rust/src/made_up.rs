@@ -225,8 +225,9 @@ impl MadeUpRun {
         })
     }
 
-    /// The same run, but all this happens in it. The rush orders come after the others in the lists, and
-    /// have luck of their own, so nothing else changes.
+    /// The same run, but all this happens in it. The rush orders come after the others in the lists, and then
+    /// the orders that were said one by one. Both have luck of their own, so nothing else changes, also not
+    /// the step times of one said order when another one is said after it.
     pub fn surprise(&mut self, numbers: &LuckNumbers, surprises: Surprises) {
         let whose = format!("more rush orders of {}", self.whose);
         let mut luck = Luck::of(&whose);
@@ -247,6 +248,16 @@ impl MadeUpRun {
         let varies = numbers.step_time_variation_percent;
         let percents = step_times(bikes.sum(), numbers.steps, varies, &whose);
         self.percents.extend(percents);
+        let new = surprises.new_orders.iter();
+        let bikes = new.clone().map(|it| it.quantity as usize).sum();
+        let whose = format!("new orders of {}", self.whose);
+        self.percents
+            .extend(step_times(bikes, numbers.steps, varies, &whose));
+        self.orders.extend(new.map(|order| BikesOrdered {
+            quantity: order.quantity,
+            each: order.each.clone(),
+            needs_reputation: 0.0,
+        }));
         for broken in &surprises.breaks {
             let about = &numbers.breakdowns[broken.size];
             let (machine, minute) = (broken.machine, broken.minute);

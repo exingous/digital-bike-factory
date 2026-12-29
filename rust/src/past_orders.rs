@@ -28,6 +28,20 @@ const COLUMNS: [&str; 6] = ["Came in", "Model", "Colour", "Bikes", "Due", "Rush"
 const YES: [&str; 5] = ["yes", "y", "x", "true", "1"];
 const NO: [&str; 5] = ["no", "n", "", "false", "0"];
 
+/// What a table says in its column "Rush".
+pub(crate) fn is_rush(cell: &str) -> Result<bool, String> {
+    let is_one_of = |words: [&str; 5]| words.iter().any(|word| csv::is_same(word, cell));
+    if is_one_of(YES) {
+        return Ok(true);
+    }
+    if is_one_of(NO) {
+        return Ok(false);
+    }
+    Err(format!(
+        "“{cell}” in the column “Rush” is neither yes nor no"
+    ))
+}
+
 pub struct PastOrders {
     /// By time, with minutes from the first Monday morning.
     pub orders: Vec<BikesOrdered>,
@@ -68,7 +82,6 @@ fn read_line(cells: [&str; 6], first: Option<First>, factory: &Value) -> Result<
     }
     let how_many = bikes.parse().ok();
     let how_many = how_many.filter(|bikes| (1..=MOST_BIKES_IN_AN_ORDER).contains(bikes));
-    let is_one_of = |words: [&str; 5]| words.iter().any(|word| csv::is_same(word, rush));
     let line = Line {
         came: dates::read(came, first)?,
         model: csv::one_of("model", &factory.at("models").names(), model)?,
@@ -81,13 +94,8 @@ fn read_line(cells: [&str; 6], first: Option<First>, factory: &Value) -> Result<
             format!("“{bikes}” is no number of bikes from 1 to {MOST_BIKES_IN_AN_ORDER}")
         })?,
         due: dates::read(due, first)?,
-        rush: is_one_of(YES),
+        rush: is_rush(rush)?,
     };
-    if !line.rush && !is_one_of(NO) {
-        return Err(format!(
-            "“{rush}” in the column “Rush” is neither yes nor no"
-        ));
-    }
     if line.due < line.came {
         let Line { due, came, .. } = line;
         return Err(format!("due on {due}, before it came in on {came}"));

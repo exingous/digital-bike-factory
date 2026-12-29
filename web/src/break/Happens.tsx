@@ -2,9 +2,16 @@
 
 import { useState } from "react";
 import type { FactoryFile } from "../create/file.ts";
-import { MINUTES_PER_DAY } from "../moves.ts";
 import type { Factory, Week } from "../simulator.ts";
-import { type Change, goesHome, isGone, nextMinute, rushOrders, rushWait } from "./changes.ts";
+import {
+  type Change,
+  goesHome,
+  isGone,
+  isOrderDay,
+  nextMinute,
+  rushOrders,
+  rushWait,
+} from "./changes.ts";
 import { useFile } from "./useFile.ts";
 import "./break.css";
 
@@ -29,9 +36,7 @@ export function Happens(props: Props) {
   if (file === undefined) return null;
   const minute = nextMinute(factory, now, week.days);
   if (minute === undefined) return <p>The last day is over, so nothing happens any more.</p>;
-  // Orders come until the day of the last one. Then only the last bikes are finished.
-  const last = week.orders.reduce((latest, { release }) => Math.max(latest, release), 0);
-  const isOrderDay = Math.floor(minute / MINUTES_PER_DAY) <= Math.floor(last / MINUTES_PER_DAY);
+  const stillOrders = isOrderDay(week, minute);
   const here = (names: string[]) => names.filter((name) => !isGone(changes, name, minute));
   const [mechanics, workers] = [file.mechanics, file.workers].map((all) => here(Object.keys(all)));
   const name = [...mechanics, ...workers].find((one) => one === chosen) ?? mechanics[0];
@@ -50,13 +55,13 @@ export function Happens(props: Props) {
       <button
         type="button"
         className="framed"
-        disabled={!isOrderDay}
+        disabled={!stillOrders}
         onClick={() => onHappen(rushOrders(factory, orders, minute), file)}
       >
         Add them
       </button>
       <small>
-        {isOrderDay ? `Due in ${rushWait(file)} working days.` : "No new orders come any more."}
+        {stillOrders ? `Due in ${rushWait(file)} working days.` : "No new orders come any more."}
       </small>
       <label htmlFor="home">Send home</label>
       <select id="home" value={person} onChange={({ target }) => setChosen(target.value)}>

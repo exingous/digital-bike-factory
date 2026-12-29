@@ -4,13 +4,14 @@
 import type { FactoryFile } from "../create/file.ts";
 import { clock, dayName } from "../day.ts";
 import { MINUTES_PER_DAY } from "../moves.ts";
-import type { Factory } from "../simulator.ts";
+import type { Factory, Week } from "../simulator.ts";
 
 export type Change = {
   minute: number; // from then on
   sentence: string; // as Rust reads it
   words: string; // as the visitor reads it
   person?: string; // who goes home
+  batch?: number; // of an order that the boss typed in or loaded (live/order.ts)
 };
 
 /** One size of breakdown of this factory, and how long it takes. */
@@ -43,6 +44,13 @@ export function nextMinute(factory: Factory, now: number, days: number): number 
   const isOpen = (now % MINUTES_PER_DAY) + 1 < factory.numbers.open_minutes;
   const next = isOpen ? now + 1 : (day + 1) * MINUTES_PER_DAY;
   return next < days * MINUTES_PER_DAY ? next : undefined;
+}
+
+/** Do orders still come at this minute? Until the day of the last one. Then only the last bikes are
+ * finished. */
+export function isOrderDay({ orders }: Week, minute: number): boolean {
+  const last = orders.reduce((latest, { release }) => Math.max(latest, release), 0);
+  return Math.floor(minute / MINUTES_PER_DAY) <= Math.floor(last / MINUTES_PER_DAY);
 }
 
 /** How a sentence for Rust begins. */

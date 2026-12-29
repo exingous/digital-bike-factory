@@ -29,8 +29,10 @@ export function WhatChanged(props: {
         <>
           <h3>What you changed</h3>
           <ul className="changed">
-            {changes.map((change) => (
-              <li key={change.sentence}>
+            {changes.map((change, place) => (
+              // Two orders can be the same.
+              // biome-ignore lint/suspicious/noArrayIndexKey: the sentence alone is not enough
+              <li key={`${place} ${change.sentence}`}>
                 <span>
                   <small>{atWords(factory, change.minute)}</small>
                   {change.words}

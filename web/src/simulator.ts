@@ -422,6 +422,8 @@ export type PlayedWeek = {
   // In the currency of the factory file, if it has one. Of the whole week.
   profit?: number;
   lateBikes: number; // of the whole week: not done when they were due
+  /** In Rust, to compare it with another run of the same week. */
+  run: Simulation;
 };
 
 // A phone plays about this many choices in 30 milliseconds. A page that is busy for longer than
@@ -466,6 +468,7 @@ export async function playWeek(
     colourChanges: run.colourChanges(),
     profit: run.profit(),
     lateBikes: run.lateBikes(),
+    run,
   };
 }
 

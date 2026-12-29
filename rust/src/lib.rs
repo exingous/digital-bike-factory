@@ -38,6 +38,7 @@ pub mod mechanics;
 pub mod money;
 pub mod needs;
 pub mod network;
+pub mod new_orders;
 pub mod numbers;
 pub mod orders;
 pub mod outlook;

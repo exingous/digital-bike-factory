@@ -320,9 +320,9 @@ footer {
   bottom: calc(var(--edge) * 0.8);
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 8px;
   width: calc(100% - 2 * var(--edge));
-  max-width: 1010px;
+  max-width: 1100px;
   margin: 14px var(--edge) calc(var(--edge) * 0.8);
   padding: 9px 12px 9px 9px;
 }
@@ -355,10 +355,20 @@ footer .main {
   color: var(--quiet);
   font-size: 13px;
 }
+footer .more {
+  padding: 0 8px;
+}
 .day {
   flex: 1;
-  min-width: 60px;
+  min-width: 96px; /* three hours fit below it */
   padding-top: 13px;
+  container-type: inline-size;
+}
+/* Five hours only where each has room. */
+@container (max-width: 220px) {
+  .hours span:nth-child(even) {
+    display: none;
+  }
 }
 .hours {
   display: flex;
@@ -417,9 +427,17 @@ dt::after {
   content: ": ";
 }
 
-@media (max-width: 960px) {
-  .hours span:nth-child(even) {
-    display: none;
+/* Not wide enough for one row: the time of day gets its own one, and the panel ends above it. */
+@media (min-width: 761px) and (max-width: 1000px) {
+  footer {
+    flex-wrap: wrap;
+  }
+  .day {
+    order: 1;
+    flex: 1 0 100%;
+  }
+  main > .side {
+    max-height: calc(100dvh - 128px - 136px);
   }
 }
 @media (max-width: 760px) {

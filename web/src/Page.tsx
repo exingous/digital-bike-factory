@@ -12,6 +12,7 @@ import { focusOn, heatOf, WAREHOUSE } from "./focus.ts";
 import { Help } from "./Help.tsx";
 import type { View } from "./hall/view.ts";
 import { waitsOf } from "./jams.ts";
+import { OrdersPanel } from "./live/OrdersPanel.tsx";
 import { MoneyPanel } from "./MoneyPanel.tsx";
 import { factoryAt, MINUTES_PER_DAY } from "./moves.ts";
 import { PersonPanel } from "./person/PersonPanel.tsx";
@@ -42,7 +43,8 @@ const SPEEDS = [
 ];
 
 /** What the panel at the side is about. `thing`: a machine, an area or a bike (why.ts). */
-type Open = { what: About | "waits" | "learning" | "changed" } | { what: "thing"; thing: string };
+type Open =
+  { what: About | "waits" | "learning" | "changed" | "orders" } | { what: "thing"; thing: string };
 
 // Only for those who open it.
 const LearningPanel = lazy(() =>
@@ -288,6 +290,17 @@ export function Page(props: {
           )}
         </SidePanel>
       )}
+      {open?.what === "orders" && (
+        <SidePanel title="Orders" onClose={close}>
+          <OrdersPanel
+            {...{ factory, game, now, changes }}
+            isPlaying={isPlayingChanges}
+            read={props.file}
+            onAdd={(orders, file) => change([...changes, ...orders], file, orders[0].minute)}
+            onAsk={ask}
+          />
+        </SidePanel>
+      )}
       {open?.what === "changed" && (
         <SidePanel title="What if something happens?" onClose={close}>
           <WhatChanged
@@ -345,6 +358,14 @@ export function Page(props: {
           }}
         >
           {isPast ? "New luck" : "New weeks"}
+        </button>
+        <button
+          type="button"
+          className="more"
+          aria-expanded={open?.what === "orders"}
+          onClick={() => setOpen(open?.what === "orders" ? undefined : { what: "orders" })}
+        >
+          Orders
         </button>
         <button
           type="button"
