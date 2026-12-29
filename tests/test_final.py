@@ -323,7 +323,7 @@ def test_a_second_factory_and_a_try_write_nothing_over_the_first(
     tried = ["--generations", "1", "--trainings", "2"]
     for command in ("train all", "publish", "judge"):
         assert main([*command.split(), *tried]) == 0
-    assert "A TRY with 1 generations" in Path("trainings/try-1/final-comparison.md").read_text()
+    assert "A TRY with 1 generation " in Path("trainings/try-1/final-comparison.md").read_text()
     assert git("status", "--porcelain") == before and not RESULTS.exists()
     assert main(["judge", *tried, "--pool", "test"]) == 1
     assert "is a try" in capsys.readouterr().err

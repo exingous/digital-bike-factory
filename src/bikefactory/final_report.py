@@ -11,7 +11,7 @@ from bikefactory.factory import Factory
 from bikefactory.final import Choice, Final, Progress, bringing_weeks, choosing_weeks
 from bikefactory.rules import Method
 from bikefactory.runs import WEEKS
-from bikefactory.text import markdown_table, table
+from bikefactory.text import count, markdown_table, table
 
 _LEARNS = {
     "network": "neural network {} learns",
@@ -78,7 +78,8 @@ def report(
         parts.append("**A REHEARSAL on tuning runs: not a result to show.**")
     if tried_with:
         parts.append(
-            f"**A TRY with {tried_with} generations for each training, so not the one of D-037.**"
+            f"**A TRY with {count(tried_with, 'generation')} for each training, so not the one of "
+            "D-037.**"
         )
     parts += [
         f"**{headlines}**",
