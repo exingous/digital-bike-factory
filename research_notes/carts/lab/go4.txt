@@ -1,0 +1,49 @@
+SAME
+# small, places -, expert, tuning runs 41001 to 41200; dollars a week against today; then quiet (<90), usual, busy (>110)
+nearest                                         33,327       +0 ± 0      | +0 ± 0 | +0 ± 0 | +0 ± 0   11s
+beside                                          34,355   +1,028 ± 230    | +42 ± 445 | +904 ± 287 | +1,929 ± 202   12s
+beside, only for Bend                           33,395      +68 ± 115    | -12 ± 88 | -133 ± 263 | +219 ± 222   11s
+beside, only for Weld                           33,442     +115 ± 194    | -179 ± 436 | +173 ± 273 | +346 ± 190   10s
+beside, only for Sand                           32,971     -356 ± 107    | -118 ± 94 | -286 ± 247 | -591 ± 196   13s
+beside, only for Paint                          33,932     +605 ± 124    | +146 ± 87 | +657 ± 277 | +980 ± 219   11s
+beside, only for Decals                         33,337      +10 ± 203    | -297 ± 405 | +96 ± 318 | +239 ± 265   11s
+beside, only for Wheels                         33,483     +156 ± 124    | +26 ± 76 | +171 ± 243 | +262 ± 255   12s
+beside, only for Drivetrain                     33,500     +173 ± 139    | -15 ± 73 | +70 ± 275 | +377 ± 285   13s
+beside, only for Assemble                       33,468     +141 ± 106    | +5 ± 81 | +125 ± 309 | +265 ± 191   13s
+beside, only for Test                           33,401      +74 ± 86     | +8 ± 70 | +94 ± 150 | +123 ± 176   13s
+# mega, places -, expert, tuning runs 41001 to 41040; dollars a week against today; then quiet (<90), usual, busy (>110)
+nearest                                        201,281       +0 ± 0      | +0 ± 0 | +0 ± 0 | +0 ± 0   41s
+beside                                         193,164   -8,118 ± 2,651  | +1,096 ± 497 | -7,114 ± 6,672 | -14,458 ± 2,117   55s
+beside, only for Bend                          201,281       +0 ± 0      | +0 ± 0 | +0 ± 0 | +0 ± 0   46s
+beside, only for Weld                          201,257      -25 ± 424    | -97 ± 186 | -472 ± 1,407 | +179 ± 694   36s
+beside, only for Sand                          201,786     +505 ± 495    | -84 ± 239 | -130 ± 1,366 | +1,110 ± 792   35s
+beside, only for Paint                         201,592     +310 ± 505    | -219 ± 216 | +549 ± 1,282 | +571 ± 890   34s
+beside, only for Decals                        201,421     +139 ± 407    | -247 ± 242 | +59 ± 535 | +418 ± 766   36s
+beside, only for Wheels                        201,483     +202 ± 434    | -103 ± 220 | -226 ± 708 | +549 ± 805   35s
+beside, only for Drivetrain                    198,394   -2,888 ± 1,163  | +1,032 ± 346 | -3,359 ± 3,184 | -5,270 ± 1,097   36s
+beside, only for Assemble                      191,327   -9,955 ± 3,089  | +1,467 ± 393 | -9,596 ± 7,189 | -17,505 ± 2,171   37s
+beside, only for Test                          201,614     +333 ± 583    | -60 ± 165 | +79 ± 480 | +677 ± 1,145   35s
+# small, places -, network, tuning runs 41001 to 41120; dollars a week against today; then quiet (<90), usual, busy (>110)
+nearest                                         39,144       +0 ± 0      | +0 ± 0 | +0 ± 0 | +0 ± 0   21s
+beside                                          39,678     +534 ± 119    | +156 ± 212 | +392 ± 226 | +818 ± 144   21s
+beside, only for Bend                           39,143       -1 ± 69     | +51 ± 62 | +61 ± 168 | -55 ± 115   21s
+beside, only for Weld                           39,112      -32 ± 61     | +17 ± 35 | +36 ± 92 | -86 ± 112   21s
+beside, only for Sand                           39,175      +31 ± 64     | +24 ± 69 | +93 ± 164 | +14 ± 104   21s
+beside, only for Paint                          39,266     +122 ± 103    | +81 ± 71 | +204 ± 176 | +119 ± 189   21s
+beside, only for Decals                         39,171      +27 ± 87     | +42 ± 55 | +57 ± 114 | +7 ± 163   30s
+beside, only for Wheels                         39,199      +55 ± 64     | +64 ± 69 | +44 ± 123 | +52 ± 111   27s
+beside, only for Drivetrain                     39,191      +47 ± 67     | +29 ± 55 | +125 ± 146 | +31 ± 116   25s
+beside, only for Assemble                       39,169      +25 ± 53     | +10 ± 46 | +79 ± 124 | +16 ± 91   24s
+beside, only for Test                           39,213      +69 ± 67     | +30 ± 64 | +127 ± 160 | +73 ± 113   24s
+# mega, places -, network, tuning runs 41001 to 41040; dollars a week against today; then quiet (<90), usual, busy (>110)
+nearest                                        194,389       +0 ± 0      | +0 ± 0 | +0 ± 0 | +0 ± 0   93s
+beside                                         194,113     -276 ± 695    | -200 ± 324 | -672 ± 464 | -188 ± 1,380   112s
+beside, only for Bend                          194,389       +0 ± 0      | +0 ± 0 | +0 ± 0 | +0 ± 0   99s
+beside, only for Weld                          194,650     +261 ± 563    | +133 ± 386 | +571 ± 453 | +236 ± 1,100   109s
+beside, only for Sand                          195,035     +646 ± 739    | +253 ± 302 | +512 ± 879 | +949 ± 1,442   105s
+beside, only for Paint                         195,116     +727 ± 841    | +31 ± 263 | +1,965 ± 3,445 | +747 ± 1,179   95s
+beside, only for Decals                        194,107     -282 ± 1,039  | +82 ± 328 | +170 ± 613 | -677 ± 2,069   96s
+beside, only for Wheels                        194,539     +150 ± 457    | +208 ± 184 | +222 ± 820 | +88 ± 876   95s
+beside, only for Drivetrain                    194,471      +82 ± 899    | -36 ± 262 | +1,772 ± 2,687 | -433 ± 1,496   94s
+beside, only for Assemble                      194,389       +0 ± 0      | +0 ± 0 | +0 ± 0 | +0 ± 0   92s
+beside, only for Test                          194,735     +346 ± 652    | +58 ± 260 | +389 ± 602 | +517 ± 1,289   77s
