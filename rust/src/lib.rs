@@ -51,11 +51,13 @@ pub mod simulator;
 pub mod sooner;
 pub mod stays;
 pub mod stock;
+pub mod surprises;
 pub mod training;
 pub mod training_file;
 pub mod value;
 pub mod waiting;
 pub mod weighted_sum;
+pub mod what_if;
 
 // `cfg` leaves a file out of the build unless its feature (see Cargo.toml) is switched on.
 #[cfg(feature = "browser")]

@@ -364,6 +364,24 @@ class _Advice(TypedDict):
     judged_on: int
     orders_vary: bool
 
+_Weeks = Sequence[float]  # how one game went
+
+class _Compared(TypedDict):
+    before: float
+    after: float
+    difference: float  # after, less before
+    margin: float
+
+class _OneMethod(TypedDict):
+    profit: _Compared  # of a week
+    late_orders: _Compared  # in a week
+    on_time: _Compared  # bikes of 100
+
+class _Answer(TypedDict):
+    changes: Sequence[str]  # each sentence again, with all that was left out
+    methods: Sequence[_OneMethod]  # in the order of the rules
+    runs: int
+
 def facts() -> list[tuple[str, str, float, float, float]]:
     """What the AI sees of a job, then of a repair (src/facts.rs): name, group, what the number is
     divided by, lowest and highest value."""
@@ -586,6 +604,26 @@ class Advice:
         """What each of these games earns in a week."""
     def go_on(self, earned: Sequence[float]) -> _Advice | None:
         """Learns from all its games. Gives the advice when it is over."""
+
+class WhatIf:
+    """The same runs with and without what the boss imagines (src/what_if.rs). Raises ValueError if
+    one of the changes can't be done. `file`: the factory as `json` has read it."""
+
+    def __init__(
+        self,
+        file: object,
+        factory: _Factory,
+        luck: _Luck,
+        rules: Sequence[_Rule],
+        changes: Sequence[str],
+        runs: int,
+    ) -> None: ...
+    def games(self) -> int:
+        """How many it needs."""
+    def play(self, first: int, how_many: int, cores: int) -> list[_Weeks]:
+        """How each of these games went."""
+    def answer(self, played: Sequence[_Weeks]) -> _Answer:
+        """Needs all its games."""
 
 class Changes:
     """What the boss buys, moves and sells during a run, in sentences. rust/src/changes.rs reads

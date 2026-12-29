@@ -122,11 +122,13 @@ mod bikefactory_core {
     use crate::simulator::{self, BlockedBike, What};
     use crate::sooner::Help;
     use crate::stock::{Delivery, Used};
+    use crate::surprises::Surprises;
     use crate::training::{self, Played};
     use crate::training_file::{self, FactoryToLearn};
     use crate::value::Value;
     use crate::waiting::Person;
     use crate::weighted_sum::Weights;
+    use crate::what_if::{self, Weeks};
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
 
@@ -649,6 +651,53 @@ mod bikefactory_core {
         }
     }
 
+    /// A Python class around the runs with and without a change, see `what_if.rs`.
+    #[pyclass]
+    struct WhatIf(what_if::WhatIf);
+
+    #[pymethods]
+    impl WhatIf {
+        /// `file`: the factory as it was read. `changes`: sentences. `runs`: how many.
+        #[new]
+        fn new(
+            file: Value,
+            factory: FactoryNumbers,
+            luck: LuckNumbers,
+            rules: Vec<PythonRule>,
+            changes: Vec<String>,
+            runs: usize,
+        ) -> PyResult<WhatIf> {
+            let rules = rules.into_iter().map(PythonRule::into_rule);
+            let rules: Result<Vec<Rule>, String> = rules.collect();
+            rules
+                .and_then(|rules| what_if::WhatIf::new(file, factory, luck, rules, &changes, runs))
+                .map(WhatIf)
+                .map_err(PyValueError::new_err)
+        }
+
+        fn games(&self) -> usize {
+            self.0.games()
+        }
+
+        /// How each of these games went. Only some of them, so that Python can be stopped in between.
+        fn play(
+            &self,
+            py: Python<'_>,
+            first: usize,
+            how_many: usize,
+            cores: usize,
+        ) -> PyResult<Vec<Weeks>> {
+            let play = |place| self.0.play(first + place);
+            // See `play_games`.
+            py.detach(|| play_many::on_many_cores(how_many, cores, play))
+                .map_err(PyValueError::new_err)
+        }
+
+        fn answer(&self, played: Vec<Weeks>) -> PyResult<Value> {
+            self.0.answer(&played).map_err(PyValueError::new_err)
+        }
+    }
+
     /// How many bikes, model, release, deadline, colour, rush.
     type OrderNumbers = (u64, usize, u64, u64, Option<usize>, bool);
 
@@ -858,6 +907,7 @@ mod bikefactory_core {
             let from_the_boss = simulator::FromTheBoss {
                 changes: changes.map_or(Vec::new(), |changes| changes.0.clone()),
                 past_jobs: past_jobs.map_or(Vec::new(), |jobs| jobs.0.finished.clone()),
+                surprises: Surprises::default(),
             };
             simulator::Simulation::of_a_boss(
                 factory,
@@ -1140,6 +1190,8 @@ mod bikefactory_core {
                         learner,
                         lesson: number,
                     } => ("lesson over", lesson(trio, *learner, *number), None),
+                    // Only in a what-if: Python gets its result, and never such a run.
+                    What::Down(_) | What::WorksAgain(_) => continue,
                     What::Machine(news) => {
                         let (what, numbers) = machine_news(news);
                         (what, Subject::Machine(numbers), None)

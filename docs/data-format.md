@@ -1281,6 +1281,27 @@ doesn't clearly pay any more, 4 times at most. "Buy nothing" is an answer too. T
   A run has three weeks of orders: where a busy season lasts longer, bikes pile up, and a machine that they wait for is worth more.
 - **The place**: the free square that is the closest to where the bikes wait for its step.
 
+## What a bad day costs
+
+```sh
+uv run bikefactory whatif --change "3 of 5 welding machines down for 4 hours"
+uv run bikefactory whatif --change "day 6: weld-1 down for 3 days" --change "day 8 at 14:00: paint-1 down for 5 hours"
+```
+
+The same tuning runs are played as they are and then with the change, by the expert rule and by the network
+([D-041](../kb/04-decisions.md)). The difference is what it costs in a week, spread over the three weeks of a run. The rules are in
+`rust/src/surprises.rs` and `rust/src/what_if.rs`.
+
+| Sentence | What happens |
+|---|---|
+| `3 of 5 welding machines down for 4 hours`, `weld-1 down for 3 days` | they stand still for exactly so long, nights included. A job stops, and what is left of it can go on at another machine ([D-022](../kb/04-decisions.md)). `3 of 5` are the first three in the factory file. |
+
+- **When**: `day 8:` or `day 8 at 10:00:` before the sentence. That is also what counts if you leave it out. Day 1 to 15: on these
+  days orders come.
+- **A surprise**: nobody knows it before. The machine and how long it will be down are known as soon as it stops.
+- **The repair** of a machine that is down in a what-if is not done by the own mechanics, and what it costs is not in the money. If the
+  machine was broken already, its repair goes on after that time.
+
 ## Waiting on purpose
 
 ```sh

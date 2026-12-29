@@ -1,0 +1,189 @@
+//! What nobody expects in a what-if (D-041): machines are down. Whoever plays asks for it before the run, and
+//! no method knows of it before it happens. Until then the run is the same as without it, event for event.
+//!
+//! A machine is down from a minute on, for exactly so long. It stops a job like a breakdown (D-022). Who
+//! repairs it is not our mechanic, and no van makes it faster: it takes as long as was said. What that repair
+//! costs is not known, so it is not in the money. If the machine is broken already, our mechanic can only begin
+//! after that time.
+//!
+//! `read` understands it in the words of the boss.
+
+use crate::check::{minute, steps_of};
+use crate::factory::MINUTES_PER_DAY;
+use crate::numbers::opens;
+use crate::value::Value;
+
+/// Everything that a sentence can leave out: in the middle of a run, when the factory is full of work.
+const USUAL_DAY: u64 = 8;
+const USUAL_CLOCK: &str = "10:00";
+
+/// Of hours, days or machines in one sentence.
+const AT_MOST: u64 = 1000;
+
+const HOW_TO_SAY_IT: &str = "write it like \"3 of 5 welding machines down for 4 hours\" or \
+    \"weld-1 down for 3 days\", and before it, if you want, \"day 8:\" or \"day 8 at 10:00:\"";
+
+/// All of one run.
+#[derive(Clone, Default)]
+pub struct Surprises {
+    pub down: Vec<Down>,
+    /// Each sentence again, with all that was left out.
+    pub in_words: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Down {
+    pub machine: usize,
+    pub from: u64,
+    pub until: u64,
+}
+
+impl Surprises {
+    /// The next minute after `now` when one of them begins.
+    pub fn next_change(&self, now: u64) -> Option<u64> {
+        let down = self.down.iter().map(|it| it.from);
+        down.filter(|&minute| minute > now).min()
+    }
+}
+
+/// An error says which sentence can't be done, and why. `days`: so many days bring orders, and after them
+/// nothing begins any more.
+pub fn read(file: &Value, lines: &[String], days: u64) -> Result<Surprises, String> {
+    let mut all = Surprises::default();
+    for line in lines {
+        all.add(file, line, days)
+            .map_err(|why| format!("\"{line}\": {why}"))?;
+    }
+    Ok(all)
+}
+
+impl Surprises {
+    fn add(&mut self, file: &Value, line: &str, days: u64) -> Result<(), String> {
+        // Not the one in 10:00.
+        let (when, what) = match line.split_once(": ") {
+            Some((when, what)) => (Some(when), what.trim()),
+            None => (None, line.trim()),
+        };
+        let when = when.map_or(Some((USUAL_DAY, None)), day_and_clock);
+        let (day, clock) = when.ok_or(HOW_TO_SAY_IT)?;
+        if !(1..=days).contains(&day) {
+            return Err(format!(
+                "orders come on day 1 to {days}, so choose one of these"
+            ));
+        }
+        let opens = opens(file);
+        let since_opening = match clock {
+            // Some factories open later than the usual clock.
+            None => minute(&USUAL_CLOCK.into()).saturating_sub(opens),
+            Some(clock) => (minute(&clock.into()).checked_sub(opens))
+                .ok_or_else(|| format!("the factory is closed at {clock}"))?,
+        };
+        let this_minute = (day - 1) * MINUTES_PER_DAY + since_opening;
+        let said = self.take_down(file, this_minute, what)?;
+        let (hour, minute) = ((opens + since_opening) / 60, (opens + since_opening) % 60);
+        self.in_words
+            .push(format!("day {day} at {hour:02}:{minute:02}: {said}"));
+        Ok(())
+    }
+
+    fn take_down(&mut self, file: &Value, from: u64, what: &str) -> Result<String, String> {
+        let (which, how_long) = what.split_once(" down for ").ok_or(HOW_TO_SAY_IT)?;
+        let which = which.trim_end_matches(" is").trim_end_matches(" are");
+        let [number, unit] = words(how_long)[..] else {
+            return Err(HOW_TO_SAY_IT.into());
+        };
+        let number = up_to_the_most(number).ok_or(HOW_TO_SAY_IT)?;
+        let (minutes, unit) = match unit {
+            "hour" | "hours" => (number * 60, "hour"),
+            "day" | "days" => (number * MINUTES_PER_DAY, "day"),
+            _ => return Err(HOW_TO_SAY_IT.into()),
+        };
+        let machines = machines_called(file, which)?;
+        self.down.extend(machines.iter().map(|&(machine, _)| Down {
+            machine,
+            from,
+            until: from + minutes,
+        }));
+        let names: Vec<&str> = machines.iter().map(|&(_, name)| name).collect();
+        let are = if names.len() == 1 { "is" } else { "are" };
+        let (names, how_long) = (in_a_row(&names), count(number, unit));
+        Ok(format!("{names} {are} down for {how_long}"))
+    }
+}
+
+/// "day 8" or "day 8 at 10:00".
+fn day_and_clock(when: &str) -> Option<(u64, Option<&str>)> {
+    match words(when)[..] {
+        ["day", day] => Some((day.parse().ok()?, None)),
+        ["day", day, "at", clock] => {
+            let (hour, minute) = clock.split_once(':')?;
+            let is_one = hour.parse::<u64>().ok()? < 24 && minute.parse::<u64>().ok()? < 60;
+            (is_one && clock.len() == 5).then_some((day.parse().ok()?, Some(clock)))
+        }
+        _ => None,
+    }
+}
+
+/// "weld-1", or "3 of 5 welding machines": the first three that the file has for this step.
+fn machines_called<'a>(file: &'a Value, which: &str) -> Result<Vec<(usize, &'a str)>, String> {
+    let all = file.at("machines").list().iter().enumerate();
+    let all = all.map(|(place, it)| (place, it.at("id").text(), it));
+    if let Some((place, name, _)) = all.clone().find(|(_, name, _)| *name == which) {
+        return Ok(vec![(place, name)]);
+    }
+    let nobody_knows = || format!("no machine is called '{which}': {HOW_TO_SAY_IT}");
+    let which_words = words(which);
+    let (how_many, of, step) = match &which_words[..] {
+        [how_many, "of", of, step @ .., "machine" | "machines"] => (*how_many, Some(*of), step),
+        [how_many, step @ .., "machine" | "machines"] => (*how_many, None, step),
+        _ => return Err(nobody_knows()),
+    };
+    let how_many = up_to_the_most(how_many).ok_or_else(nobody_knows)?;
+    let step = step.join(" ").to_lowercase();
+    // "Weld" for "welding", "Assemble" for "assembling". Of two that fit, the longer one.
+    let fits = |known: &&str| step.starts_with(known.to_lowercase().trim_end_matches('e'));
+    let steps = file.at("steps").texts();
+    let its_step = steps
+        .iter()
+        .copied()
+        .filter(fits)
+        .max_by_key(|known| known.len());
+    let Some(its_step) = its_step.filter(|_| !step.is_empty()) else {
+        let known = steps.join(", ");
+        return Err(format!(
+            "no step is called '{step}'. The steps are: {known}"
+        ));
+    };
+    let its_own = all.filter(|(.., it)| steps_of(it).contains(&its_step));
+    let mut its_own: Vec<_> = its_own.map(|(place, name, _)| (place, name)).collect();
+    let there_are = its_own.len() as u64;
+    let is_right = of.is_none_or(|of| of.parse() == Ok(there_are));
+    if !is_right || how_many > there_are {
+        let machines = count(there_are, "machine");
+        return Err(format!("this factory has {machines} for {its_step}"));
+    }
+    its_own.truncate(how_many as usize);
+    Ok(its_own)
+}
+
+fn words(text: &str) -> Vec<&str> {
+    text.split_whitespace().collect()
+}
+
+fn up_to_the_most(number: &str) -> Option<u64> {
+    let number = number.parse().ok()?;
+    (1..=AT_MOST).contains(&number).then_some(number)
+}
+
+fn count(number: u64, what: &str) -> String {
+    let s = if number == 1 { "" } else { "s" };
+    format!("{number} {what}{s}")
+}
+
+/// "a, b and c".
+fn in_a_row(names: &[&str]) -> String {
+    match names {
+        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
+        _ => names.concat(),
+    }
+}

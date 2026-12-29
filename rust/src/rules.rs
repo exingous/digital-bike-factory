@@ -451,6 +451,7 @@ mod tests {
             since: 5,
             size: 0,
             part_arrives: 5,
+            not_before: 0,
             minutes_left: 60,
             mechanic: None,
         });
