@@ -616,9 +616,9 @@ impl Simulation {
         self.0.profit()
     }
 
-    /// What has come in and gone out until this minute, as 5 numbers each, one after the other like in
-    /// `log`: the minute, the reason, the cents, and the order and the machine, or -1. Empty for a
-    /// factory file without money.
+    /// What has come in and gone out until this minute, as 6 numbers each, one after the other like in
+    /// `log`: the minute, the reason, the cents, the order and the machine, or -1, and 1 for the material
+    /// of a bike that is not sold yet. Empty for a factory file without money.
     pub fn money(&self, until: u32) -> Vec<i32> {
         let entries = self.0.entries_until(until.into()).unwrap_or_default();
         let place = |place: Option<usize>| place.map_or(-1, |place| place as i32);
@@ -631,9 +631,18 @@ impl Simulation {
                 entry.cents as i32, // enough for 21 million dollars
                 about[0],
                 about[1],
+                entry.in_work.into(),
             ]
         });
         numbers.collect()
+    }
+
+    /// What one more working day costs for these late orders at this minute, in cents. By their places in
+    /// the week.
+    #[wasm_bindgen(js_name = oneMoreDay)]
+    pub fn one_more_day(&self, orders: &[u32], now: u32) -> u32 {
+        let orders: Vec<usize> = orders.iter().map(|&order| order as usize).collect();
+        self.0.one_more_day(&orders, now.into()) as u32
     }
 
     /// What was in the warehouse at this minute (D-065): `Warehouse` in web/src/simulator.ts. `undefined`

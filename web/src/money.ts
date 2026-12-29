@@ -15,14 +15,10 @@ export type Books = {
   inWork: Entry[];
 };
 
-/** `isOver`: a bike that is not finished now is never sold, so its materials are lost. */
-export function booksOf(all: Entry[], minute: number, isOver: boolean): Books {
-  const sold = new Set(all.filter(({ reason }) => reason === "sale").map(({ order }) => order));
-  const isInWork = ({ reason, order }: Entry) =>
-    // Without an order it was bought for the warehouse: what is left of it is in "material left".
-    reason === "materials" && order !== undefined && !isOver && !sold.has(order);
-  const entries = all.filter((entry) => !isInWork(entry));
-  return { minute, earned: sum(entries), entries, inWork: all.filter(isInWork) };
+/** `all`: what has come in and gone out until this minute. */
+export function booksOf(all: Entry[], minute: number): Books {
+  const entries = all.filter(({ inWork }) => !inWork);
+  return { minute, earned: sum(entries), entries, inWork: all.filter(({ inWork }) => inWork) };
 }
 
 export const sum = (entries: { cents: number }[]) =>

@@ -215,7 +215,7 @@ async function play(factory, week, method, moments) {
     onPaper: ordersOnPaper(moves, now).length,
   }));
   const money = [...moments.map(([, now]) => now), WEEK_IS_OVER].map((now) => {
-    const books = booksOf(moneyUntil(now), now, now >= WEEK_IS_OVER);
+    const books = booksOf(moneyUntil(now), now);
     return { ...books, lines: Object.values(linesOf(factory, moves, books)).flat() };
   });
   const screen = {};
@@ -263,7 +263,7 @@ async function play(factory, week, method, moments) {
     moves.orders.map(({ number }) => routeOf(factory, moves, number, now)),
   );
   const late = moments.map(([, now]) =>
-    factory.areas.map((_, step) => lateIn(factory, moves, floorAt(factory, moves, now), [step])),
+    factory.areas.map((_, step) => lateIn(floorAt(factory, moves, now), [step], run.run)),
   );
   const { rides } = moves;
   const waits = waitsOf(factory, moves);
@@ -944,7 +944,7 @@ const run = await playWeek(start, { rule });
 const moves = movesOf(factory, week, run, waysOf(start));
 for (const now of minutes) {
   const floor = floorAt(factory, moves, now);
-  const books = booksOf(run.moneyUntil(now), now, false);
+  const books = booksOf(run.moneyUntil(now), now);
   console.log(JSON.stringify({
     sentence: sentence({ factory, moves, floor }, "P3"),
     sign: signsOf(factory, floor).find(({ of }) => of === "P3")?.text,
@@ -1004,7 +1004,7 @@ const run = await playWeek(start, { rule });
 const moves = movesOf(factory, week, run, waysOf(start));
 for (const [now, sign] of minutes) {
   const floor = floorAt(factory, moves, now);
-  const books = booksOf(run.moneyUntil(now), now, false);
+  const books = booksOf(run.moneyUntil(now), now);
   const { out } = linesOf(factory, moves, books);
   const machine = factory.machines.findIndex((one) => one.sign === sign);
   console.log(JSON.stringify({

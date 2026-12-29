@@ -5,6 +5,7 @@
 import type { Floor } from "./day.ts";
 import { type Block, MINUTES_PER_DAY, type Moves } from "./moves.ts";
 import type { Factory } from "./simulator.ts";
+import type { Played } from "./weeks.ts";
 import { waitingAt } from "./why.ts";
 
 /** The jam before this step at this minute, and what is known of it then. `from`: since then there was
@@ -83,10 +84,8 @@ function openMinutes({ numbers }: Factory, from: number, until: number): number 
 }
 
 /** The late bikes that wait before these steps, or on a machine for a place there, and what one more
- * working day costs for them, in cents. Those that already cost the most are late, but cost no more. */
-export function lateIn(factory: Factory, moves: Moves, floor: Floor, steps: number[]) {
-  const { prices, rush_order_pays_percent_more, late_order_costs_percent } = factory.numbers.money;
-  const { each_day, at_most } = late_order_costs_percent;
+ * working day costs for them, in cents (rust/src/money.rs). */
+export function lateIn(floor: Floor, steps: number[], run: Played["run"]) {
   // Also those that wait beside a machine for a place there (D-075).
   const stuck = floor.machines.flatMap(({ bikes, beside }) => [
     ...bikes.filter(({ stuck }) => stuck?.waitsFor === "room" && steps.includes(stuck.nextStep)),
@@ -95,14 +94,6 @@ export function lateIn(factory: Factory, moves: Moves, floor: Floor, steps: numb
   const late = [...steps.flatMap((step) => waitingAt(floor, step)), ...stuck].filter(
     (bike) => bike.late,
   );
-  let aDay = 0;
-  for (const { number } of late) {
-    const { model, rush, deadline } = moves.orders[number];
-    const minutesLate = openMinutes(factory, deadline, floor.minute);
-    const daysBegun = Math.ceil(minutesLate / factory.numbers.open_minutes);
-    if (daysBegun * each_day >= at_most) continue;
-    const price = (prices[model] * (rush ? 100 + rush_order_pays_percent_more : 100)) / 100;
-    aDay += (price * each_day) / 100;
-  }
-  return { bikes: late.length, aDay };
+  const numbers = Uint32Array.from(late, ({ number }) => number);
+  return { bikes: late.length, aDay: run.oneMoreDay(numbers, floor.minute) };
 }

@@ -338,6 +338,8 @@ export type Entry = {
   cents: number; // above 0 it comes in, below 0 it goes out
   order?: number;
   machine?: number;
+  /** The material of a bike that is not sold yet, and may still be: it stands in the factory. */
+  inWork: boolean;
 };
 
 // In the order of `Reason` in rust/src/money.rs.
@@ -367,7 +369,7 @@ const REASONS = [
   "worth of a sold machine",
 ] as const;
 export type Reason = (typeof REASONS)[number];
-const NUMBERS_PER_ENTRY = 5;
+const NUMBERS_PER_ENTRY = 6;
 
 /** What was in the warehouse at one minute, as in rust/src/warehouse.rs. An amount is said in bikes: it is
  * enough for so many average ones. */
@@ -483,6 +485,7 @@ function readEntries(numbers: Int32Array): Entry[] {
       cents: numbers[first + 2],
       order: place(numbers[first + 3]),
       machine: place(numbers[first + 4]),
+      inWork: numbers[first + 5] === 1,
     };
   });
 }

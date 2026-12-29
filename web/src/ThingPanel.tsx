@@ -3,6 +3,7 @@ import { jamAt, lateIn } from "./jams.ts";
 import { inMoney } from "./money.ts";
 import { routeOf, type Stop } from "./route.ts";
 import type { Factory } from "./simulator.ts";
+import type { Played } from "./weeks.ts";
 import {
   bikeIn,
   bikesOf,
@@ -37,6 +38,7 @@ type PanelProps = {
   here: Here;
   thing: string;
   onAsk: (thing: string) => void;
+  run: Played["run"];
   children?: ReactNode; // below its first sentence
 };
 
@@ -134,7 +136,7 @@ function Why(props: PanelProps) {
   const step = reason?.why === "blocked" ? reason.nextStep : area;
   const jam = links.length > 0 ? jamAt(moves, step, floor.minute) : undefined;
   const steps = links.map((link) => link.step);
-  const late = lateIn(factory, moves, floor, steps);
+  const late = lateIn(floor, steps, props.run);
   const onMachine = machine < 0 ? undefined : floor.machines[machine];
   const bikes = onMachine ? [...onMachine.bikes, ...onMachine.beside] : waitingAt(floor, area);
   const names = (some: number[]) => joined(some.map((one) => machines[one].name));
