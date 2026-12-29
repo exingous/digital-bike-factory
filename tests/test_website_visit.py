@@ -823,6 +823,8 @@ def test_a_factory_is_trained_on_the_page_as_in_the_terminal_and_the_file_goes_o
       await openTraining({json.dumps(of_another.model_dump_json())});
       await how();
       await openTraining({json.dumps(after_each[2].model_dump_json())});
+      await isTested();
+      await how();
       await press("Go on");
       await rounds(2);
       await press("Stop");
@@ -831,7 +833,9 @@ def test_a_factory_is_trained_on_the_page_as_in_the_terminal_and_the_file_goes_o
     """
     )
 
-    paused, still, stopped, changed, tested, refused, gone_on = visit(website, "?view=flat", steps)
+    paused, still, stopped, changed, tested, refused, from_file, gone_on = visit(
+        website, "?view=flat", steps
+    )
 
     def without_seconds(text: str) -> Any:
         file = json.loads(text)
@@ -840,7 +844,7 @@ def test_a_factory_is_trained_on_the_page_as_in_the_terminal_and_the_file_goes_o
 
     [expert] = play_many(Runs(small, "tuning").started(JUDGING_WEEKS), [load_expert().rule])
     theirs = amount(100 * (average(expert).profit or 0), "$", 0).replace("-", "−")
-    for seen in (paused, stopped, gone_on):
+    for seen in (paused, stopped, from_file, gone_on):
         in_python = trained_with(seen["file"])
         assert without_seconds(seen["file"]) == without_seconds(in_python.model_dump_json())
         best = max(each.profit for each in in_python.generations)

@@ -120,9 +120,11 @@ class Trainer {
    * one than where it learned: a change does not always need a new training (D-060). */
   test(factory: FactoryFile): void {
     this.work("in a test", factory, async (crew) => {
-      const { training } = this.state;
+      let { training } = this.state;
       const round = training && bestOf(training.learned);
       if (training === undefined || round === undefined) return this.leave();
+      const isItsOwn = factoryFingerprint(factory) === training.learned.about.factory_fingerprint;
+      if (isItsOwn) training = await this.withExpert(crew, training); // a file doesn't say it
       const { numbers, weights } = training.learned.generations[round];
       const its = await this.earned(crew, weights ?? { numbers }, UNSEEN, [0, 0.5]);
       const others = await this.earned(crew, expertFile.settings, UNSEEN, [0.5, 1]);
@@ -165,16 +167,20 @@ class Trainer {
     );
   }
 
+  /** With what the expert rule earns on the weeks that judge each round. */
+  private async withExpert(crew: Crew, training: Kept): Promise<Kept> {
+    if (training.expert !== undefined) return training;
+    const earned = await this.earned(crew, expertFile.settings, RUNS);
+    const expert = earned.reduce((sum, one) => sum + one, 0) / RUNS.length;
+    this.keep({ ...training, expert });
+    return { ...training, expert };
+  }
+
   private async learn(crew: Crew): Promise<void> {
     if (this.state.training === undefined) return;
-    let { learned, expert, test } = this.state.training;
-    const { about, now, generations } = learned;
+    const { about, now, generations } = this.state.training.learned;
     let [games] = await crew.all("goOn", { about, now }, generations.length);
-    if (expert === undefined) {
-      const earned = await this.earned(crew, expertFile.settings, RUNS);
-      expert = earned.reduce((sum, one) => sum + one, 0) / RUNS.length;
-      this.keep({ learned, expert, test });
-    }
+    let { learned, expert, test } = await this.withExpert(crew, this.state.training);
     let began = crew.milliseconds();
     let played = 0; // of this round
     while (roundsOf(learned) < ROUNDS) {
