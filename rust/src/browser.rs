@@ -1,6 +1,7 @@
 //! What a web page sees. No rules here, only the passage.
 
 use crate::absence;
+use crate::advice::Gain;
 use crate::call_in::Call;
 use crate::changes::{self, MachineNews, Now};
 use crate::check;
@@ -9,6 +10,7 @@ use crate::conversion::Conversion;
 use crate::durations;
 use crate::express::ExpressPart;
 use crate::factory::Factory;
+use crate::fingerprint;
 use crate::from_js::{FromJs, key, to_js};
 use crate::genetic::{self, Evolution};
 use crate::hall;
@@ -240,6 +242,34 @@ pub fn best_generation(profits: &[f64]) -> Option<usize> {
 #[wasm_bindgen(js_name = judgingRuns)]
 pub fn judging_runs() -> Vec<u32> {
     training::JUDGING_RUNS.map(|run| run as u32).collect()
+}
+
+/// 100 tuning runs that nobody has used before: the first of those on which `bikefactory train` compares.
+#[wasm_bindgen(js_name = unseenRuns)]
+pub fn unseen_runs() -> Vec<u32> {
+    let first = training::UNSEEN_RUNS.take(100);
+    first.map(|run| run as u32).collect()
+}
+
+/// How much more somebody earns a week than somebody else on the same runs, and the margin of error of that.
+#[wasm_bindgen(js_name = moreProfit)]
+pub fn more_profit(earned: &[f64], other: &[f64]) -> Vec<f64> {
+    let more = Gain::of(earned, other, 0.0);
+    vec![more.average, more.margin]
+}
+
+/// Whether going on with a training is still worth it. `profits`: of all its generations. `undefined`: it is
+/// too early to say.
+#[wasm_bindgen(js_name = stillLearns)]
+pub fn still_learns(profits: &[f64]) -> Option<bool> {
+    training::still_learns(profits)
+}
+
+/// What stands in the file of a training about its factory: another one as soon as something is another.
+#[wasm_bindgen(js_name = factoryFingerprint)]
+pub fn factory_fingerprint(factory: &JsValue) -> Result<String, JsError> {
+    let file = FromJs::from_js(factory).map_err(js_error)?;
+    Ok(fingerprint::of_factory(&file))
 }
 
 /// Says what anybody earns in a factory, to compare them on the same runs.
@@ -658,6 +688,10 @@ impl Simulation {
             What::Down(down) => (38, 0, vec![down.machine as u64, down.until]),
             What::WorksAgain(machine) => (39, 0, vec![*machine as u64]),
             What::Absent(person) => (40, 0, person_numbers(person)),
+            // Only where bikes may wait beside their machine (D-075). No page shows such a factory
+            // yet either.
+            What::PutBeside(bike) => (41, 0, self.blocked_numbers(bike)),
+            What::CartRule { may_wait_beside } => (42, 0, vec![u64::from(*may_wait_beside)]),
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;

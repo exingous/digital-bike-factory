@@ -5,6 +5,7 @@
 
 pub mod absence;
 pub mod advice;
+pub mod beside;
 pub mod buying;
 pub mod call_in;
 pub mod carts;

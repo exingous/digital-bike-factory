@@ -11,8 +11,11 @@ export type Learned = {
   now: object;
   generations: Round[];
 };
+/** How the best round does on weeks that nobody has used before: so much more than the expert rule in a week,
+ * and the margin of error. `factory`: the fingerprint of the one in which it played. */
+export type Test = { round: number; factory: string; more: number; margin: number };
 /** `expert`: what the expert rule earns on the weeks that judge each round. */
-export type Kept = { learned: Learned; expert?: number };
+export type Kept = { learned: Learned; expert?: number; test?: Test };
 
 export type Who = "neural network" | "genetic algorithm";
 export const whoLearns = ({ about }: Learned): Who =>

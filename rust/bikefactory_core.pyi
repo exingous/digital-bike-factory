@@ -459,6 +459,10 @@ def lesson_facts() -> list[tuple[str, str, float, float, float]]:
     """The same for somebody who could learn along with a job. They only count where there are
     lessons."""
 
+def cart_facts() -> list[tuple[str, str, float, float, float]]:
+    """The same for a morning, when somebody says whether bikes may wait beside their machine. They
+    only count where that is asked."""
+
 def factory_mistakes(factory: object) -> list[tuple[str, str]]:
     """All that can't work in this factory, as `json` has read its file: where, and a sentence
     (src/check.rs)."""
@@ -538,6 +542,7 @@ def begin_genetic(factory: object, seed: int, generations: int, weeks: int) -> _
 GENERATIONS: int  # of a training, if nobody says otherwise
 WEEKS_A_CANDIDATE: int  # of orders in each generation, the same
 JUDGING_RUNS: tuple[int, int]  # the first tuning run that judges, and the one after the last
+UNSEEN_RUNS: tuple[int, int]  # the same, of those that nobody has used before
 WORKING_DAYS: int  # in a week
 MOST_BIKES_IN_AN_ORDER: int  # also of one in a day file
 WEEKS: int  # with new orders, one after the other, in each made-up run
@@ -735,6 +740,8 @@ class Simulation:
         """The material that can be bought now, by its place in the factory file."""
     def buy(self, by_express: int, normally: int) -> None: ...
     def help(self) -> _Help | None: ...
+    def asks_about_carts(self) -> bool: ...
+    def say_for_carts(self, may_wait_beside: bool) -> None: ...
     def choices_made(self) -> list[int]: ...
     def conversions_unseen(self) -> int: ...
     def pay_for_help(self, yes: bool) -> None: ...

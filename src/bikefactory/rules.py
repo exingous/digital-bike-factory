@@ -43,6 +43,8 @@ class ExpertSettings(_Record):
     # How much material it buys (D-065). None: the simple rule buys for it.
     days_to_spare: _Marks | None = None
     express_days_to_spare: _Marks | None = None
+    # Finished bikes may wait beside their machine, every day of the run (D-075). Not tuned.
+    bikes_may_wait_beside: bool = False
 
 
 _Weight = Annotated[float, Field(strict=True, allow_inf_nan=False)]
@@ -77,6 +79,8 @@ SEASONAL_FACTS: Mapping[str, str] = {
 LESSON_FACTS: Mapping[str, str] = {
     name: group for name, group, *_ in bikefactory_core.lesson_facts()
 }
+# And of a morning, when somebody says whether bikes may wait beside their machine (D-075).
+CART_FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.cart_facts()}
 # In the order in which Rust wants their weights.
 ALL_FACTS: Mapping[str, str] = {
     **FACTS,
@@ -88,6 +92,7 @@ ALL_FACTS: Mapping[str, str] = {
     **SEASON_FACTS,
     **SEASONAL_FACTS,
     **LESSON_FACTS,
+    **CART_FACTS,
 }
 
 # The genetic algorithm and the network in data/ learned before these facts were there. That is
@@ -103,7 +108,8 @@ _SINCE_PUBLISHED = {
 def facts_in(factory: Factory) -> Mapping[str, str]:
     """What the AI sees in this factory. Each of these groups comes with all those before it, also
     where there is nothing to see for one of them: then its facts say 0."""
-    teaches = factory.lessons is not None
+    beside = factory.bikes_may_wait_beside
+    teaches = factory.lessons is not None or beside
     seasonal = factory.seasonal_people is not None or teaches
     varies = factory.orders_vary is not None or seasonal
     waits = factory.people_may_wait or varies
@@ -119,6 +125,7 @@ def facts_in(factory: Factory) -> Mapping[str, str]:
         **(SEASON_FACTS if varies else {}),
         **(SEASONAL_FACTS if seasonal else {}),
         **(LESSON_FACTS if teaches else {}),
+        **(CART_FACTS if beside else {}),
     }
 
 
@@ -133,7 +140,7 @@ class Weights(RootModel[Mapping[str, _Weight]]):
     `STOCK_FACTS` the simple rule buys. Without `LARGE_FACTS` every large machine is filled up.
     Without `WAITING_FACTS` nobody waits on purpose. Without `SEASON_FACTS` it doesn't see the
     season. Without `SEASONAL_FACTS` all seasonal people come. Without `LESSON_FACTS` nobody
-    teaches anybody."""
+    teaches anybody. Without `CART_FACTS` no bike waits beside its machine."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -149,8 +156,9 @@ class Weights(RootModel[Mapping[str, _Weight]]):
         with_season = with_waiting | SEASON_FACTS.keys()
         with_seasonal = with_season | SEASONAL_FACTS.keys()
         with_lessons = with_seasonal | LESSON_FACTS.keys()
+        with_carts = with_lessons | CART_FACTS.keys()
         first = more, with_sooner, with_stock, with_large
-        then = with_waiting, with_season, with_seasonal, with_lessons
+        then = with_waiting, with_season, with_seasonal, with_lessons, with_carts
         known = *first, *then, published
         if odd and odd not in known:
             raise ValueError(f"missing or unknown: {', '.join(sorted(odd))}. {_OTHER_FACTS}")
@@ -179,15 +187,17 @@ def new_network(
     with_season: bool = False,
     with_seasonal: bool = False,
     with_lessons: bool = False,
+    with_carts: bool = False,
 ) -> Network:
     """Random numbers: it has learned nothing. `with_more`: for a factory that has more choices.
     `with_sooner`: for one with express parts, or with mechanics who are called in or stay.
     `with_stock`: for one that has to buy its material. `with_large`: for one that has large
     machines. `with_waiting`: for one where people may wait on purpose. `with_season`: for one where
     orders go up and down. `with_seasonal`: for one with seasonal people. `with_lessons`: for one
-    where people can teach each other."""
+    where people can teach each other. `with_carts`: for one where somebody says each morning
+    whether bikes may wait beside their machine."""
     first = with_more, with_sooner, with_stock, with_large
-    has = *first, with_waiting, with_season, with_seasonal, with_lessons
+    has = *first, with_waiting, with_season, with_seasonal, with_lessons, with_carts
     kinds = max((kind for kind, yes in enumerate(has, start=1) if yes), default=0)
     return Network(tuple(bikefactory_core.new_network(seed, kinds)))
 
@@ -234,6 +244,11 @@ def can_teach(network: Network) -> bool:
     return len(network.numbers) > len(bikefactory_core.network_first_sizes(7))
 
 
+def can_rule_the_carts(network: Network) -> bool:
+    """Whether it has numbers for `CART_FACTS`. If not, no bike waits beside its machine."""
+    return len(network.numbers) > len(bikefactory_core.network_first_sizes(8))
+
+
 def learned_from_few(rule: "Rule") -> bool:
     """Whether it learned before the orders were as they are now (D-061), and when only a few
     conversions were offered. It still gets only those."""
@@ -255,9 +270,10 @@ Rule = (
 
 def can_choose(rule: Rule, facts: str) -> bool:
     """Whether it has an answer of its own to the questions about these facts: "conversion",
-    "sooner for money", "buying", "goes in too", "job later", "repair later", "seasonal people" or
-    "lessons". Whoever has none converts no machine, pays for no help, lets nobody wait, teaches
-    nobody and has all seasonal people come: no other rule answers instead. Only what to buy is
+    "sooner for money", "buying", "goes in too", "job later", "repair later", "seasonal people",
+    "lessons" or "carts". Whoever has none converts no machine, pays for no help, lets nobody wait,
+    teaches nobody, lets no bike wait beside its machine and has all seasonal people come: no other
+    rule answers instead. Only what to buy is
     then left to the simple rule, and a large machine is filled up. The rules that learn nothing
     always do that last one, and ask for enough people."""
     match rule:
@@ -272,6 +288,7 @@ def can_choose(rule: Rule, facts: str) -> bool:
                 "repair later": can_wait,
                 "seasonal people": can_ask_for_people,
                 "lessons": can_teach,
+                "carts": can_rule_the_carts,
             }
             return answers.get(facts, has_more_choices)(rule)
         case ExpertSettings() if facts in ("repair later", "lessons"):
@@ -297,6 +314,7 @@ def what_it_cant_choose(rule: Rule, factory: Factory) -> str:
         "pay to have a machine back sooner": ("sooner for money", factory.has_sooner_for_money),
         "let people wait on purpose": ("job later", factory.people_may_wait),
         "let anybody learn along": ("lessons", factory.lessons is not None),
+        "let finished bikes wait beside their machine": ("carts", factory.bikes_may_wait_beside),
     }
     cant = [
         what

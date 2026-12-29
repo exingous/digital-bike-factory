@@ -80,6 +80,17 @@ impl Rule {
         }
     }
 
+    /// May finished bikes wait beside their machine today (D-075)? For the expert rule that is a setting, the
+    /// same every day. The simple rules never let them, nor does an AI that never learned to answer this.
+    pub fn lets_bikes_wait_beside(&self, floor: &Floor) -> bool {
+        match self {
+            Rule::Expert(settings) => settings.bikes_may_wait_beside,
+            Rule::WeightedSum(weights) => weighted_sum::lets_bikes_wait_beside(weights, floor),
+            Rule::Network(network) => network.lets_bikes_wait_beside(floor),
+            _ => false,
+        }
+    }
+
     /// What to buy this morning of this material (D-065). Whoever never learned it leaves it to the
     /// simple rule, or a factory with stock would stand still for that reason alone.
     pub fn buys(&self, factory: &Factory, floor: &Floor, material: usize) -> Purchase {
@@ -350,6 +361,7 @@ mod tests {
             waits_times_the_colour_change: 2.0,
             days_to_spare: None,
             express_days_to_spare: None,
+            bikes_may_wait_beside: false,
         }
     }
 
@@ -414,6 +426,7 @@ mod tests {
             reputation: None,
             large_machines: None,
             people_may_wait: false,
+            bikes_may_wait_beside: false,
             seasonal: None,
             learned_speeds: None,
             lessons: None,
@@ -457,6 +470,7 @@ mod tests {
             places,
             taken: 3,
             blocked,
+            beside: vec![],
         };
         let broken = MachineState::Broken(Broken {
             since: 5,
@@ -490,6 +504,7 @@ mod tests {
             // No place is free before the second step, and two bikes are blocked because of it.
             areas: vec![area(None, vec![]), area(Some(3), vec![4, 9])],
             loading: None,
+            may_wait_beside: false,
             carts: vec![],
             stock: vec![],
         }

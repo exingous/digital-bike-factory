@@ -1248,6 +1248,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "bikes_may_wait_beside": {
+      "default": false,
+      "title": "Bikes May Wait Beside",
+      "type": "boolean"
+    },
     "bikes_per_day": {
       "exclusiveMinimum": 0,
       "title": "Bikes Per Day",

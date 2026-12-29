@@ -56,9 +56,11 @@ def test_a_new_ai_lets_everything_be_and_a_small_change_is_not_enough_for_a_yes(
     of_a_season = {kind: getattr(with_seasons, kind) for kind in ("orders_vary", "seasonal_people")}
     lessons = load_factory(ROOT / "data/factory-with-lessons.json").lessons
     more = {"people_may_wait": True, "lessons": lessons} | of_a_season
+    more["bikes_may_wait_beside"] = True
     factory = LARGE.model_copy(update=allowed | more)
 
     asked = {"converting", "express part", "called in", "stays", "waits", "lesson"}
+    asked.add("may wait beside")
 
     def said_yes_to(rule: Rule) -> set[str]:
         week = Runs(factory, "tuning").run(1001).start()
@@ -71,18 +73,18 @@ def test_a_new_ai_lets_everything_be_and_a_small_change_is_not_enough_for_a_yes(
     for candidate in begin_evolution(factory, 1).now.candidates[:10]:
         assert said_yes_to(Weights(dict(zip(names, candidate, strict=True)))) == set()
     for seed in range(10):
-        assert said_yes_to(new_network(seed, with_lessons=True)) == set()
+        assert said_yes_to(new_network(seed, with_carts=True)) == set()
 
     # A training tries out changes of about 0.05, and makes the best ones larger with each
     # generation. Here one of the last rows, 16 numbers for each fact, gets one change. A small one
     # is not enough for a yes, or many copies would convert all the time and there would be nothing
     # to learn from.
     # (With seed 1, a change of 5 isn't enough either.)
-    new = new_network(2, with_lessons=True).numbers
+    new = new_network(2, with_carts=True).numbers
 
     def says_yes_after(change: float) -> set[str]:
         learned: set[str] = set()
-        for kind in "a conversion", "sooner for money", "later", "lesson":
+        for kind in "a conversion", "sooner for money", "later", "lesson", "carts":
             fact = f"{kind}: always 1"
             row = len(new) - 16 * (len(names) - names.index(fact))
             for place in range(row, row + 5):

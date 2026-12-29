@@ -38,7 +38,6 @@ from bikefactory.simulator import average, play_many, rule_for_rust
 FACTORY = Path("data/factory.json")
 MEGA_FACTORY = Path("data/mega-factory.json")
 FOLDER = Path("web/src/files")
-WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
 
 
 def website_files() -> Mapping[str, str]:

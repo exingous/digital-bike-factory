@@ -32,7 +32,8 @@ that one. `data/factory-with-stock.json` is the large factory with [material tha
 `data/factory-with-waiting.json` the one where people may [wait on purpose](#waiting-on-purpose), and
 `data/factory-with-learned-speeds.json` the one where [nobody knows how fast people are](#learned-speeds).
 `data/factory-with-ill-people.json` is the one where [people are ill now and then](#ill-people), and in
-`data/factory-with-lessons.json` they can also [teach each other](#lessons). `data/factory-with-seasons.json`
+`data/factory-with-lessons.json` they can also [teach each other](#lessons). In `data/factory-with-bikes-beside.json`
+somebody says each morning whether [bikes may wait beside their machine](#bikes-beside-their-machine). `data/factory-with-seasons.json`
 and `data/mega-factory-with-seasons.json` are the two where [orders go up and down](#orders-that-go-up-and-down), and machines are on offer. `data/factory-with-machines-to-buy.json` and
 `data/mega-factory-with-machines-to-buy.json` say which [machines can be bought and sold](#machines-to-buy).
 [`data/mega-factory.json`](#the-mega-factory) is another factory: 5 times the bikes, with large machines.
@@ -70,6 +71,7 @@ uv run bikefactory show day data/days/sample-day.json --factory data/tiny-factor
 | `mechanic_stays` | optional: when a mechanic [stays to end a repair](#a-mechanic-who-stays), see there | |
 | `mechanic_called_in` | optional: when the mechanic who is at home can be [called in for a repair](#a-mechanic-who-is-called-in), see there | |
 | `people_may_wait` | `true`: whoever is free may [wait on purpose](#waiting-on-purpose), although a job or a repair could start. Left out: `false` | `false` |
+| `bikes_may_wait_beside` | `true`: each morning somebody says whether a finished bike may [wait beside its machine](#bikes-beside-their-machine) when the next area is full. Needs `carts`. Left out: `false` | `false` |
 | `step_time_variation_percent` | typical gap between a real step time and its average, 0 to 100 | `20` |
 | `paint_change.step` | the step where changing colour takes time | `"Paint"` |
 | `paint_change.minutes` | whole minutes, 0 or more | `8` |
@@ -148,8 +150,9 @@ lists them for a run: how often it was asked, how often there was nothing to cho
 | [Which bike goes in too, or start?](#large-machines) | while there is room in the machine and a bike that fits | none in this factory | the machine starts with room left |
 | [How many seasonal people come?](#seasonal-people) | on Monday morning, for each shift and the week after | none in this factory | it is a number, from 0 to all of them |
 | [Who learns along with this job?](#lessons) | right after a job was chosen, if somebody is free who could | none in this factory | nobody learns along |
+| [May finished bikes wait beside their machine today?](#bikes-beside-their-machine) | every morning, before the first job | 15 | a bike without a place stays on its machine |
 
-(The expert rule in 20 tuning runs, with everything allowed. In `data/factory.json` the last three are switched off, and the
+(The expert rule in 20 tuning runs, with everything allowed. In `data/factory.json` the last four are switched off, and the
 game doesn't ask them. Nobody may wait there either. For 1 job in 11 and 9 repairs in 10 only one was possible, so there was nothing to choose.)
 
 **No rule answers for a network or a genetic algorithm.** Where it never learned something it converts
@@ -180,7 +183,8 @@ by people: see [the rules](#the-rules).
 
 Two things are still decided by a rule of the game:
 
-- **The carts** choose which bike they fetch, and a free place goes to the bike that has been blocked the longest (E15-S12).
+- **The carts** choose which bike they fetch, and who gets a free place: see [room between the steps](#room-between-the-steps).
+  Measured, a choice there was worth nothing ([D-075](../kb/04-decisions.md)).
 - **The published network and genetic algorithm** only get to choose among a few conversions, because that is all they
   learned ([below](#converting-a-machine)). It ends when they learn again (E11-S05).
 
@@ -719,7 +723,8 @@ weight, and the highest sum wins. Of equal ones, the bike that arrived first. Th
 names, groups and scales, is in [`rust/src/facts.rs`](../rust/src/facts.rs).
 
 Nobody writes the weights. Each of the 60 candidates is a set of weights, at first random. Only the weights for converting a
-machine, for paying to have one back sooner, for seasonal people and for lessons begin at 0, [as in a new network](#how-it-learns):
+machine, for paying to have one back sooner, for seasonal people, for lessons and for bikes beside their machine begin at 0,
+[as in a new network](#how-it-learns):
 
 1. All candidates play the same 2 training runs, 6 weeks of orders. The 12 best become parents.
 2. The 4 best stay. 56 children are made: each weight comes from one of two parents, plus a small
@@ -786,8 +791,9 @@ The published one has 48 numbers fewer, because it learned from three facts fewe
 [stay](#a-mechanic-who-stays) has 112 more after them, and one that learns to [buy material](#buying-material) has these and 304
 more. One that learns with [large machines](#large-machines) has all of them and 192 more, and
 one that learns to let people [wait](#waiting-on-purpose) these and 336 more. One that learns where [orders go up and down](#orders-that-go-up-and-down)
-has all of them and 32 more, one that learns how many [seasonal people](#seasonal-people) to ask for these and 144 more, and
-one that learns who should [teach whom](#lessons) these and 160 more:
+has all of them and 32 more, one that learns how many [seasonal people](#seasonal-people) to ask for these and 144 more,
+one that learns who should [teach whom](#lessons) these and 160 more, and one that says each morning whether
+[bikes may wait beside their machine](#bikes-beside-their-machine) these and 64 more:
 
 1. A first layer of 16 units reads each job alone: the same facts as the genetic algorithm, and whether
    it is a repair.
@@ -1402,7 +1408,8 @@ limit on a step where every bike begins would change nothing, and is refused.
 - **Blocked**: a job ends and the next area is full. The worker is free, but the bike stays on the
   machine, which can do nothing else.
 - **Who gets a free place**: when a waiting bike is started, the bike that has been blocked the
-  longest takes its place, in the same minute. Of those blocked since the same minute, the one that
+  longest takes its place, in the same minute (where [bikes may wait beside their machine](#bikes-beside-their-machine),
+  first one whose leaving frees a machine). Of those blocked since the same minute, the one that
   arrived first. When several jobs end in the same minute and there is one place, it goes to the bike
   that arrived first, too.
 - **Put aside**: a bike whose machine breaks in the middle of a job goes back to the area before that
@@ -1478,7 +1485,8 @@ A file without `map` is valid. A map without carts is only a drawing: bikes jump
    stays on its machine and blocks it, [as always](#room-between-the-steps).
 2. **Beside the machine.** With its place, the bike leaves the machine at once and waits on the exit
    spot beside it. The machine is free. There is one spot: if the bike before still stands there, the
-   next one stays on the machine, blocks it, and keeps its place meanwhile.
+   next one stays on the machine, blocks it, and keeps its place meanwhile. In some factories a bike
+   [without a place](#bikes-beside-their-machine) may wait on that spot too.
 3. **The nearest cart fetches it.** Of all idle carts and waiting bikes, the two that are the closest
    go together. Of equal ones, the bike that has stood there the longest, then the one that arrived in
    the factory first, then the first cart. Nobody chooses this, no rule and no network.
@@ -1504,6 +1512,35 @@ comes from IN, 3 squares, and is there at 08:19. It brings the bike to `w`, 3 sq
 
 `bikefactory run` says how much of the shift hours the carts were driving, how far they and the bikes went,
 and how long a bike waited until its cart came. `--order` shows each way of one bike.
+
+## Bikes beside their machine
+
+`"bikes_may_wait_beside": true`, as in `data/factory-with-bikes-beside.json` ([D-075](../kb/04-decisions.md)). Today's rule: a
+finished bike for which there is no place before its next step stays on its machine, which can do nothing else. Each
+morning, before the first job, somebody says for the whole factory whether such a bike **may wait beside its machine**
+instead.
+
+- **With a yes** the machine goes on. The bike stands on the exit spot, without a place anywhere. There is room for as
+  many bikes as the machine works on at once, so one beside an ordinary machine. If that is taken, the next finished
+  bike stays on the machine.
+- **When a place gets free** before its next step, the bike has it, and a cart fetches it like any other. A free place
+  goes first to a bike whose leaving frees a machine, then to the one that has waited the longest.
+- **A bike on a machine whose spot holds a bike without a place** gets no place itself, for it could not leave.
+- **With a no** nobody is put beside from then on. Those who stand there stay until they have a place.
+- **A machine is not [converted](#converting-a-machine)** while a bike waits beside it for room: made for the step
+  that the bike waits for, it could block its own way.
+
+Who says it: the expert rule by a setting that is the same every day (`bikes_may_wait_beside` in
+`data/expert-rule.json`, chosen for the small factory), the genetic algorithm and the network from four facts: the
+season, the share of the waiting places that are taken, the share of the machines that are blocked, and one that is
+always 1. It takes a clear yes: a sum above 0.5 for the genetic algorithm, a score above 0.1 for the network. The
+simple rules say no, and so does an AI that never learned it. The published ones never did.
+
+`bikefactory run` says on which days the bikes might wait there:
+
+```sh
+uv run bikefactory run --week 3 --factory data/factory-with-bikes-beside.json --rule expert
+```
 
 ## Breakdowns and several days
 

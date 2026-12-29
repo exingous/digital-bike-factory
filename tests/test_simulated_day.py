@@ -34,6 +34,7 @@ from bikefactory.simulator import (
     BreakdownEvent,
     Call,
     CallEvent,
+    CartRuleEvent,
     ConversionEvent,
     DeliveryEvent,
     Event,
@@ -137,7 +138,8 @@ def story_of(machine: str, played: Simulation) -> list[tuple[int, str]]:
             | WaitEvent
             | AskedForEvent
             | IllEvent
-            | LessonEvent,
+            | LessonEvent
+            | CartRuleEvent,
         ):
             continue
         else:
@@ -750,6 +752,7 @@ def test_the_rules_of_the_floor_hold_on_many_random_days(seeds: range) -> None:
             chose["Trio"] - happened["choice"] - noes["jobs"] - happened["helps"],
             0,  # nobody is seasonal here
             0,  # nobody can teach anybody here
+            0,  # no bikes may wait beside their machine here
         ]
 
         finished = played.finished()

@@ -86,6 +86,7 @@ pub fn of_factory(file: &Value) -> Value {
     });
     let large: Vec<Value> = large.collect();
     let may_wait = file.at("people_may_wait").is_yes();
+    let beside = file.at("bikes_may_wait_beside").is_yes();
     let reputation = Some(file.at("reputation")).filter(|rules| rules.is_there());
     let reputation = reputation.map(|rules| {
         entries! {
@@ -132,6 +133,7 @@ pub fn of_factory(file: &Value) -> Value {
     numbers.add_if_there("mechanic_called_in", called_in);
     numbers.add_if_there("large_machines", Some(large).filter(|all| !all.is_empty()));
     numbers.add_if_there("people_may_wait", may_wait.then_some(true));
+    numbers.add_if_there("bikes_may_wait_beside", beside.then_some(true));
     numbers.add_if_there("seasonal", seasonal);
     numbers.add_if_there("learned_speeds", learned);
     numbers.add_if_there("lessons", lessons);

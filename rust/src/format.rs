@@ -76,6 +76,7 @@ pub const FACTORY: Kind = Fields(&[
     Field("mechanic_stays", OrNull, MECHANIC_STAYS),
     Field("mechanic_called_in", OrNull, MECHANIC_CALLED_IN),
     Field("people_may_wait", Optional, YesOrNo),
+    Field("bikes_may_wait_beside", Optional, YesOrNo),
     Field("step_time_variation_percent", Needed, EXACT_PERCENT),
     Field("paint_change", Needed, PAINT_CHANGE),
     Field("steps", Needed, List(1, &Name)),

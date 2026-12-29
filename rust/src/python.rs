@@ -204,6 +204,11 @@ mod bikefactory_core {
         of_kind(8)
     }
 
+    #[pyfunction]
+    fn cart_facts() -> Vec<FactNumbers> {
+        of_kind(9)
+    }
+
     /// All that can't work in this factory, as its file describes it: where, and a sentence.
     #[pyfunction]
     fn factory_mistakes(factory: Value) -> Vec<(String, String)> {
@@ -403,6 +408,9 @@ mod bikefactory_core {
         AskedFor(AskedForNumbers),
         #[pyo3(transparent)]
         Machine(MachineNumbers),
+        /// Python gets `None`: the name of what happened says it all.
+        #[pyo3(transparent)]
+        Nothing(()),
     }
 
     /// How Python says who chooses: a name, the settings of the expert rule, one weight per fact, or
@@ -472,6 +480,8 @@ mod bikefactory_core {
     const WEEKS_A_CANDIDATE: u64 = genetic::WEEKS;
     #[pymodule_export]
     const JUDGING_RUNS: (u64, u64) = (training::JUDGING_RUNS.start, training::JUDGING_RUNS.end);
+    #[pymodule_export]
+    const UNSEEN_RUNS: (u64, u64) = (training::UNSEEN_RUNS.start, training::UNSEEN_RUNS.end);
 
     #[pyfunction]
     fn new_network(seed: u64, choices: usize) -> Vec<f64> {
@@ -1015,6 +1025,16 @@ mod bikefactory_core {
             self.0.buy(purchase).map_err(PyValueError::new_err)
         }
 
+        fn asks_about_carts(&self) -> bool {
+            self.0.asks_about_carts()
+        }
+
+        fn say_for_carts(&mut self, may_wait_beside: bool) -> PyResult<()> {
+            self.0
+                .say_for_carts(may_wait_beside)
+                .map_err(PyValueError::new_err)
+        }
+
         fn pay_for_help(&mut self, yes: bool) -> PyResult<()> {
             self.0.pay_for_help(yes).map_err(PyValueError::new_err)
         }
@@ -1188,6 +1208,7 @@ mod bikefactory_core {
                     What::End(trio) => ("end", job(trio), None),
                     What::Blocked(b) => ("blocked", blocked(b), None),
                     What::SpotTaken(b) => ("spot taken", blocked(b), None),
+                    What::PutBeside(b) => ("put beside", blocked(b), None),
                     What::MovedOn(b) => ("moved on", blocked(b), None),
                     What::CartSent(r) => ("cart sent", Subject::Ride(self.ride_numbers(r)), None),
                     What::Breakdown(b) => ("breakdown", breakdown(b), None),
@@ -1221,6 +1242,13 @@ mod bikefactory_core {
                         ("asked for", Subject::AskedFor(about), None)
                     }
                     What::Ill(worker) => ("ill", Subject::Ill(*worker), None),
+                    What::CartRule { may_wait_beside } => {
+                        let what = match may_wait_beside {
+                            true => "may wait beside",
+                            false => "may not wait beside",
+                        };
+                        (what, Subject::Nothing(()), None)
+                    }
                     What::Lesson {
                         trio,
                         learner,

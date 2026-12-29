@@ -52,6 +52,9 @@ pub struct Floor {
     /// The job at a large machine that is being put together now (D-063). Nobody can choose anything
     /// else before it starts.
     pub loading: Option<Loading>,
+    /// The rule for the carts today (D-075): a finished bike may wait beside its machine when the area
+    /// before its next step is full. Said each morning. Always false in a factory without that rule.
+    pub may_wait_beside: bool,
     /// Empty in a factory without carts.
     pub carts: Vec<Cart>,
     /// Each material of the factory file. Empty in a factory without stock.
@@ -59,6 +62,19 @@ pub struct Floor {
 }
 
 impl Floor {
+    /// Is this a finished bike that waits beside its machine without a place before its next step
+    /// (D-075)? `bike` is its place in `bikes`.
+    pub fn has_no_place(&self, bike: usize) -> bool {
+        let state = self.bikes[bike].state;
+        matches!(
+            state,
+            BikeState::OnTheWay {
+                leg: Leg::Beside { .. },
+                ..
+            }
+        )
+    }
+
     /// Is this worker here now, at work or free?
     pub fn is_there(&self, factory: &Factory, worker: usize) -> bool {
         self.works[0][worker]
@@ -121,8 +137,10 @@ pub struct Area {
     /// first job starts, so it is not counted before that.
     pub taken: usize,
     /// The bikes that are blocked on a machine because no place here is free, as places in
-    /// `Floor::bikes`. The first one gets the next place.
+    /// `Floor::bikes`, the one that was blocked first in front. See `Simulation::let_one_in`.
     pub blocked: Vec<usize>,
+    /// The bikes that wait beside their machine for a place here (D-075). They block nothing.
+    pub beside: Vec<usize>,
 }
 
 impl Area {
@@ -180,7 +198,8 @@ pub enum BikeState {
         since: u64,
     },
     /// Done at this machine, and a place before its next step is kept for it. A cart brings it there
-    /// (D-035). It can only be started once it has arrived: then it is `WaitingFor` that step.
+    /// (D-035). It can only be started once it has arrived: then it is `WaitingFor` that step. Only one
+    /// that waits beside its machine (`Leg::Beside`) has no place yet.
     OnTheWay {
         machine: usize,
         next_step: usize,
@@ -215,6 +234,10 @@ pub enum Leg {
     ExitSpot { since: u64, cart: Option<usize> },
     /// On this cart. `Floor::carts` says when it arrives.
     Cart(usize),
+    /// Beside the machine, on its exit spot, without a place anywhere (D-075). The machine is free of it. No
+    /// cart comes until a place before its next step is free: then it is on the `ExitSpot` like any other.
+    /// It has had no place since that minute.
+    Beside { since: u64 },
 }
 
 #[derive(Clone, Debug)]
@@ -234,8 +257,9 @@ pub struct Machine {
     pub state: MachineState,
     /// The last colour painted. Always `None` for a machine that doesn't paint.
     pub colour: Option<usize>,
-    /// The bikes that stand beside it until a cart fetches them. There is room for as many as the
-    /// machine does at once: one, if it is no large machine.
+    /// The bikes that stand beside it until a cart fetches them, with a place (`Leg::ExitSpot`) or still
+    /// without one (`Leg::Beside`). There is room for as many as the machine does at once: one, if it is no
+    /// large machine.
     pub exit_spot: Vec<usize>,
     /// How many bikes are on it: in work, or done and stuck. It can only start again with none.
     pub bikes_on_it: usize,

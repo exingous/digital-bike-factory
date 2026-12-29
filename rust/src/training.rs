@@ -28,6 +28,9 @@ pub const GENERATIONS: u64 = 150;
 /// The tuning runs that judge every generation, 641 to 674. Nobody was tuned on them.
 pub const JUDGING_RUNS: Range<u64> = 641..675;
 
+/// Tuning runs that nobody learned from or was picked on. So nobody had luck with them before.
+pub const UNSEEN_RUNS: Range<u64> = 2601..2901;
+
 /// What is kept of a game, in this order. Money and changes are those of one week with orders.
 const KEPT: [&str; 5] = [
     "profit",
@@ -229,6 +232,19 @@ pub fn best(profits: &[f64]) -> Option<usize> {
     profits.iter().position(|&profit| profit == highest)
 }
 
+/// A training hardly gets better any more when the last 30 generations have brought less than 1%. In 12 whole
+/// trainings, 11 for points and one for profit, that was so after 46 to 129 generations, and at most 1.2% came after it.
+const LATELY: usize = 30;
+const HARDLY: f64 = 0.01;
+
+/// Whether going on is still worth it. `None`: it is too early to say.
+pub fn still_learns(profits: &[f64]) -> Option<bool> {
+    let highest = |profits: &[f64]| profits.iter().copied().reduce(f64::max);
+    let then = highest(&profits[..profits.len().checked_sub(LATELY)?])?;
+    let now = highest(profits)?;
+    Some(now - then >= HARDLY * now.abs())
+}
+
 /// The training runs of one generation. All the luck of a generation comes from its number, and not
 /// from what was drawn before. So a training that was stopped goes on as if it had not been.
 pub fn new_runs(whose: &str, generation: u64, weeks: u64) -> Vec<u64> {
@@ -256,4 +272,24 @@ pub fn numbers_in(list: &Value) -> Result<Vec<f64>, String> {
 fn average(played: &[Played], kept: usize) -> f64 {
     let sum: f64 = played.iter().map(|game| game[kept]).sum();
     sum / played.len() as f64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn going_on_is_worth_it_until_30_generations_have_brought_less_than_1_percent() {
+        // From a loss of 9,000 to 1,000 of profit, 100 more in each generation. Then so much more in each.
+        let and_then = |more: f64| -> Vec<f64> {
+            let fast = (0..=100).map(|n| -9000.0 + 100.0 * f64::from(n));
+            fast.chain((1..=30).map(|n| 1000.0 + more * f64::from(n)))
+                .collect()
+        };
+        assert_eq!(still_learns(&and_then(5.0)[..30]), None);
+        assert_eq!(still_learns(&and_then(5.0)[..31]), Some(true));
+        assert_eq!(still_learns(&and_then(0.5)), Some(true)); // 15 more is 1.5%
+        assert_eq!(still_learns(&and_then(0.3)), Some(false)); // 9 more is 0.9%
+        assert_eq!(still_learns(&and_then(-20.0)), Some(false)); // the best one is kept
+    }
 }
