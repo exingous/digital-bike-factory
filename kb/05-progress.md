@@ -100,6 +100,7 @@ The website has two factories (E19-S03): a menu in the title goes from the small
 no network has learned there yet (Q30). It loads only for whoever opens it, and stays smooth.
 One sees the warehouse (E21-S04): shelves behind the hall that are as full as it is, a truck when something is delivered, a sign when a material is missing. The reputation stands beside the
 profit, and a click says which late orders changed it. Only in a factory with these rules, for example `data/factory-with-stock.json`, not in the published week yet.
+Measured (E15-S12, research_notes/carts): of all rules for the carts only one is worth building, a finished bike that may wait beside its machine (D-075).
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 

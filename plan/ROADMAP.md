@@ -2160,14 +2160,14 @@ D-052. What goes: a mechanic who stays by rule (rust/src/stays.rs), the filters 
 
 > As Leo, I want the carts to drive by themselves by rules that the network sets, so that bikes go where the factory is fastest.
 
-D-052, Leo's answer to Q22. Today the nearest free cart fetches a bike, and each step has one area where its bikes wait, so there is no choice yet of where to put a bike. Two kinds of rules to try: which bike is fetched first (the nearest, a rush order, the one that blocks a machine), and where a bike is put (for example in free places of another area when its own is full, so that the machine is free again). Measure in throwaway code what each can bring before building. The order of fetching alone was worth 0.2 to 0.3 points (D-035).
+D-052, Leo's answer to Q22. D-075. Part 1 measured all rules in throwaway code (research_notes/carts): only this one is worth building. Switched off in data/factory.json.
 
 **Acceptance criteria**
 
-- The network chooses the rules of the carts and can change them during the week; the carts follow them without a question for each ride
-- One of the rules says where bikes are put, and a bike put elsewhere still reaches its next step
-- The page shows which rules the carts follow now, in one plain sentence
-- It says what the rules bring a week, with the margin of error
+- Every morning the network and the genetic algorithm choose whether a finished bike may wait beside its machine when the next area is full (D-075)
+- With a yes the machine goes on, and a bike that waits beside it still reaches its next step
+- The page shows today's rule in one plain sentence, and one sees the bikes that wait beside a machine
+- It says what the rule brings a week, with the margin of error
 
 **Subtasks**
 
