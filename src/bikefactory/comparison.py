@@ -19,7 +19,9 @@ ComparedPool = Literal["test", "tuning"]  # test for a result, tuning while deve
 KINDS: tuple[Kind, ...] = ("normal", "calm", "hard")  # normal is the headline (D-028)
 # `bikefactory tune` stops long before week 1001, so no setting was fitted to these tuning weeks.
 FIRST_WEEK: Mapping[ComparedPool, int] = {"test": 1, "tuning": 1001}
-FINAL_WEEKS = range(301, 601)  # of each kind: test weeks for `bikefactory judge` alone (D-037)
+# Of each kind, the test weeks for `bikefactory judge` alone (D-037). Older ones have been played.
+FINAL_WEEKS = range(601, 901)
+SEEN_FROM = 301  # `bikefactory compare` stops before it
 FEWEST_WEEKS = 20  # with fewer, the margin of error is itself too uncertain
 
 
@@ -65,13 +67,12 @@ class Comparison:
         """Of one method, or of several trainings together."""
         return average([week for method in methods for week in self.played(kind, method)])
 
-    def scores(self, kind: Kind, method: Method) -> list[float]:
-        return [week.score for week in self.played(kind, method)]
+    def profits(self, kind: Kind, method: Method) -> list[float]:
+        return [aim(week) for week in self.played(kind, method)]
 
     def difference(self, kind: Kind, method: Method, other: Method) -> Difference:
         """In profit, in whole dollars or whatever the factory file counts in."""
-        mine, theirs = ([aim(week) for week in self.played(kind, who)] for who in (method, other))
-        return difference(mine, theirs, decimals=0)
+        return difference(self.profits(kind, method), self.profits(kind, other), decimals=0)
 
     def pairs(self, kind: Kind) -> list[Claim]:
         """Every method against each one that comes before it in the list."""
@@ -96,9 +97,9 @@ class Comparison:
 def usual_weeks(pool: ComparedPool, how_many: int) -> range:
     """The weeks of `bikefactory compare`. It can't reach those of the final comparison."""
     weeks = range(FIRST_WEEK[pool], FIRST_WEEK[pool] + how_many)
-    if pool == "test" and weeks[-1] >= FINAL_WEEKS[0]:
+    if pool == "test" and weeks[-1] >= SEEN_FROM:
         raise DataError(
-            f"{how_many} test runs are too many, {FINAL_WEEKS[0] - 1} is the most: the next ones "
+            f"{how_many} test runs are too many, {SEEN_FROM - 1} is the most: the next ones "
             "are for the final comparison (D-037), and only `bikefactory judge` plays them"
         )
     return weeks
@@ -133,14 +134,33 @@ def difference(scores: Sequence[float], others: Sequence[float], decimals: int =
     return _rounded(gaps, _margins_wide(len(gaps)) * _error(gaps), decimals)
 
 
+# Student's t for a margin of 95%, by how many trainings there are of each method. The fewer there
+# are, the less their spread says, and the wider the margin (D-037: 2.26 for 10, 4.30 for 3).
+STUDENT_T: Mapping[int, float] = {
+    2: 12.71,
+    3: 4.30,
+    4: 3.18,
+    5: 2.78,
+    6: 2.57,
+    7: 2.45,
+    8: 2.36,
+    9: 2.31,
+    10: 2.26,
+}
+
+
 def difference_of_averages(
-    scores: Sequence[Sequence[float]], others: Sequence[Sequence[float]]
+    scores: Sequence[Sequence[float]], others: Sequence[Sequence[float]], decimals: int = 2
 ) -> Difference:
-    """The same for the average of 5 trainings: `scores[training][week]`. A next training could end
-    better or worse, so the margin covers that luck too, exactly as D-037 fixed it before the
-    results. A method without several trainings, like the expert rule, comes as a single one."""
-    if {len(scores), len(others)} - {1, 5}:
-        raise ValueError("the margin of D-037 is for 5 trainings of a method, or for a single one")
+    """The same for the average of several trainings: `scores[training][week]`. A next training
+    could end better or worse, so the margin covers that luck too, exactly as D-037 fixed it before
+    the results. A method without several trainings, like the expert rule, comes as a single one."""
+    trained = {len(scores), len(others)} - {1}
+    if len(trained) > 1 or not trained <= STUDENT_T.keys():
+        raise ValueError(
+            "the margin of D-037 is for as many trainings of the one method as of the other, "
+            f"{min(STUDENT_T)} to {max(STUDENT_T)}, or for a single one"
+        )
     mine, theirs = (
         [statistics.fmean(week) for week in zip(*trainings, strict=True)]
         for trainings in (scores, others)
@@ -153,7 +173,9 @@ def difference_of_averages(
             if len(trainings) > 1
         )
     )
-    return _rounded(gaps, math.hypot(1.96 * _error(gaps), 2.78 * error_of_the_trainings))
+    t = STUDENT_T[trained.pop()] if trained else 0.0
+    margin = math.hypot(1.96 * _error(gaps), t * error_of_the_trainings)
+    return _rounded(gaps, margin, decimals)
 
 
 def _error(numbers: Sequence[float]) -> float:
