@@ -4188,7 +4188,13 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Watch a training from its first generation",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       166
+      ],
+      "model": "sonnet"
+     }
     },
     {
      "id": "E18-S07",
@@ -5232,7 +5238,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Show it to someone who has never seen it and ask what it does",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       167
+      ],
+      "model": "sonnet",
+      "tokens": 308000
+     }
     },
     {
      "id": "E06-S09",
