@@ -559,7 +559,11 @@ that flatters them, so this entry is older than the results.
 From the next big training on (E11-S05): 10 networks and 10 genetic algorithms, seeds 1 to 10, and 2.26 instead of 2.78 in the margin below (Student's t for 10). Why: with 5 the luck of a
 training makes the margin wide, and a real difference can end as a tie. One training of the small factory took about 1.8 hours on 2026-12-27, so all 20 take about 36: several nights, and it can be stopped.
 In the mega factory 3 of each, seeds 1 to 3, and 4.30 in the margin (Student's t for 3) (Leo, 2026-12-29, Q30). Why: a first idea of the luck of a training there too. One of each says nothing
-about that luck, and 10 of each take about five days and nights. It is about 35 hours, and the margin will be wide, so the small factory carries the claim.
+about that luck. The margin will be wide, so the small factory carries the claim. Measured on 2026-12-29, these six take about 5 days with 8 cores, not the 35 hours that were
+expected. So the small factory is trained first, and meanwhile the facts are worked out faster, with every choice the same; then the mega factory is measured again and trained, still
+3 of each (Leo, 2026-12-29). Why: the small one keeps the Mac busy for a day anyway, and the methods learn the same in less time.
+Also from the next one on (Claude, 2026-12-29, before any result): the claims are in profit a week, as D-046 made that the goal, with bikes on time beside it. There are three: network against
+genetic algorithm, and each of them against the expert rule. The test weeks are 601 to 900, since 301 to 600 were played by the first one. Of 10, the lower of the two in the middle is published.
 Decision (the numbers of the first one, E12-S07):
 - Who: 5 networks and 5 genetic algorithms, seeds 1 to 5, and the expert rule as tuned. Every one of them counts, also a bad one.
 - Same practice: both play 54,000 training weeks. For the genetic algorithm that is 150 generations instead of 60; no other
