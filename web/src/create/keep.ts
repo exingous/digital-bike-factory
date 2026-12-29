@@ -53,18 +53,44 @@ export function saveFile(name: string, text: string): void {
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
-/** The factory in this file, or why it can't be one. The example files in data/ only say what is different
- * from `today`: they begin with "same_as". */
-export async function readFile(chosen: File, today: FactoryFile): Promise<FactoryFile | string[]> {
-  let file: FactoryFile & { same_as?: string };
+/** As a file says it: what it doesn't say itself is as in the files that `same_as` names. */
+type Said = Record<string, unknown> & { same_as?: string | string[] };
+
+/** All that this file means, put together as `read_factory_file` in src/bikefactory/factory.py does it:
+ * each file counts once, after those that it builds on. */
+async function whole(chosen: Said): Promise<FactoryFile> {
+  // The factory files of data/, by name. Each comes when asked for. Only Vite knows `glob`, so it stands
+  // here: the tests also load this module without Vite.
+  const examples = import.meta.glob<Said>("../../../data/*factory*.json", { import: "default" });
+  const counted = new Map<string, object>(); // in the order in which they count
+  async function count(name: string, { same_as = [], ...own }: Said, above: string[]) {
+    for (const other of [same_as].flat()) {
+      if (above.includes(other)) throw new Error(`“${other}” builds on itself.`);
+      if (counted.has(other)) continue;
+      const load = examples[`../../../data/${other}`];
+      if (!load) throw new Error(`It builds on “${other}”, which this page doesn't have.`);
+      await count(other, await load(), [...above, other]);
+    }
+    counted.set(name, own);
+  }
+  await count("", chosen, []);
+  return Object.assign({}, ...counted.values());
+}
+
+/** The factory in this file, or why it can't be one. The example files in data/ only say what is different:
+ * they begin with "same_as". */
+export async function readFile(chosen: File): Promise<FactoryFile | string[]> {
+  let said: Said;
   try {
-    file = JSON.parse(await chosen.text());
+    said = JSON.parse(await chosen.text());
   } catch {
     return ["This is no factory: a file from “Save” ends with .json."];
   }
-  if (file?.same_as === "factory.json") {
-    const { same_as, ...others } = file;
-    file = { ...today, ...others };
+  let file: FactoryFile;
+  try {
+    file = said?.same_as ? await whole(said) : (said as unknown as FactoryFile);
+  } catch (error) {
+    return [(error as Error).message];
   }
   const mistakes = mistakesOf(file);
   if (mistakes.length > 0)

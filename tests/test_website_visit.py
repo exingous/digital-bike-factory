@@ -1168,6 +1168,48 @@ def test_a_visitor_opens_an_example_with_stock_and_reputation_and_clicks_on_both
     assert "due" in order["words"]  # and it says more about the order that was clicked
 
 
+def test_a_visitor_opens_the_files_with_everything_which_only_say_what_is_different(
+    website: Path,
+) -> None:
+    """Each builds on many other example files, and the second one on the first."""
+    steps = MAKER + "await until(isPlayed); await press('Create my factory');"
+    for name in ("mega-factory-with-everything.json", "factory-with-everything.json"):
+        content = json.dumps((ROOT / "data" / name).read_text("utf-8"))
+        steps += f"""
+          await press("New or open");
+          await open("{name}", {content});
+          seen.push({{ alert: one("[role=alert]")?.innerText ?? null,
+            wrong: [...document.querySelectorAll(".mistake")].map((one) => one.textContent),
+            canWatch: !named("Watch a week").disabled }});
+        """
+    steps += """
+      await press("Watch a week");
+      await until(() => one(".clock") && one(".about"));
+      choose(".clock select", "2");
+      await pause(0.1);
+      setTime(465);
+      await until(() => one(".clock strong").textContent === "15:45");
+      look();
+    """
+
+    mega, small, watched = visit(website, "?week=1", steps, "--disable-3d-apis")
+
+    for opened in (mega, small):
+        assert (opened["alert"], opened["wrong"], opened["canWatch"]) == (None, [], True)
+    factory = load_factory(ROOT / "data/factory-with-everything.json")
+    this = play(Runs(factory, "website").run(1), "expert")
+    wednesday = 2 * MINUTES_PER_DAY
+    now = wednesday + 7 * 60 + 45
+    [counted] = numbers_at(this, [(wednesday, now)])
+    today = [str(counted[what]) for what in ("finished", "late")]
+    log = this.simulation.log()
+    used = sum(e.amount for e in log if isinstance(e, UsedEvent) and e.minute <= now)
+    earned = money_at(this, now).total() - used  # what is left is still worth what it cost (D-065)
+    # Between the money and the bikes stand the reputation and how full the warehouse is.
+    method, money, _, _, *bikes = watched["rows"][0]
+    assert [method, money, *bikes] == [EXPERT, amount(earned, "$", 0), *today]
+
+
 def test_in_3d_the_warehouse_says_what_is_missing_and_a_click_on_it_tells_more(
     website: Path, tmp_path: Path
 ) -> None:

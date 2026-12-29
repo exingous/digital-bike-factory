@@ -38,9 +38,20 @@ and `data/mega-factory-with-seasons.json` are the two where [orders go up and do
 `data/mega-factory-with-machines-to-buy.json` say which [machines can be bought and sold](#machines-to-buy).
 [`data/mega-factory.json`](#the-mega-factory) is another factory: 5 times the bikes, with large machines.
 
+**All rules at once.** `data/factory-with-everything.json` and `data/mega-factory-with-everything.json` switch every
+rule on: this is the one switch for the simulator, `train`, `tune`, `compare`, "My factory" on the website and
+`bikefactory studio`. Their conversions have one family only: decals tables, gear benches and assembly benches.
+Nothing published uses them yet.
+
+```sh
+uv run bikefactory money --week 1 --pool tuning --rule expert --factory data/factory-with-everything.json
+```
+
 `"same_as": "factory.json"` makes a file that only says what differs: everything else is taken from that other file, in the
-same folder, and that one can name another. Each field that is written replaces the whole field of the other file. The schema doesn't
-know `same_as`.
+same folder, and that one can name another. It can also be a list of files: they count in this order, each one once and after
+the files that it builds on itself. So in `"same_as": ["factory-with-everything.json", "mega-factory-with-seasons.json"]`
+the mega factory goes over the small one, and `factory.json` counts once, first. Each field that is written replaces the whole
+field of the other file. The schema doesn't know `same_as`.
 
 ```sh
 uv run bikefactory show factory
