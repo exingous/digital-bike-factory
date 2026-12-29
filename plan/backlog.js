@@ -4619,7 +4619,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`make demo`, then switch to the mega factory",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       138
+      ],
+      "model": "opus",
+      "tokens": 640000
+     }
     },
     {
      "id": "E19-S04",

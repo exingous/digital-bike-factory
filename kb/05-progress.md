@@ -96,6 +96,8 @@ of finished jobs (`--past-jobs`), but it earns nothing that one can measure.
 People are ill by chance (E20-S04), in data/factory-with-ill-people.json: about one of 40 each day, and nobody knows it before the morning. With the expert rule it costs the small factory $5,191 ± 416 a week,
 the mega factory $4,112 ± 908. No bike is late, but the last one is finished 9 open hours later, and Sand has only 2 people in each shift. So lessons (E20-S03) have something to win.
 `bikefactory whatif` breaks machines, lets people be ill or leave and adds rush orders, and says what that costs a week with the expert rule and the network (E07-S02). A click on a person comes with E20-S02.
+The website has two factories (E19-S03): a menu in the title goes from the small one to the mega factory, a large hall in 3D with robots, a paint tunnel and assembly stations. The expert rule runs it, because
+no network has learned there yet (Q30). It loads only for whoever opens it, and stays smooth.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
