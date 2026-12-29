@@ -75,7 +75,7 @@ fn do_what_is_due(factory: &Factory, ahead: &mut Floor) {
     let now = ahead.now;
     for machine in &mut ahead.machines {
         let is_done = match machine.state {
-            MachineState::Broken(broken) => broken.mechanic.is_some() && broken.work_left(now) == 0,
+            MachineState::Broken(broken) => broken.is_over(now),
             MachineState::Converting { until, .. } | MachineState::Moving { until } => until <= now,
             _ => false,
         };

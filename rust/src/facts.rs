@@ -1295,6 +1295,7 @@ mod tests {
                 since,
                 size: 0,
                 part_arrives: since,
+                not_before: 0,
                 minutes_left,
                 mechanic: None,
             })
@@ -2612,6 +2613,7 @@ mod tests {
             since: NOW,
             size: 0,
             part_arrives,
+            not_before: 0,
             minutes_left,
             mechanic,
         })

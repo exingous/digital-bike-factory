@@ -15,6 +15,7 @@ use crate::made_up::{
 };
 use crate::numbers;
 use crate::seasons::USUAL;
+use crate::surprises::Surprises;
 use crate::value::Value;
 
 /// A browser needs about 2 seconds for them in today's factory, on a fast computer (M3), and 5 in one that
@@ -228,6 +229,7 @@ impl PastOrders {
             illnesses: numbers.who_is_ill(days + DAYS_TO_FINISH, &whose),
             days: days + DAYS_TO_FINISH,
             season: USUAL,
+            surprises: Surprises::default(),
             whose: format!("own orders {luck}"), // of the machines that are bought
             orders: self.orders.clone(),
         }

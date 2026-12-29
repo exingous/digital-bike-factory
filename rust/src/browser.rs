@@ -511,6 +511,9 @@ impl Simulation {
                 learner,
                 lesson,
             } => (37, 0, self.lesson_numbers(trio, *learner, *lesson)),
+            // Only in a what-if. No page shows such a run yet, so simulator.ts has no names for them.
+            What::Down(down) => (38, 0, vec![down.machine as u64, down.until]),
+            What::WorksAgain(machine) => (39, 0, vec![*machine as u64]),
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;

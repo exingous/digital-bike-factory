@@ -10,6 +10,7 @@ use crate::illness::{Illness, IllnessNumbers, illnesses};
 use crate::luck::Luck;
 use crate::seasons::{self, Demand, OrdersVary};
 use crate::simulator::{FromTheBoss, Plan, Simulation};
+use crate::surprises::Surprises;
 use crate::value::Value;
 
 pub const WORKING_DAYS: u64 = 5; // in a week
@@ -137,6 +138,8 @@ pub struct MadeUpRun {
     pub percents: Vec<Vec<u64>>,
     pub breakdowns: Vec<Breakdown>,
     pub illnesses: Vec<Illness>,
+    /// Of a what-if. Else none.
+    pub surprises: Surprises,
     /// Those with orders and those to finish.
     pub days: u64,
     /// See `seasons.rs`.
@@ -214,6 +217,7 @@ impl MadeUpRun {
                 &whose,
             ),
             illnesses: numbers.who_is_ill(days + DAYS_TO_FINISH, &whose),
+            surprises: Surprises::default(),
             days: days + DAYS_TO_FINISH,
             season,
             whose,
@@ -249,6 +253,7 @@ impl MadeUpRun {
         let from_the_boss = FromTheBoss {
             changes,
             past_jobs: Vec::new(),
+            surprises: self.surprises.clone(),
         };
         Simulation::of_a_boss(
             factory,
