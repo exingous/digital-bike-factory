@@ -4,6 +4,7 @@ import type { Factory, Method } from "../simulator.ts";
 import { bikeIn, type Here } from "../why.ts";
 import { when } from "../words.ts";
 import { askWhy, isNetwork, type Possible, type Why } from "./ask.ts";
+import { HowItCame } from "./HowItCame.tsx";
 import { becauseOf, jobInWords } from "./words.ts";
 import "./why.css";
 
@@ -70,7 +71,7 @@ function jobAt({ factory, floor }: Here, thing: string): Job | undefined {
 
 function Reasons({ here, answer, why }: { here: Here; answer: Job; why: Why }) {
   const { factory } = here;
-  const { best, expert, options, rivals, putOff } = why;
+  const { best, drawings, expert, options, rivals, putOff } = why;
   const [chosen] = best;
   return (
     <>
@@ -90,6 +91,7 @@ function Reasons({ here, answer, why }: { here: Here; answer: Job; why: Why }) {
           </p>
         </>
       )}
+      {options > 1 && <HowItCame {...{ factory, best, drawings, options }} />}
       {putOff > 0 && <p>It liked {putOff} of the others even better, but not yet: it waits.</p>}
       {rivals > 0 && (
         <p className="expert">
