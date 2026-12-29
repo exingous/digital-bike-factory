@@ -26,14 +26,19 @@ pub enum Rule {
     QuickestFirst,
     /// Apparent tardiness cost with setups (ATCS), see `expert.rs`.
     Expert(ExpertSettings),
-    /// The sum of the facts of D-029, each times its weight, see `weighted_sum.rs`.
-    WeightedSum(Weights),
-    /// The neural network, see `network.rs`. A `Box` keeps it elsewhere in memory: it is large,
-    /// and every `Rule` would take that much room.
+    /// The sum of the facts of D-029, each times its weight, see `weighted_sum.rs`. A `Box` keeps them
+    /// elsewhere in memory: they are large, and every `Rule` would take that much room.
+    WeightedSum(Box<Weights>),
+    /// The neural network, see `network.rs`.
     Network(Box<Network>),
 }
 
 impl Rule {
+    /// In the order of `Weights::new`.
+    pub fn with_weights(all: Vec<f64>) -> Result<Rule, String> {
+        Ok(Rule::WeightedSum(Box::new(Weights::new(all)?)))
+    }
+
     /// One of the simple rules, which need no settings, by its name.
     pub fn simple(name: &str) -> Result<Rule, String> {
         match name {
@@ -58,15 +63,21 @@ impl Rule {
     }
 
     /// Who of `could_learn` learns along with this job, by the place in that list, or nobody (D-069). The rules by
-    /// hand never teach anybody.
+    /// hand never teach anybody, nor does an AI that never learned to answer this.
     pub fn who_learns(
         &self,
-        _factory: &Factory,
-        _floor: &Floor,
-        _job: &Trio,
-        _could_learn: &[usize],
+        factory: &Factory,
+        floor: &Floor,
+        job: &Trio,
+        could_learn: &[usize],
     ) -> Option<usize> {
-        None
+        match self {
+            Rule::WeightedSum(weights) => {
+                weighted_sum::who_learns(weights, factory, floor, job, could_learn)
+            }
+            Rule::Network(network) => network.who_learns(factory, floor, job, could_learn),
+            _ => None,
+        }
     }
 
     /// What to buy this morning of this material (D-065). Whoever never learned it leaves it to the
@@ -284,8 +295,8 @@ mod tests {
             Rule::QuickestFirst,
             Rule::Expert(expert()),
             // Without weights all options are equal, and with these a few are.
-            Rule::WeightedSum(Weights::new(vec![0.0; facts]).unwrap()),
-            Rule::WeightedSum(Weights::new(vec![0.1; facts]).unwrap()),
+            Rule::with_weights(vec![0.0; facts]).unwrap(),
+            Rule::with_weights(vec![0.1; facts]).unwrap(),
             // Without numbers all options are equal.
             Rule::Network(Box::new(network(&[]))),
             Rule::Network(Box::new(farthest_from_average())),
@@ -365,7 +376,7 @@ mod tests {
 
     /// Row, unit, number; see `Network::new`. The others are 0.
     fn network(numbers: &[(usize, usize, f32)]) -> Network {
-        let mut all = vec![0.0; first_sizes(false, false, false, false, false, false, false).len()];
+        let mut all = vec![0.0; first_sizes(0).len()];
         for (row, unit, number) in numbers {
             all[row * 16 + unit] = *number;
         }

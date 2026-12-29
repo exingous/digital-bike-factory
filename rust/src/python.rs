@@ -127,7 +127,6 @@ mod bikefactory_core {
     use crate::training_file::{self, FactoryToLearn};
     use crate::value::Value;
     use crate::waiting::Person;
-    use crate::weighted_sum::Weights;
     use crate::what_if::{self, Weeks};
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
@@ -199,6 +198,11 @@ mod bikefactory_core {
         of_kind(7)
     }
 
+    #[pyfunction]
+    fn lesson_facts() -> Vec<FactNumbers> {
+        of_kind(8)
+    }
+
     /// All that can't work in this factory, as its file describes it: where, and a sentence.
     #[pyfunction]
     fn factory_mistakes(factory: Value) -> Vec<(String, String)> {
@@ -255,24 +259,8 @@ mod bikefactory_core {
 
     /// How large each number of a new network should typically be.
     #[pyfunction]
-    fn network_first_sizes(
-        with_more: bool,
-        with_sooner: bool,
-        with_stock: bool,
-        with_large: bool,
-        with_waiting: bool,
-        with_season: bool,
-        with_seasonal: bool,
-    ) -> Vec<f64> {
-        network::first_sizes(
-            with_more,
-            with_sooner,
-            with_stock,
-            with_large,
-            with_waiting,
-            with_season,
-            with_seasonal,
-        )
+    fn network_first_sizes(choices: usize) -> Vec<f64> {
+        network::first_sizes(choices)
     }
 
     /// The score the network gives each option of one choice, see `Network::scores`.
@@ -435,7 +423,7 @@ mod bikefactory_core {
             match self {
                 PythonRule::Simple(name) => Rule::simple(&name),
                 PythonRule::Expert(settings) => Ok(Rule::Expert(settings)),
-                PythonRule::WeightedSum(all) => Weights::new(all).map(Rule::WeightedSum),
+                PythonRule::WeightedSum(all) => Rule::with_weights(all),
                 PythonRule::Network { numbers } => {
                     Ok(Rule::Network(Box::new(Network::new(&numbers)?)))
                 }

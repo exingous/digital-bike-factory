@@ -96,6 +96,7 @@ from bikefactory.rules import (
     EXPERT_FILE,
     GENETIC_FILE,
     LARGE_FACTS,
+    LESSON_FACTS,
     MORE_FACTS,
     NETWORK_FILE,
     SEASONAL_FACTS,
@@ -1070,6 +1071,10 @@ def _show_genetic(args: argparse.Namespace) -> str:
         more += (
             "\nIf the sum of the facts about seasonal people is 0 or more, all of them come. At "
             "-0.5\nhalf of them do, and at -1 nobody."
+        )
+    if LESSON_FACTS.keys() <= known:
+        more += (
+            "\nSomebody learns along with a job if the sum of the facts about lessons is above 0."
         )
 
     def in_dollars(what: str) -> str:
