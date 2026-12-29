@@ -7,6 +7,7 @@ use crate::changes::{self, MachineNews, Now};
 use crate::check;
 use crate::choices::{Repair, Trio};
 use crate::conversion::Conversion;
+use crate::dates;
 use crate::durations;
 use crate::express::ExpressPart;
 use crate::factory::Factory;
@@ -450,6 +451,13 @@ impl PastOrders {
         let numbers = FromJs::from_js(luck).map_err(js_error)?;
         Ok(MadeUpRun(self.0.run(&numbers, &number.to_string())))
     }
+}
+
+/// The date of a day of the weeks that began on `firstMonday`, written like it.
+#[wasm_bindgen(js_name = dateOfDay)]
+pub fn date_of_day(first_monday: &str, day: u32) -> Result<String, JsError> {
+    let monday = dates::read(first_monday, None).map_err(js_error)?;
+    Ok(past_orders::date_of_day(monday, day.into()).in_numbers())
 }
 
 /// The text of a file with orders for this factory, to see how it must be.

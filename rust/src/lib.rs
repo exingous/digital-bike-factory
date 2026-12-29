@@ -39,6 +39,7 @@ pub mod money;
 pub mod needs;
 pub mod network;
 pub mod numbers;
+pub mod orders;
 pub mod outlook;
 pub mod past_jobs;
 pub mod past_orders;

@@ -16,7 +16,7 @@ from typing import Literal, get_args
 import bikefactory_core
 
 from bikefactory.factory import DataError, Factory
-from bikefactory.orders import MINUTES_PER_DAY, WORKING_DAYS, Day, orders_in_a_row
+from bikefactory.orders import WORKING_DAYS, Day, orders_in_a_row
 from bikefactory.rules import learned_in
 from bikefactory.simulator import (
     USUAL_SEASON,
@@ -181,16 +181,16 @@ def _days(
     assert factory.new_orders is not None
     models, colours = list(factory.models), factory.new_orders.colours
     days: list[list[dict[str, object]]] = [[] for _ in range(with_orders + DAYS_TO_FINISH)]
-    orders = zip(made.orders(), made.needs_reputation(), strict=True)
-    for (quantity, model, release, deadline, colour, rush), needs_reputation in orders:
-        place, release_that_day = divmod(release, MINUTES_PER_DAY)
-        days[place].append(
+    orders = zip(made.orders(), made.in_their_days(), made.needs_reputation(), strict=True)
+    for (quantity, model, _, _, colour, rush), of_its_day, needs_reputation in orders:
+        day, order_id, release, deadline = of_its_day
+        days[day].append(
             {
-                "id": f"O{len(days[place]) + 1}",
+                "id": order_id,
                 "model": models[model],
                 "quantity": quantity,
-                "release": release_that_day,
-                "deadline": deadline - place * MINUTES_PER_DAY,
+                "release": release,
+                "deadline": deadline,
                 "colour": None if colour is None else colours[colour],
                 "rush": rush,
                 # Else it would only puzzle whoever reads the days.

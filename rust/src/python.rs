@@ -114,6 +114,7 @@ mod bikefactory_core {
     use crate::needs;
     use crate::network::{self, Network};
     use crate::numbers;
+    use crate::orders;
     use crate::past_jobs;
     use crate::past_orders;
     use crate::play_many::{self, Game};
@@ -132,6 +133,8 @@ mod bikefactory_core {
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
 
+    #[pymodule_export]
+    const MINUTES_PER_DAY: u64 = crate::factory::MINUTES_PER_DAY;
     #[pymodule_export]
     const WORKING_DAYS: u64 = made_up::WORKING_DAYS;
     #[pymodule_export]
@@ -155,6 +158,68 @@ mod bikefactory_core {
     fn minutes_for_job(base_minutes: f64, speed: f64) -> PyResult<u32> {
         // An `Err(message)` from the rule becomes a Python ValueError.
         durations::minutes_for_job(base_minutes, speed).map_err(PyValueError::new_err)
+    }
+
+    // The rules of `orders.rs`.
+
+    #[pyfunction]
+    fn minute_of_day(clock: &str) -> PyResult<u64> {
+        orders::minute(clock).map_err(PyValueError::new_err)
+    }
+
+    #[pyfunction]
+    fn opens(starts: Vec<String>) -> String {
+        let starts: Vec<&str> = starts.iter().map(String::as_str).collect();
+        orders::opens(&starts).to_string()
+    }
+
+    #[pyfunction]
+    fn open_minutes(opens: &str) -> PyResult<u64> {
+        let opens = orders::minute(opens).map_err(PyValueError::new_err)?;
+        Ok(orders::open_minutes(opens))
+    }
+
+    #[pyfunction]
+    fn since_opening(clock: &str, opens: &str) -> PyResult<u64> {
+        orders::since_opening(clock, opens).map_err(PyValueError::new_err)
+    }
+
+    #[pyfunction]
+    fn unknown_model(model: &str, known: Vec<String>) -> Option<String> {
+        let known: Vec<&str> = known.iter().map(String::as_str).collect();
+        orders::unknown_model(model, &known)
+    }
+
+    #[pyfunction]
+    fn no_paint(colour: Option<&str>, bought: Vec<String>, by_colour: bool) -> Option<String> {
+        let bought: Vec<&str> = bought.iter().map(String::as_str).collect();
+        orders::no_paint(colour, &bought, by_colour)
+    }
+
+    #[pyfunction]
+    fn due_too_early(order: &str, release: u128, deadline: u128) -> Option<String> {
+        orders::due_too_early(order, release, deadline)
+    }
+
+    #[pyfunction]
+    fn bike_names(order: &str, quantity: u64) -> Vec<String> {
+        orders::bike_names(order, quantity)
+    }
+
+    #[pyfunction]
+    fn day_mistakes(bikes: Vec<String>, says_where_from: bool) -> Vec<String> {
+        let bikes: Vec<&str> = bikes.iter().map(String::as_str).collect();
+        orders::day_mistakes(&bikes, says_where_from)
+    }
+
+    #[pyfunction]
+    fn in_a_run(order: &str, day: u64, days: u64) -> (String, u64) {
+        orders::in_a_run(order, day, days)
+    }
+
+    #[pyfunction]
+    fn weeks_of_orders(brings_orders: Vec<bool>) -> u64 {
+        orders::weeks_of_orders(&brings_orders)
     }
 
     /// The facts in the order of the weights: about a job, then about a repair.
@@ -804,6 +869,11 @@ mod bikefactory_core {
                 (order.quantity, model, release, deadline, colour, rush)
             });
             numbers.collect()
+        }
+
+        /// Where each of these stands as a day file has it, see `orders::in_their_days`.
+        fn in_their_days(&self) -> Vec<(u64, String, u64, u64)> {
+            orders::in_their_days(&self.0.orders)
         }
 
         /// Of each order, as `orders` lists them.

@@ -543,6 +543,7 @@ GENERATIONS: int  # of a training, if nobody says otherwise
 WEEKS_A_CANDIDATE: int  # of orders in each generation, the same
 JUDGING_RUNS: tuple[int, int]  # the first tuning run that judges, and the one after the last
 UNSEEN_RUNS: tuple[int, int]  # the same, of those that nobody has used before
+MINUTES_PER_DAY: int
 WORKING_DAYS: int  # in a week
 MOST_BIKES_IN_AN_ORDER: int  # also of one in a day file
 WEEKS: int  # with new orders, one after the other, in each made-up run
@@ -559,6 +560,9 @@ class MadeUpRun:
     def __init__(self, numbers: _Luck, pool: str, number: int, kind: str, days: int) -> None: ...
     def orders(self) -> list[_MadeUpOrder]:
         """By time, with minutes from the first morning."""
+    def in_their_days(self) -> list[tuple[int, str, int, int]]:
+        """Where each of these orders stands as a day file has it: its day from 0, its name there,
+        and when it arrives and is due, from the opening of that day."""
     def needs_reputation(self) -> list[float]:
         """Of each of these orders."""
     def season(self) -> int:
@@ -593,6 +597,40 @@ def breakdowns(
 
 def illnesses(numbers: _Luck, days: int, seed: str) -> list[tuple[int, int, int]]:
     """For days that were not made up, as in `MadeUpRun`."""
+
+# The times and the orders of a day (src/orders.rs).
+def minute_of_day(clock: str) -> int:
+    """ "08:30" from midnight. ValueError if it is no time of a day."""
+
+def opens(starts: Sequence[str]) -> str:
+    """When the factory opens: the start of its first shift."""
+
+def open_minutes(opens: str) -> int:
+    """How long it is open each day."""
+
+def since_opening(clock: str, opens: str) -> int:
+    """A time of a day file, in minutes since the factory opened. ValueError if it is before."""
+
+def unknown_model(model: str, known: Sequence[str]) -> str | None:
+    """What is wrong with the model of an order, or None."""
+
+def no_paint(colour: str | None, bought: Sequence[str], by_colour: bool) -> str | None:
+    """What is wrong with the colour of an order where paint is bought by colour, or None."""
+
+def due_too_early(order: str, release: int, deadline: int) -> str | None:
+    """What is wrong with an order that is due before it has arrived, or None."""
+
+def bike_names(order: str, quantity: int) -> list[str]:
+    """ "O3-1", "O3-2" and so on, or that of the order if it is only one."""
+
+def day_mistakes(bikes: Sequence[str], says_where_from: bool) -> list[str]:
+    """What is wrong with a day as a whole: the names of its bikes, its seed or source."""
+
+def in_a_run(order: str, day: int, days: int) -> tuple[str, int]:
+    """Its name in a run of so many days, and the minutes before its day, from 1, begins."""
+
+def weeks_of_orders(brings_orders: Sequence[bool]) -> int:
+    """How many working weeks bring new orders, at least 1."""
 
 def minutes_for_job(base_minutes: float, speed: float) -> int:
     """Whole minutes for a job: base minutes / worker speed, rounded up (D-009).
