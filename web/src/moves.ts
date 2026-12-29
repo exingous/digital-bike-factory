@@ -54,8 +54,9 @@ type Move = { minute: number } & (
 );
 
 /** A bike is done since this minute, but can't leave its machine. No room: in the area before its next
- * step. No cart: none has fetched yet the bike that stands beside the machine. */
-export type Stuck = { since: number; waitsFor: "room" | "cart"; nextStep: number };
+ * step. No cart: none has fetched yet the bike that stands beside the machine. Beside: there is room in
+ * that area, but not beside the machine, where bikes wait without a place (D-075). `day.ts` says that. */
+export type Stuck = { since: number; waitsFor: "room" | "cart" | "beside"; nextStep: number };
 
 /** A place in a waiting area is kept from the moment a bike sets off to it, until its job starts. */
 type Place = { area: number; from: number; until: number; slot: number };

@@ -189,7 +189,25 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
     const taken = area.slots.filter((slot) => slot !== undefined).length;
     area.full = taken > 0 && taken >= (places[step] ?? Number.POSITIVE_INFINITY);
   });
+  floor.machines.forEach((machine, number) => {
+    sayIfNoRoomBeside(floor, factory, machine, number);
+  });
   return floor;
+}
+
+/** A free place is not given to a bike that could not leave its machine anyway: the room beside it is
+ * full of bikes without a place (D-075). Then that is what it waits for. */
+function sayIfNoRoomBeside(floor: Floor, factory: Factory, machine: Machine, number: number) {
+  const { beside, bikes } = machine;
+  const large = factory.numbers.large_machines?.find((one) => one.machine === number);
+  const isFull = beside.length >= (large?.bikes ?? 1);
+  if (!isFull || beside.some(({ noRoomBefore }) => noRoomBefore === undefined)) return;
+  for (const bike of bikes) {
+    const { stuck } = bike;
+    if (stuck?.waitsFor !== "room" || floor.areas[stuck.nextStep].full) continue;
+    bike.stuck = { ...stuck, waitsFor: "beside" };
+    if (machine.stuck === stuck) machine.stuck = bike.stuck;
+  }
 }
 
 /** Asks `floorAt`, and remembers the last two answers: the page asks again and again for the same

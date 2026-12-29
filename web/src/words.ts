@@ -336,6 +336,9 @@ function aboutMachine(here: Here, machine: number): string {
       if (reason.waitsFor === "room") {
         return `${done} there is no place for ${it} before ${factory.areas[reason.nextStep].step}.`;
       }
+      if (reason.waitsFor === "beside") {
+        return `${done} there is no room beside the machine for ${it}.`;
+      }
       const { length } = floor.machines[machine].beside;
       const before =
         length === 1 ? `the bike before ${it} still stands` : `${length} bikes still stand`;
@@ -544,7 +547,8 @@ export function whereItBegins(here: Here, first: number): string {
 }
 
 const ORDER = [
-  ...(["broken", "in conversion", "blocked", "no cart", "no material", "nobody"] as const),
+  ...(["broken", "in conversion", "blocked", "no cart", "no room beside"] as const),
+  ...(["no material", "nobody"] as const),
   ...(["too few", "on purpose"] as const),
   ...(["moving", "no bike", "closed", "colour", "busy", "away"] as const),
 ];
@@ -557,6 +561,7 @@ function kindOf(reason: Reason): Kind {
     case "changes colour":
       return "colour";
     case "blocked":
+      if (reason.waitsFor === "beside") return "no room beside";
       return reason.waitsFor === "room" ? "blocked" : "no cart";
     case "waits for part":
     case "waits for mechanic":
@@ -620,6 +625,8 @@ function doing(here: Here, step: string, kind: Kind, until: number[]): string {
       return `${are} blocked too`;
     case "no cart":
       return `can't get rid of ${isOne ? "its bike" : "their bikes"}, because no cart has come yet`;
+    case "no room beside":
+      return `can't get rid of ${isOne ? "its bike" : "their bikes"}: there is no room beside ${isOne ? "it" : "them"}`;
     case "no material":
       return `${isOne ? "waits" : "wait"} for material that is used up`;
     case "nobody":
@@ -648,6 +655,7 @@ export function shortly(here: Here, reason: Reason): string {
       );
     }
     case "blocked":
+      if (reason.waitsFor === "beside") return "blocked, no room beside it";
       return reason.waitsFor === "room"
         ? `blocked, no place before ${here.factory.areas[reason.nextStep].step}`
         : "blocked, waits for a cart";

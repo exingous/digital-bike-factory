@@ -16,8 +16,8 @@ from bikefactory.website_files import factory_for_page
 
 ROOT = Path(__file__).parents[1]
 
-# Which bikes are beside which machine and which are stuck on one, every minute, written down when it
-# changes. And what one reads at some minutes.
+# Which bikes are beside which machine and which are stuck on one, every minute, written down when
+# it changes. And what one reads at some minutes.
 ASK_WHERE_THEY_WAIT = """
 import { floorAt } from "./src/day.ts";
 import { latest, movesOf } from "./src/moves.ts";
@@ -29,14 +29,21 @@ const moves = movesOf(factory, week, await playWeek(start, { rule }), waysOf(sta
 const seen = [];
 for (let minute = 0, before; minute < week.days * 24 * 60; minute++) {
   const now = [];
-  floorAt(factory, moves, minute).machines.forEach(({ beside, bikes }, machine) => {
+  const floor = floorAt(factory, moves, minute);
+  floor.machines.forEach(({ beside, bikes }, machine) => {
     for (const { number, noRoomBefore } of beside) {
       const place = latest(moves.orders[number].places, minute, ({ from }) => from);
       const hasPlace = place !== undefined && minute < place.until;
       if (hasPlace === (noRoomBefore !== undefined)) throw new Error(`place of ${number}`);
       now.push([number, machine, noRoomBefore === undefined ? "beside" : "no room"]);
     }
-    for (const { number, stuck } of bikes) if (stuck) now.push([number, machine, "stuck"]);
+    for (const { number, stuck } of bikes) {
+      if (!stuck) continue;
+      // Where the page says that a bike has no place before its next step, that area is full.
+      const area = floor.areas[stuck.nextStep];
+      if (stuck.waitsFor === "room" && !area.full) throw new Error(`not full at ${minute}`);
+      now.push([number, machine, "stuck"]);
+    }
   });
   now.sort((one, other) => one[0] - other[0]);
   if (JSON.stringify(now) !== before) seen.push([minute, now]);
