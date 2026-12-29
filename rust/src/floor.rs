@@ -24,6 +24,9 @@ pub struct Floor {
     pub season: u64,
     /// In points, since the last Monday morning (D-066). Always 100 in a factory without that rule.
     pub reputation: f64,
+    /// Bikes that were due this week and came out late. The finished ones are not in `unfinished`, and
+    /// looking through all of them at every choice takes long.
+    pub out_late_this_week: u64,
     /// In order of arrival.
     pub bikes: Vec<Bike>,
     /// The places in `bikes` of those that are still to finish, also in order of arrival. Late in a

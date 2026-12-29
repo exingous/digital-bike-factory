@@ -489,6 +489,7 @@ mod tests {
             closes: 2 * 1440 + 960,
             season: 100,
             reputation: 100.0,
+            out_late_this_week: 0,
             bikes: bikes.collect(),
             unfinished: (0..15).collect(),
             machines: vec![

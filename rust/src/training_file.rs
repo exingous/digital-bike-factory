@@ -28,7 +28,7 @@ pub struct FactoryToLearn {
 }
 
 impl FactoryToLearn {
-    /// What there is to choose here beside the next job and the next repair, as one number. The nine
+    /// What there is to choose here beside the next job and the next repair, as one number. The ten
     /// kinds are in the order of this list. Whoever learns where there is one of them also gets numbers for
     /// all those before it.
     pub fn kinds_of_choices(&self) -> usize {
@@ -45,6 +45,7 @@ impl FactoryToLearn {
             factory.seasonal.is_some(),
             factory.lessons.is_some(),
             factory.bikes_may_wait_beside,
+            factory.reputation.is_some(),
         ];
         let last = there.iter().rposition(|&is_there| is_there);
         last.map_or(0, |place| place + 1)

@@ -88,6 +88,10 @@ LESSON_FACTS: Mapping[str, str] = {
 }
 # And of a morning, when somebody says whether bikes may wait beside their machine (D-075).
 CART_FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.cart_facts()}
+# And where late bikes cost reputation (D-066): about this week, and about what a late bike costs.
+REPUTATION_FACTS: Mapping[str, str] = {
+    name: group for name, group, *_ in bikefactory_core.reputation_facts()
+}
 # In the order in which Rust wants their weights.
 ALL_FACTS: Mapping[str, str] = {
     **FACTS,
@@ -100,6 +104,7 @@ ALL_FACTS: Mapping[str, str] = {
     **SEASONAL_FACTS,
     **LESSON_FACTS,
     **CART_FACTS,
+    **REPUTATION_FACTS,
 }
 
 # The genetic algorithm and the network in data/ learned before these facts were there. That is
@@ -115,7 +120,8 @@ _SINCE_PUBLISHED = {
 def facts_in(factory: Factory) -> Mapping[str, str]:
     """What the AI sees in this factory. Each of these groups comes with all those before it, also
     where there is nothing to see for one of them: then its facts say 0."""
-    beside = factory.bikes_may_wait_beside
+    reputed = factory.reputation is not None
+    beside = factory.bikes_may_wait_beside or reputed
     teaches = factory.lessons is not None or beside
     seasonal = factory.seasonal_people is not None or teaches
     varies = factory.orders_vary is not None or seasonal
@@ -133,6 +139,7 @@ def facts_in(factory: Factory) -> Mapping[str, str]:
         **(SEASONAL_FACTS if seasonal else {}),
         **(LESSON_FACTS if teaches else {}),
         **(CART_FACTS if beside else {}),
+        **(REPUTATION_FACTS if reputed else {}),
     }
 
 
@@ -147,7 +154,8 @@ class Weights(RootModel[Mapping[str, _Weight]]):
     `STOCK_FACTS` the simple rule buys. Without `LARGE_FACTS` every large machine is filled up.
     Without `WAITING_FACTS` nobody waits on purpose. Without `SEASON_FACTS` it doesn't see the
     season. Without `SEASONAL_FACTS` all seasonal people come. Without `LESSON_FACTS` nobody
-    teaches anybody. Without `CART_FACTS` no bike waits beside its machine."""
+    teaches anybody. Without `CART_FACTS` no bike waits beside its machine. Without
+    `REPUTATION_FACTS` it doesn't see how this week stands."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -164,8 +172,9 @@ class Weights(RootModel[Mapping[str, _Weight]]):
         with_seasonal = with_season | SEASONAL_FACTS.keys()
         with_lessons = with_seasonal | LESSON_FACTS.keys()
         with_carts = with_lessons | CART_FACTS.keys()
+        with_reputation = with_carts | REPUTATION_FACTS.keys()
         first = more, with_sooner, with_stock, with_large
-        then = with_waiting, with_season, with_seasonal, with_lessons, with_carts
+        then = with_waiting, with_season, with_seasonal, with_lessons, with_carts, with_reputation
         known = *first, *then, published
         if odd and odd not in known:
             raise ValueError(f"missing or unknown: {', '.join(sorted(odd))}. {_OTHER_FACTS}")
@@ -195,6 +204,7 @@ def new_network(
     with_seasonal: bool = False,
     with_lessons: bool = False,
     with_carts: bool = False,
+    with_reputation: bool = False,
 ) -> Network:
     """Random numbers: it has learned nothing. `with_more`: for a factory that has more choices.
     `with_sooner`: for one with express parts, or with mechanics who are called in or stay.
@@ -202,9 +212,11 @@ def new_network(
     machines. `with_waiting`: for one where people may wait on purpose. `with_season`: for one where
     orders go up and down. `with_seasonal`: for one with seasonal people. `with_lessons`: for one
     where people can teach each other. `with_carts`: for one where somebody says each morning
-    whether bikes may wait beside their machine."""
+    whether bikes may wait beside their machine. `with_reputation`: for one where late bikes cost
+    reputation."""
     first = with_more, with_sooner, with_stock, with_large
-    has = *first, with_waiting, with_season, with_seasonal, with_lessons, with_carts
+    then = with_waiting, with_season, with_seasonal, with_lessons, with_carts, with_reputation
+    has = *first, *then
     kinds = max((kind for kind, yes in enumerate(has, start=1) if yes), default=0)
     return Network(tuple(bikefactory_core.new_network(seed, kinds)))
 
@@ -254,6 +266,11 @@ def can_teach(network: Network) -> bool:
 def can_rule_the_carts(network: Network) -> bool:
     """Whether it has numbers for `CART_FACTS`. If not, no bike waits beside its machine."""
     return len(network.numbers) > len(bikefactory_core.network_first_sizes(8))
+
+
+def sees_the_reputation(network: Network) -> bool:
+    """Whether it has numbers for `REPUTATION_FACTS`."""
+    return len(network.numbers) > len(bikefactory_core.network_first_sizes(9))
 
 
 def learned_from_few(rule: "Rule") -> bool:

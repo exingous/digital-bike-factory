@@ -20,6 +20,7 @@ from bikefactory.rules import (
     ALL_FACTS,
     CART_FACTS,
     LESSON_FACTS,
+    REPUTATION_FACTS,
     SEASONAL_FACTS,
     Network,
     Rule,
@@ -198,7 +199,9 @@ def test_a_new_ai_begins_with_everybody_and_a_small_change_can_send_somebody_hom
     # Those who learned before this choice was there are in the second half.
     names, everybody = list(facts_in(factory)), [4, 4, 4, 4]
     first = begin_evolution(factory, 1).now.candidates[0]
-    later = SEASONAL_FACTS.keys() | LESSON_FACTS.keys() | CART_FACTS.keys()
+    later = (
+        SEASONAL_FACTS.keys() | LESSON_FACTS.keys() | CART_FACTS.keys() | REPUTATION_FACTS.keys()
+    )
     before = dict.fromkeys(ALL_FACTS.keys() - later, 1.0)
     new = new_network(1, with_seasonal=True)
     for rule in Weights(dict(zip(names, first, strict=True))), new:

@@ -10,6 +10,7 @@
 
 use crate::factory::{Factory, MINUTES_PER_DAY};
 use crate::floor::{Bike, BikeState, Floor};
+use crate::reputation::BEST;
 use crate::score::open_minutes_until;
 use crate::stock::{self, Delivery, MaterialNumbers};
 
@@ -173,6 +174,8 @@ pub struct Supply {
     pub free_room: f64,
     pub room_for_a_day: f64,
     pub season: u64,
+    /// Points, see `Floor::reputation`.
+    pub reputation_lost: f64,
 }
 
 impl Supply {
@@ -213,6 +216,7 @@ impl Supply {
                     0.0
                 },
                 bikes_a_day: about.bikes_a_day(floor.season),
+                reputation_lost: BEST - floor.reputation,
                 free_room: (warehouse - taken as f64).max(0.0) / warehouse,
                 room_for_a_day: about.cm3(a_day) as f64 / warehouse,
                 season: floor.season,

@@ -41,6 +41,12 @@ export const FACTS: Record<string, string> = {
     "how long rare material lasts",
   "too little of something is left for this bike": "material is missing",
   "days until enough of it is there": "days until material comes",
+  "share of the highest cost of being late that is reached": "what being late costs",
+  "due this week and not late yet": "due this week",
+  "price, compared with an average bike": "price of the bike",
+  "reputation lost": "reputation lost, same for every job",
+  "bikes of this week that are late already": "this week’s late bikes",
+  "bikes of this week that are still to finish in time": "due this week, still open",
 };
 
 /** The groups of the facts, in the order of the drawing. */

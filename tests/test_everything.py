@@ -12,6 +12,7 @@ from bikefactory.genetic import begin_evolution
 from bikefactory.learning import begin
 from bikefactory.rules import (
     ALL_FACTS,
+    REPUTATION_FACTS,
     ExpertSettings,
     Network,
     Rule,
@@ -57,6 +58,18 @@ CHOICES = {
     "carts: always 1": ["may wait beside"],
     "goes in too: always 1": ["goes in too"],  # only the mega factory has large machines
 }
+# And the facts about a late bike and about this week's reputation (D-066), which only say something
+# once bikes are late: after more than two weeks. Those about a job that are the same for every job
+# can't change which one a weighted sum picks, only what a network picks.
+SAME_FOR_EVERY_JOB = {
+    "reputation lost",
+    "bikes of this week that are late already",
+    "bikes of this week that are still to finish in time",
+}
+LATE = dict.fromkeys(REPUTATION_FACTS, ["start"]) | {
+    "reputation lost, for buying": ["bought"],
+    "seasonal people: reputation lost": ["asked for"],
+}
 
 
 def of_a_genetic_algorithm(fact: str) -> Iterator[Rule]:
@@ -69,7 +82,7 @@ def of_a_network(fact: str) -> Iterator[Rule]:
     """First a new one, then ones with one of the 16 numbers of this fact changed. The rows of the
     later facts are the last ones of a network, in the order of the facts."""
     # A score only goes down where the numbers of the next layer let it: with seed 1 they do.
-    numbers = new_network(1, with_carts=True).numbers
+    numbers = new_network(1, with_reputation=True).numbers
     yield Network(numbers)
     row = len(numbers) - 16 * (len(ALL_FACTS) - list(ALL_FACTS).index(fact))
     for place in range(row, row + 16):
@@ -89,13 +102,18 @@ def play(run: Run, rule: Rule) -> list[Event]:
 
 
 @pytest.mark.parametrize("learner", [of_a_genetic_algorithm, of_a_network])
-def test_each_new_choice_is_one_that_whoever_learns_can_see_and_make(
+def test_each_new_choice_and_fact_is_one_that_whoever_learns_can_see_and_use(
     learner: Callable[[str], Iterator[Rule]],
 ) -> None:
-    for fact, events in CHOICES.items():
-        # Tuning run 1 is a quiet season, so the season has something to say.
+    facts = CHOICES | LATE
+    if learner is of_a_genetic_algorithm:
+        facts = {fact: what for fact, what in facts.items() if fact not in SAME_FOR_EVERY_JOB}
+    for fact, events in facts.items():
+        # Tuning run 1 is a quiet season, so the season has something to say. Run 2 is a busy one,
+        # where bikes are late.
         factory = MEGA if fact.startswith("goes in too") else SMALL
-        run = Runs(factory, "tuning").run(1, days=2 if factory is MEGA else 5)
+        number, days = (2, 20) if fact in LATE else (1, 2 if factory is MEGA else 5)
+        run = Runs(factory, "tuning").run(number, days=days)
         rules = learner(fact)
         neutral = play(run, next(rules))
         unseen = set(events)
@@ -112,7 +130,7 @@ def test_each_new_choice_is_one_that_whoever_learns_can_see_and_make(
 @pytest.mark.parametrize("factory", [SMALL, MEGA], ids=["small", "mega"])
 def test_a_training_there_begins_with_numbers_for_every_choice(factory: Factory) -> None:
     network = begin(factory, seed=1).now.numbers
-    assert len(network) == len(new_network(1, with_carts=True).numbers)
+    assert len(network) == len(new_network(1, with_reputation=True).numbers)
     assert len(begin_evolution(factory, 1).now.candidates[0]) == len(ALL_FACTS)
 
 

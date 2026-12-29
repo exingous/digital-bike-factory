@@ -5,8 +5,8 @@
 //! is at least that high, so with 95 points 95% of the orders come. Every method meets the same orders
 //! with the same numbers, and loses only those that it deserves to lose.
 
-use crate::factory::MINUTES_PER_DAY;
-use crate::floor::{Bike, BikeState};
+use crate::factory::{Factory, MINUTES_PER_DAY};
+use crate::floor::{Bike, BikeState, Floor};
 use crate::made_up::WORKING_DAYS;
 use crate::money::MoneyNumbers;
 use crate::score::{Outcome, open_minutes_between};
@@ -14,6 +14,48 @@ use crate::score::{Outcome, open_minutes_between};
 pub const MINUTES_PER_WEEK: u64 = WORKING_DAYS * MINUTES_PER_DAY;
 /// Then every customer orders.
 pub const BEST: f64 = 100.0;
+
+/// What anybody in the factory can count about this week, for whoever chooses. All 0 without the rule.
+#[derive(Clone, Copy, Default)]
+pub struct ThisWeek {
+    /// Points below the best, since Monday morning.
+    pub lost: f64,
+    /// Bikes that were due this week and are late, out by now or not: share of the bikes of a usual week.
+    pub late: f64,
+    /// Due this week, not out yet and still in time: the same share.
+    pub open: f64,
+}
+
+impl ThisWeek {
+    pub fn count(factory: &Factory, floor: &Floor) -> ThisWeek {
+        let Some(rules) = &factory.numbers.reputation else {
+            return ThisWeek::default();
+        };
+        let (mut late, mut open) = (floor.out_late_this_week, 0_u64);
+        for &place in &floor.unfinished {
+            let bike = &floor.bikes[place];
+            if is_due_this_week(floor, bike) {
+                let is_late = is_late(bike, floor.now, factory.numbers.open_minutes);
+                *(if is_late { &mut late } else { &mut open }) += 1;
+            }
+        }
+        ThisWeek {
+            lost: BEST - floor.reputation,
+            late: late as f64 / rules.usual_week(),
+            open: open as f64 / rules.usual_week(),
+        }
+    }
+}
+
+/// Does this bike count for the reputation in the week that is going on?
+pub fn is_due_this_week(floor: &Floor, bike: &Bike) -> bool {
+    week_of(bike.order.deadline) == week_of(floor.now)
+}
+
+/// Out at this minute, or still in the factory then: is it late? The night doesn't count.
+pub fn is_late(bike: &Bike, minute: u64, open_each_day: u64) -> bool {
+    open_minutes_between(bike.order.deadline, minute, open_each_day) > 0
+}
 
 /// The part of the factory file about reputation, in points.
 #[derive(Clone)]

@@ -21,10 +21,11 @@ use crate::conversion::{Conversion, Exchange};
 use crate::factory::Factory;
 use crate::facts::things::Known;
 use crate::facts::{
-    AT_ONCE, BUYING_FACTS, BUYING_FACTS_WITH_SEASON, CART_FACTS, CONVERSION_FACTS,
-    CONVERSION_FACTS_WITH_SEASON, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK,
-    JOB_LATER_FACTS, Job, LESSON_FACTS, Lasts, Mending, Moment, NEXT_BIKE_FACTS, NextBike,
-    REPAIR_FACTS, REPAIR_LATER_FACTS, SEASONAL_FACTS, SOONER_FACTS, Shelves,
+    AT_ONCE, BUYING_FACTS, BUYING_FACTS_WITH_REPUTATION, BUYING_FACTS_WITH_SEASON, CART_FACTS,
+    CONVERSION_FACTS, CONVERSION_FACTS_WITH_SEASON, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE,
+    JOB_FACTS_WITH_REPUTATION, JOB_FACTS_WITH_STOCK, JOB_LATER_FACTS, Job, LESSON_FACTS, Lasts,
+    Mending, Moment, NEXT_BIKE_FACTS, NextBike, REPAIR_FACTS, REPAIR_LATER_FACTS, SEASONAL_FACTS,
+    SEASONAL_FACTS_WITH_REPUTATION, SOONER_FACTS, Shelves,
 };
 use crate::floor::Floor;
 use crate::later::{Ahead, repair_later};
@@ -146,7 +147,9 @@ impl Network {
     /// - after them maybe a row per fact about the season, for a conversion and then for buying;
     /// - after them maybe the first layer for the seasonal people, which starts at 0 too;
     /// - after them maybe the one for lessons, which starts at 0 too;
-    /// - after them maybe the one for the rule of the carts, which starts at 0 too.
+    /// - after them maybe the one for the rule of the carts, which starts at 0 too;
+    /// - after them maybe, where late bikes cost reputation: rows about the seasonal people, about a job
+    ///   and about buying.
     pub fn new(numbers: &[f32]) -> Result<Network, String> {
         let needed = first_sizes(0).len();
         let with_more = first_sizes(1).len();
@@ -158,6 +161,7 @@ impl Network {
         let with_seasonal = first_sizes(7).len();
         let with_lessons = first_sizes(8).len();
         let with_carts = first_sizes(9).len();
+        let with_reputation = first_sizes(10).len();
         let published = with_more - NEW_FACTS * UNITS;
         let known = [
             needed,
@@ -170,6 +174,7 @@ impl Network {
             with_seasonal,
             with_lessons,
             with_carts,
+            with_reputation,
             published,
         ];
         if !known.contains(&numbers.len()) {
@@ -178,7 +183,8 @@ impl Network {
                  {with_sooner} with express parts and calls too, or {with_stock} with stock too, or \
                  {with_large} with large machines too, or {with_waiting} with waiting too, or \
                  {with_season} with seasons too, or {with_seasonal} with seasonal people too, or \
-                 {with_lessons} with lessons too, or {with_carts} with the rule for the carts too",
+                 {with_lessons} with lessons too, or {with_carts} with the rule for the carts too, or \
+                 {with_reputation} with reputation too",
                 numbers.len()
             ));
         }
@@ -223,9 +229,12 @@ impl Network {
         let repair_later_facts = take(REPAIR_LATER_FACTS.len());
         conversion_facts.extend(take(CONVERSION_FACTS_WITH_SEASON.len()));
         buying_facts.extend(take(BUYING_FACTS_WITH_SEASON.len()));
-        let seasonal_facts = take(SEASONAL_FACTS.len());
+        let mut seasonal_facts = take(SEASONAL_FACTS.len());
         let lesson_facts = take(LESSON_FACTS.len());
         let cart_facts = take(CART_FACTS.len());
+        seasonal_facts.extend(take(SEASONAL_FACTS_WITH_REPUTATION.len()));
+        job_facts.extend(take(JOB_FACTS_WITH_REPUTATION.len()));
+        buying_facts.extend(take(BUYING_FACTS_WITH_REPUTATION.len()));
 
         let job_start = for_all[1];
         let mut repair_start = job_start;
@@ -356,12 +365,14 @@ impl Network {
         let known = self.knows().0;
         // It has a row of numbers for each fact that it learned from, and `read_facts` stops after the last.
         let (counts, more) = self.job_facts.split_at(known.len());
-        let (of_material, of_large) = more.split_at(more.len().min(JOB_FACTS_WITH_STOCK.len()));
+        let (of_material, more) = more.split_at(more.len().min(JOB_FACTS_WITH_STOCK.len()));
+        let (of_large, of_reputation) = more.split_at(more.len().min(JOB_FACTS_WITH_LARGE.len()));
         read_facts(units, known, counts, jobs);
         if let Some(lasts) = lasts {
             read_facts(units, JOB_FACTS_WITH_STOCK, of_material, lasts);
         }
         read_facts(units, JOB_FACTS_WITH_LARGE, of_large, jobs);
+        read_facts(units, JOB_FACTS_WITH_REPUTATION, of_reputation, jobs);
     }
 
     /// For why.rs: all that is known about each of these jobs.
@@ -499,6 +510,7 @@ impl Network {
         }
         let ways = Supply::both_ways(factory, floor, material)?;
         let known = BUYING_FACTS.iter().chain(BUYING_FACTS_WITH_SEASON);
+        let known = known.chain(BUYING_FACTS_WITH_REPUTATION);
         let scores = self.scores_of(&[0.0; UNITS], &self.buying_facts, known, &ways);
         let scores = [scores[0], scores[1]].map(f64::from);
         Some(buying::from_scores(factory, floor, material, scores))
@@ -524,7 +536,8 @@ impl Network {
         }
         let week = WeekToCome::new(factory, floor, asked)?;
         let counts = &self.seasonal_facts;
-        let score = self.scores_of(&[0.0; UNITS], counts, SEASONAL_FACTS, &[week])[0];
+        let known = SEASONAL_FACTS.iter().chain(SEASONAL_FACTS_WITH_REPUTATION);
+        let score = self.scores_of(&[0.0; UNITS], counts, known, &[week])[0];
         let score = f64::from((score - self.without_facts()) / YES);
         Some(seasonal::from_score(factory, asked, score))
     }
@@ -619,7 +632,8 @@ impl Network {
 
         let job_facts = self.knows().0;
         let (counts, more) = self.job_facts.split_at(job_facts.len());
-        let (of_material, of_large) = more.split_at(more.len().min(JOB_FACTS_WITH_STOCK.len()));
+        let (of_material, more) = more.split_at(more.len().min(JOB_FACTS_WITH_STOCK.len()));
+        let (of_large, of_reputation) = more.split_at(more.len().min(JOB_FACTS_WITH_LARGE.len()));
         let mut facts = Vec::new();
         add_signals(&mut facts, job_facts, counts, &known.job, &onwards);
         if let Some(lasts) = &known.lasts {
@@ -635,6 +649,13 @@ impl Network {
             &mut facts,
             JOB_FACTS_WITH_LARGE,
             of_large,
+            &known.job,
+            &onwards,
+        );
+        add_signals(
+            &mut facts,
+            JOB_FACTS_WITH_REPUTATION,
+            of_reputation,
             &known.job,
             &onwards,
         );
@@ -848,6 +869,12 @@ pub fn first_sizes(choices: usize) -> Vec<f64> {
         (of_kind(7, SEASONAL_FACTS.len()), 0.0),
         (of_kind(8, LESSON_FACTS.len()), 0.0),
         (of_kind(9, CART_FACTS.len()), 0.0),
+        (of_kind(10, SEASONAL_FACTS_WITH_REPUTATION.len()), 0.0),
+        (of_kind(10, JOB_FACTS_WITH_REPUTATION.len()), one_of(inputs)),
+        (
+            of_kind(10, BUYING_FACTS_WITH_REPUTATION.len()),
+            one_of(BUYING_FACTS.len()),
+        ),
     ];
     rows.into_iter()
         .flat_map(|(rows, size)| vec![size; rows * UNITS])
@@ -858,7 +885,8 @@ pub fn first_sizes(choices: usize) -> Vec<f64> {
 /// seasonal people, about lessons and about the rule of the carts. Nowhere if it learned without. See `MELTS`
 /// in learning.rs.
 pub fn that_melt(numbers: usize) -> Range<usize> {
-    first_sizes(6).len().min(numbers)..numbers
+    let end = first_sizes(9).len() + SEASONAL_FACTS_WITH_REPUTATION.len() * UNITS;
+    first_sizes(6).len().min(numbers)..end.min(numbers)
 }
 
 #[cfg(test)]
@@ -886,6 +914,7 @@ mod tests {
             free_room: luck.share(),
             room_for_a_day: 0.2 * luck.share(),
             season: 100,
+            reputation_lost: 0.0,
         };
         // 39 are more than are read at once, and the last 3 are no four.
         let options: Vec<Supply> = (0..39).map(|n| way(n % 3 == 0)).collect();

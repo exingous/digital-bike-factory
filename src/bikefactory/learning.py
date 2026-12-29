@@ -34,6 +34,7 @@ from bikefactory.rules import (
     can_wait,
     has_more_choices,
     learned_from_few,
+    sees_the_reputation,
     sees_the_season,
 )
 from bikefactory.runs import Runs
@@ -119,6 +120,15 @@ def begin(factory: Factory, seed: int, start: Network | None = None) -> Training
     knows = here = ""
     if start and learned_from_few(start):
         knows, here = "learned when only a few conversions were offered", "all of them are"
+    elif start and sees_the_reputation(start) != (factory.reputation is not None):
+        knows, here = (
+            ("learned where late bikes cost reputation", "they don't")
+            if sees_the_reputation(start)
+            else ("never learned what late bikes do to the reputation", "it has to see that")
+        )
+    # Whoever sees the reputation has numbers for all that follows, even where it isn't there.
+    elif start and sees_the_reputation(start):
+        pass
     elif start and can_rule_the_carts(start) != factory.bikes_may_wait_beside:
         knows, here = (
             ("learned where bikes may wait beside their machine", "they may not")

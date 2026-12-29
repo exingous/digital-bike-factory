@@ -16,7 +16,7 @@
 use crate::factory::{Factory, Shift};
 use crate::floor::{Bike, BikeState, Floor};
 use crate::made_up::WORKING_DAYS;
-use crate::reputation::MINUTES_PER_WEEK;
+use crate::reputation::{BEST, MINUTES_PER_WEEK};
 use crate::seasons::in_season;
 
 /// The part of the factory file about them.
@@ -99,6 +99,8 @@ pub struct WeekToCome {
     pub share_late: f64,
     pub is_next_week: bool,
     pub brings_orders: bool,
+    /// Points, see `Floor::reputation`.
+    pub reputation_lost: f64,
 }
 
 impl WeekToCome {
@@ -136,6 +138,7 @@ impl WeekToCome {
             share_late: late.count() as f64 / floor.unfinished.len().max(1) as f64,
             is_next_week: asked.week > this_week,
             brings_orders: has_orders(asked.week),
+            reputation_lost: BEST - floor.reputation,
         })
     }
 }

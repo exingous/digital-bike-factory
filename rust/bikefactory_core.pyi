@@ -468,6 +468,10 @@ def cart_facts() -> list[tuple[str, str, float, float, float]]:
     """The same for a morning, when somebody says whether bikes may wait beside their machine. They
     only count where that is asked."""
 
+def reputation_facts() -> list[tuple[str, str, float, float, float]]:
+    """Where late bikes cost reputation (D-066): about a week for seasonal people, about a job and
+    about buying."""
+
 def factory_mistakes(factory: object) -> list[tuple[str, str]]:
     """All that can't work in this factory, as `json` has read its file: where, and a sentence
     (src/check.rs)."""

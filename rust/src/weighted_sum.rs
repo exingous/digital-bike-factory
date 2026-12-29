@@ -9,10 +9,11 @@ use crate::choices::{Repair, Trio};
 use crate::conversion::{Conversion, Exchange};
 use crate::factory::Factory;
 use crate::facts::{
-    AT_ONCE, BUYING_FACTS, BUYING_FACTS_WITH_SEASON, CART_FACTS, CONVERSION_FACTS,
-    CONVERSION_FACTS_WITH_SEASON, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_STOCK,
-    JOB_LATER_FACTS, Job, LESSON_FACTS, Lasts, Mending, Moment, NEXT_BIKE_FACTS, NextBike,
-    REPAIR_FACTS, REPAIR_LATER_FACTS, SEASONAL_FACTS, SOONER_FACTS, Shelves,
+    AT_ONCE, BUYING_FACTS, BUYING_FACTS_WITH_REPUTATION, BUYING_FACTS_WITH_SEASON, CART_FACTS,
+    CONVERSION_FACTS, CONVERSION_FACTS_WITH_SEASON, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE,
+    JOB_FACTS_WITH_REPUTATION, JOB_FACTS_WITH_STOCK, JOB_LATER_FACTS, Job, LESSON_FACTS, Lasts,
+    Mending, Moment, NEXT_BIKE_FACTS, NextBike, REPAIR_FACTS, REPAIR_LATER_FACTS, SEASONAL_FACTS,
+    SEASONAL_FACTS_WITH_REPUTATION, SOONER_FACTS, Shelves,
 };
 use crate::floor::Floor;
 use crate::later::{Ahead, repair_later};
@@ -65,6 +66,10 @@ pub struct Weights {
     /// May bikes wait beside their machine today? Empty if they were learned where nobody asks that: then they
     /// may not.
     carts: Vec<f64>,
+    /// The three of where late bikes cost reputation. All empty for whoever learned without.
+    seasonal_with_reputation: Vec<f64>,
+    job_with_reputation: Vec<f64>,
+    buying_with_reputation: Vec<f64>,
 }
 
 impl Weights {
@@ -74,7 +79,8 @@ impl Weights {
     /// `JOB_FACTS_WITH_LARGE` and `NEXT_BIKE_FACTS`, and after them maybe those of `JOB_LATER_FACTS` and
     /// `REPAIR_LATER_FACTS`, and after them maybe those of `CONVERSION_FACTS_WITH_SEASON` and
     /// `BUYING_FACTS_WITH_SEASON`, and after them maybe those of `SEASONAL_FACTS`, and after them maybe those of `LESSON_FACTS`,
-    /// and after them maybe those of `CART_FACTS`. One too few would leave a fact out without a
+    /// and after them maybe those of `CART_FACTS`, and after them maybe those of the three lists
+    /// `..._WITH_REPUTATION`, the seasonal people first. One too few would leave a fact out without a
     /// word, so that is an error. So is a weight that is not a real number, as from a training gone
     /// wrong: such sums can't be compared.
     pub fn new(mut all: Vec<f64>) -> Result<Weights, String> {
@@ -89,6 +95,10 @@ impl Weights {
         let with_seasonal = with_season + SEASONAL_FACTS.len();
         let with_lessons = with_seasonal + LESSON_FACTS.len();
         let with_carts = with_lessons + CART_FACTS.len();
+        let with_reputation = with_carts
+            + SEASONAL_FACTS_WITH_REPUTATION.len()
+            + JOB_FACTS_WITH_REPUTATION.len()
+            + BUYING_FACTS_WITH_REPUTATION.len();
         let published = with_more - NEW_FACTS;
         let known = [
             facts,
@@ -101,6 +111,7 @@ impl Weights {
             with_seasonal,
             with_lessons,
             with_carts,
+            with_reputation,
             published,
         ];
         if !known.contains(&all.len()) {
@@ -110,7 +121,8 @@ impl Weights {
                  {with_sooner} with express parts and calls too, or {with_stock} with stock too, or \
                  {with_large} with large machines too, or {with_waiting} with waiting too, or \
                  {with_season} with seasons too, or {with_seasonal} with seasonal people too, or \
-                 {with_lessons} with lessons too, or {with_carts} with the rule for the carts too"
+                 {with_lessons} with lessons too, or {with_carts} with the rule for the carts too, or \
+                 {with_reputation} with reputation too"
             ));
         }
         if let Some(place) = all.iter().position(|weight| !weight.is_finite()) {
@@ -137,7 +149,11 @@ impl Weights {
         let one_for_each = BUYING_FACTS_WITH_SEASON.len();
         let mut seasonal = buying_in_season.split_off(buying_in_season.len().min(one_for_each));
         let mut lessons = seasonal.split_off(seasonal.len().min(SEASONAL_FACTS.len()));
-        let carts = lessons.split_off(lessons.len().min(LESSON_FACTS.len()));
+        let mut carts = lessons.split_off(lessons.len().min(LESSON_FACTS.len()));
+        let mut of_week = carts.split_off(carts.len().min(CART_FACTS.len()));
+        let one_for_each = SEASONAL_FACTS_WITH_REPUTATION.len();
+        let mut of_job = of_week.split_off(of_week.len().min(one_for_each));
+        let of_buying = of_job.split_off(of_job.len().min(JOB_FACTS_WITH_REPUTATION.len()));
         let repair = all.split_off(job_facts);
         Ok(Weights {
             job: all,
@@ -155,6 +171,9 @@ impl Weights {
             seasonal,
             lessons,
             carts,
+            seasonal_with_reputation: of_week,
+            job_with_reputation: of_job,
+            buying_with_reputation: of_buying,
         })
     }
 
@@ -241,6 +260,11 @@ pub fn buys(
         &mut all,
         sums(of_the_season, BUYING_FACTS_WITH_SEASON, &ways),
     );
+    let of_reputation = &weights.buying_with_reputation;
+    add_to(
+        &mut all,
+        sums(of_reputation, BUYING_FACTS_WITH_REPUTATION, &ways),
+    );
     Some(buying::from_scores(
         factory,
         floor,
@@ -260,7 +284,10 @@ pub fn seasonal_people(
         return None;
     }
     let week = WeekToCome::new(factory, floor, asked)?;
-    let score = sum(&weights.seasonal, SEASONAL_FACTS, week);
+    let of_reputation = &weights.seasonal_with_reputation;
+    let week = [week];
+    let score = sums(&weights.seasonal, SEASONAL_FACTS, &week)[0]
+        + sums(of_reputation, SEASONAL_FACTS_WITH_REPUTATION, &week)[0];
     Some(seasonal::from_score(factory, asked, score))
 }
 
@@ -333,6 +360,11 @@ fn sums_of_jobs(
     let jobs = moment.jobs(trios);
     let mut all = sums(&weights.job, known(weights).job, &jobs);
     add_to(&mut all, sums(&weights.large, JOB_FACTS_WITH_LARGE, &jobs));
+    let of_reputation = &weights.job_with_reputation;
+    add_to(
+        &mut all,
+        sums(of_reputation, JOB_FACTS_WITH_REPUTATION, &jobs),
+    );
     if !weights.material.is_empty() {
         let shelves = Shelves::new(factory, floor);
         let lasts: Vec<Lasts> = trios.iter().map(|trio| shelves.lasts(trio)).collect();
