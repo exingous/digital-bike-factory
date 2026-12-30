@@ -75,7 +75,9 @@ The small factory gets 250 bikes a day and builds about 210 (measured in E19-S02
 the report says for each week what was ordered, built and left. A quiet season loses about $20,000 a week, whoever runs it. The genetic algorithm of that night fails with few orders.
 A late bike loses 5% of its price for each working day, on the website too (E21-S05, D-071): the published methods earn the same.
 Leo, 2026-12-27: all the rules first, then one training. So stock, reputation, large machines, learned speeds, illness, lessons, waiting and buying machines are
-built one by one, each switched off in data/factory.json, and all go on together for the big training (E15-S10, E11-S05). Every rule ends up in Rust (D-068).
+built one by one, each switched off in data/factory.json, and all go on together for the big training (E15-S10, E11-S05). The rules of the business are in Rust now (D-068, E18-S11), in five PRs: orders and dates, money and
+stock, what is counted of a run, who can do what, the margin of error and what "Create my factory" decides. Only the search for the expert rule's settings stays in Python: moved, it would
+draw other random numbers. No test says who is hired or taught when a visitor changes the numbers: old and new code were compared once, 22,921 changes without a difference.
 What a factory file may say is checked in Rust now (E18-S10): the terminal and a web page refuse the same factories with the same words, which "create my factory" (E18-S04) needs.
 A visitor can make a factory of their own on the website (E18-S04): "Create my factory", from today's one or an empty hall, and watch it play with the expert rule. The network and the genetic
 algorithm don't run it, because every factory needs its own training (D-056). The hall can get its real size, and a table (`.csv`) with the orders
@@ -129,6 +131,8 @@ the network drawn with the signals of that choice. Not yet for repairs and purch
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-29 · A rule broken on purpose can loop for ever: a worker lost 1 h 50 on one. Give every
+  such run a time limit, and look at a quiet worker after half an hour.
 - 2026-12-28 · A PR on top of another one goes into the branch of that one, not into main, until its base is changed: PR 133 did. Look at the base before every merge.
 - 2026-12-28 · Before calling something a tie, look whether the margin is small enough to see what matters. 24 runs said -$64 ± 190 (and that was a third of the real amount); 96 said -$632 ± 274.
 - 2026-12-28 · An answer that can't go below nobody or above everybody is a trap for learning: past the edge all copies answer the same. Test a new choice with several seeds, and count how

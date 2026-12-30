@@ -4311,7 +4311,13 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Read the list, and `make check`",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       180
+      ],
+      "model": "sonnet"
+     }
     }
    ]
   },
