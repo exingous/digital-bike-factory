@@ -59,8 +59,7 @@ def play(run: Run, name: RuleName, rule: Rule | None = None) -> Played:
                 own[about.order].append(event)
             case BlockedEvent():
                 own[event.order].append(event)
-    factory = run.factory if run.factory.has_large_machines else None
-    journeys = [visits(order, own[order.id], factory) for order in orders]
+    journeys = [visits(order, own[order.id], run.factory) for order in orders]
     return Played(name, run, orders, simulation, journeys)
 
 
@@ -293,7 +292,11 @@ def what_happened(
                 after_repair[name] = unconverted[name]
 
     for step, name in enumerate(factory.steps):
-        room = factory.waiting_places(name)
+        # As many places for each machine of the step, and for one that takes several bikes, so many
+        # times that.
+        of_one = factory.waiting_places_per_machine.get(name)
+        bikes = sum(machine.bikes for machine in factory.machines if name in machine.steps)
+        room = None if of_one is None else of_one * bikes
         counts = zip(on_paper[step], on_the_way[step], taken[step], strict=True)
         states[f"area {step}"] = [
             f"{paper} {coming} {'true' if room is not None and there >= room else 'false'}"

@@ -39,7 +39,7 @@ use crate::sooner::{Help, Sooner};
 use std::ops::Range;
 
 /// In each of the two layers.
-const UNITS: usize = 16;
+pub(crate) const UNITS: usize = 16;
 
 /// One value for each unit of a layer. Or, in a network, how much one thing that is read counts
 /// for each of them.

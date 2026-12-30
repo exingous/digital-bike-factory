@@ -21,22 +21,7 @@ from bikefactory.aim import aim, refuse_what_played_for_points
 from bikefactory.factory import DataError, Factory, _load, _Record
 from bikefactory.generations import check_seed, play_generations, refusals_are_explained
 from bikefactory.genetic import JUDGING_WEEKS
-from bikefactory.rules import (
-    Method,
-    Network,
-    _fingerprint,
-    can_ask_for_people,
-    can_buy,
-    can_fill_up,
-    can_pay_for_sooner,
-    can_rule_the_carts,
-    can_teach,
-    can_wait,
-    has_more_choices,
-    learned_from_few,
-    sees_the_reputation,
-    sees_the_season,
-)
+from bikefactory.rules import Method, Network, _fingerprint
 from bikefactory.runs import Runs
 from bikefactory.simulator import HALF_OF_THE_CORES, Summary, play_many
 from bikefactory.training_file import refuse_another
@@ -116,101 +101,8 @@ class Training(_Record):
 
 
 def begin(factory: Factory, seed: int, start: Network | None = None) -> Training:
-    """A new training, from random numbers, or from a network that learned something before."""
-    knows = here = ""
-    if start and learned_from_few(start):
-        knows, here = "learned when only a few conversions were offered", "all of them are"
-    elif start and sees_the_reputation(start) != (factory.reputation is not None):
-        knows, here = (
-            ("learned where late bikes cost reputation", "they don't")
-            if sees_the_reputation(start)
-            else ("never learned what late bikes do to the reputation", "it has to see that")
-        )
-    # Whoever sees the reputation has numbers for all that follows, even where it isn't there.
-    elif start and sees_the_reputation(start):
-        pass
-    elif start and can_rule_the_carts(start) != factory.bikes_may_wait_beside:
-        knows, here = (
-            ("learned where bikes may wait beside their machine", "they may not")
-            if can_rule_the_carts(start)
-            else ("never learned whether bikes may wait beside", "it has to decide that")
-        )
-    # Whoever knows that has numbers for all that follows, even where it isn't there.
-    elif start and can_rule_the_carts(start):
-        pass
-    elif start and can_teach(start) != (factory.lessons is not None):
-        knows, here = (
-            ("learned where people teach each other", "they can't")
-            if can_teach(start)
-            else ("never learned who should teach whom", "it has to decide that")
-        )
-    # Whoever knows that has numbers for all that follows, even where it isn't there.
-    elif start and can_teach(start):
-        pass
-    elif start and can_ask_for_people(start) != (factory.seasonal_people is not None):
-        knows, here = (
-            ("learned with seasonal people", "there are none")
-            if can_ask_for_people(start)
-            else ("never learned how many seasonal people to ask for", "it has to decide that")
-        )
-    # Whoever knows that has numbers for all that follows, even where it isn't there.
-    elif start and can_ask_for_people(start):
-        pass
-    elif start and sees_the_season(start) != (factory.orders_vary is not None):
-        knows, here = (
-            ("learned with orders that go up and down", "every week brings as many")
-            if sees_the_season(start)
-            else ("never learned with orders that go up and down", "they do")
-        )
-    # Whoever sees the season has numbers for all that follows, even where it isn't there.
-    elif start and sees_the_season(start):
-        pass
-    elif start and can_wait(start) != factory.people_may_wait:
-        knows, here = (
-            ("learned to let people wait on purpose", "nobody may")
-            if can_wait(start)
-            else ("never learned to let people wait on purpose", "it has to decide that")
-        )
-    # Whoever knows how to wait has numbers for all that follows, even where it isn't there.
-    elif start and can_wait(start):
-        pass
-    elif start and can_fill_up(start) != factory.has_large_machines:
-        knows, here = (
-            ("learned with large machines", "there is none")
-            if can_fill_up(start)
-            else ("never learned with large machines", "there are some")
-        )
-    # Whoever knows large machines has numbers for all that follows, even where it isn't there.
-    elif start and can_fill_up(start):
-        pass
-    elif start and has_more_choices(start) != factory.has_more_choices:
-        knows, here = (
-            ("learned to convert machines", "none can be converted")
-            if has_more_choices(start)
-            else ("never learned to convert machines", "it has to decide that")
-        )
-    elif start and can_buy(start) != bool(factory.stock):
-        knows, here = (
-            ("learned to buy material", "all of it is always there")
-            if can_buy(start)
-            else ("never learned to buy material", "it has to decide that")
-        )
-    # Whoever can buy has numbers for this too, even where nothing like that is for sale.
-    elif start and not can_buy(start) and can_pay_for_sooner(start) != factory.has_sooner_for_money:
-        knows, here = (
-            ("learned to pay for a machine to work again sooner", "nothing like that is for sale")
-            if can_pay_for_sooner(start)
-            else (
-                "never learned to pay for a machine to work again sooner",
-                "it has to decide that",
-            )
-        )
-    if knows:
-        raise DataError(
-            f"The network to start from {knows}, but in this factory {here}. The facts that it "
-            "knows don't fit, so it can't go on learning here. Train a new one from nothing: "
-            "without --start-from"
-        )
+    """A new training, from random numbers, or from a network that learned something before. Rust
+    refuses one whose facts don't fit this factory (rust/src/who_can.rs)."""
     check_seed(seed)
     goes_on_with = None
     if start:

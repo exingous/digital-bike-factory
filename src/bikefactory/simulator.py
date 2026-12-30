@@ -24,7 +24,7 @@ from bikefactory.orders import (
     orders_in_a_row,
     weeks_of_orders,
 )
-from bikefactory.rules import Network, Rule, Weights
+from bikefactory.rules import Rule, rule_for_rust
 from bikefactory.stock import kinds
 
 USUAL_SEASON = bikefactory_core.USUAL_SEASON  # 100 percent of what is usual (D-072)
@@ -495,18 +495,6 @@ def play_many(
     """Every rule plays every run: `played[rule][run]`."""
     played = iter(play_games([(run, rule) for rule in rules for run in runs], cores))
     return [[next(played) for _ in runs] for _ in rules]
-
-
-def rule_for_rust(rule: Rule) -> "bikefactory_core._Rule":
-    match rule:
-        case str():
-            return rule
-        case Weights():
-            return rule.in_order()
-        case Network():
-            return {"numbers": rule.numbers}
-        case _:
-            return rule.model_dump()
 
 
 def factory_for_rust(factory: Factory) -> "bikefactory_core._Factory":

@@ -11,9 +11,9 @@ from test_web_page import ask_node, for_page, shorter
 
 from bikefactory.factory import load_factory
 from bikefactory.orders import MINUTES_PER_DAY
-from bikefactory.rules import Rule
+from bikefactory.rules import Rule, rule_for_rust
 from bikefactory.runs import Run, Runs
-from bikefactory.simulator import Event, JobEvent, LessonEvent, rule_for_rust
+from bikefactory.simulator import Event, JobEvent, LessonEvent
 from bikefactory.website_files import factory_for_page
 
 ROOT = Path(__file__).parents[1]

@@ -169,6 +169,24 @@ impl Large {
     }
 }
 
+/// The steps that a job does which begins with `first`, for one who reads what happened. A machine that does
+/// its steps in one go (`Large::last_step`) does all of them from there on that the bike needs; any other one
+/// step a job. `steps`: of the factory, in production order.
+pub fn steps_of_a_job(
+    steps: &[String],
+    of_machine: &[String],
+    in_one_go: bool,
+    of_model: &[String],
+    first: &str,
+) -> Vec<String> {
+    if !in_one_go {
+        return vec![first.to_string()];
+    }
+    let from_first = steps.iter().skip_while(|&step| step != first);
+    let both_have = |step: &&String| of_machine.contains(step) && of_model.contains(step);
+    from_first.filter(both_have).cloned().collect()
+}
+
 /// The large machines, each at its place in the factory file. Empty if there is none.
 pub fn ready(
     factory: &FactoryNumbers,

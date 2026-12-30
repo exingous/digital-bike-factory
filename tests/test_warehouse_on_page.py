@@ -12,9 +12,9 @@ from test_web_page import ask_node, for_page
 
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import MINUTES_PER_DAY, Day, bikes_in_a_row, bikes_of, orders_in_a_row
-from bikefactory.rules import method_called
+from bikefactory.rules import method_called, rule_for_rust
 from bikefactory.runs import Run, Runs
-from bikefactory.simulator import DeliveryEvent, MissingEvent, UsedEvent, rule_for_rust
+from bikefactory.simulator import DeliveryEvent, MissingEvent, UsedEvent
 from bikefactory.stock import kinds
 
 ROOT = Path(__file__).parents[1]

@@ -12,8 +12,7 @@ from test_whatif import file as slow_welding
 from bikefactory.absence import WITH_LESSONS, without
 from bikefactory.cli import main
 from bikefactory.factory import load_factory
-from bikefactory.rules import method_called
-from bikefactory.simulator import rule_for_rust
+from bikefactory.rules import method_called, rule_for_rust
 
 __all__ = ["slow_welding"]  # Each frame takes Ben or Cleo an hour, on one machine: 8 a day.
 

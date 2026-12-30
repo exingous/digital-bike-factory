@@ -121,10 +121,6 @@ class Machine(_Record):
         """All that it does. In the order of the file, not always that of the production."""
         return self.step, *self.also
 
-    @property
-    def is_large(self) -> bool:
-        return self != Machine(id=self.id, step=self.step)
-
 
 class Offer(Machine):
     """A machine that can be bought, or sold if the factory has such a one (D-058). `id` is what a
@@ -507,56 +503,19 @@ class Factory(_Record):
     def mechanics_can_be_called_in(self) -> bool:
         return self.mechanic_called_in is not None and self.mechanic_called_in.allowed
 
-    @property
-    def has_sooner_for_money(self) -> bool:
-        """Whether somebody can pay for a machine to work again sooner: for a van, or for a mechanic
-        who comes from home or stays."""
-        return (
-            self.parts_can_come_by_van or self.mechanics_can_be_called_in or self.mechanics_can_stay
-        )
-
-    @property
-    def has_large_machines(self) -> bool:
-        return any(machine.is_large for machine in self.machines)
-
-    @property
-    def has_more_choices(self) -> bool:
-        """Than which job and which repair comes next. Also where orders go up and down: whoever
-        learned to see that has numbers for all of them."""
-        buys = self.stock is not None
-        return (
-            self.machines_can_be_converted
-            or self.has_sooner_for_money
-            or buys
-            or self.has_large_machines
-            or self.people_may_wait
-            or self.bikes_may_wait_beside
-            or self.orders_vary is not None
-        )
-
     def seasonal_in(self, shift: str) -> tuple[str, ...]:
         """The seasonal people of this shift, in the order in which they come."""
         people = self.seasonal_people.people if self.seasonal_people else ()
         return tuple(name for name in people if self.workers[name].shift == shift)
 
     def steps_of_a_job(self, machine_id: str, first: str, model: str) -> tuple[str, ...]:
-        """The steps that a job does which begins with this one: several on a machine that does them
-        in one go."""
+        """The steps that a job does which begins with this one (rust/src/large.rs)."""
         machine = next(machine for machine in self.machines if machine.id == machine_id)
-        if not machine.in_one_go:
-            return (first,)
-        steps = self.steps[self.steps.index(first) :]
-        return tuple(s for s in steps if s in machine.steps and s in self.models[model].minutes)
-
-    def waiting_places(self, step: str) -> int | None:
-        """How many bikes can wait before this step; None: no limit. A machine for several bikes has
-        as many times the places, so that all that it can take have room before it."""
-        per_machine = self.waiting_places_per_machine.get(step)
-        if per_machine is None:
-            return None
-        return per_machine * sum(
-            machine.bikes for machine in self.machines if step in machine.steps
+        of_model = list(self.models[model].minutes)
+        steps = bikefactory_core.steps_of_a_job(
+            self.steps, machine.steps, machine.in_one_go, of_model, first
         )
+        return tuple(steps)
 
     @model_validator(mode="before")
     @classmethod

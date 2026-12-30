@@ -28,12 +28,11 @@ pub struct FactoryToLearn {
 }
 
 impl FactoryToLearn {
-    /// What there is to choose here beside the next job and the next repair, as one number. The ten
-    /// kinds are in the order of this list. Whoever learns where there is one of them also gets numbers for
-    /// all those before it.
-    pub fn kinds_of_choices(&self) -> usize {
+    /// Which choices there are here beside the next job and the next repair. The ten kinds are in the
+    /// order of this list: who_can.rs counts them so.
+    pub fn choices_there(&self) -> [bool; facts::KINDS_OF_CHOICES] {
         let factory = &self.numbers;
-        let there: [bool; facts::KINDS_OF_CHOICES] = [
+        [
             factory.conversions.is_some(),
             factory.express_parts.is_some()
                 || factory.mechanic_called_in.is_some()
@@ -46,7 +45,13 @@ impl FactoryToLearn {
             factory.lessons.is_some(),
             factory.bikes_may_wait_beside,
             factory.reputation.is_some(),
-        ];
+        ]
+    }
+
+    /// The same as one number: whoever learns where there is one of the kinds also gets numbers for all
+    /// those before it.
+    pub fn kinds_of_choices(&self) -> usize {
+        let there = self.choices_there();
         let last = there.iter().rposition(|&is_there| is_there);
         last.map_or(0, |place| place + 1)
     }

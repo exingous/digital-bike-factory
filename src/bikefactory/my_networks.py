@@ -11,8 +11,7 @@ from typing import Any
 
 from bikefactory.factory import DataError, load_factory
 from bikefactory.learning import Training
-from bikefactory.rules import FINGERPRINTS, Network, learned_in, what_it_cant_choose
-from bikefactory.simulator import rule_for_rust
+from bikefactory.rules import FINGERPRINTS, Network, learned_in, rule_for_rust, what_it_cant_choose
 from bikefactory.website_files import FACTORY
 
 MY_NETWORKS = Path("web/src/my-networks")  # relative to the repository root

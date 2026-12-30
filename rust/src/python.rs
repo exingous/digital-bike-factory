@@ -102,11 +102,12 @@ mod bikefactory_core {
     use crate::expert::ExpertSettings;
     use crate::express::ExpressPart;
     use crate::factory::{Breakdown, Factory, FactoryNumbers, Order};
-    use crate::facts::{FactNumbers, of_kind};
+    use crate::facts::{self, FactNumbers, of_kind};
     use crate::fingerprint;
     use crate::format;
     use crate::genetic::{self, Evolution};
     use crate::illness::Illness;
+    use crate::large;
     use crate::learning::{self, LearningNetwork};
     use crate::lessons;
     use crate::made_up::{self, BreakdownSize, Kind, LuckNumbers, Pool};
@@ -130,6 +131,7 @@ mod bikefactory_core {
     use crate::value::Value;
     use crate::waiting::Person;
     use crate::what_if::{self, Weeks};
+    use crate::who_can::{self, Chooser};
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
 
@@ -222,62 +224,15 @@ mod bikefactory_core {
         orders::weeks_of_orders(&brings_orders)
     }
 
-    /// The facts in the order of the weights: about a job, then about a repair.
+    /// The facts that come with this kind of choice, in the order of the weights. 0: about a job, then
+    /// about a repair. See `facts::of_kind`.
     #[pyfunction]
-    fn facts() -> Vec<FactNumbers> {
-        of_kind(0)
+    fn facts_of(kind: usize) -> Vec<FactNumbers> {
+        of_kind(kind)
     }
 
-    /// Those that come with each kind of choice, see `facts::of_kind`.
-    #[pyfunction]
-    fn more_facts() -> Vec<FactNumbers> {
-        of_kind(1)
-    }
-
-    #[pyfunction]
-    fn sooner_facts() -> Vec<FactNumbers> {
-        of_kind(2)
-    }
-
-    #[pyfunction]
-    fn stock_facts() -> Vec<FactNumbers> {
-        of_kind(3)
-    }
-
-    #[pyfunction]
-    fn large_facts() -> Vec<FactNumbers> {
-        of_kind(4)
-    }
-
-    #[pyfunction]
-    fn waiting_facts() -> Vec<FactNumbers> {
-        of_kind(5)
-    }
-
-    #[pyfunction]
-    fn season_facts() -> Vec<FactNumbers> {
-        of_kind(6)
-    }
-
-    #[pyfunction]
-    fn seasonal_facts() -> Vec<FactNumbers> {
-        of_kind(7)
-    }
-
-    #[pyfunction]
-    fn lesson_facts() -> Vec<FactNumbers> {
-        of_kind(8)
-    }
-
-    #[pyfunction]
-    fn cart_facts() -> Vec<FactNumbers> {
-        of_kind(9)
-    }
-
-    #[pyfunction]
-    fn reputation_facts() -> Vec<FactNumbers> {
-        of_kind(10)
-    }
+    #[pymodule_export]
+    const KINDS_OF_CHOICES: usize = facts::KINDS_OF_CHOICES;
 
     /// All that can't work in this factory, as its file describes it: where, and a sentence.
     #[pyfunction]
@@ -331,12 +286,6 @@ mod bikefactory_core {
             },
         );
         numbers.collect()
-    }
-
-    /// How large each number of a new network should typically be.
-    #[pyfunction]
-    fn network_first_sizes(choices: usize) -> Vec<f64> {
-        network::first_sizes(choices)
     }
 
     /// The score the network gives each option of one choice, see `Network::scores`.
@@ -498,6 +447,17 @@ mod bikefactory_core {
     }
 
     impl PythonRule {
+        fn chooser(&self) -> Chooser {
+            match self {
+                PythonRule::Simple(_) => Chooser::Simple,
+                PythonRule::Expert(settings) => Chooser::Expert {
+                    buys: settings.days_to_spare.is_some(),
+                },
+                PythonRule::WeightedSum(all) => Chooser::weights(all.len()),
+                PythonRule::Network { numbers } => Chooser::network(numbers.len()),
+            }
+        }
+
         fn into_rule(self) -> Result<Rule, String> {
             match self {
                 PythonRule::Simple(name) => Rule::simple(&name),
@@ -575,6 +535,53 @@ mod bikefactory_core {
     }
 
     #[pyfunction]
+    fn kinds_of_choices(py: Python<'_>, factory: Value) -> PyResult<usize> {
+        Ok(to_learn(py, factory)?.kinds_of_choices())
+    }
+
+    /// The questions of who_can.rs.
+    #[pyfunction]
+    fn can_choose(rule: PythonRule, choice: &str) -> bool {
+        rule.chooser().can_choose(choice)
+    }
+
+    #[pyfunction]
+    fn choices_left_out(
+        py: Python<'_>,
+        factory: Value,
+        rule: PythonRule,
+    ) -> PyResult<Vec<&'static str>> {
+        let there = to_learn(py, factory)?.choices_there();
+        Ok(rule.chooser().leaves_out(there))
+    }
+
+    #[pyfunction]
+    fn learned_from_few(rule: PythonRule) -> bool {
+        rule.chooser().learned_from_few()
+    }
+
+    #[pyfunction]
+    fn are_all_the_facts(names: Vec<String>) -> bool {
+        who_can::are_all_the_facts(&names)
+    }
+
+    #[pyfunction]
+    fn steps_of_a_job(
+        steps: Vec<String>,
+        of_machine: Vec<String>,
+        in_one_go: bool,
+        of_model: Vec<String>,
+        first: &str,
+    ) -> Vec<String> {
+        large::steps_of_a_job(&steps, &of_machine, in_one_go, &of_model, first)
+    }
+
+    #[pymodule_export]
+    const AIM: &str = training::AIM_NAME;
+    #[pymodule_export]
+    const NO_AIM: &str = training::NO_AIM;
+
+    #[pyfunction]
     fn are_todays_facts(fingerprint: &str) -> bool {
         fingerprint::are_todays_facts(fingerprint)
     }
@@ -611,6 +618,10 @@ mod bikefactory_core {
         start: Option<(String, Vec<f64>)>,
     ) -> PyResult<Value> {
         let factory = to_learn(py, factory)?;
+        if let Some((_, numbers)) = &start {
+            let why = who_can::why_it_cant_go_on(numbers.len(), factory.kinds_of_choices());
+            why.map_or(Ok(()), |why| Err(PyValueError::new_err(why)))?;
+        }
         let new = || {
             let choices = factory.kinds_of_choices();
             ("nothing".into(), learning::new_network(seed, choices))
