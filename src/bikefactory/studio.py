@@ -48,9 +48,9 @@ from bikefactory.learning import (
     load_training,
 )
 from bikefactory.my_networks import MY_NETWORKS, in_menu, put_in_menu, take_from_menu
-from bikefactory.rules import COURSE_FILE, Method, Network, learned_in
+from bikefactory.rules import COURSE_FILE, Method, Network, learned_in, rule_for_rust
 from bikefactory.runs import Runs, played_todays_runs
-from bikefactory.simulator import HALF_OF_THE_CORES, average, play_many, rule_for_rust
+from bikefactory.simulator import HALF_OF_THE_CORES, average, play_many
 from bikefactory.training_file import alone, in_training, let_others_go_first, save_training
 from bikefactory.website_files import factory_for_page
 

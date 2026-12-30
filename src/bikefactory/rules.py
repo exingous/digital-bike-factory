@@ -56,91 +56,34 @@ class ExpertSettings(_Record):
 
 _Weight = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 
-# What the AI sees of a job and of a repair (D-029): the group of each fact, by its name. The only
-# list of them is in rust/src/facts.rs.
-FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.facts()}
-# And of a new order and of a conversion, in a factory that has these choices (D-048).
-MORE_FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.more_facts()}
-# And of a machine that could work again sooner for money, by a van or by a mechanic who comes from
-# home or stays (D-051).
-SOONER_FACTS: Mapping[str, str] = {
-    name: group for name, group, *_ in bikefactory_core.sooner_facts()
-}
-# And of the material that a job needs, and of what could be bought (D-065).
-STOCK_FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.stock_facts()}
-# And of a job at a large machine, and of the next bike that could go into it (D-063).
-LARGE_FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.large_facts()}
-# And of a job or a repair that could also start later, where people may wait on purpose.
-WAITING_FACTS: Mapping[str, str] = {
-    name: group for name, group, *_ in bikefactory_core.waiting_facts()
-}
-# And of the season, for a conversion and for what to buy, where orders go up and down (D-072).
-SEASON_FACTS: Mapping[str, str] = {
-    name: group for name, group, *_ in bikefactory_core.season_facts()
-}
-# And of a week for which seasonal people can be asked (D-073).
-SEASONAL_FACTS: Mapping[str, str] = {
-    name: group for name, group, *_ in bikefactory_core.seasonal_facts()
-}
-# And of somebody who could learn along with a job (D-069).
-LESSON_FACTS: Mapping[str, str] = {
-    name: group for name, group, *_ in bikefactory_core.lesson_facts()
-}
-# And of a morning, when somebody says whether bikes may wait beside their machine (D-075).
-CART_FACTS: Mapping[str, str] = {name: group for name, group, *_ in bikefactory_core.cart_facts()}
-# And where late bikes cost reputation (D-066): about this week, and about what a late bike costs.
-REPUTATION_FACTS: Mapping[str, str] = {
-    name: group for name, group, *_ in bikefactory_core.reputation_facts()
-}
+# What the AI sees of each kind of choice (D-029), the group of each fact by its name. The only list
+# of them is in rust/src/facts.rs. 0: of a job and of a repair. Then one for each kind of choice.
+_OF_KIND: tuple[Mapping[str, str], ...] = tuple(
+    {name: group for name, group, *_ in bikefactory_core.facts_of(kind)}
+    for kind in range(bikefactory_core.KINDS_OF_CHOICES + 1)
+)
+FACTS = _OF_KIND[0]
+MORE_FACTS = _OF_KIND[1]  # of a new order and of a conversion (D-048)
+SOONER_FACTS = _OF_KIND[2]  # of a van, or a mechanic who comes from home or stays (D-051)
+STOCK_FACTS = _OF_KIND[3]  # of the material that a job needs, and of what to buy (D-065)
+LARGE_FACTS = _OF_KIND[4]  # of large machines (D-063)
+WAITING_FACTS = _OF_KIND[5]  # of a job or a repair that could also start later
+SEASON_FACTS = _OF_KIND[6]  # of orders that go up and down (D-072)
+SEASONAL_FACTS = _OF_KIND[7]  # of a week for which seasonal people can be asked (D-073)
+LESSON_FACTS = _OF_KIND[8]  # of somebody who could learn along with a job (D-069)
+CART_FACTS = _OF_KIND[9]  # of whether bikes may wait beside their machine (D-075)
+REPUTATION_FACTS = _OF_KIND[10]  # of the week, where late bikes cost reputation (D-066)
 # In the order in which Rust wants their weights.
 ALL_FACTS: Mapping[str, str] = {
-    **FACTS,
-    **MORE_FACTS,
-    **SOONER_FACTS,
-    **STOCK_FACTS,
-    **LARGE_FACTS,
-    **WAITING_FACTS,
-    **SEASON_FACTS,
-    **SEASONAL_FACTS,
-    **LESSON_FACTS,
-    **CART_FACTS,
-    **REPUTATION_FACTS,
-}
-
-# The genetic algorithm and the network in data/ learned before these facts were there. That is
-# how they are recognised, and rust/src/published.rs shows them fewer conversions. E11-S05 trains
-# them again. Then this goes, with `learned_from_few`, and what doesn't work without them.
-_SINCE_PUBLISHED = {
-    "share of its colour among the other bikes on their way to Paint",
-    "broken machines that the mechanic could repair instead",
-    "another machine that works stays at the old step",
+    name: group for of_kind in _OF_KIND for name, group in of_kind.items()
 }
 
 
 def facts_in(factory: Factory) -> Mapping[str, str]:
     """What the AI sees in this factory. Each of these groups comes with all those before it, also
     where there is nothing to see for one of them: then its facts say 0."""
-    reputed = factory.reputation is not None
-    beside = factory.bikes_may_wait_beside or reputed
-    teaches = factory.lessons is not None or beside
-    seasonal = factory.seasonal_people is not None or teaches
-    varies = factory.orders_vary is not None or seasonal
-    waits = factory.people_may_wait or varies
-    fills_up = factory.has_large_machines or waits
-    buys = bool(factory.stock) or fills_up
-    return {
-        **FACTS,
-        **(MORE_FACTS if factory.has_more_choices else {}),
-        **(SOONER_FACTS if factory.has_sooner_for_money or buys else {}),
-        **(STOCK_FACTS if buys else {}),
-        **(LARGE_FACTS if fills_up else {}),
-        **(WAITING_FACTS if waits else {}),
-        **(SEASON_FACTS if varies else {}),
-        **(SEASONAL_FACTS if seasonal else {}),
-        **(LESSON_FACTS if teaches else {}),
-        **(CART_FACTS if beside else {}),
-        **(REPUTATION_FACTS if reputed else {}),
-    }
+    kinds = bikefactory_core.kinds_of_choices(factory.model_dump(mode="json"))
+    return {name: group for of_kind in _OF_KIND[: kinds + 1] for name, group in of_kind.items()}
 
 
 _FACTS_HAVE_CHANGED = "The facts have changed since the training, so train again"
@@ -161,22 +104,8 @@ class Weights(RootModel[Mapping[str, _Weight]]):
 
     @model_validator(mode="after")
     def _one_for_each_fact(self) -> "Weights":
-        odd = self.root.keys() ^ FACTS.keys()
-        # `^`: what is only in one of the two. The published ones miss a fact about jobs too.
-        more, published = MORE_FACTS.keys(), MORE_FACTS.keys() ^ _SINCE_PUBLISHED
-        with_sooner = more | SOONER_FACTS.keys()
-        with_stock = with_sooner | STOCK_FACTS.keys()
-        with_large = with_stock | LARGE_FACTS.keys()
-        with_waiting = with_large | WAITING_FACTS.keys()
-        with_season = with_waiting | SEASON_FACTS.keys()
-        with_seasonal = with_season | SEASONAL_FACTS.keys()
-        with_lessons = with_seasonal | LESSON_FACTS.keys()
-        with_carts = with_lessons | CART_FACTS.keys()
-        with_reputation = with_carts | REPUTATION_FACTS.keys()
-        first = more, with_sooner, with_stock, with_large
-        then = with_waiting, with_season, with_seasonal, with_lessons, with_carts, with_reputation
-        known = *first, *then, published
-        if odd and odd not in known:
+        if not bikefactory_core.are_all_the_facts(list(self.root)):
+            odd = self.root.keys() ^ FACTS.keys()  # `^`: what is only in one of the two
             raise ValueError(f"missing or unknown: {', '.join(sorted(odd))}. {_OTHER_FACTS}")
         return self
 
@@ -221,68 +150,6 @@ def new_network(
     return Network(tuple(bikefactory_core.new_network(seed, kinds)))
 
 
-def has_more_choices(network: Network) -> bool:
-    """Whether it has numbers for `MORE_FACTS`: it can convert machines."""
-    return len(network.numbers) > len(bikefactory_core.network_first_sizes(0))
-
-
-def can_pay_for_sooner(network: Network) -> bool:
-    """Whether it has numbers for `SOONER_FACTS`. If not, it never pays."""
-    return len(network.numbers) > len(bikefactory_core.network_first_sizes(1))
-
-
-def can_buy(network: Network) -> bool:
-    """Whether it has numbers for `STOCK_FACTS`. If not, the simple rule buys for it."""
-    return len(network.numbers) > len(bikefactory_core.network_first_sizes(2))
-
-
-def can_fill_up(network: Network) -> bool:
-    """Whether it has numbers for `LARGE_FACTS`. If not, it puts as many bikes as it can into a
-    large machine."""
-    return len(network.numbers) > len(bikefactory_core.network_first_sizes(3))
-
-
-def can_wait(network: Network) -> bool:
-    """Whether it has numbers for `WAITING_FACTS`. If not, nobody waits on purpose."""
-    return len(network.numbers) > len(bikefactory_core.network_first_sizes(4))
-
-
-def sees_the_season(network: Network) -> bool:
-    """Whether it has numbers for `SEASON_FACTS`. If not, it chooses as if every season were a usual
-    one, but for what it sees of the orders that have come."""
-    return len(network.numbers) > len(bikefactory_core.network_first_sizes(5))
-
-
-def can_ask_for_people(network: Network) -> bool:
-    """Whether it has numbers for `SEASONAL_FACTS`. If not, all seasonal people come."""
-    return len(network.numbers) > len(bikefactory_core.network_first_sizes(6))
-
-
-def can_teach(network: Network) -> bool:
-    """Whether it has numbers for `LESSON_FACTS`. If not, nobody teaches anybody."""
-    return len(network.numbers) > len(bikefactory_core.network_first_sizes(7))
-
-
-def can_rule_the_carts(network: Network) -> bool:
-    """Whether it has numbers for `CART_FACTS`. If not, no bike waits beside its machine."""
-    return len(network.numbers) > len(bikefactory_core.network_first_sizes(8))
-
-
-def sees_the_reputation(network: Network) -> bool:
-    """Whether it has numbers for `REPUTATION_FACTS`."""
-    return len(network.numbers) > len(bikefactory_core.network_first_sizes(9))
-
-
-def learned_from_few(rule: "Rule") -> bool:
-    """Whether it learned before the orders were as they are now (D-061), and when only a few
-    conversions were offered. It still gets only those."""
-    if isinstance(rule, Weights):
-        return {**FACTS, **MORE_FACTS}.keys() - rule.root.keys() == _SINCE_PUBLISHED
-    now = len(bikefactory_core.network_first_sizes(1))
-    then = now - 16 * len(_SINCE_PUBLISHED)  # 16 numbers for each fact
-    return isinstance(rule, Network) and len(rule.numbers) == then
-
-
 # Who chooses: the name of a rule without settings, or what the others need.
 Rule = (
     Literal["oldest-first", "closest-deadline", "quickest-first"]
@@ -292,35 +159,32 @@ Rule = (
 )
 
 
+def rule_for_rust(rule: Rule) -> "bikefactory_core._Rule":
+    match rule:
+        case str():
+            return rule
+        case Weights():
+            return rule.in_order()
+        case Network():
+            return {"numbers": rule.numbers}
+        case _:
+            return rule.model_dump()
+
+
+# Who can do what is said in rust/src/who_can.rs. Here are only the questions, and the words.
+
+
+def learned_from_few(rule: Rule) -> bool:
+    """Whether it learned before the orders were as they are now (D-061), and when only a few
+    conversions were offered. It still gets only those (rust/src/published.rs)."""
+    return bikefactory_core.learned_from_few(rule_for_rust(rule))
+
+
 def can_choose(rule: Rule, facts: str) -> bool:
     """Whether it has an answer of its own to the questions about these facts: "conversion",
     "sooner for money", "buying", "goes in too", "job later", "repair later", "seasonal people",
-    "lessons" or "carts". Whoever has none converts no machine, pays for no help, lets nobody wait,
-    teaches nobody, lets no bike wait beside its machine and has all seasonal people come: no other
-    rule answers instead. Only what to buy is
-    then left to the simple rule, and a large machine is filled up. The rules that learn nothing
-    always do that last one, and ask for enough people."""
-    match rule:
-        case Weights():
-            return facts in {ALL_FACTS[name] for name in rule.root}
-        case Network():
-            answers = {
-                "sooner for money": can_pay_for_sooner,
-                "buying": can_buy,
-                "goes in too": can_fill_up,
-                "job later": can_wait,
-                "repair later": can_wait,
-                "seasonal people": can_ask_for_people,
-                "lessons": can_teach,
-                "carts": can_rule_the_carts,
-            }
-            return answers.get(facts, has_more_choices)(rule)
-        case ExpertSettings() if facts in ("repair later", "lessons"):
-            return False  # its mechanics never wait, and it teaches nobody (D-069)
-        case ExpertSettings():
-            return facts != "buying" or rule.days_to_spare is not None
-        case _:
-            return facts in ("goes in too", "seasonal people")
+    "lessons" or "carts"."""
+    return bikefactory_core.can_choose(rule_for_rust(rule), facts)
 
 
 def what_it_cant_choose(rule: Rule, factory: Factory) -> str:
@@ -333,31 +197,28 @@ def what_it_cant_choose(rule: Rule, factory: Factory) -> str:
             "due within hours. And a machine could only be converted where the expert rule finds "
             "that sensible, so it still only gets to choose among those conversions."
         )
-    asked = {
-        "convert a machine": ("conversion", factory.machines_can_be_converted),
-        "pay to have a machine back sooner": ("sooner for money", factory.has_sooner_for_money),
-        "let people wait on purpose": ("job later", factory.people_may_wait),
-        "let anybody learn along": ("lessons", factory.lessons is not None),
-        "let finished bikes wait beside their machine": ("carts", factory.bikes_may_wait_beside),
+    left = bikefactory_core.choices_left_out(factory.model_dump(mode="json"), rule_for_rust(rule))
+    never = {
+        "conversion": "convert a machine",
+        "sooner for money": "pay to have a machine back sooner",
+        "job later": "let people wait on purpose",
+        "lessons": "let anybody learn along",
+        "carts": "let finished bikes wait beside their machine",
     }
-    cant = [
-        what
-        for what, (facts, is_asked) in asked.items()
-        if is_asked and not can_choose(rule, facts)
-    ]
+    cant = [what for choice, what in never.items() if choice in left]
     if cant:
         why = "It never learned to" if isinstance(rule, Weights | Network) else "It has no rule to"
         text.append(f"{why} {' or to '.join(cant)}, so it never does.")
-    if factory.seasonal_people and not can_choose(rule, "seasonal people"):
+    if "seasonal people" in left:
         text.append("It never learned how many seasonal people to ask for, so they all come.")
-    if factory.stock and not can_choose(rule, "buying"):
+    if "buying" in left:
         text.append(
             "It never learned to buy material or to see how much is left, so the simple rule buys "
             "for it."
             if isinstance(rule, Weights | Network)
             else "It has no rule of its own to buy material, so the simple rule buys for it."
         )
-    if factory.has_large_machines and not can_choose(rule, "goes in too"):
+    if "goes in too" in left:
         text.append(
             "It never learned with large machines. It sees that more bikes win more points there, "
             "but not how many people come or how full the machine is. So it always fills it up, "

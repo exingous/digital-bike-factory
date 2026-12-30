@@ -12,7 +12,6 @@ from bikefactory.cli import main
 from bikefactory.factory import DataError, load_factory
 from bikefactory.genetic import begin_evolution
 from bikefactory.rules import (
-    ALL_FACTS,
     NETWORK_FILE,
     Network,
     Rule,
@@ -67,8 +66,7 @@ def test_a_new_ai_lets_everything_be_and_a_small_change_is_not_enough_for_a_yes(
         week.play(rule)
         return asked & {event.what for event in week.log()}
 
-    names = list(ALL_FACTS)
-    assert names == list(facts_in(factory))
+    names = list(facts_in(factory))  # all but those about reputation: there is none here
     # Ten of each, because some would say no by luck.
     for candidate in begin_evolution(factory, 1).now.candidates[:10]:
         assert said_yes_to(Weights(dict(zip(names, candidate, strict=True)))) == set()
@@ -122,7 +120,9 @@ def test_the_network_scores_each_option_beside_the_average_of_all_as_decided() -
     luck = random.Random("no number is 0")
     numbers = [luck.gauss(0, 0.3) for _ in new_network(1).numbers]
     for are_repairs in (False, True):
-        seen = sum((group == "repair") == are_repairs for _, group, *_ in bikefactory_core.facts())
+        seen = sum(
+            (group == "repair") == are_repairs for _, group, *_ in bikefactory_core.facts_of(0)
+        )
         options = [[luck.uniform(-2, 4) for _ in range(seen)] for _ in range(43)]
         scores = bikefactory_core.network_scores(
             numbers, are_repairs, [f for facts in options for f in facts]

@@ -144,6 +144,7 @@ from bikefactory.simulator import (
     draw_breakdowns,
     draw_illnesses,
     draw_variation,
+    factory_for_rust,
     play_many,
 )
 from bikefactory.stock import kinds
@@ -183,7 +184,7 @@ def _by_step(factory: Factory, header: str, rows: Mapping[str, Mapping[str, floa
 
 
 def _room(factory: Factory) -> str:
-    places = {step: factory.waiting_places(step) for step in factory.steps}
+    places = dict(zip(factory.steps, factory_for_rust(factory)["places"], strict=True))
     if not any(places.values()):
         return "Any number of bikes can wait before a step."
     room = ", ".join(f"{step} {places[step] or 'no limit'}" for step in places)

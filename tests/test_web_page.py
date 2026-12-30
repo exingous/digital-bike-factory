@@ -62,6 +62,7 @@ from bikefactory.rules import (
     Weights,
     method_called,
     new_network,
+    rule_for_rust,
 )
 from bikefactory.runs import Kind, Pool, Run, Runs, luck_for_rust, training
 from bikefactory.simulator import (
@@ -81,7 +82,6 @@ from bikefactory.simulator import (
     colours_of,
     draw_variation,
     factory_for_rust,
-    rule_for_rust,
     run_for_rust,
 )
 from bikefactory.stock import kinds

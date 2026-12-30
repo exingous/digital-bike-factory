@@ -9,9 +9,9 @@ from test_web_page import ask_node, for_page, shorter
 
 from bikefactory.factory import load_factory
 from bikefactory.orders import MINUTES_PER_DAY, orders_in_a_row
-from bikefactory.rules import ExpertSettings, load_expert
+from bikefactory.rules import ExpertSettings, load_expert, rule_for_rust
 from bikefactory.runs import Run, Runs
-from bikefactory.simulator import BlockedEvent, Event, JobEvent, RideEvent, rule_for_rust
+from bikefactory.simulator import BlockedEvent, Event, JobEvent, RideEvent
 from bikefactory.website_files import factory_for_page
 
 ROOT = Path(__file__).parents[1]

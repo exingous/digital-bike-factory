@@ -41,8 +41,11 @@ const KEPT: [&str; 5] = [
 ];
 pub type Played = [f64; KEPT.len()];
 
-/// What everybody plays for (D-046): the profit, by its place in `KEPT`.
+/// What everybody plays for (D-046): the profit, by its place in `KEPT`. If they play for something else one
+/// day, it changes here. The reports of Python ask for its name.
 const AIM: usize = 0;
+pub const AIM_NAME: &str = KEPT[AIM];
+pub const NO_AIM: &str = "this factory file has no \"money\", so nobody can play for profit in it";
 
 /// Somebody who plays, by the numbers of the network or of the candidate, and on which runs.
 pub struct Player {
@@ -99,9 +102,7 @@ impl Training {
         generations: u64,
     ) -> Result<Training, String> {
         if factory.numbers.money.is_none() {
-            return Err(
-                "this factory file has no \"money\", so nobody can play for profit in it".into(),
-            );
+            return Err(NO_AIM.into());
         }
         let learner = factory.learner_of(file)?;
         let mut training = Training {

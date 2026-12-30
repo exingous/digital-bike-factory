@@ -65,6 +65,7 @@ pub mod waiting;
 pub mod warehouse;
 pub mod weighted_sum;
 pub mod what_if;
+pub mod who_can;
 pub mod why;
 
 // `cfg` leaves a file out of the build unless its feature (see Cargo.toml) is switched on.

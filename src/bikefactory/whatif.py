@@ -10,9 +10,9 @@ import bikefactory_core
 
 from bikefactory.factory import DataError, Factory
 from bikefactory.money import cents, money_of
-from bikefactory.rules import Rule
+from bikefactory.rules import Rule, rule_for_rust
 from bikefactory.runs import WEEKS, luck_for_rust
-from bikefactory.simulator import factory_for_rust, rule_for_rust
+from bikefactory.simulator import factory_for_rust
 from bikefactory.text import amount, table
 
 GAMES_AT_ONCE = 20  # for each core. After them Ctrl+C can stop it

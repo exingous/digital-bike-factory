@@ -336,10 +336,8 @@ class _TrainingFile(TypedDict):
 class _Network(TypedDict):
     numbers: Sequence[float]  # in the order of src/network.rs
 
-# A name, the settings of the expert rule (src/expert.rs), one weight for each of `facts()`,
-# maybe of `more_facts()`, then maybe of `sooner_facts()`, then maybe of `stock_facts()`, then maybe
-# of `large_facts()`, then maybe of `waiting_facts()`, then maybe of `season_facts()`, then maybe
-# of `seasonal_facts()` and then maybe of `lesson_facts()`, or a network.
+# A name, the settings of the expert rule (src/expert.rs), one weight for each fact of
+# `facts_of(0)`, then maybe of `facts_of(1)` and so on, or a network.
 _Rule = str | Mapping[str, float] | Sequence[float] | _Network
 
 class _Tried(TypedDict):
@@ -429,48 +427,10 @@ class _Skills(TypedDict):
     other_mechanics: Sequence[str]  # of the shift. Empty for anybody else
     few_know: Sequence[_FewKnow]  # the steps that only one or two of the shift know, or nobody
 
-def facts() -> list[tuple[str, str, float, float, float]]:
-    """What the AI sees of a job, then of a repair (src/facts.rs): name, group, what the number is
-    divided by, lowest and highest value."""
-
-def more_facts() -> list[tuple[str, str, float, float, float]]:
-    """The same for a conversion. They only count where machines can be converted."""
-
-def sooner_facts() -> list[tuple[str, str, float, float, float]]:
-    """The same for a machine that could work again sooner for money. They only count where there
-    are express parts, or where a mechanic can be called in or stay."""
-
-def stock_facts() -> list[tuple[str, str, float, float, float]]:
-    """The same for the material that a job needs, and for what could be bought. They only count
-    where there is stock."""
-
-def large_facts() -> list[tuple[str, str, float, float, float]]:
-    """The same for a job at a large machine, and for the next bike that could go in. They only
-    count where there are such machines."""
-
-def waiting_facts() -> list[tuple[str, str, float, float, float]]:
-    """The same for a job that could also start later, then for a repair. They only count where
-    people may wait on purpose."""
-
-def season_facts() -> list[tuple[str, str, float, float, float]]:
-    """What the season says about a conversion, then about buying. They only count where orders go
-    up and down."""
-
-def seasonal_facts() -> list[tuple[str, str, float, float, float]]:
-    """The same for a week for which seasonal people can be asked. They only count where there are
-    some."""
-
-def lesson_facts() -> list[tuple[str, str, float, float, float]]:
-    """The same for somebody who could learn along with a job. They only count where there are
-    lessons."""
-
-def cart_facts() -> list[tuple[str, str, float, float, float]]:
-    """The same for a morning, when somebody says whether bikes may wait beside their machine. They
-    only count where that is asked."""
-
-def reputation_facts() -> list[tuple[str, str, float, float, float]]:
-    """Where late bikes cost reputation (D-066): about a week for seasonal people, about a job and
-    about buying."""
+def facts_of(kind: int) -> list[tuple[str, str, float, float, float]]:
+    """What the AI sees of this kind of choice (src/facts.rs): name, group, what the number is
+    divided by, lowest and highest value. 0: of a job, then of a repair. The others only count where
+    the factory has that kind of choice, or one after it (src/training_file.rs)."""
 
 def factory_mistakes(factory: object) -> list[tuple[str, str]]:
     """All that can't work in this factory, as `json` has read its file: where, and a sentence
@@ -501,11 +461,6 @@ def play_games(runs: Sequence[Simulation], rules: Sequence[_Rule], cores: int) -
     """The first run played with the first rule, the second with the second, and so on. Plays copies
     of the runs, on several cores at once."""
 
-def network_first_sizes(choices: int) -> list[float]:
-    """How large each number of a new network should typically be (src/network.rs). `choices`: it
-    has numbers for so many of the kinds in `kinds_of_choices` (src/training_file.rs), from the
-    first one on."""
-
 def network_scores(
     numbers: Sequence[float],
     are_repairs: bool,
@@ -524,6 +479,33 @@ def factory_fingerprint(factory: object) -> str:
 
 def facts_fingerprint(factory: object) -> str:
     """The same for the facts that whoever learns in this factory gets to see."""
+
+def kinds_of_choices(factory: object) -> int:
+    """The last kind of choice that there is in this factory, 0 to `KINDS_OF_CHOICES`."""
+
+def can_choose(rule: _Rule, choice: str) -> bool:
+    """Whether it has an answer of its own to the questions about these facts (src/who_can.rs)."""
+
+def choices_left_out(factory: object, rule: _Rule) -> list[str]:
+    """Of the choices that the factory asks for, those that the rule has no answer to."""
+
+def learned_from_few(rule: _Rule) -> bool:
+    """Whether it learned before D-052 (src/published.rs)."""
+
+def are_all_the_facts(names: Sequence[str]) -> bool:
+    """Whether a file of weights names all the facts that somebody can have learned."""
+
+def is_large(machine: object) -> bool:
+    """Whether this machine of a factory file does more than an ordinary one (src/check.rs)."""
+
+def steps_of_a_job(
+    steps: Sequence[str],
+    of_machine: Sequence[str],
+    in_one_go: bool,
+    of_model: Sequence[str],
+    first: str,
+) -> list[str]:
+    """The steps that a job does which begins with `first` (src/large.rs)."""
 
 def are_todays_facts(fingerprint: str) -> bool:
     """Whether the program still shows them, in this factory or in another."""
@@ -558,6 +540,9 @@ MOST_BIKES_IN_AN_ORDER: int  # also of one in a day file
 WEEKS: int  # with new orders, one after the other, in each made-up run
 DAYS_TO_FINISH: int  # after them, without new orders
 USUAL_SEASON: int  # what it brings, in percent: 100
+KINDS_OF_CHOICES: int  # beside the next job and the next repair
+AIM: str  # what everybody plays for, by its name
+NO_AIM: str  # the sentence for a factory in which nobody can
 OPEN_TRAININGS: str  # the environment variable that says how many trainings are open
 
 class PoolError(RuntimeError):

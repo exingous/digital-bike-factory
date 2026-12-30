@@ -42,6 +42,14 @@ const SCALES_THEN: &[(&str, f64, (f64, f64))] = &[
     ("how busy the old step is without the machine for a day", 1.0, (0.0, 4.0)),
 ];
 
+/// Of all the facts that they learned from, for a file of weights, where each has its name.
+pub fn names_of_the_facts() -> std::collections::BTreeSet<&'static str> {
+    let jobs = JOB_FACTS_THEN.iter().map(|fact| fact.name);
+    let repairs = REPAIR_FACTS_THEN.iter().map(|fact| fact.name);
+    let conversions = FACTS_ABOUT_CONVERSIONS_THEN.iter().map(|fact| fact.name);
+    jobs.chain(repairs).chain(conversions).collect()
+}
+
 // `LazyLock` makes each list once, when somebody asks for it first.
 pub static JOB_FACTS_THEN: LazyLock<Vec<Fact<Job>>> =
     LazyLock::new(|| then(&JOB_FACTS[..JOB_FACTS_KNOWN_THEN]));

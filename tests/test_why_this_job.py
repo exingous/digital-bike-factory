@@ -9,9 +9,9 @@ from test_web_page import ask_node, for_page, website_week, with_large, with_wai
 
 from bikefactory.factory import Factory
 from bikefactory.orders import Day, bikes_in_a_row
-from bikefactory.rules import ALL_FACTS, load_network, new_network
+from bikefactory.rules import ALL_FACTS, load_network, new_network, rule_for_rust
 from bikefactory.runs import Run
-from bikefactory.simulator import JobEvent, rule_for_rust
+from bikefactory.simulator import JobEvent
 
 ROOT = Path(__file__).parents[1]
 pytestmark = pytest.mark.usefixtures("browser_version")

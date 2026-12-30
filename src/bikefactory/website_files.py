@@ -30,11 +30,12 @@ from bikefactory.rules import (
     load_genetic,
     load_network_and_note,
     method_called,
+    rule_for_rust,
     what_it_cant_choose,
     when_it_waits,
 )
 from bikefactory.runs import WEEKS, Runs
-from bikefactory.simulator import average, play_many, rule_for_rust
+from bikefactory.simulator import average, play_many
 
 # Relative to the repository root.
 FACTORY = Path("data/factory.json")

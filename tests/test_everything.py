@@ -41,7 +41,7 @@ def test_the_file_with_everything_switches_on_every_rule_that_a_factory_can_have
     assert factory.conversions
     [family] = factory.conversions.families
     assert set(family) == {"Decals", "Drivetrain", "Assemble"}
-    assert factory.has_large_machines == (factory is MEGA)
+    assert any(machine.is_large for machine in factory.machines) == (factory is MEGA)
 
 
 # Each choice that came after the first two: a fact that says nothing but "this choice is asked", or
