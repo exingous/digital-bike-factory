@@ -25,6 +25,7 @@ from bikefactory.rules import (
     COURSE_FILE,
     NETWORK_FILE,
     Network,
+    Rule,
     RuleName,
     learned_from_few,
     learned_in,
@@ -39,6 +40,8 @@ from bikefactory.simulator import average, play_many
 
 # Relative to the repository root.
 FACTORY = Path("data/factory-with-everything.json")
+# The terminal's factory, which "Create my factory" starts from too.
+BASE = Path("data/factory.json")
 MEGA_FACTORY = Path("data/mega-factory.json")
 FOLDER = Path("web/src/files")
 # The weeks that say what the network brings, on the first page. Visitors watch the first of them.
@@ -63,10 +66,7 @@ def website_files() -> Mapping[str, str]:
                 **({"gain": gain_over_expert(factory)} if name == "network" else {}),
                 "name": name,
                 "title": ABOUT[name].title[0].upper() + ABOUT[name].title[1:],
-                "rule": rule_for_rust(method_called(name, factory).rule),
-                "cant": what_it_cant_choose(method_called(name, factory).rule, factory),
-                "waits": when_it_waits(method_called(name, factory).rule, factory),
-                "otherOrders": learned_from_few(method_called(name, factory).rule),
+                **_method_for_page(name, factory),
             }
             for name in get_args(RuleName)
         ],
@@ -75,6 +75,24 @@ def website_files() -> Mapping[str, str]:
     files["final.json"] = final_for_page()
     return {
         name: json.dumps(content, separators=(",", ":")) + "\n" for name, content in files.items()
+    }
+
+
+def _method_for_page(name: RuleName, factory: Factory) -> dict[str, object]:
+    """How one of them plays `factory`. The expert rule was tuned for that one alone: the mega
+    factory and a factory of one's own get the published one, and the small one gets `inSmall`."""
+    here = _plays(method_called(name, factory).rule, factory)
+    if name != "expert":
+        return here
+    return _plays(method_called(name).rule, load_factory(BASE)) | {"inSmall": here}
+
+
+def _plays(rule: Rule, factory: Factory) -> dict[str, object]:
+    return {
+        "rule": rule_for_rust(rule),
+        "cant": what_it_cant_choose(rule, factory),
+        "waits": when_it_waits(rule, factory),
+        "otherOrders": learned_from_few(rule),
     }
 
 

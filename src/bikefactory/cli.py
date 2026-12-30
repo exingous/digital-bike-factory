@@ -726,7 +726,7 @@ def _advice(args: argparse.Namespace) -> str:
 
 def _whatif(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
-    methods = [method_called("expert", factory), method_called("network")]
+    methods = [method_called(name, factory) for name in ("expert", "network")]
     rules = [method.rule for method in methods]
     if args.week:
         names = [method.name for method in methods]

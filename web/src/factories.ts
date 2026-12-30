@@ -60,8 +60,12 @@ export async function open(
   choice: { week: number; who?: string | null },
   isWanted = () => true,
 ): Promise<Shown | undefined> {
-  // A network or a genetic algorithm only knows the factory that it learned in (D-060).
-  const methods = size === "small" ? all : all.filter(({ name }) => name === "expert");
+  // A network or a genetic algorithm only knows the factory that it learned in (D-060). And the expert rule was
+  // tuned for the small one: any other gets it as published.
+  const methods =
+    size === "small"
+      ? all.map(({ inSmall, ...method }) => ({ ...method, ...inSmall }))
+      : all.filter(({ name }) => name === "expert");
   const weeks = new Weeks(factory, methods);
   const who = methods.find(({ name }) => name === choice.who)?.name ?? about(size).first;
   const first = await weeks.play({ week: weeks.first(choice.week), who }, isWanted);
