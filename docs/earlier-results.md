@@ -94,4 +94,3 @@ factory where any number of bikes could wait. Its expert rule had 88% of the ord
 with little room, has 94% on single days (300 made-up ones that it was not tuned on). So the network now
 has much harder opponents. Details: [the prototype's notes](../research_notes/prototype-large-factory/README.md).
 Clickable sketch of the future page: download and open [docs/preview.html](preview.html).
-
