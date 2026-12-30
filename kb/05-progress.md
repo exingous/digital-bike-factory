@@ -109,7 +109,11 @@ A boss sees a training on the page as it goes, round by round, and watches the o
 While the week runs, a boss types or loads new orders and is told when they are ready and what they bring, looks through all orders, and reads what each person
 does now and next; the list says so when the next job is not decided yet (E18-S07). In the own factory whoever learned there runs it beside the expert rule.
 Where late bikes cost reputation, the learners see how this week stands and what a late bike really costs until day 10 (PR 171). The commands of the big training
-are in docs/big-training.md, tried in both factories; don't start before E15-S10 is done.
+are in docs/big-training.md, tried in both factories. E15-S10 is done: Leo can start the small factory (E11-S05), about 26 hours on 8 cores.
+There is money to win above the tuned expert rule in the small factory: a player that looks ahead earns $596 ± 387 a week more (40 runs), mostly by asking for fewer
+seasonal people; for no other choice was a gain shown, and the mega factory was not measured (research_notes/look-ahead). In tiny trainings the network's steps by rank
+beat plain dollars by $7,953 ± 7,449 a week, so rank stays. After 6 generations the networks still order material by express on most days, $1,000 to 4,800 a week: look at
+that first in the trained ones. A run of the mega factory takes 36 to 52% less time for the learners, with the same choices (PR 177); its 5 days are to be measured again.
 A click on a person says what they can do and who can take over, and plays the same weeks without them (E20-S02). With the network in charge Noah
 leaving costs $31,818 ± 884 a week, and Nora learning Sand saves $24,159 ± 735 of it. The wage goes on, so nobody looks like money to save (D-064).
 Finished bikes may wait beside their machine when somebody says so in the morning (E15-S12, D-075), in data/factory-with-bikes-beside.json: with the

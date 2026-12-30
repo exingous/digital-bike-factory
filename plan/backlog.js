@@ -3605,7 +3605,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory train all` with a tiny training, and the table of what there is to win over the expert rule",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       177
+      ],
+      "model": "sonnet",
+      "tokens": 1326000
+     }
     },
     {
      "id": "E15-S13",
