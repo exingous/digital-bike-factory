@@ -6,7 +6,7 @@
 
 [![The factory in 3D on a Wednesday afternoon. A neural network runs it, and its profit stands next to that of the expert rule](docs/website.jpg)](https://exingous.github.io/digital-bike-factory/)
 
-30 machines, 40 workers in two shifts, about 1,000 bikes a week. More than a thousand times a day somebody has to decide which
+30 machines, 40 workers in two shifts, about 1,000 bikes a week, with busy and quiet seasons. More than a thousand times a day somebody has to decide which
 worker makes which bike on which machine, what to repair first and what to buy. Here a neural network decides. Nobody
 showed it how: it started with random numbers and learned only by running the factory again and again.
 
@@ -50,7 +50,7 @@ The factory, its orders and its prices are made up. The numbers compare ways to 
 
 ## How it works
 
-1. **A simulator in Rust** plays three weeks in a fraction of a second: ten steps, little room between them, carts, paint colours,
+1. **A simulator in Rust** plays three weeks in about a second: ten steps, little room between them, carts, paint colours,
    breakdowns, stock that takes days to arrive, people who only know some steps, seasons, and customers who stay away after
    late orders. The same code runs in the terminal and in the browser, with the same result to the cent.
 2. **A neural network learns by reinforcement.** In each generation 120 slightly changed copies run the same weeks, and the network

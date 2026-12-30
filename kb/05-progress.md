@@ -105,8 +105,8 @@ algorithm choose whom, what and when; the report and the 3D show it (the learner
 `bikefactory whatif` breaks machines, lets people be ill or leave and adds rush orders, and says what that costs a week with the expert rule and the network (E07-S02).
 On the page a visitor breaks a machine, sends somebody home for the day or adds rush orders at any minute, and takes each change back (E06-S07). It shows the money
 of all these weeks with and without, for who runs the factory and for the expert rule. It is one run, so luck plays a part: `whatif` without `--week` compares many.
-The first page plays by itself and says in one sentence what the network brings: $18,823 ± 488 more than the expert rule in 3 weeks, over 100 made-up order books that
-nobody learned from (E06-S08). The published expert rule was tuned before the last changes of that factory, so this may flatter the network until E11-S05.
+The first page plays by itself and says in one sentence what the network brings: $4,156 ± 633 a week more than the expert rule, over 100 made-up order books that
+nobody learned from (E06-S08).
 A boss sees a training on the page as it goes, round by round, and watches the own factory run as after any round of it (E18-S06).
 While the week runs, a boss types or loads new orders and is told when they are ready and what they bring, looks through all orders, and reads what each person
 does now and next; the list says so when the next job is not decided yet (E18-S07). In the own factory whoever learned there runs it beside the expert rule.
@@ -121,7 +121,9 @@ the network earns $37,021 a week and the expert rule $32,688: +$4,333 ± 735, a 
 genetic algorithm tie (+$1,015 ± 1,128). In hard weeks the network ties with the expert rule and wins against the genetic algorithm (+$12,202 ± 10,378), whose trainings end very
 differently there. Test weeks 601 to 900 are used up. Where it comes from (network 1 on 32 tuning runs): $3,025 ± 1,038 a week less for seasonal people, $2,312 ± 440 less paint thrown away, no
 express parts; hardly any express material. The gain is far above the $596 that the look-ahead player found, so that one was only a lower limit. Trained on two Macs, which work out exactly the same.
-Still open in E11-S05: the website and `--rule network` use the networks from before, the methods against the choices by hand, and the other points of the story.
+The website and the terminal use these networks since then: the page shows data/factory-with-everything.json, `--rule` takes the methods made for the factory asked, and a panel shows the final
+test, 10 against 10. The README begins with what this is and whether it works; older results are in docs/earlier-results.md, all commands in docs/commands.md. "Create my factory" still begins with data/factory.json.
+Still open in E11-S05: the methods against the choices by hand, a website week in which an express part comes, and the fit of the training room.
 A click on a person says what they can do and who can take over, and plays the same weeks without them (E20-S02). With the network in charge Noah
 leaving costs $31,818 ± 884 a week, and Nora learning Sand saves $24,159 ± 735 of it. The wage goes on, so nobody looks like money to save (D-064).
 Finished bikes may wait beside their machine when somebody says so in the morning (E15-S12, D-075), in data/factory-with-bikes-beside.json: with the
@@ -129,7 +131,7 @@ expert rule +$1,018 ± 233 a week in the small factory. The page says today's ru
 The website has two factories (E19-S03): a menu in the title goes from the small one to the mega factory, a large hall in 3D with robots, a paint tunnel and assembly stations. The expert rule runs it, because
 no network has learned there yet: 3 do in the big training (D-037). It loads only for whoever opens it, and stays smooth.
 One sees the warehouse (E21-S04): shelves behind the hall that are as full as it is, a truck when something is delivered, a sign when a material is missing. The reputation stands beside the
-profit, and a click says which late orders changed it. Only in a factory with these rules, for example `data/factory-with-stock.json`, not in the published week yet.
+profit, and a click says which late orders changed it. Only in a factory with these rules, as the small one of the website.
 Measured (E15-S12, research_notes/carts): of all rules for the carts only one is worth building, a finished bike that may wait beside its machine (D-075).
 One can ask the network why (E06-S05): a click on a machine or a bike, "Why this one?", and one measured sentence, the points of the best five jobs, what the expert rule would have picked, and one click further
 the network drawn with the signals of that choice. Not yet for repairs and purchases.
