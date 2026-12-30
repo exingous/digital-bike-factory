@@ -128,6 +128,18 @@ impl Floor {
         }
         earlier
     }
+
+    /// The unfinished bikes in runs: bikes of one order that come one after the other and look the same, as
+    /// for `equal_before`. What can be seen of the first of a run holds for each of them. In a large
+    /// factory a run has 3 bikes on average.
+    pub fn equal_runs(&self) -> impl Iterator<Item = &[usize]> {
+        self.unfinished.chunk_by(|&one, &next| {
+            let (bike, after) = (&self.bikes[one], &self.bikes[next]);
+            after.same_order_before == Some(one)
+                && after.state == bike.state
+                && after.has_material_until == bike.has_material_until
+        })
+    }
 }
 
 /// Where bikes wait for one step (D-030).

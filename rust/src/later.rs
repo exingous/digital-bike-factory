@@ -112,13 +112,12 @@ impl<'a> Ahead<'a> {
             coming: Vec::new(),
             large: Vec::new(),
         };
-        let unfinished = floor.unfinished.iter();
-        ahead.coming = unfinished.filter_map(|&bike| ahead.comes(bike)).collect();
+        // Bikes of a run are in the same state: if the first of them doesn't come, none does.
+        let runs = moment.runs().iter();
+        let coming = runs.flat_map(|run| run.iter().map_while(|&bike| ahead.comes(bike)));
+        ahead.coming = coming.collect();
         if factory.has_large_machines() {
-            let waiting = alike(floor);
-            let machines = 0..floor.machines.len();
-            let large = machines.filter_map(|it| ahead.large_soon(it, &waiting));
-            ahead.large = large.collect();
+            ahead.large = ahead.large_machines_soon(&alike(factory, floor, moment.runs()));
         }
         ahead
     }
@@ -169,8 +168,40 @@ impl<'a> Ahead<'a> {
         self.factory.colour_from(machine, step, order)
     }
 
-    /// `None` for an ordinary machine, and as long as no bike waits for this one. `waiting`: see
-    /// `alike`.
+    /// The large machines that bikes wait for. `waiting`: see `alike`.
+    ///
+    /// Machines of one kind wait for the same bikes and the same people. So that is worked out once for
+    /// them: only when the machine itself is free is its own.
+    fn large_machines_soon(&self, waiting: &[Alike]) -> Vec<LargeSoon> {
+        let (factory, floor) = (self.factory, self.floor);
+        let steps_of = |machine: usize| factory.steps_of(machine, &floor.machines[machine]);
+        // One machine of each kind, and what was found for it.
+        let mut kinds: Vec<(usize, Option<LargeSoon>)> = Vec::new();
+        let mut all = Vec::new();
+        for machine in 0..floor.machines.len() {
+            // The steps too: a machine that was taken out does none.
+            let is_like_it = |(other, _): &&(usize, Option<LargeSoon>)| {
+                factory.are_alike(floor, *other, machine) && steps_of(*other) == steps_of(machine)
+            };
+            let found = match kinds.iter().find(is_like_it) {
+                Some(&(_, found)) => found,
+                None => {
+                    let found = self.large_soon(machine, waiting);
+                    kinds.push((machine, found));
+                    found
+                }
+            };
+            all.extend(found.map(|soon| LargeSoon {
+                machine,
+                starts_in: soon.starts_in.max(self.machines[machine]),
+                ..soon
+            }));
+        }
+        all
+    }
+
+    /// `None` for an ordinary machine, and as long as no bike waits for this one. It starts when enough
+    /// people are free: whether the machine is, is not looked at here.
     fn large_soon(&self, machine: usize, waiting: &[Alike]) -> Option<LargeSoon> {
         let room = self.factory.bikes_at_once(machine);
         let needs = self.factory.people_needed(machine);
@@ -203,7 +234,7 @@ impl<'a> Ahead<'a> {
             machine,
             step,
             lacks: needs as f64 - are_free as f64,
-            starts_in: people_in.max(self.machines[machine]),
+            starts_in: people_in,
             filled: bikes.min(room) as f64 / room as f64,
         })
     }
@@ -269,34 +300,52 @@ impl<'a> Ahead<'a> {
 
 /// The bikes that wait for a step and have the material for it, counted by step, model and colour: for
 /// every large machine, those that are alike go in together or not at all.
-fn alike(floor: &Floor) -> Vec<Alike> {
+fn alike(factory: &Factory, floor: &Floor, runs: &[&[usize]]) -> Vec<Alike> {
+    let base_minutes = &factory.numbers.base_minutes;
+    let (models, steps) = (base_minutes.len(), base_minutes[0].len());
     let mut all: Vec<Alike> = Vec::new();
+    // The place in `all` of each step, model and colour that has one: so it is found at once, and not
+    // by looking through `all` for each bike.
+    let mut places: Vec<Option<usize>> = Vec::new();
     // Mostly one or two materials, or none.
     let is_short = |stock: &&InStock| !stock.missing_for.is_empty();
     let short: Vec<&InStock> = floor.stock.iter().filter(is_short).collect();
-    for &place in &floor.unfinished {
+    for &run in runs {
+        let place = run[0];
         let bike = &floor.bikes[place];
         let (BikeState::WaitingFor { step } | BikeState::Paused { step, .. }) = bike.state else {
             continue;
         };
-        // The list is in order of arrival, so looking in it is quick.
-        let is_in = |stock: &&InStock| stock.missing_for.binary_search(&place).is_ok();
-        if short.iter().any(is_in) {
+        // The lists of those without material name each bike. They are in order of arrival, so looking
+        // in one is quick.
+        let has_it = |place: &&usize| {
+            let is_in = |stock: &&InStock| stock.missing_for.binary_search(place).is_ok();
+            !short.iter().any(is_in)
+        };
+        let there = if short.is_empty() {
+            run.len()
+        } else {
+            run.iter().filter(has_it).count()
+        };
+        if there == 0 {
             continue;
         }
-        let kind = |place: usize| {
-            let order = &floor.bikes[place].order;
-            (order.model, order.colour)
-        };
-        let is_alike = |other: &&mut Alike| other.step == step && kind(other.first) == kind(place);
-        // From the end: bikes that are alike often come one after the other.
-        match all.iter_mut().rev().find(is_alike) {
-            Some(alike) => alike.bikes += 1,
-            None => all.push(Alike {
-                step,
-                first: place,
-                bikes: 1,
-            }),
+        // Each step, model and colour has a number of its own. 0 stands for no colour.
+        let colour = bike.order.colour.map_or(0, |colour| colour + 1);
+        let kind = (colour * models + bike.order.model) * steps + step;
+        if places.len() <= kind {
+            places.resize(kind + 1, None);
+        }
+        match places[kind] {
+            Some(found) => all[found].bikes += there,
+            None => {
+                places[kind] = Some(all.len());
+                all.push(Alike {
+                    step,
+                    first: place,
+                    bikes: there,
+                });
+            }
         }
     }
     all

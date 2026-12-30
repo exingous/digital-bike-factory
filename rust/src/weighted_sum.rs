@@ -318,13 +318,7 @@ pub fn choose_job(weights: &Weights, factory: &Factory, floor: &Floor, trios: &[
     if trios.len() == 1 {
         return 0; // nothing to compare: saves time
     }
-    let sums = sums_of_jobs(
-        weights,
-        factory,
-        floor,
-        &Moment::of_jobs(factory, floor, trios),
-        trios,
-    );
+    let sums = sums_of_jobs(weights, &Moment::of_jobs(factory, floor, trios), trios);
     highest(trios, &sums, names_of_a_job)
 }
 
@@ -341,7 +335,7 @@ pub fn job_or_wait(
     let moment = Moment::of_jobs(factory, floor, trios);
     let ahead = Ahead::new(factory, floor, &moment);
     let is_later = |trio: &Trio| sum(&weights.job_later, JOB_LATER_FACTS, ahead.job(trio)) > 0.0;
-    let sums = sums_of_jobs(weights, factory, floor, &moment, trios);
+    let sums = sums_of_jobs(weights, &moment, trios);
     highest_now(trios, &sums, names_of_a_job, is_later)
 }
 
@@ -350,13 +344,7 @@ fn names_of_a_job(trio: &Trio) -> (usize, usize, usize) {
 }
 
 /// Adds up all that is known about each job.
-fn sums_of_jobs(
-    weights: &Weights,
-    factory: &Factory,
-    floor: &Floor,
-    moment: &Moment,
-    trios: &[Trio],
-) -> Vec<f64> {
+fn sums_of_jobs(weights: &Weights, moment: &Moment, trios: &[Trio]) -> Vec<f64> {
     let jobs = moment.jobs(trios);
     let mut all = sums(&weights.job, known(weights).job, &jobs);
     add_to(&mut all, sums(&weights.large, JOB_FACTS_WITH_LARGE, &jobs));
@@ -366,7 +354,7 @@ fn sums_of_jobs(
         sums(of_reputation, JOB_FACTS_WITH_REPUTATION, &jobs),
     );
     if !weights.material.is_empty() {
-        let shelves = Shelves::new(factory, floor);
+        let shelves = Shelves::new(moment);
         let lasts: Vec<Lasts> = trios.iter().map(|trio| shelves.lasts(trio)).collect();
         add_to(
             &mut all,

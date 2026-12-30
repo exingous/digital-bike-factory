@@ -753,6 +753,9 @@ pub struct Moment<'a> {
     late_bikes: f64,
     week: ThisWeek,
     minutes_out: Vec<f64>,
+    /// `Floor::equal_runs`, found once for the choice: whoever goes through all the bikes again looks at
+    /// one of each run. The floor can't change as long as the `Moment` borrows it.
+    runs: Vec<&'a [usize]>,
 }
 
 impl Moment<'_> {
@@ -780,6 +783,8 @@ impl Moment<'_> {
         for step in steps {
             pressing[step] = Some(0.0);
         }
+        // Many bikes in a row can be equal: what they bring is worked out once.
+        let runs: Vec<&[usize]> = floor.equal_runs().collect();
         let mut moment = Moment {
             factory,
             floor,
@@ -790,21 +795,18 @@ impl Moment<'_> {
             go_to_paint: Vec::new(),
             all_the_work: 0.0,
             late_bikes: 0.0,
-            week: ThisWeek::count(factory, floor),
+            week: ThisWeek::count(factory, floor, runs.iter().copied()),
             minutes_out: minutes_out(factory, floor),
+            runs: Vec::new(),
         };
         moment.count_machines();
         moment.count_workers();
         moment.count_places();
-        // Many bikes in a row can be equal: what they bring is worked out once.
-        let bikes = &floor.bikes;
-        let are_equal = |&one: &usize, &next: &usize| {
-            bikes[next].same_order_before == Some(one) && bikes[next].state == bikes[one].state
-        };
-        for equal in floor.unfinished.chunk_by(are_equal) {
-            let brings = moment.look_at(&bikes[equal[0]]);
+        for equal in &runs {
+            let brings = moment.look_at(&floor.bikes[equal[0]]);
             moment.add(&brings, equal.len());
         }
+        moment.runs = runs;
         for (step, pressing) in moment.steps.iter_mut().zip(&mut moment.pressing) {
             step.work_waiting /= step.capacity();
             if let Some(pressing) = pressing {
@@ -952,6 +954,11 @@ impl Moment<'_> {
     /// Opening minutes from now; below 0 for a time that is past. The night doesn't count.
     fn minutes_until(&self, minute: u64) -> f64 {
         open_minutes_until(minute, self.factory.numbers.open_minutes) as f64 - self.open_until_now
+    }
+
+    /// See the field.
+    pub fn runs(&self) -> &[&[usize]] {
+        &self.runs
     }
 
     /// For how many opening minutes each machine is out, see `outlook::minutes_out`.
@@ -1206,22 +1213,23 @@ pub struct Shelves<'a> {
 }
 
 impl Shelves<'_> {
-    pub fn new<'a>(factory: &'a Factory, floor: &'a Floor) -> Shelves<'a> {
+    pub fn new<'a>(moment: &Moment<'a>) -> Shelves<'a> {
+        let (factory, floor) = (moment.factory, moment.floor);
         let stock = factory.numbers.stock.iter();
         let mut materials: Vec<_> = (stock.flat_map(|stock| &stock.materials))
             .map(|about| (about, 0))
             .collect();
-        // Without stock there is nothing to count.
-        let bikes = if materials.is_empty() {
+        // Without stock there is nothing to count. Equal bikes need the same.
+        let runs: &[_] = if materials.is_empty() {
             &[]
         } else {
-            &floor.unfinished[..]
+            &moment.runs
         };
-        for &place in bikes {
-            let bike = &floor.bikes[place];
+        for equal in runs {
+            let bike = &floor.bikes[equal[0]];
             if is_on_the_floor(factory, bike) {
                 for (about, needed) in &mut materials {
-                    *needed += still_needs(about, bike);
+                    *needed += still_needs(about, bike) * equal.len() as u64;
                 }
             }
         }
@@ -1719,16 +1727,25 @@ mod tests {
         );
     }
 
-    /// What many jobs share is worked out once, what equal bikes bring too, and some things only for the
-    /// steps that somebody asks about. That saves time, and may never change a number, not even its last
-    /// digit: that can change a choice.
+    /// What many jobs share is worked out once, equal bikes are counted together, and some things are only
+    /// worked out for the steps that somebody asks about. That saves time, and may never change a number, not
+    /// even its last digit: that can change a choice.
     #[test]
     fn a_job_looks_the_same_to_the_ai_as_if_everything_were_worked_out_for_it_alone() {
-        let (mut numbers, mut floor) = (factory().numbers, floor());
-        // The free red booth, and a tunnel instead of the free blue one.
-        numbers.large_machines = Some(vec![tunnels(None).remove(1)]);
+        let (factory, mut floor) = with_stock();
+        let mut numbers = factory.numbers;
+        // The free red booth, and two large tunnels: one instead of the free blue booth.
+        let tunnel = |it| LargeNumbers { bikes: 20, ..it };
+        let two = tunnels(None).into_iter().skip(1).step_by(2);
+        numbers.large_machines = Some(two.map(tunnel).collect());
+        numbers.reputation = Some(ReputationRules {
+            starts_at: 100.0,
+            falls_if_all_are_late: 25.0,
+            rises_if_none_is_late: 2.0,
+            bikes_per_day: 8,
+        });
         let factory = Factory::new(numbers).unwrap();
-        for _ in 0..5 {
+        for _ in 0..7 {
             // One more of the same order as bike 4, which waits too.
             let place = floor.bikes.len();
             let mut bike = floor.bikes[4].clone();
@@ -1736,22 +1753,43 @@ mod tests {
             floor.bikes.push(bike);
             floor.unfinished.push(place);
         }
-        let trios = possible_jobs(&factory, &floor).trios;
-        let among_all = Moment::of_jobs(&factory, &floor, &trios).jobs(&trios);
+        // They look the same but for this: one has its blue paint already, and two others wait for it.
+        floor.bikes[13].has_material_until = 2;
+        // With enough blue paint for the others, so that no fact about it is at its limit.
+        floor.stock[1].there = 400_000;
+        floor.stock[1].missing_for = vec![4, 15];
 
+        let trios = possible_jobs(&factory, &floor).trios;
         let mut one_by_one = floor.clone();
         for bike in &mut one_by_one.bikes {
             bike.same_order_before = None; // now nobody can know that they are equal
         }
-        let alone = |trio| Moment::of_jobs(&factory, &one_by_one, &[]).job(trio);
-        let alone: Vec<Job> = trios.iter().map(alone).collect();
+        // All that the facts about jobs are made from: now, about its material, and about later.
+        let of = |floor: &Floor, trios: &[Trio]| {
+            let moment = Moment::of_jobs(&factory, floor, trios);
+            let (ahead, shelves) = (Ahead::new(&factory, floor, &moment), Shelves::new(&moment));
+            let jobs = moment.jobs(trios);
+            let lasts: Vec<Lasts> = trios.iter().map(|trio| shelves.lasts(trio)).collect();
+            let later: Vec<Later> = trios.iter().map(|trio| ahead.job(trio)).collect();
+            (jobs, lasts, later)
+        };
+        let (jobs, lasts, later) = of(&floor, &trios);
         let bikes: HashSet<usize> = trios.iter().map(|trio| trio.bike).collect();
         assert!(bikes.len() > 1 && trios.len() > bikes.len()); // or there is nothing to share
-        for fact in JOB_FACTS.iter().chain(JOB_FACTS_WITH_LARGE) {
-            for (jobs, one_by_one) in among_all.chunks(AT_ONCE).zip(alone.chunks(AT_ONCE)) {
-                let name = fact.name;
-                assert_eq!(fact.of_each(jobs), fact.of_each(one_by_one), "{name}");
-            }
+        for (place, trio) in trios.iter().enumerate() {
+            let (job, its_lasts, its_later) = of(&one_by_one, std::slice::from_ref(trio));
+            same(JOB_FACTS, &jobs[place], &job[0]);
+            same(JOB_FACTS_WITH_LARGE, &jobs[place], &job[0]);
+            same(JOB_FACTS_WITH_REPUTATION, &jobs[place], &job[0]);
+            same(JOB_FACTS_WITH_STOCK, &lasts[place], &its_lasts[0]);
+            same(JOB_LATER_FACTS, &later[place], &its_later[0]);
+        }
+    }
+
+    fn same<Of>(facts: &[Fact<Of>], option: &Of, alone: &Of) {
+        for fact in facts {
+            let seen = |option| fact.of_each(std::slice::from_ref(option))[0];
+            assert_eq!(seen(option), seen(alone), "{}", fact.name);
         }
     }
 
@@ -1901,6 +1939,21 @@ mod tests {
                     2.0 / 4.0,
                 ),
             ],
+        );
+        // A second tunnel of the same kind, free while the first one is busy: it starts as soon as the third
+        // person is free, at 09:10.
+        let tunnel = |it| LargeNumbers { people: 3, ..it };
+        let two = tunnels(None).into_iter().skip(1).step_by(2);
+        let mut numbers = self::factory().numbers;
+        numbers.workers[0].speeds[1] = None;
+        numbers.large_machines = Some(two.map(tunnel).collect());
+        let (two_tunnels, mut both) = (Factory::new(numbers).unwrap(), floor.clone());
+        (both.machines[2].state, both.machines[2].until) = (MachineState::InWork, NOW + 30);
+        both.machines[6].state = MachineState::Free;
+        check(
+            JOB_LATER_FACTS,
+            &later(&two_tunnels, &both, 0, 1, 1),
+            &[("later: time until that machine could start", 10.0 / 60.0)],
         );
         // If there is no paint for one of the two, only the other can go in.
         floor.stock = vec![InStock {
@@ -2682,7 +2735,7 @@ mod tests {
             ("days until enough of it is there", 47.0 / 24.0 / 5.0),
         ];
         assert_eq!(expected.len(), JOB_FACTS_WITH_STOCK.len());
-        let shelves = Shelves::new(&factory, &floor);
+        let shelves = Shelves::new(&Moment::of_jobs(&factory, &floor, &[]));
         check(JOB_FACTS_WITH_STOCK, &shelves.lasts(paint), &expected);
 
         // Before its first step: that is when it can still stay on paper. It needs no paint, and all
@@ -2708,7 +2761,7 @@ mod tests {
             machine: 6,
             ..*paint
         };
-        let shelves = Shelves::new(&with_both, &floor);
+        let shelves = Shelves::new(&Moment::of_jobs(&with_both, &floor, &[]));
         for (trio, too_little) in [(paint, 1.0), (&both_steps, 0.0), (paint, 1.0)] {
             let fact = "too little of something is left for this bike";
             check(
@@ -2723,7 +2776,7 @@ mod tests {
         floor.stock[0].on_the_way.clear();
         for (there, too_little, days) in [(700_000, 0.0, 0.0), (699_999, 1.0, 2.0)] {
             floor.stock[0].there = there;
-            let lasts = Shelves::new(&factory, &floor).lasts(saw);
+            let lasts = Shelves::new(&Moment::of_jobs(&factory, &floor, &[])).lasts(saw);
             let expected = [
                 (expected[3].0, too_little),
                 ("days until enough of it is there", days),
@@ -2799,7 +2852,7 @@ mod tests {
 
         let trios = possible_jobs(&factory, &floor).trios;
         let paint = trios.iter().find(|trio| trio.bike == 0).unwrap();
-        let lasts = Shelves::new(&factory, &floor).lasts(paint);
+        let lasts = Shelves::new(&Moment::of_jobs(&factory, &floor, &[])).lasts(paint);
         // 60,000 of 80,000 a day. Of the parts, 50,000 too little.
         let expected = [
             ("how long the paint of its colour lasts", 0.75 / 5.0),
