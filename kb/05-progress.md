@@ -115,7 +115,13 @@ are in docs/big-training.md, tried in both factories. E15-S10 is done: Leo can s
 There is money to win above the tuned expert rule in the small factory: a player that looks ahead earns $596 ± 387 a week more (40 runs), mostly by asking for fewer
 seasonal people; for no other choice was a gain shown, and the mega factory was not measured (research_notes/look-ahead). In tiny trainings the network's steps by rank
 beat plain dollars by $7,953 ± 7,449 a week, so rank stays. After 6 generations the networks still order material by express on most days, $1,000 to 4,800 a week: look at
-that first in the trained ones. A run of the mega factory takes 36 to 52% less time for the learners, with the same choices (PR 177); its 5 days are to be measured again.
+that first in the trained ones (done: they stopped, below). A run of the mega factory takes 36 to 52% less time for the learners, with the same choices (PR 177); its 5 days are to be measured again.
+**The small factory is trained and judged (E11-S05, 2026-12-30, results/final-comparison-factory-with-everything.md)**, 10 of each, on 300 normal test weeks that nobody had played:
+the network earns $37,021 a week and the expert rule $32,688: +$4,333 ± 735, a win, and all 10 networks are above it. The genetic algorithm wins against it too (+$3,318 ± 992). Network and
+genetic algorithm tie (+$1,015 ± 1,128). In hard weeks the network ties with the expert rule and wins against the genetic algorithm (+$12,202 ± 10,378), whose trainings end very
+differently there. Test weeks 601 to 900 are used up. Where it comes from (network 1 on 32 tuning runs): $3,025 ± 1,038 a week less for seasonal people, $2,312 ± 440 less paint thrown away, no
+express parts; hardly any express material. The gain is far above the $596 that the look-ahead player found, so that one was only a lower limit. Trained on two Macs, which work out exactly the same.
+Still open in E11-S05: the website and `--rule network` use the networks from before, the methods against the choices by hand, and the other points of the story.
 A click on a person says what they can do and who can take over, and plays the same weeks without them (E20-S02). With the network in charge Noah
 leaving costs $31,818 ± 884 a week, and Nora learning Sand saves $24,159 ± 735 of it. The wage goes on, so nobody looks like money to save (D-064).
 Finished bikes may wait beside their machine when somebody says so in the morning (E15-S12, D-075), in data/factory-with-bikes-beside.json: with the
