@@ -517,6 +517,21 @@ def differences(was: dict[str, Any], wanted: dict[str, Any]) -> list[str]:
     """Why a training is not the wanted one, a sentence for each reason (src/training_file.rs). Of
     both: what they are `about`."""
 
+def middle_training(profits: Sequence[float]) -> int | None:
+    """The place of the training that is published: the middle one by its profit (D-037)."""
+
+def margin_of(gaps: Sequence[float]) -> float:
+    """The 95% margin of the average of these gaps, one for each run (src/margin.rs)."""
+
+def margin_of_trainings(
+    gaps: Sequence[float], mine: Sequence[float], theirs: Sequence[float]
+) -> float:
+    """The same for the average of several trainings (D-037). `mine`, `theirs`: the average of each
+    training, or a single one."""
+
+def verdict(average: float, margin: float) -> Literal["better", "worse", "tie"]:
+    """A gap within the margin is a tie."""
+
 def best_generation(profits: Sequence[float]) -> int | None:
     """The place of the one whose leader is kept."""
 
@@ -535,6 +550,7 @@ WEEKS_A_CANDIDATE: int  # of orders in each generation, the same
 JUDGING_RUNS: tuple[int, int]  # the first tuning run that judges, and the one after the last
 UNSEEN_RUNS: tuple[int, int]  # the same, of those that nobody has used before
 MINUTES_PER_DAY: int
+TRAININGS_WITH_A_MARGIN: tuple[int, int]  # the fewest and the most
 WORKING_DAYS: int  # in a week
 MOST_BIKES_IN_AN_ORDER: int  # also of one in a day file
 WEEKS: int  # with new orders, one after the other, in each made-up run

@@ -236,6 +236,15 @@ fn averages(played: &[Played]) -> Value {
     Value::Entries(names.zip(of_each).collect())
 }
 
+/// Of several trainings, the one that is published: the middle one by its profit, so neither a lucky nor an
+/// unlucky one (D-037). Of an even number, the lower one of the two in the middle. `None`: there is none.
+pub fn middle(profits: &[f64]) -> Option<usize> {
+    let mut from_low_to_high: Vec<usize> = (0..profits.len()).collect();
+    from_low_to_high.sort_by(|&one, &other| profits[one].total_cmp(&profits[other]));
+    let half = profits.len().checked_sub(1)? / 2;
+    Some(from_low_to_high[half])
+}
+
 /// The place of the generation whose leader is kept: the first one with the highest profit. `None`: there is
 /// no generation yet.
 pub fn best(profits: &[f64]) -> Option<usize> {

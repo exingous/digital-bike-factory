@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+import bikefactory_core
+
 from bikefactory import genetic, learning
 from bikefactory.aim import aim
 from bikefactory.comparison import (
@@ -313,8 +315,7 @@ def players(big: BigTraining) -> Players:
 
 @dataclass(frozen=True)
 class Choice:
-    """The middle one of the trainings, and the profits that chose it. Of an even number, the lower
-    one of the two in the middle."""
+    """The middle one of the trainings (rust/src/training.rs), and the profits that chose it."""
 
     methods: tuple[Method, ...]
     profits: tuple[float, ...]
@@ -322,8 +323,9 @@ class Choice:
 
     @property
     def middle(self) -> Method:
-        from_low_to_high = sorted(range(len(self.profits)), key=lambda place: self.profits[place])
-        return self.methods[from_low_to_high[(len(self.profits) - 1) // 2]]
+        place = bikefactory_core.middle_training(self.profits)
+        assert place is not None  # there is one method at least
+        return self.methods[place]
 
 
 def choose(

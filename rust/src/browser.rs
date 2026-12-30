@@ -9,6 +9,7 @@ use crate::choices::{Repair, Trio};
 use crate::conversion::Conversion;
 use crate::dates;
 use crate::durations;
+use crate::edit;
 use crate::express::ExpressPart;
 use crate::factory::Factory;
 use crate::fingerprint;
@@ -18,6 +19,7 @@ use crate::genetic::{self, Evolution};
 use crate::hall;
 use crate::learning::{self, LearningNetwork};
 use crate::made_up::{self, DAYS_TO_FINISH, Kind, Pool, WEEKS, WORKING_DAYS};
+use crate::margin;
 use crate::money::Entry;
 use crate::network::Network;
 use crate::new_orders;
@@ -92,6 +94,73 @@ pub fn hall_of_size(factory: &JsValue, rows: usize, columns: usize) -> Result<Ha
         squares,
         in_the_way,
     })
+}
+
+/// "Create my factory" (edit.rs): each of these takes a factory file and gives another one.
+fn edited(factory: &JsValue, how: impl FnOnce(&Value) -> Value) -> Result<JsValue, JsError> {
+    let file = FromJs::from_js(factory).map_err(js_error)?;
+    Ok(to_js(how(&file)))
+}
+
+#[wasm_bindgen(js_name = setPeople)]
+pub fn set_people(factory: &JsValue, shift: &str, wanted: usize) -> Result<JsValue, JsError> {
+    edited(factory, |file| edit::set_people(file, shift, wanted))
+}
+
+#[wasm_bindgen(js_name = setWhoKnow)]
+pub fn set_who_know(
+    factory: &JsValue,
+    shift: &str,
+    step: &str,
+    wanted: usize,
+) -> Result<JsValue, JsError> {
+    edited(factory, |file| {
+        edit::set_who_know(file, shift, step, wanted)
+    })
+}
+
+#[wasm_bindgen(js_name = setMechanics)]
+pub fn set_mechanics(factory: &JsValue, shift: &str, wanted: usize) -> Result<JsValue, JsError> {
+    edited(factory, |file| edit::set_mechanics(file, shift, wanted))
+}
+
+#[wasm_bindgen(js_name = setMachines)]
+pub fn set_machines(factory: &JsValue, step: &str, wanted: usize) -> Result<JsValue, JsError> {
+    edited(factory, |file| edit::set_machines(file, step, wanted))
+}
+
+#[wasm_bindgen(js_name = addMachine)]
+pub fn add_machine(
+    factory: &JsValue,
+    step: &str,
+    row: usize,
+    column: usize,
+) -> Result<JsValue, JsError> {
+    edited(factory, |file| edit::add_machine(file, step, (row, column)))
+}
+
+#[wasm_bindgen(js_name = takeAway)]
+pub fn take_away(factory: &JsValue, row: usize, column: usize) -> Result<JsValue, JsError> {
+    edited(factory, |file| edit::take_away(file, (row, column)))
+}
+
+/// `undefined`: there is no machine on this square.
+#[wasm_bindgen(js_name = machineAt)]
+pub fn machine_at(factory: &JsValue, row: usize, column: usize) -> Result<JsValue, JsError> {
+    let file = FromJs::from_js(factory).map_err(js_error)?;
+    let machine = edit::machine_at(&file, (row, column));
+    Ok(machine.map_or(JsValue::UNDEFINED, to_js))
+}
+
+#[wasm_bindgen(js_name = emptyHall)]
+pub fn empty_hall(factory: &JsValue) -> Result<JsValue, JsError> {
+    edited(factory, edit::empty_hall)
+}
+
+#[wasm_bindgen(js_name = withPrices)]
+pub fn with_prices(factory: &JsValue, examples: &JsValue) -> Result<JsValue, JsError> {
+    let examples = FromJs::from_js(examples).map_err(js_error)?;
+    edited(factory, |file| edit::with_prices(file, &examples))
 }
 
 /// What the page draws of a factory, as its file describes it, and the numbers for the simulator: `Factory`
@@ -274,6 +343,12 @@ pub fn unseen_runs() -> Vec<u32> {
 pub fn more_profit(earned: &[f64], other: &[f64]) -> Vec<f64> {
     let more = Gain::of(earned, other, 0.0);
     vec![more.average, more.margin]
+}
+
+/// "better", "worse" or "tie": see `margin.rs`.
+#[wasm_bindgen(js_name = verdictOf)]
+pub fn verdict_of(average: f64, margin: f64) -> String {
+    margin::verdict(average, margin).into()
 }
 
 /// Whether going on with a training is still worth it. `profits`: of all its generations. `undefined`: it is

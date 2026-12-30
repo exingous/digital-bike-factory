@@ -246,6 +246,12 @@ pub fn signs_in(rows: &[String]) -> Vec<Vec<&str>> {
     rows.iter().map(|row| signs(row)).collect()
 }
 
+/// The sign of each machine, in the order of the file: the letter of its step and its number.
+pub fn signs_of_machines(drawing: &Drawing) -> Vec<String> {
+    let machines = things_of(drawing).into_iter().take(drawing.machines.len());
+    machines.map(|machine| machine.sign).collect()
+}
+
 /// All that must be on the map, in the order of `FloorMap::metres`.
 fn things_of(drawing: &Drawing) -> Vec<Thing> {
     let mut things = Vec::new();
