@@ -14,6 +14,7 @@ from bikefactory.learning import begin, learn
 from bikefactory.orders import MINUTES_PER_DAY, Order
 from bikefactory.runs import Runs
 from bikefactory.simulator import JobEvent
+from bikefactory.website_files import FACTORY
 
 __all__ = ["website"]  # the fixture of the visits
 
@@ -54,7 +55,7 @@ LOOK_THROUGH = """
 def test_the_orders_and_the_people_of_the_page_are_those_of_that_minute_and_tell_no_future(
     website: Path,
 ) -> None:
-    factory = load_factory(ROOT / "data/factory.json")
+    factory = load_factory(ROOT / FACTORY)
     this = play(Runs(factory, "website").run(4), "expert")
     log = this.simulation.log()
     out = {bike for bike, end in this.simulation.finished().items() if end and end <= NOW}
@@ -107,10 +108,14 @@ def test_the_orders_and_the_people_of_the_page_are_those_of_that_minute_and_tell
         assert shown["isOpen"] == (shift == "Morning")
     for worker, (machine, at_work_on) in on_job.items():
         assert lines[worker][0].startswith(f"Works on bike {at_work_on} at {names[machine]}, ")
+    wednesday = NOW // MINUTES_PER_DAY + 1
+    ill = {it.worker for it in this.run.illnesses if 0 <= wednesday - it.first_day < it.days}
+    assert ill - set(on_job)  # or nobody would be away
     for worker, person in factory.workers.items():
         now, then = lines[worker]
         if person.shift == "Morning" and worker not in on_job:
-            assert now.startswith("Free")
+            expected = f"{worker} is ill today" if worker in ill else "Free"
+            assert now.startswith(expected), worker
         # What comes next is decided when somebody is free: no machine and no bike is ever named.
         assert not re.search(r"bike \d|" + "|".join(factory.steps), then)
 

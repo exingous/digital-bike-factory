@@ -70,6 +70,7 @@ from bikefactory.simulator import (
     Breakdown,
     BreakdownEvent,
     CallEvent,
+    CartRuleEvent,
     ConversionEvent,
     DeliveryEvent,
     Event,
@@ -85,9 +86,15 @@ from bikefactory.simulator import (
     run_for_rust,
 )
 from bikefactory.stock import kinds
-from bikefactory.website_files import FOLDER, website_files
+from bikefactory.website_files import FACTORY, FOLDER, factory_for_page, website_files
 
 ROOT = Path(__file__).parents[1]
+# The small factory of the website. The browser must play it, with who was made for it, as Python.
+WEBSITE = load_factory(ROOT / FACTORY)
+# What the page draws for data/factory.json. The tests that work out in Python what one sees are
+# about that factory: what_happened.py knows nothing of material, seasonal people or lessons, which
+# have tests of their own.
+DRAWN = factory_for_page(load_factory(ROOT / "data/factory.json"))
 type Square = tuple[int, int]  # row and column
 
 VICTOR, WANDA = 0, 1  # the mechanics, by their places in the factory file: early and late shift
@@ -155,7 +162,7 @@ import { routeOf } from "./src/route.ts";
 import { walkerAt, walksOf } from "./src/walks.ts";
 import { chainFrom, ordersOnPaper, reasonOf } from "./src/why.ts";
 
-const factory = JSON.parse(readFileSync("src/files/factory.json", "utf8"));
+const factory = asked[0].drawn; // the same for all of them
 
 const look = (where, { colour, rush, late }) =>
   [where, colour ?? "bare", ...(rush ? ["rush"] : []), ...(late ? ["late"] : [])].join(" ");
@@ -286,7 +293,8 @@ for (const { week, numbers, rules, moments } of asked) {
 # which every machine breaks a minute later.
 BREAK_EVERYTHING_LATER = """
 const read = (name) => JSON.parse(readFileSync(`src/files/${name}.json`, "utf8"));
-const [factory, methods, { week }] = [read("factory"), read("methods"), asked];
+const [methods, { week, numbers, drawn }] = [read("methods"), asked];
+const factory = { ...drawn, numbers };
 const rule = methods.find(({ name }) => name === "closest-deadline");
 const real = await playWeek(openWeek(factory, week), rule);
 for (let day = 0; day < week.days; day++) {
@@ -431,7 +439,7 @@ def for_page(run: Run) -> dict[str, Any]:
     colours = colours_of(run.factory, orders_in_a_row(run.days))
     shown = {"days": len(run.days), "colours": colours, "orders": orders}
     week = {**numbers, "factory": None, **shown}
-    return {"week": week, "numbers": numbers["factory"]}
+    return {"week": week, "numbers": numbers["factory"], "drawn": DRAWN}
 
 
 @pytest.fixture(scope="module")
@@ -493,7 +501,7 @@ def test_the_files_of_the_website_are_those_of_todays_network_and_factory(
 
 @pytest.mark.usefixtures("browser_version")
 def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
-    rules = [method_called(name).rule for name in get_args(RuleName)]
+    rules = [method_called(name, WEBSITE).rule for name in get_args(RuleName)]
     # Networks that say yes or no to everything by chance, also where a new one begins at 0.
     luck = random.Random(1)
     for new in (
@@ -512,7 +520,8 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
     seasonal = shorter(Runs(load_factory(ROOT / "data/factory-with-seasons.json"), "tuning").run(3))
     # There some are ill too.
     taught = shorter(Runs(load_factory(ROOT / "data/factory-with-lessons.json"), "tuning").run(1))
-    runs = [website_week(1), hard, *_awkward_runs(), seasonal, taught]
+    website = shorter(Runs(WEBSITE, "website").run(1))
+    runs = [website, website_week(1), hard, *_awkward_runs(), seasonal, taught]
     runs[::3] = [with_waiting(run) for run in runs[::3]]
     runs[::2] = [replace(run, season=130) for run in runs[::2]]
     asked = [for_page(run) | {"rules": [rule_for_rust(rule) for rule in rules]} for run in runs]
@@ -540,7 +549,7 @@ def test_the_browser_plays_every_event_exactly_as_python_does() -> None:
                 summary.colour_changes * weeks,
                 sum(entry.cents for entry in entries) / 100,
             )
-    assert len(seen) == 32  # every kind of event was compared
+    assert len(seen) == 34  # every kind of event was compared
     assert stayed_away > 1_000
 
 
@@ -570,7 +579,7 @@ for (const [pool, number] of [["test", 1], ["website", 1.5], ["holidays", 1]]) {
 
 @pytest.mark.usefixtures("browser_version")
 def test_the_browser_makes_up_the_same_runs_as_python_but_never_a_test_run() -> None:
-    factory = load_factory(ROOT / "data/factory.json")
+    factory = WEBSITE
     with_rule = load_factory(ROOT / "data/factory-with-reputation.json")
     stock = load_factory(ROOT / "data/factory-with-stock.json").stock
     with_seasons = load_factory(ROOT / "data/factory-with-seasons.json")
@@ -674,6 +683,10 @@ def _in_numbers(run: Run, log: list[Event]) -> Iterator[dict[str, Any]]:
         numbers: dict[str, Any] = {}
         about: Any
         match event:
+            case CartRuleEvent(what=what):  # the page has the answer as a yes or no
+                may = what == "may wait beside"
+                yield {"minute": event.minute, "what": "cart rule", "mayWaitBeside": may}
+                continue
             case (
                 JobEvent(trio=about) | RepairEvent(repair=about) | ConversionEvent(conversion=about)
             ):
@@ -821,7 +834,7 @@ import { movesOf } from "./src/moves.ts";
 import { reasonOf } from "./src/why.ts";
 
 const { week, numbers, minutes, rule } = asked;
-const factory = { ...JSON.parse(readFileSync("src/files/factory.json", "utf8")), numbers };
+const factory = { ...asked.drawn, numbers };
 const start = openWeek(factory, week);
 const moves = movesOf(factory, week, await playWeek(start, { rule }), waysOf(start));
 for (const minute of minutes) {
@@ -890,7 +903,7 @@ import { movesOf } from "./src/moves.ts";
 import { reasonOf } from "./src/why.ts";
 
 const { week, numbers, rule } = asked;
-const factory = { ...JSON.parse(readFileSync("src/files/factory.json", "utf8")), numbers };
+const factory = { ...asked.drawn, numbers };
 const start = openWeek(factory, week);
 const moves = movesOf(factory, week, await playWeek(start, { rule }), waysOf(start));
 for (let minute = 0; minute < week.days * 24 * 60; minute++) {
@@ -946,7 +959,7 @@ import { movesOf } from "./src/moves.ts";
 import { sentence, signsOf } from "./src/words.ts";
 
 const { week, numbers, rule, minutes } = asked;
-const factory = { ...JSON.parse(readFileSync("src/files/factory.json", "utf8")), numbers };
+const factory = { ...asked.drawn, numbers };
 const start = openWeek(factory, week);
 const run = await playWeek(start, { rule });
 const moves = movesOf(factory, week, run, waysOf(start));
@@ -1006,7 +1019,7 @@ import { movesOf } from "./src/moves.ts";
 import { sentence, signsOf } from "./src/words.ts";
 
 const { week, numbers, minutes, rule, line } = asked;
-const factory = { ...JSON.parse(readFileSync("src/files/factory.json", "utf8")), numbers };
+const factory = { ...asked.drawn, numbers };
 const start = openWeek(factory, week);
 const run = await playWeek(start, { rule });
 const moves = movesOf(factory, week, run, waysOf(start));
@@ -1136,7 +1149,7 @@ import { movesOf } from "./src/moves.ts";
 import { sentence } from "./src/words.ts";
 
 const { week, numbers, minutes, rule, sign } = asked;
-const factory = { ...JSON.parse(readFileSync("src/files/factory.json", "utf8")), numbers };
+const factory = { ...asked.drawn, numbers };
 const start = openWeek(factory, week);
 const moves = movesOf(factory, week, await playWeek(start, { rule }), waysOf(start));
 for (const minute of minutes) {

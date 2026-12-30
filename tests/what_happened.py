@@ -43,7 +43,7 @@ def play(run: Run, name: RuleName, rule: Rule | None = None) -> Played:
     """`rule`: another one of this kind, like a network from before its training was over."""
     orders = bikes_in_a_row(run.days)
     simulation = run.start()
-    simulation.play(rule or method_called(name).rule)
+    simulation.play(rule or method_called(name, run.factory).rule)
     own: dict[str, list[Event]] = {order.id: [] for order in orders}  # quicker than the whole log
     # Who and what comes to the next job of each machine: each of its bikes has to know that.
     comes_to: dict[str, list[Event]] = {}
