@@ -612,8 +612,6 @@ def test_a_click_on_the_money_shows_what_it_is_made_of(
         of_it = ("Materials", "Express material", "Material left")
         total = sum(dollars(money.get(line, "$0")) for line in of_it)
         assert dollars(shown) == pytest.approx(total, abs=1)
-    # What the wages are made of: 3 weeks with new orders, the days until the last bike is finished,
-    # and the ends of jobs after a shift.
     # What the wages are made of: the weeks and the seasonal people. The two smallest parts stand in
     # one line: week 5, and the ends of jobs after a shift. In all, three lines of the terminal.
     parts = {row[0]: row[1] for row in opened["panel"] if row[2:] == [""] and row[0]}

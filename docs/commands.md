@@ -39,7 +39,7 @@ uv run bikefactory without Noah                               # if somebody is g
 
 ```sh
 uv run bikefactory compare --weeks 50                         # six ways to choose, side by side
-uv run bikefactory show genetic                               # what the genetic algorithm learned
+uv run bikefactory show genetic                               # what the genetic algorithm learned, in several minutes
 uv run bikefactory tune                                       # tunes the expert rule again, in 10 minutes
 uv run bikefactory train network                              # one network learns, from nothing
 uv run bikefactory train genetic                              # evolves one genetic algorithm
