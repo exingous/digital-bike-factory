@@ -121,6 +121,11 @@ class Machine(_Record):
         """All that it does. In the order of the file, not always that of the production."""
         return self.step, *self.also
 
+    @property
+    def is_large(self) -> bool:
+        """rust/src/check.rs says which one is."""
+        return bikefactory_core.is_large(self.model_dump(mode="json"))
+
 
 class Offer(Machine):
     """A machine that can be bought, or sold if the factory has such a one (D-058). `id` is what a

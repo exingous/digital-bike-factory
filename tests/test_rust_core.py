@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from bikefactory_core import Training, facts, minutes_for_job, network_scores, play_games
+from bikefactory_core import Training, facts_of, minutes_for_job, network_scores, play_games
 
 from bikefactory.factory import FactoryError, load_factory, read_factory_file
 from bikefactory.genetic import begin_evolution, evolve, load_evolution
@@ -220,11 +220,11 @@ def test_a_factory_file_becomes_the_same_numbers_in_python_and_in_the_browser(
 @pytest.mark.usefixtures("browser_version")
 def test_the_network_gives_the_same_scores_to_the_last_digit_in_python_and_in_the_browser() -> None:
     luck = random.Random("facts")
-    jobs = sum(group != "repair" for _, group, *_ in facts())
+    jobs = sum(group != "repair" for _, group, *_ in facts_of(0))
     questions = []
     for seed in range(20):
         are_repairs = seed % 4 == 0
-        options, seen = (3, len(facts()) - jobs) if are_repairs else (40, jobs)
+        options, seen = (3, len(facts_of(0)) - jobs) if are_repairs else (40, jobs)
         shown = [luck.uniform(-2, 4) for _ in range(options * seen)]
         numbers = [luck.gauss(0, 0.2) for _ in new_network(seed).numbers]
         questions.append((numbers, are_repairs, shown))
@@ -335,7 +335,7 @@ def test_weights_that_are_not_numbers_are_refused_instead_of_played() -> None:
     # A network whose training went wrong ends with these. No sum with them can be the highest.
     for broken in (float("nan"), float("inf"), float("-inf")):
         with pytest.raises(ValueError, match="not a number"):
-            play_games([], [[1.0] * (len(facts()) - 1) + [broken]], 1)
+            play_games([], [[1.0] * (len(facts_of(0)) - 1) + [broken]], 1)
     # Numbers so large that their sums could be infinite are refused too.
     for broken in (float("nan"), float("inf"), 1e30, 1e300):
         numbers = (*new_network(1).numbers[:-1], broken)

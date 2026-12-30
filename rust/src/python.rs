@@ -113,7 +113,7 @@ mod bikefactory_core {
     use crate::made_up::{self, BreakdownSize, Kind, LuckNumbers, Pool};
     use crate::map;
     use crate::needs;
-    use crate::network::{self, Network};
+    use crate::network::Network;
     use crate::numbers;
     use crate::orders;
     use crate::past_jobs;
@@ -563,6 +563,12 @@ mod bikefactory_core {
     #[pyfunction]
     fn are_all_the_facts(names: Vec<String>) -> bool {
         who_can::are_all_the_facts(&names)
+    }
+
+    /// Whether it does anything that an ordinary machine doesn't, see check.rs.
+    #[pyfunction]
+    fn is_large(machine: Value) -> bool {
+        !check::is_ordinary(&machine)
     }
 
     #[pyfunction]

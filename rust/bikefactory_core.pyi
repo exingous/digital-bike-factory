@@ -495,6 +495,9 @@ def learned_from_few(rule: _Rule) -> bool:
 def are_all_the_facts(names: Sequence[str]) -> bool:
     """Whether a file of weights names all the facts that somebody can have learned."""
 
+def is_large(machine: object) -> bool:
+    """Whether this machine of a factory file does more than an ordinary one (src/check.rs)."""
+
 def steps_of_a_job(
     steps: Sequence[str],
     of_machine: Sequence[str],
