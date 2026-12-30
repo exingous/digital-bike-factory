@@ -22,6 +22,7 @@ use crate::check::drawing_of;
 use crate::factory::{Factory, FactoryNumbers};
 use crate::made_up::{Kind, LuckNumbers, MadeUpRun, Pool, WEEKS, WORKING_DAYS};
 use crate::map::{self, Square, signs_in};
+use crate::margin;
 use crate::money::Reason;
 use crate::rules::Rule;
 use crate::seasons::USUAL;
@@ -105,20 +106,16 @@ impl Gain {
         let gaps: Vec<f64> = gaps.collect();
         let how_many = gaps.len() as f64;
         let average = gaps.iter().sum::<f64>() / how_many;
-        let squares = gaps.iter().map(|gap| (gap - average) * (gap - average));
-        let spread = (squares.sum::<f64>() / (how_many - 1.0)).sqrt();
-        // Student's t: 1.96 for endlessly many runs, 2.04 for 32.
-        let margins_wide = 1.96 + 2.4 / (how_many - 1.0);
-        let margin = margins_wide * spread / how_many.sqrt();
+        let margin = margin::of(&gaps);
         Gain { average, margin }
     }
 
     fn clearly_pays(self) -> bool {
-        self.average > self.margin
+        margin::verdict(self.average, self.margin) == "better"
     }
 
     fn clearly_costs(self) -> bool {
-        self.average < -self.margin
+        margin::verdict(self.average, self.margin) == "worse"
     }
 }
 

@@ -9,6 +9,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+import bikefactory_core
+
 from bikefactory.aim import aim
 from bikefactory.factory import DataError, Factory
 from bikefactory.rules import Method
@@ -37,9 +39,7 @@ class Difference:
 
     @property
     def verdict(self) -> Literal["better", "worse", "tie"]:
-        if abs(self.average) <= self.margin:
-            return "tie"
-        return "better" if self.average > 0 else "worse"
+        return bikefactory_core.verdict(self.average, self.margin)  # rust/src/margin.rs
 
 
 @dataclass(frozen=True)
@@ -131,22 +131,7 @@ def difference(scores: Sequence[float], others: Sequence[float], decimals: int =
     """Subtracts week by week first. A hard week is hard for both, and that cancels out: what is
     left to doubt is only how much the gap itself changes from one week to the next."""
     gaps = [mine - other for mine, other in zip(scores, others, strict=True)]
-    return _rounded(gaps, _margins_wide(len(gaps)) * _error(gaps), decimals)
-
-
-# Student's t for a margin of 95%, by how many trainings there are of each method. The fewer there
-# are, the less their spread says, and the wider the margin (D-037: 2.26 for 10, 4.30 for 3).
-STUDENT_T: Mapping[int, float] = {
-    2: 12.71,
-    3: 4.30,
-    4: 3.18,
-    5: 2.78,
-    6: 2.57,
-    7: 2.45,
-    8: 2.36,
-    9: 2.31,
-    10: 2.26,
-}
+    return _rounded(gaps, bikefactory_core.margin_of(gaps), decimals)
 
 
 def difference_of_averages(
@@ -155,32 +140,16 @@ def difference_of_averages(
     """The same for the average of several trainings: `scores[training][week]`. A next training
     could end better or worse, so the margin covers that luck too, exactly as D-037 fixed it before
     the results. A method without several trainings, like the expert rule, comes as a single one."""
-    trained = {len(scores), len(others)} - {1}
-    if len(trained) > 1 or not trained <= STUDENT_T.keys():
-        raise ValueError(
-            "the margin of D-037 is for as many trainings of the one method as of the other, "
-            f"{min(STUDENT_T)} to {max(STUDENT_T)}, or for a single one"
-        )
     mine, theirs = (
         [statistics.fmean(week) for week in zip(*trainings, strict=True)]
         for trainings in (scores, others)
     )
     gaps = [one - other for one, other in zip(mine, theirs, strict=True)]
-    error_of_the_trainings = math.hypot(
-        *(
-            _error([statistics.fmean(training) for training in trainings])
-            for trainings in (scores, others)
-            if len(trainings) > 1
-        )
+    of_each, of_the_others = (
+        [statistics.fmean(training) for training in trainings] for trainings in (scores, others)
     )
-    t = STUDENT_T[trained.pop()] if trained else 0.0
-    margin = math.hypot(1.96 * _error(gaps), t * error_of_the_trainings)
+    margin = bikefactory_core.margin_of_trainings(gaps, of_each, of_the_others)
     return _rounded(gaps, margin, decimals)
-
-
-def _error(numbers: Sequence[float]) -> float:
-    """How far their average typically is from that of endlessly many: spread / √how many."""
-    return statistics.stdev(numbers) / math.sqrt(len(numbers))
 
 
 def _rounded(gaps: Sequence[float], margin: float, decimals: int = 2) -> Difference:
@@ -191,11 +160,3 @@ def _rounded(gaps: Sequence[float], margin: float, decimals: int = 2) -> Differe
         won=sum(gap > 0 for gap in gaps) / len(gaps),
         lost=sum(gap < 0 for gap in gaps) / len(gaps),
     )
-
-
-def _margins_wide(weeks: int) -> float:
-    """How many standard errors make a 95% margin: 1.96 for many weeks, 2.09 for 20. This is
-    Student's t; the usual series for it is exact to 0.001 from 20 weeks up."""
-    z = statistics.NormalDist().inv_cdf(0.975)
-    free = weeks - 1
-    return z + (z**3 + z) / (4 * free) + (5 * z**5 + 16 * z**3 + 3 * z) / (96 * free**2)

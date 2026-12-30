@@ -22,7 +22,7 @@ from itertools import groupby
 from pathlib import Path
 from typing import get_args
 
-from bikefactory_core import minutes_for_job
+from bikefactory_core import TRAININGS_WITH_A_MARGIN, minutes_for_job
 
 from bikefactory.absence import absence_text, without
 from bikefactory.advice import advice_text, advise
@@ -31,7 +31,6 @@ from bikefactory.comparison import (
     FEWEST_WEEKS,
     KINDS,
     SEEN_FROM,
-    STUDENT_T,
     ComparedPool,
     Comparison,
     compare,
@@ -1362,8 +1361,8 @@ def _add_factory_option(command: argparse.ArgumentParser, default: Path = DEFAUL
 
 
 def _trainings(text: str) -> int:
-    if _one_or_more(text) not in STUDENT_T:
-        few, most = min(STUDENT_T), max(STUDENT_T)
+    few, most = TRAININGS_WITH_A_MARGIN
+    if not few <= _one_or_more(text) <= most:
         raise argparse.ArgumentTypeError(f"from {few} to {most}, got {text}")
     return int(text)
 

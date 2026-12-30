@@ -1,7 +1,7 @@
 // What the page says about a training: in its panel (Train.tsx) and in the large view (Watch.tsx). Every
 // sentence is made of measured numbers only, never of a guessed reason.
 
-import { stillLearns } from "../../../rust/web/pkg/bikefactory_core.js";
+import { stillLearns, verdictOf } from "../../../rust/web/pkg/bikefactory_core.js";
 import { amount } from "../learning.ts";
 import { duration } from "../words.ts";
 import type { Learned, Round, Test, Week, Who } from "./file.ts";
@@ -75,12 +75,13 @@ export function verdict({ more, margin }: Test, who: Who, isElsewhere: boolean):
     ? "In your changed factory"
     : "In a test on 300 weeks that it had never seen";
   const gap = `${amount(Math.abs(more), AIM)} (± ${amount(margin, AIM)})`;
-  if (more > margin) {
+  const said = verdictOf(more, margin); // "better", "worse" or "tie"
+  if (said === "better") {
     const saying = `${where}, the ${who} earns ${gap} a week more than the expert rule.`;
     return isElsewhere ? `${saying} It needs no new training.` : saying;
   }
   const saying =
-    more < -margin
+    said === "worse"
       ? `${where}, the ${who} earns ${gap} a week less than the expert rule.`
       : `${where}, the ${who} and the expert rule earn the same: the difference of ${gap} a week can be luck.`;
   return isElsewhere ? `${saying} A new training is worth it.` : saying;

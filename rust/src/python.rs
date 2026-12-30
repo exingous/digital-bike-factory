@@ -112,6 +112,7 @@ mod bikefactory_core {
     use crate::lessons;
     use crate::made_up::{self, BreakdownSize, Kind, LuckNumbers, Pool};
     use crate::map;
+    use crate::margin;
     use crate::needs;
     use crate::network::Network;
     use crate::numbers;
@@ -602,6 +603,30 @@ mod bikefactory_core {
     fn best_generation(profits: Vec<f64>) -> Option<usize> {
         training::best(&profits)
     }
+
+    #[pyfunction]
+    fn middle_training(profits: Vec<f64>) -> Option<usize> {
+        training::middle(&profits)
+    }
+
+    /// The margins of margin.rs.
+    #[pyfunction]
+    fn margin_of(gaps: Vec<f64>) -> f64 {
+        margin::of(&gaps)
+    }
+
+    #[pyfunction]
+    fn margin_of_trainings(gaps: Vec<f64>, mine: Vec<f64>, theirs: Vec<f64>) -> PyResult<f64> {
+        margin::of_trainings(&gaps, &mine, &theirs).map_err(PyValueError::new_err)
+    }
+
+    #[pyfunction]
+    fn verdict(average: f64, margin: f64) -> &'static str {
+        margin::verdict(average, margin)
+    }
+
+    #[pymodule_export]
+    const TRAININGS_WITH_A_MARGIN: (usize, usize) = margin::TRAININGS;
 
     /// PyO3 fills our structs from what Python has, so the numbers of `numbers.rs` go through a dict.
     fn to_learn(py: Python<'_>, file: Value) -> PyResult<FactoryToLearn> {
