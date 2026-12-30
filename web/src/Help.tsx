@@ -24,8 +24,9 @@ export function Help(props: {
   week: number;
   isFlat: boolean;
   isMine: boolean; // the visitor made this factory
+  cartRule?: string; // today's (words.ts)
 }) {
-  const { factory, players, week, isFlat, isMine } = props;
+  const { factory, players, week, isFlat, isMine, cartRule } = props;
   const { numbers, machines, bikesPerDay, luck } = factory;
   const onAverage = luck.orders_vary
     ? " on average, in busy times more and in quiet ones fewer"
@@ -61,11 +62,16 @@ export function Help(props: {
           two shifts, orders for {bikesPerDay} bikes a day{onAverage}.{" "}
           {!isPast &&
             "An order is up to a dozen equal bikes, due in one to three weeks. Most orders come on a Monday, and the factory has to take them all. "}
-          A worker can only do some of the ten steps, and only a few bikes can wait before each one.
+          A worker can only do some of the ten steps, and only a few bikes can wait before each one.{" "}
           {numbers.large_machines &&
             "A large machine takes several bikes at once, and some need several people. "}
           Whoever runs the factory decides which worker makes which bike next, which machine is
           repaired first, and whether a machine becomes one for another step.
+          {numbers.stock &&
+            " It also orders the material, early enough and not too much: what comes too late stops the work, and too much costs room and money."}
+          {numbers.seasonal && " For a busy week it can ask for seasonal people."}
+          {numbers.lessons && " It can let one person teach another one a step."}
+          {cartRule && ` ${cartRule}`}
         </p>
         {players.map(
           ({ name, title, cant, waits }) =>

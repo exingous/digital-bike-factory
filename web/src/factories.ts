@@ -1,10 +1,11 @@
 // The two factories of the website (D-062): a small one, and a mega factory. The file and the models of the
 // second one only come for those who open it.
 
-import smallData from "../../data/factory.json?url";
+import baseData from "../../data/factory.json?url";
 import megaData from "../../data/mega-factory.json?url";
 import type { FactoryFile } from "./create/file.ts";
 import smallFile from "./files/factory.json?url";
+import smallData from "./files/factory-file.json?url";
 import megaFile from "./files/mega-factory.json?url";
 import type { Factory, Method } from "./simulator.ts";
 import { type Game, read, Weeks } from "./weeks.ts";
@@ -26,7 +27,7 @@ export const SIZES: { size: Size; inTitle: string; file: string; data: string[];
       size: "mega",
       inTitle: "mega bike factory",
       file: megaFile,
-      data: [smallData, megaData],
+      data: [baseData, megaData],
       first: "expert",
     },
   ];

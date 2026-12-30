@@ -35,8 +35,9 @@ import { WhyThisOne } from "./why/WhyThisOne.tsx";
 import { bikeIn, orderIn, personIn } from "./why.ts";
 import { capital, cartRuleAt } from "./words.ts";
 
-// Wednesday, far enough from the empty factory of Monday morning. Soon the evening shift comes.
-export const START = 2 * MINUTES_PER_DAY + 7 * 60 + 45;
+// Wednesday of the second week: the factory is full, and what was bought for the start is earned back. Soon the
+// evening shift comes.
+export const START = 7 * MINUTES_PER_DAY + 7 * 60 + 45;
 // Minutes of the factory in one second.
 const SPEEDS = [
   { speed: 0.25, name: "1×" },
@@ -47,12 +48,15 @@ const SPEEDS = [
 
 /** What the panel at the side is about. `thing`: a machine, an area or a bike (why.ts). */
 type Open =
-  | { what: About | "waits" | "learning" | "changed" | "orders" | "people" }
+  | { what: About | "waits" | "learning" | "final" | "changed" | "orders" | "people" }
   | { what: "thing"; thing: string };
 
 // Only for those who open it.
 const LearningPanel = lazy(() =>
   import("./LearningPanel.tsx").catch(() => ({ default: () => <NotLoaded /> })),
+);
+const FinalPanel = lazy(() =>
+  import("./FinalPanel.tsx").catch(() => ({ default: () => <NotLoaded /> })),
 );
 
 export function Page(props: {
@@ -232,12 +236,19 @@ export function Page(props: {
                     }
                   >
                     See how it learned
+                  </button>{" "}
+                  <button
+                    type="button"
+                    className="ask"
+                    aria-expanded={open?.what === "final"}
+                    onClick={() => setOpen(open?.what === "final" ? undefined : { what: "final" })}
+                  >
+                    See the final test
                   </button>
                 </>
               ) : (
                 aboutNow(playerCalled(wanted.who))
               ))}
-            {cartRule && ` ${cartRule}`}
           </p>
           <div className="actions">
             {mine && (
@@ -357,6 +368,13 @@ export function Page(props: {
           </Suspense>
         </SidePanel>
       )}
+      {open?.what === "final" && (
+        <SidePanel title="The final test" onClose={close}>
+          <Suspense fallback={<div className="final" />}>
+            <FinalPanel />
+          </Suspense>
+        </SidePanel>
+      )}
       {note}
       {hall === null ? (
         <div className="stage" />
@@ -424,6 +442,7 @@ export function Page(props: {
           week={game.week.week}
           isMine={mine?.isShown ?? false}
           isFlat={hall === undefined}
+          cartRule={cartRule}
         />
       </footer>
       {hall === undefined && <Legend />}

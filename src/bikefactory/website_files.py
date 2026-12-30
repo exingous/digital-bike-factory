@@ -4,6 +4,7 @@ Names become numbers here, by the same code that gives Python's own simulator it
 hands these numbers to the same Rust code, as they are. web/src/simulator.ts describes the files.
 """
 
+import csv
 import json
 import math
 import re
@@ -14,10 +15,11 @@ from typing import get_args
 import bikefactory_core
 
 from bikefactory.aim import aim, aim_for_page
-from bikefactory.comparison import difference
+from bikefactory.comparison import KINDS, difference
 from bikefactory.factory import DataError, Factory, _load, load_factory
 from bikefactory.genetic import JUDGING_WEEKS
 from bikefactory.learning import Training
+from bikefactory.records import RUNS_FILES
 from bikefactory.rules import (
     ABOUT,
     COURSE_FILE,
@@ -26,8 +28,6 @@ from bikefactory.rules import (
     RuleName,
     learned_from_few,
     learned_in,
-    load_expert,
-    load_genetic,
     load_network_and_note,
     method_called,
     rule_for_rust,
@@ -38,7 +38,7 @@ from bikefactory.runs import WEEKS, Runs
 from bikefactory.simulator import average, play_many
 
 # Relative to the repository root.
-FACTORY = Path("data/factory.json")
+FACTORY = Path("data/factory-with-everything.json")
 MEGA_FACTORY = Path("data/mega-factory.json")
 FOLDER = Path("web/src/files")
 # The weeks that say what the network brings, on the first page. Visitors watch the first of them.
@@ -46,26 +46,33 @@ FOLDER = Path("web/src/files")
 CLAIM_WEEKS = range(1, 101)
 
 
+def learned_here(usual: Path) -> Path:
+    """The file of who learned in FACTORY, as `bikefactory publish` names it."""
+    return usual.with_name(f"{usual.stem}-{FACTORY.stem}{usual.suffix}")
+
+
 def website_files() -> Mapping[str, str]:
     """Name of the file -> its content."""
     factory = load_factory(FACTORY)
     files: dict[str, object] = {
         "factory.json": factory_for_page(factory),
+        "factory-file.json": factory.model_dump(mode="json"),
         "mega-factory.json": factory_for_page(load_factory(MEGA_FACTORY)),
         "methods.json": [
             {
                 **({"gain": gain_over_expert(factory)} if name == "network" else {}),
                 "name": name,
                 "title": ABOUT[name].title[0].upper() + ABOUT[name].title[1:],
-                "rule": rule_for_rust(method_called(name).rule),
-                "cant": what_it_cant_choose(method_called(name).rule, factory),
-                "waits": when_it_waits(method_called(name).rule, factory),
-                "otherOrders": learned_from_few(method_called(name).rule),
+                "rule": rule_for_rust(method_called(name, factory).rule),
+                "cant": what_it_cant_choose(method_called(name, factory).rule, factory),
+                "waits": when_it_waits(method_called(name, factory).rule, factory),
+                "otherOrders": learned_from_few(method_called(name, factory).rule),
             }
             for name in get_args(RuleName)
         ],
     }
     files["learning.json"] = learning_for_page(factory)
+    files["final.json"] = final_for_page()
     return {
         name: json.dumps(content, separators=(",", ":")) + "\n" for name, content in files.items()
     }
@@ -75,7 +82,7 @@ def gain_over_expert(factory: Factory) -> dict[str, int]:
     """How much more than the expert rule the network earns on the same weeks, on average, with the
     95% margin of that average. Below 0: it earns less. In whole dollars, over `weeks` of orders."""
     runs = Runs(factory, "website").started(CLAIM_WEEKS)
-    rules = [method_called("network").rule, method_called("expert").rule]
+    rules = [method_called("network", factory).rule, method_called("expert", factory).rule]
     network, expert = ([aim(run) for run in played] for played in play_many(runs, rules))
     gap = difference(network, expert, decimals=0)
     return {
@@ -89,13 +96,13 @@ def gain_over_expert(factory: Factory) -> dict[str, int]:
 def learning_for_page(factory: Factory) -> dict[str, object]:
     """How the network of the website learned, and the networks from before its training was over.
     Only who asks for it loads this file, 33 kB."""
-    training = _load(COURSE_FILE, Training, DataError)
-    _, note = load_network_and_note(NETWORK_FILE)
+    training = _load(learned_here(COURSE_FILE), Training, DataError)
+    _, note = load_network_and_note(learned_here(NETWORK_FILE))
     one_of = re.search(r"the middle one of (\d+)", str(note.get("chosen")))
     # On the weeks of the training, so that these two are lines on its curve. But the curve was
     # measured when it learned. If the factory or its orders have changed since, the lines only
     # belong there if the trained network still earns what it did then, to the dollar.
-    others = [load_genetic(), load_expert()]
+    others = [method_called("genetic", factory), method_called("expert", factory)]
     trained = Network(training.generations[training.best].numbers)
     runs = Runs(factory, "tuning").started(JUDGING_WEEKS)
     played = play_many(runs, [trained, *(other.rule for other in others)])
@@ -122,6 +129,49 @@ def learning_for_page(factory: Factory) -> dict[str, object]:
             for number, each in enumerate(training.generations[: training.best + 1])
             if each.numbers
         ],
+    }
+
+
+def final_for_page() -> dict[str, object]:
+    """The final test in FACTORY, as `bikefactory judge` wrote it (D-037). Nothing is played."""
+    with RUNS_FILES["test"].open(encoding="utf-8", newline="") as file:
+        lines = [
+            line for line in csv.DictReader(file, delimiter="\t") if line["factory"] == str(FACTORY)
+        ]
+    _, note = load_network_and_note(learned_here(NETWORK_FILE))
+    return {
+        "runs": int(lines[0]["weeks"]),
+        "weeks": WEEKS,
+        "published": int(note["seed"]),
+        "kinds": {
+            kind: _tested([line for line in lines if line["kind"] == kind]) for kind in KINDS
+        },
+    }
+
+
+def _tested(lines: list[dict[str, str]]) -> dict[str, object]:
+    def earned(who: str) -> list[int]:
+        return [round(float(line["profit"])) for line in lines if re.fullmatch(who, line["method"])]
+
+    def gap(who: str, against: str) -> dict[str, object]:
+        [line] = [
+            line
+            for line in lines
+            if re.fullmatch(rf"average of \d+ {who}", line["method"])
+            and re.fullmatch(against, line["against"])
+        ]
+        more, margin = round(float(line["difference"])), round(float(line["margin_95"]))
+        return {"more": more, "margin": margin, "verdict": line["verdict"]}
+
+    networks, genetics = "neural networks", "genetic algorithms"
+    [expert] = {round(float(line["profit"])) for line in lines if line["method"] == "expert rule"}
+    return {
+        "networks": earned(r"neural network \d+"),
+        "genetics": earned(r"genetic algorithm \d+"),
+        "expert": expert,
+        "networkAgainstExpert": gap(networks, "expert rule"),
+        "geneticAgainstExpert": gap(genetics, "expert rule"),
+        "networkAgainstGenetic": gap(networks, rf"average of \d+ {genetics}"),
     }
 
 
