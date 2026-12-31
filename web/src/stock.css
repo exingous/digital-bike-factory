@@ -60,6 +60,7 @@
 }
 .stock tr.bar p {
   margin: 0 0 5px 15px;
+  white-space: normal;
   color: var(--ink);
   font-weight: 600;
   text-align: left;

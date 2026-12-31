@@ -3,7 +3,16 @@
 
 import { font, PAPER, type Pen, TEXT } from "./figures.ts";
 import type { Factory, Warehouse } from "./simulator.ts";
-import { daysOf, emptyShelf, fullOf, MOST_DAYS, partOf, roomOf } from "./stock.ts";
+import {
+  daysOf,
+  emptyShelf,
+  fullOf,
+  hasKinds,
+  linesOf,
+  MOST_DAYS,
+  partOf,
+  roomOf,
+} from "./stock.ts";
 
 /** Dark: it is there. Light: it is on its way, and has its place already. Nobody has bought anything yet:
  * no `warehouse`. */
@@ -28,8 +37,11 @@ export function drawWarehouse(
     pen.fillRect(left, top, until, high);
   }
   const isShort = warehouse && emptyShelf(factory, warehouse);
+  // Before a bike waits for it, the picture of the kinds below needs the name of the one that is short.
+  const soon = warehouse && hasKinds(factory) && linesOf(factory, warehouse).short[0]?.name;
+  const trouble = isShort || (soon && `Short of ${soon}`);
   const full = warehouse ? ` ${fullOf(warehouse)} full` : "";
-  const words = `Warehouse${full}${isShort ? `, ${isShort.toLowerCase()}` : ""}`;
+  const words = `Warehouse${full}${trouble ? `, ${trouble.toLowerCase()}` : ""}`;
   pen.font = font(Math.max(high * 0.46, 11));
   pen.textAlign = "left";
   pen.textBaseline = "middle";

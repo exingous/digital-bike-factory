@@ -186,7 +186,7 @@ function Material(props: { here: Here; line: Line; isOpen: boolean; onPress: () 
 
 function NeededBy({ here, material }: { here: Here; material: number }) {
   const models = takenBy(here.factory, material);
-  return models.length > 0 && <span>Needed by {joined(models)}.</span>;
+  return models.length > 0 && <span>Needed by {joined(models)} bikes.</span>;
 }
 
 const comingDays = ({ coming, bikesADay }: Kind) =>
