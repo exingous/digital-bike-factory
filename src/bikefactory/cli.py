@@ -406,8 +406,9 @@ def _new_bikes(factory: Factory) -> str:
             for model, its in slow.times_of_the_year.items()
         )
         text += (
-            f" What customers want moves slowly: each week keeps {slow.like_last_week_percent}% of "
-            f"the last one. And some have their own time of the year: {of_their_own}."
+            " What customers want moves slowly: each week keeps "
+            f"{slow.like_last_week_percent}% of how far from usual a model was the week before. "
+            f"And some have their own time of the year: {of_their_own}."
         )
     return textwrap.fill(text, 80)
 
