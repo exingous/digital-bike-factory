@@ -483,6 +483,23 @@ def new_network(seed: int, choices: int) -> list[float]:
     """Random numbers: it has learned nothing (src/learning.rs). `choices`: for how many of
     the kinds in `kinds_of_choices` (src/training_file.rs) it gets numbers, from the first on."""
 
+def open_factory(
+    data: object,
+    size: tuple[int, int],
+    money: float,
+    bikes_per_day: int,
+    machines: list[tuple[str, int]],
+    people: list[tuple[str, str, int]],
+) -> tuple[dict[str, Any], int, int, int]:
+    """A whole factory file for an empty hall of `size` metres, what its machines cost, what 4
+    weeks of wages cost, and what is left, in cents. `machines`: offer and number. `people`: shift,
+    step, number. A ValueError says why it can't be (src/open.rs)."""
+
+def reckon_factory(
+    data: object, bikes_per_day: int
+) -> tuple[list[tuple[str, int]], list[tuple[str, str, int]]]:
+    """The machines and people that so many bikes a day need (src/open.rs)."""
+
 def factory_fingerprint(factory: object) -> str:
     """Another one as soon as anything in the factory is another that can change a choice
     (src/fingerprint.rs). `factory` as `json` has read its file, without mistakes."""
