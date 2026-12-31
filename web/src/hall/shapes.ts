@@ -54,12 +54,20 @@ export class Model {
     return this.add(role, shape, [x, y + h / 2, z], turn);
   }
 
-  /** A round bar from one point to another. */
-  rod(role: Role, from: Spot, to: Spot, radius: number, sides = 8, end = radius): this {
+  /** A round bar from one point to another. `open`: without its two ends, where nobody sees them. */
+  rod(
+    role: Role,
+    from: Spot,
+    to: Spot,
+    radius: number,
+    sides = 8,
+    end = radius,
+    open = false,
+  ): this {
     const [one, other] = [new THREE.Vector3(...from), new THREE.Vector3(...to)];
     const way = other.clone().sub(one);
     const around = this.isSimple ? Math.min(sides, 5) : sides;
-    const shape = new THREE.CylinderGeometry(end, radius, way.length(), around);
+    const shape = new THREE.CylinderGeometry(end, radius, way.length(), around, 1, open);
     shape.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, way.normalize()));
     return this.add(role, shape, one.add(other).multiplyScalar(0.5).toArray());
   }
@@ -172,6 +180,8 @@ export class Crowd {
   readonly group = new THREE.Group();
   private readonly meshes: THREE.InstancedMesh[];
   private count = 0;
+  private kept = 0; // the first ones, which stay where they are from one picture to the next
+  private sent = 0; // the graphics chip has this many of them already
 
   constructor(shape: Shape, materials: Materials, most: number, shadows = true) {
     this.meshes = (Object.keys(shape) as Kind[]).map((kind) => {
@@ -186,8 +196,19 @@ export class Crowd {
     this.group.add(...this.meshes);
   }
 
+  /** Takes all away but those that are kept. */
   empty(): void {
-    this.count = 0;
+    this.count = this.kept;
+  }
+
+  /** What is here now stays until `clear`: what never moves is put in its place only once. */
+  keep(): void {
+    this.kept = this.count;
+    this.sent = 0;
+  }
+
+  clear(): void {
+    this.count = this.kept = this.sent = 0;
   }
 
   add(place: THREE.Matrix4, colour: THREE.Color = WHITE): void {
@@ -203,9 +224,18 @@ export class Crowd {
     for (const mesh of this.meshes) {
       mesh.count = this.count;
       mesh.visible = this.count > 0;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      // Only what is new goes to the graphics chip: a crowd has room for many more than are in it.
+      for (const [data, each] of [
+        [mesh.instanceMatrix, 16],
+        [mesh.instanceColor, 3],
+      ] as const) {
+        if (data === null) continue;
+        data.clearUpdateRanges();
+        data.addUpdateRange(this.sent * each, (this.count - this.sent) * each);
+        data.needsUpdate = this.count > this.sent;
+      }
     }
+    this.sent = this.kept;
   }
 }
 
@@ -231,6 +261,12 @@ export class Crowds {
   }
   empty(): void {
     for (const crowd of this.byName.values()) crowd.empty();
+  }
+  keep(): void {
+    for (const crowd of this.byName.values()) crowd.keep();
+  }
+  clear(): void {
+    for (const crowd of this.byName.values()) crowd.clear();
   }
   show(): void {
     for (const crowd of this.byName.values()) crowd.show();
