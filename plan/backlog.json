@@ -5850,7 +5850,7 @@
           "user_story": "As Leo, I want one network for changing factories, so that a purchase does not make it useless.",
           "description": "D-079. The published network loses to the expert rule in 6 of 8 runs of 26 weeks (tuning runs 5002 to 5009): it learned on 3 weeks. Look first at which facts depend on the size of the factory. Fixed time for the trial: 2 hours on 8 cores, started by Leo.",
           "acceptance_criteria": [
-            "Runs to learn from differ in machines, people, season and queue, and begin in the middle of the life of a factory",
+            "Runs to learn from differ in machines, people, season and queue, in the kinds of parts that are asked for (D-080), and begin in the middle of the life of a factory",
             "A small trial says whether it earns more than the expert rule on factories that it never saw, by more than the margin; the rule for yes or no is written before",
             "If not, the expert rule stays on the floor, and kb/05 says so"
           ],
@@ -5859,7 +5859,8 @@
           "resolves": [],
           "depends_on": [
             "E23-S02",
-            "E24-S02"
+            "E24-S02",
+            "E27-S02"
           ],
           "priority": "must",
           "size": "L",
@@ -6036,6 +6037,142 @@
           },
           "tags": [],
           "check": "Double the orders in week 60",
+          "status": "todo"
+        }
+      ]
+    },
+    {
+      "id": "E27",
+      "phase": "M3",
+      "title": "Parts like in a real factory",
+      "goal": "Bikes are made of different tubes, wheels, groupsets and saddles; whoever runs the factory has to foresee which ones to buy, and each of them can be seen in 3D.",
+      "showcase_value": "Not one pile of wheels, but the right wheels: the AI has to read what customers begin to want.",
+      "kb_refs": [
+        "kb/04 D-080",
+        "kb/04 D-065",
+        "kb/04 D-072"
+      ],
+      "stories": [
+        {
+          "id": "E27-S01",
+          "title": "Kinds of tubes, wheels, groupsets and saddles",
+          "type": "feature",
+          "user_story": "As the boss of a bike factory, I want each model to need its own parts, so that I have to buy the right ones and not only enough.",
+          "description": "D-080 has the table. `only_for` of a material does most of it already, so look first at how little is needed. A new example file like the others (`same_as`), off everywhere else: the published networks learned without it. Look at whoever thinks about 'the material of a step' and would now see 13 instead of 5.",
+          "acceptance_criteria": [
+            "Three kinds of tubes, four of wheels, three of groupsets and three of saddles, each with its delivery times, its place in m³ and the models that need it, in an example data file; invented numbers say so",
+            "A bike whose kind is missing waits, also when another kind of the same part lies in the warehouse",
+            "The simple rule and the expert rule buy each kind; the report says what each earns with and without kinds, with the margin of error",
+            "Kinds of one part are known as such (4 kinds of wheels), for the terminal and for the page",
+            "Without the new file every run is the same as before, to the cent"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E21-S04"
+          ],
+          "priority": "must",
+          "size": "M",
+          "estimate": {
+            "tokens": 150000,
+            "model": "sonnet",
+            "why": "touches the simulator: mistakes are hard to notice",
+            "effort": "high"
+          },
+          "tags": [],
+          "check": "`bikefactory show factory` with the new file, and a run in which one kind of wheels runs out",
+          "status": "todo"
+        },
+        {
+          "id": "E27-S02",
+          "title": "What customers want changes slowly",
+          "type": "feature",
+          "user_story": "As Leo, I want fashions and seasons for each model, so that a good buyer can see them coming.",
+          "description": "D-080. Today each week draws anew how often each model is asked for, so nothing in the past helps to foresee it: only the pile of known orders does. The luck of a run must stay its own, and a week must be the same whatever the length of the run (E23-S01).",
+          "acceptance_criteria": [
+            "What is asked for of each model moves slowly from week to week and through the year (kids' bikes before Christmas), drawn before the run by its number; how much and how slowly stand in the data file",
+            "Whoever buys can see what was ordered lately of the models that need a kind, compared with usual, and never what will come",
+            "Shown with numbers: somebody who looks at the last weeks foresees the next month better than somebody who takes the average, by more than the margin of error",
+            "Off in all present factory files, and then every run is the same as before"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E27-S01",
+            "E23-S01"
+          ],
+          "priority": "must",
+          "size": "M",
+          "estimate": {
+            "tokens": 160000,
+            "model": "sonnet",
+            "why": "touches the simulator: mistakes are hard to notice",
+            "effort": "high"
+          },
+          "tags": [],
+          "check": "The table: error of the forecast with and without a look at the last weeks",
+          "status": "todo"
+        },
+        {
+          "id": "E27-S03",
+          "title": "The kinds in the warehouse, on the page",
+          "type": "feature",
+          "user_story": "As a visitor, I want to see which wheels run out, so that I understand what the AI buys.",
+          "description": "Shelves, panel and what-if already work with any number of materials; 19 lines would be too many, so group them as the colours of the paint are. No list may get longer than today unless something is short.",
+          "acceptance_criteria": [
+            "The warehouse panel shows one line for each part with its kinds behind it, and a kind that is short comes to the top by its name",
+            "The panel says what was bought this morning, by kind, and how many bikes are ordered that need it",
+            "The shelves of the hall show the kinds as different things"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E27-S01",
+            "E27-S04"
+          ],
+          "priority": "must",
+          "size": "M",
+          "estimate": {
+            "tokens": 140000,
+            "model": "sonnet",
+            "why": "a page that has to stay simple",
+            "effort": "high"
+          },
+          "tags": [],
+          "check": "Open the example factory on the page and let one kind run out",
+          "status": "todo"
+        },
+        {
+          "id": "E27-S04",
+          "title": "Each model has its own bike in 3D",
+          "type": "feature",
+          "user_story": "As a visitor, I want to recognise a cargo bike, a kids' bike and a racing bike, so that the factory looks real.",
+          "description": "Today all 12 models have one and the same shape (web/src/hall/bikes.ts). Built from the shapes in shapes.ts, no files to load. How a model looks is only drawing: a table by name, and a usual bike for a model that somebody made up. Does not wait for the rules.",
+          "acceptance_criteria": [
+            "Each of the 12 models is recognised by its shape: frame, size and width of the wheels, groupset, saddle and handlebar, motor and battery",
+            "The bikes still grow step by step, fit in the machines, in the hands, on the carts and in the yard, in the small factory and in the mega factory",
+            "A model with an unknown name gets the usual bike",
+            "The page is as fast as before (measured), and works on a phone"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E16-S01"
+          ],
+          "priority": "must",
+          "size": "L",
+          "estimate": {
+            "tokens": 200000,
+            "model": "sonnet",
+            "why": "3D has to be looked at again and again",
+            "effort": "high"
+          },
+          "tags": [],
+          "check": "The website: a picture of the 12 bikes beside each other",
           "status": "todo"
         }
       ]
