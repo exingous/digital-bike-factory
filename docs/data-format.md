@@ -1208,12 +1208,12 @@ exist. In `data/factory-with-lessons.json` people are ill too: that is when some
 
 ## Hiring
 
-In `data/factory-with-hiring.json` people can be hired during a run, by number and never by name (D-064, D-078). The boss says it before the run,
-or as a [what-if](#what-a-bad-day-costs):
+In `data/factory-with-hiring.json` people can be hired and let go during a run, by number and never by name (D-064, D-078). The boss says it before the
+run, or as a [what-if](#what-a-bad-day-costs):
 
 ```bash
 uv run bikefactory money --factory data/factory-with-hiring.json --rule expert --week 1 --days 45 \
-  --change "day 6: hire 3 for Weld in the morning"
+  --change "day 6: hire 3 for Weld in the morning" --change "day 30: 2 fewer in the evening"
 ```
 
 | Field of `hiring` | Meaning | Example |
@@ -1221,10 +1221,15 @@ uv run bikefactory money --factory data/factory-with-hiring.json --rule expert -
 | `cost_to_hire` | for each person, paid on the day when they are asked for | 4700 |
 | `weeks_until_start` | working weeks until they start, on a morning | 6 |
 | `other_steps` | how many steps somebody new knows beside the one asked for: those that the fewest of their shift know | 2 |
+| `weeks_of_wages_to_leave` | paid to each one who is let go, on the day when they leave | 4 |
 
 Somebody new is called "Worker 1", "Worker 2" and so on, is slow at first, like a learner after the last [lesson](#lessons), and gets faster with
 each job: so the file needs `lessons`. They are ill as often as everybody else. Their wages are paid from their first day on, and the report says who came
 when. No method asks for people yet, and in `data/factory.json` and on the website nobody can.
+
+With "2 fewer in the evening" the last who came leaves first, on that morning. A job that somebody is at, they finish. Whoever is needed so that the
+shift can still do a step stays: the only one who knows it, or one of the four whom a [large machine](#large-machines) needs. If fewer can leave than
+asked, the report says so. Who is how fast plays no part. Seasonal people are not let go, and new ones who haven't started yet come all the same.
 
 ## Large machines
 
