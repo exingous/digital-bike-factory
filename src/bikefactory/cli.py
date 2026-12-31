@@ -249,8 +249,8 @@ def _material(factory: Factory) -> str:
         "every method that never learned to. By express only if it would run out before."
         + ("\nIn a busy season a day needs more than that, and it buys more." if vary else "")
         + (
-            "\n\nA bike takes one kind of each part. Without it, it waits, however much there is of\n"
-            "another kind:\n" + table(["Kind", "Models"], takes)
+            "\n\nA bike takes one kind of each part. Without it, it waits, however much there\n"
+            "is of another kind:\n" + table(["Kind", "Models"], takes)
             if takes
             else ""
         )
