@@ -41,7 +41,7 @@ const PARTS = 5; // the largest ones have their own row
 
 /** What came in and what went out, the largest first. */
 export function linesOf(factory: Factory, moves: Moves, books: Books): { in: Line[]; out: Line[] } {
-  const kinds = kindsOf(factory, moves);
+  const kinds = kindsOf(factory, moves, books);
   const [first, ...others] = kinds.map(({ reasons, partOf, counted, ...kind }) => {
     const entries = books.entries.filter(({ reason }) => reasons.includes(reason));
     const groups = new Map<string, Entry[]>();
@@ -64,7 +64,7 @@ export function linesOf(factory: Factory, moves: Moves, books: Books): { in: Lin
   return { in: [first], out: others.sort(largestFirst) };
 }
 
-function kindsOf(factory: Factory, moves: Moves): Kind[] {
+function kindsOf(factory: Factory, moves: Moves, books: Books): Kind[] {
   const { machines, areas, models, numbers } = factory;
   const { money, conversions, express_parts, mechanic_stays, mechanic_called_in } = numbers;
   const { stock, reputation } = numbers;
@@ -121,6 +121,12 @@ function kindsOf(factory: Factory, moves: Moves): Kind[] {
     about: "What came in for it when it left, less what it was still worth.",
     reasons: ["machine sold", "worth of a sold machine"],
     partOf: machineOf,
+  };
+  const hiring: Kind = {
+    name: "Hiring",
+    about: "What it cost to find new people, when they were asked for.",
+    reasons: ["hiring"],
+    partOf: ({ minute }) => `Week ${weekOf(factory, dayOf(minute))}`,
   };
   const materials: Kind = {
     name: "Materials",
@@ -200,6 +206,7 @@ function kindsOf(factory: Factory, moves: Moves): Kind[] {
     ...(mechanic_called_in ? [calledIn] : []),
     ...(reputation ? [lost] : []),
     ...(factory.file ? [machinesBought, machinesSold] : []),
+    ...(books.entries.some(({ reason }) => reason === "hiring") ? [hiring] : []),
   ];
 }
 

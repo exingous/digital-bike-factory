@@ -189,12 +189,17 @@ function whyFree(factory: Factory, moves: Moves, floor: Floor, machine: number):
   if (bikes > 0) {
     const steps = stepsAtOnce(factory, machine, step);
     const { workers } = factory.numbers;
+    // Who was hired is after them, and has other steps.
+    const knewAtFirst = (worker: number, step: number) =>
+      worker < workers.length
+        ? workers[worker].speeds[step] !== null
+        : (moves.newcomers[worker - workers.length].knows & (1 << step)) !== 0;
     const knows = (worker: number) =>
       steps.every((one) => {
         const learned = moves.learned.some(
           (it) => it.worker === worker && it.step === one && it.from <= floor.minute,
         );
-        return learned || workers[worker].speeds[one] !== null;
+        return learned || knewAtFirst(worker, one);
       });
     const know = floor.workers.filter(({ onShift }, worker) => onShift && knows(worker));
     // Only if a job could start here. For several steps in one go the page can't tell: that also needs the
