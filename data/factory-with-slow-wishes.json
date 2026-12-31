@@ -1,0 +1,32 @@
+{
+  "same_as": "factory-with-kinds-of-parts.json",
+  "bikes_per_day": 200,
+  "orders_vary": {
+    "season_percent": 40,
+    "week_percent": 15,
+    "model_times": 2,
+    "slow_wishes": {
+      "like_last_week_percent": 95,
+      "busiest_week_of_the_year": 20,
+      "weeks_before_and_after": 10,
+      "times_of_the_year": {
+        "Kids": { "week": 46, "times": 2 },
+        "Mountain": { "week": 8, "times": 1.5 },
+        "E-Mountain": { "week": 8, "times": 1.5 },
+        "Road": { "week": 11, "times": 1.5 },
+        "Race": { "week": 11, "times": 1.5 }
+      },
+      "where_from": {
+        "like_last_week_percent": "invented: with 95 the last four weeks foresee the next four a quarter better than the average does, and much is still chance",
+        "busiest_week_of_the_year": "invented: mid May, some weeks before the shops of the United States sell the most, in June (see season_percent)",
+        "weeks_before_and_after": "invented",
+        "times_of_the_year": "weeks and times invented from two hints read in summaries of search results, weak: 20% of the kids' bikes that shops in the United States sell online go in December (PeopleForBikes 2024), and searches for mountain bikes peak in mid March, for road bikes in early April (Pattern). A factory feels it some weeks earlier than a shop, and less"
+      }
+    },
+    "where_from": {
+      "season_percent": "invented. In the shops of the United States June brings 14% of the bikes of a year, where 8% would be a usual month, and January 3 to 5% (PeopleForBikes and a shopping site, read in search results). A factory feels it less than a shop",
+      "week_percent": "invented",
+      "model_times": "invented"
+    }
+  }
+}

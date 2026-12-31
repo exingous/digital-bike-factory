@@ -145,6 +145,26 @@ pub fn of_factory(file: &Value) -> Value {
     numbers
 }
 
+/// `OrdersVary::slow_wishes`, with a model as its place in the file.
+fn slow_wishes(file: &Value, slow: &Value) -> Value {
+    let models = file.at("models").names();
+    let times_of_the_year = slow.at("times_of_the_year").entries();
+    let times_of_the_year = list(times_of_the_year, |(name, its)| {
+        let model = models.iter().position(|model| model == name);
+        let its: Vec<Value> = vec![
+            its.at("week").whole().into(),
+            its.at("times").number().into(),
+        ];
+        vec![Value::from(model.unwrap_or(0)), its.into()]
+    });
+    entries! {
+        "like_last_week_percent": slow.at("like_last_week_percent").whole(),
+        "busiest_week_of_the_year": slow.at("busiest_week_of_the_year").whole(),
+        "weeks_before_and_after": slow.at("weeks_before_and_after").whole(),
+        "times_of_the_year": times_of_the_year,
+    }
+}
+
 /// What it takes to make up runs: `LuckNumbers`. Only for a factory with `new_orders`.
 pub fn of_luck(file: &Value) -> Value {
     let (new, vary) = (file.at("new_orders"), file.at("orders_vary"));
@@ -183,11 +203,14 @@ pub fn of_luck(file: &Value) -> Value {
         }),
     };
     let vary = Some(vary).filter(|vary| vary.is_there()).map(|vary| {
-        entries! {
+        let mut numbers = entries! {
             "season_percent": vary.at("season_percent").whole(),
             "week_percent": vary.at("week_percent").whole(),
             "model_times": vary.at("model_times").number(),
-        }
+        };
+        let slow = Some(vary.at("slow_wishes")).filter(|slow| slow.is_there());
+        numbers.add_if_there("slow_wishes", slow.map(|slow| slow_wishes(file, slow)));
+        numbers
     });
     numbers.add_if_there("orders_vary", vary);
     let illness = Some(file.at("illness")).filter(|rules| rules.is_there());

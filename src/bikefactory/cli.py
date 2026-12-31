@@ -394,13 +394,22 @@ def _new_bikes(factory: Factory) -> str:
     vary = factory.orders_vary
     if vary is None:
         return f"{factory.bikes_per_day} new bikes a day"
-    return textwrap.fill(
+    text = (
         f"{factory.bikes_per_day} new bikes a day on average. Each run has a season of its own: up "
         f"to {vary.season_percent}% more or less. A week brings up to {vary.week_percent}% more or "
         f"less than its season, and in it a model is asked for up to {vary.model_times:g} times as "
-        "often as usual, or as seldom.",
-        80,
+        "often as usual, or as seldom."
     )
+    if slow := vary.slow_wishes:
+        of_their_own = ", ".join(
+            f"{model} in week {its.week} ({its.times:g} times as often)"
+            for model, its in slow.times_of_the_year.items()
+        )
+        text += (
+            f" What customers want moves slowly: each week keeps {slow.like_last_week_percent}% of "
+            f"the last one. And some have their own time of the year: {of_their_own}."
+        )
+    return textwrap.fill(text, 80)
 
 
 def _render_factory(factory: Factory, with_worker_minutes: bool) -> str:

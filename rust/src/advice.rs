@@ -450,6 +450,7 @@ mod tests {
                 season_percent: 40,
                 week_percent: 15,
                 model_times: 2.0,
+                slow_wishes: None,
             }),
             illness: None,
         };

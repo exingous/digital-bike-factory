@@ -350,6 +350,28 @@ class Stock(_Record):
     where_from: Frozen[Name]
 
 
+class TimeOfTheYear(_Record):
+    """A model is asked for more around a week of the year, `times` as often in that week."""
+
+    week: int
+    times: float
+
+
+class SlowWishes(_Record):
+    """What customers want moves slowly from week to week and through the year (D-080).
+    rust/src/seasons.rs has the rules."""
+
+    # So much of how far from usual a model was last week it still is this week.
+    like_last_week_percent: int
+    # The week of the year in which the season brings the most: it says when in the year a run is.
+    busiest_week_of_the_year: int
+    # So many weeks before its week of the year a model begins to be asked for more.
+    weeks_before_and_after: int
+    times_of_the_year: Frozen[TimeOfTheYear]
+    # One for each entry above: "invented", or where it was found.
+    where_from: Frozen[Name]
+
+
 class OrdersVary(_Record):
     """Orders go up and down (D-072), and `bikes_per_day` is the average. Each number goes as far up
     as down, so it stays the average. rust/src/seasons.rs draws them."""
@@ -359,7 +381,9 @@ class OrdersVary(_Record):
     week_percent: int  # a week, more than its season
     # In a week a model is asked for up to so many times as often as usual, or as seldom.
     model_times: float
-    # One for each entry above: "invented", or where it was found.
+    # None: each week draws that anew.
+    slow_wishes: SlowWishes | None = Field(default=None, exclude_if=lambda it: it is None)
+    # One for each number above: "invented", or where it was found.
     where_from: Frozen[Name]
 
 
