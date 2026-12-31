@@ -6082,7 +6082,14 @@
           },
           "tags": [],
           "check": "`bikefactory show factory` with the new file, and a run in which one kind of wheels runs out",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              187
+            ],
+            "model": "sonnet",
+            "tokens": 260000
+          }
         },
         {
           "id": "E27-S02",
