@@ -117,22 +117,28 @@ impl ReputationRules {
     }
 
     /// Every week of a run that is over, and more of them until every bike was due and the reputation
-    /// is back at its best. The first `with_orders` weeks bring orders.
+    /// is back at its best. The first `with_orders` weeks bring orders. A bike that is not due before
+    /// `due_until` is left out of what is due: a long run ends there.
     pub fn weeks(
         &self,
         bikes: &[&Bike],
         with_orders: u64,
+        due_until: u64,
         money: &MoneyNumbers,
         open_each_day: u64,
     ) -> Vec<Week> {
-        let last_due = bikes.iter().map(|bike| week_of(bike.order.deadline)).max();
+        let due_by_then = || {
+            let all = bikes.iter().copied();
+            all.filter(|bike| bike.order.deadline < due_until)
+        };
+        let last_due = due_by_then().map(|bike| week_of(bike.order.deadline)).max();
         let mut weeks = Vec::new();
         let mut reputation = self.starts_at;
         for week in 0.. {
             if week >= with_orders && Some(week) > last_due && reputation >= BEST {
                 break;
             }
-            let (due, late) = due_in(week, bikes.iter().copied(), open_each_day);
+            let (due, late) = due_in(week, due_by_then(), open_each_day);
             let is_with_orders = week < with_orders;
             let of_this_week = bikes.iter().filter(|b| week_of(b.order.release) == week);
             let (gone, ordered): (Vec<&Bike>, Vec<&Bike>) =

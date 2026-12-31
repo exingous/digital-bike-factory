@@ -14,6 +14,7 @@ use crate::luck::Luck;
 /// A season is what it brings in percent of what is usual: 130 is a busy one. This is one like any
 /// other, and the only one where orders don't go up and down.
 pub const USUAL: u64 = 100;
+const WEEKS_A_YEAR: f64 = 52.0;
 
 /// The part of the factory file about it. Up and down are equally far, so the average stays
 /// `bikes_per_day`.
@@ -37,6 +38,15 @@ pub struct Demand {
 impl OrdersVary {
     pub fn season(&self, whose: &str) -> u64 {
         up_or_down(self.season_percent, &format!("season of {whose}"))
+    }
+
+    /// In a long run (D-077) the season goes through the year: one smooth year, as far up as down as
+    /// `season_percent`, that begins at a moment of the year drawn for the run. `week` counts from 0.
+    pub fn season_of_the_year(&self, whose: &str, week: u64) -> u64 {
+        let begins = Luck::of(&format!("moment of the year of {whose}")).share();
+        let years = begins + week as f64 / WEEKS_A_YEAR;
+        let swing = libm::sin(std::f64::consts::TAU * years);
+        (USUAL as f64 + self.season_percent as f64 * swing).round() as u64
     }
 
     /// `usual` bikes come in a usual week. `week` counts from 0.

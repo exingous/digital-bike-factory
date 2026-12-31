@@ -15,8 +15,9 @@ pub struct Floor {
     pub now: u64,
     /// The closing of the last day that can bring orders. A factory knows on Friday that nothing new
     /// comes on Saturday. It is planned: that the last such days happen to bring none, nobody knows.
+    /// `NOBODY_KNOWS` in a long run (`long_run.rs`), where a factory has no end.
     pub orders_end: u64,
-    /// The last closing of the run. From then on nobody works any more.
+    /// The last closing of the run. From then on nobody works any more. `NOBODY_KNOWS` in a long run.
     pub closes: u64,
     /// What this season brings, in percent of what is usual (D-072). Everybody in a factory knows
     /// that. With `orders_end` it is all that is known of the orders to come. 100 where they don't go

@@ -182,6 +182,7 @@ class _Plan(TypedDict):
     days_with_orders: int
     season: int
     illnesses: list[_Illness]
+    seasons_of_weeks: NotRequired[list[int]]  # only a long run (src/long_run.rs)
 
 class _BreakdownSize(TypedDict):
     average_per_day: float
@@ -321,6 +322,7 @@ _Reason = Literal[
     "machine sold",
     "worth of a bought machine",
     "worth of a sold machine",
+    "unfinished bikes",
 ]
 # Minute, reason, cents, order, machine.
 _Entry = tuple[int, _Reason, int, int | None, int | None]
@@ -555,6 +557,7 @@ WORKING_DAYS: int  # in a week
 MOST_BIKES_IN_AN_ORDER: int  # also of one in a day file
 WEEKS: int  # with new orders, one after the other, in each made-up run
 DAYS_TO_FINISH: int  # after them, without new orders
+MOST_WEEKS: int  # that a long run can have
 USUAL_SEASON: int  # what it brings, in percent: 100
 KINDS_OF_CHOICES: int  # beside the next job and the next repair
 AIM: str  # what everybody plays for, by its name
@@ -568,6 +571,12 @@ class MadeUpRun:
     """One that nobody has played yet (src/made_up.rs). Raises PoolError. `days`: with orders."""
 
     def __init__(self, numbers: _Luck, pool: str, number: int, kind: str, days: int) -> None: ...
+    @staticmethod
+    def long(
+        numbers: _Luck, pool: str, number: int, kind: str, weeks: int, curve: str | None
+    ) -> MadeUpRun:
+        """So many weeks of orders, over on the last day (src/long_run.rs). Raises PoolError, or
+        ValueError for a curve that makes no sense."""
     def orders(self) -> list[_MadeUpOrder]:
         """By time, with minutes from the first morning."""
     def in_their_days(self) -> list[tuple[int, str, int, int]]:
@@ -577,6 +586,7 @@ class MadeUpRun:
         """Of each of these orders."""
     def season(self) -> int:
         """What it brings, in percent of what is usual (src/seasons.rs)."""
+    def seasons_of_weeks(self) -> list[int] | None: ...
     def percents(self) -> list[list[int]]: ...
     def breakdowns(self) -> list[_Breakdown]: ...
     def illnesses(self) -> list[tuple[int, int, int]]:
@@ -818,6 +828,7 @@ class Simulation:
         """What it brings, in percent of what is usual."""
     def all_that_is_known(self) -> str: ...
     def how_near(self) -> list[float] | None: ...
+    def ends_by_the_clock(self) -> bool: ...
     def repairs(self) -> list[_Repair]: ...
     def to_plan(self) -> tuple[int, int] | None:
         """A week, from 0, and a shift among those with seasonal people."""

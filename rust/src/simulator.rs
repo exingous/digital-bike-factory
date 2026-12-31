@@ -38,6 +38,7 @@ use crate::illness::Illness;
 use crate::large::Loading;
 use crate::learned_speeds::{Finished, Learning};
 use crate::lessons::{self, LessonRules};
+use crate::long_run::NOBODY_KNOWS;
 use crate::made_up::{WORKING_DAYS, after_open_minutes};
 use crate::mechanics::{self, repair_going_on};
 use crate::money::{self, Entry, last_day_with_orders};
@@ -262,6 +263,8 @@ struct Inputs {
     needs_reputation: Vec<f64>,
     /// Midnight of the last day. After it, only started jobs go on (D-025).
     closes: u64,
+    /// See `Plan::seasons_of_weeks`.
+    seasons_of_weeks: Option<Vec<u64>>,
 }
 
 /// The days of a run. But for `illnesses`, everybody knows all of it before the run begins.
@@ -274,6 +277,10 @@ pub struct Plan {
     pub season: u64,
     /// Only the simulator knows them.
     pub illnesses: Vec<Illness>,
+    /// Only a long run (`long_run.rs`): `season` of each of its weeks. Then nobody but the simulator
+    /// knows when the run ends.
+    #[cfg_attr(feature = "python", pyo3(default))]
+    pub seasons_of_weeks: Option<Vec<u64>>,
 }
 
 /// The kinds of choices. docs/data-format.md says who takes which.
@@ -440,10 +447,15 @@ impl Simulation {
         };
         let coming = in_order_of_arrival(&factory, orders);
         let machines = factory.numbers.machine_steps.iter().copied().map(machine);
+        // What everybody may know of the end: nothing, in a long run.
+        let known = |end| match plan.seasons_of_weeks {
+            Some(_) => NOBODY_KNOWS,
+            None => end,
+        };
         let floor = Floor {
             now: 0,
-            orders_end: closing_of(plan.days_with_orders).min(closes),
-            closes,
+            orders_end: known(closing_of(plan.days_with_orders).min(closes)),
+            closes: known(closes),
             season: plan.season,
             reputation: starts_at,
             out_late_this_week: 0,
@@ -479,6 +491,7 @@ impl Simulation {
             percents,
             needs_reputation,
             closes,
+            seasons_of_weeks: plan.seasons_of_weeks,
         };
         let mut run = Simulation {
             inputs: Arc::new(inputs),
@@ -658,13 +671,19 @@ impl Simulation {
     pub fn reputation(&self) -> Option<Vec<Week>> {
         let numbers = &self.inputs.factory.numbers;
         let (rules, money) = (numbers.reputation.as_ref()?, numbers.money.as_ref()?);
-        let last_day = last_day_with_orders(&self.inputs.coming, self.inputs.closes);
+        let closes = self.inputs.closes;
+        // A long run brings orders until its end, and a bike that is not due by then is not late.
+        let (last_day, due_until) = match self.inputs.seasons_of_weeks {
+            Some(_) => (closes / MINUTES_PER_DAY, closes),
+            None => (last_day_with_orders(&self.inputs.coming, closes), u64::MAX),
+        };
         let with_orders = last_day / WORKING_DAYS + 1;
         let bikes = &self.floor.bikes;
         // Those after the last closing count as not built, here as in the score.
         let too_late = &self.inputs.coming[bikes.len()..];
         let bikes: Vec<&Bike> = bikes.iter().chain(too_late).collect();
-        Some(rules.weeks(&bikes, with_orders, money, numbers.open_minutes))
+        let open_minutes = numbers.open_minutes;
+        Some(rules.weeks(&bikes, with_orders, due_until, money, open_minutes))
     }
 
     /// What was in the warehouse at this minute, with nothing from the time after it. `None` in a factory
@@ -819,11 +838,18 @@ impl Simulation {
         ))
     }
 
+    /// Is it a long run, which ends on its last day whatever is left (D-077)?
+    pub fn ends_by_the_clock(&self) -> bool {
+        self.inputs.seasons_of_weeks.is_some()
+    }
+
     /// Until which minute wages and rent are paid in a run that is over, and how many days have new orders
     /// (D-067): `money.rs`.
     pub fn wages_go_on(&self) -> (u64, u64) {
         let Inputs { coming, closes, .. } = &*self.inputs;
-        money::paid_until(coming, &self.came(), &self.finish_minutes(), *closes)
+        let by_the_clock = self.ends_by_the_clock();
+        let (came, finished) = (self.came(), self.finish_minutes());
+        money::paid_until(coming, &came, &finished, *closes, by_the_clock)
     }
 
     /// What one more working day costs for these late orders at this minute, in cents, by their places in
@@ -859,8 +885,12 @@ impl Simulation {
         let until = now.unwrap_or(*closes);
         let late = self.open_minutes_since(|order| order.deadline, &finished, until);
         let came = self.came();
+        let ends = money::Ends {
+            closes: *closes,
+            by_the_clock: self.ends_by_the_clock(),
+        };
         let mut entries = money.entries(
-            numbers, changes, coming, &self.log, &came, &finished, &late, *closes, now,
+            numbers, changes, coming, &self.log, &came, &finished, &late, ends, now,
         );
         // At the very end: until then nobody knows how long the customers will stay away.
         if now.is_none() {
@@ -1378,7 +1408,7 @@ impl Simulation {
         self.judge_the_last_week();
         self.receive_orders();
         self.send_carts();
-        let Floor { now, closes, .. } = self.floor;
+        let (now, closes) = (self.floor.now, self.inputs.closes);
         if now.is_multiple_of(MINUTES_PER_WEEK) {
             self.floor.out_late_this_week = 0;
             self.begin_the_week();
@@ -1520,6 +1550,12 @@ impl Simulation {
     /// The seasonal people who were asked for a week ago are here now. For the week after this one somebody
     /// has to say how many come.
     fn begin_the_week(&mut self) {
+        let week = (self.floor.now / MINUTES_PER_WEEK) as usize;
+        let seasons = self.inputs.seasons_of_weeks.as_ref();
+        // Past its end, a long run stays in the season that it was in.
+        if let Some(&season) = seasons.and_then(|seasons| seasons.get(week)) {
+            self.floor.season = season;
+        }
         let factory = &self.inputs.factory;
         let not_known_yet = seasonal::all_but_seasonal(factory);
         self.floor.works.swap(0, 1);
@@ -1609,7 +1645,7 @@ impl Simulation {
             .chain(self.inputs.surprises.next_change(now))
             .chain((!self.floor.stock.is_empty()).then_some(morning))
             .chain((!self.inputs.illnesses.is_empty()).then_some(morning))
-            .chain((numbers.reputation.is_some() || numbers.seasonal.is_some()).then_some(monday))
+            .chain((self.hears_of_mondays()).then_some(monday))
             // The others are asked again when somebody who waits goes home.
             .chain(waits_end)
             .filter(|&minute| minute <= self.inputs.closes);
@@ -1620,6 +1656,13 @@ impl Simulation {
         // A started job and a ride go on after the last closing.
         let after_closing = job_ends.chain(cart_moments.filter(|&minute| minute > now));
         after_closing.chain(before_closing).min()
+    }
+
+    /// Does a new week change anything by itself?
+    fn hears_of_mondays(&self) -> bool {
+        let numbers = &self.inputs.factory.numbers;
+        let has_rules = numbers.reputation.is_some() || numbers.seasonal.is_some();
+        has_rules || self.inputs.seasons_of_weeks.is_some()
     }
 
     /// The next morning when something begins or a machine is delivered. `mechanics::next_change` knows when
@@ -2180,7 +2223,7 @@ impl Simulation {
     /// A mechanic whose shift ends in the middle of a repair goes home. The first one who may stay
     /// is a question instead: then this is called again after the answer.
     fn end_shifts_of_mechanics(&mut self) {
-        let Floor { now, closes, .. } = self.floor;
+        let (now, closes) = (self.floor.now, self.inputs.closes);
         for place in 0..self.floor.machines.len() {
             let factory = &self.inputs.factory;
             let Some(repair) = cut_short(factory, &self.floor, place) else {
@@ -2495,6 +2538,7 @@ mod tests {
             days_with_orders: days,
             season: USUAL,
             illnesses: Vec::new(),
+            seasons_of_weeks: None,
         }
     }
 
