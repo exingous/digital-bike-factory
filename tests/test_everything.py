@@ -12,6 +12,7 @@ from bikefactory.genetic import begin_evolution
 from bikefactory.learning import begin
 from bikefactory.rules import (
     ALL_FACTS,
+    LATELY_FACTS,
     REPUTATION_FACTS,
     ExpertSettings,
     Network,
@@ -73,6 +74,10 @@ LATE = dict.fromkeys(REPUTATION_FACTS, ["start"]) | {
 }
 
 
+# All but what only a factory shows where what customers want moves slowly.
+SEEN_HERE = [fact for fact in ALL_FACTS if fact not in LATELY_FACTS]
+
+
 def of_a_genetic_algorithm(fact: str) -> Iterator[Rule]:
     """First one for whom every fact is worth nothing, then ones that care about this fact."""
     for value in (0.0, 5.0, -5.0):
@@ -85,7 +90,7 @@ def of_a_network(fact: str) -> Iterator[Rule]:
     # A score only goes down where the numbers of the next layer let it: with seed 1 they do.
     numbers = new_network(1, with_reputation=True).numbers
     yield Network(numbers)
-    row = len(numbers) - 16 * (len(ALL_FACTS) - list(ALL_FACTS).index(fact))
+    row = len(numbers) - 16 * (len(SEEN_HERE) - SEEN_HERE.index(fact))
     for place in range(row, row + 16):
         yield Network((*numbers[:place], 5.0, *numbers[place + 1 :]))
 
@@ -132,7 +137,7 @@ def test_each_new_choice_and_fact_is_one_that_whoever_learns_can_see_and_use(
 def test_a_training_there_begins_with_numbers_for_every_choice(factory: Factory) -> None:
     network = begin(factory, seed=1).now.numbers
     assert len(network) == len(new_network(1, with_reputation=True).numbers)
-    assert len(begin_evolution(factory, 1).now.candidates[0]) == len(ALL_FACTS)
+    assert len(begin_evolution(factory, 1).now.candidates[0]) == len(SEEN_HERE)
 
 
 def test_the_expert_rule_there_gets_back_a_machine_that_it_lent_or_lends_none() -> None:

@@ -385,7 +385,8 @@ fn wrong_money(factory: &Value, found: &mut Found) {
 /// The entries that `where_from` must say something about.
 fn numbers_of(part: &Kind) -> Vec<&'static str> {
     let mut names = part.names();
-    names.retain(|name| !["currency", "where_from"].contains(name));
+    // `slow_wishes` is a rule of its own, with its own `where_from`.
+    names.retain(|name| !["currency", "where_from", "slow_wishes"].contains(name));
     names
 }
 
@@ -486,6 +487,18 @@ fn wrong_ups_and_downs(factory: &Value, found: &mut Found) {
         unknown_sources("orders_vary", vary, &format::ORDERS_VARY, found);
         if !factory.has("new_orders") {
             say!(found, "orders_vary" => "needs `new_orders`, which says what the orders are like");
+        }
+    }
+    let slow = vary.at("slow_wishes");
+    if slow.is_there() {
+        let place = "orders_vary.slow_wishes";
+        unknown_sources(place, slow, &format::SLOW_WISHES, found);
+        let models = factory.at("models").names();
+        for model in slow.at("times_of_the_year").names() {
+            if !models.contains(&model) {
+                say!(found, "orders_vary.slow_wishes.times_of_the_year.{model}" =>
+                    "there is no such model");
+            }
         }
     }
 }

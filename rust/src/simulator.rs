@@ -37,6 +37,7 @@ use crate::floor::{
 use crate::hiring::{self, Hiring, HiringRules, Request};
 use crate::illness::Illness;
 use crate::large::Loading;
+use crate::lately::Lately;
 use crate::learned_speeds::{Finished, Learning};
 use crate::lessons::{self, LessonRules};
 use crate::long_run::NOBODY_KNOWS;
@@ -514,6 +515,7 @@ impl Simulation {
             may_wait_beside: false,
             carts: vec![cart; how_many],
             stock: Vec::new(),
+            lately: Lately::default(),
         };
         let mut hiring = hiring;
         hiring.planned.extend(&surprises.people);
@@ -1889,6 +1891,10 @@ impl Simulation {
     }
 
     fn receive(&mut self, bike: Bike) {
+        if bike.state != BikeState::NeverCame {
+            let lately = &mut self.floor.lately;
+            lately.came(&self.inputs.factory, &bike.order);
+        }
         if !matches!(
             bike.state,
             BikeState::Finished { .. } | BikeState::NeverCame

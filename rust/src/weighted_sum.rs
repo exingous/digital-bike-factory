@@ -9,11 +9,12 @@ use crate::choices::{Repair, Trio};
 use crate::conversion::{Conversion, Exchange};
 use crate::factory::Factory;
 use crate::facts::{
-    AT_ONCE, BUYING_FACTS, BUYING_FACTS_WITH_REPUTATION, BUYING_FACTS_WITH_SEASON, CART_FACTS,
-    CONVERSION_FACTS, CONVERSION_FACTS_WITH_SEASON, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE,
-    JOB_FACTS_WITH_REPUTATION, JOB_FACTS_WITH_STOCK, JOB_LATER_FACTS, Job, LESSON_FACTS, Lasts,
-    Mending, Moment, NEXT_BIKE_FACTS, NextBike, REPAIR_FACTS, REPAIR_LATER_FACTS, SEASONAL_FACTS,
-    SEASONAL_FACTS_WITH_REPUTATION, SOONER_FACTS, Shelves,
+    AT_ONCE, BUYING_FACTS, BUYING_FACTS_LATELY, BUYING_FACTS_WITH_REPUTATION,
+    BUYING_FACTS_WITH_SEASON, CART_FACTS, CONVERSION_FACTS, CONVERSION_FACTS_WITH_SEASON, Fact,
+    JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_REPUTATION, JOB_FACTS_WITH_STOCK,
+    JOB_LATER_FACTS, Job, LESSON_FACTS, Lasts, Mending, Moment, NEXT_BIKE_FACTS, NextBike,
+    REPAIR_FACTS, REPAIR_LATER_FACTS, SEASONAL_FACTS, SEASONAL_FACTS_WITH_REPUTATION, SOONER_FACTS,
+    Shelves,
 };
 use crate::floor::Floor;
 use crate::later::{Ahead, repair_later};
@@ -70,6 +71,8 @@ pub struct Weights {
     seasonal_with_reputation: Vec<f64>,
     job_with_reputation: Vec<f64>,
     buying_with_reputation: Vec<f64>,
+    /// Where what customers want moves slowly. Empty for whoever learned without.
+    buying_lately: Vec<f64>,
 }
 
 impl Weights {
@@ -80,7 +83,8 @@ impl Weights {
     /// `REPAIR_LATER_FACTS`, and after them maybe those of `CONVERSION_FACTS_WITH_SEASON` and
     /// `BUYING_FACTS_WITH_SEASON`, and after them maybe those of `SEASONAL_FACTS`, and after them maybe those of `LESSON_FACTS`,
     /// and after them maybe those of `CART_FACTS`, and after them maybe those of the three lists
-    /// `..._WITH_REPUTATION`, the seasonal people first. One too few would leave a fact out without a
+    /// `..._WITH_REPUTATION`, the seasonal people first, and after them maybe those of
+    /// `BUYING_FACTS_LATELY`. One too few would leave a fact out without a
     /// word, so that is an error. So is a weight that is not a real number, as from a training gone
     /// wrong: such sums can't be compared.
     pub fn new(mut all: Vec<f64>) -> Result<Weights, String> {
@@ -99,6 +103,7 @@ impl Weights {
             + SEASONAL_FACTS_WITH_REPUTATION.len()
             + JOB_FACTS_WITH_REPUTATION.len()
             + BUYING_FACTS_WITH_REPUTATION.len();
+        let with_lately = with_reputation + BUYING_FACTS_LATELY.len();
         let published = with_more - NEW_FACTS;
         let known = [
             facts,
@@ -112,6 +117,7 @@ impl Weights {
             with_lessons,
             with_carts,
             with_reputation,
+            with_lately,
             published,
         ];
         if !known.contains(&all.len()) {
@@ -122,7 +128,7 @@ impl Weights {
                  {with_large} with large machines too, or {with_waiting} with waiting too, or \
                  {with_season} with seasons too, or {with_seasonal} with seasonal people too, or \
                  {with_lessons} with lessons too, or {with_carts} with the rule for the carts too, or \
-                 {with_reputation} with reputation too"
+                 {with_reputation} with reputation too, or {with_lately} with what came lately too"
             ));
         }
         if let Some(place) = all.iter().position(|weight| !weight.is_finite()) {
@@ -153,7 +159,9 @@ impl Weights {
         let mut of_week = carts.split_off(carts.len().min(CART_FACTS.len()));
         let one_for_each = SEASONAL_FACTS_WITH_REPUTATION.len();
         let mut of_job = of_week.split_off(of_week.len().min(one_for_each));
-        let of_buying = of_job.split_off(of_job.len().min(JOB_FACTS_WITH_REPUTATION.len()));
+        let mut of_buying = of_job.split_off(of_job.len().min(JOB_FACTS_WITH_REPUTATION.len()));
+        let one_for_each = BUYING_FACTS_WITH_REPUTATION.len();
+        let lately = of_buying.split_off(of_buying.len().min(one_for_each));
         let repair = all.split_off(job_facts);
         Ok(Weights {
             job: all,
@@ -174,6 +182,7 @@ impl Weights {
             seasonal_with_reputation: of_week,
             job_with_reputation: of_job,
             buying_with_reputation: of_buying,
+            buying_lately: lately,
         })
     }
 
@@ -264,6 +273,10 @@ pub fn buys(
     add_to(
         &mut all,
         sums(of_reputation, BUYING_FACTS_WITH_REPUTATION, &ways),
+    );
+    add_to(
+        &mut all,
+        sums(&weights.buying_lately, BUYING_FACTS_LATELY, &ways),
     );
     Some(buying::from_scores(
         factory,

@@ -6134,7 +6134,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "The table: error of the forecast with and without a look at the last weeks",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       191
+      ],
+      "model": "sonnet",
+      "tokens": 354000
+     }
     },
     {
      "id": "E27-S03",

@@ -979,6 +979,17 @@
           "title": "Season Percent",
           "type": "integer"
         },
+        "slow_wishes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SlowWishes"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "week_percent": {
           "maximum": 90,
           "minimum": 0,
@@ -1184,6 +1195,61 @@
       "title": "Shift",
       "type": "object"
     },
+    "SlowWishes": {
+      "additionalProperties": false,
+      "description": "What customers want moves slowly from week to week and through the year (D-080).\nrust/src/seasons.rs has the rules.",
+      "properties": {
+        "busiest_week_of_the_year": {
+          "maximum": 52,
+          "minimum": 1,
+          "title": "Busiest Week Of The Year",
+          "type": "integer"
+        },
+        "like_last_week_percent": {
+          "maximum": 99,
+          "minimum": 0,
+          "title": "Like Last Week Percent",
+          "type": "integer"
+        },
+        "times_of_the_year": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TimeOfTheYear"
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Times Of The Year",
+          "type": "object"
+        },
+        "weeks_before_and_after": {
+          "maximum": 52,
+          "minimum": 1,
+          "title": "Weeks Before And After",
+          "type": "integer"
+        },
+        "where_from": {
+          "additionalProperties": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Where From",
+          "type": "object"
+        }
+      },
+      "required": [
+        "like_last_week_percent",
+        "busiest_week_of_the_year",
+        "weeks_before_and_after",
+        "times_of_the_year",
+        "where_from"
+      ],
+      "title": "SlowWishes",
+      "type": "object"
+    },
     "Stock": {
       "additionalProperties": false,
       "description": "Material has to be bought, and stands in a warehouse (D-065).",
@@ -1231,6 +1297,30 @@
         "where_from"
       ],
       "title": "Stock",
+      "type": "object"
+    },
+    "TimeOfTheYear": {
+      "additionalProperties": false,
+      "description": "A model is asked for more around a week of the year, `times` as often in that week.",
+      "properties": {
+        "times": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Times",
+          "type": "number"
+        },
+        "week": {
+          "maximum": 52,
+          "minimum": 1,
+          "title": "Week",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "week",
+        "times"
+      ],
+      "title": "TimeOfTheYear",
       "type": "object"
     },
     "Wages": {

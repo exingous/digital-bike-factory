@@ -68,6 +68,7 @@ fn only_machines(floor: &Floor) -> Floor {
         loading: None,
         carts: Vec::new(),
         stock: Vec::new(),
+        lately: Default::default(),
         ..*floor // the clock and the two closings
     }
 }

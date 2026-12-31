@@ -157,7 +157,7 @@ impl<Of> Fact<Of> {
 pub type FactNumbers = (&'static str, &'static str, f64, f64, f64);
 
 /// Without the jobs and the repairs, which every factory has: see `kinds_of_choices` in training_file.rs.
-pub const KINDS_OF_CHOICES: usize = 10;
+pub const KINDS_OF_CHOICES: usize = 11;
 
 /// The facts that come with this kind of choice, in the order of the weights. 0: those about a job, then
 /// about a repair. The others only count where there is something to choose, or was for some training.
@@ -173,12 +173,13 @@ pub fn of_kind(kind: usize) -> Vec<FactNumbers> {
         7 => numbers_of(SEASONAL_FACTS),
         8 => numbers_of(LESSON_FACTS),
         9 => numbers_of(CART_FACTS),
-        KINDS_OF_CHOICES => [
+        10 => [
             numbers_of(SEASONAL_FACTS_WITH_REPUTATION),
             numbers_of(JOB_FACTS_WITH_REPUTATION),
             numbers_of(BUYING_FACTS_WITH_REPUTATION),
         ]
         .concat(),
+        KINDS_OF_CHOICES => numbers_of(BUYING_FACTS_LATELY),
         _ => Vec::new(),
     }
 }
@@ -474,6 +475,13 @@ pub static BUYING_FACTS_WITH_REPUTATION: &[Fact<Supply>] = &[
 #[rustfmt::skip]
 pub static SEASONAL_FACTS_WITH_REPUTATION: &[Fact<WeekToCome>] = &[
     fact!("seasonal people", "seasonal people: reputation lost", |week| week.reputation_lost, 10.0, (0.0, 5.0)),
+];
+
+/// What came lately (D-080), where what customers want moves slowly: so a rise can be noticed.
+#[rustfmt::skip]
+pub static BUYING_FACTS_LATELY: &[Fact<Supply>] = &[
+    fact!("buying", "the last week needed so much more of it than usual", |of| of.last_week, 0.5, (-2.0, 2.0)),
+    fact!("buying", "the last four weeks needed so much more of it than usual", |of| of.last_four_weeks, 0.5, (-2.0, 2.0)),
 ];
 
 /// 0.3 with 130%, and -0.3 with 70%.
@@ -1481,6 +1489,7 @@ mod tests {
             may_wait_beside: false,
             carts: vec![],
             stock: vec![],
+            lately: Default::default(),
         }
     }
 
@@ -2835,6 +2844,43 @@ mod tests {
             let of_this_way = expected.map(|(name, values)| (name, values[way]));
             check(BUYING_FACTS, supply, &of_this_way);
         }
+    }
+
+    /// A usual bike takes $750 of the parts, as half of them are of each model, and $100 of blue paint,
+    /// as half of all bikes are of that model and half of them blue.
+    #[test]
+    fn whoever_buys_sees_how_much_more_of_a_material_came_lately_than_usual() {
+        let (factory, mut floor) = with_stock();
+        let mut came = |day: u64, model, colour, bikes: u64| {
+            let order = Order {
+                model,
+                release: day * 1440,
+                deadline: 9 * 1440,
+                colour,
+                rush: false,
+            };
+            (0..bikes).for_each(|_| floor.lately.came(&factory, &order));
+        };
+        // A week before the last one: 4 bikes with $500 of parts, and no paint of these.
+        came(0, 1, RED, 4);
+        // In the last week: 2 blue and 1 red with $1,000 of parts, and 1 with $500.
+        came(2, 0, BLUE, 2);
+        came(2, 0, RED, 1);
+        came(2, 1, RED, 1);
+        floor.now = 6 * 1440; // 5 working days are the days 2 to 6
+
+        let seen = |material, last_week: f64, four_weeks: f64| {
+            let [by_express, _] = Supply::both_ways(&factory, &floor, material).unwrap();
+            let expected = [
+                (BUYING_FACTS_LATELY[0].name, last_week / 0.5),
+                (BUYING_FACTS_LATELY[1].name, four_weeks / 0.5),
+            ];
+            check(BUYING_FACTS_LATELY, &by_express, &expected);
+        };
+        // Parts: $875 a bike in the last week, $687.50 in the last four.
+        seen(0, 875.0 / 750.0 - 1.0, 687.5 / 750.0 - 1.0);
+        // Blue paint: $200 a bike in the last week, $100 in the last four.
+        seen(1, 1.0, 0.0);
     }
 
     /// A day needs twice as much, so what is there lasts half as long as in the tests above, and the

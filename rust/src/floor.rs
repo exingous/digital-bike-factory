@@ -4,6 +4,7 @@ use crate::carts::Ride;
 use crate::conversion::Conversion;
 use crate::factory::{Factory, Order};
 use crate::large::Loading;
+use crate::lately::Lately;
 use crate::long_run::NOBODY_KNOWS;
 use crate::reputation::MINUTES_PER_WEEK;
 use crate::seasons::USUAL;
@@ -67,6 +68,8 @@ pub struct Floor {
     pub carts: Vec<Cart>,
     /// Each material of the factory file. Empty in a factory without stock.
     pub stock: Vec<InStock>,
+    /// What the orders of the last weeks needed of each (D-080).
+    pub lately: Lately,
 }
 
 impl Floor {

@@ -284,10 +284,30 @@ pub const REPUTATION: Kind = Fields(&[
     Field("where_from", Needed, Named(1, &Name)),
 ]);
 
+const TIME_OF_THE_YEAR: Kind = Fields(&[
+    Field("week", Needed, WEEK_OF_THE_YEAR),
+    Field("times", Needed, Number(&[AtLeast(1.0), AtMost(10.0)])),
+]);
+
+pub const SLOW_WISHES: Kind = Fields(&[
+    Field(
+        "like_last_week_percent",
+        Needed,
+        Whole(&[AtLeast(0.0), AtMost(99.0)]),
+    ),
+    Field("busiest_week_of_the_year", Needed, WEEK_OF_THE_YEAR),
+    Field("weeks_before_and_after", Needed, WEEK_OF_THE_YEAR),
+    Field("times_of_the_year", Needed, Named(0, &TIME_OF_THE_YEAR)),
+    Field("where_from", Needed, Named(1, &Name)),
+]);
+
+const WEEK_OF_THE_YEAR: Kind = Whole(&[AtLeast(1.0), AtMost(52.0)]);
+
 pub const ORDERS_VARY: Kind = Fields(&[
     Field("season_percent", Needed, PERCENT_UP_TO_90),
     Field("week_percent", Needed, PERCENT_UP_TO_90),
     Field("model_times", Needed, Number(&[AtLeast(1.0), AtMost(10.0)])),
+    Field("slow_wishes", OrNull, SLOW_WISHES),
     Field("where_from", Needed, Named(1, &Name)),
 ]);
 

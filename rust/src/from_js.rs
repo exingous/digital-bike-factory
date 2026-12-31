@@ -18,7 +18,7 @@ use crate::money::{EachDay, LatePenalty, MoneyNumbers};
 use crate::reputation::ReputationRules;
 use crate::score::ScoreRules;
 use crate::seasonal::{SeasonalNumbers, SeasonalShift};
-use crate::seasons::OrdersVary;
+use crate::seasons::{OrdersVary, SlowWishes};
 use crate::simulator::Plan;
 use crate::stays::StayRules;
 use crate::stock::{MaterialNumbers, StockNumbers};
@@ -252,6 +252,12 @@ by_name!(OrdersVary {
     season_percent,
     week_percent,
     model_times
+} or none { slow_wishes });
+by_name!(SlowWishes {
+    like_last_week_percent,
+    busiest_week_of_the_year,
+    weeks_before_and_after,
+    times_of_the_year
 });
 by_name!(DueAfter {
     calm,
