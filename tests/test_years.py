@@ -2,12 +2,16 @@
 plays a week again from its Monday when somebody looks at it."""
 
 import dataclasses
+import re
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from bikefactory.cli import main
 from bikefactory.factory import Factory, load_factory
 from bikefactory.orders import MINUTES_PER_DAY, WORKING_DAYS
 from bikefactory.rules import Rule, load_expert, new_network
@@ -106,3 +110,48 @@ def test_a_week_looked_at_again_and_all_together_are_as_with_everything_kept(
     assert years.reputation() == full.reputation()
     assert years.summary() == full.summary()
     assert list(years.finished().values()) == list(full.finished().values())
+
+
+def test_three_years_are_summed_up_by_quarter_and_a_week_of_them_can_be_opened(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    asked = ["money", "--factory", str(WITH_EVERYTHING), "--weeks", "15", "--pool", "tuning"]
+    assert main(asked) == 0
+    said = capsys.readouterr().out
+    quarters = re.findall(r"^(\d) +(\d+ to \d+) .*?(-?)\$([\d,]+) +\d+$", said, re.MULTILINE)
+    assert [(number, weeks) for number, weeks, _, _ in quarters] == [
+        ("1", "1 to 13"),
+        ("2", "14 to 15"),
+    ]
+    # The quarters are all of the run.
+    profit = re.search(r"^Profit: (-?)\$([\d,]+)", said, re.MULTILINE)
+    assert profit
+    together = sum(int(sign + number.replace(",", "")) for _, _, sign, number in quarters)
+    assert together == pytest.approx(int(profit[1] + profit[2].replace(",", "")), abs=1)
+
+    assert main([*asked, "--show-week", "14"]) == 0
+    week = capsys.readouterr().out
+    assert "Week 14 of 15, played again from its Monday" in week
+    assert re.findall(r"^(\d\d) ", week, re.MULTILINE) == ["66", "67", "68", "69", "70"]
+
+    for wrong, why in [
+        (["--order", "O1"], "--show-week"),
+        (["--show-week", "16"], "weeks 1 to 15"),
+    ]:
+        assert main([*asked, *wrong]) != 0
+        assert why in capsys.readouterr().err
+
+
+@pytest.mark.long
+def test_three_years_of_the_small_factory_need_less_than_300_mb() -> None:
+    """In a program of their own, which says at its end how much it needed at most."""
+    program = (
+        "import resource, sys; from bikefactory.cli import main; "
+        "code = main(['money', '--factory', sys.argv[1], '--weeks', '156']); "
+        "print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, file=sys.stderr); "
+        "sys.exit(code)"
+    )
+    command = [sys.executable, "-c", program, str(WITH_EVERYTHING)]
+    done = subprocess.run(command, capture_output=True, text=True, check=True)
+    at_most = int(done.stderr.split()[-1]) * (1 if sys.platform == "darwin" else 1024)
+    assert at_most < 300e6

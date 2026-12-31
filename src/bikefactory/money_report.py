@@ -19,15 +19,17 @@ from bikefactory.money import (
     paid_each_day,
     wages_a_day,
 )
-from bikefactory.orders import MINUTES_PER_DAY, Day, bikes_in_a_row, called, weeks_of_orders
+from bikefactory.orders import MINUTES_PER_DAY, Day, called, weeks_of_orders
 from bikefactory.report import heading, how_it_moves, never_came, wages_go_on_until
 from bikefactory.simulator import (
+    Event,
     FewerLeftEvent,
     HiredEvent,
     JoinsEvent,
     LeavesEvent,
     Simulation,
     UsedEvent,
+    Years,
 )
 from bikefactory.text import amount, clock, count, duration, table
 
@@ -150,12 +152,12 @@ def _hiring(factory: Factory) -> dict[str, str]:
     }
 
 
-def _who_came(run: Simulation) -> str:
+def who_came(log: Sequence[Event]) -> str:
     """Who was hired and let go, and from which day each one is there or not (D-078)."""
     said = list[tuple[int, str]]()  # the day and what happened
     joined = dict[int, list[str]]()  # by the day
     left = dict[int, list[str]]()
-    for event in run.log():
+    for event in log:
         day = event.minute // MINUTES_PER_DAY + 1
         if isinstance(event, HiredEvent):
             starts = event.starts // MINUTES_PER_DAY + 1
@@ -247,15 +249,25 @@ class _Shown:
 
 def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     """What `bikefactory money` prints about a run that is over."""
-    finished, planned, weeks = run.finished(), bikes_in_a_row(days), weeks_of_orders(days)
-    bikes = [bike for bike in planned if bike.id in finished]
-    stayed_away = len(planned) - len(bikes)
     money_of(factory)  # DataError without it
+    parts, sums, shown = whole_run(factory, run, weeks_of_orders(days), len(days))
+    if len(days) > 1:
+        parts.append(_day_by_day(sums, shown, factory.stock is not None))
+    if sums.models:
+        parts.append(model_by_model(factory, sums, shown))
+    return "\n\n".join(filter(None, [*parts, who_came(run.log())]))
+
+
+def whole_run(
+    factory: Factory, run: Simulation | Years, weeks: int, how_many_days: int
+) -> tuple[list[str], "bikefactory_core._Accounts", _Shown]:
+    """The first parts of `bikefactory money`, about all of the run together."""
+    finished, stayed_away = run.finished(), run.stayed_away()
     sums = run.accounts()
     assert sums is not None
     shown = _Shown(money_of(factory).currency, sums.totals["sale"])
-    never = sum(finished[bike.id] is None for bike in bikes)
-    late = len(bikes) - never - sum(run.on_time().values())
+    never = sum(end is None for end in finished.values())
+    late = len(finished) - never - sum(run.on_time().values())
     played = run.summary()
     stopped = played.colour_changes * weeks - sums.times["paint"] if played else 0
     details: dict[Reason, str] = {
@@ -290,29 +302,26 @@ def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
     if run.ends_by_the_clock:
         # What is not due at the end is not late.
         minutes_late = run.minutes_late()
-        never = sum(finished[bike.id] is None and minutes_late[bike.id] > 0 for bike in bikes)
+        late_bikes = {bike for bike, minutes in minutes_late.items() if minutes > 0}
+        never = sum(end is None and bike in late_bikes for bike, end in finished.items())
         details["late"] = f"{late:,} finished late, {never:,} late and not finished"
         or_never = ""
     not_on_time = ""
     if late or never:
-        not_on_time = f"{late + never:,} of {count(len(bikes), 'bike')} came late{or_never}"
+        not_on_time = f"{late + never:,} of {count(len(finished), 'bike')} came late{or_never}"
     parts = [
         f"Profit: {shown(sums.profit)}"
         + (f", {shown(sums.profit / weeks)} for each week of orders" if weeks > 1 else ""),
         _reason_by_reason(sums, shown, details)
         + (
             _paid_days(sums, wages_go_on_until(factory, run), run.ends_by_the_clock)
-            if len(days) > 1
+            if how_many_days > 1
             else ""
         )
         + (_who_was_lost(weeks) if sums.totals["lost customers"] else ""),
         _to_stop_losing_money(sums, shown, not_on_time),
     ]
-    if len(days) > 1:
-        parts.append(_day_by_day(sums, shown, factory.stock is not None))
-    if bikes:
-        parts.append(_model_by_model(factory, sums, shown))
-    return "\n\n".join(filter(None, [*parts, _who_came(run)]))
+    return parts, sums, shown
 
 
 def _paid(sums: "bikefactory_core._Accounts") -> Fraction:
@@ -426,7 +435,7 @@ def _day_by_day(sums: "bikefactory_core._Accounts", shown: _Shown, has_stock: bo
     return f"Day by day. {paid}:\n" + table(headers, rows, right=range(1, 5))
 
 
-def _model_by_model(factory: Factory, sums: "bikefactory_core._Accounts", shown: _Shown) -> str:
+def model_by_model(factory: Factory, sums: "bikefactory_core._Accounts", shown: _Shown) -> str:
     names = list(factory.models)
     models = [(names[place], model) for place, model in sums.models]
     rows = [

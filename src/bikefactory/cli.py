@@ -23,8 +23,10 @@ from itertools import groupby
 from pathlib import Path
 from typing import get_args
 
+import bikefactory_core
 from bikefactory_core import TRAININGS_WITH_A_MARGIN, minutes_for_job
 
+from bikefactory import years_report
 from bikefactory.absence import absence_text, without
 from bikefactory.advice import advice_text, advise
 from bikefactory.aim import aim, in_words
@@ -142,6 +144,7 @@ from bikefactory.simulator import (
     USUAL_SEASON,
     Simulation,
     Summary,
+    Years,
     average,
     draw_breakdowns,
     draw_illnesses,
@@ -1263,6 +1266,8 @@ def _size(text: str) -> tuple[int, int]:
 
 def _run(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
+    if _is_summed_up(args):
+        return _summed_up(args, factory, years_report.summary)
     text, run, played, method = _played(args, factory, summary, journey)
     if args.order is None:
         text += "\n\n" + who_chose(factory, played, ABOUT[args.rule].title, method.rule)
@@ -1272,7 +1277,52 @@ def _run(args: argparse.Namespace) -> str:
 def _money(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
     money_of(factory)  # better before playing than after
+    if _is_summed_up(args):
+        return _summed_up(args, factory, years_report.earned)
     return _played(args, factory, earned, paid_for)[0]
+
+
+def _is_summed_up(args: argparse.Namespace) -> bool:
+    """Too long to list, or only one week of it is asked for."""
+    if args.weeks is None:
+        _refuse(args, ["show_week"], "goes with --weeks, like --weeks 52")
+        return False
+    return args.show_week is not None or args.weeks > years_report.LISTED_WEEKS
+
+
+def _summed_up(
+    args: argparse.Namespace, factory: Factory, about: Callable[[Factory, Years], str]
+) -> str:
+    """Plays a long run without keeping its events (rust/src/years.rs), and says it by quarter, or
+    says one week of it."""
+    listed = years_report.LISTED_WEEKS
+    _refuse(args, ["days"], "does not go with --weeks, which says how long the run is")
+    _refuse(
+        args,
+        ["order", "save"],
+        f"goes with runs of up to {listed} weeks; look at a longer one week by week, with "
+        "--show-week",
+    )
+    if args.files:
+        raise UsageError("give day files or --week, not both")
+    if args.show_week is not None and args.show_week > args.weeks:
+        raise UsageError(f"--show-week: the run has weeks 1 to {args.weeks}")
+    pool: Pool = args.pool or "training"
+    kind: Kind = args.kind or "normal"
+    number = 1 if args.week is None else args.week
+    jobs = None if args.past_jobs is None else past_jobs(factory, Path(args.past_jobs))
+    with training(factory) if pool == "training" else nullcontext(Runs(factory, pool)) as runs:
+        run, ordered = runs.long_start(number, args.weeks, args.orders, kind, args.change, jobs)
+    title = _title(args, factory, pool, kind, number, ordered, args.weeks * WORKING_DAYS)
+    if jobs is not None:
+        title += _from_past_jobs(jobs, args.past_jobs)
+    method = method_called(args.rule, factory)
+    years = Years(run, method.rule)
+    if args.show_week is None:
+        text = about(factory, years)
+    else:
+        text = years_report.one_week(factory, years, args.show_week)
+    return _warning(factory, [method]) + _beginner(method) + _who_plays(title, args.rule) + text
 
 
 def _played(
@@ -1288,20 +1338,28 @@ def _played(
     if args.past_jobs is not None:
         jobs = past_jobs(factory, Path(args.past_jobs))
         run = dataclasses.replace(run, past_jobs=jobs)
-        title += f"\nHow fast people are at the start: from {jobs.in_words()}, in {args.past_jobs}."
-        title += f"\n{jobs.left_out()}." if jobs.left_out() else ""
+        title += _from_past_jobs(jobs, args.past_jobs)
     played = run.start()
     method = method_called(args.rule, factory)
     played.play(method.rule)
     if args.order is not None:
         text = about_one_order(played.factory, run.days, played, args.order)
     else:
-        text = (
-            f"{title}\n"
-            f"Jobs, {ABOUT[args.rule].title}: {ABOUT[args.rule].jobs}.\n"
-            f"Mechanic: {ABOUT[args.rule].repairs}.\n\n"
-        ) + about_the_run(played.factory, run.days, played)
+        text = _who_plays(title, args.rule) + about_the_run(played.factory, run.days, played)
     return _warning(factory, [method]) + _beginner(method) + text, run, played, method
+
+
+def _from_past_jobs(jobs: "bikefactory_core.PastJobs", file: str) -> str:
+    text = f"\nHow fast people are at the start: from {jobs.in_words()}, in {file}."
+    return text + (f"\n{jobs.left_out()}." if jobs.left_out() else "")
+
+
+def _who_plays(title: str, rule: RuleName) -> str:
+    return (
+        f"{title}\n"
+        f"Jobs, {ABOUT[rule].title}: {ABOUT[rule].jobs}.\n"
+        f"Mechanic: {ABOUT[rule].repairs}.\n\n"
+    )
 
 
 def _beginner(method: Method) -> str:
@@ -1377,22 +1435,32 @@ def _made_up_run(factory: Factory, args: argparse.Namespace) -> tuple[Run, str]:
             run = runs.run(number, kind, days)
         else:
             run = runs.long_run(number, args.weeks, args.orders, kind)
-    orders = [order for day in run.days for order in day.orders]
+    ordered = [(order.quantity, order.rush) for day in run.days for order in day.orders]
+    how_long = len(run.days) if args.weeks else days
+    return run, _title(args, factory, pool, kind, number, ordered, how_long)
+
+
+def _title(
+    args: argparse.Namespace,
+    factory: Factory,
+    pool: Pool,
+    kind: Kind,
+    number: int,
+    ordered: Sequence[tuple[int, bool]],
+    days: int,
+) -> str:
+    """What a made-up run is. `ordered`: of each order, how many bikes, and is it a rush order."""
     title = (
         f"{pool.capitalize()} run {number}, {kind}, in the factory of {args.factory}:\n"
-        f"{len(orders):,} orders of {sum(order.quantity for order in orders):,} bikes in "
-        f"{count(len(run.days) if args.weeks else days, 'day')}, "
-        f"{sum(order.rush for order in orders)} of them rush orders"
+        f"{len(ordered):,} orders of {sum(bikes for bikes, _ in ordered):,} bikes in "
+        f"{count(days, 'day')}, {sum(rush for _, rush in ordered)} of them rush orders"
     )
     if args.weeks is None:
-        title += f", then {DAYS_TO_FINISH} days without new ones."
-    else:
-        usual = args.orders or f"day 1: {factory.bikes_per_day}"
-        title += (
-            f".\nThe run ends on day {len(run.days)}, whatever is left then. Bikes of a usual day: "
-            f"{usual}."
-        )
-    return run, title
+        return title + f", then {DAYS_TO_FINISH} days without new ones."
+    usual = args.orders or f"day 1: {factory.bikes_per_day}"
+    return title + (
+        f".\nThe run ends on day {days}, whatever is left then. Bikes of a usual day: {usual}."
+    )
 
 
 def _refuse(args: argparse.Namespace, options: Sequence[str], why: str) -> None:
@@ -1509,7 +1577,14 @@ def _add_playing_options(command: argparse.ArgumentParser) -> None:
         type=_one_or_more,
         metavar="N",
         help=f"N weeks of orders, up to {MOST_WEEKS}: the run is over on its last day, whatever is "
-        "left then. Plays run 1, or the one of --week",
+        "left then. Plays run 1, or the one of --week. A run of more than "
+        f"{years_report.LISTED_WEEKS} weeks is summed up by quarter",
+    )
+    command.add_argument(
+        "--show-week",
+        type=_one_or_more,
+        metavar="N",
+        help="with --weeks: play week N of the run again, and say what happened in it",
     )
     command.add_argument(
         "--orders",

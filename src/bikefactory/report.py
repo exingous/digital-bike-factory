@@ -50,6 +50,7 @@ from bikefactory.simulator import (
     RideEvent,
     Simulation,
     Week,
+    Years,
 )
 from bikefactory.text import WEEKDAYS, amount, clock, count, duration, table
 
@@ -194,7 +195,7 @@ def journey(factory: Factory, days: Sequence[Day], run: Simulation, name: str) -
             return f"Not finished when the run ended: {_stands_at(factory, bike, log)}."
         if on_time[bike.id]:
             return f"Finished {at(minute)}: on time."
-        by = _lateness(factory, late[bike.id])
+        by = lateness(factory, late[bike.id])
         return f"Finished {at(minute)}: {by} late, counting opening hours only."
 
     head = heading(order, at)
@@ -321,7 +322,7 @@ def _headline(factory: Factory, numbers: RunNumbers, days: Sequence[Day], run: S
     if numbers.summary is None:
         return "No score: this run has no orders."
     on_time = sum(result.on_time for result in numbers.bikes)
-    average = _lateness(factory, round(numbers.average_minutes_late))
+    average = lateness(factory, round(numbers.average_minutes_late))
     stay = duration(round(numbers.summary.hours_in_factory * 60))
     how = (
         f"On time: {on_time:,} of {count(len(numbers.bikes), 'bike')}, "
@@ -329,7 +330,7 @@ def _headline(factory: Factory, numbers: RunNumbers, days: Sequence[Day], run: S
         f"Average lateness: {average} (0 if on time; if not finished, until the run ended)\n"
         f"Time in the factory: {stay} per bike on average, from its order, nights left out\n"
     )
-    busy, rules, weeks = numbers.busy, factory.score, weeks_of_orders(days)
+    busy, weeks = numbers.busy, weeks_of_orders(days)
     if busy.days == len(days):
         busy_days = ""
     else:
@@ -350,6 +351,13 @@ def _headline(factory: Factory, numbers: RunNumbers, days: Sequence[Day], run: S
         f"Colour changes: {numbers.summary.colour_changes * weeks:.0f}\n"
         f"Busy: machines {busy.machines:.0%}, workers {busy.workers:.0%} of their shift hours"
         f"{busy_days}\n\n"
+        f"{how_the_score_counts(factory)}"
+    )
+
+
+def how_the_score_counts(factory: Factory) -> str:
+    rules = factory.score
+    return (
         f"On time wins 1 point, a rush bike {rules.rush_order_counts}. Late wins at most "
         f"{rules.late_order_wins:.0%} of that, down to 0 from\n"
         f"{rules.hours_late_to_win_nothing} h late. Not finished wins 0. "
@@ -357,7 +365,7 @@ def _headline(factory: Factory, numbers: RunNumbers, days: Sequence[Day], run: S
     )
 
 
-def _lateness(factory: Factory, minutes: int) -> str:
+def lateness(factory: Factory, minutes: int) -> str:
     """In working days, as it is paid (D-071): "2 days 3h05". Each day is one of opening hours."""
     days, rest = divmod(minutes, open_minutes(factory))
     if days == 0:
@@ -365,7 +373,7 @@ def _lateness(factory: Factory, minutes: int) -> str:
     return f"{count(days, 'day')} {duration(rest)}" if rest else count(days, "day")
 
 
-def wages_go_on_until(factory: Factory, run: Simulation) -> str:
+def wages_go_on_until(factory: Factory, run: Simulation | Years) -> str:
     """Until when wages and rent are paid (D-067), in words. rust/src/money.rs works it out."""
     if run.ends_by_the_clock:
         return f"until the end of day {run.wages_go_on()[1]}, when the run ends"
@@ -599,7 +607,7 @@ def _bikes(
     if late:
         late.sort(key=lambda line: -line[0])  # the latest first; ties keep the order of the file
         rows = [
-            [bike.id, at(bike.deadline), at(finished), _lateness(factory, by)]
+            [bike.id, at(bike.deadline), at(finished), lateness(factory, by)]
             for by, bike, finished in late[:MOST_ROWS_LISTED]
         ]
         text = table(["Bike", "Deadline", "Finished", "Late by"], rows)
