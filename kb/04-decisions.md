@@ -1207,6 +1207,8 @@ Why: in the trial the genetic algorithm got stuck in 2 of 12 trainings and the n
 Rejected: B, a run of 26 weeks takes 13 s, so each factory would need days of training; C, with a tuned rule it earned 8.2 where the director earned 12.3, and it is not the AI that decides. It stays as an opponent.
 Consequences: + a visitor sees a factory grow a moment after typing three numbers; the genetic algorithm and the network work together, each on its own job / − the trial factory was rough, so the real simulator may
 say otherwise; one more thing to train · Revisit if: in the real simulator it does not beat trying each purchase with a rule (E25-S03).
+Built (E24-S01): "day 6: hire 3 for Weld in the morning" and "day 30: 2 fewer in the evening", on in data/factory-with-hiring.json. A hire costs $4,700 when it is asked (SHRM, all jobs) and starts 6 weeks later (39 calendar days, SHRM, read in a
+search result), at 0.7 of the usual speed, knowing the step asked for and two that the fewest know. Leaving costs 4 weeks of wages (invented). The last who came leaves first, never by speed, and whoever a step needs stays (D-064).
 
 ## D-079 · The network of the floor learns in many situations
 Status: accepted · 2026-12-30 · Decided by: Leo (models that adapt to a changing world), Claude (how) · Changes: D-060 (each factory has its own network)

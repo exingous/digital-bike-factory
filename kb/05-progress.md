@@ -139,11 +139,13 @@ the network drawn with the signals of that choice. Not yet for repairs and purch
 Planned on 2026-12-30: orders that never stop and runs of 3 years (D-077), a director that buys the machines and hires the people (D-078), and a floor that adapts (D-079). Four epics, E23 to E26, 13 stories.
 Tried in a rough factory that thinks in weeks (research_notes/director): the genetic algorithm teaches a director best, trying its ideas ahead helps always, and combining both in one player adds nothing, again.
 Added the same night: parts come in kinds, and what customers want moves slowly, so the right ones have to be foreseen (D-080, epic E27). Each model gets its own bike in 3D.
+Built in the night to 2026-12-31: orders that never stop, up to 3 years (E23-S01), hiring and letting go by number (E24-S01), 13 kinds of parts in an example factory (E27-S01), 12 different bikes in 3D, online (E27-S04).
 Runs of 26 weeks play already, but fill 729 MB, and the published network loses to the expert rule in 6 of 8 of them, because it learned on 3 weeks.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.
 
 ## Learned (newest first; keep only what changes how we work)
+- 2026-12-31 · A line that was fair for runs of 3 weeks decided everything in long ones: customers lost after the end, 10 times too dear. When a run gets longer, look again at every rule about its end.
 - 2026-12-29 · A rule broken on purpose can loop for ever: a worker lost 1 h 50 on one. Give every
   such run a time limit, and look at a quiet worker after half an hour.
 - 2026-12-28 · A PR on top of another one goes into the branch of that one, not into main, until its base is changed: PR 133 did. Look at the base before every merge.

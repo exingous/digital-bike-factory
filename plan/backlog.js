@@ -5685,7 +5685,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "A run with a hire in week 2 and a leave in week 6",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       189
+      ],
+      "model": "sonnet",
+      "tokens": 590000
+     }
     },
     {
      "id": "E24-S02",
@@ -6187,7 +6194,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "The website: a picture of the 12 bikes beside each other",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       190
+      ],
+      "model": "sonnet",
+      "tokens": 355000
+     }
     }
    ]
   },
