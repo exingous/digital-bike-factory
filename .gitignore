@@ -14,3 +14,4 @@ web/node_modules/
 web/dist/
 web/src/my-networks/
 .*.json.lock
+research_notes/weeks/real.jsonl
