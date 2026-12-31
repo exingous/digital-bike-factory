@@ -29,6 +29,7 @@ Run both from the repository root: without a `schemas/` folder they exit 2.
 `data/tiny-factory.json` is small enough to check by hand; `sample-day.json` is a day of
 that one. `data/factory-with-stock.json` is the large factory with [material that is used up](#material-and-the-warehouse),
 `data/factory-with-kinds-of-parts.json` the one where [each model takes its own parts](#parts-that-come-in-kinds),
+`data/factory-with-slow-wishes.json` the one where [what customers want moves slowly](#wishes-that-move-slowly),
 `data/factory-with-reputation.json` the one where [late orders cost reputation](#reputation), and
 `data/factory-with-waiting.json` the one where people may [wait on purpose](#waiting-on-purpose), and
 `data/factory-with-learned-speeds.json` the one where [nobody knows how fast people are](#learned-speeds).
@@ -506,10 +507,11 @@ bikes a day on average, and `data/mega-factory-with-seasons.json` with 1,000.
 
 | Field of `orders_vary` | Meaning | Example |
 |---|---|---|
-| `season_percent` | each run is in a season of its own, which brings up to so many percent more or less than usual, 0 to 90. Each whole percent is as likely | `40` |
+| `season_percent` | each run is in a season of its own, which brings up to so many percent more or less than usual, 0 to 90. Each whole percent is as likely, but not with [`slow_wishes`](#wishes-that-move-slowly) | `40` |
 | `week_percent` | each week brings up to so many percent more or less than its season, 0 to 90 | `15` |
 | `model_times` | in a week, a model is asked for up to so many times as often as usual, or as seldom, 1 to 10. Each model has its own luck, and the week still brings as many bikes | `2` |
-| `where_from.<entry>` | "invented", or where the number was found, as for `money` | |
+| `slow_wishes` | optional: [what customers want moves slowly](#wishes-that-move-slowly), see there | |
+| `where_from.<entry>` | "invented", or where the number was found, as for `money`. `slow_wishes` has its own | |
 
 - **All of it is drawn before the run**, from luck of its own. So every method meets the same orders, and the run has the same breakdowns as without all
   this. The number of orders, and so their step times, are others.
@@ -527,6 +529,39 @@ bikes a day on average, and `data/mega-factory-with-seasons.json` with 1,000.
   material is asked about first, because a season changes the shares of all of them alike.
 
 The report says for every run of more than a week what each week brought, what was built, and what was left when it was over.
+
+#### Wishes that move slowly
+
+```sh
+uv run bikefactory show factory --factory data/factory-with-slow-wishes.json     # what moves, and when
+```
+
+Without `slow_wishes` each week draws anew how often each model is asked for, so no past week says anything about the next one.
+With it, what customers want moves slowly ([D-080](../kb/04-decisions.md)). Only `data/factory-with-slow-wishes.json` has it: the
+[kinds of parts](#parts-that-come-in-kinds) with seasons, and 200 bikes a day on average.
+
+| Field of `orders_vary.slow_wishes` | Meaning | Example |
+|---|---|---|
+| `like_last_week_percent` | so much of how far from usual a model was last week it still is this week, 0 to 99. The rest is drawn anew | `95` |
+| `busiest_week_of_the_year` | the week of the calendar, 1 to 52, in which the season is highest. It says at what time of the year a run is | `20` |
+| `weeks_before_and_after` | so many weeks before its own week a model begins to be asked for more, and so many after it that is over, 1 to 52 | `10` |
+| `times_of_the_year.<model>.week` | the week of the year, 1 to 52, in which this model is asked for most. Models that are not named have none | `46` |
+| `times_of_the_year.<model>.times` | so many times as often in that week, 1 to 10. It goes up and down evenly, and comes on top of `model_times` | `2` |
+| `where_from.<entry>` | one for each of the four fields above: "invented", or where it was found | |
+
+- **How it moves:** each model has a place between as seldom and as often as `model_times` allows. A week keeps a part of the place
+  of the week before, and the rest is new; what would go further stops there. That limit keeps the wishes a little closer to usual
+  than without `slow_wishes`: a typical distance from usual is 0.58 of the way to the limit in the first week, and about 0.50 from
+  some months on.
+- **The season** is the one of the run's place in the year. A run begins at a drawn moment of the year; a [long run](commands.md) goes
+  through the year, and a run of some weeks keeps the season of its first week. So such a run is more often near the quietest or the
+  busiest season: with 40%, almost half of the runs are within 10 points of 60% or 140%, and without `slow_wishes` a quarter.
+- **A year is not the same for all models**, because some have their own time of it. Over many years Kids are about 7% more than one
+  bike in 12, Road, Race and the two mountain bikes about 5% more, and the others about 4% less.
+- **Who buys** sees two facts more if it [learns](#buying-material) in such a factory: how much more of the material the bikes of the last
+  week needed than a usual bike, and those of the last four weeks. 0.5 is a quarter more. "Usual" means all models asked for equally,
+  so a kind that models with their own time of the year take is a little above it on average. The simple rule and the expert rule
+  don't look at this.
 
 ### Seasonal people
 

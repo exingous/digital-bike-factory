@@ -195,10 +195,17 @@ class _DueAfter(TypedDict):
     hard: tuple[float, float]
     rush: tuple[float, float]
 
+class _SlowWishes(TypedDict):
+    like_last_week_percent: int
+    busiest_week_of_the_year: int
+    weeks_before_and_after: int
+    times_of_the_year: list[tuple[int, tuple[int, float]]]  # (model, (week, times))
+
 class _OrdersVary(TypedDict):
     season_percent: int
     week_percent: int
     model_times: float
+    slow_wishes: NotRequired[_SlowWishes]
 
 class _IllnessNumbers(TypedDict):
     people: int

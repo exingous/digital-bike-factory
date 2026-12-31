@@ -6,8 +6,10 @@ from pathlib import Path
 from test_money import a_day
 
 from bikefactory.factory import Factory, load_factory
+from bikefactory.genetic import begin_evolution
+from bikefactory.learning import begin
 from bikefactory.orders import MINUTES_PER_DAY, Day, bikes_in_a_row
-from bikefactory.rules import ALL_FACTS, LATELY_FACTS, Weights
+from bikefactory.rules import ALL_FACTS, LATELY_FACTS, Network, Weights, new_network
 from bikefactory.runs import Run, Runs
 from bikefactory.simulator import DeliveryEvent, Simulation
 
@@ -87,6 +89,26 @@ def test_a_longer_run_begins_like_a_shorter_one() -> None:
     # A run of 3 weeks begins at the same time of the year, so in the same season.
     assert short.seasons_of_weeks
     assert runs.run(3).season == short.seasons_of_weeks[0]
+
+
+def test_a_training_begins_with_every_fact_and_the_network_reads_what_came_lately() -> None:
+    assert len(begin_evolution(WISHES, 1).now.candidates[0]) == len(ALL_FACTS)
+    numbers = begin(WISHES, seed=1).now.numbers
+    assert len(numbers) == len(new_network(1, with_lately=True).numbers)
+
+    def bought(numbers: tuple[float, ...]) -> list[DeliveryEvent]:
+        """In two days of 100 red bikes each, by the network that the training begins with."""
+        order = {"quantity": 100, "colour": "red", "deadline": "24:00"}
+        days = [Day.model_validate(a_day(order), context={"factory": WISHES}) for _ in range(2)]
+        exactly = {bike.id: dict.fromkeys(WISHES.steps, 100) for bike in bikes_in_a_row(days)}
+        run = Simulation(WISHES, days, exactly, [])
+        run.play(Network(numbers))
+        return [event for event in run.log() if isinstance(event, DeliveryEvent)]
+
+    # The rows of the two facts are the last ones of the network, 16 numbers each.
+    as_begun = bought(numbers)
+    for row in (len(numbers) - 32, len(numbers) - 16):
+        assert bought((*numbers[:row], *[5.0] * 16, *numbers[row + 16 :])) != as_begun
 
 
 def test_whoever_weighs_what_came_lately_buys_for_what_was_ordered_and_not_for_what_will_be() -> (

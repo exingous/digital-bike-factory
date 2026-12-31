@@ -92,8 +92,10 @@ impl OrdersVary {
     fn how_often(&self, models: u64, whose: &str, week: u64) -> Vec<f64> {
         let slow = self.slow_wishes.as_ref();
         let keep = slow.map_or(0.0, |slow| slow.like_last_week_percent as f64 / 100.0);
-        // So much that is new that the wishes stay as far from usual as if all of it were new. With
-        // nothing kept it is 1, and a week is exactly what it is without slow wishes.
+        // So much that is new that, without the limit below, the wishes would stay as far from usual as
+        // if all of it were new. The limit takes some of that away: a typical distance is 0.58 in the
+        // first week, and about 0.50 from some months on. With nothing kept `anew` is 1, and the wishes
+        // of a week are drawn exactly as without slow wishes.
         let anew = (1.0 - keep * keep).sqrt();
         // Of each model, how far from usual: -1 is as seldom as it gets, 1 as often. Each week follows
         // from the one before, so they are gone through from the first one on. That also makes a week
