@@ -28,6 +28,7 @@ Run both from the repository root: without a `schemas/` folder they exit 2.
 `data/factory.json` is the large factory, used unless `--factory` says otherwise.
 `data/tiny-factory.json` is small enough to check by hand; `sample-day.json` is a day of
 that one. `data/factory-with-stock.json` is the large factory with [material that is used up](#material-and-the-warehouse),
+`data/factory-with-kinds-of-parts.json` the one where [each model takes its own parts](#parts-that-come-in-kinds),
 `data/factory-with-reputation.json` the one where [late orders cost reputation](#reputation), and
 `data/factory-with-waiting.json` the one where people may [wait on purpose](#waiting-on-purpose), and
 `data/factory-with-learned-speeds.json` the one where [nobody knows how fast people are](#learned-speeds).
@@ -323,6 +324,7 @@ to buy.
 | `warehouse_m3` | so much fits in it | `240` |
 | `express_costs_percent_more` | on top of the normal price | `30` |
 | `materials.<material>.step` | a job at this step uses it up | `"Wheels"` |
+| ... `.kind_of` | optional: the [part that it is one kind of](#parts-that-come-in-kinds) | `"Wheels"` |
 | ... `.normal_days`, `.express_days` | working days until it is there, both > 0, and express is faster | `8`, `2` |
 | ... `.m3_for_a_bike` | the place it takes, for the average bike that needs it | `0.07` |
 | ... `.share_of_the_price` | how the `materials` price of a bike in `money` is shared out. With 25 and 5, the first one costs 5 times as much. Only what the bike needs counts, so its materials cost together what they cost without stock | `25` |
@@ -355,6 +357,26 @@ to buy.
   - **The genetic algorithm and the network** [answer with a number for each of the two](#buying-material).
 - **An amount** of a material in the log is what it costs at the normal price, in cents. A dear bike needs more of it than a
   cheap one, and more place.
+
+### Parts that come in kinds
+
+```sh
+uv run bikefactory show factory --factory data/factory-with-kinds-of-parts.json     # which model takes what
+uv run bikefactory run --week 3 --factory data/factory-with-kinds-of-parts.json     # what ran out
+```
+
+A Mountain bike needs wide wheels, and City wheels are of no use to it ([D-080](../kb/04-decisions.md)). In
+`data/factory-with-kinds-of-parts.json` tubes, wheels, groupsets and saddles come in 13 kinds, so with 5 colours of paint and
+the motors there are 19 materials and not 10. Each kind is a material like any other: it has its own delivery times and place,
+is bought on its own, and its `only_for` says which models take it. `kind_of` says that several materials are kinds of one
+part, for the terminal and the page. Each model that has the step takes exactly one of them: none or two are an error.
+
+The materials of a bike still cost what `money` says. The warehouse holds more than in `factory-with-stock.json`, because
+safety stock has to lie there for 13 things and not for 4, and some kinds take longer to come.
+
+Its whole `stock` goes over the one of another file. To have it with all the other rules, write a file in `data/` with
+`{"same_as": ["factory-with-everything.json", "factory-with-kinds-of-parts.json"]}`, in this order. The published network
+and genetic algorithm play it, but never learned it.
 
 ## Reputation
 

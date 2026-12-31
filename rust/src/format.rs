@@ -266,6 +266,7 @@ pub const STOCK: Kind = Fields(&[
 
 const MATERIAL: Kind = Fields(&[
     Field("step", Needed, Name),
+    Field("kind_of", OrNull, Name),
     Field("only_for", OrNull, List(0, &Name)),
     Field("one_for_each_colour", Optional, YesOrNo),
     Field("normal_days", Needed, COUNT),

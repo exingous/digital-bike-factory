@@ -325,6 +325,8 @@ class Material(_Record):
     """One kind of material (D-065), that a job at this step uses up."""
 
     step: Name
+    # The part that this is one kind of, like "Wheels" (D-080). Not written out if it is the only one.
+    kind_of: Name | None = Field(default=None, exclude_if=lambda part: part is None)
     only_for: tuple[Name, ...] | None = None  # models. None: all that need the step
     one_for_each_colour: bool = False  # of `new_orders`: paint
     # Working days, from the morning when it is bought to the morning when it is there.

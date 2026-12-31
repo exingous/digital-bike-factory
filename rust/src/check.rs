@@ -13,6 +13,7 @@ use crate::map::{Drawing, FloorMap, WrongMap};
 use crate::needs::{self, Material};
 use crate::past_orders::with_commas;
 use crate::value::Value;
+use std::collections::BTreeSet;
 
 /// `say!(found, "workers.{name}" => "why")`: a macro, because both texts are like those of `println!`.
 macro_rules! say {
@@ -429,6 +430,7 @@ fn wrong_stock(factory: &Value, found: &mut Found) {
         }
         have_material.extend(users);
     }
+    one_kind_of_each_part(factory, found);
     if !money.is_there() {
         say!(found, "stock" => "needs `money`, which says what the materials of a bike cost");
     }
@@ -439,6 +441,32 @@ fn wrong_stock(factory: &Value, found: &mut Found) {
         }
     }
     unknown_sources("stock", stock, &format::STOCK, found);
+}
+
+/// Materials with the same `kind_of` are kinds of one part, and a bike takes exactly one of them (D-080).
+/// With none it would be built without its wheels, with two it would take both.
+fn one_kind_of_each_part(factory: &Value, found: &mut Found) {
+    let materials = factory.at("stock").at("materials").entries();
+    let part_of = |material: &Value| material.at("kind_of").text().to_string();
+    let parts: BTreeSet<String> = materials.iter().map(|(_, it)| part_of(it)).collect();
+    for part in parts.iter().filter(|part| !part.is_empty()) {
+        let kinds = materials.iter().filter(|(_, it)| part_of(it) == *part);
+        for (model, about) in factory.at("models").entries() {
+            let steps = about.at("minutes");
+            if !kinds.clone().any(|(_, it)| steps.has(it.at("step").text())) {
+                continue; // no step for this part, like the gears of a bike without any
+            }
+            let takes = (kinds.clone())
+                .filter(|(_, it)| needs::models_that_need(factory, it).contains(&&**model));
+            let takes: Vec<&str> = takes.map(|(name, _)| &**name).collect();
+            if takes.is_empty() {
+                say!(found, "stock.materials" => "'{model}' needs a kind of {part}, but none is for it");
+            } else if takes.len() > 1 {
+                let both = takes.join(" and ");
+                say!(found, "stock.materials" => "'{model}' takes one kind of {part}, not {both}");
+            }
+        }
+    }
 }
 
 fn wrong_reputation(factory: &Value, found: &mut Found) {

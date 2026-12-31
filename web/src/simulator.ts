@@ -25,8 +25,9 @@ export type Factory = {
   /** The whole file, if machines come, move or leave: Rust reads there which ones. */
   file?: object;
   areas: { sign: string; step: string }[]; // one before each step
-  /** In a factory with stock. Each colour of a paint is one of its own; others have none. */
-  materials?: { name: string; colour: string | null }[];
+  /** In a factory with stock. Each colour of a paint is one of its own; others have none. `kindOf`:
+   * the part that it is one kind of, like "Wheels", if there are several. */
+  materials?: { name: string; colour: string | null; kindOf?: string }[];
   workers: string[]; // their names
   mechanics: string[];
   models: string[];

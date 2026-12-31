@@ -1,0 +1,29 @@
+{
+  "same_as": "factory.json",
+  "stock": {
+    "warehouse_m3": 300,
+    "express_costs_percent_more": 30,
+    "materials": {
+      "Steel tubes": { "step": "Cut", "kind_of": "Tubes", "normal_days": 6, "express_days": 2, "m3_for_a_bike": 0.02, "share_of_the_price": 25, "buy_for_days": 6, "only_for": ["City", "Kids", "Cargo", "Folding", "Tandem", "BMX"] },
+      "Aluminium tubes": { "step": "Cut", "kind_of": "Tubes", "normal_days": 8, "express_days": 3, "m3_for_a_bike": 0.02, "share_of_the_price": 25, "buy_for_days": 8, "only_for": ["Gravel", "Mountain", "E-City", "E-Mountain"] },
+      "Light aluminium tubes": { "step": "Cut", "kind_of": "Tubes", "normal_days": 12, "express_days": 4, "m3_for_a_bike": 0.02, "share_of_the_price": 25, "buy_for_days": 12, "only_for": ["Road", "Race"] },
+      "Paint": { "step": "Paint", "normal_days": 2, "express_days": 1, "m3_for_a_bike": 0.001, "share_of_the_price": 5, "buy_for_days": 3, "one_for_each_colour": true },
+      "Small wheels": { "step": "Wheels", "kind_of": "Wheels", "normal_days": 8, "express_days": 2, "m3_for_a_bike": 0.04, "share_of_the_price": 25, "buy_for_days": 8, "only_for": ["Kids", "Folding", "BMX"] },
+      "City wheels": { "step": "Wheels", "kind_of": "Wheels", "normal_days": 8, "express_days": 2, "m3_for_a_bike": 0.07, "share_of_the_price": 25, "buy_for_days": 8, "only_for": ["City", "E-City", "Cargo", "Tandem"] },
+      "Mountain wheels": { "step": "Wheels", "kind_of": "Wheels", "normal_days": 10, "express_days": 3, "m3_for_a_bike": 0.09, "share_of_the_price": 25, "buy_for_days": 10, "only_for": ["Mountain", "E-Mountain"] },
+      "Road wheels": { "step": "Wheels", "kind_of": "Wheels", "normal_days": 10, "express_days": 3, "m3_for_a_bike": 0.06, "share_of_the_price": 25, "buy_for_days": 10, "only_for": ["Road", "Gravel", "Race"] },
+      "Hub gears": { "step": "Drivetrain", "kind_of": "Groupset", "normal_days": 14, "express_days": 5, "m3_for_a_bike": 0.01, "share_of_the_price": 25, "buy_for_days": 15, "only_for": ["City", "E-City", "Cargo"] },
+      "Mountain groupset": { "step": "Drivetrain", "kind_of": "Groupset", "normal_days": 10, "express_days": 3, "m3_for_a_bike": 0.01, "share_of_the_price": 25, "buy_for_days": 11, "only_for": ["Mountain", "E-Mountain"] },
+      "Road groupset": { "step": "Drivetrain", "kind_of": "Groupset", "normal_days": 10, "express_days": 3, "m3_for_a_bike": 0.01, "share_of_the_price": 25, "buy_for_days": 11, "only_for": ["Road", "Gravel", "Race", "Tandem"] },
+      "Comfort saddle and brakes": { "step": "Assemble", "kind_of": "Saddle and brakes", "normal_days": 5, "express_days": 2, "m3_for_a_bike": 0.03, "share_of_the_price": 20, "buy_for_days": 5, "only_for": ["City", "E-City", "Cargo", "Folding", "Tandem"] },
+      "Sport saddle and brakes": { "step": "Assemble", "kind_of": "Saddle and brakes", "normal_days": 5, "express_days": 2, "m3_for_a_bike": 0.03, "share_of_the_price": 20, "buy_for_days": 5, "only_for": ["Road", "Gravel", "Race", "Mountain", "E-Mountain"] },
+      "Small saddle and brakes": { "step": "Assemble", "kind_of": "Saddle and brakes", "normal_days": 5, "express_days": 2, "m3_for_a_bike": 0.02, "share_of_the_price": 20, "buy_for_days": 5, "only_for": ["Kids", "BMX"] },
+      "Motor and battery": { "step": "Assemble", "normal_days": 10, "express_days": 3, "m3_for_a_bike": 0.02, "share_of_the_price": 80, "buy_for_days": 11, "only_for": ["E-City", "E-Mountain"] }
+    },
+    "where_from": {
+      "warehouse_m3": "invented",
+      "express_costs_percent_more": "30% for the hurry, as for an express part. Links in research_notes/choices",
+      "materials": "kinds, the models that take them, times and m3 as in D-080: invented. Suppliers in Asia name 15 to 60 days for large orders and hubs 25 to 35 (their own sales pages, read in summaries of search results, weak). Paint, motors and all shares as in factory-with-stock.json. Days to buy for: plain, not tuned. The normal time, and one day more for paint, groupsets and motors, which take the least room"
+    }
+  }
+}
