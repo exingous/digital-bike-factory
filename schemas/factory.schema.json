@@ -468,6 +468,19 @@
           "title": "Express Days",
           "type": "integer"
         },
+        "kind_of": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Kind Of"
+        },
         "m3_for_a_bike": {
           "maximum": 1000000,
           "minimum": 1e-06,

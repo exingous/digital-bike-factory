@@ -210,12 +210,25 @@ def _material(factory: Factory) -> str:
         return "All material is always there."
     each_colour = len(factory.new_orders.colours) if factory.new_orders else 1
     vary = factory.orders_vary is not None
-    rows = []
-    for name, material in factory.stock.materials.items():
+    materials = factory.stock.materials
+    # The kinds of one part stand together, under a line that says how many there are.
+    parts: dict[str, list[str]] = {}
+    for name, material in materials.items():
+        parts.setdefault(material.kind_of or name, []).append(name)
+    rows, takes = [], []
+    for part, name in ((part, name) for part, names in parts.items() for name in names):
+        material = materials[name]
         a_day = sum(kind.m3_on_a_usual_day for kind in kinds(factory) if kind.about is material)
+        shown = f"{name}, {each_colour} colours" if material.one_for_each_colour else name
+        if material.kind_of:
+            if name == parts[part][0]:
+                rows.append([f"{part}, {count(len(parts[part]), 'kind')}", *[""] * 6])
+            shown = f"  {shown}"
+            of_it = next(kind.needs for kind in kinds(factory) if kind.about is material)
+            takes.append([name, ", ".join(of_it)])
         rows.append(
             [
-                f"{name}, {each_colour} colours" if material.one_for_each_colour else name,
+                shown,
                 material.step,
                 count(material.normal_days, "day"),
                 count(material.express_days, "day"),
@@ -235,6 +248,12 @@ def _material(factory: Factory) -> str:
         + "\nBought for: the simple rule buys each morning, up to so many usual days of work, for\n"
         "every method that never learned to. By express only if it would run out before."
         + ("\nIn a busy season a day needs more than that, and it buys more." if vary else "")
+        + (
+            "\n\nA bike takes one kind of each part. Without it, it waits, however much there\n"
+            "is of another kind:\n" + table(["Kind", "Models"], takes)
+            if takes
+            else ""
+        )
     )
 
 

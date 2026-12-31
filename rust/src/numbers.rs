@@ -256,9 +256,13 @@ pub fn of_page(file: &Value) -> Result<Value, String> {
 fn names_of_materials(file: &Value) -> Vec<Value> {
     let names = file.at("stock").at("materials").names();
     let colours = file.at("new_orders").at("colours").texts();
+    let materials = file.at("stock").at("materials").entries();
     let name = |it: &needs::Material| {
         let colour = it.numbers.colour.map(|colour| colours[colour]);
-        entries! { "name": names[it.place_in_file], "colour": colour }
+        let mut named = entries! { "name": names[it.place_in_file], "colour": colour };
+        let part = materials[it.place_in_file].1.at("kind_of").text();
+        named.add_if_there("kindOf", (!part.is_empty()).then_some(part));
+        named
     };
     list(&needs::materials(file), name)
 }
