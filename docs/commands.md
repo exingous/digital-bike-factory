@@ -32,6 +32,10 @@ A run of `--weeks` (up to 156) is over on its last day, whatever is left. `--ord
 usual day, with straight lines between the points; the seasons go through the year on top. Nobody who
 chooses knows when it ends. What is left counts for the material in it.
 
+With `--factory data/factory-with-surprises.json` the world also changes without a word in a long run:
+demand jumps for good, or one customer orders days of work at once. Nobody is told before; `run` and
+`money` list afterwards what happened and when.
+
 ## Open one in an empty hall
 
 ```sh

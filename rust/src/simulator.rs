@@ -55,6 +55,7 @@ use crate::stock::{self, Delivery, Used};
 use crate::surprises::{Down, Surprises};
 use crate::waiting::{Person, Waiting};
 use crate::warehouse::{self, Warehouse};
+use crate::world::{Surprise, World};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -293,6 +294,7 @@ struct Inputs {
     closes: u64,
     /// See `Plan::seasons_of_weeks`.
     seasons_of_weeks: Option<Vec<u64>>,
+    world: World,
 }
 
 /// The days of a run. But for `illnesses`, everybody knows all of it before the run begins.
@@ -387,6 +389,8 @@ pub struct Simulation {
     /// How many of them were about conversions of which the rule that plays got to see none: see
     /// `published.rs`.
     unseen: usize,
+    /// Of a long run: what `Floor::season` was in each week so far.
+    expected: Vec<u64>,
     log: Vec<Event>,
 }
 
@@ -401,6 +405,8 @@ pub struct FromTheBoss {
     pub surprises: Surprises,
     /// Who is hired during the run (`hiring.rs`).
     pub hiring: Hiring,
+    /// What happens in the world of a long run (`world.rs`), of which nobody is told.
+    pub world: World,
 }
 
 impl Simulation {
@@ -432,6 +438,7 @@ impl Simulation {
             past_jobs,
             surprises,
             hiring,
+            world,
         }: FromTheBoss,
         orders: Vec<Order>,
         percents: Vec<Vec<u64>>,
@@ -535,6 +542,7 @@ impl Simulation {
             needs_reputation,
             closes,
             seasons_of_weeks: plan.seasons_of_weeks,
+            world,
         };
         let mut run = Simulation {
             inputs: Arc::new(inputs),
@@ -559,6 +567,7 @@ impl Simulation {
             could_learn: Vec::new(),
             waiting: Waiting::default(),
             made: [0; KINDS_OF_CHOICES],
+            expected: Vec::new(),
             unseen: 0,
             log: Vec::new(),
         };
@@ -701,6 +710,24 @@ impl Simulation {
         &self.log
     }
 
+    /// What has happened in the world by now (`world.rs`): the week, from 1, and the sentence.
+    pub fn what_happened(&self) -> Vec<(u64, String)> {
+        let now = self.floor.now;
+        let by_now = |it: &&Surprise| it.week * MINUTES_PER_WEEK <= now;
+        let came = self.came();
+        let happened = self.inputs.world.happens.iter().filter(by_now);
+        happened
+            .map(|it| {
+                let stayed_away = it.large.is_some_and(|(first, _)| !came[first]);
+                let went = match stayed_away {
+                    true => ", but goes elsewhere: the reputation is too bad",
+                    false => "",
+                };
+                (it.week + 1, format!("{}{went}", it.said))
+            })
+            .collect()
+    }
+
     /// Which orders came, in the order of the day file: all but those that needed a better reputation
     /// than the factory had (D-066). One that is still to come counts too.
     pub fn came(&self) -> Vec<bool> {
@@ -717,10 +744,11 @@ impl Simulation {
         let numbers = &self.inputs.factory.numbers;
         let (rules, money) = (numbers.reputation.as_ref()?, numbers.money.as_ref()?);
         let closes = self.inputs.closes;
-        let seasons = self.inputs.seasons_of_weeks.as_deref();
-        let long = seasons.map(|seasons_of_weeks| LongRun {
+        // What was expected then is what a late bike was counted against.
+        let seasons = self.inputs.seasons_of_weeks.as_ref();
+        let long = seasons.map(|_| LongRun {
             closes,
-            seasons_of_weeks,
+            seasons_of_weeks: &self.expected,
         });
         // A long run brings orders until its end.
         let last_day = match long {
@@ -1735,10 +1763,12 @@ impl Simulation {
     /// has to say how many come.
     fn begin_the_week(&mut self) {
         let week = (self.floor.now / MINUTES_PER_WEEK) as usize;
-        let seasons = self.inputs.seasons_of_weeks.as_ref();
+        let seasons = self.inputs.seasons_of_weeks.as_deref();
         // Past its end, a long run stays in the season that it was in.
-        if let Some(&season) = seasons.and_then(|seasons| seasons.get(week)) {
-            self.floor.season = season;
+        if let Some(known) = seasons.filter(|seasons| week < seasons.len()) {
+            let bikes = &self.floor.bikes;
+            self.floor.season = self.inputs.world.expected(week as u64, known, bikes);
+            self.expected.push(self.floor.season);
         }
         let factory = &self.inputs.factory;
         let mut not_known_yet = seasonal::all_but_seasonal(factory);

@@ -13,6 +13,7 @@ use crate::seasons::{self, Demand, OrdersVary};
 use crate::simulator::{FromTheBoss, Plan, Simulation};
 use crate::surprises::{self, Surprises};
 use crate::value::Value;
+use crate::world::{SurpriseNumbers, World};
 
 pub const WORKING_DAYS: u64 = 5; // in a week
 pub const WEEKS: u64 = 3; // with new orders, one after the other, in each run
@@ -43,6 +44,9 @@ pub struct LuckNumbers {
     /// `None`: nobody is ever ill. Left out like the one above.
     #[cfg_attr(feature = "python", pyo3(default))]
     pub illness: Option<IllnessNumbers>,
+    /// `None`: the world stays as it is (`world.rs`). Left out like those above.
+    #[cfg_attr(feature = "python", pyo3(default))]
+    pub surprises: Option<SurpriseNumbers>,
 }
 
 impl LuckNumbers {
@@ -160,6 +164,8 @@ pub struct MadeUpRun {
     pub illnesses: Vec<Illness>,
     /// Of a what-if. Else none.
     pub surprises: Surprises,
+    /// What happens in the world of a long run (`world.rs`). Empty in all others.
+    pub world: World,
     /// Those with orders and those to finish.
     pub days: u64,
     /// See `seasons.rs`.
@@ -246,6 +252,7 @@ impl MadeUpRun {
             ),
             illnesses: numbers.who_is_ill(days + days_to_finish, &whose),
             surprises: Surprises::default(),
+            world: World::default(),
             days: days + days_to_finish,
             season: seasons::USUAL,
             seasons_of_weeks: None,
@@ -370,6 +377,7 @@ impl MadeUpRun {
             past_jobs: Vec::new(),
             surprises: self.surprises.clone(),
             hiring,
+            world: self.world.clone(),
         };
         Simulation::of_a_boss(
             factory,
@@ -385,7 +393,7 @@ impl MadeUpRun {
 
 /// Five days, the orders by time. Most of them are there on Monday morning, the others come at any
 /// moment. `week` counts from 0.
-fn week_of_orders(
+pub(crate) fn week_of_orders(
     numbers: &LuckNumbers,
     kind: Kind,
     week: u64,
@@ -425,7 +433,7 @@ fn week_of_orders(
 }
 
 /// A bike of an order that comes at this minute. `wait`: the shortest and the longest, in working days.
-fn one_bike(
+pub(crate) fn one_bike(
     numbers: &LuckNumbers,
     release: u64,
     rush: bool,

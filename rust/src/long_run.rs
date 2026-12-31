@@ -14,6 +14,7 @@
 
 use crate::made_up::{Kind, LuckNumbers, MadeUpRun, Pool, WORKING_DAYS};
 use crate::seasons::{Demand, USUAL};
+use crate::world;
 
 /// Three years.
 pub const MOST_WEEKS: u64 = 156;
@@ -120,6 +121,11 @@ impl MadeUpRun {
         };
         let days = weeks * WORKING_DAYS;
         let mut run = MadeUpRun::drawn(numbers, kind, days, 0, whose.clone(), demand);
+        let usual_day = |week| {
+            let bikes = curve.on(week * WORKING_DAYS + 1);
+            (bikes * season(week) + USUAL / 2) / USUAL
+        };
+        world::happen(&mut run, numbers, kind, weeks, usual_day, demand);
         run.season = a_day(0);
         run.seasons_of_weeks = Some((0..weeks).map(a_day).collect());
         Ok(run)

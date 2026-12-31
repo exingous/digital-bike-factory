@@ -145,6 +145,26 @@ pub fn of_factory(file: &Value) -> Value {
     numbers
 }
 
+/// `SurpriseNumbers`, with the names that the sentences about them need.
+fn surprises(file: &Value) -> Option<Value> {
+    let rules = Some(file.at("surprises")).filter(|rules| rules.is_there())?;
+    let sometimes = |kind, what| {
+        let its: &Value = rules.at(kind);
+        let size = |end| its.at(&format!("{end}_{what}")).number();
+        let size = |end| Value::Number(size(end)); // below 0 too
+        let size: Vec<Value> = vec![size("from"), size("to")];
+        entries! { "once_in_weeks": its.at("once_in_weeks").whole(), "size": size }
+    };
+    Some(entries! {
+        "demand_jumps": sometimes("demand_jumps", "percent"),
+        "large_orders": sometimes("large_orders", "days"),
+        "orders_watched_weeks": rules.at("orders_watched_weeks").whole(),
+        "taken_for_chance_percent": rules.at("taken_for_chance_percent").whole(),
+        "models": list(&file.at("models").names(), |&name| name.to_string()),
+        "colours": list(&file.at("new_orders").at("colours").texts(), |&name| name.to_string()),
+    })
+}
+
 /// `OrdersVary::slow_wishes`, with a model as its place in the file.
 fn slow_wishes(file: &Value, slow: &Value) -> Value {
     let models = file.at("models").names();
@@ -222,6 +242,7 @@ pub fn of_luck(file: &Value) -> Value {
         }
     });
     numbers.add_if_there("illness", illness);
+    numbers.add_if_there("surprises", surprises(file));
     numbers
 }
 

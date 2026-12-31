@@ -93,7 +93,7 @@ from bikefactory.records import (
     code_version,
     played_before,
 )
-from bikefactory.report import how_it_moves, journey, summary, who_chose
+from bikefactory.report import how_it_moves, journey, summary, what_changed, who_chose
 from bikefactory.rules import (
     ABOUT,
     ALL_FACTS,
@@ -1301,6 +1301,7 @@ def _played(
             f"Jobs, {ABOUT[args.rule].title}: {ABOUT[args.rule].jobs}.\n"
             f"Mechanic: {ABOUT[args.rule].repairs}.\n\n"
         ) + about_the_run(played.factory, run.days, played)
+        text += what_changed(played)
     return _warning(factory, [method]) + _beginner(method) + text, run, played, method
 
 

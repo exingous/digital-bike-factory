@@ -135,6 +135,7 @@ mod bikefactory_core {
     use crate::waiting::Person;
     use crate::what_if::{self, Weeks};
     use crate::who_can::{self, Chooser};
+    use crate::world;
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
 
@@ -1016,6 +1017,22 @@ mod bikefactory_core {
             self.0.illnesses.iter().map(illness_days).collect()
         }
 
+        /// What happens in the world of a long run (`world.rs`), for `Simulation`. `None` where
+        /// nothing can.
+        fn world(&self) -> Option<world::World> {
+            Some(self.0.world.clone()).filter(world::World::can_change)
+        }
+
+        /// Of each thing that happens: the week from 1, "demand" or "large order", and how large, in
+        /// percent or days of orders. For whoever judges the run afterwards: no
+        /// method gets it.
+        fn surprises(&self) -> Vec<(u64, String, i64)> {
+            let happens = self.0.world.happens.iter();
+            happens
+                .map(|it| (it.week + 1, it.kind.clone(), it.size))
+                .collect()
+        }
+
         /// At its first choice, without a way back through Python.
         fn start(&self, factory: FactoryNumbers) -> PyResult<Simulation> {
             let factory = Factory::new(factory).map_err(PyValueError::new_err)?;
@@ -1165,6 +1182,7 @@ mod bikefactory_core {
             plan: simulator::Plan,
             changes: Option<&Changes>,
             past_jobs: Option<&PastJobs>,
+            world: Option<world::World>,
         ) -> PyResult<Simulation> {
             let factory = Factory::new(factory).map_err(PyValueError::new_err)?;
             let needs = needs_reputation;
@@ -1173,6 +1191,7 @@ mod bikefactory_core {
                 past_jobs: past_jobs.map_or(Vec::new(), |jobs| jobs.0.finished.clone()),
                 surprises: Surprises::default(),
                 hiring: changes.map_or_else(Hiring::default, |changes| changes.1.clone()),
+                world: world.unwrap_or_default(),
             };
             simulator::Simulation::of_a_boss(
                 factory,
@@ -1197,6 +1216,10 @@ mod bikefactory_core {
 
         fn season(&self) -> u64 {
             self.0.floor().season
+        }
+
+        fn what_happened(&self) -> Vec<(u64, String)> {
+            self.0.what_happened()
         }
 
         fn all_that_is_known(&self) -> String {

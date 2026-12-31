@@ -105,6 +105,14 @@ _CHOICES = (
 )
 
 
+def what_changed(played: Simulation) -> str:
+    """What happened in the world of a long run (rust/src/world.rs), if anything did."""
+    happened = [f"  week {week}: {said}" for week, said in played.what_happened()]
+    if not happened:
+        return ""
+    return "\n\nWhat changed in the world, of which nobody was told before:\n" + "\n".join(happened)
+
+
 def who_chose(factory: Factory, run: Simulation, who: str, rule: Rule) -> str:
     """Every kind of choice that there is in this factory, how often there was one, and who took it.
     `who` only gets the credit for what it answered."""

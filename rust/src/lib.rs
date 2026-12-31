@@ -73,6 +73,7 @@ pub mod weighted_sum;
 pub mod what_if;
 pub mod who_can;
 pub mod why;
+pub mod world;
 
 // `cfg` leaves a file out of the build unless its feature (see Cargo.toml) is switched on.
 #[cfg(feature = "browser")]
