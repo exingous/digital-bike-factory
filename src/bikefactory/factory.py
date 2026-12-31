@@ -410,6 +410,7 @@ class Hiring(_Record):
     cost_to_hire: float  # for each person, paid when asked
     weeks_until_start: int
     other_steps: int  # that somebody new knows, beside the one asked for
+    weeks_of_wages_to_leave: int  # that somebody who is let go is paid
     # One for each entry above: "invented", or where it was found.
     where_from: Frozen[Name]
 

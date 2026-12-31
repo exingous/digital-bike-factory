@@ -325,6 +325,11 @@ pub const HIRING: Kind = Fields(&[
     Field("cost_to_hire", Needed, AMOUNT),
     Field("weeks_until_start", Needed, COUNT),
     Field("other_steps", Needed, Whole(&[AtLeast(0.0), AtMost(100.0)])),
+    Field(
+        "weeks_of_wages_to_leave",
+        Needed,
+        Whole(&[AtLeast(0.0), AtMost(104.0)]),
+    ),
     Field("where_from", Needed, Named(1, &Name)),
 ]);
 

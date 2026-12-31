@@ -251,6 +251,12 @@
           "title": "Other Steps",
           "type": "integer"
         },
+        "weeks_of_wages_to_leave": {
+          "maximum": 104,
+          "minimum": 0,
+          "title": "Weeks Of Wages To Leave",
+          "type": "integer"
+        },
         "weeks_until_start": {
           "exclusiveMinimum": 0,
           "title": "Weeks Until Start",
@@ -273,6 +279,7 @@
         "cost_to_hire",
         "weeks_until_start",
         "other_steps",
+        "weeks_of_wages_to_leave",
         "where_from"
       ],
       "title": "Hiring",

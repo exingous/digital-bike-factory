@@ -21,7 +21,14 @@ from bikefactory.money import (
 )
 from bikefactory.orders import MINUTES_PER_DAY, Day, bikes_in_a_row, called, weeks_of_orders
 from bikefactory.report import heading, how_it_moves, never_came, wages_go_on_until
-from bikefactory.simulator import HiredEvent, JoinsEvent, Simulation, UsedEvent
+from bikefactory.simulator import (
+    FewerLeftEvent,
+    HiredEvent,
+    JoinsEvent,
+    LeavesEvent,
+    Simulation,
+    UsedEvent,
+)
 from bikefactory.text import amount, clock, count, duration, table
 
 # The names of the factory file, as a reader says them.
@@ -135,26 +142,36 @@ def _hiring(factory: Factory) -> dict[str, str]:
     if factory.hiring is None:
         return {}
     cost = amount(cents(factory.hiring.cost_to_hire), money_of(factory).currency)
-    weeks = factory.hiring.weeks_until_start
-    return {"Hiring": f"{cost} for each person, when asked. They start {weeks} weeks later"}
+    hiring = factory.hiring
+    return {
+        "Hiring": f"{cost} for each person, when asked. They start {hiring.weeks_until_start} "
+        "weeks later",
+        "Leaving": f"{hiring.weeks_of_wages_to_leave} weeks of wages, to each one who is let go",
+    }
 
 
 def _who_came(run: Simulation) -> str:
-    """Who was hired, and from which day each new one is there (D-078)."""
-    lines = list[str]()
+    """Who was hired and let go, and from which day each one is there or not (D-078)."""
+    said = list[tuple[int, str]]()  # the day and what happened
     joined = dict[int, list[str]]()  # by the day
+    left = dict[int, list[str]]()
     for event in run.log():
         day = event.minute // MINUTES_PER_DAY + 1
         if isinstance(event, HiredEvent):
             starts = event.starts // MINUTES_PER_DAY + 1
-            lines.append(
-                f"- Day {day}: {event.people} hired for {event.step} in the shift {event.shift}, "
-                f"to start on day {starts}."
-            )
+            what = f"{event.people} hired for {event.step} in the shift {event.shift}, "
+            said.append((day, f"{what}to start on day {starts}."))
         elif isinstance(event, JoinsEvent):
             joined.setdefault(day, []).append(event.worker)
-    for day, names in joined.items():
-        lines.append(f"- Day {day}: {', '.join(names)} started.")
+        elif isinstance(event, LeavesEvent):
+            left.setdefault(day, []).append(event.worker)
+        elif isinstance(event, FewerLeftEvent):
+            what = f"{event.asked} fewer asked for in the shift {event.shift}, {event.left} left. "
+            said.append((day, f"{what}Each of the others is needed for a step of that shift."))
+    said += [(day, f"{', '.join(names)} started.") for day, names in joined.items()]
+    said += [(day, f"{', '.join(names)} left.") for day, names in left.items()]
+    said.sort(key=lambda one: one[0])  # of the same day: as above
+    lines = [f"- Day {day}: {what}" for day, what in said]
     return "\n".join(["People:", *lines]) if lines else ""
 
 
@@ -205,6 +222,7 @@ _REASONS: dict[Reason, str] = {
     "worth of a sold machine": "Worth given up",
     "unfinished bikes": "Unfinished bikes",
     "hiring": "Hiring",
+    "leaving": "Leaving",
     "wages": "Wages",
     "rent": "Rent",
     "wear of the machines": "Wear of the machines",
@@ -266,6 +284,7 @@ def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
         "worth of a sold machine": "what was sold, at the end if it had stayed",
         "unfinished bikes": "the material in them, at the end",
         "hiring": "to find the new people, when they were asked for",
+        "leaving": "to those who were let go",
     }
     or_never = " or never finished" if never else ""
     if run.ends_by_the_clock:
@@ -326,6 +345,7 @@ def _reason_by_reason(
         "worth of a sold machine",
         "unfinished bikes",
         "hiring",
+        "leaving",
     )
     by_choice = [why for why in BY_CHOICE if why not in only_if_any or sums.times[why]]
     lines = [

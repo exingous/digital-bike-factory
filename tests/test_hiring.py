@@ -1,4 +1,4 @@
-"""People are hired by number during a run (D-078, rust/src/hiring.rs)."""
+"""People are hired and let go by number during a run (D-078, rust/src/hiring.rs)."""
 
 import dataclasses
 import json
@@ -12,7 +12,7 @@ from bikefactory.factory import DataError, Factory, load_factory
 from bikefactory.orders import MINUTES_PER_DAY, bikes_in_a_row
 from bikefactory.rules import RuleName, method_called
 from bikefactory.runs import Runs
-from bikefactory.simulator import JobEvent, Simulation
+from bikefactory.simulator import FewerLeftEvent, JobEvent, LeavesEvent, Simulation
 from bikefactory.whatif import try_out
 
 DATA = Path(__file__).parents[1] / "data"
@@ -73,6 +73,38 @@ def test_somebody_new_knows_the_step_asked_for_is_slow_at_first_and_gets_faster(
     assert max(simulation.speeds()["Worker 1"].values()) > 0.75  # 10 days of work later
 
 
+def test_the_last_who_came_leave_first_and_are_paid_four_weeks_of_wages() -> None:
+    changes = "day 1: hire 2 for Weld in the morning", "day 11: 2 fewer in the morning"
+    run = played(soon(FACTORY), 20, *changes)
+    left = [event for event in run.log() if isinstance(event, LeavesEvent)]
+    assert sorted(event.worker for event in left) == ["Worker 1", "Worker 2"]
+    entries = run.entries()
+    assert entries
+    # 2 people x 4 weeks x 5 days x 8 hours x $30.
+    paid = [(one.minute, one.cents) for one in entries if one.reason == "leaving"]
+    assert paid == 2 * [(10 * MINUTES_PER_DAY, -4 * 5 * 8 * 3000)]
+    wages = {o.minute // MINUTES_PER_DAY + 1: -o.cents for o in entries if o.reason == "wages"}
+    assert wages[11] == wages[1] == wages[6] - 2 * 8 * 3000
+    after = [event for event in run.log() if event.minute >= 10 * MINUTES_PER_DAY]
+    jobs = [event.trio.worker for event in after if isinstance(event, JobEvent)]
+    assert jobs and not {"Worker 1", "Worker 2"} & set(jobs)
+
+
+def test_no_step_loses_its_last_person_and_the_run_says_how_many_left() -> None:
+    before = played(FACTORY, 1).speeds()
+    run = played(FACTORY, 8, "day 1: 1000 fewer in the morning")
+    assert FACTORY.workers
+    morning = [name for name, worker in FACTORY.workers.items() if worker.shift == "Morning"]
+    stayed = [name for name in morning if run.speeds()[name]]
+    said = next(event for event in run.log() if isinstance(event, FewerLeftEvent))
+    assert (said.asked, said.left, said.shift) == (1000, len(morning) - len(stayed), "Morning")
+    assert 0 < len(stayed) < len(morning)
+    # Every step that somebody of the morning could do, somebody of the morning still can.
+    assert {step for name in stayed for step in run.speeds()[name]} == {
+        step for name in morning for step in before[name]
+    }
+
+
 def test_a_factory_that_may_hire_and_does_not_plays_as_before() -> None:
     without = load_factory(DATA / "factory-with-lessons.json")
     one, other = played(FACTORY, 8), played(without, 8)
@@ -81,8 +113,9 @@ def test_a_factory_that_may_hire_and_does_not_plays_as_before() -> None:
 
 
 @pytest.mark.parametrize("rule", ["network", "genetic"])
-def test_those_who_learned_without_hiring_play_on_with_more_people(rule: RuleName) -> None:
-    run = played(soon(FACTORY), 10, "day 1: hire 3 for Weld in the morning", rule=rule)
+def test_those_who_learned_without_hiring_play_on_with_other_people(rule: RuleName) -> None:
+    changes = "day 1: hire 3 for Weld in the morning", "day 2: 4 fewer in the evening"
+    run = played(soon(FACTORY), 10, *changes, rule=rule)
     jobs = [event.trio.worker for event in run.log() if isinstance(event, JobEvent)]
     assert any(worker.startswith("Worker ") for worker in jobs)
 
@@ -104,8 +137,12 @@ def test_a_hire_that_cannot_be_done_says_why() -> None:
         played(without, 3, "day 1: hire 3 for Weld in the morning")
 
 
-def test_the_page_plays_a_week_in_which_somebody_new_comes() -> None:
+def test_the_page_plays_a_week_in_which_somebody_new_comes_and_goes() -> None:
     file = soon(FACTORY).model_dump(mode="json")
-    file["planned_changes"] = ["day 1: hire 2 for Weld in the morning"]
+    file["planned_changes"] = [
+        "day 1: hire 2 for Weld in the morning",
+        "day 11: 1 fewer in the morning",
+    ]
     # The page draws the hall each hour. It would stop at a person whom it doesn't expect.
-    assert play_on_page(json.dumps(file))["money"]["hiring"] == -2 * 470_000
+    money = play_on_page(json.dumps(file))["money"]
+    assert (money["hiring"], money["leaving"]) == (-2 * 470_000, -4 * 5 * 8 * 3000)

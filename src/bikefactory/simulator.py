@@ -278,6 +278,26 @@ class JoinsEvent:
 
 
 @dataclass(frozen=True)
+class LeavesEvent:
+    """The first morning without somebody who was let go (D-078)."""
+
+    minute: int
+    what: Literal["leaves"]
+    worker: str
+
+
+@dataclass(frozen=True)
+class FewerLeftEvent:
+    """So many fewer were asked for in this shift than could leave."""
+
+    minute: int
+    what: Literal["fewer left"]
+    asked: int
+    left: int
+    shift: str
+
+
+@dataclass(frozen=True)
 class CartRuleEvent:
     """The rule for the carts from this morning on (D-075): may a finished bike wait beside its
     machine when the area before its next step is full?"""
@@ -377,6 +397,8 @@ Event = (
     | IllEvent
     | HiredEvent
     | JoinsEvent
+    | LeavesEvent
+    | FewerLeftEvent
     | LessonEvent
     | MachineEvent
 )
@@ -944,6 +966,12 @@ class Simulation:
                 events.append(HiredEvent(event[0], event[1], people, *asked, starts))
             elif event[1] == "joins":
                 events.append(JoinsEvent(event[0], event[1], self._workers[event[2]]))
+            elif event[1] == "leaves":
+                events.append(LeavesEvent(event[0], event[1], self._workers[event[2]]))
+            elif event[1] == "fewer left":
+                asked_for, gone, start = event[2]
+                of_shift = _shift_at(self._factory, start)
+                events.append(FewerLeftEvent(event[0], event[1], asked_for, gone, of_shift))
             elif event[1] in ("lesson", "lesson over"):
                 trio, learner, number = event[2]
                 about = self._named_trio(trio), self._workers[learner], number

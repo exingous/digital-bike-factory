@@ -112,6 +112,8 @@ pub enum Reason {
     UnfinishedBikes,
     /// What it costs to find new people (D-078), when they are asked for.
     Hiring,
+    /// What those are paid who are let go (D-078), when they leave.
+    Leaving,
 }
 
 /// One amount, and what it is for.
@@ -157,6 +159,7 @@ impl Reason {
         (Reason::WorthOfSold, "worth of a sold machine"),
         (Reason::UnfinishedBikes, "unfinished bikes"),
         (Reason::Hiring, "hiring"),
+        (Reason::Leaving, "leaving"),
     ];
 
     pub fn name(self) -> &'static str {
@@ -439,7 +442,8 @@ impl MoneyNumbers {
 
     /// What is paid whatever happens, for each day that has begun before the minute `until`. The last
     /// one of them only counts for the minutes that the factory was open by then. The wages of those who
-    /// were hired during the run count from their first day on.
+    /// were hired during the run count from their first day on, and of those who were let go until their
+    /// last day.
     fn of_each_day(&self, log: &[Event], until: u64, open_minutes: u64) -> Vec<Entry> {
         let each_day = &self.each_day;
         let on = |day| {
@@ -449,8 +453,13 @@ impl MoneyNumbers {
                 _ => None,
             };
             let new: u64 = log.iter().filter_map(of_new).sum();
+            let of_gone = |event: &Event| match event.what {
+                What::Leaves { a_day, .. } if event.minute <= morning => Some(a_day),
+                _ => None,
+            };
+            let gone: u64 = log.iter().filter_map(of_gone).sum();
             let in_a_day = [
-                (Reason::Wages, each_day.wages + new),
+                (Reason::Wages, each_day.wages + new - gone),
                 (Reason::Rent, each_day.rent),
                 (Reason::WearOfTheMachines, each_day.wear_of_the_machines),
                 (Reason::InsuranceAndOffice, each_day.insurance_and_office),
@@ -551,10 +560,11 @@ fn of_the_seasonal_people(factory: &FactoryNumbers, log: &[Event], closes: u64) 
     log.iter().filter_map(promised).collect()
 }
 
-/// What was paid to find new people (D-078).
+/// What was paid to find new people, and to those who were let go (D-078).
 fn of_hiring(log: &[Event]) -> impl Iterator<Item = Entry> {
     log.iter().filter_map(|event| match event.what {
         What::Hired { paid, .. } => Some(goes_out(event.minute, Reason::Hiring, paid)),
+        What::Leaves { paid, .. } => Some(goes_out(event.minute, Reason::Leaving, paid)),
         _ => None,
     })
 }

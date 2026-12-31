@@ -433,6 +433,8 @@ mod bikefactory_core {
         #[pyo3(transparent)]
         Hired((usize, usize, u64, u64)),
         #[pyo3(transparent)]
+        FewerLeft((usize, usize, u64)),
+        #[pyo3(transparent)]
         Lesson(LessonNumbers),
         #[pyo3(transparent)]
         AskedFor(AskedForNumbers),
@@ -1252,7 +1254,17 @@ mod bikefactory_core {
         /// How fast each worker is at each step now, as far as anybody knows.
         fn speeds(&self) -> Vec<Vec<Option<f64>>> {
             let workers = self.0.factory().numbers.workers.iter();
-            workers.map(|worker| worker.speeds.clone()).collect()
+            // Who was let go can do nothing here any more (D-078).
+            let workers = workers.zip(&self.0.floor().has_left);
+            let speeds = workers.map(|(worker, &has_left)| {
+                let gone = vec![None; worker.speeds.len()];
+                if has_left {
+                    gone
+                } else {
+                    worker.speeds.clone()
+                }
+            });
+            speeds.collect()
         }
 
         fn trios(&self) -> Vec<TrioNumbers> {
@@ -1447,6 +1459,11 @@ mod bikefactory_core {
                         ("hired", Subject::Hired(about), None)
                     }
                     What::Joins { worker, .. } => ("joins", Subject::Ill(*worker), None),
+                    What::Leaves { worker, .. } => ("leaves", Subject::Ill(*worker), None),
+                    What::FewerLeft { asked, left, shift } => {
+                        let about = (*asked, *left, shift.start);
+                        ("fewer left", Subject::FewerLeft(about), None)
+                    }
                     What::CartRule { may_wait_beside } => {
                         let what = match may_wait_beside {
                             true => "may wait beside",

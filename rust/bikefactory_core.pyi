@@ -288,6 +288,9 @@ _IllEvent = tuple[int, Literal["ill"], int, None]
 # How many, the step, the minutes after the opening when their shift starts, and when they start.
 _HiredEvent = tuple[int, Literal["hired"], tuple[int, int, int, int], None]
 _JoinsEvent = tuple[int, Literal["joins"], int, None]
+_LeavesEvent = tuple[int, Literal["leaves"], int, None]
+# How many were asked for, how many left, and the minutes after the opening when their shift starts.
+_FewerLeftEvent = tuple[int, Literal["fewer left"], tuple[int, int, int], None]
 # The job, who learns along, and the number of this lesson.
 _LessonEvent = tuple[int, Literal["lesson", "lesson over"], tuple[_Trio, int, int], int | None]
 
@@ -327,6 +330,7 @@ _Reason = Literal[
     "worth of a sold machine",
     "unfinished bikes",
     "hiring",
+    "leaving",
 ]
 # Minute, reason, cents, order, machine.
 _Entry = tuple[int, _Reason, int, int | None, int | None]
@@ -900,4 +904,6 @@ class Simulation:
         | _MachineEvent
         | _HiredEvent
         | _JoinsEvent
+        | _LeavesEvent
+        | _FewerLeftEvent
     ]: ...

@@ -129,11 +129,12 @@ impl WeekToCome {
             let can_do = SHARE_AT_WORK * minutes_a_week(factory, &there);
             to_do = (to_do - can_do).max(0.0) + usually_brings(asked.week) * work.of_a_bike;
         }
+        let everybody = vec![true; factory.numbers.workers.len()];
         Some(WeekToCome {
             work: to_do,
             known,
-            always: minutes_a_week(factory, &all_but_seasonal(factory)),
-            everybody: minutes_a_week(factory, &vec![true; factory.numbers.workers.len()]),
+            always: minutes_a_week(factory, &still_here(all_but_seasonal(factory), floor)),
+            everybody: minutes_a_week(factory, &still_here(everybody, floor)),
             season: floor.season,
             share_late: late.count() as f64 / floor.unfinished.len().max(1) as f64,
             is_next_week: asked.week > this_week,
@@ -162,6 +163,14 @@ pub fn from_score(factory: &Factory, asked: WeekOfShift, score: f64) -> usize {
 }
 
 /// How long those who work are there in a week, all together.
+/// Without those who were let go (D-078).
+fn still_here(mut works: Vec<bool>, floor: &Floor) -> Vec<bool> {
+    for (works, &has_left) in works.iter_mut().zip(&floor.has_left) {
+        *works &= !has_left;
+    }
+    works
+}
+
 fn minutes_a_week(factory: &Factory, works: &[bool]) -> f64 {
     let there = factory.numbers.workers.iter().zip(works);
     let there = there.filter(|(_, works)| **works);

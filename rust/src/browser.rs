@@ -876,6 +876,8 @@ impl Simulation {
                 let shift = new.shift;
                 (44, 0, vec![*worker as u64, shift.start, shift.end, knows])
             }
+            What::Leaves { worker, .. } => (45, 0, vec![*worker as u64]),
+            What::FewerLeft { asked, left, .. } => (46, 0, vec![*asked as u64, *left as u64]),
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;

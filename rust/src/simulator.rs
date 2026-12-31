@@ -34,7 +34,7 @@ use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, NO_STEP, Order, Shift}
 use crate::floor::{
     Area, Bike, BikeState, Broken, Cart, Floor, Leg, Machine, MachineState, MechanicAtWork,
 };
-use crate::hiring::{self, Hiring, Request};
+use crate::hiring::{self, Hiring, HiringRules, Request};
 use crate::illness::Illness;
 use crate::large::Loading;
 use crate::learned_speeds::{Finished, Learning};
@@ -175,6 +175,18 @@ pub enum What {
     Joins {
         worker: usize,
         a_day: u64,
+    },
+    /// The first morning without this worker, who was let go and is paid `paid` cents for that.
+    Leaves {
+        worker: usize,
+        a_day: u64,
+        paid: u64,
+    },
+    /// So many fewer were asked for in this shift than could leave.
+    FewerLeft {
+        asked: usize,
+        left: usize,
+        shift: Shift,
     },
     /// This worker would be here today, and is ill (D-070). Once for each day.
     Ill(usize),
@@ -486,6 +498,7 @@ impl Simulation {
             machines: machines.collect(),
             worker_is_busy: vec![false; factory.numbers.workers.len()],
             works: [(); 2].map(|()| seasonal::all_but_seasonal(&factory)),
+            has_left: vec![false; factory.numbers.workers.len()],
             is_ill: vec![false; factory.numbers.workers.len()],
             practice: match factory.numbers.lessons {
                 Some(_) => {
@@ -872,7 +885,7 @@ impl Simulation {
             *closes,
             self.log
                 .iter()
-                .any(|event| matches!(event.what, What::Joins { .. })),
+                .any(|event| matches!(event.what, What::Joins { .. } | What::Leaves { .. })),
         ))
     }
 
@@ -987,6 +1000,29 @@ impl Simulation {
             paid: people as u64 * rules.price_of_a_hire,
             starts,
         });
+        Ok(())
+    }
+
+    /// So many fewer work in this shift from today on. `hiring.rs` says who leaves. For the plan of the boss,
+    /// and later for a method.
+    pub fn let_go(&mut self, people: usize, shift: Shift) -> Result<(), String> {
+        let rules = self
+            .inputs
+            .hiring
+            .rules
+            .ok_or("nobody can be let go here")?;
+        for left in 0..people {
+            let factory = &self.inputs.factory;
+            let Some(worker) = hiring::who_leaves(factory, &self.floor, shift) else {
+                self.record(What::FewerLeft {
+                    asked: people,
+                    left,
+                    shift,
+                });
+                break;
+            };
+            self.say_goodbye(worker, rules);
+        }
         Ok(())
     }
 
@@ -1621,14 +1657,33 @@ impl Simulation {
             && minute <= now
         {
             self.asked += 1;
-            let Request::Hire {
-                people,
-                step,
-                shift,
-            } = request;
             // Can't fail: `hiring::read` has seen to it that the factory has `hiring`.
-            let _ = self.hire(people, step, shift);
+            let _ = match request {
+                Request::Hire {
+                    people,
+                    step,
+                    shift,
+                } => self.hire(people, step, shift),
+                Request::LetGo { people, shift } => self.let_go(people, shift),
+            };
         }
+    }
+
+    /// Somebody is here no more, from this morning on. A job that this person is at, is finished first.
+    fn say_goodbye(&mut self, worker: usize, rules: HiringRules) {
+        let shift = self.inputs.factory.numbers.workers[worker].shift;
+        let a_day = money::minutes_at(shift.end - shift.start, rules.price_of_an_hour);
+        self.floor
+            .works
+            .iter_mut()
+            .for_each(|week| week[worker] = false);
+        self.floor.has_left[worker] = true;
+        let paid = rules.weeks_of_wages_to_leave * WORKING_DAYS * a_day;
+        self.record(What::Leaves {
+            worker,
+            a_day,
+            paid,
+        });
     }
 
     /// Somebody new is there: one more at the end of every list of workers.
@@ -1665,6 +1720,7 @@ impl Simulation {
         let worker = floor.worker_is_busy.len();
         floor.worker_is_busy.push(false);
         floor.works.iter_mut().for_each(|week| week.push(true));
+        floor.has_left.push(false);
         floor.is_ill.push(false);
         floor.worker_until.push(0);
         if inputs.factory.numbers.lessons.is_some() {
@@ -1683,7 +1739,10 @@ impl Simulation {
             self.floor.season = season;
         }
         let factory = &self.inputs.factory;
-        let not_known_yet = seasonal::all_but_seasonal(factory);
+        let mut not_known_yet = seasonal::all_but_seasonal(factory);
+        for (works, &has_left) in not_known_yet.iter_mut().zip(&self.floor.has_left) {
+            *works &= !has_left;
+        }
         self.floor.works.swap(0, 1);
         self.floor.works[1] = not_known_yet;
         self.to_plan = seasonal::to_plan(factory, &self.floor);

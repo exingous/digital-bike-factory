@@ -456,6 +456,11 @@ impl Run<'_> {
                     let before = (event.minute / MINUTES_PER_DAY).min(days);
                     minutes -= before * length(&factory.workers[worker].shift);
                 }
+                // Nor from the day on when somebody was let go.
+                What::Leaves { worker, .. } => {
+                    let after = days.saturating_sub(event.minute / MINUTES_PER_DAY);
+                    minutes -= after * length(&factory.workers[worker].shift);
+                }
                 What::Ill(worker) if event.minute < days * MINUTES_PER_DAY => {
                     minutes -= length(&factory.workers[worker].shift);
                 }

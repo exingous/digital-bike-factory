@@ -500,6 +500,7 @@ mod tests {
             ],
             worker_is_busy: vec![false; 2],
             works: [vec![true; 2], vec![true; 2]],
+            has_left: vec![false; 2],
             is_ill: vec![false; 2],
             practice: vec![],
             mechanic_is_missing: vec![false; 3],

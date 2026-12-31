@@ -40,6 +40,8 @@ pub struct Floor {
     /// Who works here this week, and who next week: everybody but the seasonal people who are not asked for
     /// (D-073), or not yet.
     pub works: [Vec<bool>; 2],
+    /// Who was let go (D-078). Such a person works in no week any more.
+    pub has_left: Vec<bool>,
     /// Who is ill today. For how long, nobody knows (D-070).
     pub is_ill: Vec<bool>,
     /// How many jobs of each step somebody has done who didn't know it when the run began: the lessons, then
