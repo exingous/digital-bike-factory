@@ -1220,7 +1220,7 @@ uv run bikefactory money --factory data/factory-with-hiring.json --rule expert -
 |---|---|---|
 | `cost_to_hire` | for each person, paid on the day when they are asked for | 4700 |
 | `weeks_until_start` | working weeks until they start, on a morning | 6 |
-| `other_steps` | how many steps somebody new knows beside the one asked for: those that the fewest of their shift know | 2 |
+| `other_steps` | how many steps somebody new knows beside the one asked for. First those without which a [large machine](#large-machines) can't be worked at for that step, all of them; then those that the fewest of their shift know | 2 |
 | `weeks_of_wages_to_leave` | paid to each one who is let go, on the day when they leave | 4 |
 
 Somebody new is called "Worker 1", "Worker 2" and so on, is slow at first, like a learner after the last [lesson](#lessons), and gets faster with
