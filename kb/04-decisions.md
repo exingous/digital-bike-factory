@@ -1186,6 +1186,10 @@ Why: only with a steady stream is a faster factory worth more, and a machine tha
 Rejected: A, most machines would hardly be paid back; B, one busy season says little about growth.
 Consequences: + growth, crises and wrong purchases can be seen / − new learners are needed: the published network loses to the expert rule in 6 of 8 runs of 26 weeks; the simulator must stop keeping
 every event (729 MB for 26 weeks) · Revisit if: three years take too long to play in a browser.
+Built (E23-S01): `bikefactory money --weeks 52 --orders "day 1: 100, day 260: 150"`, up to 156 weeks. An unfinished bike counts the material in it, less what its delay costs so far, so finishing always earns more. Whoever chooses hears what a day
+brings now (season and curve together), never what comes; runs of 20 and 30 weeks are the same choice for choice until the shorter one ends.
+A long run takes off no customers after its end (changes D-066 there, Claude): that line decided everything, -$1.74M of the -$1.48M of one run of 12 weeks, where playing on showed that the bad reputation really cost about $0.1M. A late bike costs its
+share of what a week brings then, so growing does not make each one dearer. The runs of 3 weeks keep all of D-066.
 
 ## D-078 · A director buys the machines and hires the people, the network runs the floor
 Status: accepted · 2026-12-30 · Decided by: Leo (the AI does it, and the best way wins), Claude (which way, after the trial in research_notes/director) · Changes: D-059 (nothing learned buys), D-060 (one learner for each factory)
