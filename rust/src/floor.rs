@@ -4,7 +4,9 @@ use crate::carts::Ride;
 use crate::conversion::Conversion;
 use crate::factory::{Factory, Order};
 use crate::large::Loading;
+use crate::long_run::NOBODY_KNOWS;
 use crate::reputation::MINUTES_PER_WEEK;
+use crate::seasons::USUAL;
 use crate::stock::InStock;
 
 /// Everything that whoever chooses may see. The real length of a job, the orders still to come
@@ -66,6 +68,17 @@ pub struct Floor {
 }
 
 impl Floor {
+    /// What a usual week is now, in percent of the `bikes_per_day` of the factory file. In a long run it
+    /// is what the curve and the season bring (D-077). A run of some weeks keeps to the file, whatever
+    /// its season is.
+    pub fn usual_week_percent(&self) -> u64 {
+        if self.orders_end == NOBODY_KNOWS {
+            self.season
+        } else {
+            USUAL
+        }
+    }
+
     /// Is this a finished bike that waits beside its machine without a place before its next step
     /// (D-075)? `bike` is its place in `bikes`.
     pub fn has_no_place(&self, bike: usize) -> bool {

@@ -43,7 +43,7 @@ use crate::made_up::{WORKING_DAYS, after_open_minutes};
 use crate::mechanics::{self, repair_going_on};
 use crate::money::{self, Entry, last_day_with_orders};
 use crate::published;
-use crate::reputation::{self, MINUTES_PER_WEEK, Week};
+use crate::reputation::{self, LongRun, MINUTES_PER_WEEK, Week};
 use crate::rules::Rule;
 use crate::score::{self, Outcome, Summary};
 use crate::seasonal::{self, WeekOfShift};
@@ -672,10 +672,15 @@ impl Simulation {
         let numbers = &self.inputs.factory.numbers;
         let (rules, money) = (numbers.reputation.as_ref()?, numbers.money.as_ref()?);
         let closes = self.inputs.closes;
-        // A long run brings orders until its end, and a bike that is not due by then is not late.
-        let (last_day, due_until) = match self.inputs.seasons_of_weeks {
-            Some(_) => (closes / MINUTES_PER_DAY, closes),
-            None => (last_day_with_orders(&self.inputs.coming, closes), u64::MAX),
+        let seasons = self.inputs.seasons_of_weeks.as_deref();
+        let long = seasons.map(|seasons_of_weeks| LongRun {
+            closes,
+            seasons_of_weeks,
+        });
+        // A long run brings orders until its end.
+        let last_day = match long {
+            Some(_) => closes / MINUTES_PER_DAY,
+            None => last_day_with_orders(&self.inputs.coming, closes),
         };
         let with_orders = last_day / WORKING_DAYS + 1;
         let bikes = &self.floor.bikes;
@@ -683,7 +688,7 @@ impl Simulation {
         let too_late = &self.inputs.coming[bikes.len()..];
         let bikes: Vec<&Bike> = bikes.iter().chain(too_late).collect();
         let open_minutes = numbers.open_minutes;
-        Some(rules.weeks(&bikes, with_orders, due_until, money, open_minutes))
+        Some(rules.weeks(&bikes, with_orders, long, money, open_minutes))
     }
 
     /// What was in the warehouse at this minute, with nothing from the time after it. `None` in a factory
@@ -1543,7 +1548,10 @@ impl Simulation {
             let last_week = now / MINUTES_PER_WEEK - 1;
             let bikes = self.floor.bikes.iter();
             let (_, late) = reputation::due_in(last_week, bikes, numbers.open_minutes);
-            self.floor.reputation = rules.after(self.floor.reputation, late.len() as u64);
+            // Before the season of the new week is heard: it is still the one of the week judged.
+            let level = self.floor.usual_week_percent();
+            let before = self.floor.reputation;
+            self.floor.reputation = rules.after(before, late.len() as u64, level);
         }
     }
 

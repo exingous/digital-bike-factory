@@ -1,6 +1,7 @@
 """Orders never stop, and a run ends on its last day (D-077)."""
 
 from collections import Counter, defaultdict
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -115,10 +116,34 @@ def test_a_bike_that_is_left_is_never_worth_more_than_a_finished_one() -> None:
         assert len({entry.cents for entry in wages}) == 1
         seasonal = [entry for entry in entries if entry.reason == "seasonal people"]
         assert len(seasonal) == (3 * 2 if factory.seasonal_people else 0)  # 2 shifts
-        # A bike that is not due on day 15 costs no reputation: it is not late.
+        # A bike that is not due on day 15 costs no reputation: it is not late. And no customers
+        # are taken off for the time after the run: a bad reputation costs in the sales inside it.
+        assert not [entry for entry in entries if entry.reason == "lost customers"]
         if weeks := played.reputation():
             due = sum(1 for bike in bikes.values() if bike.deadline < closing_of(15))
-            assert sum(week.due for week in weeks) == due
+            assert (len(weeks), sum(week.due for week in weeks)) == (3, due)
+
+
+def test_in_a_long_run_a_late_bike_costs_its_share_of_the_week_that_the_curve_brings() -> None:
+    # 500 bikes a day, twice the 250 of this factory: a usual week is 2,500 bikes, so 100 late ones
+    # take off 25 x 100 / 2,500 = 1 point, and in a run of 3 weeks they would take off 2.
+    factory = load_factory(ROOT / "data/factory-with-reputation.json")
+    run = Runs(factory, "tuning").long_run(1, 4, "day 1: 500", "hard")
+    played = run.start()
+    played.play("closest-deadline")
+    weeks = played.reputation()
+    assert weeks is not None and len(weeks) == 4
+    for before, after in pairwise(weeks):
+        fallen = max(before.reputation - 25 * before.late / 2_500, 0)
+        risen = min(before.reputation + 2, 100)
+        assert after.reputation == pytest.approx(fallen if before.late else risen)
+    assert weeks[-1].reputation < 99
+
+    # The factory lived by the same numbers: exactly these customers ordered.
+    came = played.finished().keys()
+    for bike in bikes_in_a_row(run.days):
+        week = weeks[bike.release // (5 * MINUTES_PER_DAY)]
+        assert (bike.id in came) == (bike.needs_reputation <= week.reputation)
 
 
 def test_the_orders_follow_the_curve_and_the_season_goes_through_the_year() -> None:
@@ -138,7 +163,11 @@ def test_the_orders_follow_the_curve_and_the_season_goes_through_the_year() -> N
     seasons = Runs(load_factory(ROOT / "data/factory-with-seasons.json"), "tuning")
     busiest = []
     for number in (1, 2, 3):
-        weeks = bikes_of_each_week(seasons.long_run(number, 52))
+        year = seasons.long_run(number, 52)
+        weeks = bikes_of_each_week(year)
+        # Whoever chooses hears the season too: in percent, from 100 - 40 to 100 + 40 in a year.
+        heard = year.seasons_of_weeks or ()
+        assert (min(heard), max(heard)) == (60, 140)
         quarters = [sum((weeks * 2)[start : start + 13]) / 13 for start in range(52)]
         assert max(quarters) > 1_200 and min(quarters) < 800
         assert sum(weeks) / 52 == pytest.approx(1_000, rel=0.05)

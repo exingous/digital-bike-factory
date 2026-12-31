@@ -642,7 +642,7 @@ def _reputation(factory: Factory, numbers: RunNumbers, run: Simulation, days: in
     rules, weeks, a_bike = factory.reputation, numbers.reputation, run.a_bike_leaves()
     if rules is None or weeks is None or a_bike is None or factory.money is None:
         return []
-    if all(week.reputation == 100 for week in weeks):
+    if all(week.reputation == 100 and not week.late for week in weeks):
         return ["Reputation: 100% all the time. No bike was late, so no customer stayed away."]
     currency = factory.money.currency
 
@@ -670,9 +670,16 @@ def _reputation(factory: Factory, numbers: RunNumbers, run: Simulation, days: in
         rows[-1] += ["-", "-"]
     with_orders = [week for week in weeks if week.ordered is not None]
     after = weeks[len(with_orders) :]
+    moves = how_it_moves(factory, rules)
+    if run.ends_by_the_clock:
+        moves = (
+            f"Late bikes take off points: {rules.falls_if_all_are_late} for as many as a usual "
+            "week brings then, by the curve and the season. After a week without a late bike it "
+            f"rises by {rules.rises_if_none_is_late}"
+        )
     note = (
         "Reputation: on Monday morning. With 95%, only 95 of 100 customers order that week. "
-        f"{how_it_moves(factory, rules)}. Lost: what those bikes would have left, "
+        f"{moves}. Lost: what those bikes would have left, "
         f"{amount(a_bike, currency, 2)} on average after the material. In the weeks with orders "
         f"they are missing in the sales: {lost(with_orders)}."
     )

@@ -5,7 +5,9 @@
 //! - **Nobody in the factory knows when it ends**, nor what the curve will do. Whoever chooses sees only
 //!   what a day brings now, in `Floor::season`, and `NOBODY_KNOWS` where a short run has its end. So the
 //!   first weeks of a run of 30 are the first weeks of a run of 20, choice for choice.
-//! - **What is there on the last day** counts for what it is worth: see `money.rs`.
+//! - **What is there on the last day** counts for what it is worth: see `money.rs`. No customers are
+//!   taken off for the time after it, and a late bike costs its share of the week that the curve and
+//!   the season bring: see `reputation.rs`.
 //!
 //! All of a week is drawn with luck of that week or in a row from the first one on, so a longer run begins
 //! like a shorter one.

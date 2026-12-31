@@ -136,7 +136,8 @@ def _customers_lost(factory: Factory) -> dict[str, str]:
     return {
         "Customers lost": "what an average bike leaves after its material, for each one that is "
         "not ordered after the last week of a run with orders, until the reputation is back at "
-        f"100%. {how_it_moves(factory, factory.reputation)}"
+        "100% (a run of --weeks has no such line: its missing sales are all inside it). "
+        f"{how_it_moves(factory, factory.reputation)}"
     }
 
 
