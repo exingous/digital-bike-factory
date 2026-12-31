@@ -1172,3 +1172,46 @@ Why: real machines last many years, and advice is only worth something if a boss
 Rejected: B, every published number would change for no better choice; C, careful advice, but not what a real boss knows.
 Consequences: + buying a good machine pays / − insurance and office are now an invented rest. In the two files with seasons, which the big training builds on. data/factory.json and data/mega-factory.json
 follow when the new methods are published (E11-S05): a price is part of the factory that the published ones learned in · Revisit if: Leo types in real offers with how long a machine lasts.
+
+## D-077 · Orders never stop, and a run lasts three years
+Status: accepted · 2026-12-30 · Decided by: Leo (3 years, changing times, no need to train on 3 years), Claude (the rest) · Changes: D-061 (3 weeks of orders), D-072 (one season for a whole run)
+Context: a run has 3 weeks of orders. By week 6 everybody has built the same bikes, so being faster hardly shows.
+Options: A) 26 weeks  B) one year  C) three years
+Decision: C, on the page and in the judgement.
+- Orders come until the last day. The season moves through the year, and the usual amount follows a curve that the visitor may type in, for example 100 bikes a day now and 200 in three years.
+- The world changes without a word: demand jumps, prices move. It is drawn before the run, so everybody meets the same, and nobody is told.
+- The learners practise on shorter runs that begin at any moment in the life of a factory. They never know when a run ends, because a real factory has no end. What is there on the last day counts: machines, material, orders not done.
+- The final comparison of the small factory stays as it is: 3 weeks, published.
+Why: only with a steady stream is a faster factory worth more, and a machine that comes after 8 weeks needs time to pay. Practising on a year worked as well as on three in 4 of 5 trials, but only once the end was hidden (research_notes/director).
+Rejected: A, most machines would hardly be paid back; B, one busy season says little about growth.
+Consequences: + growth, crises and wrong purchases can be seen / − new learners are needed: the published network loses to the expert rule in 6 of 8 runs of 26 weeks; the simulator must stop keeping
+every event (729 MB for 26 weeks) · Revisit if: three years take too long to play in a browser.
+
+## D-078 · A director buys the machines and hires the people, the network runs the floor
+Status: accepted · 2026-12-30 · Decided by: Leo (the AI does it, and the best way wins), Claude (which way, after the trial in research_notes/director) · Changes: D-059 (nothing learned buys), D-060 (one learner for each factory)
+Context: Leo wants to write only the size, the budget and the orders of a factory. The AI chooses the machines and the number of people, and goes on doing so every week.
+Options: A) a director beside the network, trained once for all factories  B) the network of the floor learns this too  C) nothing learned: try each purchase, as `advice` does
+Decision: A.
+- It is asked before the opening and every Monday, for each step and for the people: one more, one less, or nothing. Moving a machine is a question too. Its facts are shares (orders against what a step can build),
+  so it fits a factory that it never saw.
+- The genetic algorithm teaches it. A network learns the same questions beside it, and the better one on tuning factories is published, whichever it is.
+- Before it acts, its best ideas are played for a year in made-up futures, and the one that earns most is taken. The futures are new luck, never the real one. This is no rule about what is wise (D-052): the ideas are its own.
+- It learns in a factory that thinks in weeks, and is judged in the real simulator.
+- It says how many people, never who (D-064). It must keep enough money for wages, and nobody helps it if it doesn't.
+Example: orders grow by half in a year. In week 9 it buys a paint booth, which comes in week 17, and asks for 3 people from week 16.
+Why: in the trial the genetic algorithm got stuck in 2 of 12 trainings and the network in 6 of 10; trying ahead helped all of them; and a director for all factories answers at once, where one for each factory needs a training first.
+Rejected: B, a run of 26 weeks takes 13 s, so each factory would need days of training; C, with a tuned rule it earned 8.2 where the director earned 12.3, and it is not the AI that decides. It stays as an opponent.
+Consequences: + a visitor sees a factory grow a moment after typing three numbers; the genetic algorithm and the network work together, each on its own job / − the trial factory was rough, so the real simulator may
+say otherwise; one more thing to train · Revisit if: in the real simulator it does not beat trying each purchase with a rule (E25-S03).
+
+## D-079 · The network of the floor learns in many situations
+Status: accepted · 2026-12-30 · Decided by: Leo (models that adapt to a changing world), Claude (how) · Changes: D-060 (each factory has its own network)
+Context: the published network knows one factory, 3 weeks long. When the director buys machines, the factory becomes another one every few months.
+Options: A) train again after each change  B) one network that learned in many factories and moments  C) the expert rule stays on the floor
+Decision: B, tried small first. Until it wins, C.
+- It learns in factories with more and fewer machines and people, quiet and overloaded, on runs that begin in the middle.
+- A small trial decides before the big training: on factories that it never saw, it has to earn more than the expert rule by more than the margin.
+- The published networks of the small factory stay for the 3-week comparison.
+Why: a real factory changes all the time and can't wait for a training. One network for many cases worked for stock problems (research_notes/director).
+Rejected: A, about an hour of training after each purchase; C alone, the network would no longer run anything in the long runs.
+Consequences: + one network for every factory that a visitor makes / − it may be a little weaker in each one than a specialist · Revisit if: the small trial fails twice.
