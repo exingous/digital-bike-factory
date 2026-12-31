@@ -4,107 +4,22 @@ import * as THREE from "three";
 import { latest, MINUTES_PER_DAY, type Moves, type Order } from "../moves.ts";
 import type { Factory } from "../simulator.ts";
 import { yard } from "./building.ts";
-import { COLOURS, LATE, paint } from "./colours.ts";
+import { type Build, buildOf } from "./builds.ts";
+import { BARE, COLOURS, LATE, paint, type Role } from "./colours.ts";
 import type { Models } from "./models.ts";
 import type { BikePose, Moment, Places } from "./moment.ts";
-import { Crowds, type Materials, Model, placed, type Shape, type Spot } from "./shapes.ts";
-
-const WHEEL = 0.094;
-const TUBE = 0.0155;
-const REAR: Spot = [-0.138, WHEEL, 0];
-const FRONT: Spot = [0.142, WHEEL, 0];
-const PEDALS: Spot = [-0.024, 0.078, 0];
-const SEAT: Spot = [-0.064, 0.2, 0]; // top of the seat tube
-const NECK: Spot = [0.088, 0.21, 0]; // top of the head tube
-const CHIN: Spot = [0.1, 0.168, 0]; // its lower end
-const TUBES = [
-  [PEDALS, SEAT],
-  [SEAT, NECK],
-  [PEDALS, CHIN],
-  [REAR, PEDALS],
-  [REAR, SEAT],
-  [CHIN, FRONT],
-];
+import { type Part, partShapes, partsOf, type When } from "./parts.ts";
+import { Crowds, type Materials, placed, type Spot } from "./shapes.ts";
 
 const YARD = { long: 5, wide: 4.4 }; // squares
 const [ROW, COLUMN] = [0.18, 0.55]; // for a bike of the usual size
 const MOST = 420; // bikes in one picture
 
-const beside = ([x, y]: Spot, z: number): Spot => [x, y, z];
-/** A tube without both its ends. */
-function shorter([from, to]: Spot[], gap: number): [Spot, Spot] {
-  const at = (share: number) => from.map((one, axis) => one + (to[axis] - one) * share) as Spot;
-  return [at(gap), at(1 - gap)];
-}
-
-/** Before Weld: tubes that don't touch yet. */
-function looseTubes(isSimple: boolean): Shape {
-  const tubes = new Model(isSimple);
-  for (const tube of TUBES) tubes.rod("plain", ...shorter(tube, 0.11), TUBE);
-  return tubes.done();
-}
-
-function frame(isSimple: boolean): Shape {
-  const model = new Model(isSimple)
-    .rod("plain", PEDALS, SEAT, TUBE)
-    .rod("plain", SEAT, NECK, TUBE)
-    .rod("plain", PEDALS, CHIN, TUBE * 1.2)
-    .rod("plain", [0.103, 0.156, 0], [0.085, 0.22, 0], 0.016)
-    .ball("plain", 0.018, PEDALS);
-  for (const z of [-0.016, 0.016]) {
-    model
-      .rod("plain", beside(REAR, z * 1.3), beside(PEDALS, z), 0.0095, 6)
-      .rod("plain", beside(REAR, z * 1.3), [-0.06, 0.186, z * 0.6], 0.0095, 6)
-      .rod("plain", [0.1, 0.162, z * 0.8], beside(FRONT, z * 1.2), 0.0105, 6);
-  }
-  return model.done();
-}
-
-function wheel(isSimple: boolean): Shape {
-  const model = new Model(isSimple)
-    .ring("rubber", WHEEL - 0.0125, 0.0125, [0, 0, 0])
-    .ring("steel", WHEEL - 0.028, 0.006, [0, 0, 0])
-    .rod("steel", [0, 0, -0.02], [0, 0, 0.02], 0.011);
-  for (let spoke = 0; spoke < 4; spoke++) {
-    const [x, y] = [Math.cos((spoke * Math.PI) / 4) * 0.07, Math.sin((spoke * Math.PI) / 4) * 0.07];
-    model.rod("steel", [-x, -y, 0], [x, y, 0], 0.0022, 4);
-  }
-  return model.done();
-}
-
-const pedals = (isSimple: boolean) =>
-  new Model(isSimple)
-    .gear("steel", 0.034, isSimple ? 6 : 14, 0.006, [0, 0, 0.022], 0.14)
-    .rod("dark", [0, 0, 0.03], [0.03, -0.04, 0.03], 0.006, 5)
-    .rod("dark", [0, 0, -0.03], [-0.03, 0.04, -0.03], 0.006, 5)
-    .box("rubber", [0.034, 0.01, 0.026], [0.03, -0.046, 0.045])
-    .box("rubber", [0.034, 0.01, 0.026], [-0.03, 0.035, -0.045])
-    .done();
-
-function chain(isSimple: boolean): Shape {
-  const [long, high] = [PEDALS[0] - REAR[0], PEDALS[1] - REAR[1]];
-  const middle: Spot = [REAR[0] + long / 2, REAR[1] + high / 2, 0.024];
-  return new Model(isSimple)
-    .loop("dark", [long, 0.022, 0.007, 0.007], middle, [0, 0, Math.atan2(high, long)])
-    .disc("steel", 0.02, 0.01, beside(REAR, 0.024), "z", 12)
-    .done();
-}
-
-function saddleAndBars(isSimple: boolean): Shape {
-  const bars: Spot = [0.104, 0.254, 0];
-  const model = new Model(isSimple)
-    .rod("steel", SEAT, [-0.074, 0.236, 0], 0.0085)
-    .box("rubber", [0.078, 0.017, 0.036], [-0.08, 0.234, 0], [0, 0, 0.04])
-    .rod("dark", NECK, [0.084, 0.24, 0], 0.01)
-    .rod("dark", [0.084, 0.24, 0], bars, 0.009)
-    .rod("dark", beside(bars, -0.05), beside(bars, 0.05), 0.0075);
-  for (const z of [-1, 1]) {
-    model.rod("rubber", beside(bars, 0.045 * z), [0.064, 0.26, 0.085 * z], 0.0105);
-  }
-  return model.done();
-}
+/** A bike of one model: its build and its parts. */
+type Kind = { build: Build; parts: Part[] };
 
 type Look = {
+  model: number;
   stage: number; // the number of steps that are done
   colour: string | null; // null: bare metal
   painted?: number; // from 0 to 1: how far the paint has covered it
@@ -140,6 +55,17 @@ function lateBadge(): THREE.Material {
 const local = new THREE.Matrix4();
 const colour = new THREE.Color();
 const other = new THREE.Color();
+const sticker = new THREE.Color();
+const inks = new Map<Role, THREE.Color>();
+/** Each part is white, and gets the colour of what it is made of. */
+function inkOf(role: Role): THREE.Color {
+  let ink = inks.get(role);
+  if (ink === undefined) {
+    ink = new THREE.Color(COLOURS[role]);
+    inks.set(role, ink);
+  }
+  return ink;
+}
 
 export class Bikes {
   readonly group = new THREE.Group();
@@ -147,6 +73,7 @@ export class Bikes {
   private readonly factory: Factory;
   private readonly places: Places;
   private readonly models: Models;
+  private readonly kinds: Kind[]; // of each model of this factory
   private readonly corner: Spot; // of the yard
   private minute = -1;
   private known: Moves | undefined;
@@ -169,31 +96,27 @@ export class Bikes {
     const [metal, lacquer] = [surface(0.34, 0.55), surface(0.32)];
     const isSimple = models.size < 1; // smaller ones are more, and seen from farther away
     const all = MOST / models.size ** 2;
-    const make = (name: string, shape: Shape, most = all, of = materials) =>
-      this.crowds.make(name, shape, most, true, of);
-    make("loose tubes", looseTubes(isSimple), all, metal);
-    make("bare frame", frame(isSimple), all, metal);
-    make("frame", frame(isSimple), all, lacquer);
-    const sticker = shorter([PEDALS, CHIN], 0.36);
-    make("sticker", new Model().rod("plain", ...sticker, TUBE * 1.42).done(), all, lacquer);
-    make("wheel", wheel(isSimple), 2 * all);
-    make("pedals", pedals(isSimple));
-    make("chain", chain(isSimple));
-    make("saddle and bars", saddleAndBars(isSimple));
-    make(
-      "stand",
-      new Model()
-        .disc("dark", 0.058, 0.014, [-0.024, 0.007, 0], "y", 18)
-        .rod("dark", [-0.024, 0, 0], [-0.024, 0.066, 0], 0.009)
-        .done(),
-    );
-    make(
-      "flag",
-      new Model()
-        .rod("dark", [-0.15, 0.09, -0.02], [-0.18, 0.42, -0.02], 0.005, 5)
-        .box("shirt", [0.13, 0.075, 0.008], [-0.243, 0.34, -0.02], [0, 0, 0.1])
-        .done(),
-    );
+    this.kinds = factory.models.map((name) => {
+      const build = buildOf(name);
+      return { build, parts: partsOf(build) };
+    });
+    // As many of a part as its crowd may need, if all bikes had as many of it as the richest one.
+    const most = new Map<string, number>();
+    for (const { parts } of this.kinds) {
+      const own = new Map<string, number>();
+      for (const { crowd } of parts) own.set(crowd, (own.get(crowd) ?? 0) + 1);
+      for (const [crowd, number] of own) most.set(crowd, Math.max(most.get(crowd) ?? 0, number));
+    }
+    const shapes = partShapes(isSimple);
+    for (const [crowd, number] of most) {
+      const shape = shapes[crowd as Part["crowd"]];
+      if (crowd !== "tube") this.crowds.make(crowd, shape, number * all);
+      else {
+        this.crowds.make("tube", shape, number * all);
+        this.crowds.make("bare tube", shape, number * all, true, metal);
+        this.crowds.make("painted tube", shape, number * all, true, lacquer);
+      }
+    }
     const badge = { ...materials, light: lateBadge() };
     this.crowds.make("late", { light: new THREE.PlaneGeometry(1, 1) }, all, false, badge);
   }
@@ -207,6 +130,7 @@ export class Bikes {
       const pose = this.places.bikeAt(order, moment);
       if (pose === undefined) continue;
       const look: Look = {
+        model: order.model,
         stage: 0,
         colour: order.painted <= now ? order.colour : null,
         isRush: order.rush,
@@ -243,26 +167,12 @@ export class Bikes {
           .scale(new THREE.Vector3(size, size, size)),
       );
     }
-    const { size } = this.models;
-    const rows = Math.floor(YARD.long / (ROW * size));
-    const room = rows * Math.floor(YARD.wide / (COLUMN * size));
-    // When the yard is full, a new one takes the place of the one that has been there the longest: that one
-    // was driven away.
-    this.finished.slice(-room).forEach(({ colour }, last) => {
-      const n = (last + Math.max(this.finished.length - room, 0)) % room;
-      const [x, y, z] = this.corner;
-      const [row, column] = [n % rows, Math.floor(n / rows)];
-      const pose = {
-        at: [x - column * COLUMN * size, y, z - row * ROW * size] as Spot,
-        turn: Math.PI,
-        size: 0.97 * size,
-      };
-      this.add(pose, { colour, stage: this.factory.areas.length });
-    });
     this.crowds.show();
   }
 
   private sortOut(moves: Moves, minute: number): void {
+    const before = this.finished;
+    const isSameWeek = this.known === moves;
     this.minute = minute;
     this.known = moves;
     const morning = minute - (minute % MINUTES_PER_DAY);
@@ -272,33 +182,69 @@ export class Bikes {
     this.finished = moves.orders
       .filter(({ gone }) => morning <= gone && gone <= minute)
       .sort((one, other) => one.gone - other.gone || one.number - other.number);
+    const isSame = before.length === this.finished.length && before[0] === this.finished[0];
+    if (!isSameWeek || !isSame) this.fillYard();
+  }
+
+  /** The finished bikes don't move, and there are hundreds of them: they are put there once, and stay. */
+  private fillYard(): void {
+    this.crowds.clear();
+    const { size } = this.models;
+    const rows = Math.floor(YARD.long / (ROW * size));
+    const room = rows * Math.floor(YARD.wide / (COLUMN * size));
+    // When the yard is full, a new one takes the place of the one that has been there the longest: that one
+    // was driven away.
+    this.finished.slice(-room).forEach(({ model, colour }, last) => {
+      const n = (last + Math.max(this.finished.length - room, 0)) % room;
+      const [x, y, z] = this.corner;
+      const [row, column] = [n % rows, Math.floor(n / rows)];
+      const pose = {
+        at: [x - column * COLUMN * size, y, z - row * ROW * size] as Spot,
+        turn: Math.PI,
+        size: 0.97 * size,
+      };
+      this.add(pose, { model, colour, stage: this.factory.areas.length });
+    });
+    this.crowds.keep();
   }
 
   private add({ at, turn, size }: BikePose, look: Look): void {
     const { stage, painted = 1, turned = 0 } = look;
-    const place = placed(at, turn, size);
-    const { crowds } = this;
+    const { build, parts } = this.kinds[look.model];
+    const place = placed(at, turn, size * (build.fit ?? 1));
     /** The parts of this step are on the bike. */
     const has = (step: string) =>
       stage > this.factory.areas.findIndex((area) => area.step === step);
-
-    colour.set(paint(null));
-    if (look.colour !== null) colour.lerp(other.set(paint(look.colour)), painted);
     const isBare = look.colour === null || painted === 0;
-    crowds.add(!has("Weld") ? "loose tubes" : isBare ? "bare frame" : "frame", place, colour);
-    if (has("Decals") && !isBare) {
-      crowds.add("sticker", place, colour.set(look.colour === "white" ? COLOURS.accent : "#fff"));
+    colour.set(BARE[build.tube]);
+    if (look.colour !== null) colour.lerp(other.set(paint(look.colour)), painted);
+    sticker.set(look.colour === "white" ? COLOURS.accent : "#fff");
+    const shown: Record<When, boolean> = {
+      stand: !has("Wheels") && !look.isHeld,
+      loose: !has("Weld"),
+      rush: look.isRush === true,
+      Weld: has("Weld"),
+      Decals: has("Decals") && !isBare,
+      Wheels: has("Wheels"),
+      Drivetrain: has("Drivetrain"),
+      Assemble: has("Assemble"),
+    };
+    for (const part of parts) {
+      if (!shown[part.when]) continue;
+      const { role, spin } = part;
+      if (spin) {
+        local
+          .makeRotationZ(-turned * spin.rate)
+          .setPosition(spin.x, spin.y, 0)
+          .multiply(part.at);
+      } else local.copy(part.at);
+      local.premultiply(place);
+      let name: string = part.crowd;
+      if (role === "frame") {
+        if (name === "tube") name = isBare ? "bare tube" : "painted tube";
+        this.crowds.add(name, local, colour);
+      } else if (role === "sticker") this.crowds.add("painted tube", local, sticker);
+      else this.crowds.add(name, local, inkOf(role));
     }
-    if (has("Wheels")) {
-      for (const hub of [REAR, FRONT]) {
-        crowds.add("wheel", local.copy(placed(hub, 0, 1, 0, -turned)).premultiply(place));
-      }
-    } else if (!look.isHeld) crowds.add("stand", place);
-    if (has("Drivetrain")) {
-      crowds.add("chain", place);
-      crowds.add("pedals", local.copy(placed(PEDALS, 0, 1, 0, -turned / 2.5)).premultiply(place));
-    }
-    if (has("Assemble")) crowds.add("saddle and bars", place);
-    if (look.isRush) crowds.add("flag", place);
   }
 }

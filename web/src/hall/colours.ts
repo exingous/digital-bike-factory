@@ -33,6 +33,8 @@ export const TROUBLE = "#f4581c"; // orange: only where there is no room (D-040)
 export const LATE = "#17302f";
 
 const BARE_METAL = "#75848c";
+/** A frame before it is painted, by what its tubes are made of. */
+export const BARE = { steel: "#5b676f", aluminium: "#8b999f", light: "#b3bfc3" };
 const PAINT: Record<string, string> = {
   white: "#ffffff",
   green: "#27a35f",
