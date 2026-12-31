@@ -1,11 +1,11 @@
 // The warehouse behind the hall (D-065): shelves that are as full as the real stock, and a truck that
-// brings what was bought. shelves.ts says what lies where; here it gets a shape.
+// brings what was bought. shelves.ts says what lies where; here it gets a place, and stored.ts its shape.
 
 import * as THREE from "three";
 import { WAREHOUSE, warehouseOf } from "../focus.ts";
 import { columnsOf, LEVELS, onShelves, truckAt, type WarehouseAt } from "../shelves.ts";
 import type { Factory } from "../simulator.ts";
-import { awaited } from "../stock.ts";
+import { awaited, hasKinds, partOf } from "../stock.ts";
 import { painted, written } from "./building.ts";
 import { FLOOR, paint } from "./colours.ts";
 import type { Moment } from "./moment.ts";
@@ -18,6 +18,7 @@ import {
   type Spot,
   solidThing,
 } from "./shapes.ts";
+import { stored } from "./stored.ts";
 
 const [WIDE, HIGH, DEEP] = [0.2, 0.2, 0.24]; // of one place
 const POST = 0.03;
@@ -28,15 +29,8 @@ const CANS = 3; // next to each other, of one colour of paint
 const CAN = 0.075; // from one to the next
 const SMALL_BAY = CANS * CAN + POST;
 const LETTER = 0.085; // the width of a letter on the wall
+const NEAR = 16; // squares from the eye: from there on the kinds have their names
 const FAR = 13; // squares that the truck drives until it is out of sight
-
-/** What lies in a place, by the name of the material in the factory file. Others come in cartons. */
-const LOOKS: Record<string, (pallet: Model) => Model> = {
-  Tubes: tubes,
-  Wheels: wheels,
-  Drivetrain: crate,
-  "Motor and battery": battery,
-};
 
 const colour = new THREE.Color();
 
@@ -44,7 +38,9 @@ export class Warehouse {
   readonly group = new THREE.Group();
   private readonly crowds: Crowds;
   private readonly factory: Factory;
-  private readonly names = new THREE.Group();
+  private readonly names = new THREE.Group(); // of the parts, on the wall
+  private readonly tags: { mesh: THREE.Mesh; wide: number }[] = []; // of the kinds, on the shelves
+  private readonly hasKinds: boolean;
   private readonly colours: number[]; // the materials that are a colour of paint
   private readonly bays: number;
   private readonly left: number; // of the shelves
@@ -53,11 +49,17 @@ export class Warehouse {
   private readonly middle: number;
   /** Where its words stand, from the left: above what bikes wait for, or else in the middle. */
   signAt: number;
-  private known?: { warehouseAt: WarehouseAt; columns: [number, number][]; aCan: number[] };
+  private known?: {
+    warehouseAt: WarehouseAt;
+    columns: [number, number][];
+    aCan: number[];
+    parts: { x: number; wide: number }[]; // where the kinds of each part stand
+  };
 
   constructor(factory: Factory, materials: Materials) {
     this.factory = factory;
     const kinds = factory.materials ?? [];
+    this.hasKinds = hasKinds(factory);
     this.colours = kinds.flatMap((kind, number) => (kind.colour ? [number] : []));
     const { left, right, back, front } = warehouseOf(factory);
     const forPaint = this.colours.length * SMALL_BAY + 0.18;
@@ -89,9 +91,13 @@ export class Warehouse {
     this.crowds = new Crowds(materials);
     this.group.add(this.crowds.group);
     const most = 3 * this.bays * LEVELS;
-    kinds.forEach(({ name, colour }, number) => {
-      if (!colour) this.crowds.make(`${number}`, (LOOKS[name] ?? cartons)(pallet()).done(), most);
+    kinds.forEach(({ colour }, number) => {
+      if (!colour) this.crowds.make(`${number}`, stored(factory, number), most);
     });
+    const bar = new Model().box("accent", [1, 0.018, 0.008], [0, 0, 0]);
+    this.crowds.make("part", bar.done(), kinds.length, false); // under the name of a part
+    const tag = new Model().box("shell", [1, 1, 0.006], [0, -0.5, 0]);
+    this.crowds.make("tag", tag.done(), kinds.length, false);
     // A dark mark below a place that is kept for what is on its way, as in the waiting areas.
     const mark = new Model().box("accent", [0.12, 0.026, 0.006], [0, -0.024, DEEP / 2 + 0.002]);
     this.crowds.make("kept", mark.done(), most, false);
@@ -100,7 +106,7 @@ export class Warehouse {
     this.crowds.make("truck", truck(), 1);
   }
 
-  draw({ warehouseAt, now, chosen }: Moment): void {
+  draw({ warehouseAt, now, chosen, camera }: Moment): void {
     const { crowds } = this;
     crowds.empty();
     if (chosen === WAREHOUSE) this.edge();
@@ -113,10 +119,23 @@ export class Warehouse {
         const x = left - 0.05 - FAR * truck.away ** 2;
         crowds.add("truck", placed([x, -0.1, (back + front) / 2]));
       }
-      const { columns, aCan } = this.learn(warehouseAt);
+      const { columns, aCan, parts } = this.learn(warehouseAt);
       const missing = awaited(warehouse);
-      if (missing !== undefined) this.signAt = this.partOf(missing, columns).x;
-      onShelves(warehouse, columns, truck?.holds).forEach((place, number) => {
+      if (missing !== undefined) this.signAt = this.middleOf(missing, columns);
+      if (this.hasKinds) {
+        const wall = [TOP + 0.04, back + 0.045] as const;
+        for (const { x, wide } of parts) {
+          crowds.add("part", placed([x, ...wall]).scale(new THREE.Vector3(wide - 0.06, 1, 1)));
+        }
+      }
+      for (const { mesh, wide } of this.tags) {
+        mesh.visible = camera.position.distanceTo(mesh.position) < NEAR;
+        if (!mesh.visible) continue;
+        const { x, y, z } = mesh.position;
+        const size = new THREE.Vector3(wide, 0.085, 1);
+        crowds.add("tag", placed([x, y, z - 0.006]).scale(size));
+      }
+      onShelves(warehouse, columns, truck?.holds, !this.hasKinds).forEach((place, number) => {
         if (place)
           crowds.add(place.isThere ? `${place.material}` : "kept", placed(this.spot(number)));
       });
@@ -142,51 +161,91 @@ export class Warehouse {
     return [x, FOOT + level * HIGH, this.face - DEEP / 2];
   }
 
+  /** The material whose shelves this look from the eye meets first, at their front. */
+  materialAt(look: THREE.Ray): number | undefined {
+    const front = new THREE.Plane(new THREE.Vector3(0, 0, 1), -this.face);
+    const at = look.intersectPlane(front, new THREE.Vector3());
+    if (at === null || at.y < 0 || at.y > TOP + 0.2) return undefined;
+    const can = Math.floor((at.x - this.paint) / SMALL_BAY);
+    if (can >= 0 && can < this.colours.length) return this.colours[can];
+    const bay = Math.floor((at.x - this.left) / BAY);
+    const inBay = Math.floor((at.x - this.left - bay * BAY - POST) / WIDE);
+    const column = 3 * bay + Math.min(Math.max(inBay, 0), 2);
+    const found = this.known?.columns.findIndex(([from, until], number) => {
+      return !this.colours.includes(number) && column >= from && column < until;
+    });
+    return found === undefined || found < 0 ? undefined : found;
+  }
+
   /** On the first morning there is as much of everything as the factory wants to have. So then the
    * shelves are divided, and get their names. */
   private learn(warehouseAt: WarehouseAt) {
     if (this.known?.warehouseAt === warehouseAt) return this.known;
     const { materials = [] } = this.factory;
     const { shelves } = warehouseAt(0) ?? { shelves: [] };
-    const columns = columnsOf(this.factory, { holds: 0, shelves, byExpress: [] }, 3 * this.bays);
+    const begins = { holds: 0, shelves, byExpress: [], boughtToday: [] };
+    const columns = columnsOf(this.factory, begins, 3 * this.bays);
     // Two thirds of the cans are there then: later it can be more.
     const aCan = this.colours.map((number) => shelves[number].m3 / ((2 / 3) * CANS * LEVELS));
-    this.names.clear();
+    for (const mesh of [...this.names.children, ...this.tags.splice(0).map(({ mesh }) => mesh)]) {
+      drop(mesh as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>);
+    }
+
+    const stored = new Map<string, number[]>(); // the materials of each part that has shelves
     columns.forEach(([from, until], number) => {
-      if (from === until) return;
-      const { x, wide } = this.partOf(number, columns);
-      this.name(materials[number].name, x, wide);
+      if (from === until || materials[number].colour) return;
+      const part = partOf(materials[number]);
+      stored.set(part, [...(stored.get(part) ?? []), number]);
+    });
+    const back = warehouseOf(this.factory).back + 0.045;
+    const parts = [...stored].map(([part, numbers]) => {
+      const from = Math.min(...numbers.map((number) => columns[number][0]));
+      const until = Math.max(...numbers.map((number) => columns[number][1]));
+      const span = this.spanOf(from, until);
+      this.names.add(...write(part, [span.x, TOP + 0.13, back], span.wide, 0.42));
+      for (const number of numbers) {
+        const { name, kindOf } = materials[number];
+        if (kindOf !== undefined) this.tag(shortOf(name, kindOf), columns[number]);
+      }
+      return span;
     });
     const wide = this.colours.length * SMALL_BAY;
-    if (wide > 0) this.name(materials[this.colours[0]].name, this.paint + wide / 2, wide);
-    this.known = { warehouseAt, columns, aCan };
+    if (wide > 0) {
+      const name = materials[this.colours[0]].name;
+      this.names.add(...write(name, [this.paint + wide / 2, TOP + 0.13, back], wide, 0.42));
+    }
+    this.known = { warehouseAt, columns, aCan, parts };
     return this.known;
   }
 
-  /** The middle of the shelves of one material, and how wide they are. */
-  private partOf(number: number, columns: [number, number][]): { x: number; wide: number } {
-    const bay = this.colours.indexOf(number);
-    if (bay >= 0) return { x: this.paint + (bay + 0.5) * SMALL_BAY, wide: SMALL_BAY };
-    const [from, until] = columns[number];
-    if (from === until) return { x: this.middle, wide: 0 }; // too little of it for a place of its own
+  /** The name of one kind, small, on the top of its shelves: only for who comes near. Every second one
+   * hangs higher, so that each may be wider than its shelves. */
+  private tag(name: string, [from, until]: [number, number]): void {
+    const { x, wide } = this.spanOf(from, until);
+    const room = Math.min(2 * wide, 0.55) - 0.04;
+    const isHigh = this.tags.length % 2 === 1;
+    const [mesh] = write(
+      name,
+      [x, TOP + (isHigh ? 0.11 : 0.015), this.face + 0.004],
+      room,
+      0.2,
+      false,
+    );
+    this.group.add(mesh);
+    this.tags.push({ mesh, wide: Math.min(mesh.scale.x * mesh.userData.wide + 0.03, room + 0.02) });
+  }
+
+  /** The middle of these columns of the shelves, and how wide they are. */
+  private spanOf(from: number, until: number): { x: number; wide: number } {
     const [[one], [other]] = [this.spot(from * LEVELS), this.spot((until - 1) * LEVELS)];
     return { x: (one + other) / 2, wide: other - one + WIDE };
   }
 
-  /** On the wall above the shelves, in two lines where one would be too small. */
-  private name(text: string, x: number, room: number): void {
-    const middle = text.indexOf(" ", text.length / 3);
-    const isLong = middle > 0 && text.length * LETTER > room;
-    const lines = isLong ? [text.slice(0, middle), text.slice(middle + 1)] : [text];
-    const signs = lines.map(written);
-    const size = Math.min(0.42, ...signs.map(({ wide }) => room / wide));
-    signs.forEach(({ mesh }, number) => {
-      mesh.scale.setScalar(size);
-      mesh.rotation.x = Math.PI / 2;
-      const y = TOP + 0.13 + (isLong ? 0.055 - number * 0.11 : 0);
-      mesh.position.set(x, y, warehouseOf(this.factory).back + 0.045);
-      this.names.add(mesh);
-    });
+  private middleOf(number: number, columns: [number, number][]): number {
+    const can = this.colours.indexOf(number);
+    if (can >= 0) return this.paint + (can + 0.5) * SMALL_BAY;
+    const [from, until] = columns[number];
+    return from === until ? this.middle : this.spanOf(from, until).x;
   }
 
   private edge(): void {
@@ -201,6 +260,41 @@ export class Warehouse {
       this.crowds.add("edge", placed(at).scale(new THREE.Vector3(wide, 1, deep)));
     }
   }
+}
+
+/** The browser doesn't clean up the memory of the graphics chip by itself. */
+function drop(mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>): void {
+  mesh.removeFromParent();
+  mesh.geometry.dispose();
+  mesh.material.map?.dispose();
+  mesh.material.dispose();
+}
+
+/** "Mountain" of "Mountain wheels": under the name of its part, that says enough. */
+const shortOf = (name: string, part: string): string =>
+  name.toLowerCase().endsWith(` ${part.toLowerCase()}`) ? name.slice(0, -part.length - 1) : name;
+
+/** Words that stand up and face the front, around a spot, no wider than `room` and at most so large. In
+ * two lines where one would be too small, if they may be. `userData.wide`: how wide they are at size 1. */
+function write(
+  text: string,
+  [x, y, z]: Spot,
+  room: number,
+  most: number,
+  inTwo = true,
+): THREE.Mesh[] {
+  const half = text.indexOf(" ", text.length / 3);
+  const isLong = inTwo && half > 0 && text.length * LETTER * (most / 0.42) > room;
+  const lines = isLong ? [text.slice(0, half), text.slice(half + 1)] : [text];
+  const signs = lines.map(written);
+  const size = Math.min(most, ...signs.map(({ wide }) => room / wide));
+  return signs.map(({ mesh, wide }, number) => {
+    mesh.userData.wide = wide;
+    mesh.scale.setScalar(size);
+    mesh.rotation.x = Math.PI / 2;
+    mesh.position.set(x, y + (isLong ? (0.5 - number) * 0.26 * most : 0), z);
+    return mesh;
+  });
 }
 
 /** Shelves of `bays` next to each other. `corner`: the lower left one of their front. */
@@ -231,54 +325,6 @@ function door(model: Model, x: number, z: number): void {
     .box("accent", [0.07, 0.08, 0.65], [x + 0.035, 0.64, z])
     .box("shell", [0.34, 0.025, 0.72], [x - 0.08, 0.72, z])
     .box("steel", [0.2, 0.012, 0.36], [x + 0.08, 0.002, z]);
-}
-
-const pallet = () =>
-  new Model()
-    .box("wood", [0.18, 0.012, 0.2], [0, 0.012, 0])
-    .box("wood", [0.03, 0.012, 0.2], [-0.07, 0, 0])
-    .box("wood", [0.03, 0.012, 0.2], [0.07, 0, 0]);
-
-function tubes(model: Model): Model {
-  for (let row = 0; row < 3; row++) {
-    for (let n = 0; n < 4; n++) {
-      const [y, z] = [0.045 + row * 0.04, 0.066 - n * 0.044];
-      model.rod("steel", [-0.09, y, z], [0.09, y, z], 0.02, 8);
-    }
-  }
-  for (const x of [-0.05, 0.05]) model.box("dark", [0.012, 0.125, 0.186], [x, 0.024, 0]);
-  return model;
-}
-
-function wheels(model: Model): Model {
-  for (const z of [0.075, 0.02, -0.035]) {
-    model
-      .ring("rubber", 0.068, 0.009, [0, 0.1, z])
-      .disc("soft", 0.062, 0.004, [0, 0.1, z], "z", 14)
-      .disc("dark", 0.013, 0.02, [0, 0.1, z], "z", 8);
-  }
-  return model;
-}
-
-function crate(model: Model): Model {
-  return model
-    .box("wood", [0.165, 0.12, 0.18], [0, 0.024, 0])
-    .disc("dark", 0.048, 0.006, [0, 0.084, 0.091], "z", 14)
-    .gear("steel", 0.045, 10, 0.008, [0, 0.084, 0.096], 0.2);
-}
-
-function battery(model: Model): Model {
-  return model
-    .box("dark", [0.16, 0.125, 0.18], [0, 0.024, 0])
-    .box("shirt", [0.162, 0.022, 0.182], [0, 0.105, 0])
-    .box("light", [0.05, 0.03, 0.004], [0, 0.055, 0.091]);
-}
-
-function cartons(model: Model): Model {
-  return model
-    .box("belt", [0.165, 0.07, 0.18], [0, 0.024, 0])
-    .box("belt", [0.15, 0.055, 0.17], [-0.004, 0.094, 0], [0, 0.08, 0])
-    .box("soft", [0.03, 0.071, 0.182], [0, 0.024, 0]);
 }
 
 const can = (): Shape =>

@@ -306,17 +306,28 @@ export class View {
     return thingAt(this.factory, moves, floorOf(Math.floor(now)), now, at);
   }
 
+  /** The material on whose shelves this point of the screen is, in a factory with stock. */
+  materialAt(x: number, y: number): number | undefined {
+    return this.warehouse?.materialAt(this.lookAt(x, y).ray);
+  }
+
   squareAt(x: number, y: number): Square | undefined {
     const at = this.floorAt(x, y);
     return at && [Math.floor(at[1]), Math.floor(at[0])];
   }
 
-  /** Where on the map this point of the screen is. */
-  private floorAt(x: number, y: number): Point | undefined {
+  /** From the eye through this point of the screen. */
+  private lookAt(x: number, y: number): THREE.Raycaster {
     const [width, height] = this.size;
     const ray = new THREE.Raycaster();
     const point = new THREE.Vector2((x / width) * 2 - 1, 1 - (y / height) * 2);
     ray.setFromCamera(point, this.eye.camera);
+    return ray;
+  }
+
+  /** Where on the map this point of the screen is. */
+  private floorAt(x: number, y: number): Point | undefined {
+    const ray = this.lookAt(x, y);
     // Where the ray is at half the height of a machine.
     const table = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.16);
     const hit = ray.ray.intersectPlane(table, new THREE.Vector3());

@@ -2,21 +2,26 @@
 // and no React here.
 
 import type { Coming, Factory, Shelf, Warehouse } from "./simulator.ts";
-import { capital, count, nameOf } from "./words.ts";
+import { capital, count, inBikes, nameOf } from "./words.ts";
 
-/** One line of the panel: a material, or several colours of a paint, as many as are not short. */
+/** One line of the panel: a material, or the colours of a paint or the kinds of a part, as many of them
+ * as are not short. */
 export type Line = {
   name: string;
   bikes: number; // there is enough for so many
   first: Kind; // the one that is used up first
   kinds: Kind[];
 };
-export type Kind = Shelf & { name: string };
+export type Kind = Shelf & { name: string; number: number }; // of the material
 
 /** What is short comes first, and the rest stays in its order, so that nothing jumps around. */
 export function linesOf(factory: Factory, { shelves }: Warehouse): { short: Line[]; rest: Line[] } {
   const { materials = [] } = factory;
-  const kinds = shelves.map((shelf, number) => ({ ...shelf, name: nameOf(factory, number) }));
+  const kinds = shelves.map((shelf, number) => ({
+    ...shelf,
+    number,
+    name: nameOf(factory, number),
+  }));
   const line = (name: string, some: Kind[]): Line => ({
     name,
     bikes: some.reduce((bikes, one) => bikes + one.bikes, 0),
@@ -29,13 +34,40 @@ export function linesOf(factory: Factory, { shelves }: Warehouse): { short: Line
   const groups = new Map<string, Kind[]>();
   kinds.forEach((kind, number) => {
     if (isMissing(kind)) return;
-    const { name } = materials[number];
-    groups.set(name, [...(groups.get(name) ?? []), kind]);
+    const part = partOf(materials[number]);
+    groups.set(part, [...(groups.get(part) ?? []), kind]);
   });
-  const rest = [...groups].map(([name, some]) =>
-    line(some.length === 1 ? some[0].name : `${name}, ${some.length} colours`, some),
-  );
+  const isPaint = (part: string) =>
+    materials.some((one) => partOf(one) === part && one.colour !== null);
+  const rest = [...groups].map(([part, some]) => {
+    const many = `${part}, ${some.length} ${isPaint(part) ? "colours" : "kinds"}`;
+    return line(some.length === 1 ? some[0].name : many, some);
+  });
   return { short: short.map((kind) => line(kind.name, [kind])), rest };
+}
+
+/** What a material is one kind of, like "Wheels". One without kinds is its own part. */
+export const partOf = ({ name, kindOf }: { name: string; kindOf?: string }): string =>
+  kindOf ?? name;
+
+export const hasKinds = ({ materials = [] }: Factory): boolean =>
+  materials.some(({ kindOf }) => kindOf !== undefined);
+
+/** The models that take a material, unless that says nothing: all of them do, or it is a colour of
+ * paint, which its name says already. */
+export function takenBy({ materials = [], models, numbers }: Factory, material: number): string[] {
+  const needs = numbers.stock?.materials[material].needs ?? [];
+  const some = models.filter((_, model) => needs[model] > 0);
+  return materials[material]?.colour || some.length === models.length ? [] : some;
+}
+
+/** What was bought this morning, what is short first, and then the most. What is less than one bike
+ * only tops up. */
+export function boughtToday({ boughtToday, shelves }: Warehouse) {
+  const isShort = ({ material }: { material: number }) => Number(isMissing(shelves[material]));
+  return boughtToday
+    .filter(({ bikes }) => bikes >= 1)
+    .sort((one, other) => isShort(other) - isShort(one) || other.bikes - one.bikes);
 }
 
 const isMissing = ({ waiting, isShort }: Shelf) => waiting > 0 || isShort;
@@ -71,11 +103,15 @@ export function awaited({ shelves }: Warehouse): number | undefined {
   return most > 0 ? shelves.findIndex(({ waiting }) => waiting === most) : undefined;
 }
 
-/** For whoever points at it. */
-export function aboutWarehouse(factory: Factory, warehouse: Warehouse): string {
+/** For whoever points at it, and maybe at the shelves of one material. */
+export function aboutWarehouse(factory: Factory, warehouse: Warehouse, pointed?: number): string {
   const [first] = linesOf(factory, warehouse).short;
   const full = `The warehouse is ${fullOf(warehouse)} full.`;
-  return first ? `${full} ${first.name} is short. ${trouble(first.first)}` : full;
+  const said = first ? `${full} ${first.name} is short. ${trouble(first.first)}` : full;
+  const shelf = pointed === undefined ? undefined : warehouse.shelves[pointed];
+  if (pointed === undefined || !shelf) return said;
+  const name = nameOf(factory, pointed);
+  return `${said} These shelves: ${name}, enough for ${inBikes(shelf.bikes)}.`;
 }
 
 /** In m³. What is on its way has its place already, so nothing else can be bought for it. */

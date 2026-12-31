@@ -18,6 +18,10 @@ export const COLOURS = {
   wall: "#f0efe8",
   slab: "#ebe9e2",
   plain: "#ffffff", // gets its colour where it is placed
+  // Tubes before they are painted.
+  bareSteel: "#5b676f",
+  bareAluminium: "#8b999f",
+  bareLight: "#b3bfc3",
 };
 export type Role = keyof typeof COLOURS;
 
@@ -34,7 +38,11 @@ export const LATE = "#17302f";
 
 const BARE_METAL = "#75848c";
 /** A frame before it is painted, by what its tubes are made of. */
-export const BARE = { steel: "#5b676f", aluminium: "#8b999f", light: "#b3bfc3" };
+export const BARE = {
+  steel: COLOURS.bareSteel,
+  aluminium: COLOURS.bareAluminium,
+  light: COLOURS.bareLight,
+};
 const PAINT: Record<string, string> = {
   white: "#ffffff",
   green: "#27a35f",

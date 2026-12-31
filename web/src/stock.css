@@ -60,7 +60,16 @@
 }
 .stock tr.bar p {
   margin: 0 0 5px 15px;
+  white-space: normal;
   color: var(--ink);
   font-weight: 600;
   text-align: left;
+}
+.stock .bought td + td {
+  color: var(--quiet);
+  font-weight: inherit;
+}
+.stock .bought + .ask {
+  margin-top: 6px;
+  font-size: 13px;
 }

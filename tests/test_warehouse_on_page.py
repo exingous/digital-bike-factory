@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from test_kinds_of_parts import changed
 from test_money import a_day, one_worker
 from test_stock import FRAMES
 from test_web_page import ask_node, for_page
@@ -16,6 +17,7 @@ from bikefactory.rules import method_called, rule_for_rust
 from bikefactory.runs import Run, Runs
 from bikefactory.simulator import DeliveryEvent, MissingEvent, UsedEvent
 from bikefactory.stock import kinds
+from bikefactory.website_files import factory_for_page
 
 ROOT = Path(__file__).parents[1]
 WITH_STOCK = load_factory(ROOT / "data/factory-with-stock.json")
@@ -286,3 +288,114 @@ def test_the_shelves_of_the_picture_are_as_full_as_the_warehouse() -> None:
         [0, 0, after],
         None,  # it has left
     ]
+
+
+ASK_ABOUT_KINDS = """
+import { boughtToday, linesOf, takenBy } from "./src/stock.ts";
+
+const { week, numbers, minutes, factory } = asked;
+const run = await playWeek(openWeek({ numbers }, week), { rule: "closest-deadline" });
+for (const minute of minutes) {
+  const now = run.warehouseAt(minute);
+  const { short, rest } = linesOf(factory, now);
+  console.log(JSON.stringify({
+    short: short.map(({ name, first }) => [name, takenBy(factory, first.number)]),
+    rest: rest.map(({ name }) => name),
+    bought: now.boughtToday,
+    listed: boughtToday(now).map(({ material }) => material),
+  }));
+}
+"""
+
+
+@pytest.mark.usefixtures("browser_version")
+def test_the_panel_names_the_kind_that_runs_out_and_what_was_bought_for_how_many_orders(
+    tmp_path: Path,
+) -> None:
+    """13 kinds, 5 paints and the motor. Only wide wheels are filled up for 2 days instead of 10,
+    and they take 10 days to come."""
+    factory = load_factory(changed(tmp_path, {"Mountain wheels": {"buy_for_days": 2}}))
+    run = Runs(factory, "website").run(1)
+    minutes = [at(1, 30), at(3, 600), at(9)]
+    asked = for_page(run) | {"minutes": minutes, "factory": factory_for_page(factory)}
+    pages = list(map(json.loads, ask_node(ASK_ABOUT_KINDS, asked)))
+
+    # One line for each part. The kind that runs out stands at the top by its own name.
+    assert pages[0]["short"] == [["Mountain wheels", ["Mountain", "E-Mountain"]]]
+    assert pages[0]["rest"] == [
+        "Tubes, 3 kinds",
+        "Paint, 5 colours",
+        "Wheels, 3 kinds",
+        "Groupset, 3 kinds",
+        "Saddle and brakes, 3 kinds",
+        "Motor and battery",
+    ]
+
+    # What was bought on a morning, and how many bikes that were ordered by then still needed it: as
+    # Python's log of the same week has it.
+    played = run.start()
+    played.play("closest-deadline")
+    all_kinds = kinds(factory)
+    bikes = bikes_in_a_row(run.days)
+    for now, page in zip(minutes, pages, strict=True):
+        has_it: set[tuple[str, str]] = set()
+        expected = []
+        for event in played.log():
+            if event.minute > now:
+                break
+            if isinstance(event, UsedEvent):
+                has_it.add((event.order, event.material))
+            is_today = event.minute // MINUTES_PER_DAY == now // MINUTES_PER_DAY
+            if not (isinstance(event, DeliveryEvent) and event.what == "bought" and is_today):
+                continue
+            # What the run begins with is there at once. That was not bought this morning.
+            if event.delivery.arrives == event.minute:
+                continue
+            name = event.delivery.material
+            [(number, kind)] = [it for it in enumerate(all_kinds) if it[1].name == name]
+            ordered = sum(
+                bike.release <= event.minute
+                and bike.model in kind.needs
+                and kind.colour in (None, bike.colour)
+                and (bike.id, name) not in has_it
+                for bike in bikes
+            )
+            expected.append((number, event.delivery.express, ordered))
+        said = [(it["material"], it["express"], it["ordered"]) for it in page["bought"]]
+        assert said == expected
+        enough = {it["material"] for it in page["bought"] if it["bikes"] >= 1}
+        assert set(page["listed"]) == enough
+    assert any(one["ordered"] > 100 for one in pages[2]["bought"])
+
+
+ASK_ABOUT_SHELVES_OF_KINDS = """
+import { columnsOf, onShelves } from "./src/shelves.ts";
+
+const wheels = (name) => ({ name, colour: null, kindOf: "Wheels" });
+const materials = [
+  wheels("City wheels"),
+  { name: "Paint", colour: "red" },
+  { name: "Motor", colour: null },
+  wheels("Small wheels"),
+];
+const warehouse = (...m3) => ({ holds: 20, shelves: m3.map((m3) => ({ m3, coming: [] })) });
+const columns = columnsOf({ materials }, warehouse(9, 0, 0.1, 0.1), 6);
+const places = onShelves(warehouse(16, 0, 1, 0), columns, [], false);
+console.log(JSON.stringify({
+  columns,
+  places: Array.from(places, (it) => (it ? "CPMS"[it.material] : ".")).join(""),
+}));
+"""
+
+
+@pytest.mark.usefixtures("browser_version")
+def test_every_kind_has_shelves_of_its_own_next_to_its_part_and_an_empty_one_stays_empty() -> None:
+    """6 columns of 5 places, 20 m3: 2/3 m3 in each place. The kinds of wheels stand next to each
+    other, and each material has a column, also one of which there is very little."""
+    [answer] = map(json.loads, ask_node(ASK_ABOUT_SHELVES_OF_KINDS, {}))
+    city, paint, motor, small = answer["columns"]
+    assert city == [0, 4]
+    assert small == [4, 5]
+    assert (paint, motor) == ([5, 5], [5, 6])  # paint has a small shelf of its own
+    # The 16 m3 of city wheels would be 24 places and they have 20. The small wheels are used up.
+    assert answer["places"] == "C" * 20 + "....." + "MM..."

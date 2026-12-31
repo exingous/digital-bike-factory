@@ -6164,7 +6164,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Open the example factory on the page and let one kind run out",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       192
+      ],
+      "model": "sonnet",
+      "tokens": 357000
+     }
     },
     {
      "id": "E27-S04",
