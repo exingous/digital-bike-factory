@@ -19,8 +19,10 @@
 //! - **How many lessons somebody has had** is no secret: `Floor::practice`.
 
 use crate::choices::Trio;
-use crate::factory::Factory;
+use crate::factory::{Factory, MINUTES_PER_DAY};
 use crate::floor::{BikeState, Floor};
+use crate::long_run::NOBODY_KNOWS;
+use crate::made_up::{WEEKS, WORKING_DAYS};
 use crate::score::open_minutes_between;
 use crate::simulator::{Event, What};
 
@@ -150,7 +152,13 @@ impl LessonToGive {
         };
         let had = |one: usize| floor.practice[one][step] as f64 / rules.lessons_needed as f64;
         let longer = rules.with_a_learner(job.planned_minutes) - job.planned_minutes;
-        let days_left = open_minutes_between(floor.now, floor.orders_end, numbers.open_minutes);
+        // Where nobody knows the end, there are always as many days left as a short run has at most.
+        let far = floor.now + WEEKS * WORKING_DAYS * MINUTES_PER_DAY;
+        let until = match floor.orders_end {
+            NOBODY_KNOWS => far,
+            end => end,
+        };
+        let days_left = open_minutes_between(floor.now, until, numbers.open_minutes);
         let of_one = |&learner: &usize| {
             let others = shift
                 .iter()

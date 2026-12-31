@@ -5,7 +5,7 @@ use crate::changes::{self, Change};
 use crate::factory::{FactoryNumbers, MINUTES_PER_DAY, Order};
 use crate::floor::Bike;
 use crate::made_up::WORKING_DAYS;
-use crate::reputation::Week;
+use crate::reputation::{MINUTES_PER_WEEK, Week};
 use crate::score::{open_minutes_between, open_minutes_until};
 use crate::simulator::{Event, What};
 
@@ -35,6 +35,15 @@ pub struct LatePenalty {
     /// A working day of lateness. One that has begun counts whole (D-071).
     pub each_day: u64,
     pub at_most: u64,
+}
+
+/// How a run that is over ended.
+#[derive(Clone, Copy)]
+pub struct Ends {
+    /// The last closing.
+    pub closes: u64,
+    /// A long run (D-077): it is over then, whatever is left, and that counts for what it is worth.
+    pub by_the_clock: bool,
 }
 
 /// What is going on at one machine.
@@ -98,6 +107,9 @@ pub enum Reason {
     WorthOfBought,
     /// What a sold one would still be worth. It goes out: the factory doesn't have it any more.
     WorthOfSold,
+    /// In a long run (D-077): the normal price of the material in the bikes that are begun and not
+    /// finished at its end. It is worth as much there as in the warehouse, so it comes in.
+    UnfinishedBikes,
 }
 
 /// One amount, and what it is for.
@@ -117,7 +129,7 @@ pub struct Entry {
 
 impl Reason {
     /// Each reason with its name, in the order of the enum.
-    pub const ALL: [(Reason, &str); 23] = [
+    pub const ALL: [(Reason, &str); 24] = [
         (Reason::Sale, "sale"),
         (Reason::Materials, "materials"),
         (Reason::Late, "late"),
@@ -141,6 +153,7 @@ impl Reason {
         (Reason::MachineSold, "machine sold"),
         (Reason::WorthOfBought, "worth of a bought machine"),
         (Reason::WorthOfSold, "worth of a sold machine"),
+        (Reason::UnfinishedBikes, "unfinished bikes"),
     ];
 
     pub fn name(self) -> &'static str {
@@ -158,6 +171,9 @@ impl MoneyNumbers {
     /// each minute that the factory is open, until the last bike is finished: so a factory that is done
     /// earlier always saves a bit (D-067). A bike that never is means until the end of the run.
     ///
+    /// A long run brings orders until its end, so all of it is paid. An order that is not finished
+    /// then costs what its delay costs until then, and the material in the bike is still there.
+    ///
     /// `bikes` are all those of the run, in order of arrival. `came`, `finished` and `minutes_late` are
     /// in the order of the day file, and as they are `now`. An order that never came costs nothing.
     // Clippy asks for 7 arguments at most. A struct only for this call would be longer.
@@ -171,9 +187,10 @@ impl MoneyNumbers {
         came: &[bool],
         finished: &[Option<u64>],
         minutes_late: &[u64],
-        closes: u64,
+        ends: Ends,
         now: Option<u64>,
     ) -> Vec<Entry> {
+        let closes = ends.closes;
         let happened = log.partition_point(|event| now.is_none_or(|now| event.minute <= now));
         let mut entries = self.of_the_work(factory, bikes, &log[..happened], now);
         if factory.stock.is_some() {
@@ -183,9 +200,14 @@ impl MoneyNumbers {
         for bike in ordered() {
             let (end, late) = (finished[bike.number], minutes_late[bike.number]);
             let days_late = late.div_ceil(factory.open_minutes);
-            entries.extend(self.of_the_customer(bike, end, days_late, closes, now));
+            entries.extend(self.of_the_customer(bike, end, days_late, ends, now));
         }
-        let (paid_until, _) = paid_until(bikes, came, finished, closes);
+        if ends.by_the_clock && now.is_none() {
+            entries.extend(of_the_unfinished(
+                factory, bikes, log, finished, &entries, closes,
+            ));
+        }
+        let (paid_until, _) = paid_until(bikes, came, finished, closes, ends.by_the_clock);
         let paid_until = paid_until.min(now.unwrap_or(closes));
         let open_minutes = factory.open_minutes;
         entries.extend(changes::entries(
@@ -195,7 +217,7 @@ impl MoneyNumbers {
             open_minutes,
         ));
         entries.extend(self.of_each_day(paid_until, factory.open_minutes));
-        entries.extend(of_the_seasonal_people(factory, &log[..happened]));
+        entries.extend(of_the_seasonal_people(factory, &log[..happened], closes));
         if now.is_some() {
             for entry in &mut entries {
                 let is_unsold = entry.order.is_some_and(|order| finished[order].is_none());
@@ -349,13 +371,13 @@ impl MoneyNumbers {
 
     /// What the customer pays, less the penalty. An order that is not finished when the run is over
     /// brings nothing and costs the highest penalty, also if it is not due yet. Before that, it costs
-    /// what its delay costs until now.
+    /// what its delay costs until now, and so it does at the end of a long run.
     fn of_the_customer(
         &self,
         bike: &Bike,
         finished: Option<u64>,
         days_late: u64,
-        closes: u64,
+        ends: Ends,
         now: Option<u64>,
     ) -> Vec<Entry> {
         let price = self.price(&bike.order);
@@ -368,11 +390,13 @@ impl MoneyNumbers {
             entries.push(sale.of(bike.number));
         }
         let penalty = match finished.or(now) {
-            None => divided(price * self.late_order_costs_percent.at_most, 100),
-            Some(_) => self.penalty(price, days_late),
+            None if !ends.by_the_clock => {
+                divided(price * self.late_order_costs_percent.at_most, 100)
+            }
+            _ => self.penalty(price, days_late),
         };
         if penalty > 0 {
-            let minute = finished.or(now).unwrap_or(closes);
+            let minute = finished.or(now).unwrap_or(ends.closes);
             entries.push(goes_out(minute, Reason::Late, penalty).of(bike.number));
         }
         entries
@@ -437,7 +461,11 @@ pub fn paid_until(
     came: &[bool],
     finished: &[Option<u64>],
     closes: u64,
+    by_the_clock: bool,
 ) -> (u64, u64) {
+    if by_the_clock {
+        return (closes, closes / MINUTES_PER_DAY + 1);
+    }
     let days = last_day_with_orders(bikes, closes) + 1;
     let ordered = bikes.iter().filter(|bike| came[bike.number]);
     let ends = ordered.map(|bike| finished[bike.number].unwrap_or(closes));
@@ -446,10 +474,55 @@ pub fn paid_until(
     (until, days)
 }
 
+/// What is still there of the bikes that were begun and are not finished: the material in them, at the
+/// normal price. In a factory with stock that is what their jobs took out of the warehouse; else it is all
+/// of it, paid when the bike was begun (one of the `entries`). Paint, energy and work are gone.
+///
+/// So leaving a bike never pays: finishing it brings its price, and costs the rest of its material at most
+/// and a penalty that is no higher than the one of a bike left late.
+fn of_the_unfinished(
+    factory: &FactoryNumbers,
+    bikes: &[Bike],
+    log: &[Event],
+    finished: &[Option<u64>],
+    entries: &[Entry],
+    closes: u64,
+) -> Vec<Entry> {
+    let mut inside = vec![0; finished.len()]; // of each order, by its place in the day file
+    if factory.stock.is_some() {
+        for event in log {
+            if let What::Used(used) = event.what {
+                inside[bikes[used.bike].number] += used.amount;
+            }
+        }
+    } else {
+        for entry in entries {
+            if let (Reason::Materials, Some(order)) = (entry.reason, entry.order) {
+                inside[order] += entry.cents.unsigned_abs();
+            }
+        }
+    }
+    let is_left = |&(order, &cents): &(usize, &u64)| finished[order].is_none() && cents > 0;
+    let worth = |(order, &cents): (usize, &u64)| {
+        let entry = goes_out(closes, Reason::UnfinishedBikes, 0);
+        Entry {
+            cents: cents as i64,
+            ..entry.of(order)
+        }
+    };
+    inside
+        .iter()
+        .enumerate()
+        .filter(is_left)
+        .map(worth)
+        .collect()
+}
+
 /// The wages of the seasonal people of each shift, for the whole week for which they were asked (D-073). It
 /// was promised to them a week ahead, so it is owed from that minute on, also if the last bike is finished
-/// before they come.
-fn of_the_seasonal_people(factory: &FactoryNumbers, log: &[Event]) -> Vec<Entry> {
+/// before they come. But a week after the end of the run is not part of it: only a long run asks for one,
+/// because nobody knows there that it is the last week.
+fn of_the_seasonal_people(factory: &FactoryNumbers, log: &[Event], closes: u64) -> Vec<Entry> {
     let Some(rules) = &factory.seasonal else {
         return Vec::new();
     };
@@ -457,6 +530,9 @@ fn of_the_seasonal_people(factory: &FactoryNumbers, log: &[Event]) -> Vec<Entry>
         let What::AskedFor { when, people } = event.what else {
             return None;
         };
+        if when.week * MINUTES_PER_WEEK >= closes {
+            return None;
+        }
         let shift = &rules.shifts[when.shift].shift;
         let a_day = minutes_at(shift.end - shift.start, rules.price_of_an_hour);
         let cents = people as u64 * WORKING_DAYS * a_day;

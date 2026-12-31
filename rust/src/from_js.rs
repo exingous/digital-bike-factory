@@ -222,7 +222,7 @@ by_name!(Plan {
     days_with_orders,
     season,
     illnesses
-});
+} or none { seasons_of_weeks });
 by_name!(Illness {
     worker,
     first_day,

@@ -374,6 +374,7 @@ const REASONS = [
   "machine sold",
   "worth of a bought machine",
   "worth of a sold machine",
+  "unfinished bikes",
 ] as const;
 export type Reason = (typeof REASONS)[number];
 const NUMBERS_PER_ENTRY = 6;

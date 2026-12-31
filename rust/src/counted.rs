@@ -120,7 +120,8 @@ impl Run<'_> {
             ordered[(bike.order.release / a_week) as usize] += 1;
             // Midnight between two weeks is the end of the first one, where the factory never closes.
             if let BikeState::Finished { minute } = bike.state {
-                built[((minute - 1) / a_week) as usize] += 1;
+                // A job that was begun can end after the last closing, in no week of the run any more.
+                built[(((minute - 1) / a_week) as usize).min(how_many - 1)] += 1;
             }
         }
         let last_order = ordered.iter().rposition(|&bikes| bikes > 0).unwrap_or(0);

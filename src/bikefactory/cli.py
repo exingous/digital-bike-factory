@@ -123,6 +123,7 @@ from bikefactory.rules import (
 )
 from bikefactory.runs import (
     DAYS_TO_FINISH,
+    MOST_WEEKS,
     WEEKS,
     Kind,
     Pool,
@@ -1234,7 +1235,8 @@ def _played(
     about_one_order: Callable[[Factory, Sequence[Day], Simulation, str], str],
 ) -> tuple[str, Run, Simulation, Method]:
     """Plays what `run` and `money` were asked for, and writes one of the two texts about it."""
-    run, title = _made_up_run(factory, args) if args.week is not None else _own_run(factory, args)
+    made_up = args.week is not None or args.weeks is not None
+    run, title = _made_up_run(factory, args) if made_up else _own_run(factory, args)
     run = dataclasses.replace(run, changes=tuple(args.change))
     if args.past_jobs is not None:
         jobs = past_jobs(factory, Path(args.past_jobs))
@@ -1281,6 +1283,7 @@ def _own_run(factory: Factory, args: argparse.Namespace) -> tuple[Run, str]:
     if not args.files:
         raise UsageError("nothing to run: give day files, or --week 3 for a made-up week")
     _refuse(args, ["pool", "kind", "days", "save"], "goes with --week, not with day files")
+    _refuse(args, ["orders"], "goes with --weeks, like --weeks 52")
     seed = 1 if args.seed is None else args.seed
     if any(file.lower().endswith(".csv") for file in args.files):
         return _past_run(factory, args, seed)
@@ -1313,19 +1316,35 @@ def _made_up_run(factory: Factory, args: argparse.Namespace) -> tuple[Run, str]:
     if args.files:
         raise UsageError("give day files or --week, not both")
     _refuse(args, ["seed"], "goes with day files: --week 3 already says which luck")
+    if args.weeks is None:
+        _refuse(args, ["orders"], "goes with --weeks, like --weeks 52")
+    else:
+        _refuse(args, ["days"], "does not go with --weeks, which says how long the run is")
     pool: Pool = args.pool or "training"
     kind: Kind = args.kind or "normal"
     days = WEEKS * WORKING_DAYS if args.days is None else args.days
+    number = 1 if args.week is None else args.week
     # Looking at a training run is not training, but they are only made in there.
     with training(factory) if pool == "training" else nullcontext(Runs(factory, pool)) as runs:
-        run = runs.run(args.week, kind, days)
+        if args.weeks is None:
+            run = runs.run(number, kind, days)
+        else:
+            run = runs.long_run(number, args.weeks, args.orders, kind)
     orders = [order for day in run.days for order in day.orders]
     title = (
-        f"{pool.capitalize()} run {args.week}, {kind}, in the factory of {args.factory}:\n"
+        f"{pool.capitalize()} run {number}, {kind}, in the factory of {args.factory}:\n"
         f"{len(orders):,} orders of {sum(order.quantity for order in orders):,} bikes in "
-        f"{count(days, 'day')}, {sum(order.rush for order in orders)} of them rush orders, then "
-        f"{DAYS_TO_FINISH} days without new ones."
+        f"{count(len(run.days) if args.weeks else days, 'day')}, "
+        f"{sum(order.rush for order in orders)} of them rush orders"
     )
+    if args.weeks is None:
+        title += f", then {DAYS_TO_FINISH} days without new ones."
+    else:
+        usual = args.orders or f"day 1: {factory.bikes_per_day}"
+        title += (
+            f".\nThe run ends on day {len(run.days)}, whatever is left then. Bikes of a usual day: "
+            f"{usual}."
+        )
     return run, title
 
 
@@ -1437,6 +1456,19 @@ def _add_playing_options(command: argparse.ArgumentParser) -> None:
         metavar="N",
         help=f"play the made-up run N, {WEEKS} weeks of orders, instead of files; the same N is "
         "always the same run",
+    )
+    command.add_argument(
+        "--weeks",
+        type=_one_or_more,
+        metavar="N",
+        help=f"N weeks of orders, up to {MOST_WEEKS}: the run is over on its last day, whatever is "
+        "left then. Plays run 1, or the one of --week",
+    )
+    command.add_argument(
+        "--orders",
+        metavar="CURVE",
+        help="with --weeks: the bikes of a usual day, like 'day 1: 100, day 260: 150': straight "
+        "lines between these points (default: as the factory file says)",
     )
     command.add_argument("--kind", choices=get_args(Kind), help="of the run (default: normal)")
     command.add_argument("--pool", choices=get_args(Pool), help="of the run (default: training)")

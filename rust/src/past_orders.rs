@@ -237,6 +237,7 @@ impl PastOrders {
             illnesses: numbers.who_is_ill(days + DAYS_TO_FINISH, &whose),
             days: days + DAYS_TO_FINISH,
             season: USUAL,
+            seasons_of_weeks: None,
             surprises: Surprises::default(),
             whose: format!("own orders {luck}"), // of the machines that are bought
             orders: self.orders.clone(),

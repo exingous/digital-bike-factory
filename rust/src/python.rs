@@ -110,6 +110,7 @@ mod bikefactory_core {
     use crate::large;
     use crate::learning::{self, LearningNetwork};
     use crate::lessons;
+    use crate::long_run::{self, Curve};
     use crate::made_up::{self, BreakdownSize, Kind, LuckNumbers, Pool};
     use crate::map;
     use crate::margin;
@@ -144,6 +145,10 @@ mod bikefactory_core {
     const WEEKS: u64 = made_up::WEEKS;
     #[pymodule_export]
     const DAYS_TO_FINISH: u64 = made_up::DAYS_TO_FINISH;
+
+    /// The most weeks that a long run can have (`long_run.rs`).
+    #[pymodule_export]
+    const MOST_WEEKS: u64 = long_run::MOST_WEEKS;
     #[pymodule_export]
     const USUAL_SEASON: u64 = seasons::USUAL;
     #[pymodule_export]
@@ -902,6 +907,29 @@ mod bikefactory_core {
                 .map_err(PoolError::new_err)
         }
 
+        /// A run of so many weeks of orders, which is over on its last day (D-077, `long_run.rs`).
+        /// `curve`: like "day 1: 100, day 260: 150", the bikes of a usual day. A ValueError if it
+        /// makes no sense.
+        #[staticmethod]
+        fn long(
+            numbers: LuckNumbers,
+            pool: &str,
+            number: u64,
+            kind: &str,
+            weeks: u64,
+            curve: Option<&str>,
+        ) -> PyResult<MadeUpRun> {
+            let pool = Pool::called(pool).map_err(PyValueError::new_err)?;
+            let kind = Kind::called(kind).map_err(PyValueError::new_err)?;
+            let curve = curve.map(Curve::read).transpose();
+            let curve = curve.map_err(PyValueError::new_err)?;
+            let curve = curve.as_ref();
+            let training = during_a_training();
+            made_up::MadeUpRun::long(&numbers, pool, number, kind, weeks, curve, training)
+                .map(MadeUpRun)
+                .map_err(PoolError::new_err)
+        }
+
         /// By time, with minutes from the first morning.
         fn orders(&self) -> Vec<OrderNumbers> {
             let orders = self.0.orders.iter();
@@ -931,6 +959,10 @@ mod bikefactory_core {
 
         fn season(&self) -> u64 {
             self.0.season
+        }
+
+        fn seasons_of_weeks(&self) -> Option<Vec<u64>> {
+            self.0.seasons_of_weeks.clone()
         }
 
         fn percents(&self) -> Vec<Vec<u64>> {
@@ -1121,6 +1153,10 @@ mod bikefactory_core {
 
         fn all_that_is_known(&self) -> String {
             self.0.all_that_is_known()
+        }
+
+        fn ends_by_the_clock(&self) -> bool {
+            self.0.ends_by_the_clock()
         }
 
         fn how_near(&self) -> Option<[f64; 2]> {

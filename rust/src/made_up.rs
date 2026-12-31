@@ -104,6 +104,25 @@ impl Pool {
         }
     }
 
+    /// During a training there are no test runs, and without one no training runs: this is what
+    /// keeps the results honest, so it is checked here, where nobody gets around it.
+    pub(crate) fn allows(self, number: u64, during_a_training: bool) -> Result<(), String> {
+        if self == Pool::Test && during_a_training {
+            return Err(format!(
+                "test run {number} was asked for during training. Test runs are only for the \
+                 results: train on training runs, compare settings on the \"tuning\" pool"
+            ));
+        }
+        if self == Pool::Training && !during_a_training {
+            return Err(
+                "training runs are only made inside `with training(factory) as runs:`, which \
+                 keeps the test runs closed meanwhile"
+                    .into(),
+            );
+        }
+        Ok(())
+    }
+
     /// The name of all the luck of this run.
     pub fn whose(self, number: u64) -> String {
         format!("{} {number}", self.name())
@@ -144,6 +163,9 @@ pub struct MadeUpRun {
     pub days: u64,
     /// See `seasons.rs`.
     pub season: u64,
+    /// Only a long run (`long_run.rs`): `season` of each of its weeks. It ends with its last day with
+    /// orders, and nobody in the factory knows when that is.
+    pub seasons_of_weeks: Option<Vec<u64>>,
     /// Whose luck all of it is.
     pub whose: String,
 }
@@ -164,8 +186,7 @@ impl MadeUpRun {
     /// A shorter run begins like the longer one. The same number is the same run on calm, normal and
     /// hard: only the deadlines move, and not those of the rush orders.
     ///
-    /// During a training there are no test runs, and without one no training runs: this is what
-    /// keeps the results honest, so it is checked here, where nobody gets around it.
+    /// Which pool may be asked for when: see `Pool::allows`.
     pub fn new(
         numbers: &LuckNumbers,
         pool: Pool,
@@ -174,30 +195,36 @@ impl MadeUpRun {
         days: u64,
         during_a_training: bool,
     ) -> Result<MadeUpRun, String> {
-        if pool == Pool::Test && during_a_training {
-            return Err(format!(
-                "test run {number} was asked for during training. Test runs are only for the \
-                 results: train on training runs, compare settings on the \"tuning\" pool"
-            ));
-        }
-        if pool == Pool::Training && !during_a_training {
-            return Err(
-                "training runs are only made inside `with training(factory) as runs:`, which \
-                 keeps the test runs closed meanwhile"
-                    .into(),
-            );
-        }
-        // Each week of orders has luck of its own, and so have the reputations that they need. The
-        // step times have one for the whole run, and so has each size of breakdown.
+        pool.allows(number, during_a_training)?;
         let whose = pool.whose(number);
         let vary = numbers.orders_vary.as_ref();
         let season = vary.map_or(seasons::USUAL, |vary| vary.season(&whose));
         let usual = WORKING_DAYS * numbers.bikes_per_day;
+        let demand = |week| {
+            vary.map_or(Demand::usual(usual), |vary| {
+                vary.week(season, usual, numbers.models, &whose, week)
+            })
+        };
+        let mut run = MadeUpRun::drawn(numbers, kind, days, DAYS_TO_FINISH, whose.clone(), demand);
+        run.season = season;
+        Ok(run)
+    }
+
+    /// The luck of a run: the orders of `days` days, as much each week as `demand` says, and all that
+    /// happens in them and in the days to finish. The season is for the caller to say.
+    pub(crate) fn drawn(
+        numbers: &LuckNumbers,
+        kind: Kind,
+        days: u64,
+        days_to_finish: u64,
+        whose: String,
+        demand: impl Fn(u64) -> Demand,
+    ) -> MadeUpRun {
+        // Each week of orders has luck of its own, and so have the reputations that they need. The
+        // step times have one for the whole run, and so has each size of breakdown.
         let mut orders = Vec::new();
         for week in 0..days.div_ceil(WORKING_DAYS) {
-            let demand = vary.map_or(Demand::usual(usual), |vary| {
-                vary.week(season, usual, numbers.models, &whose, week)
-            });
+            let demand = demand(week);
             let luck = Luck::of(&format!("orders of {whose}, week {week}"));
             let needs = Luck::of(&format!(
                 "reputation for the orders of {whose}, week {week}"
@@ -207,7 +234,7 @@ impl MadeUpRun {
         orders.retain(|order| order.each.release < days * MINUTES_PER_DAY);
         let bikes = orders.iter().map(|order| order.quantity as usize).sum();
         let varies = numbers.step_time_variation_percent;
-        Ok(MadeUpRun {
+        MadeUpRun {
             percents: step_times(bikes, numbers.steps, varies, &whose),
             breakdowns: breakdowns(
                 &numbers.breakdowns,
@@ -216,13 +243,22 @@ impl MadeUpRun {
                 days,
                 &whose,
             ),
-            illnesses: numbers.who_is_ill(days + DAYS_TO_FINISH, &whose),
+            illnesses: numbers.who_is_ill(days + days_to_finish, &whose),
             surprises: Surprises::default(),
-            days: days + DAYS_TO_FINISH,
-            season,
+            days: days + days_to_finish,
+            season: seasons::USUAL,
+            seasons_of_weeks: None,
             whose,
             orders,
-        })
+        }
+    }
+
+    /// The first so many days of the run can bring orders.
+    pub fn days_with_orders(&self) -> u64 {
+        match self.seasons_of_weeks {
+            Some(_) => self.days,
+            None => self.days - DAYS_TO_FINISH,
+        }
     }
 
     /// The same run, but all this happens in it. The rush orders come after the others in the lists, and then
@@ -290,7 +326,7 @@ impl MadeUpRun {
         file: &Value,
         changes: &[String],
     ) -> Result<(), String> {
-        let days_with_orders = self.days - DAYS_TO_FINISH;
+        let days_with_orders = self.days_with_orders();
         self.surprise(numbers, surprises::read(file, changes, days_with_orders)?);
         Ok(())
     }
@@ -302,7 +338,7 @@ impl MadeUpRun {
 
     /// The same, and the boss does what the file of the factory plans (`changes.rs`).
     pub fn start_as_planned(&self, factory: Factory, file: &Value) -> Result<Simulation, String> {
-        let days = (self.days, self.days - DAYS_TO_FINISH);
+        let days = (self.days, self.days_with_orders());
         let changes = changes::read(file, &changes::planned_in(file), days, &self.whose)?;
         self.start_with(changes, factory)
     }
@@ -316,9 +352,10 @@ impl MadeUpRun {
         let (percents, breakdowns) = (self.percents.clone(), self.breakdowns.clone());
         let plan = Plan {
             days: self.days,
-            days_with_orders: self.days - DAYS_TO_FINISH,
+            days_with_orders: self.days_with_orders(),
             season: self.season,
             illnesses: self.illnesses.clone(),
+            seasons_of_weeks: self.seasons_of_weeks.clone(),
         };
         let from_the_boss = FromTheBoss {
             changes,

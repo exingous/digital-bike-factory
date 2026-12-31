@@ -511,6 +511,7 @@ def run_for_rust(
     season: int = USUAL_SEASON,
     days_with_orders: int | None = None,
     illnesses: Sequence[Ill] = (),
+    seasons_of_weeks: Sequence[int] | None = None,
 ) -> "bikefactory_core._Run":
     """A run as Rust wants it, with a line for each bike."""
     how_many = 1 if isinstance(days, Day) else len(days)
@@ -519,7 +520,7 @@ def run_for_rust(
     models, sizes = list(factory.models), list(factory.breakdowns)
     workers = list(factory.workers)
     colours = colours_of(factory, orders)
-    return {
+    run: bikefactory_core._Run = {
         "factory": factory_for_rust(factory),
         "orders": [
             {
@@ -562,6 +563,9 @@ def run_for_rust(
             ],
         },
     }
+    if seasons_of_weeks is not None:
+        run["plan"]["seasons_of_weeks"] = list(seasons_of_weeks)
+    return run
 
 
 def colours_of(factory: Factory, orders: Sequence[Order]) -> list[str | None]:
@@ -610,6 +614,7 @@ class Simulation:
         whose_luck: str = "",
         past_jobs: bikefactory_core.PastJobs | None = None,
         illnesses: Sequence[Ill] = (),
+        seasons_of_weeks: Sequence[int] | None = None,
     ) -> None:
         """Whoever chooses knows that only the first `days_with_orders` days can bring orders.
         `None`: all of them can, also those that turn out to bring none.
@@ -618,9 +623,12 @@ class Simulation:
         the factory file plans. A DataError if one can't be done. A bought machine breaks down by
         the luck of that name.
 
-        `past_jobs`: they show how fast people are, where nobody was told (`runs.past_jobs`)."""
+        `past_jobs`: they show how fast people are, where nobody was told (`runs.past_jobs`).
+
+        `seasons_of_weeks`: only for a long run (rust/src/long_run.rs), which is over on its last
+        day whatever is left. Then nobody who chooses knows when that is."""
         what_comes = days, variation, breakdowns, season, days_with_orders, illnesses
-        numbers = run_for_rust(factory, *what_comes)
+        numbers = run_for_rust(factory, *what_comes, seasons_of_weeks)
         of_the_boss = None
         if changes := (*factory.planned_changes, *changes):
             of_plan = numbers["plan"]["days"], numbers["plan"]["days_with_orders"]
@@ -684,6 +692,11 @@ class Simulation:
     def now(self) -> int:
         """Minutes since the first morning."""
         return self._core.now()
+
+    @property
+    def ends_by_the_clock(self) -> bool:
+        """A long run: over on its last day, whatever is left (D-077)."""
+        return self._core.ends_by_the_clock()
 
     @property
     def season(self) -> int:

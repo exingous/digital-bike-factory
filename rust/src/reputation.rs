@@ -10,6 +10,7 @@ use crate::floor::{Bike, BikeState, Floor};
 use crate::made_up::WORKING_DAYS;
 use crate::money::MoneyNumbers;
 use crate::score::{Outcome, open_minutes_between};
+use crate::seasons::USUAL;
 
 pub const MINUTES_PER_WEEK: u64 = WORKING_DAYS * MINUTES_PER_DAY;
 /// Then every customer orders.
@@ -37,6 +38,7 @@ impl ThisWeek {
             return ThisWeek::default();
         };
         let (mut late, mut open) = (floor.out_late_this_week, 0_u64);
+        let usual_week = rules.usual_week(floor.usual_week_percent());
         // Equal bikes are due at the same time.
         for equal in runs {
             let bike = &floor.bikes[equal[0]];
@@ -47,8 +49,8 @@ impl ThisWeek {
         }
         ThisWeek {
             lost: BEST - floor.reputation,
-            late: late as f64 / rules.usual_week(),
-            open: open as f64 / rules.usual_week(),
+            late: late as f64 / usual_week,
+            open: open as f64 / usual_week,
         }
     }
 }
@@ -77,6 +79,15 @@ pub struct ReputationRules {
     pub bikes_per_day: u64,
 }
 
+/// What is different in a long run (D-077, `long_run.rs`).
+#[derive(Clone, Copy)]
+pub struct LongRun<'a> {
+    /// Its last closing. A bike that is not due before it is not late.
+    pub closes: u64,
+    /// What each of its weeks brings, see `Floor::season`.
+    pub seasons_of_weeks: &'a [u64],
+}
+
 /// One week, as the report shows it.
 pub struct Week {
     /// On Monday morning. It decides which orders of this week come.
@@ -96,43 +107,55 @@ pub struct Week {
 
 impl ReputationRules {
     /// The reputation on the Monday after a week with so many late bikes, when it was `before` on the
-    /// Monday of that week.
-    pub fn after(&self, before: f64, late: u64) -> f64 {
+    /// Monday of that week. `level`: what a usual week was then, see `Floor::usual_week_percent`.
+    pub fn after(&self, before: f64, late: u64, level: u64) -> f64 {
         if late == 0 {
             (before + self.rises_if_none_is_late).min(BEST)
         } else {
-            let falls = self.falls_if_all_are_late * late as f64 / self.usual_week();
+            let falls = self.falls_if_all_are_late * late as f64 / self.usual_week(level);
             (before - falls).max(0.0)
         }
     }
 
-    /// What one late bike takes off, in points.
+    /// What one late bike takes off in a run of some weeks, in points.
     pub fn costs_a_late_bike(&self) -> f64 {
-        self.falls_if_all_are_late / self.usual_week()
+        self.falls_if_all_are_late / self.usual_week(USUAL)
     }
 
-    /// How many bikes a week brings with the best reputation.
-    fn usual_week(&self) -> f64 {
-        (WORKING_DAYS * self.bikes_per_day) as f64
+    /// How many bikes a week brings with the best reputation, at this level in percent of
+    /// `bikes_per_day`.
+    fn usual_week(&self, level: u64) -> f64 {
+        (WORKING_DAYS * self.bikes_per_day * level) as f64 / USUAL as f64
     }
 
     /// Every week of a run that is over, and more of them until every bike was due and the reputation
     /// is back at its best. The first `with_orders` weeks bring orders.
+    ///
+    /// A long run is over with its last week of orders, so no week after that is listed, and no
+    /// customers are taken off for it: what a bad reputation costs is in the sales of its weeks. Else
+    /// the last weeks, which nobody can know to be the last, would count for far more than the others.
     pub fn weeks(
         &self,
         bikes: &[&Bike],
         with_orders: u64,
+        long: Option<LongRun>,
         money: &MoneyNumbers,
         open_each_day: u64,
     ) -> Vec<Week> {
-        let last_due = bikes.iter().map(|bike| week_of(bike.order.deadline)).max();
+        let due_until = long.map_or(u64::MAX, |long| long.closes);
+        let due_by_then = || {
+            let all = bikes.iter().copied();
+            all.filter(|bike| bike.order.deadline < due_until)
+        };
+        let last_due = due_by_then().map(|bike| week_of(bike.order.deadline)).max();
         let mut weeks = Vec::new();
         let mut reputation = self.starts_at;
         for week in 0.. {
-            if week >= with_orders && Some(week) > last_due && reputation >= BEST {
+            let is_back = Some(week) > last_due && reputation >= BEST;
+            if week >= with_orders && (long.is_some() || is_back) {
                 break;
             }
-            let (due, late) = due_in(week, bikes.iter().copied(), open_each_day);
+            let (due, late) = due_in(week, due_by_then(), open_each_day);
             let is_with_orders = week < with_orders;
             let of_this_week = bikes.iter().filter(|b| week_of(b.order.release) == week);
             let (gone, ordered): (Vec<&Bike>, Vec<&Bike>) =
@@ -140,9 +163,11 @@ impl ReputationRules {
             let stayed_away = if is_with_orders {
                 gone.len() as f64
             } else {
-                self.usual_week() * (BEST - reputation) / BEST
+                self.usual_week(USUAL) * (BEST - reputation) / BEST
             };
-            let next = self.after(reputation, late.len() as u64);
+            let seasons = long.map(|long| long.seasons_of_weeks);
+            let level = seasons.and_then(|seasons| seasons.get(week as usize).copied());
+            let next = self.after(reputation, late.len() as u64, level.unwrap_or(USUAL));
             weeks.push(Week {
                 reputation,
                 due,

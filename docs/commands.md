@@ -25,7 +25,12 @@ uv run bikefactory run data/days/sample-day.json --factory data/tiny-factory.jso
 uv run bikefactory run --week 3 --days 20 --factory data/factory-with-machines-to-buy.json \
   --change "day 6: buy Gear bench for row 4, column 8"        # a month, with a machine more from day 16 on
 uv run bikefactory run --factory my-factory.json --week 1 --rule expert    # one that you made on the website
+uv run bikefactory run --weeks 52 --orders "day 1: 100, day 260: 150"      # a year, orders until the last day
 ```
+
+A run of `--weeks` (up to 156) is over on its last day, whatever is left. `--orders` gives the bikes of a
+usual day, with straight lines between the points; the seasons go through the year on top. Nobody who
+chooses knows when it ends. What is left counts for the material in it.
 
 ## Ask what would happen
 

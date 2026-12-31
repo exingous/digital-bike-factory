@@ -120,7 +120,7 @@ pub fn add_up(
             continue;
         };
         let model = &mut models[model_of[order]];
-        if entry.cents > 0 {
+        if entry.cents > 0 && reason != Reason::UnfinishedBikes {
             model.sales += entry.cents;
         } else {
             model.own_costs += entry.cents;

@@ -5577,7 +5577,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory run --weeks 52 --orders \"day 1: 100, day 260: 150\"`",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       186
+      ],
+      "model": "sonnet",
+      "tokens": 350000
+     }
     },
     {
      "id": "E23-S02",
