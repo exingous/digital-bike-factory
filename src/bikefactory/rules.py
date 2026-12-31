@@ -73,6 +73,7 @@ SEASONAL_FACTS = _OF_KIND[7]  # of a week for which seasonal people can be asked
 LESSON_FACTS = _OF_KIND[8]  # of somebody who could learn along with a job (D-069)
 CART_FACTS = _OF_KIND[9]  # of whether bikes may wait beside their machine (D-075)
 REPUTATION_FACTS = _OF_KIND[10]  # of the week, where late bikes cost reputation (D-066)
+LATELY_FACTS = _OF_KIND[11]  # of what came lately, where customers' wishes move slowly (D-080)
 # In the order in which Rust wants their weights.
 ALL_FACTS: Mapping[str, str] = {
     name: group for of_kind in _OF_KIND for name, group in of_kind.items()
@@ -98,7 +99,8 @@ class Weights(RootModel[Mapping[str, _Weight]]):
     Without `WAITING_FACTS` nobody waits on purpose. Without `SEASON_FACTS` it doesn't see the
     season. Without `SEASONAL_FACTS` all seasonal people come. Without `LESSON_FACTS` nobody
     teaches anybody. Without `CART_FACTS` no bike waits beside its machine. Without
-    `REPUTATION_FACTS` it doesn't see how this week stands."""
+    `REPUTATION_FACTS` it doesn't see how this week stands. Without `LATELY_FACTS` it doesn't see
+    what was ordered lately."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -134,6 +136,7 @@ def new_network(
     with_lessons: bool = False,
     with_carts: bool = False,
     with_reputation: bool = False,
+    with_lately: bool = False,
 ) -> Network:
     """Random numbers: it has learned nothing. `with_more`: for a factory that has more choices.
     `with_sooner`: for one with express parts, or with mechanics who are called in or stay.
@@ -142,10 +145,10 @@ def new_network(
     orders go up and down. `with_seasonal`: for one with seasonal people. `with_lessons`: for one
     where people can teach each other. `with_carts`: for one where somebody says each morning
     whether bikes may wait beside their machine. `with_reputation`: for one where late bikes cost
-    reputation."""
+    reputation. `with_lately`: for one where what customers want moves slowly."""
     first = with_more, with_sooner, with_stock, with_large
     then = with_waiting, with_season, with_seasonal, with_lessons, with_carts, with_reputation
-    has = *first, *then
+    has = *first, *then, with_lately
     kinds = max((kind for kind, yes in enumerate(has, start=1) if yes), default=0)
     return Network(tuple(bikefactory_core.new_network(seed, kinds)))
 

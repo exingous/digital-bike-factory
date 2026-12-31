@@ -2,8 +2,8 @@
 //! keeping the best, and mixing them with small random changes, again and again.
 
 use crate::facts::{
-    BUYING_FACTS, BUYING_FACTS_WITH_REPUTATION, BUYING_FACTS_WITH_SEASON, CART_FACTS,
-    CONVERSION_FACTS, CONVERSION_FACTS_WITH_SEASON, JOB_FACTS, JOB_FACTS_WITH_LARGE,
+    BUYING_FACTS, BUYING_FACTS_LATELY, BUYING_FACTS_WITH_REPUTATION, BUYING_FACTS_WITH_SEASON,
+    CART_FACTS, CONVERSION_FACTS, CONVERSION_FACTS_WITH_SEASON, JOB_FACTS, JOB_FACTS_WITH_LARGE,
     JOB_FACTS_WITH_REPUTATION, JOB_FACTS_WITH_STOCK, JOB_LATER_FACTS, LESSON_FACTS,
     NEXT_BIKE_FACTS, REPAIR_FACTS, REPAIR_LATER_FACTS, SEASONAL_FACTS,
     SEASONAL_FACTS_WITH_REPUTATION, SOONER_FACTS,
@@ -63,6 +63,7 @@ fn first_sizes(choices: usize) -> Vec<f64> {
         (of_kind(10, SEASONAL_FACTS_WITH_REPUTATION.len()), 0.0),
         (of_kind(10, JOB_FACTS_WITH_REPUTATION.len()), 1.0),
         (of_kind(10, BUYING_FACTS_WITH_REPUTATION.len()), 1.0),
+        (of_kind(11, BUYING_FACTS_LATELY.len()), 1.0),
     ];
     let all = sizes.into_iter();
     all.flat_map(|(facts, size)| vec![size; facts]).collect()

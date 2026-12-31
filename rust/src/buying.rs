@@ -10,6 +10,8 @@
 
 use crate::factory::{Factory, MINUTES_PER_DAY};
 use crate::floor::{Bike, BikeState, Floor};
+use crate::lately::LONGEST;
+use crate::made_up::WORKING_DAYS;
 use crate::reputation::BEST;
 use crate::score::open_minutes_until;
 use crate::stock::{self, Delivery, MaterialNumbers};
@@ -176,6 +178,10 @@ pub struct Supply {
     pub season: u64,
     /// Points, see `Floor::reputation`.
     pub reputation_lost: f64,
+    /// How much more of it than usual the bikes of the last week needed, and of the last four weeks, see
+    /// `lately.rs`.
+    pub last_week: f64,
+    pub last_four_weeks: f64,
 }
 
 impl Supply {
@@ -187,6 +193,11 @@ impl Supply {
         let a_day = about.used_a_day(floor.season);
         let days = |amount: u64| amount as f64 / a_day as f64;
         let need = Need::new(factory, floor, about);
+        // A small function, to ask for one week and for four.
+        let lately = |days| {
+            let today = floor.now / MINUTES_PER_DAY;
+            floor.lately.more_than_usual(factory, material, today, days)
+        };
         let today = floor.now / MINUTES_PER_DAY;
         let days_with_orders = (floor.orders_end / MINUTES_PER_DAY + 1).saturating_sub(today);
         let taken: u64 = (stock.materials.iter().zip(&floor.stock))
@@ -217,6 +228,8 @@ impl Supply {
                 },
                 bikes_a_day: about.bikes_a_day(floor.season),
                 reputation_lost: BEST - floor.reputation,
+                last_week: lately(WORKING_DAYS),
+                last_four_weeks: lately(LONGEST),
                 free_room: (warehouse - taken as f64).max(0.0) / warehouse,
                 room_for_a_day: about.cm3(a_day) as f64 / warehouse,
                 season: floor.season,

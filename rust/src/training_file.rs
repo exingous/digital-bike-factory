@@ -28,8 +28,8 @@ pub struct FactoryToLearn {
 }
 
 impl FactoryToLearn {
-    /// Which choices there are here beside the next job and the next repair. The ten kinds are in the
-    /// order of this list: who_can.rs counts them so.
+    /// Which choices there are here beside the next job and the next repair. The kinds are in the order
+    /// of this list: who_can.rs counts them so.
     pub fn choices_there(&self) -> [bool; facts::KINDS_OF_CHOICES] {
         let factory = &self.numbers;
         [
@@ -45,6 +45,7 @@ impl FactoryToLearn {
             factory.lessons.is_some(),
             factory.bikes_may_wait_beside,
             factory.reputation.is_some(),
+            (self.luck.orders_vary.as_ref()).is_some_and(|vary| vary.slow_wishes.is_some()),
         ]
     }
 

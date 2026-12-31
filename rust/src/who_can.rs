@@ -10,7 +10,8 @@ use crate::published::{self, NEW_FACTS};
 use std::collections::BTreeSet;
 
 /// The choices beside the next job and the next repair, by the name of their facts (facts.rs), each with
-/// its kind. Kind 6 is the season and kind 10 the reputation: something more to see, and no choice.
+/// its kind. Kind 6 is the season, 10 the reputation and 11 what came lately: something more to see, and
+/// no choice.
 const CHOICES: [(&str, usize); 9] = [
     ("conversion", 1),
     ("sooner for money", 2),
@@ -169,6 +170,12 @@ const KNOWS: [[&str; 4]; KINDS_OF_CHOICES] = [
         "they don't",
         "never learned what late bikes do to the reputation",
         "it has to see that",
+    ],
+    [
+        "learned where what customers want moves slowly",
+        "it is drawn anew each week",
+        "never learned to see what came lately",
+        "it moves slowly",
     ],
 ];
 

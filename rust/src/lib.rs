@@ -31,6 +31,7 @@ pub mod hall;
 pub mod hiring;
 pub mod illness;
 pub mod large;
+pub mod lately;
 pub mod later;
 pub mod learned_speeds;
 pub mod learning;

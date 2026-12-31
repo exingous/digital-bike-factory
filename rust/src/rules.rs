@@ -512,6 +512,7 @@ mod tests {
             may_wait_beside: false,
             carts: vec![],
             stock: vec![],
+            lately: Default::default(),
         }
     }
 }

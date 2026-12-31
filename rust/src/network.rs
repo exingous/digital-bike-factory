@@ -21,11 +21,12 @@ use crate::conversion::{Conversion, Exchange};
 use crate::factory::Factory;
 use crate::facts::things::Known;
 use crate::facts::{
-    AT_ONCE, BUYING_FACTS, BUYING_FACTS_WITH_REPUTATION, BUYING_FACTS_WITH_SEASON, CART_FACTS,
-    CONVERSION_FACTS, CONVERSION_FACTS_WITH_SEASON, Fact, JOB_FACTS, JOB_FACTS_WITH_LARGE,
-    JOB_FACTS_WITH_REPUTATION, JOB_FACTS_WITH_STOCK, JOB_LATER_FACTS, Job, LESSON_FACTS, Lasts,
-    Mending, Moment, NEXT_BIKE_FACTS, NextBike, REPAIR_FACTS, REPAIR_LATER_FACTS, SEASONAL_FACTS,
-    SEASONAL_FACTS_WITH_REPUTATION, SOONER_FACTS, Shelves,
+    AT_ONCE, BUYING_FACTS, BUYING_FACTS_LATELY, BUYING_FACTS_WITH_REPUTATION,
+    BUYING_FACTS_WITH_SEASON, CART_FACTS, CONVERSION_FACTS, CONVERSION_FACTS_WITH_SEASON, Fact,
+    JOB_FACTS, JOB_FACTS_WITH_LARGE, JOB_FACTS_WITH_REPUTATION, JOB_FACTS_WITH_STOCK,
+    JOB_LATER_FACTS, Job, LESSON_FACTS, Lasts, Mending, Moment, NEXT_BIKE_FACTS, NextBike,
+    REPAIR_FACTS, REPAIR_LATER_FACTS, SEASONAL_FACTS, SEASONAL_FACTS_WITH_REPUTATION, SOONER_FACTS,
+    Shelves,
 };
 use crate::floor::Floor;
 use crate::later::{Ahead, repair_later};
@@ -149,7 +150,8 @@ impl Network {
     /// - after them maybe the one for lessons, which starts at 0 too;
     /// - after them maybe the one for the rule of the carts, which starts at 0 too;
     /// - after them maybe, where late bikes cost reputation: rows about the seasonal people, about a job
-    ///   and about buying.
+    ///   and about buying;
+    /// - after them maybe, where what customers want moves slowly: rows about buying.
     pub fn new(numbers: &[f32]) -> Result<Network, String> {
         let needed = first_sizes(0).len();
         let with_more = first_sizes(1).len();
@@ -162,6 +164,7 @@ impl Network {
         let with_lessons = first_sizes(8).len();
         let with_carts = first_sizes(9).len();
         let with_reputation = first_sizes(10).len();
+        let with_lately = first_sizes(11).len();
         let published = with_more - NEW_FACTS * UNITS;
         let known = [
             needed,
@@ -175,6 +178,7 @@ impl Network {
             with_lessons,
             with_carts,
             with_reputation,
+            with_lately,
             published,
         ];
         if !known.contains(&numbers.len()) {
@@ -184,7 +188,7 @@ impl Network {
                  {with_large} with large machines too, or {with_waiting} with waiting too, or \
                  {with_season} with seasons too, or {with_seasonal} with seasonal people too, or \
                  {with_lessons} with lessons too, or {with_carts} with the rule for the carts too, or \
-                 {with_reputation} with reputation too",
+                 {with_reputation} with reputation too, or {with_lately} with what came lately too",
                 numbers.len()
             ));
         }
@@ -235,6 +239,7 @@ impl Network {
         seasonal_facts.extend(take(SEASONAL_FACTS_WITH_REPUTATION.len()));
         job_facts.extend(take(JOB_FACTS_WITH_REPUTATION.len()));
         buying_facts.extend(take(BUYING_FACTS_WITH_REPUTATION.len()));
+        buying_facts.extend(take(BUYING_FACTS_LATELY.len()));
 
         let job_start = for_all[1];
         let mut repair_start = job_start;
@@ -495,6 +500,7 @@ impl Network {
         let ways = Supply::both_ways(factory, floor, material)?;
         let known = BUYING_FACTS.iter().chain(BUYING_FACTS_WITH_SEASON);
         let known = known.chain(BUYING_FACTS_WITH_REPUTATION);
+        let known = known.chain(BUYING_FACTS_LATELY);
         let scores = self.scores_of(&[0.0; UNITS], &self.buying_facts, known, &ways);
         let scores = [scores[0], scores[1]].map(f64::from);
         Some(buying::from_scores(factory, floor, material, scores))
@@ -859,6 +865,10 @@ pub fn first_sizes(choices: usize) -> Vec<f64> {
             of_kind(10, BUYING_FACTS_WITH_REPUTATION.len()),
             one_of(BUYING_FACTS.len()),
         ),
+        (
+            of_kind(11, BUYING_FACTS_LATELY.len()),
+            one_of(BUYING_FACTS.len()),
+        ),
     ];
     rows.into_iter()
         .flat_map(|(rows, size)| vec![size; rows * UNITS])
@@ -898,6 +908,8 @@ mod tests {
             free_room: luck.share(),
             room_for_a_day: 0.2 * luck.share(),
             season: 100,
+            last_week: luck.share() - 0.5,
+            last_four_weeks: 0.0,
             reputation_lost: 0.0,
         };
         // 39 are more than are read at once, and the last 3 are no four.
