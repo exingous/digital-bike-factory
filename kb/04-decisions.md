@@ -1215,3 +1215,36 @@ Decision: B, tried small first. Until it wins, C.
 Why: a real factory changes all the time and can't wait for a training. One network for many cases worked for stock problems (research_notes/director).
 Rejected: A, about an hour of training after each purchase; C alone, the network would no longer run anything in the long runs.
 Consequences: + one network for every factory that a visitor makes / − it may be a little weaker in each one than a specialist · Revisit if: the small trial fails twice.
+
+## D-080 · Parts come in kinds, as in a real factory
+Status: accepted · 2026-12-30 · Decided by: Leo (several tubes, wheels, saddles and groupsets, to be foreseen, each with a 3D model), Claude (which ones, and the numbers) · Changes: D-065 (one kind of each material), D-072 (each week draws anew which models are asked for)
+Context: all bikes take the same wheels, so whoever buys only has to know how many bikes come. And as each week is drawn anew, no past week says which models will be asked for.
+Options: A) each model has its parts, and what customers want moves slowly  B) the customer also picks the parts of each bike  C) only drawn, the rules stay
+Decision: A.
+- A bike waits if its kind is missing, also when another kind lies in the warehouse. 13 kinds, 5 paints and the motor: 19 materials instead of 10. All numbers are invented where it doesn't say otherwise.
+
+| Part | Kind | Models | Normal | Express | Place for one bike |
+|---|---|---|---|---|---|
+| Tubes | Steel | City, Kids, Cargo, Folding, Tandem, BMX | 6 working days | 2 | 0.02 m³ |
+| | Aluminium | Gravel, Mountain, E-City, E-Mountain | 8 | 3 | 0.02 |
+| | Light aluminium | Road, Race | 12 | 4 | 0.02 |
+| Wheels | Small, 20 inches | Kids, Folding, BMX | 8 | 2 | 0.04 |
+| | City | City, E-City, Cargo, Tandem | 8 | 2 | 0.07 |
+| | Mountain, wide tyres | Mountain, E-Mountain | 10 | 3 | 0.09 |
+| | Road, narrow | Road, Gravel, Race | 10 | 3 | 0.06 |
+| Groupset | Hub gears | City, E-City, Cargo | 14 | 5 | 0.01 |
+| | Mountain | Mountain, E-Mountain | 10 | 3 | 0.01 |
+| | Road | Road, Gravel, Race, Tandem | 10 | 3 | 0.01 |
+| Saddle and brakes | Comfort | City, E-City, Cargo, Folding, Tandem | 5 | 2 | 0.03 |
+| | Sport | Road, Gravel, Race, Mountain, E-Mountain | 5 | 2 | 0.03 |
+| | Small | Kids, BMX | 5 | 2 | 0.02 |
+
+- What customers want moves slowly from week to week and through the year. So the last weeks tell something about the next ones, and nobody is told more than that.
+- No carbon: it is moulded and not welded, and this factory cuts and welds its tubes.
+- Off in the small factory of the website until a learner has practised with it (E25). The 3D bikes come at once, because they are only drawing.
+Example: in March mountain bikes go from 17% to 25% of the orders over some weeks. Who buys wide wheels for the average runs out, while small wheels fill the shelves.
+Why: this is where a real buyer earns or loses money: enough parts in all, but the wrong ones. And with a slow change foreseeing is a skill that can be learned, where pure chance would only reward full shelves.
+Rejected: B, hundreds of combinations that nobody can follow on a page; C, nothing to foresee.
+Where from (read in summaries of search results): suppliers in Asia name 15 to 60 days for large orders, hubs 25 to 35 (their own sales pages, weak); 20% of the kids' bikes that shops sell online go in December, and people look
+for mountain bikes about three weeks earlier in spring than for road bikes (PeopleForBikes 2024, Pattern). Randall and Ulrich (2001) found in the bicycle industry of the United States that variety costs money through uncertain demand.
+Consequences: + the AI has to read the market / − more questions each morning, and more material lies around for the same safety; the published networks don't know it · Revisit if: the simple rule buys as well as whoever learned it.
