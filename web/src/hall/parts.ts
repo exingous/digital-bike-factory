@@ -70,7 +70,7 @@ export function partShapes(isSimple: boolean): Record<Part["crowd"], Shape> {
   };
 }
 
-/** Collects the parts of one bike. `when` and `role` hold for all that is added from then on. */
+/** Collects the parts of one bike. `from` holds for all that is added after it. */
 class Parts {
   readonly list: Part[] = [];
   private now: When = "Weld";
@@ -359,7 +359,7 @@ function finish(parts: Parts, build: Build): void {
   saddle(build.saddle.at, seat);
   if (second) {
     const [x, y] = second.saddle;
-    saddle(second.saddle, [0.013, 0.2]);
+    saddle(second.saddle, second.seat);
     // The one behind holds on to bars below the saddle of the one in front.
     parts
       .tube("dark", to3([x + 0.012, y - 0.04]), to3(second.bars), 0.0075)
@@ -369,8 +369,7 @@ function finish(parts: Parts, build: Build): void {
     }
   }
   const [x, y] = bars.at;
-  // The bars of a cargo bike sit on a tube of their own, behind the box.
-  if (build.box) parts.tube("dark", [-0.032, 0.232, 0], to3(bars.at), 0.0092);
+  if (build.stem) parts.tube("dark", to3(build.stem), to3(bars.at), 0.0092);
   else parts.line("dark", [to3(head), to3([x - 0.006, y - 0.006]), to3(bars.at)], 0.0092);
   /** A point of the handlebar: from its middle, and to the side as a share of its width. */
   const on = ([dx, dy, share]: Spot, side: number): Spot => [

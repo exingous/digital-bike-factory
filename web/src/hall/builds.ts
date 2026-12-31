@@ -28,7 +28,9 @@ export type Build = {
   box?: { from: number; to: number; floor: number; high: number }; // for children or parcels
   pegs?: boolean; // to stand on, at the wheels
   hinge?: At; // where its long tube folds
-  second?: { bb: At; saddle: At; bars: At }; // a tandem: the one in front, and the bars of the other
+  stem?: At; // where the post of the handlebar begins, if not at the head
+  // A tandem: the pedals, seat tube and saddle of the one in front, and the bars of the other one.
+  second?: { bb: At; seat: At; saddle: At; bars: At };
   fit?: number; // a long one is drawn smaller, so that it goes everywhere
 };
 
@@ -170,6 +172,7 @@ export const BUILDS: Record<string, Build> = {
     stays: [-0.122, 0.182],
     saddle: { at: [-0.14, 0.244], kind: "comfort" },
     bars: { kind: "upright", at: [-0.036, 0.262], wide: 0.064 },
+    stem: [-0.032, 0.232], // behind the box
     drive: "hub", guard: true, mudguards: true,
     box: { from: -0.008, to: 0.138, floor: 0.078, high: 0.09 },
     fit: 0.87,
@@ -205,7 +208,7 @@ export const BUILDS: Record<string, Build> = {
     saddle: { at: [-0.152, 0.246], kind: "comfort" },
     bars: { kind: "drop", at: [0.174, 0.244], wide: 0.044 },
     drive: "road",
-    second: { bb: [0.046, 0.076], saddle: [-0.006, 0.258], bars: [-0.032, 0.222] },
+    second: { bb: [0.046, 0.076], seat: [0.013, 0.2], saddle: [-0.006, 0.258], bars: [-0.032, 0.222] },
     fit: 0.86,
   },
   BMX: {
