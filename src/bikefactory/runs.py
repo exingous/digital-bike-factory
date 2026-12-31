@@ -34,6 +34,7 @@ Pool = Literal["training", "tuning", "test", "website"]
 Kind = Literal["calm", "normal", "hard"]
 WEEKS = bikefactory_core.WEEKS  # with new orders, one after the other, in each run
 DAYS_TO_FINISH = bikefactory_core.DAYS_TO_FINISH  # after them, without new orders
+MOST_WEEKS = bikefactory_core.MOST_WEEKS  # of a long run
 
 PoolError = bikefactory_core.PoolError  # a test run asked for in training, or the other way around
 # How many `training` blocks are open. An environment variable, because the processes started inside
@@ -59,12 +60,15 @@ class Run:
     changes: tuple[str, ...] = ()  # that the boss decided before it, see `Simulation`
     past_jobs: bikefactory_core.PastJobs | None = None  # from which speeds are known at the start
     illnesses: tuple[Ill, ...] = ()
+    seasons_of_weeks: tuple[int, ...] | None = None  # only a long run: rust/src/long_run.rs
 
     def start(self) -> Simulation:
         """The run at its first choice. Each call begins again from the first morning."""
         what_comes = self.days, self.variation, self.breakdowns, self.season, self.days_with_orders
         from_the_boss = self.changes, self.whose_luck, self.past_jobs
-        return Simulation(self.factory, *what_comes, *from_the_boss, self.illnesses)
+        return Simulation(
+            self.factory, *what_comes, *from_the_boss, self.illnesses, self.seasons_of_weeks
+        )
 
 
 class Runs:
@@ -88,6 +92,26 @@ class Runs:
         orders = self._days(made, number, kind, days)
         return _named(self.factory, made, orders, days, f"{self.pool} {number}")
 
+    def long_run(
+        self, number: int, weeks: int, orders: str | None = None, kind: Kind = "normal"
+    ) -> Run:
+        """`weeks` weeks of orders, and then it is over, whatever is left (rust/src/long_run.rs).
+
+        `orders`: how many bikes a usual day brings, like "day 1: 100, day 260: 150". None: as
+        many as the factory file says, all the time. A shorter run begins like the longer one.
+        """
+        if not 1 <= weeks <= MOST_WEEKS:
+            raise DataError(f"a run has from 1 to {MOST_WEEKS} weeks, not {weeks}")
+        self._check(number)
+        try:
+            made = bikefactory_core.MadeUpRun.long(
+                self._luck, self.pool, number, kind, weeks, orders
+            )
+        except ValueError as error:
+            raise DataError(str(error)) from None
+        days = self._days(made, number, kind, weeks * WORKING_DAYS, finishing=0)
+        return _named(self.factory, made, days, weeks * WORKING_DAYS, f"{self.pool} {number}")
+
     def started(self, numbers: Iterable[int], kind: Kind = "normal") -> list[Simulation]:
         """The runs with these numbers, each at its first choice: `run(number, kind).start()`, but
         without giving everything a name first. That takes much longer than making the run."""
@@ -110,9 +134,12 @@ class Runs:
     def _luck(self) -> "bikefactory_core._Luck":
         return luck_for_rust(self.factory)
 
-    def _made_up(self, number: int, kind: Kind, days: int) -> bikefactory_core.MadeUpRun:
+    def _check(self, number: int) -> None:
         if not 0 <= number < 2**53:  # JavaScript can't tell larger ones apart
             raise DataError(f"there is no run {number}")
+
+    def _made_up(self, number: int, kind: Kind, days: int) -> bikefactory_core.MadeUpRun:
+        self._check(number)
         return bikefactory_core.MadeUpRun(self._luck, self.pool, number, kind, days)
 
     def _days(
@@ -121,9 +148,10 @@ class Runs:
         number: int,
         kind: Kind,
         with_orders: int,
+        finishing: int = DAYS_TO_FINISH,
     ) -> tuple[Day, ...]:
         name = f"{self.pool}-{number}-{kind}"
-        return _days(self.factory, made, with_orders, {"seed": number}, name)
+        return _days(self.factory, made, with_orders, {"seed": number}, name, finishing)
 
 
 def past_orders(factory: Factory, file: Path, seed: int) -> tuple[Run, bikefactory_core.PastOrders]:
@@ -167,7 +195,12 @@ def _named(
         with_orders,
         whose_luck,
         illnesses=named_illnesses(factory, made.illnesses()),
+        seasons_of_weeks=_tuple_or_none(made.seasons_of_weeks()),
     )
+
+
+def _tuple_or_none(values: list[int] | None) -> tuple[int, ...] | None:
+    return None if values is None else tuple(values)
 
 
 def _days(
@@ -176,11 +209,12 @@ def _days(
     with_orders: int,
     where_from: Mapping[str, object],
     name: str,
+    finishing: int = DAYS_TO_FINISH,
 ) -> tuple[Day, ...]:
     """The orders with their names, day by day, and the days to finish them."""
     assert factory.new_orders is not None
     models, colours = list(factory.models), factory.new_orders.colours
-    days: list[list[dict[str, object]]] = [[] for _ in range(with_orders + DAYS_TO_FINISH)]
+    days: list[list[dict[str, object]]] = [[] for _ in range(with_orders + finishing)]
     orders = zip(made.orders(), made.in_their_days(), made.needs_reputation(), strict=True)
     for (quantity, model, _, _, colour, rush), of_its_day, needs_reputation in orders:
         day, order_id, release, deadline = of_its_day

@@ -367,6 +367,8 @@ def _lateness(factory: Factory, minutes: int) -> str:
 
 def wages_go_on_until(factory: Factory, run: Simulation) -> str:
     """Until when wages and rent are paid (D-067), in words. rust/src/money.rs works it out."""
+    if run.ends_by_the_clock:
+        return f"until the end of day {run.wages_go_on()[1]}, when the run ends"
     never = sum(end is None for end in run.finished().values())
     if never:
         was = "was" if never == 1 else "were"
@@ -383,7 +385,15 @@ def _weeks(factory: Factory, numbers: RunNumbers, run: Simulation) -> list[str]:
     if len(numbers.weeks) < 2:
         return []
     text = "Week by week"
-    if vary := factory.orders_vary:
+    if run.ends_by_the_clock:
+        if vary := factory.orders_vary:
+            text = (
+                f"Orders go up and down. The seasons go through the year, up to "
+                f"{vary.season_percent}% more or less than the\n"
+                f"usual bikes of a day, and each week up to {vary.week_percent}% more or less than "
+                "that"
+            )
+    elif vary := factory.orders_vary:
         season = "busy" if run.season > 110 else "quiet" if run.season < 90 else "usual"
         text = (
             f"Orders go up and down. This is a {season} season: {run.season}% of the "
@@ -404,6 +414,10 @@ def _seasonal_people(factory: Factory, run: Simulation, log: Sequence[Event]) ->
     if rules is None or entries is None or factory.money is None:
         return []
     asked = [event for event in log if isinstance(event, AskedForEvent)]
+    if run.ends_by_the_clock:
+        # On the last Monday nobody knows that no week comes after this one.
+        weeks = run.wages_go_on()[1] // WORKING_DAYS
+        asked = [event for event in asked if event.week <= weeks]
     came = {(event.week, event.shift): event.people for event in asked}
     # One amount for each time that somebody was asked.
     amounts = [-entry.cents for entry in entries if entry.reason == "seasonal people"]

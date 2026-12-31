@@ -174,6 +174,7 @@ _REASONS: dict[Reason, str] = {
     "machine sold": "Machines sold",
     "worth of a bought machine": "Still worth",
     "worth of a sold machine": "Worth given up",
+    "unfinished bikes": "Unfinished bikes",
     "wages": "Wages",
     "rent": "Rent",
     "wear of the machines": "Wear of the machines",
@@ -233,16 +234,27 @@ def earned(factory: Factory, days: Sequence[Day], run: Simulation) -> str:
         "machine sold": count(sums.times["machine sold"], "machine"),
         "worth of a bought machine": "what was bought, at the end",
         "worth of a sold machine": "what was sold, at the end if it had stayed",
+        "unfinished bikes": "the material in them, at the end",
     }
+    or_never = " or never finished" if never else ""
+    if run.ends_by_the_clock:
+        # What is not due at the end is not late.
+        minutes_late = run.minutes_late()
+        never = sum(finished[bike.id] is None and minutes_late[bike.id] > 0 for bike in bikes)
+        details["late"] = f"{late:,} finished late, {never:,} late and not finished"
+        or_never = ""
     not_on_time = ""
     if late or never:
-        or_never = " or never finished" if never else ""
         not_on_time = f"{late + never:,} of {count(len(bikes), 'bike')} came late{or_never}"
     parts = [
         f"Profit: {shown(sums.profit)}"
         + (f", {shown(sums.profit / weeks)} for each week of orders" if weeks > 1 else ""),
         _reason_by_reason(sums, shown, details)
-        + (_paid_days(sums, wages_go_on_until(factory, run)) if len(days) > 1 else "")
+        + (
+            _paid_days(sums, wages_go_on_until(factory, run), run.ends_by_the_clock)
+            if len(days) > 1
+            else ""
+        )
         + (_who_was_lost(weeks) if sums.totals["lost customers"] else ""),
         _to_stop_losing_money(sums, shown, not_on_time),
     ]
@@ -281,6 +293,7 @@ def _reason_by_reason(
         "machine sold",
         "worth of a bought machine",
         "worth of a sold machine",
+        "unfinished bikes",
     )
     by_choice = [why for why in BY_CHOICE if why not in only_if_any or sums.times[why]]
     lines = [
@@ -294,15 +307,16 @@ def _reason_by_reason(
     )
 
 
-def _paid_days(sums: "bikefactory_core._Accounts", until: str) -> str:
+def _paid_days(sums: "bikefactory_core._Accounts", until: str, by_the_clock: bool) -> str:
     number = f"{float(_paid(sums)):.1f}".removesuffix(".0")
     days = f"{number} day" if number == "1" else f"{number} days"
-    return "\n" + textwrap.fill(
-        f"Wages, rent and the rest are paid for {days}, {until}. "
-        "A day with new orders counts whole. After the last of them each minute counts that the "
-        "factory is open, so being done earlier saves money.",
-        80,
-    )
+    text = f"Wages, rent and the rest are paid for {days}, {until}."
+    if not by_the_clock:
+        text += (
+            " A day with new orders counts whole. After the last of them each minute counts that "
+            "the factory is open, so being done earlier saves money."
+        )
+    return "\n" + textwrap.fill(text, 80)
 
 
 def _who_was_lost(weeks: int) -> str:
