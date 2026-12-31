@@ -62,7 +62,11 @@ export type Factory = {
     /** One who is at home can be called in for a repair. In cents. Missing: nobody is called. */
     mechanic_called_in?: { paid_at_least_minutes: number; price_of_an_hour: number };
     /** Material that has to be bought (D-065). Missing: all of it is always there. */
-    stock?: { express_percent_more: number };
+    stock?: {
+      express_percent_more: number;
+      /** `needs`: what one bike of each model takes of it. 0: nothing. In the order of `materials`. */
+      materials: { needs: number[] }[];
+    };
     /** For several steps, bikes or people at once (D-063). Missing: there are none. */
     large_machines?: LargeMachine[];
     /** Who only comes in the weeks for which somebody asked, the first ones first (D-073). Missing: all
@@ -399,6 +403,9 @@ export type Warehouse = {
   holds: number; // m³
   shelves: Shelf[]; // of each material
   byExpress: { minute: number; material: number; bikes: number; paid: number; more: number }[]; // cents
+  /** What was bought on the day of that minute. `ordered`: how many bikes that were ordered when it
+   * was bought still needed this material. */
+  boughtToday: { material: number; bikes: number; express: boolean; ordered: number }[];
 };
 export type Shelf = {
   bikes: number;

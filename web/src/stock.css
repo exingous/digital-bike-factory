@@ -64,3 +64,11 @@
   font-weight: 600;
   text-align: left;
 }
+.stock .bought td + td {
+  color: var(--quiet);
+  font-weight: inherit;
+}
+.stock .bought + .ask {
+  margin-top: 6px;
+  font-size: 13px;
+}

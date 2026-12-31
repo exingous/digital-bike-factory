@@ -2,6 +2,7 @@ import { useState } from "react";
 import { inMoney } from "./money.ts";
 import type { Warehouse } from "./simulator.ts";
 import {
+  boughtToday,
   daysOf,
   inDays,
   type Kind,
@@ -9,13 +10,15 @@ import {
   linesOf,
   MOST_DAYS,
   roomOf,
+  takenBy,
   trouble,
 } from "./stock.ts";
 import type { Here } from "./why.ts";
-import { count, dueDay, forBikes, inBikes, nameOf, shortDay } from "./words.ts";
+import { count, dueDay, forBikes, inBikes, joined, nameOf, shortDay } from "./words.ts";
 import "./stock.css";
 
 const EXPRESS = 5; // the last ones
+const BOUGHT = 5; // of this morning, before one asks for all
 
 /** How full the warehouse is, and for how long each material lasts. What is short comes first. */
 export function StockPanel({ here, warehouse }: { here: Here; warehouse: Warehouse }) {
@@ -68,6 +71,7 @@ export function StockPanel({ here, warehouse }: { here: Here; warehouse: Warehou
         {short.length > 0 && <tbody className="short">{table(short)}</tbody>}
         <tbody>{table(rest)}</tbody>
       </table>
+      <Bought {...{ here, warehouse }} />
       <h3>Bought by express</h3>
       {byExpress.length === 0 ? (
         <p>Nothing so far.</p>
@@ -100,6 +104,52 @@ export function StockPanel({ here, warehouse }: { here: Here; warehouse: Warehou
 
 const inM3 = (m3: number) => `${Math.round(m3)} m³`;
 
+/** What was bought this morning, next to the orders of then. Nothing if nothing was. */
+function Bought({ here, warehouse }: { here: Here; warehouse: Warehouse }) {
+  const [isAll, setAll] = useState(false);
+  const bought = boughtToday(warehouse);
+  if (bought.length === 0) return null;
+  return (
+    <>
+      <h3>Bought this morning</h3>
+      <table className="bought">
+        <colgroup>
+          <col />
+          <col width={92} />
+          <col width={78} />
+        </colgroup>
+        <thead>
+          <tr>
+            <td />
+            <th scope="col">bought for</th>
+            <th scope="col">ordered</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(isAll ? bought : bought.slice(0, BOUGHT)).map(
+            ({ material, bikes, express, ordered }) => (
+              <tr key={`${material} ${express}`}>
+                <th scope="row">
+                  {nameOf(here.factory, material)}
+                  {express && ", express"}
+                </th>
+                <td>{inBikes(bikes)}</td>
+                <td>{inBikes(ordered)}</td>
+              </tr>
+            ),
+          )}
+        </tbody>
+      </table>
+      {bought.length > BOUGHT && (
+        <button type="button" className="ask" aria-expanded={isAll} onClick={() => setAll(!isAll)}>
+          {isAll ? "Show fewer" : `Show all ${bought.length}`}
+        </button>
+      )}
+      <p>Ordered: bikes that customers waited for this morning, and that still needed it.</p>
+    </>
+  );
+}
+
 function Material(props: { here: Here; line: Line; isOpen: boolean; onPress: () => void }) {
   const { here, line, isOpen, onPress } = props;
   const { first, kinds } = line;
@@ -118,7 +168,11 @@ function Material(props: { here: Here; line: Line; isOpen: boolean; onPress: () 
       </tr>
       <tr className="bar">
         <td colSpan={3}>
-          {isShort && <p>{trouble(first)}</p>}
+          {isShort && (
+            <p>
+              {trouble(first)} <NeededBy {...{ here, material: first.number }} />
+            </p>
+          )}
           <Bar there={lasts} coming={comingDays(first)} of={MOST_DAYS} />
         </td>
       </tr>
@@ -128,6 +182,11 @@ function Material(props: { here: Here; line: Line; isOpen: boolean; onPress: () 
         ))}
     </>
   );
+}
+
+function NeededBy({ here, material }: { here: Here; material: number }) {
+  const models = takenBy(here.factory, material);
+  return models.length > 0 && <span>Needed by {joined(models)}.</span>;
 }
 
 const comingDays = ({ coming, bikesADay }: Kind) =>

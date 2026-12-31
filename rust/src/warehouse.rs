@@ -17,6 +17,9 @@ pub struct Warehouse {
     pub shelves: Vec<Shelf>,
     /// Everything that was bought by express, with the minute when.
     pub by_express: Vec<(u64, Delivery, Pile)>,
+    /// What was bought on the day of `now`. With it: how many bikes that were ordered when it was bought
+    /// still needed this material.
+    pub bought_today: Vec<(Delivery, Pile, usize)>,
 }
 
 /// One material.
@@ -68,13 +71,24 @@ pub fn at(factory: &Factory, floor: &Floor, log: &[Event], now: u64) -> Option<W
     let look_back_to = now as i64 - (DAYS_LOOKED_BACK * MINUTES_PER_DAY) as i64;
     let mut read: Vec<Read> = stock.materials.iter().map(|_| Read::default()).collect();
     let mut by_express = Vec::new();
+    let mut bought_today = Vec::new();
     for Event { minute, what } in log.iter().take_while(|event| event.minute <= now) {
         match what {
             What::Bought(one) => {
-                read[one.material].bought.push(*one);
+                let read = &mut read[one.material];
+                read.bought.push(*one);
+                let about = &stock.materials[one.material];
+                let pile = Pile::of(about, one.amount);
                 if one.express {
-                    let pile = Pile::of(&stock.materials[one.material], one.amount);
                     by_express.push((*minute, *one, pile));
+                }
+                // What a run begins with is in the log as bought and there at once: no purchase of that
+                // morning.
+                let is_today = minute / MINUTES_PER_DAY == now / MINUTES_PER_DAY;
+                if is_today && one.arrives > *minute {
+                    let needs = still_needed(about, floor, &read.has_it, *minute);
+                    let bikes = needs.iter().filter(|&&need| need > 0).count();
+                    bought_today.push((*one, pile, bikes));
                 }
             }
             What::Used(one) => {
@@ -110,7 +124,7 @@ pub fn at(factory: &Factory, floor: &Floor, log: &[Event], now: u64) -> Option<W
             there: Pile::of(about, there),
             bikes_a_day: a_day * Pile::of(about, 1).bikes,
             is_short: (there as f64) < until_more * a_day
-                && there < still_needed(about, floor, &read.has_it, now),
+                && there < still_needed(about, floor, &read.has_it, now).iter().sum(),
             waiting: read.waiting.len(),
             on_the_way: (coming.iter())
                 .map(|one| (*one, Pile::of(about, one.amount)))
@@ -121,11 +135,13 @@ pub fn at(factory: &Factory, floor: &Floor, log: &[Event], now: u64) -> Option<W
         holds_cm3: stock.warehouse_cm3,
         shelves: stock.materials.iter().zip(read).map(shelf).collect(),
         by_express,
+        bought_today,
     })
 }
 
-/// By the orders that have come until now.
-fn still_needed(about: &MaterialNumbers, floor: &Floor, has_it: &[usize], now: u64) -> u64 {
+/// What each bike still needs of it, by the orders that have come until now. 0: nothing, also for a
+/// bike that has taken its own.
+fn still_needed(about: &MaterialNumbers, floor: &Floor, has_it: &[usize], now: u64) -> Vec<u64> {
     let mut needs = vec![0; floor.bikes.len()];
     for (need, bike) in needs.iter_mut().zip(&floor.bikes) {
         if bike.order.release <= now && bike.state != BikeState::NeverCame {
@@ -135,5 +151,5 @@ fn still_needed(about: &MaterialNumbers, floor: &Floor, has_it: &[usize], now: u
     for &bike in has_it {
         needs[bike] = 0;
     }
-    needs.iter().sum()
+    needs
 }

@@ -148,7 +148,7 @@ export class Warehouse {
     if (this.known?.warehouseAt === warehouseAt) return this.known;
     const { materials = [] } = this.factory;
     const { shelves } = warehouseAt(0) ?? { shelves: [] };
-    const columns = columnsOf(this.factory, { holds: 0, shelves, byExpress: [] }, 3 * this.bays);
+    const columns = columnsOf(this.factory, { holds: 0, shelves, byExpress: [], boughtToday: [] }, 3 * this.bays);
     // Two thirds of the cans are there then: later it can be more.
     const aCan = this.colours.map((number) => shelves[number].m3 / ((2 / 3) * CANS * LEVELS));
     this.names.clear();

@@ -1058,10 +1058,19 @@ fn in_warehouse(warehouse: &Warehouse) -> Value {
             "more": one.paid - one.amount,
         }
     };
+    let bought = |(one, pile, ordered): &(Delivery, Pile, usize)| {
+        entries! {
+            "material": one.material,
+            "bikes": pile.bikes,
+            "express": one.express,
+            "ordered": *ordered,
+        }
+    };
     entries! {
         "holds": m3(warehouse.holds_cm3),
         "shelves": list(&warehouse.shelves, shelf),
         "byExpress": list(&warehouse.by_express, express),
+        "boughtToday": list(&warehouse.bought_today, bought),
     }
 }
 
