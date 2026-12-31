@@ -5721,7 +5721,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "`bikefactory open --size 78x36 --money 900000 --orders 100`",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       194
+      ],
+      "model": "sonnet",
+      "tokens": 293000
+     }
     },
     {
      "id": "E24-S03",
