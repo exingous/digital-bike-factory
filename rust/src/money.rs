@@ -110,6 +110,8 @@ pub enum Reason {
     /// In a long run (D-077): the normal price of the material in the bikes that are begun and not
     /// finished at its end. It is worth as much there as in the warehouse, so it comes in.
     UnfinishedBikes,
+    /// What it costs to find new people (D-078), when they are asked for.
+    Hiring,
 }
 
 /// One amount, and what it is for.
@@ -129,7 +131,7 @@ pub struct Entry {
 
 impl Reason {
     /// Each reason with its name, in the order of the enum.
-    pub const ALL: [(Reason, &str); 24] = [
+    pub const ALL: [(Reason, &str); 25] = [
         (Reason::Sale, "sale"),
         (Reason::Materials, "materials"),
         (Reason::Late, "late"),
@@ -154,6 +156,7 @@ impl Reason {
         (Reason::WorthOfBought, "worth of a bought machine"),
         (Reason::WorthOfSold, "worth of a sold machine"),
         (Reason::UnfinishedBikes, "unfinished bikes"),
+        (Reason::Hiring, "hiring"),
     ];
 
     pub fn name(self) -> &'static str {
@@ -216,7 +219,8 @@ impl MoneyNumbers {
             paid_until,
             open_minutes,
         ));
-        entries.extend(self.of_each_day(paid_until, factory.open_minutes));
+        entries.extend(self.of_each_day(&log[..happened], paid_until, factory.open_minutes));
+        entries.extend(of_hiring(&log[..happened]));
         entries.extend(of_the_seasonal_people(factory, &log[..happened], closes));
         if now.is_some() {
             for entry in &mut entries {
@@ -434,17 +438,23 @@ impl MoneyNumbers {
     }
 
     /// What is paid whatever happens, for each day that has begun before the minute `until`. The last
-    /// one of them only counts for the minutes that the factory was open by then.
-    fn of_each_day(&self, until: u64, open_minutes: u64) -> Vec<Entry> {
+    /// one of them only counts for the minutes that the factory was open by then. The wages of those who
+    /// were hired during the run count from their first day on.
+    fn of_each_day(&self, log: &[Event], until: u64, open_minutes: u64) -> Vec<Entry> {
         let each_day = &self.each_day;
-        let in_a_day = [
-            (Reason::Wages, each_day.wages),
-            (Reason::Rent, each_day.rent),
-            (Reason::WearOfTheMachines, each_day.wear_of_the_machines),
-            (Reason::InsuranceAndOffice, each_day.insurance_and_office),
-        ];
         let on = |day| {
             let morning = day * MINUTES_PER_DAY;
+            let of_new = |event: &Event| match event.what {
+                What::Joins { a_day, .. } if event.minute <= morning => Some(a_day),
+                _ => None,
+            };
+            let new: u64 = log.iter().filter_map(of_new).sum();
+            let in_a_day = [
+                (Reason::Wages, each_day.wages + new),
+                (Reason::Rent, each_day.rent),
+                (Reason::WearOfTheMachines, each_day.wear_of_the_machines),
+                (Reason::InsuranceAndOffice, each_day.insurance_and_office),
+            ];
             let open = open_minutes_until(until - morning, open_minutes).min(open_minutes);
             in_a_day.map(|(why, cents)| goes_out(morning, why, divided(cents * open, open_minutes)))
         };
@@ -539,6 +549,14 @@ fn of_the_seasonal_people(factory: &FactoryNumbers, log: &[Event], closes: u64) 
         Some(goes_out(event.minute, Reason::SeasonalPeople, cents))
     };
     log.iter().filter_map(promised).collect()
+}
+
+/// What was paid to find new people (D-078).
+fn of_hiring(log: &[Event]) -> impl Iterator<Item = Entry> {
+    log.iter().filter_map(|event| match event.what {
+        What::Hired { paid, .. } => Some(goes_out(event.minute, Reason::Hiring, paid)),
+        _ => None,
+    })
 }
 
 /// Material is paid when it is bought (D-065). What is left of it at this minute counts with the normal

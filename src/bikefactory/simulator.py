@@ -11,11 +11,12 @@ from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
 from dataclasses import dataclass
 from functools import cached_property
+from itertools import chain, repeat
 from typing import Any, Literal
 
 import bikefactory_core
 
-from bikefactory.factory import DataError, Factory
+from bikefactory.factory import DataError, Factory, Worker, minute_of_day
 from bikefactory.money import Entry
 from bikefactory.orders import (
     Day,
@@ -256,6 +257,27 @@ class AskedForEvent:
 
 
 @dataclass(frozen=True)
+class HiredEvent:
+    """So many were hired (D-078), for this step and shift. They start in the minute `starts`."""
+
+    minute: int
+    what: Literal["hired"]
+    people: int
+    step: str
+    shift: str
+    starts: int
+
+
+@dataclass(frozen=True)
+class JoinsEvent:
+    """The first morning of somebody who was hired."""
+
+    minute: int
+    what: Literal["joins"]
+    worker: str
+
+
+@dataclass(frozen=True)
 class CartRuleEvent:
     """The rule for the carts from this morning on (D-075): may a finished bike wait beside its
     machine when the area before its next step is full?"""
@@ -353,6 +375,8 @@ Event = (
     | AskedForEvent
     | CartRuleEvent
     | IllEvent
+    | HiredEvent
+    | JoinsEvent
     | LessonEvent
     | MachineEvent
 )
@@ -639,6 +663,12 @@ class Simulation:
                 raise DataError(f"nothing was played, because of this:\n{error}") from None
         core = bikefactory_core.Simulation(**numbers, changes=of_the_boss, past_jobs=past_jobs)
         if of_the_boss is not None:
+            new = {
+                # What a new person can do, the simulator says: `speeds()`.
+                name: Worker(shift=shift, speed={})
+                for name, shift in of_the_boss.newcomers(factory.model_dump(mode="json"))
+            }
+            factory = factory.model_copy(update={"workers": {**factory.workers, **new}})
             offers = {offer.id: offer.machine for offer in factory.machines_to_buy}
             bought = (
                 offers[offer].model_copy(update={"id": name})
@@ -812,13 +842,17 @@ class Simulation:
 
     def speeds(self) -> dict[str, dict[str, float]]:
         """What each worker can do now, and how fast, as far as anybody knows."""
+        # Of those who are hired and not there yet: nothing.
+        nothing: list[float | None] = [None] * len(self._factory.steps)
         return {
             name: {
                 step: speed
                 for step, speed in zip(self._factory.steps, speeds, strict=True)
                 if speed is not None
             }
-            for name, speeds in zip(self._workers, self._core.speeds(), strict=True)
+            for name, speeds in zip(
+                self._workers, chain(self._core.speeds(), repeat(nothing)), strict=False
+            )
         }
 
     def trios(self) -> list[Trio]:
@@ -904,6 +938,12 @@ class Simulation:
                 events.append(CartRuleEvent(event[0], event[1]))
             elif event[1] == "ill":
                 events.append(IllEvent(event[0], event[1], self._workers[event[2]]))
+            elif event[1] == "hired":
+                people, step, start, starts = event[2]
+                asked = self._factory.steps[step], _shift_at(self._factory, start)
+                events.append(HiredEvent(event[0], event[1], people, *asked, starts))
+            elif event[1] == "joins":
+                events.append(JoinsEvent(event[0], event[1], self._workers[event[2]]))
             elif event[1] in ("lesson", "lesson over"):
                 trio, learner, number = event[2]
                 about = self._named_trio(trio), self._workers[learner], number
@@ -1076,3 +1116,10 @@ class Simulation:
             broken_since,
             minutes_left,
         )
+
+
+def _shift_at(factory: Factory, start: int) -> str:
+    """The name of the shift that starts so many minutes after the factory opens."""
+    opens = minute_of_day(factory.opens)
+    shifts = factory.shifts.items()
+    return next(name for name, shift in shifts if minute_of_day(shift.start) - opens == start)

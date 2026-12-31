@@ -19,12 +19,15 @@
 //! - **An order**: one that the boss has in hand: so many bikes of one model and colour, due at the closing of
 //!   a day, rush or not. It comes like the others, and what it changes is in `new_orders.rs`.
 //!
+//! - **Hire**: "hire 3 for Weld in the morning", as in the plan of the boss (`hiring.rs`).
+//!
 //! `read` understands them in the words of the boss.
 
 use crate::check::{minute, steps_of};
 use crate::csv;
 use crate::factory::{MINUTES_PER_DAY, Order};
 use crate::format::MOST_BIKES_IN_AN_ORDER;
+use crate::hiring::{self, Request};
 use crate::made_up::DAYS_TO_FINISH;
 use crate::numbers::opens;
 use crate::value::Value;
@@ -43,7 +46,8 @@ const HOW_TO_SAY_IT: &str = "write it like \"3 of 5 welding machines down for 4 
     \"weld-1 has a large breakdown\", \
     \"Noah goes home\", \
     \"weld-1 down for 3 days\", \"Noah is ill for 5 days\", \"Noah leaves\", \"10 more rush \
-    orders\" or \"an order for 8 City bikes in blue, due day 12\", and before it, if you want, \"day 8:\" or \"day 8 at 10:00:\"";
+    orders\", \"hire 3 for Weld in the morning\" or \
+    \"an order for 8 City bikes in blue, due day 12\", and before it, if you want, \"day 8:\" or \"day 8 at 10:00:\"";
 
 /// All of one run.
 #[derive(Clone, Default)]
@@ -55,6 +59,8 @@ pub struct Surprises {
     pub rush_orders: Vec<RushOrders>,
     /// In the order in which they were said.
     pub new_orders: Vec<NewOrder>,
+    /// Who is hired, and in which minute that is asked.
+    pub people: Vec<(u64, Request)>,
     /// Each sentence again, with all that was left out.
     pub in_words: Vec<String>,
 }
@@ -171,6 +177,15 @@ impl Surprises {
                 "orders come on"
             };
             return Err(format!("{which} day 1 to {last}, so choose one of these"));
+        }
+        if hiring::is_about_people(what) {
+            if clock.is_some() {
+                return Err("people are asked for at the opening, so leave the time out".into());
+            }
+            let request = hiring::understand(file, what)?;
+            self.people.push(((day - 1) * MINUTES_PER_DAY, request));
+            self.in_words.push(format!("day {day}: {what}"));
+            return Ok(());
         }
         if what.ends_with(" leaves") || what.contains(" is ill") {
             let said = self.miss_somebody(file, day, clock, what)?;

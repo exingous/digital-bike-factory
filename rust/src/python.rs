@@ -106,6 +106,7 @@ mod bikefactory_core {
     use crate::fingerprint;
     use crate::format;
     use crate::genetic::{self, Evolution};
+    use crate::hiring::{self, Hiring};
     use crate::illness::Illness;
     use crate::large;
     use crate::learning::{self, LearningNetwork};
@@ -425,8 +426,12 @@ mod bikefactory_core {
         Missing(MissingNumbers),
         #[pyo3(transparent)]
         Person(PersonNumbers),
+        /// A worker, by the place: who is ill, or who is new.
         #[pyo3(transparent)]
         Ill(usize),
+        /// How many, for which step, the start of their shift, and the minute when they start.
+        #[pyo3(transparent)]
+        Hired((usize, usize, u64, u64)),
         #[pyo3(transparent)]
         Lesson(LessonNumbers),
         #[pyo3(transparent)]
@@ -1051,7 +1056,7 @@ mod bikefactory_core {
 
     /// A Python class around what the boss buys, moves and sells, see `changes.rs`.
     #[pyclass]
-    struct Changes(Vec<Change>);
+    struct Changes(Vec<Change>, Hiring);
 
     #[pymethods]
     impl Changes {
@@ -1063,9 +1068,17 @@ mod bikefactory_core {
             days: (u64, u64),
             whose_luck: &str,
         ) -> PyResult<Changes> {
-            changes::read(&factory, &sentences, days, whose_luck)
-                .map(Changes)
-                .map_err(PyValueError::new_err)
+            let changes = changes::read(&factory, &sentences, days, whose_luck)
+                .map_err(PyValueError::new_err)?;
+            let hiring = hiring::read(&factory, &sentences, days.0, whose_luck)
+                .map_err(PyValueError::new_err)?;
+            Ok(Changes(changes, hiring))
+        }
+
+        /// The name and the shift of each person who is hired, in the order in which they come.
+        fn newcomers(&self, factory: Value) -> Vec<(String, String)> {
+            let new = hiring::newcomers(&factory, &self.1.planned).into_iter();
+            new.map(|(name, shift)| (name, shift.to_string())).collect()
         }
 
         /// The name of each machine that is bought, and that of the offer.
@@ -1125,6 +1138,7 @@ mod bikefactory_core {
                 changes: changes.map_or(Vec::new(), |changes| changes.0.clone()),
                 past_jobs: past_jobs.map_or(Vec::new(), |jobs| jobs.0.finished.clone()),
                 surprises: Surprises::default(),
+                hiring: changes.map_or_else(Hiring::default, |changes| changes.1.clone()),
             };
             simulator::Simulation::of_a_boss(
                 factory,
@@ -1422,6 +1436,17 @@ mod bikefactory_core {
                         ("asked for", Subject::AskedFor(about), None)
                     }
                     What::Ill(worker) => ("ill", Subject::Ill(*worker), None),
+                    What::Hired {
+                        people,
+                        step,
+                        shift,
+                        starts,
+                        ..
+                    } => {
+                        let about = (*people, *step, shift.start, *starts);
+                        ("hired", Subject::Hired(about), None)
+                    }
+                    What::Joins { worker, .. } => ("joins", Subject::Ill(*worker), None),
                     What::CartRule { may_wait_beside } => {
                         let what = match may_wait_beside {
                             true => "may wait beside",

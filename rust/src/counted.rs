@@ -451,6 +451,11 @@ impl Run<'_> {
                     let each_day = rules.map_or(0, |it| length(&it.shifts[when.shift].shift));
                     minutes += people as u64 * days_there.min(WORKING_DAYS) * each_day;
                 }
+                // Not before the first day of somebody who was hired.
+                What::Joins { worker, .. } => {
+                    let before = (event.minute / MINUTES_PER_DAY).min(days);
+                    minutes -= before * length(&factory.workers[worker].shift);
+                }
                 What::Ill(worker) if event.minute < days * MINUTES_PER_DAY => {
                     minutes -= length(&factory.workers[worker].shift);
                 }

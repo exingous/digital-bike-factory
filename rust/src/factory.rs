@@ -102,7 +102,7 @@ pub struct Worker {
 }
 
 /// The same hours every day, in minutes since the factory opened that day.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct Shift {
     pub start: u64,

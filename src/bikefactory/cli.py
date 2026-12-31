@@ -1484,8 +1484,9 @@ def _add_playing_options(command: argparse.ArgumentParser) -> None:
         default=[],
         metavar="SENTENCE",
         help="buy, move or sell a machine during the run: 'day 6: buy Gear bench for row 4, "
-        "column 8', 'day 6: move weld-2 to row 4, column 8' or 'day 6: sell weld-2'. Several times "
-        "for several changes. `show machines` has the offers, `show floor` the places",
+        "column 8', 'day 6: move weld-2 to row 4, column 8' or 'day 6: sell weld-2'. Or hire "
+        "people: 'day 6: hire 3 for Weld in the morning'. Several times for several changes. "
+        "`show machines` has the offers, `show floor` the places",
     )
     command.add_argument(
         "--past-jobs",
@@ -1660,7 +1661,8 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="SENTENCE",
         help="what happens: '3 of 5 welding machines down for 4 hours', 'weld-1 down for 3 days', "
         "'weld-1 has a large breakdown' (our mechanic repairs it), 'Noah goes home' (for the rest "
-        "of that day), 'Noah is ill for 5 days', 'Noah leaves', '10 more rush orders' or 'an order "
+        "of that day), 'Noah is ill for 5 days', 'Noah leaves', 'hire 3 for Weld in the morning', "
+        "'10 more rush orders' or 'an order "
         "for 8 City bikes in red, due day 13' ('a rush order for ...'). When, if you want: 'day 8 "
         "at 10:00: weld-1 down for 4 hours'. Several times for several changes",
     )
