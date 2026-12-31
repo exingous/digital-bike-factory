@@ -3,6 +3,7 @@
 
 import { MINUTES_PER_DAY } from "./moves.ts";
 import type { Factory, Warehouse } from "./simulator.ts";
+import { partOf } from "./stock.ts";
 
 export type WarehouseAt = (minute: number) => Warehouse | undefined;
 
@@ -29,25 +30,40 @@ export function truckAt(warehouseAt: WarehouseAt, now: number) {
   };
 }
 
-/** The columns of the shelves that each material gets, from and until: the more m³ of it there were on the
- * first morning, the more. A colour of paint needs so little room that it has a small shelf of its own. */
+/** The columns of the shelves that each material gets, from and until: each at least one, and the more m³
+ * of it there were on the first morning, the more. The kinds of one part stand next to each other. A
+ * colour of paint needs so little room that it has a small shelf of its own. */
 export function columnsOf({ materials = [] }: Factory, begins: Warehouse, columns: number) {
+  const parts = materials.map(partOf);
+  const order = parts.map((_, number) => number);
+  order.sort((one, other) => parts.indexOf(parts[one]) - parts.indexOf(parts[other]));
   const m3 = begins.shelves.map((shelf, number) => (materials[number].colour ? 0 : shelf.m3));
-  const until = (number: number) => m3.slice(0, number).reduce((sum, one) => sum + one, 0);
-  const all = until(m3.length) || 1;
-  const at = (number: number) => Math.round((columns * until(number)) / all);
-  return m3.map((_, number): [from: number, until: number] => [at(number), at(number + 1)]);
+  const stored = order.filter((number) => !materials[number].colour);
+  const least = columns >= stored.length ? 1 : 0;
+  const all = m3.reduce((sum, one) => sum + one, 0) || 1;
+  const found: [from: number, until: number][] = [];
+  let [from, sure, sum] = [0, 0, 0];
+  for (const number of order) {
+    if (!materials[number].colour) sure += least;
+    sum += m3[number];
+    const until = sure + Math.round(((columns - least * stored.length) * sum) / all);
+    found[number] = [from, until];
+    from = until;
+  }
+  return found;
 }
 
 /** A place is empty, or this material lies there, or it is kept for what is on its way. */
 export type Place = { material: number; isThere: boolean } | undefined;
 
 /** Column by column, each from below. All places together hold what the whole warehouse holds, so they are
- * as full as it is. What has no room in the columns of its material lies where there is some. */
+ * as full as it is. What has no room in the columns of its material lies where there is some, if it may
+ * `spill`. Where parts come in kinds it may not: the empty shelf of one kind would look full. */
 export function onShelves(
   { holds, shelves }: Warehouse,
   columns: [from: number, until: number][],
   inTruck: number[] = [],
+  spill = true,
 ): Place[] {
   const most = Math.max(...columns.flat()) * LEVELS;
   const places: Place[] = Array.from({ length: most });
@@ -73,6 +89,6 @@ export function onShelves(
       { place: comes, places: fill(comes, all - there, columns[material]) },
     ];
   });
-  for (const { place, places } of left) fill(place, places, [0, most / LEVELS]);
+  if (spill) for (const { place, places } of left) fill(place, places, [0, most / LEVELS]);
   return places;
 }

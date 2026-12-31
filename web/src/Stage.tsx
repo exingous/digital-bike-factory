@@ -31,6 +31,7 @@ import { type Sign, sentence, signsOf } from "./words.ts";
  * pixels from the upper left corner of the picture. */
 export type Picture = {
   thingAt(x: number, y: number): string | undefined;
+  materialAt?(x: number, y: number): number | undefined; // whose shelves are there
   squareAt(x: number, y: number): Square | undefined; // maybe outside the map
   onScreen(thing: string): [x: number, y: number] | undefined;
 };
@@ -69,6 +70,7 @@ export function Stage(props: StageProps) {
   const picture = useRef<Picture>(null);
   const signs = useRef<HTMLDivElement>(null);
   const [chosen, setChosen] = useState<string>();
+  const [pointed, setPointed] = useState<number>(); // the material on whose shelves the mouse is
   const pressed = useRef<[x: number, y: number]>([0, 0]);
   const losses = useRef<number[]>([]);
   const [canvas, setCanvas] = useState(0); // which one
@@ -112,13 +114,15 @@ export function Stage(props: StageProps) {
   }, []);
   useLayoutEffect(placeSigns);
 
-  const thingAt = ({ clientX, clientY, currentTarget }: PointerEvent) => {
+  const spotIn = ({ clientX, clientY, currentTarget }: PointerEvent): [number, number] => {
     const { left, top } = currentTarget.getBoundingClientRect();
-    return picture.current?.thingAt(clientX - left + currentTarget.scrollLeft, clientY - top);
+    return [clientX - left + currentTarget.scrollLeft, clientY - top];
   };
+  const thingAt = (event: PointerEvent) => picture.current?.thingAt(...spotIn(event));
   const point = (event: PointerEvent) => {
     if (event.type === "pointermove" && event.buttons > 0) return; // somebody turns the factory
     setChosen(thingAt(event));
+    setPointed(picture.current?.materialAt?.(...spotIn(event)));
   };
   const press = (event: PointerEvent) => {
     pressed.current = [event.clientX, event.clientY];
@@ -184,7 +188,7 @@ export function Stage(props: StageProps) {
           {chosen === undefined || chosen === asked
             ? undefined
             : chosen === WAREHOUSE
-              ? warehouse && aboutWarehouse(factory, warehouse)
+              ? warehouse && aboutWarehouse(factory, warehouse, pointed)
               : sentence({ factory, moves, floor, warehouse }, chosen)}
         </Chooser>
       </div>

@@ -4,7 +4,7 @@
 
 import { cartsAt, exitSpot, type Point } from "./carts.ts";
 import { type Area, bikeOf, type Floor, type Machine, type Person, type State } from "./day.ts";
-import { drawWarehouse } from "./drawWarehouse.ts";
+import { drawKinds, drawWarehouse } from "./drawWarehouse.ts";
 import {
   BUSY,
   DARK,
@@ -32,13 +32,17 @@ import {
 import { type Focus, spotOf, tracksOf } from "./focus.ts";
 import { MINUTES_PER_DAY, type Moves, madeFor, type Order } from "./moves.ts";
 import type { Factory, Warehouse } from "./simulator.ts";
+import { hasKinds } from "./stock.ts";
 
 // The outer ring of the map is wall. Only a strip of it is shown, so that the squares are larger.
 const CUT = 0.9;
 const ROOM = 0.92; // the height of the break room, below the hall
 const STOCK = 0.86; // the height of the warehouse, above it
+const KINDS = 0.6; // and more for the kinds of parts, if there are some
+const stockOf = (factory: Factory) =>
+  factory.materials ? STOCK + (hasKinds(factory) ? KINDS : 0) : 0;
 /** Where the picture begins on the map. */
-const topOf = ({ materials }: Factory) => (materials ? CUT - STOCK : CUT);
+const topOf = (factory: Factory) => CUT - stockOf(factory);
 export const shape = (factory: Factory) => ({
   columns: factory.squares[0].length - 2 * CUT,
   rows: factory.squares.length - CUT - topOf(factory) + ROOM,
@@ -126,8 +130,13 @@ export function drawFloor(
   });
   drawBreakRoom(pen, factory, floor, size);
   const wide = (factory.squares[0].length - 1.9) * size;
-  const strip = [0.95 * size, (CUT - STOCK + 0.02) * size, wide, (STOCK - 0.12) * size] as const;
-  if (factory.materials) drawWarehouse(pen, factory, warehouse, [...strip]);
+  if (!factory.materials) return;
+  const [top, high] = [(topOf(factory) + 0.02) * size, (STOCK - 0.12) * size];
+  drawWarehouse(pen, factory, warehouse, [0.95 * size, top, wide, high]);
+  if (hasKinds(factory) && warehouse) {
+    const below = [0.95 * size, top + high + 0.06 * size, wide, (KINDS - 0.08) * size] as const;
+    drawKinds(pen, factory, warehouse, [...below]);
+  }
 }
 
 function drawBuilding(

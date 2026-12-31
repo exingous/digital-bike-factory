@@ -9,6 +9,14 @@ import { Model, placed, type Shape, type Spot } from "./shapes.ts";
 
 /** The radius for which the shape of a wheel is made. */
 const WHEEL = 0.094;
+/** How thick each tyre is: its radius seen across. */
+export const TYRE: Record<Tyre, number> = {
+  narrow: 0.0062,
+  deep: 0.0062,
+  city: 0.0112,
+  gravel: 0.0128,
+  knobby: 0.0142,
+};
 const CRANK = 0.042;
 
 /** When a part is on the bike: from the step of this name on. "loose": only before Weld. "stand": it
@@ -39,8 +47,8 @@ export function partShapes(isSimple: boolean): Record<Part["crowd"], Shape> {
   /** A ring that is flat to the sides: a deep rim, or the light side of a tyre. */
   const band = (role: Role, radius: number, high: number, wide: number) =>
     model().loop(role, [0, radius, high, wide], [0, 0, 0]);
-  /** `tyre`: its radius seen across. */
-  const wheel = (tyre: number, shape = model()): Shape => {
+  const wheel = (kind: Tyre, shape = model()): Shape => {
+    const tyre = TYRE[kind];
     const rim = WHEEL - 2 * tyre - 0.003;
     shape
       .ring("rubber", WHEEL - tyre, tyre, [0, 0, 0])
@@ -62,11 +70,11 @@ export function partShapes(isSimple: boolean): Record<Part["crowd"], Shape> {
       .gear("plain", 1, isSimple ? 6 : 14, 1, [0, 0, 0], 0.14)
       .done(),
     arc: model().ring("plain", 1, 0.07, [0, 0, 0], 0.5).done(),
-    "narrow wheel": wheel(0.0062),
-    "deep wheel": wheel(0.0062, band("dark", WHEEL - 0.011, 0.026, 0.009)),
-    "city wheel": wheel(0.0112),
-    "gravel wheel": wheel(0.0128, band("belt", WHEEL - 0.019, 0.011, 0.015)),
-    "knobby wheel": wheel(0.0142),
+    "narrow wheel": wheel("narrow"),
+    "deep wheel": wheel("deep", band("dark", WHEEL - 0.011, 0.026, 0.009)),
+    "city wheel": wheel("city"),
+    "gravel wheel": wheel("gravel", band("belt", WHEEL - 0.019, 0.011, 0.015)),
+    "knobby wheel": wheel("knobby"),
   };
 }
 
@@ -259,8 +267,8 @@ function wheels(parts: Parts, build: Build): void {
   }
 }
 
-const RING = { single: 0.024, hub: 0.024, road: 0.032, mountain: 0.025 };
-const COG = { single: 0.013, hub: 0.012, road: 0.022, mountain: 0.038 };
+export const RING = { single: 0.024, hub: 0.024, road: 0.032, mountain: 0.025 };
+export const COG = { single: 0.013, hub: 0.012, road: 0.022, mountain: 0.038 };
 
 function drive(parts: Parts, build: Build): void {
   const { bb, rear, drive: kind, second } = build;
@@ -328,7 +336,7 @@ function drive(parts: Parts, build: Build): void {
   }
 }
 
-const SADDLES = {
+export const SADDLES = {
   comfort: [0.07, 0.026, 0.052],
   sport: [0.082, 0.017, 0.038],
   small: [0.056, 0.02, 0.034],
