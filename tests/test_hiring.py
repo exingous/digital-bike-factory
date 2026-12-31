@@ -12,7 +12,14 @@ from bikefactory.factory import DataError, Factory, load_factory
 from bikefactory.orders import MINUTES_PER_DAY, bikes_in_a_row
 from bikefactory.rules import RuleName, method_called
 from bikefactory.runs import Runs
-from bikefactory.simulator import FewerLeftEvent, JobEvent, LeavesEvent, Simulation
+from bikefactory.simulator import (
+    AskedForEvent,
+    FewerLeftEvent,
+    IllEvent,
+    JobEvent,
+    LeavesEvent,
+    Simulation,
+)
 from bikefactory.whatif import try_out
 
 DATA = Path(__file__).parents[1] / "data"
@@ -26,6 +33,13 @@ def played(factory: Factory, days: int, *changes: str, rule: RuleName = "expert"
     return simulation
 
 
+def daily_wages(run: Simulation) -> dict[int, int]:
+    """In cents, by the day."""
+    entries = run.entries()
+    assert entries
+    return {o.minute // MINUTES_PER_DAY + 1: -o.cents for o in entries if o.reason == "wages"}
+
+
 def soon(factory: Factory) -> Factory:
     """The same, but new people start after one week: a short run is enough."""
     assert factory.hiring
@@ -34,20 +48,36 @@ def soon(factory: Factory) -> Factory:
 
 
 def test_a_hire_is_paid_when_asked_and_the_wages_begin_six_weeks_later() -> None:
-    run = played(FACTORY, 40, "day 6: hire 2 for Weld in the morning")
+    run = played(FACTORY, 40, "day 6: hire 20 for Weld in the evening")
     entries = run.entries()
     assert entries
-    # $4,700 for each of the two, on the morning of day 6.
+    # $4,700 for each of the 20, on the morning of day 6.
     hiring = [(one.minute, one.cents) for one in entries if one.reason == "hiring"]
-    assert hiring == [(5 * MINUTES_PER_DAY, -2 * 470_000)]
+    assert hiring == [(5 * MINUTES_PER_DAY, -20 * 470_000)]
     wages = {o.minute // MINUTES_PER_DAY + 1: -o.cents for o in entries if o.reason == "wages"}
-    # Day 6 + 6 weeks of 5 days is day 36. From then on: 2 people x 8 hours x $30 more a day.
+    # Day 6 + 6 weeks of 5 days is day 36. From then on: 20 people x 8 hours x $30 more a day.
     assert {wages[day] for day in range(1, 36)} == {wages[1]}
-    assert {wages[day] for day in range(36, 41)} == {wages[1] + 2 * 8 * 3000}
-    # Nobody new does anything before that morning, and afterwards they do.
-    jobs = [event for event in run.log() if isinstance(event, JobEvent)]
-    new = [event.minute for event in jobs if event.trio.worker in ("Worker 1", "Worker 2")]
-    assert new and min(new) >= 35 * MINUTES_PER_DAY
+    assert {wages[day] for day in range(36, 41)} == {wages[1] + 20 * 8 * 3000}
+    # Nobody new does anything before that morning, and afterwards only in the evening, which begins
+    # 8 hours after the opening. Some of them are ill now and then, as others are.
+    new = {f"Worker {number}" for number in range(1, 21)}
+    jobs = [e for e in run.log() if isinstance(e, JobEvent) and e.trio.worker in new]
+    assert jobs and min(e.minute for e in jobs) >= 35 * MINUTES_PER_DAY + 8 * 60
+    assert all(e.minute % MINUTES_PER_DAY >= 8 * 60 for e in jobs if e.what == "start")
+    assert any(isinstance(e, IllEvent) and e.worker in new for e in run.log())
+
+
+def test_who_is_hired_knows_all_that_a_station_needs_for_the_step() -> None:
+    mega = load_factory(DATA / "mega-factory.json")
+    file = soon(FACTORY)
+    lessons = load_factory(DATA / "factory-with-lessons.json").lessons
+    factory = mega.model_copy(update={"hiring": file.hiring, "lessons": lessons})
+    # Every station of the mega factory that fits a drivetrain also assembles, in one go.
+    run = played(factory, 8, "day 1: hire 3 for Drivetrain in the evening")
+    speeds = run.speeds()
+    assert all({"Drivetrain", "Assemble"} <= set(speeds[f"Worker {n}"]) for n in (1, 2, 3))
+    jobs = {event.trio.worker for event in run.log() if isinstance(event, JobEvent)}
+    assert {"Worker 1", "Worker 2", "Worker 3"} <= jobs
 
 
 def test_somebody_new_knows_the_step_asked_for_is_slow_at_first_and_gets_faster() -> None:
@@ -103,6 +133,34 @@ def test_no_step_loses_its_last_person_and_the_run_says_how_many_left() -> None:
     assert {step for name in stayed for step in run.speeds()[name]} == {
         step for name in morning for step in before[name]
     }
+
+
+def test_the_wages_stay_right_when_a_week_of_seasonal_people_begins() -> None:
+    everything = load_factory(DATA / "factory-with-everything.json")
+    factory = everything.model_copy(update={"hiring": FACTORY.hiring})
+    # Day 6 is a Monday: the seasonal people of that week come the same morning.
+    run = played(factory, 10, "day 6: 3 fewer in the morning")
+    gone = {event.worker for event in run.log() if isinstance(event, LeavesEvent)}
+    assert len(gone) == 3
+    assert any(isinstance(event, AskedForEvent) for event in run.log())
+    wages = daily_wages(run)
+    assert [wages[day] for day in range(1, 11)] == 5 * [wages[1]] + 5 * [wages[1] - 3 * 24_000]
+    later = [e for e in run.log() if isinstance(e, JobEvent) and e.minute >= 5 * MINUTES_PER_DAY]
+    assert later and not gone & {event.trio.worker for event in later}
+
+
+def test_the_wages_stay_right_to_the_cent_in_a_long_run() -> None:
+    changes = "day 1: hire 3 for Weld in the morning", "day 40: 2 fewer in the evening"
+    run = Runs(FACTORY, "tuning").long_run(1, 12)
+    played_on = dataclasses.replace(run, changes=changes).start()
+    played_on.play(method_called("expert", FACTORY).rule)
+    wages = daily_wages(played_on)
+    # 8 hours x $30. The three start on day 31, and the two leave on day 40.
+    more = {day: 3 if day > 30 else 0 for day in range(1, 61)}
+    fewer = {day: 2 if day >= 40 else 0 for day in range(1, 61)}
+    assert [wages[day] for day in range(1, 61)] == [
+        wages[1] + (more[day] - fewer[day]) * 24_000 for day in range(1, 61)
+    ]
 
 
 def test_a_factory_that_may_hire_and_does_not_plays_as_before() -> None:

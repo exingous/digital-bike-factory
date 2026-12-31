@@ -189,7 +189,9 @@ fn illnesses_of_new(file: &Value, days: u64, whose: &str) -> Vec<Illness> {
     all
 }
 
-/// What somebody new for this step and shift can do, for each step: at `speed`, or not at all.
+/// What somebody new for this step and shift can do, for each step: at `speed`, or not at all. That is the
+/// step asked for, every step without which a machine can't be worked at for it, and `others` steps in all if
+/// there is room.
 pub fn skills_of_new(
     factory: &Factory,
     floor: &Floor,
@@ -204,11 +206,24 @@ pub fn skills_of_new(
         let knows = |&&one: &&usize| workers[one].speeds[step].is_some();
         team.iter().filter(knows).count()
     };
+    // A large machine that does its steps in one go needs somebody who knows all of them (D-063).
+    let needed = |one: usize| {
+        one == step
+            || floor.machines.iter().enumerate().any(|(place, machine)| {
+                let steps = factory.steps_of(place, machine);
+                let in_one_go = factory
+                    .large(place)
+                    .is_some_and(|large| large.numbers.in_one_go);
+                in_one_go && steps.contains(&step) && steps.contains(&one)
+            })
+    };
     let mut steps: Vec<usize> = (0..factory.numbers.places.len()).collect();
-    // The one asked for first, then those that the fewest know. Of equal ones the earlier step.
-    steps.sort_by_key(|&one| (one != step, know(one)));
+    // The one asked for first, then what goes with it, then those that the fewest know. Of equal ones the
+    // earlier step.
+    steps.sort_by_key(|&one| (one != step, !needed(one), know(one)));
+    let goes_with_it = steps.iter().filter(|&&one| needed(one)).count();
     let mut speeds = vec![None; steps.len()];
-    for &step in steps.iter().take(1 + others) {
+    for &step in steps.iter().take((1 + others).max(goes_with_it)) {
         speeds[step] = Some(speed);
     }
     Worker { shift, speeds }
@@ -219,23 +234,33 @@ pub fn skills_of_new(
 pub fn who_leaves(factory: &Factory, floor: &Floor, shift: Shift) -> Option<usize> {
     let team = team(factory, floor, shift);
     let knows = |one: usize, step: usize| factory.numbers.workers[one].speeds[step].is_some();
-    // A step that only large machines do takes several people at once (D-063).
-    let needed = |step: usize| {
-        let machines = floor.machines.iter().enumerate();
-        let do_it =
-            machines.filter(|(place, machine)| factory.steps_of(*place, machine).contains(&step));
-        do_it
-            .map(|(place, _)| factory.people_needed(place))
-            .min()
-            .unwrap_or(1)
+    let can_work =
+        |one: usize, place: usize, step: usize| factory.speed_at(place, one, step).is_some();
+    // Each step that each machine does, with how many of the team can work there at it.
+    let machines = floor.machines.iter().enumerate();
+    let posts: Vec<(usize, usize, usize)> = machines
+        .flat_map(|(place, machine)| {
+            let steps = factory.steps_of(place, machine).iter();
+            steps.map(move |&step| (place, step))
+        })
+        .map(|(place, step)| {
+            let able = team.iter().filter(|&&one| can_work(one, place, step));
+            (place, step, able.count())
+        })
+        .collect();
+    // Can the shift still run some machine at this step, also without this person? A large one takes several
+    // (D-063).
+    let is_run = |step: usize, without: Option<usize>| {
+        posts.iter().any(|&(place, its_step, able)| {
+            let is_one_less = || without.is_some_and(|one| can_work(one, place, step));
+            its_step == step && able - usize::from(is_one_less()) >= factory.people_needed(place)
+        })
     };
     let can_go = |&one: &usize| {
-        let mut steps = (0..factory.numbers.places.len()).filter(|&step| knows(one, step));
-        steps.all(|step| {
-            let others = team
-                .iter()
-                .filter(|&&other| other != one && knows(other, step));
-            others.count() >= needed(step)
+        (0..factory.numbers.places.len()).all(|step| {
+            let is_still_known = || team.iter().any(|&other| other != one && knows(other, step));
+            let keeps_it_running = || !is_run(step, None) || is_run(step, Some(one));
+            (!knows(one, step) || is_still_known()) && keeps_it_running()
         })
     };
     // The later the place, the later that person came.

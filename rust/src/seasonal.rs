@@ -162,7 +162,6 @@ pub fn from_score(factory: &Factory, asked: WeekOfShift, score: f64) -> usize {
     (share * everybody(factory, asked) as f64).round() as usize
 }
 
-/// How long those who work are there in a week, all together.
 /// Without those who were let go (D-078).
 fn still_here(mut works: Vec<bool>, floor: &Floor) -> Vec<bool> {
     for (works, &has_left) in works.iter_mut().zip(&floor.has_left) {
@@ -171,6 +170,7 @@ fn still_here(mut works: Vec<bool>, floor: &Floor) -> Vec<bool> {
     works
 }
 
+/// How long those who work are there in a week, all together.
 fn minutes_a_week(factory: &Factory, works: &[bool]) -> f64 {
     let there = factory.numbers.workers.iter().zip(works);
     let there = there.filter(|(_, works)| **works);

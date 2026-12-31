@@ -133,7 +133,7 @@ pub struct Entry {
 
 impl Reason {
     /// Each reason with its name, in the order of the enum.
-    pub const ALL: [(Reason, &str); 25] = [
+    pub const ALL: [(Reason, &str); 26] = [
         (Reason::Sale, "sale"),
         (Reason::Materials, "materials"),
         (Reason::Late, "late"),
@@ -446,20 +446,25 @@ impl MoneyNumbers {
     /// last day.
     fn of_each_day(&self, log: &[Event], until: u64, open_minutes: u64) -> Vec<Entry> {
         let each_day = &self.each_day;
+        // Who came and who left, once: the log of a long run is far too long to read it for each day.
+        let team_changes: Vec<(u64, i64)> = log
+            .iter()
+            .filter_map(|event| match event.what {
+                What::Joins { a_day, .. } => Some((event.minute, a_day as i64)),
+                What::Leaves { a_day, .. } => Some((event.minute, -(a_day as i64))),
+                _ => None,
+            })
+            .collect();
         let on = |day| {
             let morning = day * MINUTES_PER_DAY;
-            let of_new = |event: &Event| match event.what {
-                What::Joins { a_day, .. } if event.minute <= morning => Some(a_day),
-                _ => None,
-            };
-            let new: u64 = log.iter().filter_map(of_new).sum();
-            let of_gone = |event: &Event| match event.what {
-                What::Leaves { a_day, .. } if event.minute <= morning => Some(a_day),
-                _ => None,
-            };
-            let gone: u64 = log.iter().filter_map(of_gone).sum();
+            let since = team_changes
+                .iter()
+                .filter(|&&(minute, _)| minute <= morning);
+            let wages = each_day
+                .wages
+                .saturating_add_signed(since.map(|&(_, more)| more).sum());
             let in_a_day = [
-                (Reason::Wages, each_day.wages + new - gone),
+                (Reason::Wages, wages),
                 (Reason::Rent, each_day.rent),
                 (Reason::WearOfTheMachines, each_day.wear_of_the_machines),
                 (Reason::InsuranceAndOffice, each_day.insurance_and_office),
