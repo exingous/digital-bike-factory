@@ -122,8 +122,8 @@ function saddles({ saddle: { kind } }: Build): Model {
   ]) {
     model
       .box("steel", [0.014, y - TOP, 0.014], [0, TOP, z])
-      .rod(SADDLE[kind], [-long / 2, y, z], [long / 2, y, z], wide / 2, 10, wide / 7)
-      .ball(SADDLE[kind], wide / 2, [-long / 2, y, z], [0.6, 1, 1], 10);
+      .ball(SADDLE[kind], wide / 2, [-long / 5, y, z], [1.1, 0.45, 1], 12)
+      .rod(SADDLE[kind], [-long / 5, y, z], [long / 2, y, z], wide / 5, 8, wide / 10);
   }
   return model;
 }
