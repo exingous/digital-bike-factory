@@ -61,13 +61,19 @@ class Run:
     past_jobs: bikefactory_core.PastJobs | None = None  # from which speeds are known at the start
     illnesses: tuple[Ill, ...] = ()
     seasons_of_weeks: tuple[int, ...] | None = None  # only a long run: rust/src/long_run.rs
+    world: "bikefactory_core._World | None" = None  # what will happen in it: rust/src/world.rs
 
     def start(self) -> Simulation:
         """The run at its first choice. Each call begins again from the first morning."""
         what_comes = self.days, self.variation, self.breakdowns, self.season, self.days_with_orders
         from_the_boss = self.changes, self.whose_luck, self.past_jobs
         return Simulation(
-            self.factory, *what_comes, *from_the_boss, self.illnesses, self.seasons_of_weeks
+            self.factory,
+            *what_comes,
+            *from_the_boss,
+            self.illnesses,
+            self.seasons_of_weeks,
+            self.world,
         )
 
 
@@ -222,6 +228,7 @@ def _named(
         whose_luck,
         illnesses=named_illnesses(factory, made.illnesses()),
         seasons_of_weeks=_tuple_or_none(made.seasons_of_weeks()),
+        world=made.world(),
     )
 
 

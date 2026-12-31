@@ -599,6 +599,9 @@ OPEN_TRAININGS: str  # the environment variable that says how many trainings are
 class PoolError(RuntimeError):
     """A test run asked for during training, or a training run outside of it."""
 
+# What happens in the world of a long run (src/world.rs). Python only hands it back.
+_World = dict[str, object]
+
 class MadeUpRun:
     """One that nobody has played yet (src/made_up.rs). Raises PoolError. `days`: with orders."""
 
@@ -619,6 +622,11 @@ class MadeUpRun:
     def season(self) -> int:
         """What it brings, in percent of what is usual (src/seasons.rs)."""
     def seasons_of_weeks(self) -> list[int] | None: ...
+    def world(self) -> _World | None:
+        """What happens in the world of a long run (src/world.rs), for `Simulation`."""
+    def surprises(self) -> list[tuple[int, str, int]]:
+        """Of each thing that happens: the week from 1, "demand" or "large order", and how large, in
+        percent or days of orders. For whoever judges a run afterwards."""
     def percents(self) -> list[list[int]]: ...
     def breakdowns(self) -> list[_Breakdown]: ...
     def illnesses(self) -> list[tuple[int, int, int]]:
@@ -882,7 +890,10 @@ class Simulation:
         plan: _Plan,
         changes: Changes | None,
         past_jobs: PastJobs | None,
+        world: _World | None = None,
     ) -> None: ...
+    def what_happened(self) -> list[tuple[int, str]]:
+        """What has happened in the world by now: the week, from 1, and what."""
     def copy(self) -> Simulation: ...
     def now(self) -> int: ...
     def season(self) -> int:

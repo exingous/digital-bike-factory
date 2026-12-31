@@ -38,6 +38,10 @@ A run of more than 13 weeks is summed up by quarter. Its events are not kept, th
 `--show-week N` plays week N again from its Monday, which gives the same, and says what happened day by day.
 `--order` and `--save` are for runs of up to 13 weeks.
 
+With `--factory data/factory-with-surprises.json` the world also changes without a word in a long run:
+demand jumps for good, or one customer orders days of work at once. Nobody is told before; `run` and
+`money` list afterwards what happened and when.
+
 ## Open one in an empty hall
 
 ```sh

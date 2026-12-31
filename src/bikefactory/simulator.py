@@ -692,6 +692,7 @@ class Simulation:
         past_jobs: bikefactory_core.PastJobs | None = None,
         illnesses: Sequence[Ill] = (),
         seasons_of_weeks: Sequence[int] | None = None,
+        world: "bikefactory_core._World | None" = None,
     ) -> None:
         """Whoever chooses knows that only the first `days_with_orders` days can bring orders.
         `None`: all of them can, also those that turn out to bring none.
@@ -703,12 +704,16 @@ class Simulation:
         `past_jobs`: they show how fast people are, where nobody was told (`runs.past_jobs`).
 
         `seasons_of_weeks`: only for a long run (rust/src/long_run.rs), which is over on its last
-        day whatever is left. Then nobody who chooses knows when that is."""
+        day whatever is left. Then nobody who chooses knows when that is.
+
+        `world`: what happens in the world of a long run, of which nobody is told."""
         what_comes = days, variation, breakdowns, season, days_with_orders, illnesses
         numbers = run_for_rust(factory, *what_comes, seasons_of_weeks)
         of_plan = numbers["plan"]["days"], numbers["plan"]["days_with_orders"]
         of_the_boss = _of_the_boss(factory, changes, of_plan, whose_luck)
-        core = bikefactory_core.Simulation(**numbers, changes=of_the_boss, past_jobs=past_jobs)
+        core = bikefactory_core.Simulation(
+            **numbers, changes=of_the_boss, past_jobs=past_jobs, world=world
+        )
         factory = _with_what_is_new(factory, of_the_boss)
         self._begin(factory, core, weeks_of_orders(days), lambda: days)
 
@@ -787,6 +792,10 @@ class Simulation:
         """What it brings, in percent of what is usual (D-072). Everybody who runs the factory knows
         it, and nothing else about the orders to come. 100 where they don't go up and down."""
         return self._core.season()
+
+    def what_happened(self) -> list[tuple[int, str]]:
+        """What has happened in the world by now: the week, from 1, and what (rust/src/world.rs)."""
+        return self._core.what_happened()
 
     def all_that_is_known(self) -> str:
         """To compare two runs: everything that whoever chooses can know now."""

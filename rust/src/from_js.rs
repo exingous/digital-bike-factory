@@ -23,6 +23,7 @@ use crate::simulator::Plan;
 use crate::stays::StayRules;
 use crate::stock::{MaterialNumbers, StockNumbers};
 use crate::value::Value;
+use crate::world::{Sometimes, SurpriseNumbers};
 use wasm_bindgen::convert::TryFromJsValue;
 use wasm_bindgen::prelude::*;
 
@@ -247,7 +248,19 @@ by_name!(LuckNumbers {
     step_time_variation_percent,
     machines,
     breakdowns
-} or none { orders_vary, illness });
+} or none { orders_vary, illness, surprises });
+by_name!(SurpriseNumbers {
+    demand_jumps,
+    large_orders,
+    orders_watched_weeks,
+    taken_for_chance_percent,
+    models,
+    colours
+});
+by_name!(Sometimes {
+    once_in_weeks,
+    size
+});
 by_name!(OrdersVary {
     season_percent,
     week_percent,
@@ -312,6 +325,16 @@ impl FromJs for u64 {
             return Err(format!("{number} is not a whole number from 0 up"));
         }
         Ok(number as u64)
+    }
+}
+
+impl FromJs for i64 {
+    fn from_js(value: &JsValue) -> Result<i64, String> {
+        let number = f64::from_js(value)?;
+        if number.fract() != 0.0 || number.abs() > 9_007_199_254_740_991.0 {
+            return Err(format!("{number} is not a whole number"));
+        }
+        Ok(number as i64)
     }
 }
 

@@ -239,6 +239,7 @@ impl PastOrders {
             season: USUAL,
             seasons_of_weeks: None,
             surprises: Surprises::default(),
+            world: Default::default(),
             whose: format!("own orders {luck}"), // of the machines that are bought
             orders: self.orders.clone(),
         }
