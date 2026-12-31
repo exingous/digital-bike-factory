@@ -3,7 +3,7 @@ genetic algorithm and the neural network need."""
 
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -439,24 +439,35 @@ def _save(path: Path, content: Mapping[str, object]) -> None:
 
 
 def expert_for(factory: Factory) -> Method:
-    """The expert rule as tuned for this factory, if a file beside EXPERT_FILE has settings for
-    exactly it; else the published ones, and whoever uses them says so."""
+    """The expert rule as tuned for this factory: see `_made_for`."""
+    return _made_for(factory, EXPERT_FILE, load_expert)
+
+
+def _made_for(factory: Factory, usual: Path, load: Callable[[Path], Method]) -> Method:
+    """The one that was made for exactly this factory, if a file beside `usual` has it, like
+    data/network-factory-with-everything.json. Else the usual one, and whoever uses it says so."""
     fingerprint = factory_fingerprint(factory)
-    for path in sorted(EXPERT_FILE.parent.glob("expert-rule-*.json")):
-        method = load_expert(path)
+    for path in sorted(usual.parent.glob(f"{usual.stem}-*.json")):
+        if path.name.startswith(COURSE_FILE.stem):  # how one learned: no network to play with
+            continue
+        method = load(path)
         if method.made_for == fingerprint:
             return method
-    return load_expert()
+    return load(usual)
 
 
 def method_called(name: RuleName, factory: Factory | None = None) -> Method:
-    """`factory`: the one that it will play, for the expert rule that was tuned for it."""
+    """`factory`: the one that it will play, for who was tuned for it or learned in it."""
     if name == "expert":
         return load_expert() if factory is None else expert_for(factory)
     if name == "genetic":
-        return load_genetic()
+        return load_genetic() if factory is None else _made_for(factory, GENETIC_FILE, load_genetic)
     if name == "network":
         if NETWORK_FILE.exists():
-            return load_network()
+            return (
+                load_network()
+                if factory is None
+                else _made_for(factory, NETWORK_FILE, load_network)
+            )
         return Method(ABOUT[name].title, new_network(seed=1), seed=1, has_learned=False)
     return Method(ABOUT[name].title, name)

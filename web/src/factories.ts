@@ -1,10 +1,11 @@
 // The two factories of the website (D-062): a small one, and a mega factory. The file and the models of the
 // second one only come for those who open it.
 
-import smallData from "../../data/factory.json?url";
+import baseData from "../../data/factory.json?url";
 import megaData from "../../data/mega-factory.json?url";
 import type { FactoryFile } from "./create/file.ts";
 import smallFile from "./files/factory.json?url";
+import smallData from "./files/factory-file.json?url";
 import megaFile from "./files/mega-factory.json?url";
 import type { Factory, Method } from "./simulator.ts";
 import { type Game, read, Weeks } from "./weeks.ts";
@@ -26,7 +27,7 @@ export const SIZES: { size: Size; inTitle: string; file: string; data: string[];
       size: "mega",
       inTitle: "mega bike factory",
       file: megaFile,
-      data: [smallData, megaData],
+      data: [baseData, megaData],
       first: "expert",
     },
   ];
@@ -59,8 +60,12 @@ export async function open(
   choice: { week: number; who?: string | null },
   isWanted = () => true,
 ): Promise<Shown | undefined> {
-  // A network or a genetic algorithm only knows the factory that it learned in (D-060).
-  const methods = size === "small" ? all : all.filter(({ name }) => name === "expert");
+  // A network or a genetic algorithm only knows the factory that it learned in (D-060). And the expert rule was
+  // tuned for the small one: any other gets it as published.
+  const methods =
+    size === "small"
+      ? all.map(({ inSmall, ...method }) => ({ ...method, ...inSmall }))
+      : all.filter(({ name }) => name === "expert");
   const weeks = new Weeks(factory, methods);
   const who = methods.find(({ name }) => name === choice.who)?.name ?? about(size).first;
   const first = await weeks.play({ week: weeks.first(choice.week), who }, isWanted);

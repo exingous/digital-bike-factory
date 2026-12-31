@@ -20,7 +20,7 @@ from typing import Any
 import bikefactory_core
 import pytest
 from random_days import m3_when_full
-from what_happened import money_at, numbers_at, play
+from what_happened import Played, money_at, numbers_at, play
 
 from bikefactory.aim import aim
 from bikefactory.cli import main
@@ -29,13 +29,14 @@ from bikefactory.genetic import JUDGING_WEEKS, begin_evolution, duel, evolve
 from bikefactory.learning import UNSEEN_WEEKS, Training, begin, learn, load_training
 from bikefactory.orders import MINUTES_PER_DAY, orders_in_a_row
 from bikefactory.rules import (
+    COURSE_FILE,
+    NETWORK_FILE,
     Network,
     RuleName,
     learned_from_few,
     learned_in,
     load_expert,
-    load_genetic,
-    load_network,
+    method_called,
 )
 from bikefactory.runs import Runs
 from bikefactory.runs import training as training_runs
@@ -50,6 +51,7 @@ from bikefactory.simulator import (
 from bikefactory.stock import kinds
 from bikefactory.studio import PatientServer, Room, room_server
 from bikefactory.text import amount, duration
+from bikefactory.website_files import FACTORY, MEGA_FACTORY, learned_here
 
 ROOT = Path(__file__).parents[1]
 CHROMES = [
@@ -59,6 +61,9 @@ CHROMES = [
 ]
 
 NETWORK, EXPERT = "Neural network", "Expert rule"
+# Where the page begins: Wednesday of the second week, at 15:45.
+DAY = 7
+START = DAY * MINUTES_PER_DAY + 7 * 60 + 45
 
 # Written into the page. It does the steps, and sends what the visitor saw after each of them.
 VISITOR = """
@@ -213,28 +218,54 @@ def visit(
 
 
 def rows(
-    week: int, names: dict[RuleName | int, str], day: int, file: str = "factory.json"
+    week: int, names: dict[RuleName | int, str], day: int, file: Path = FACTORY
 ) -> list[list[str]]:
     """The table of the page at 15:45 on this day, from Python's simulator. A number is a generation
     of the published training."""
-    run = Runs(load_factory(ROOT / "data" / file), "website").run(week)
-    morning = day * MINUTES_PER_DAY
-    now = morning + 7 * 60 + 45
+    run = Runs(load_factory(ROOT / file), "website").run(week)
     table = []
     for name, title in names.items():
         if isinstance(name, int):
             this = play(run, "network", Network(published_training().generations[name].numbers))
         else:
             this = play(run, name)
-        [counted] = numbers_at(this, [(morning, now)])
-        earned = amount(money_at(this, now).total(), "$", 0)
-        today = [str(counted[what]) for what in ("finished", "late")]
-        table.append([title, earned, *today])
+        table.append([title, *cells(this, day)])
     return table
 
 
+def cells(this: Played, day: int) -> list[str]:
+    """What stands in the line of one of them: the money, then the reputation and how full the
+    warehouse is if the factory has them, and the bikes finished and late."""
+    factory = this.simulation.factory
+    morning = day * MINUTES_PER_DAY
+    now = morning + 7 * 60 + 45
+    earned = money_at(this, now).total()
+    between = []
+    if factory.reputation:
+        weeks = this.simulation.reputation()
+        assert weeks
+        between.append(f"{round(weeks[day // 5].reputation, 2):g}%")
+    if factory.stock:
+        m3 = {kind.name: kind.m3_for_1 for kind in kinds(factory)}
+        there = 0.0
+        for event in this.simulation.log():
+            if isinstance(event, UsedEvent) and event.minute <= now:
+                there -= event.amount * m3[event.material]
+                earned -= event.amount  # what is left is still worth what it cost (D-065)
+            if isinstance(event, DeliveryEvent) and event.what == "bought":
+                there += (
+                    (event.delivery.arrives <= now)
+                    * event.delivery.amount
+                    * m3[event.delivery.material]
+                )
+        between.append(f"{there / factory.stock.warehouse_m3:.0%}")
+    [counted] = numbers_at(this, [(morning, now)])
+    today = [str(counted[what]) for what in ("finished", "late")]
+    return [amount(earned, "$", 0), *between, *today]
+
+
 def published_training() -> Training:
-    file = ROOT / "data/network-training.json"
+    file = ROOT / learned_here(COURSE_FILE)
     return Training.model_validate_json(file.read_text("utf-8"))
 
 
@@ -248,9 +279,8 @@ def test_the_first_page_plays_by_itself_and_says_what_the_network_brings(website
 
     [first] = visit(website, "?week=1", steps, "--disable-3d-apis", is_calm=False)
 
-    factory = load_factory(ROOT / "data/factory.json")
-    rules = [load_network(ROOT / "data/network.json").rule]
-    rules += [load_expert(ROOT / "data/expert-rule.json").rule]
+    factory = load_factory(ROOT / FACTORY)
+    rules = [method_called(name, factory).rule for name in ("network", "expert")]
     # The first 100 weeks that visitors can watch, played by both. Nobody learned from them.
     network, expert = play_many(Runs(factory, "website").started(range(1, 101)), rules)
     gaps = [aim(one) - aim(other) for one, other in zip(network, expert, strict=True)]
@@ -260,7 +290,71 @@ def test_the_first_page_plays_by_itself_and_says_what_the_network_brings(website
         assert "about as much as the expert rule" in first["about"]
     else:
         word = "more" if more > 0 else "less"
-        assert f"it earns ${abs(more):,.0f} {word} than the expert rule" in first["about"]
+        said = f"Each week it earns ${abs(more):,.0f} {word} than the expert rule."
+        assert said in first["about"]
+
+
+def test_the_final_test_on_the_page_has_the_numbers_of_the_report_of_the_judge(
+    website: Path,
+) -> None:
+    steps = """
+      await until(isPlayed);
+      [...document.querySelectorAll("button")]
+        .find((it) => it.textContent === "See the final test").click();
+      await until(() => one(".final li"));
+      for (const label of document.querySelectorAll(".final label")) {
+        label.querySelector("input").click();
+        await pause(0.2);
+        const texts = (name) =>
+          [...document.querySelectorAll(name)].map((it) => it.textContent.replace("−", "-"));
+        const [ring, first] = [".ring", ".dots .ours"].map((name) => one(name).getAttribute("cx"));
+        seen.push({ said: texts(".final li"), averages: texts(".dots .value"),
+          dots: texts(".dots circle title"), isRingOnTheFirst: ring === first });
+      }
+    """
+
+    shown = visit(website, "?week=1", steps, "--disable-3d-apis")
+
+    # What `bikefactory judge` wrote about the same test, in its own words and tables.
+    report = ROOT / f"results/final-comparison-{FACTORY.stem}.md"
+    table = [
+        [cell.strip().strip("*") for cell in line.strip("|\n").split("|")]
+        for line in report.read_text("utf-8")
+        .split("## The 10 neural networks before")[0]
+        .split("\n")
+        if line.startswith("|")
+    ]
+    pairs = [
+        ("10 neural networks", "expert rule", "The networks", "the expert rule"),
+        ("10 genetic algorithms", "expert rule", "The genetic algorithms", "the expert rule"),
+        ("10 neural networks", "10 genetic algorithms", "The networks", "the genetic algorithms"),
+    ]
+    for kind, column, page in zip(("normal", "calm", "hard"), (1, 3, 5), shown, strict=True):
+        said = []
+        for first, second, who, whom in pairs:
+            [row] = [row for row in table if row[:3] == [kind, first, second]]
+            gap, margin = row[3].lstrip("+-").split(" ± ")
+            if row[-1] == "tie":
+                said.append(
+                    f"{who} and {whom}: a tie. The gap of {gap} ± {margin} a week can be luck."
+                )
+            else:
+                word = {"win": "more", "loss": "less"}[row[-1]]
+                said.append(f"{who} earn {gap} a week {word} than {whom} (± {margin}).")
+        assert page["said"] == said, kind
+        expert = [row[column] for row in table if row[0] == "expert rule"]
+        averages = [row[column] for row in table if row[0] == "average of the 10"]
+        assert page["averages"] == [*averages, *expert], kind
+        each = [
+            f"Number {number}: {row[column]} a week"
+            for who in ("neural network", "genetic algorithm")
+            for number in range(1, 11)
+            for row in table
+            if row[0].removesuffix(" (published)") == f"{who} {number}"
+        ]
+        assert page["dots"] == [*each, f"{expert[0]} a week"], kind
+        # The ring is on the network that runs the factory: number 1, as the report says.
+        assert page["isRingOnTheFirst"], kind
 
 
 def test_the_tour_points_at_four_buttons_and_never_comes_back_once_closed(website: Path) -> None:
@@ -327,8 +421,8 @@ def test_a_visitor_changes_who_runs_the_factory_and_the_week_but_not_the_view(
     first, turned, weak, new_week, back = visit(website, "?week=1&view=3d", steps)
 
     assert {step["picture"] for step in (first, turned, weak, new_week, back)} == {"in-3d"}
-    assert first["now"] == "Wednesday of week 1 15:45"
-    assert first["rows"] == rows(1, {"network": NETWORK, "expert": EXPERT}, day=2)
+    assert first["now"] == "Wednesday of week 2 15:45"
+    assert first["rows"] == rows(1, {"network": NETWORK, "expert": EXPERT}, DAY)
     # Whoever looks at a weak rule sees next to it what a strong one does (D-043).
     names: dict[RuleName | int, str] = {
         "closest-deadline": "Closest deadline first",
@@ -369,9 +463,9 @@ def test_a_visitor_switches_to_the_mega_factory_which_only_comes_then_and_back(
     assert len({name for name in after if own.search(name)}) == 2  # its file and its machines
     assert starts["title"].endswith("is run by the expert rule")
     assert starts["about"].startswith("It is starting")
-    assert mega["rows"] == rows(1, {"expert": EXPERT}, 2, "mega-factory.json")
+    assert mega["rows"] == rows(1, {"expert": EXPERT}, DAY, MEGA_FACTORY)
     assert "No neural network has learned here yet" in mega["about"]
-    assert small["rows"] == rows(1, {"network": NETWORK, "expert": EXPERT}, 2)
+    assert small["rows"] == rows(1, {"network": NETWORK, "expert": EXPERT}, DAY)
 
 
 def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_same_minute(
@@ -410,10 +504,10 @@ def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_sam
     trained, earlier, untrained, at_the_end = visit(website, "?week=1", steps, "--disable-3d-apis")
 
     # The trained one is the published network, and next to it stands how it began.
-    assert trained["rows"] == rows(1, {"network": "Trained", 0: "Untrained"}, day=2)
+    assert trained["rows"] == rows(1, {"network": "Trained", 0: "Untrained"}, DAY)
     names: dict[RuleName | int, str] = {middle: f"Generation {middle}", "network": "Trained"}
-    assert earlier["rows"] == rows(1, names, day=2)
-    assert trained["now"] == earlier["now"] == "Wednesday of week 1 15:45"
+    assert earlier["rows"] == rows(1, names, DAY)
+    assert trained["now"] == earlier["now"] == "Wednesday of week 2 15:45"
     assert [row[0] for row in at_the_end["rows"]] == ["Trained", "Untrained"]
     assert untrained["about"].startswith("It knows nothing yet: whatever it chooses is pure luck.")
 
@@ -427,10 +521,9 @@ def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_sam
     assert "A single week is partly luck" in words
     # The lines: everybody on the curve has played the same 34 runs. They are only there if the
     # trained one earns today what the curve says. If anything has changed, the page says so.
-    factory = load_factory(ROOT / "data/factory.json")
-    network = load_network(ROOT / "data/network.json").rule
-    playing = [network, load_genetic(ROOT / "data/genetic-algorithm.json").rule]
-    playing += [load_expert(ROOT / "data/expert-rule.json").rule]
+    factory = load_factory(ROOT / FACTORY)
+    playing = [method_called(name, factory).rule for name in ("network", "genetic", "expert")]
+    network = playing[0]
     judging = Runs(factory, "tuning").started(range(641, 675))
     today, genetic, expert = [
         in_dollars(average(played).profit) for played in play_many(judging, playing)
@@ -443,7 +536,7 @@ def test_a_visitor_slides_through_the_learning_and_each_generation_plays_the_sam
     assert ("can't be compared" in words) != earns_the_same
     assert ("It learned with other orders than" in trained["about"]) == learned_from_few(network)
     # Of a single short training nobody may read that it was the middle one of several.
-    trained_how = json.loads((ROOT / "data/network.json").read_text("utf-8"))["trained"]
+    trained_how = json.loads((ROOT / learned_here(NETWORK_FILE)).read_text("utf-8"))["trained"]
     assert ("networks learned like this" in words) == ("chosen" in trained_how)
     minutes = round(sum(each.seconds for each in training.generations[1:]) / 60)
     assert f"It learned for {duration(minutes)}." in words
@@ -469,7 +562,7 @@ def test_a_network_from_an_older_version_says_so_and_the_one_before_goes_on(
     [seen] = visit(folder, "?week=1", steps, "--disable-3d-apis")
 
     assert "“my old network” is from an older version" in seen["about"]
-    assert seen["rows"] == rows(1, {"network": NETWORK, "expert": EXPERT}, day=2)
+    assert seen["rows"] == rows(1, {"network": NETWORK, "expert": EXPERT}, DAY)
 
 
 def test_a_click_on_the_money_shows_what_it_is_made_of(
@@ -506,23 +599,38 @@ def test_a_click_on_the_money_shows_what_it_is_made_of(
     assert panel["Earned"] == profits
     for on_page, in_terminal in {
         "Bikes sold": "Sales",
-        "Materials": "Materials",
         "Late orders": "Late orders",
         "Paint thrown away": "Paint thrown away",
         "Repair parts": "Repair parts",
         "Energy": "Energy",
     }.items():
         assert panel[on_page] == [money[in_terminal] for money in printed]
-    # What the wages are made of: 3 weeks with new orders, the days until the last bike is finished,
-    # and the ends of jobs after a shift.
-    parts = [row[0] for row in opened["panel"] if row[2:] == [""] and row[0]]
-    assert parts == [*(f"Week {week}" for week in range(1, 6)), "Work after a shift"]
-    assert panel["Work after a shift"][0] == printed[0]["Work after the shift"]
+    # One line on the page for all that is about material, three in the terminal (D-065). Each of
+    # the three is rounded to the dollar there.
+    for shown, money in zip(panel["Materials"], printed, strict=True):
+        # The terminal leaves out "Express material" if none was bought.
+        of_it = ("Materials", "Express material", "Material left")
+        total = sum(dollars(money.get(line, "$0")) for line in of_it)
+        assert dollars(shown) == pytest.approx(total, abs=1)
+    # What the wages are made of: the weeks and the seasonal people. The two smallest parts stand in
+    # one line: week 5, and the ends of jobs after a shift. In all, three lines of the terminal.
+    parts = {row[0]: row[1] for row in opened["panel"] if row[2:] == [""] and row[0]}
+    weeks = [f"Week {week}" for week in range(1, 5)]
+    assert list(parts) == [*weeks, "Seasonal people", "2 others"]
+    assert parts["Seasonal people"] == printed[0]["Seasonal people"]
+    wages = dollars(panel["Wages"][0])
+    of_wages = ("Wages", "Seasonal people", "Work after the shift")
+    assert wages == pytest.approx(sum(dollars(printed[0][line]) for line in of_wages), abs=1)
+    assert wages == pytest.approx(sum(map(dollars, parts.values())), abs=3)
+
+
+def dollars(amount: str) -> int:
+    return int(amount.replace("$", "").replace(",", ""))
 
 
 def _printed_money(capsys: pytest.CaptureFixture[str], *asked: str) -> dict[str, str]:
     """Each line of the first table of `bikefactory money`: its name and the amount of the week."""
-    assert main(["money", *asked, f"--factory={ROOT / 'data/factory.json'}"]) == 0
+    assert main(["money", *asked, f"--factory={ROOT / FACTORY}"]) == 0
     table = capsys.readouterr().out.partition("what went out:\n")[2].partition("\n\n")[0]
     rows = [re.split(r"\s{2,}", line) for line in table.splitlines()]
     return {row[0]: row[1] for row in rows if len(row) > 1}
@@ -554,7 +662,7 @@ def test_an_order_is_one_line_that_opens_to_its_bikes(website: Path) -> None:
         website, "?week=1&run=expert", steps, "--disable-3d-apis"
     )
 
-    run = Runs(load_factory(ROOT / "data/factory.json"), "website").run(1)
+    run = Runs(load_factory(ROOT / FACTORY), "website").run(1)
     this = play(run, "expert")
     now = 60  # Monday at 09:00
     begun = {
@@ -591,7 +699,7 @@ def test_an_order_is_one_line_that_opens_to_its_bikes(website: Path) -> None:
 def test_a_visitor_asks_why_a_saw_got_this_bike_and_reads_what_else_was_possible(
     website: Path,
 ) -> None:
-    run = Runs(load_factory(ROOT / "data/factory.json"), "website").run(1)
+    run = Runs(load_factory(ROOT / FACTORY), "website").run(1)
     this = play(run, "network")
     choice = next(
         event
@@ -643,14 +751,14 @@ def test_a_visitor_asks_why_a_saw_got_this_bike_and_reads_what_else_was_possible
 def test_a_click_on_a_red_machine_says_the_jam_that_bikefactory_run_names(
     website: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    file = f"--factory={ROOT / 'data/factory.json'}"
+    file = f"--factory={ROOT / FACTORY}"
     assert main(["run", "--week=1", "--pool=website", "--rule=expert", file]) == 0
     printed = capsys.readouterr().out
     # The worst one, like "room at Paint  day 2 18:51  day 2 20:37  5h22  sand-3, sand-1 ..."
     worst = re.search(r"room at (\w+) +day (\d) (\S+) +day \2 \S+ +\S+ +([a-z]+)-(\d)", printed)
     assert worst is not None
     before, day, begins, step, number = worst.groups()
-    factory = load_factory(ROOT / "data/factory.json")
+    factory = load_factory(ROOT / FACTORY)
     assert factory.map is not None
     [letter] = [sign for sign, name in factory.map.signs.items() if name == step.capitalize()]
     hour, minute = map(int, begins.split(":"))
@@ -689,7 +797,7 @@ def test_without_3d_the_flat_factory_comes_with_the_same_numbers(website: Path) 
     [seen] = visit(website, "?week=1", "await until(isPlayed); look();", "--disable-3d-apis")
 
     assert seen["picture"] == "flat"
-    assert seen["rows"] == rows(1, {"network": NETWORK, "expert": EXPERT}, day=2)
+    assert seen["rows"] == rows(1, {"network": NETWORK, "expert": EXPERT}, DAY)
 
 
 def test_a_lost_3d_comes_back_at_the_same_moment_until_it_is_lost_again_and_again(
@@ -1367,32 +1475,10 @@ def test_a_visitor_opens_an_example_with_stock_and_reputation_and_clicks_on_both
     words = f"420 bikes a day need a warehouse of at least {enough} m³."
     assert too_small == {"wrong": [words], "canWatch": False}
     this = play(Runs(factory, "website").run(1), "expert")
-    day, log = 22, this.simulation.log()  # the first week after one with late bikes
-    now = day * MINUTES_PER_DAY + 465
-    m3 = {kind.name: kind.m3_for_1 for kind in kinds(factory)}
-    there, earned = 0.0, money_at(this, now).total()
-    for event in log:
-        if isinstance(event, UsedEvent) and event.minute <= now:
-            there -= event.amount * m3[event.material]
-            earned -= event.amount  # what is left is still worth what it cost (D-065)
-        if isinstance(event, DeliveryEvent) and event.what == "bought":
-            there += (
-                (event.delivery.arrives <= now)
-                * event.delivery.amount
-                * m3[event.delivery.material]
-            )
+    day = 22  # the first week after one with late bikes
     weeks = this.simulation.reputation()
     assert weeks and factory.stock
-    [counted] = numbers_at(this, [(day * MINUTES_PER_DAY, now)])
-    assert stock["rows"] == [
-        [
-            EXPERT,
-            amount(earned, "$", 0),
-            f"{round(weeks[day // 5].reputation, 2):g}%",
-            f"{there / factory.stock.warehouse_m3:.0%}",
-            *[str(counted[what]) for what in ("finished", "late")],
-        ]
-    ]
+    assert stock["rows"] == [[EXPERT, *cells(this, day)]]
     assert "on its way" in stock["words"]
     assert f"Week {day // 5}\n\n{weeks[day // 5 - 1].late} late bikes: it fell" in late["words"]
     assert "due" in order["words"]  # and it says more about the order that was clicked
@@ -1427,17 +1513,10 @@ def test_a_visitor_opens_the_files_with_everything_which_only_say_what_is_differ
     for opened in (mega, small):
         assert (opened["alert"], opened["wrong"], opened["canWatch"]) == (None, [], True)
     factory = load_factory(ROOT / "data/factory-with-everything.json")
-    this = play(Runs(factory, "website").run(1), "expert")
-    wednesday = 2 * MINUTES_PER_DAY
-    now = wednesday + 7 * 60 + 45
-    [counted] = numbers_at(this, [(wednesday, now)])
-    today = [str(counted[what]) for what in ("finished", "late")]
-    log = this.simulation.log()
-    used = sum(e.amount for e in log if isinstance(e, UsedEvent) and e.minute <= now)
-    earned = money_at(this, now).total() - used  # what is left is still worth what it cost (D-065)
-    # Between the money and the bikes stand the reputation and how full the warehouse is.
-    method, money, _, _, *bikes = watched["rows"][0]
-    assert [method, money, *bikes] == [EXPERT, amount(earned, "$", 0), *today]
+    # A factory of one's own is run by the published expert rule, not by one tuned for it.
+    published = method_called("expert").rule
+    this = play(Runs(factory, "website").run(1), "expert", published)
+    assert watched["rows"] == [[EXPERT, *cells(this, day=2)]]
 
 
 def test_in_3d_the_warehouse_says_what_is_missing_and_a_click_on_it_tells_more(
@@ -1504,12 +1583,11 @@ EXPLORER = """
 
 @pytest.mark.parametrize("view", ["3d", "flat"])
 def test_a_click_on_a_person_finds_who_stands_there(website: Path, view: str) -> None:
-    factory = load_factory(ROOT / "data/factory.json")
+    factory = load_factory(ROOT / FACTORY)
     this = play(Runs(factory, "website").run(1), "expert")
-    now = 2 * MINUTES_PER_DAY + 7 * 60 + 45  # where the page begins
     at: dict[str, tuple[str, int]] = {}  # who is at which machine then, and since when
     for event in this.simulation.log():
-        if isinstance(event, JobEvent) and event.minute <= now:
+        if isinstance(event, JobEvent) and event.minute <= START:
             if event.what == "start":
                 at[event.trio.worker] = event.trio.machine, event.minute
             elif event.what in ("end", "pause"):
@@ -1548,7 +1626,7 @@ def test_a_click_on_a_person_finds_who_stands_there(website: Path, view: str) ->
             for spot in found[said]
             if min(middles, key=lambda name: math.dist(spot, middles[name])) == names[machine]
         ]
-        if since < now:  # who has only just begun is still on the way
+        if since < START:  # who has only just begun is still on the way
             assert nearest, f"{worker} doesn't stand at {names[machine]}"
             clicks[worker] = nearest[len(nearest) // 2]
     assert len(clicks) > 5

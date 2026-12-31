@@ -33,8 +33,18 @@ export function drawWarehouse(
   pen.textAlign = "left";
   pen.textBaseline = "middle";
   const [x, y] = [left + high * 0.35, top + high / 2];
-  // The words begin on what is there. If that is too short for them, they are dark.
-  pen.fillStyle = long(there) > pen.measureText(words).width + high ? PAPER : TEXT;
-  pen.fillText(words, x, y, wide - high);
+  // Light on what is there, and dark beside it, also in the middle of a letter.
+  for (const [colour, from, until] of [
+    [PAPER, 0, long(there)],
+    [TEXT, long(there), wide],
+  ] as const) {
+    pen.save();
+    pen.beginPath();
+    pen.rect(left + from, top, until - from, high);
+    pen.clip();
+    pen.fillStyle = colour;
+    pen.fillText(words, x, y, wide - high);
+    pen.restore();
+  }
   pen.restore();
 }

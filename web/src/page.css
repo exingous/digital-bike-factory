@@ -447,7 +447,7 @@ dt::after {
   }
   th,
   td {
-    padding-left: 10px;
+    padding-left: 8px;
   }
   thead {
     font-size: 12px;
@@ -457,7 +457,7 @@ dt::after {
     white-space: normal;
   }
   .runs td {
-    font-size: 22px;
+    font-size: clamp(17px, 4.8vw, 22px);
   }
 }
 /* Too narrow for one row: the slider gets its own. */

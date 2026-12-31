@@ -1,0 +1,47 @@
+/* The final test (FinalPanel.tsx). */
+.final .choice {
+  display: inline-flex;
+  margin: 12px 0 14px;
+}
+.final ul {
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+/* A sentence, not the two columns of other panels. */
+.final li {
+  display: block;
+  padding: 7px 0;
+  border-top: 1px solid var(--rule);
+  font-size: 14px;
+}
+.dots {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.dots text {
+  fill: var(--ink);
+  font-size: 13px;
+}
+.dots .value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.dots line {
+  stroke: var(--rule);
+}
+.dots circle {
+  fill: var(--quiet);
+  fill-opacity: 0.55;
+}
+.dots .ours {
+  fill: var(--accent);
+  fill-opacity: 0.7;
+}
+.dots .ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  pointer-events: none;
+}

@@ -122,6 +122,8 @@ export type Method = {
   waits?: string;
   /** It learned with orders that were not like the ones of this factory. */
   otherOrders?: boolean;
+  /** Only the expert rule: as tuned for the small factory of the website, and only for that one. */
+  inSmall?: Pick<Method, "rule" | "cant" | "waits" | "otherOrders">;
   /** Only the network of the website: what it earns more than the expert rule, in whole dollars, on
    * average over `runs` of `weeks` of orders that nobody had met, with the 95% margin. */
   gain?: { weeks: number; runs: number; more: number; margin: number };

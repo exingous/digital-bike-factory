@@ -10,6 +10,8 @@ from test_web_page import ask_node
 from test_website_visit import visit, website
 
 from bikefactory.cli import main
+from bikefactory.factory import load_factory
+from bikefactory.website_files import FACTORY
 
 __all__ = ["website"]  # the fixture of the visits
 
@@ -33,11 +35,12 @@ PLAY_BOTH = """
 import * as page from "./src/simulator.ts";
 const factory = JSON.parse(readFileSync("src/files/factory.json", "utf8"));
 const methods = JSON.parse(readFileSync("src/files/methods.json", "utf8"));
-for (const { rule } of methods.filter(({ name }) => ["network", "expert"].includes(name))) {
-  const file = JSON.parse(readFileSync("../data/factory.json", "utf8"));
+const both = methods.filter(({ name }) => ["network", "expert"].includes(name));
+for (const { rule, inSmall } of both) {
+  const file = JSON.parse(readFileSync("src/files/factory-file.json", "utf8"));
   for (const changes of [undefined, { sentences: asked, file }]) {
     const { start } = page.openWeek(factory, 4, undefined, changes);
-    console.log(JSON.stringify((await playWeek(start, { rule })).events));
+    console.log(JSON.stringify((await playWeek(start, { rule: inSmall?.rule ?? rule })).events));
   }
 }
 """
@@ -45,7 +48,7 @@ for (const { rule } of methods.filter(({ name }) => ["network", "expert"].includ
 
 @pytest.mark.usefixtures("browser_version")
 def test_what_happened_before_a_change_stays_the_same_event_for_event() -> None:
-    factory = json.loads((ROOT / "data/factory.json").read_text("utf-8"))
+    factory = load_factory(ROOT / FACTORY).model_dump(mode="json")
     name, worker = next(iter(factory["workers"])), 0  # the first one works in the morning
     said = [sentence for sentence, _ in CLICKED] + [f"day 3 at 10:04: {name} goes home"]
 
@@ -137,7 +140,7 @@ def test_a_visitor_changes_the_week_reads_the_money_of_python_and_takes_it_all_b
     # At 10:00 nothing has happened yet, and without the changes it is the first week again.
     assert broken["rows"] == before["rows"] == again["rows"]
     options = [word for said, _ in CLICKED for word in ("--change", said)]
-    assert main(["whatif", "--week=4", *options, f"--factory={ROOT / 'data/factory.json'}"]) == 0
+    assert main(["whatif", "--week=4", *options, f"--factory={ROOT / FACTORY}"]) == 0
     printed = capsys.readouterr().out
     in_python = {
         row[0]: row[1:]
