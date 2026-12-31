@@ -46,6 +46,7 @@ pub mod needs;
 pub mod network;
 pub mod new_orders;
 pub mod numbers;
+pub mod open;
 pub mod orders;
 pub mod outlook;
 pub mod past_jobs;
