@@ -113,6 +113,13 @@ impl Learning {
         Some(learning)
     }
 
+    /// One more person, who is really so fast. Nobody knows it yet.
+    pub fn take_on(&mut self, speeds: Vec<Option<f64>>) {
+        let at_the_start = Known::at_the_start(&self.numbers);
+        self.known.push(vec![at_the_start; speeds.len()]);
+        self.true_speeds.push(speeds);
+    }
+
     /// This worker is really so fast from now on, after lessons and jobs of this step (lessons.rs).
     pub fn gets_faster(&mut self, worker: usize, step: usize, speed: f64) {
         self.true_speeds[worker][step] = Some(speed);

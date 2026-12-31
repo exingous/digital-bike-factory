@@ -70,7 +70,10 @@ pub struct ModelAccounts {
 /// `entries` are those of a run that is over. `bikes` are all its bikes; `came` and `finished` are in the
 /// order of the day file. `used`: in a factory with stock, what each job took out of the warehouse: the
 /// place of the order in the day file, and the normal price. No entry says that, because it was paid when
-/// it was bought.
+/// it was bought. `team_changed`: somebody was hired, so the wages of a day are not always those of the
+/// file.
+// Clippy asks for 7 arguments at most. A struct only for this call would be longer.
+#[allow(clippy::too_many_arguments)]
 pub fn add_up(
     factory: &FactoryNumbers,
     entries: &[Entry],
@@ -79,6 +82,7 @@ pub fn add_up(
     finished: &[Option<u64>],
     used: impl Iterator<Item = (usize, i64)>,
     closes: u64,
+    team_changed: bool,
 ) -> Accounts {
     let days = (closes / MINUTES_PER_DAY + 1) as usize;
     // The last job can end after the last closing, even the next morning. It still belongs to the last day.
@@ -159,6 +163,14 @@ pub fn add_up(
         it.wages + it.rent + it.wear_of_the_machines + it.insurance_and_office
     });
     let mut paid_days = (every_day.unsigned_abs(), paid_each_day.max(1));
+    // Then the days are counted by what stays the same: rent, wear and office.
+    if let Some(each_day) = each_day.filter(|_| team_changed) {
+        let same = paid_each_day - each_day.wages;
+        if same > 0 {
+            let paid = every_day - total(Reason::Wages);
+            paid_days = (paid.unsigned_abs(), same);
+        }
+    }
     if paid_days.0 == 0 {
         paid_days = (times[Reason::Wages as usize], 1); // nothing to pay: those that began
     }

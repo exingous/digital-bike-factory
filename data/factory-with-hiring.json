@@ -1,0 +1,13 @@
+{
+  "same_as": "factory-with-lessons.json",
+  "hiring": {
+    "cost_to_hire": 4700,
+    "weeks_until_start": 6,
+    "other_steps": 2,
+    "where_from": {
+      "cost_to_hire": "what a hire costs a company of the United States on average, over all kinds of jobs: nearly $4,700 (SHRM, April 2022, shrm.org/topics-tools/news/talent-acquisition/real-costs-recruitment)",
+      "weeks_until_start": "a job that is no management job is filled in 39 calendar days, the middle one (SHRM benchmarks of 2026, read in a search result), which is 6 weeks",
+      "other_steps": "invented: most people of this factory know 3 steps"
+    }
+  }
+}

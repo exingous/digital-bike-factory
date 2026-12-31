@@ -40,8 +40,10 @@ from bikefactory.simulator import (
     Event,
     ExpressEvent,
     ExpressPart,
+    HiredEvent,
     IllEvent,
     JobEvent,
+    JoinsEvent,
     LessonEvent,
     MachineEvent,
     MissingEvent,
@@ -138,6 +140,8 @@ def story_of(machine: str, played: Simulation) -> list[tuple[int, str]]:
             | WaitEvent
             | AskedForEvent
             | IllEvent
+            | HiredEvent
+            | JoinsEvent
             | LessonEvent
             | CartRuleEvent,
         ):

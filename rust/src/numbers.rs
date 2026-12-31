@@ -7,8 +7,10 @@
 //! unfinished, without a machine for some step: a page shows it while somebody puts it together. But
 //! `format.rs` must have been able to read it.
 
+use crate::changes;
 use crate::check::{Mistake, drawing_of, is_ordinary, minute, steps_of, unreadable};
 use crate::format::minute_of_day;
+use crate::hiring;
 use crate::map::Drawing;
 use crate::needs::{self, cm3};
 use crate::orders;
@@ -236,7 +238,7 @@ pub fn of_page(file: &Value) -> Result<Value, String> {
         "workingDays": list(&WORKING_DAYS, |day| *day),
         "squares": list(&squares, in_row),
         "machines": list(&machines, machine),
-        "workers": names("workers"),
+        "workers": workers_and_newcomers(file),
         "mechanics": names("mechanics"),
         "models": names("models"),
         "colours": file.at("new_orders").at("colours").clone(),
@@ -356,6 +358,17 @@ fn in_cents(file: &Value) -> Option<Value> {
             "insurance_and_office": cents(each_day.at("insurance_and_office")),
         },
     })
+}
+
+/// The names that the page needs: of everybody in the file, then of those whom the file plans to hire. Who
+/// is hired is one more at the end of the simulator's list.
+fn workers_and_newcomers(file: &Value) -> Vec<Value> {
+    let lines = changes::planned_in(file);
+    // A plan that can't be done says so when the run starts.
+    let new = hiring::planned(file, &lines, u64::from(u32::MAX)).unwrap_or_default();
+    let new = hiring::newcomers(file, &new).into_iter();
+    let names = file.at("workers").names().into_iter().map(Value::from);
+    names.chain(new.map(|(name, _)| name.into())).collect()
 }
 
 /// Of this shift, in the order in which they come (D-073).

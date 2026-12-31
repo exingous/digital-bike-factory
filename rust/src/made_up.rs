@@ -6,6 +6,7 @@
 
 use crate::changes::{self, Change};
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
+use crate::hiring::{self, Hiring};
 use crate::illness::{Illness, IllnessNumbers, illnesses};
 use crate::luck::Luck;
 use crate::seasons::{self, Demand, OrdersVary};
@@ -297,17 +298,24 @@ impl MadeUpRun {
 
     /// The run at its first choice.
     pub fn start(&self, factory: Factory) -> Result<Simulation, String> {
-        self.start_with(Vec::new(), factory)
+        self.start_with(Vec::new(), Hiring::default(), factory)
     }
 
     /// The same, and the boss does what the file of the factory plans (`changes.rs`).
     pub fn start_as_planned(&self, factory: Factory, file: &Value) -> Result<Simulation, String> {
         let days = (self.days, self.days - DAYS_TO_FINISH);
-        let changes = changes::read(file, &changes::planned_in(file), days, &self.whose)?;
-        self.start_with(changes, factory)
+        let lines = changes::planned_in(file);
+        let changes = changes::read(file, &lines, days, &self.whose)?;
+        let hiring = hiring::read(file, &lines, self.days, &self.whose)?;
+        self.start_with(changes, hiring, factory)
     }
 
-    fn start_with(&self, changes: Vec<Change>, factory: Factory) -> Result<Simulation, String> {
+    fn start_with(
+        &self,
+        changes: Vec<Change>,
+        hiring: Hiring,
+        factory: Factory,
+    ) -> Result<Simulation, String> {
         // For the simulator each bike is an order of its own.
         let of_one = |order: &BikesOrdered| vec![order.each.clone(); order.quantity as usize];
         let bikes = self.orders.iter().flat_map(of_one).collect();
@@ -324,6 +332,7 @@ impl MadeUpRun {
             changes,
             past_jobs: Vec::new(),
             surprises: self.surprises.clone(),
+            hiring,
         };
         Simulation::of_a_boss(
             factory,

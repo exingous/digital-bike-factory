@@ -402,6 +402,16 @@ class Lessons(_Record):
     where_from: Frozen[Name]
 
 
+class Hiring(_Record):
+    """People can be hired during a run (D-078). rust/src/hiring.rs has the rules."""
+
+    cost_to_hire: float  # for each person, paid when asked
+    weeks_until_start: int
+    other_steps: int  # that somebody new knows, beside the one asked for
+    # One for each entry above: "invented", or where it was found.
+    where_from: Frozen[Name]
+
+
 class Reputation(_Record):
     """Late orders cost reputation, and with it future orders (D-066). In points: with 100 every
     customer orders, with 95 only 95%. rust/src/reputation.rs has the rules."""
@@ -481,6 +491,8 @@ class Factory(_Record):
     illness: Illness | None = Field(default=None, exclude_if=lambda it: it is None)
     # Without it what people can do never changes. Not written out then, as above.
     lessons: Lessons | None = Field(default=None, exclude_if=lambda it: it is None)
+    # Without it nobody can be hired. Not written out then, as above.
+    hiring: Hiring | None = Field(default=None, exclude_if=lambda it: it is None)
     # For the reader: where the numbers of an entry were found, or that they are invented. `money`,
     # `stock` and the three after it have their own. Not written out if empty, as above.
     where_from: Frozen[Name] = Field(

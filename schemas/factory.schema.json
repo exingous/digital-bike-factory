@@ -235,6 +235,49 @@
       "title": "FactoryMap",
       "type": "object"
     },
+    "Hiring": {
+      "additionalProperties": false,
+      "description": "People can be hired during a run (D-078). rust/src/hiring.rs has the rules.",
+      "properties": {
+        "cost_to_hire": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Cost To Hire",
+          "type": "number"
+        },
+        "other_steps": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Other Steps",
+          "type": "integer"
+        },
+        "weeks_until_start": {
+          "exclusiveMinimum": 0,
+          "title": "Weeks Until Start",
+          "type": "integer"
+        },
+        "where_from": {
+          "additionalProperties": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Where From",
+          "type": "object"
+        }
+      },
+      "required": [
+        "cost_to_hire",
+        "weeks_until_start",
+        "other_steps",
+        "where_from"
+      ],
+      "title": "Hiring",
+      "type": "object"
+    },
     "Illness": {
       "additionalProperties": false,
       "description": "Everybody is ill now and then (D-070). rust/src/illness.rs has the rules.",
@@ -1294,6 +1337,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/ExpressParts"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "hiring": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hiring"
         },
         {
           "type": "null"

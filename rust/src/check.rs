@@ -467,10 +467,19 @@ fn unknown_sources_about_people(factory: &Value, found: &mut Found) {
         ("learned_speeds", &format::LEARNED_SPEEDS),
         ("illness", &format::ILLNESS),
         ("lessons", &format::LESSONS),
+        ("hiring", &format::HIRING),
     ];
     for (name, format) in rules {
         if factory.at(name).is_there() {
             unknown_sources(name, factory.at(name), format, found);
+        }
+    }
+    if factory.at("hiring").is_there() {
+        if !factory.has("money") {
+            say!(found, "hiring" => "needs `money`, because hiring is paid with it");
+        }
+        if !factory.has("lessons") {
+            say!(found, "hiring" => "needs `lessons`, which say how slow somebody new is");
         }
     }
 }
