@@ -556,7 +556,7 @@ With it, what customers want moves slowly ([D-080](../kb/04-decisions.md)). Only
 - **The season** is the one of the run's place in the year. A run begins at a drawn moment of the year; a [long run](commands.md) goes
   through the year, and a run of some weeks keeps the season of its first week. So such a run is more often near the quietest or the
   busiest season: with 40%, almost half of the runs are within 10 points of 60% or 140%, and without `slow_wishes` a quarter.
-- **A year is not the same for all models**, because some have their own time of it. Over many years Kids are about 7% more than one
+- **A year is not the same for all models**, because some have their own time of it. Over many years Kids are about 8% more than one
   bike in 12, Road, Race and the two mountain bikes about 5% more, and the others about 4% less.
 - **Who buys** sees two facts more if it [learns](#buying-material) in such a factory: how much more of the material the bikes of the last
   week needed than a usual bike, and those of the last four weeks. 0.5 is a quarter more. "Usual" means all models asked for equally,
