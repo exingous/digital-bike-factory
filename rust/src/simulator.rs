@@ -55,7 +55,7 @@ use crate::stock::{self, Delivery, Used};
 use crate::surprises::{Down, Surprises};
 use crate::waiting::{Person, Waiting};
 use crate::warehouse::{self, Warehouse};
-use crate::world::{Surprise, World};
+use crate::world::{AS_IN_THE_FILE, Surprise, World};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -547,6 +547,8 @@ impl Simulation {
                 due_in_week[week].push(place);
             }
         }
+        let stock = factory.numbers.stock.as_ref();
+        let stocked = stock.map_or(0, |stock| stock.materials.len());
         let machines = factory.numbers.machine_steps.iter().copied().map(machine);
         // What everybody may know of the end: nothing, in a long run.
         let known = |end| match plan.seasons_of_weeks {
@@ -582,6 +584,7 @@ impl Simulation {
             carts: vec![cart; how_many],
             stock: Vec::new(),
             lately: Lately::default(),
+            today: world.today(0, stocked),
         };
         let mut hiring = hiring;
         hiring.planned.extend(&surprises.people);
@@ -774,6 +777,11 @@ impl Simulation {
     /// ordered: how far one is, `floor` says.
     pub fn all_bikes(&self) -> &[Bike] {
         &self.inputs.coming
+    }
+
+    /// What happens in the world, of which nobody is told before.
+    pub fn world(&self) -> &World {
+        &self.inputs.world
     }
 
     /// Midnight of the last day.
@@ -1005,7 +1013,10 @@ impl Simulation {
             ..
         } = &*self.inputs;
         let used = self.log.iter().filter_map(|event| match event.what {
-            What::Used(used) => Some((self.floor.bikes[used.bike].number, used.amount as i64)),
+            What::Used(used) => {
+                let worth = self.inputs.world.worth(&used, event.minute);
+                Some((self.floor.bikes[used.bike].number, worth))
+            }
             _ => None,
         });
         Some(accounts::add_up(
@@ -1016,9 +1027,10 @@ impl Simulation {
             &self.finish_minutes(),
             used,
             *closes,
-            self.log
-                .iter()
-                .any(|event| matches!(event.what, What::Joins { .. } | What::Leaves { .. })),
+            // Are the wages of a day not the same all the time?
+            self.inputs.world.wages_at(*closes) != AS_IN_THE_FILE
+                || (self.log.iter())
+                    .any(|event| matches!(event.what, What::Joins { .. } | What::Leaves { .. })),
         ))
     }
 
@@ -1074,7 +1086,16 @@ impl Simulation {
             by_the_clock: self.ends_by_the_clock(),
         };
         let mut entries = money.entries(
-            numbers, changes, coming, &self.log, &came, &finished, &late, ends, now,
+            numbers,
+            changes,
+            coming,
+            &self.log,
+            &came,
+            &finished,
+            &late,
+            ends,
+            now,
+            &self.inputs.world,
         );
         // At the very end: until then nobody knows how long the customers will stay away.
         if now.is_none() {
@@ -1877,6 +1898,7 @@ impl Simulation {
             self.expected.push(self.floor.season);
         }
         let factory = &self.inputs.factory;
+        self.floor.today = self.inputs.world.today(week as u64, self.floor.stock.len());
         let mut not_known_yet = seasonal::all_but_seasonal(factory);
         for (works, &has_left) in not_known_yet.iter_mut().zip(&self.floor.has_left) {
             *works &= !has_left;

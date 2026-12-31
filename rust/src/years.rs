@@ -136,7 +136,12 @@ impl Books {
         numbers.money.as_ref()?;
         let bikes = run.all_bikes();
         Some(Books {
-            carried: Carried::new(numbers.machine_steps.len(), bikes.len(), run.closes()),
+            carried: Carried::new(
+                numbers.machine_steps.len(),
+                bikes.len(),
+                run.closes(),
+                run.world(),
+            ),
             adding: Adding::new(numbers, bikes, run.closes()),
         })
     }
@@ -152,7 +157,10 @@ impl Books {
         let carried = &mut self.carried;
         let entries = money.of_a_part(numbers, changes, bikes, events, None, closes, carried);
         let used = events.iter().filter_map(|event| match event.what {
-            What::Used(used) => Some((bikes[used.bike].number, used.amount as i64)),
+            What::Used(used) => {
+                let worth = run.world().worth(&used, event.minute);
+                Some((bikes[used.bike].number, worth))
+            }
             _ => None,
         });
         self.adding.add(&entries, used);
@@ -178,8 +186,8 @@ impl Books {
             );
             self.adding.add(&entries, std::iter::empty());
         }
-        let team_changed = self.carried.team_changed();
+        let wages_change = self.carried.wages_change();
         self.adding
-            .done(numbers, run.all_bikes(), &came, &finished, team_changed)
+            .done(numbers, run.all_bikes(), &came, &finished, wages_change)
     }
 }

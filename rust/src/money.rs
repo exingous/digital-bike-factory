@@ -8,6 +8,7 @@ use crate::made_up::WORKING_DAYS;
 use crate::reputation::{MINUTES_PER_WEEK, Week};
 use crate::score::{open_minutes_between, open_minutes_until};
 use crate::simulator::{Event, What};
+use crate::world::{AS_IN_THE_FILE, World};
 
 /// The money of the factory file, in cents.
 #[derive(Clone)]
@@ -52,31 +53,51 @@ pub struct Carried {
     /// On each machine.
     at_work: Vec<AtWork>,
     is_begun: Vec<bool>,
-    /// The normal price of the material that is bought and not used.
-    material_left: u64,
+    /// Of each material, how much is bought and not used (`of_the_stock`).
+    material_left: Vec<u64>,
     /// The normal price of the material in the bike of each order, by its place in the day file.
     inside: Vec<u64>,
     /// Who came and who left, see `note_team`.
     team: Vec<(u64, i64)>,
     /// When the run closes.
     closes: u64,
+    /// What prices and wages do in this run.
+    world: World,
 }
 
 impl Carried {
-    pub fn new(machines: usize, orders: usize, closes: u64) -> Carried {
+    pub fn new(machines: usize, orders: usize, closes: u64, world: &World) -> Carried {
         Carried {
             at_work: vec![AtWork::default(); machines],
             is_begun: Vec::new(),
-            material_left: 0,
+            material_left: Vec::new(),
             inside: vec![0; orders],
             team: Vec::new(),
             closes,
+            world: world.clone(),
         }
     }
 
-    /// Somebody was hired or let go.
-    pub fn team_changed(&self) -> bool {
-        !self.team.is_empty()
+    /// Are the wages of a day not the same all the time: was somebody hired or let go, or did they rise?
+    pub fn wages_change(&self) -> bool {
+        !self.team.is_empty() || self.world.wages_at(self.closes) != AS_IN_THE_FILE
+    }
+
+    /// Wages that have risen (`world.rs`) are paid from that Monday on: all that are of our own people. Who
+    /// is called in asks a price of his own.
+    fn with_risen_wages(&self, mut entries: Vec<Entry>) -> Vec<Entry> {
+        for entry in &mut entries {
+            use Reason::*;
+            if matches!(
+                entry.reason,
+                Wages | WorkAfterTheShift | MechanicStays | SeasonalPeople | Leaving
+            ) {
+                let wages = self.world.wages_at(entry.minute);
+                let cents = entry.cents.unsigned_abs();
+                entry.cents = -(divided(cents * wages, AS_IN_THE_FILE) as i64);
+            }
+        }
+        entries
     }
 }
 
@@ -229,13 +250,14 @@ impl MoneyNumbers {
         minutes_late: &[u64],
         ends: Ends,
         now: Option<u64>,
+        world: &World,
     ) -> Vec<Entry> {
         let happened = log.partition_point(|event| now.is_none_or(|now| event.minute <= now));
         let log = &log[..happened];
         let closes = ends.closes;
         let (paid_until, _) = paid_until(bikes, came, finished, closes, ends.by_the_clock);
         let paid_until = paid_until.min(now.unwrap_or(closes));
-        let mut carried = Carried::new(factory.machine_steps.len(), finished.len(), closes);
+        let mut carried = Carried::new(factory.machine_steps.len(), finished.len(), closes, world);
         // All at once, as a long run does it a part at a time.
         let mut entries =
             self.of_a_part(factory, changes, bikes, log, now, paid_until, &mut carried);
@@ -278,13 +300,13 @@ impl MoneyNumbers {
         if factory.stock.is_some() {
             entries.extend(of_the_stock(part, &mut carried.material_left));
         }
-        note_inside(&mut carried.inside, factory, bikes, part, &entries);
+        note_inside(carried, factory, bikes, part, &entries);
         let open_minutes = factory.open_minutes;
         entries.extend(changes::entries(changes, part, until, open_minutes));
         entries.extend(of_hiring(part));
         entries.extend(of_the_seasonal_people(factory, part, carried.closes));
         note_team(&mut carried.team, part);
-        entries
+        carried.with_risen_wages(entries)
     }
 
     /// The other entries, after the last part. `finished` and `minutes_late` as in `entries`, `until` as
@@ -306,8 +328,9 @@ impl MoneyNumbers {
         let mut entries = Vec::new();
         if factory.stock.is_some() {
             entries.push(material_left(
-                carried.material_left,
+                &carried.material_left,
                 now.unwrap_or(ends.closes),
+                &carried.world,
             ));
         }
         for bike in bikes.iter().filter(|bike| came[bike.number]) {
@@ -319,7 +342,7 @@ impl MoneyNumbers {
             entries.extend(of_the_unfinished(&carried.inside, finished, ends.closes));
         }
         entries.extend(self.of_each_day(&carried.team, until, factory.open_minutes));
-        entries
+        carried.with_risen_wages(entries)
     }
 
     /// What the jobs and the breakdowns of the log cost. After a breakdown the rest of a job is
@@ -582,7 +605,7 @@ pub fn paid_until(
 /// stock that is what they took out of the warehouse; else it is all of it, paid when the bike was begun
 /// (one of the `entries`).
 fn note_inside(
-    inside: &mut [u64],
+    carried: &mut Carried,
     factory: &FactoryNumbers,
     bikes: &[Bike],
     log: &[Event],
@@ -591,13 +614,16 @@ fn note_inside(
     if factory.stock.is_some() {
         for event in log {
             if let What::Used(used) = event.what {
-                inside[bikes[used.bike].number] += used.amount;
+                // Like all that is left, at the price of the last day (`of_the_stock`).
+                let price = carried.world.price_at(used.material, carried.closes);
+                let worth = divided(used.amount * price, AS_IN_THE_FILE);
+                carried.inside[bikes[used.bike].number] += worth;
             }
         }
     } else {
         for entry in entries {
             if let (Reason::Materials, Some(order)) = (entry.reason, entry.order) {
-                inside[order] += entry.cents.unsigned_abs();
+                carried.inside[order] += entry.cents.unsigned_abs();
             }
         }
     }
@@ -667,31 +693,43 @@ fn of_hiring(log: &[Event]) -> impl Iterator<Item = Entry> {
     })
 }
 
-/// Material is paid when it is bought (D-065). `left`: the normal price of what is bought and not used,
-/// before this part of the log and after it.
-fn of_the_stock(log: &[Event], left: &mut u64) -> Vec<Entry> {
+/// Material is paid when it is bought (D-065), at the price of that day. `left`: of each material, what
+/// is bought and not used, as an amount, before this part of the log and after it.
+fn of_the_stock(log: &[Event], left: &mut Vec<u64>) -> Vec<Entry> {
+    let of = |left: &mut Vec<u64>, material: usize| {
+        left.resize(left.len().max(material + 1), 0);
+        material
+    };
     let mut entries = Vec::new();
     for Event { minute, what } in log {
         match what {
             What::Bought(one) => {
-                *left += one.amount;
-                entries.push(goes_out(*minute, Reason::Materials, one.amount));
+                let material = of(left, one.material);
+                left[material] += one.amount;
+                entries.push(goes_out(*minute, Reason::Materials, one.normal));
                 if one.express {
-                    let more = one.paid - one.amount;
+                    let more = one.paid - one.normal;
                     entries.push(goes_out(*minute, Reason::ExpressMaterial, more));
                 }
             }
-            What::Used(used) => *left -= used.amount,
+            What::Used(used) => {
+                let material = of(left, used.material);
+                left[material] -= used.amount;
+            }
             _ => {}
         }
     }
     entries
 }
 
-/// What is left of the material at this minute counts with the normal price, also if it came by express.
-fn material_left(left: u64, now: u64) -> Entry {
+/// What is left of the material at this minute counts with the normal price of this minute, also if it was
+/// bought for less or for more, or came by express.
+fn material_left(left: &[u64], now: u64, world: &World) -> Entry {
+    let worth = |(material, &amount): (usize, &u64)| {
+        divided(amount * world.price_at(material, now), AS_IN_THE_FILE)
+    };
     Entry {
-        cents: left as i64,
+        cents: left.iter().enumerate().map(worth).sum::<u64>() as i64,
         ..goes_out(now, Reason::MaterialLeft, 0)
     }
 }

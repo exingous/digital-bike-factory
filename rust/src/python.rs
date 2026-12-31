@@ -1024,8 +1024,8 @@ mod bikefactory_core {
             Some(self.0.world.clone()).filter(world::World::can_change)
         }
 
-        /// Of each thing that happens: the week from 1, "demand" or "large order", and how large, in
-        /// percent or days of orders. For whoever judges the run afterwards: no
+        /// Of each thing that happens: the week from 1, "demand", "price", "wages" or "large order",
+        /// and how large, in percent or days of orders. For whoever judges the run afterwards: no
         /// method gets it.
         fn surprises(&self) -> Vec<(u64, String, i64)> {
             let happens = self.0.world.happens.iter();
@@ -1719,6 +1719,7 @@ mod bikefactory_core {
             paid,
             express,
             arrives,
+            ..
         } = *one;
         (material, amount, paid, express, arrives)
     }

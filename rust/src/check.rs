@@ -510,15 +510,23 @@ fn wrong_surprises(factory: &Value, found: &mut Found) {
         return;
     }
     unknown_sources("surprises", surprises, &format::SURPRISES, found);
-    if !factory.has("new_orders") {
-        say!(found, "surprises" => "needs `new_orders`, which says what the orders are like");
+    if !(factory.has("new_orders") && factory.has("stock")) {
+        say!(found, "surprises" => "needs `new_orders` and `stock`: orders and parts can change");
     }
-    let from_to = [("demand_jumps", "percent"), ("large_orders", "days")];
+    let from_to = [
+        ("demand_jumps", "percent"),
+        ("part_prices", "percent"),
+        ("wage_rises", "percent"),
+        ("large_orders", "days"),
+    ];
     for (kind, what) in from_to {
         let its = surprises.at(kind);
         let from = its.at(&format!("from_{what}")).number();
         if from > its.at(&format!("to_{what}")).number() {
             say!(found, "surprises.{kind}.to_{what}" => "must not be less than from_{what}");
+        }
+        if kind == "wage_rises" && from < 0.0 {
+            say!(found, "surprises.wage_rises.from_percent" => "must not be below 0: wages never fall");
         }
     }
 }

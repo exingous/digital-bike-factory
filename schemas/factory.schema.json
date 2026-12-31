@@ -1370,11 +1370,17 @@
           "title": "Orders Watched Weeks",
           "type": "integer"
         },
+        "part_prices": {
+          "$ref": "#/$defs/PercentNowAndThen"
+        },
         "taken_for_chance_percent": {
           "maximum": 100,
           "minimum": 0,
           "title": "Taken For Chance Percent",
           "type": "integer"
+        },
+        "wage_rises": {
+          "$ref": "#/$defs/PercentNowAndThen"
         },
         "where_from": {
           "additionalProperties": {
@@ -1391,6 +1397,8 @@
       },
       "required": [
         "demand_jumps",
+        "part_prices",
+        "wage_rises",
         "large_orders",
         "orders_watched_weeks",
         "taken_for_chance_percent",

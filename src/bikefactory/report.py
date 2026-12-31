@@ -106,7 +106,7 @@ _CHOICES = (
 )
 
 
-def what_changed(played: Simulation) -> str:
+def what_changed(played: Simulation | Years) -> str:
     """What happened in the world of a long run (rust/src/world.rs), if anything did."""
     happened = [f"  week {week}: {said}" for week, said in played.what_happened()]
     if not happened:

@@ -1,12 +1,13 @@
 //! The world changes without a word (D-077). Now and then, in a long run, demand jumps or falls for
-//! good, or one customer orders a lot at once. The factory file says how often and how large
-//! (`surprises`).
+//! good, one part gets dearer or cheaper, wages rise, or one customer orders a lot at once. The factory
+//! file says how often and how large (`surprises`).
 //!
 //! **Drawn before the run**, each week and kind with luck of its own. So every method meets the same
 //! surprises, and a longer run has those of a shorter one in the same weeks. The orders, the step times
 //! and the breakdowns are those of the run without surprises; a jump adds customers or takes some away.
 //!
-//! **Nobody is told.** A large order is seen when it comes. A jump of demand is not told at all: what everybody expects of a day
+//! **Nobody is told.** Prices and wages are seen on the Monday when they change (`Today`). A large order
+//! is seen when it comes. A jump of demand is not told at all: what everybody expects of a day
 //! (`Floor::season`) is still the season and the curve, until the orders of the last weeks differ too
 //! much from that (`World::expected`). Then the factory expects what they show.
 
@@ -18,14 +19,17 @@ use crate::made_up::{step_times, week_of_orders};
 use crate::reputation::MINUTES_PER_WEEK;
 use crate::score::open_minutes_between;
 use crate::seasons::Demand;
+use crate::stock::Used;
 
-/// The level of demand is counted in thousandths of what it is without jumps.
-const AS_IN_THE_FILE: u64 = 1000;
+/// Prices and wages are counted in thousandths of what the factory file says.
+pub const AS_IN_THE_FILE: u64 = 1000;
 
 /// The part of the factory file about it, with the names for what is said afterwards.
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
 pub struct SurpriseNumbers {
     pub demand_jumps: Sometimes,
+    pub part_prices: Sometimes,
+    pub wage_rises: Sometimes,
     /// Its size is in days of usual orders, that of the others in percent.
     pub large_orders: Sometimes,
     /// The factory compares the orders of so many weeks with what it expected of them, and takes a
@@ -34,6 +38,8 @@ pub struct SurpriseNumbers {
     pub taken_for_chance_percent: u64,
     pub models: Vec<String>,
     pub colours: Vec<String>,
+    /// Each part with the places of its materials in the warehouse: all its kinds, or all paints.
+    pub parts: Vec<(String, Vec<usize>)>,
 }
 
 #[cfg_attr(feature = "python", derive(pyo3::FromPyObject), pyo3(from_item_all))]
@@ -54,12 +60,14 @@ pub struct Sometimes {
 pub struct Surprise {
     /// From 0: on its Monday, but a large order at any moment of it.
     pub week: u64,
-    /// "demand" or "large order".
+    /// "demand", "price", "wages" or "large order".
     pub kind: String,
     /// In percent, or the days of orders of a large one.
     pub size: i64,
     /// The sentence that says afterwards what happened.
     pub said: String,
+    /// Of a price: the materials that it is about.
+    materials: Vec<usize>,
     /// Of a large order: the number of its first bike (`Bike::number`), and how many bikes it has.
     pub large: Option<(usize, usize)>,
 }
@@ -78,10 +86,67 @@ pub struct World {
     bikes_per_day: u64,
 }
 
+/// What prices and wages are now, as whoever chooses sees them. The default: as in the file.
+#[derive(Clone, Debug, Default)]
+pub struct Today {
+    /// Of each material, in thousandths of the price in the file. Empty: all as in the file.
+    prices: Vec<u64>,
+    /// So many thousandths are wages above those of the file. They never fall.
+    wages_more: u64,
+}
+
+impl Today {
+    pub fn price(&self, material: usize) -> u64 {
+        *self.prices.get(material).unwrap_or(&AS_IN_THE_FILE)
+    }
+
+    pub fn wages(&self) -> u64 {
+        AS_IN_THE_FILE + self.wages_more
+    }
+}
+
 impl World {
     /// Is this the world of a run in which surprises can happen?
     pub fn can_change(&self) -> bool {
         self.watched_weeks > 0
+    }
+
+    /// The price of a material in week `week`, in thousandths of the one in the file.
+    fn price(&self, material: usize, week: u64) -> u64 {
+        let its = |it: &&Surprise| it.week <= week && it.materials.contains(&material);
+        let changes = self.happens.iter().filter(its);
+        changes.fold(AS_IN_THE_FILE, |price, it| percent_more(price, it.size))
+    }
+
+    /// The same of wages.
+    fn wages(&self, week: u64) -> u64 {
+        let rises = (self.happens.iter()).filter(|it| it.week <= week && it.kind == "wages");
+        rises.fold(AS_IN_THE_FILE, |wages, it| percent_more(wages, it.size))
+    }
+
+    pub fn price_at(&self, material: usize, minute: u64) -> u64 {
+        self.price(material, minute / MINUTES_PER_WEEK)
+    }
+
+    /// What this material cost, in cents, at the normal price of the day when it was used.
+    pub fn worth(&self, used: &Used, minute: u64) -> i64 {
+        let price = self.price_at(used.material, minute);
+        ((used.amount * price + 500) / AS_IN_THE_FILE) as i64
+    }
+
+    pub fn wages_at(&self, minute: u64) -> u64 {
+        self.wages(minute / MINUTES_PER_WEEK)
+    }
+
+    /// Prices and wages from the Monday of this week on. `materials`: how many there are.
+    pub fn today(&self, week: u64, materials: usize) -> Today {
+        if self.happens.is_empty() {
+            return Today::default();
+        }
+        Today {
+            prices: (0..materials).map(|it| self.price(it, week)).collect(),
+            wages_more: self.wages(week) - AS_IN_THE_FILE,
+        }
     }
 
     /// What a usual day is expected to bring on the Monday of week `week`, in percent of the
@@ -177,6 +242,7 @@ pub(crate) fn happen(
             kind: String::from(kind),
             size,
             said,
+            materials: Vec::new(),
             large: None,
         };
         if let Some((size, _)) = drawn(&rules.demand_jumps, "demand", &whose, week) {
@@ -184,6 +250,21 @@ pub(crate) fn happen(
             let way = if size < 0 { "falls" } else { "rises" };
             let said = format!("demand {way} {}% for good", size.abs());
             happens.push(surprise("demand", size, said));
+        }
+        if let Some((size, mut luck)) = drawn(&rules.part_prices, "price", &whose, week)
+            && !rules.parts.is_empty()
+        {
+            let (part, materials) = &rules.parts[luck.below(rules.parts.len() as u64) as usize];
+            let way = if size < 0 { "falls" } else { "rises" };
+            let said = format!("the price of {part} {way} {}% for good", size.abs());
+            happens.push(Surprise {
+                materials: materials.clone(),
+                ..surprise("price", size, said)
+            });
+        }
+        if let Some((size, _)) = drawn(&rules.wage_rises, "wage", &whose, week) {
+            let said = format!("wages rise {size}% for good");
+            happens.push(surprise("wages", size, said));
         }
 
         let mut now = Vec::new();

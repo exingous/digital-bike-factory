@@ -155,13 +155,31 @@ fn surprises(file: &Value) -> Option<Value> {
         let size: Vec<Value> = vec![size("from"), size("to")];
         entries! { "once_in_weeks": its.at("once_in_weeks").whole(), "size": size }
     };
+    // All kinds of a part are one part, and so are all colours of a paint.
+    let materials = file.at("stock").at("materials").entries();
+    let mut parts: Vec<(&str, Vec<usize>)> = Vec::new();
+    for (place, material) in needs::materials(file).iter().enumerate() {
+        let (name, about) = &materials[material.place_in_file];
+        let part = about.at("kind_of").text();
+        let part: &str = if part.is_empty() { name } else { part };
+        match parts.iter_mut().find(|(other, _)| *other == part) {
+            Some((_, places)) => places.push(place),
+            None => parts.push((part, vec![place])),
+        }
+    }
     Some(entries! {
         "demand_jumps": sometimes("demand_jumps", "percent"),
+        "part_prices": sometimes("part_prices", "percent"),
+        "wage_rises": sometimes("wage_rises", "percent"),
         "large_orders": sometimes("large_orders", "days"),
         "orders_watched_weeks": rules.at("orders_watched_weeks").whole(),
         "taken_for_chance_percent": rules.at("taken_for_chance_percent").whole(),
         "models": list(&file.at("models").names(), |&name| name.to_string()),
         "colours": list(&file.at("new_orders").at("colours").texts(), |&name| name.to_string()),
+        "parts": list(&parts, |(name, places)| {
+            let places: Vec<Value> = places.iter().map(|&place| place.into()).collect();
+            vec![Value::from(name.to_string()), places.into()]
+        }),
     })
 }
 

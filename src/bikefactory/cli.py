@@ -1319,7 +1319,7 @@ def _summed_up(
     method = method_called(args.rule, factory)
     years = Years(run, method.rule)
     if args.show_week is None:
-        text = about(factory, years)
+        text = about(factory, years) + what_changed(years)
     else:
         text = years_report.one_week(factory, years, args.show_week)
     return _warning(factory, [method]) + _beginner(method) + _who_plays(title, args.rule) + text

@@ -197,7 +197,7 @@ class CallEvent:
 @dataclass(frozen=True)
 class Delivery:
     """What was bought of one material on one morning (D-065). An amount is what it costs at the
-    normal price, in cents: see stock.py."""
+    normal price of the factory file, in cents: see stock.py."""
 
     material: str
     amount: int
@@ -1220,6 +1220,10 @@ class Years:
     def log_of_people(self) -> list[Event]:
         """Who was hired, came and left, in all weeks: these few events are kept."""
         return self._run_of(self._core.people()).log()
+
+    def what_happened(self) -> list[tuple[int, str]]:
+        """As `Simulation.what_happened`."""
+        return self._core.people().what_happened()
 
     def _run_of(self, core: bikefactory_core.Simulation) -> Simulation:
         run = Simulation.__new__(Simulation)

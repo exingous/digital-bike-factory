@@ -625,8 +625,8 @@ class MadeUpRun:
     def world(self) -> _World | None:
         """What happens in the world of a long run (src/world.rs), for `Simulation`."""
     def surprises(self) -> list[tuple[int, str, int]]:
-        """Of each thing that happens: the week from 1, "demand" or "large order", and how large, in
-        percent or days of orders. For whoever judges a run afterwards."""
+        """Of each thing that happens: the week from 1, "demand", "price", "wages" or "large order",
+        and how large, in percent or days of orders. For whoever judges a run afterwards."""
     def percents(self) -> list[list[int]]: ...
     def breakdowns(self) -> list[_Breakdown]: ...
     def illnesses(self) -> list[tuple[int, int, int]]:

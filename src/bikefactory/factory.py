@@ -403,6 +403,8 @@ class Surprises(_Record):
     """The world changes without a word (D-077), in a long run. rust/src/world.rs has the rules."""
 
     demand_jumps: PercentNowAndThen  # for good
+    part_prices: PercentNowAndThen  # of one part, for good
+    wage_rises: PercentNowAndThen
     large_orders: DaysNowAndThen  # so many days of the usual orders at once
     # The orders of so many weeks are compared with what was expected of them, and a difference of
     # up to so many percent is taken for chance.

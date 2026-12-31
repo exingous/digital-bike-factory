@@ -327,6 +327,8 @@ const DAYS_FROM_TO: Kind = Fields(&[
 
 pub const SURPRISES: Kind = Fields(&[
     Field("demand_jumps", Needed, PERCENT_FROM_TO),
+    Field("part_prices", Needed, PERCENT_FROM_TO),
+    Field("wage_rises", Needed, PERCENT_FROM_TO),
     Field("large_orders", Needed, DAYS_FROM_TO),
     Field("orders_watched_weeks", Needed, COUNT),
     Field("taken_for_chance_percent", Needed, PERCENT),

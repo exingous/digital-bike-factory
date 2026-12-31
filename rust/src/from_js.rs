@@ -251,11 +251,14 @@ by_name!(LuckNumbers {
 } or none { orders_vary, illness, surprises });
 by_name!(SurpriseNumbers {
     demand_jumps,
+    part_prices,
+    wage_rises,
     large_orders,
     orders_watched_weeks,
     taken_for_chance_percent,
     models,
-    colours
+    colours,
+    parts
 });
 by_name!(Sometimes {
     once_in_weeks,
