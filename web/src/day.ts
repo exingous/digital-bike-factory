@@ -105,8 +105,9 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
     );
   const worker = (number: number): Person => {
     const hired = moves.newcomers[number - workers.length];
-    // Who was hired isn't there before the first day.
-    if (hired && minute < hired.from) return { onShift: false, waits: false };
+    // Who is to be hired isn't there before the first day, which may be after the end of this run.
+    const isToCome = number >= workers.length && !(hired && minute >= hired.from);
+    if (isToCome) return { onShift: false, waits: false };
     const shift = hired?.shift ?? workers[number].shift;
     const { onShift, waits } = person(shift, moves.waits.workers[number]);
     const comes = moves.seasonal.get(number)?.includes(week) ?? true;
@@ -126,7 +127,8 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
         : { step: -1, state: "away", bikes: [], beside: [] },
     ),
     areas: factory.areas.map(() => ({ onPaper: 0, lacking: [], slots: [], full: false })),
-    workers: [...workers, ...moves.newcomers].map((_, number) => worker(number)),
+    // As many as there are names: of everybody who is in this factory at any time of the run.
+    workers: factory.workers.map((_, number) => worker(number)),
     mechanics: mechanics.map(mechanic),
   };
 
