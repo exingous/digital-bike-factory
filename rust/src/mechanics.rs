@@ -59,6 +59,7 @@ fn only_machines(floor: &Floor) -> Floor {
         unfinished: Vec::new(),
         worker_is_busy: Vec::new(),
         works: [Vec::new(), Vec::new()],
+        has_left: Vec::new(),
         is_ill: Vec::new(),
         practice: Vec::new(),
         mechanic_is_missing: floor.mechanic_is_missing.clone(),

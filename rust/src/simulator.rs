@@ -30,10 +30,11 @@ use crate::choices::{
 use crate::conversion::{Conversion, how_many_work, possible_conversions};
 use crate::counted;
 use crate::express::{ExpressPart, possible_express_part};
-use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, NO_STEP, Order};
+use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, NO_STEP, Order, Shift};
 use crate::floor::{
     Area, Bike, BikeState, Broken, Cart, Floor, Leg, Machine, MachineState, MechanicAtWork,
 };
+use crate::hiring::{self, Hiring, HiringRules, Request};
 use crate::illness::Illness;
 use crate::large::Loading;
 use crate::learned_speeds::{Finished, Learning};
@@ -162,6 +163,31 @@ pub enum What {
         when: WeekOfShift,
         people: usize,
     },
+    /// So many were hired (D-078). `paid` cents now, and they start in the minute `starts`.
+    Hired {
+        people: usize,
+        step: usize,
+        shift: Shift,
+        paid: u64,
+        starts: u64,
+    },
+    /// The first morning of somebody new, by the place among the workers. A day of it costs `a_day` cents.
+    Joins {
+        worker: usize,
+        a_day: u64,
+    },
+    /// The first morning without this worker, who was let go and is paid `paid` cents for that.
+    Leaves {
+        worker: usize,
+        a_day: u64,
+        paid: u64,
+    },
+    /// So many fewer were asked for in this shift than could leave.
+    FewerLeft {
+        asked: usize,
+        left: usize,
+        shift: Shift,
+    },
     /// This worker would be here today, and is ill (D-070). Once for each day.
     Ill(usize),
     /// This person could have started something, and waits on purpose from now on.
@@ -256,6 +282,7 @@ struct Inputs {
     /// Everybody's illnesses of the run.
     illnesses: Vec<Illness>,
     surprises: Surprises,
+    hiring: Hiring,
     /// Real time in percent of the planned time: `percents[order in the file][step]`.
     percents: Vec<Vec<u64>>,
     /// The reputation from which on each order comes (D-066), in the order of the file. Only looked
@@ -322,6 +349,10 @@ pub struct Simulation {
     /// What this minute brings is not over: the shifts of mechanics end now, and somebody may have
     /// to say who of them stays.
     shifts_end: bool,
+    /// How many of the requests that the boss plans (`hiring.rs`) have been made.
+    asked: usize,
+    /// Those who are hired and not there yet, the first to come first: the minute, the step, the shift.
+    to_start: Vec<(u64, usize, Shift)>,
     /// The weeks and shifts for which somebody still has to say how many seasonal people come. The
     /// first one is asked about now.
     to_plan: Vec<WeekOfShift>,
@@ -367,6 +398,8 @@ pub struct FromTheBoss {
     pub past_jobs: Vec<Finished>,
     /// What nobody in the factory knows before it happens. The rush orders are among the others already.
     pub surprises: Surprises,
+    /// Who is hired during the run (`hiring.rs`).
+    pub hiring: Hiring,
 }
 
 impl Simulation {
@@ -397,6 +430,7 @@ impl Simulation {
             changes,
             past_jobs,
             surprises,
+            hiring,
         }: FromTheBoss,
         orders: Vec<Order>,
         percents: Vec<Vec<u64>>,
@@ -464,6 +498,7 @@ impl Simulation {
             machines: machines.collect(),
             worker_is_busy: vec![false; factory.numbers.workers.len()],
             works: [(); 2].map(|()| seasonal::all_but_seasonal(&factory)),
+            has_left: vec![false; factory.numbers.workers.len()],
             is_ill: vec![false; factory.numbers.workers.len()],
             practice: match factory.numbers.lessons {
                 Some(_) => {
@@ -480,12 +515,18 @@ impl Simulation {
             carts: vec![cart; how_many],
             stock: Vec::new(),
         };
+        let mut hiring = hiring;
+        hiring.planned.extend(&surprises.people);
+        hiring.planned.sort_by_key(|&(minute, _)| minute);
+        let mut illnesses = plan.illnesses;
+        illnesses.extend_from_slice(&hiring.illnesses); // of those who are not there yet, nobody hears
         let inputs = Inputs {
             learning: Learning::begin(&mut factory, &past_jobs),
             coming,
             breakdowns,
-            illnesses: plan.illnesses,
+            illnesses,
             surprises,
+            hiring,
             factory,
             changes,
             percents,
@@ -501,6 +542,8 @@ impl Simulation {
             changes_begun: 0,
             changes_going_on: Vec::new(),
             shifts_end: false,
+            asked: 0,
+            to_start: Vec::new(),
             to_plan: Vec::new(),
             to_buy: Vec::new(),
             asks_about_carts: false,
@@ -840,6 +883,9 @@ impl Simulation {
             &self.finish_minutes(),
             used,
             *closes,
+            self.log
+                .iter()
+                .any(|event| matches!(event.what, What::Joins { .. } | What::Leaves { .. })),
         ))
     }
 
@@ -938,6 +984,46 @@ impl Simulation {
 
     pub fn conversions_unseen(&self) -> usize {
         self.unseen
+    }
+
+    /// So many more who know this step, in this shift (D-078): the price is paid now, and they start some
+    /// weeks later. `hiring.rs` says who comes. For the plan of the boss, and later for a method.
+    pub fn hire(&mut self, people: usize, step: usize, shift: Shift) -> Result<(), String> {
+        let rules = self.inputs.hiring.rules.ok_or("nobody can be hired here")?;
+        let morning = self.floor.now - self.floor.now % MINUTES_PER_DAY;
+        let starts = morning + rules.weeks_until_start * MINUTES_PER_WEEK;
+        self.to_start.extend(vec![(starts, step, shift); people]);
+        self.record(What::Hired {
+            people,
+            step,
+            shift,
+            paid: people as u64 * rules.price_of_a_hire,
+            starts,
+        });
+        Ok(())
+    }
+
+    /// So many fewer work in this shift from today on. `hiring.rs` says who leaves. For the plan of the boss,
+    /// and later for a method.
+    pub fn let_go(&mut self, people: usize, shift: Shift) -> Result<(), String> {
+        let rules = self
+            .inputs
+            .hiring
+            .rules
+            .ok_or("nobody can be let go here")?;
+        for left in 0..people {
+            let factory = &self.inputs.factory;
+            let Some(worker) = hiring::who_leaves(factory, &self.floor, shift) else {
+                self.record(What::FewerLeft {
+                    asked: people,
+                    left,
+                    shift,
+                });
+                break;
+            };
+            self.say_goodbye(worker, rules);
+        }
+        Ok(())
     }
 
     /// So many seasonal people come in the week and to the shift that `to_plan()` names, those who are the
@@ -1414,6 +1500,9 @@ impl Simulation {
         self.receive_orders();
         self.send_carts();
         let (now, closes) = (self.floor.now, self.inputs.closes);
+        if now.is_multiple_of(MINUTES_PER_DAY) && now < closes {
+            self.people_come_and_are_asked_for();
+        }
         if now.is_multiple_of(MINUTES_PER_WEEK) {
             self.floor.out_late_this_week = 0;
             self.begin_the_week();
@@ -1555,6 +1644,91 @@ impl Simulation {
         }
     }
 
+    /// Each morning: the new ones who start today, then what the boss asks for today.
+    fn people_come_and_are_asked_for(&mut self) {
+        let now = self.floor.now;
+        while let Some(&(starts, step, shift)) = self.to_start.first()
+            && starts <= now
+        {
+            self.to_start.remove(0);
+            self.take_on(step, shift);
+        }
+        while let Some(&(minute, request)) = self.inputs.hiring.planned.get(self.asked)
+            && minute <= now
+        {
+            self.asked += 1;
+            // Can't fail: `hiring::read` has seen to it that the factory has `hiring`.
+            let _ = match request {
+                Request::Hire {
+                    people,
+                    step,
+                    shift,
+                } => self.hire(people, step, shift),
+                Request::LetGo { people, shift } => self.let_go(people, shift),
+            };
+        }
+    }
+
+    /// Somebody is here no more, from this morning on. A job that this person is at, is finished first.
+    fn say_goodbye(&mut self, worker: usize, rules: HiringRules) {
+        let shift = self.inputs.factory.numbers.workers[worker].shift;
+        let a_day = money::minutes_at(shift.end - shift.start, rules.price_of_an_hour);
+        self.floor
+            .works
+            .iter_mut()
+            .for_each(|week| week[worker] = false);
+        self.floor.has_left[worker] = true;
+        let paid = rules.weeks_of_wages_to_leave * WORKING_DAYS * a_day;
+        self.record(What::Leaves {
+            worker,
+            a_day,
+            paid,
+        });
+    }
+
+    /// Somebody new is there: one more at the end of every list of workers.
+    fn take_on(&mut self, step: usize, shift: Shift) {
+        let (factory, floor) = (&self.inputs.factory, &self.floor);
+        let Some(rules) = self.inputs.hiring.rules else {
+            return;
+        };
+        let lessons = factory.numbers.lessons.as_ref();
+        let had = lessons.map_or(0, |lessons| lessons.lessons_needed);
+        let first_speed = lessons.and_then(|lessons| lessons.speed_after(had));
+        let speed = first_speed.unwrap_or(1.0);
+        let new = hiring::skills_of_new(factory, floor, step, shift, speed, rules.other_steps);
+        let practice = |speed: &Option<f64>| speed.map_or(0, |_| had);
+        let practice = new.speeds.iter().map(practice).collect();
+        let shift_minutes = shift.end - shift.start;
+        let a_day = money::minutes_at(shift_minutes, rules.price_of_an_hour);
+
+        // Copies of this run may go on without this person: then `make_mut` makes inputs of its own.
+        let inputs = Arc::make_mut(&mut self.inputs);
+        let mut person = new.clone();
+        if let Some(learning) = &mut inputs.learning {
+            learning.take_on(new.speeds);
+            for speed in person.speeds.iter_mut().flatten() {
+                *speed = 1.0; // nobody knows it yet: average, as everybody at the start
+            }
+        }
+        let Ok(factory) = inputs.factory.with_worker(person) else {
+            return; // can't be: its minutes are about those of the others
+        };
+        inputs.factory = factory;
+
+        let floor = &mut self.floor;
+        let worker = floor.worker_is_busy.len();
+        floor.worker_is_busy.push(false);
+        floor.works.iter_mut().for_each(|week| week.push(true));
+        floor.has_left.push(false);
+        floor.is_ill.push(false);
+        floor.worker_until.push(0);
+        if inputs.factory.numbers.lessons.is_some() {
+            floor.practice.push(practice);
+        }
+        self.record(What::Joins { worker, a_day });
+    }
+
     /// The seasonal people who were asked for a week ago are here now. For the week after this one somebody
     /// has to say how many come.
     fn begin_the_week(&mut self) {
@@ -1565,7 +1739,10 @@ impl Simulation {
             self.floor.season = season;
         }
         let factory = &self.inputs.factory;
-        let not_known_yet = seasonal::all_but_seasonal(factory);
+        let mut not_known_yet = seasonal::all_but_seasonal(factory);
+        for (works, &has_left) in not_known_yet.iter_mut().zip(&self.floor.has_left) {
+            *works &= !has_left;
+        }
         self.floor.works.swap(0, 1);
         self.floor.works[1] = not_known_yet;
         self.to_plan = seasonal::to_plan(factory, &self.floor);
@@ -1577,7 +1754,10 @@ impl Simulation {
         self.floor.is_ill.fill(false);
         self.floor.mechanic_is_missing.fill(false);
         for illness in &self.inputs.illnesses {
-            self.floor.is_ill[illness.worker] |= illness.includes(today);
+            // Some are of people who aren't here yet (`hiring.rs`).
+            if let Some(is_ill) = self.floor.is_ill.get_mut(illness.worker) {
+                *is_ill |= illness.includes(today);
+            }
         }
         for worker in 0..self.floor.is_ill.len() {
             if self.floor.is_ill[worker] && self.floor.works[0][worker] {
@@ -1673,7 +1853,8 @@ impl Simulation {
         has_rules || self.inputs.seasons_of_weeks.is_some()
     }
 
-    /// The next morning when something begins or a machine is delivered. `mechanics::next_change` knows when
+    /// The next morning when something begins, a machine is delivered or somebody new starts.
+    /// `mechanics::next_change` knows when
     /// one that is moved is ready.
     fn next_change_of_the_boss(&self) -> Option<u64> {
         let changes = self.inputs.changes.iter();
@@ -1681,6 +1862,9 @@ impl Simulation {
             Doing::Buy { arrives, .. } => [change.minute, arrives],
             _ => [change.minute; 2],
         });
+        let asked = self.inputs.hiring.planned.iter().map(|&(minute, _)| minute);
+        let starts = self.to_start.iter().map(|&(minute, ..)| minute);
+        let mornings = mornings.chain(asked).chain(starts);
         mornings.filter(|&minute| minute > self.floor.now).min()
     }
 

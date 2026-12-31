@@ -21,10 +21,24 @@ type Props = {
 export function PeoplePanel({ here, days, changes, read, onAsk }: Props) {
   const file = useFile(read);
   if (!file) return null;
-  const { workers, mechanics } = here.factory;
+  const { workers, mechanics, numbers } = here.factory;
+  // The shift of somebody who was hired: the file has no line for that person, only the hours.
+  const shiftAt = (number: number) => {
+    const { start, end } = hoursOf(here, { name: "", number, isMechanic: false });
+    const [from, to] = [clock(here.factory, start), clock(here.factory, end)];
+    const shifts = Object.entries(file.shifts as Record<string, { start: string; end: string }>);
+    return shifts.find(([, hours]) => hours.start === from && hours.end === to)?.[0] ?? "";
+  };
+  // Who is still to be hired is not shown.
+  const hasCome = (number: number) => {
+    const hired = here.moves.newcomers[number - numbers.workers.length];
+    return number < numbers.workers.length || (hired && here.floor.minute >= hired.from);
+  };
   const all: (Who & { shift: string })[] = [
-    ...workers.map((name, number) => {
-      return { name, number, isMechanic: false, shift: file.workers[name].shift };
+    ...workers.flatMap((name, number) => {
+      if (!hasCome(number)) return [];
+      const shift = file.workers[name]?.shift ?? shiftAt(number);
+      return [{ name, number, isMechanic: false, shift }];
     }),
     ...mechanics.map((name, number) => {
       return { name, number, isMechanic: true, shift: file.mechanics[name].shift };
@@ -42,7 +56,7 @@ export function PeoplePanel({ here, days, changes, read, onAsk }: Props) {
       )}
       {shifts.map((shift) => {
         const people = all.filter((one) => one.shift === shift);
-        const { start, end } = hoursOf(here.factory, people[0]);
+        const { start, end } = hoursOf(here, people[0]);
         const doing = people.map((one) => ({ ...one, ...doingOf(here, one, days, changes) }));
         const atWork = doing.some((one) => one.atWork);
         return (

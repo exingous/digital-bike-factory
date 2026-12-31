@@ -21,6 +21,7 @@
 
 use crate::check::{drawing_of, is_ordinary, steps_of};
 use crate::factory::{Breakdown, Factory, FactoryNumbers, MINUTES_PER_DAY, NO_STEP};
+use crate::hiring;
 use crate::large::LargeNumbers;
 use crate::made_up::{self, BreakdownSize};
 use crate::map::{FloorMap, Square};
@@ -334,6 +335,11 @@ pub fn for_page(file: &Value, days: u64) -> Value {
     entries! { "days": days, "moneyLeft": money_left, "changes": changes }
 }
 
+fn is_about_people(line: &str) -> bool {
+    let what = line.split_once(": ");
+    what.is_some_and(|(_, what)| hiring::is_about_people(what.trim()))
+}
+
 pub fn planned_in(file: &Value) -> Vec<String> {
     let lines = file.at("planned_changes").texts().into_iter();
     lines.map(String::from).collect()
@@ -353,7 +359,9 @@ fn go_through<'a>(
     (days, days_with_orders): (u64, u64),
     whose: &str,
 ) -> (Vec<Answer<'a>>, u64) {
-    let mut said: Vec<_> = lines.iter().map(|line| (line, understand(line))).collect();
+    // Those about people are read in `hiring.rs`.
+    let lines = lines.iter().filter(|line| !is_about_people(line));
+    let mut said: Vec<_> = lines.map(|line| (line, understand(line))).collect();
     said.sort_by_key(|(_, one)| one.as_ref().map(|one| one.day)); // of the same day: as in the list
     let machines = file.at("machines").list().iter();
     let machines = machines.map(|entry| Planned {

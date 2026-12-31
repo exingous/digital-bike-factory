@@ -28,6 +28,7 @@ pub mod floor;
 pub mod format;
 pub mod genetic;
 pub mod hall;
+pub mod hiring;
 pub mod illness;
 pub mod large;
 pub mod later;

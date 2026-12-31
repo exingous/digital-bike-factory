@@ -90,7 +90,8 @@ export class People {
     this.models = models;
     this.crowds = new Crowds(materials);
     this.group = this.crowds.group;
-    const most = factory.numbers.workers.length + factory.numbers.mechanics.length;
+    // The names: they count those too whom the file plans to hire.
+    const most = factory.workers.length + factory.mechanics.length;
     this.crowds.make("worker", body("overalls", "shirt"), most);
     this.crowds.make("worker arm", arm("shirt"), 2 * most);
     this.crowds.make("worker leg", leg("overalls"), 2 * most);

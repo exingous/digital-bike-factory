@@ -322,7 +322,12 @@ export function Page(props: {
               key={`${person} ${game.who.method.name}`}
               {...{ here, why }}
               name={person}
-              action={<SendHome {...happening} days={game.week.days} name={person} />}
+              action={
+                // A plan can't name somebody who was hired: rust/src/surprises.rs reads the file.
+                factory.workers.indexOf(person) < factory.numbers.workers.length && (
+                  <SendHome {...happening} days={game.week.days} name={person} />
+                )
+              }
               file={props.file}
               who={game.who.method}
             />

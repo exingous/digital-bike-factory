@@ -5,7 +5,6 @@
 import type { Change } from "../break/changes.ts";
 import { clock, type Person, weekOf } from "../day.ts";
 import { MINUTES_PER_DAY } from "../moves.ts";
-import type { Factory } from "../simulator.ts";
 import { type Here, reasonOf } from "../why.ts";
 import { bikeName, when } from "../words.ts";
 
@@ -14,15 +13,19 @@ export type Who = { name: string; isMechanic: boolean; number: number };
 export type Doing = { atWork: boolean; now: string; next: string };
 
 /** The shift of a worker or a mechanic, in minutes after the opening. */
-export const hoursOf = ({ numbers }: Factory, { isMechanic, number }: Who) =>
-  isMechanic ? numbers.mechanics[number] : numbers.workers[number].shift;
+export function hoursOf({ factory, moves }: Here, { isMechanic, number }: Who) {
+  const { mechanics, workers } = factory.numbers;
+  if (isMechanic) return mechanics[number];
+  // Who was hired comes after those of the file.
+  return (workers[number] ?? moves.newcomers[number - workers.length]).shift;
+}
 
 /** `days`: of the run. `changes`: what the visitor has planned, for example that somebody goes home. */
 export function doingOf(here: Here, who: Who, days: number, changes: Change[]): Doing {
-  const { floor, factory } = here;
+  const { floor } = here;
   const { isMechanic, number } = who;
   const person = (isMechanic ? floor.mechanics : floor.workers)[number];
-  const { end } = hoursOf(factory, who);
+  const { end } = hoursOf(here, who);
   const today = Math.floor(floor.minute / MINUTES_PER_DAY);
   const home = today * MINUTES_PER_DAY + end;
   const goes = changes.find(
@@ -95,8 +98,11 @@ function atMachine(here: Here, who: Who, person: Person): { now: string; ends: n
 function away(here: Here, who: Who, days: number): { now: string; next: string } {
   const { factory, moves, floor } = here;
   const { isMechanic, number, name } = who;
-  const { start } = hoursOf(factory, who);
+  const { start } = hoursOf(here, who);
   const today = Math.floor(floor.minute / MINUTES_PER_DAY);
+  if (!isMechanic && floor.minute >= (moves.left.get(number) ?? Infinity)) {
+    return { now: "Has left the factory", next: "does not come back" };
+  }
   const isSeasonal = !isMechanic && moves.seasonal.has(number);
   const isAsked = !isSeasonal || moves.seasonal.get(number)?.includes(weekOf(factory, today) - 1);
   const isIll = !isMechanic && moves.ill[number].includes(today);

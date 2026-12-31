@@ -1465,6 +1465,7 @@ mod tests {
             ],
             worker_is_busy: vec![false, false, true, true, false],
             works: [vec![true; 5], vec![true; 5]],
+            has_left: vec![false; 5],
             is_ill: vec![false; 5],
             practice: vec![],
             mechanic_is_missing: vec![false; 3],

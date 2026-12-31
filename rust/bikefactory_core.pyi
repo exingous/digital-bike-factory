@@ -285,6 +285,12 @@ _MachineEvent = tuple[
 ]
 _AskedForEvent = tuple[int, Literal["asked for"], tuple[int, int, int], None]
 _IllEvent = tuple[int, Literal["ill"], int, None]
+# How many, the step, the minutes after the opening when their shift starts, and when they start.
+_HiredEvent = tuple[int, Literal["hired"], tuple[int, int, int, int], None]
+_JoinsEvent = tuple[int, Literal["joins"], int, None]
+_LeavesEvent = tuple[int, Literal["leaves"], int, None]
+# How many were asked for, how many left, and the minutes after the opening when their shift starts.
+_FewerLeftEvent = tuple[int, Literal["fewer left"], tuple[int, int, int], None]
 # The job, who learns along, and the number of this lesson.
 _LessonEvent = tuple[int, Literal["lesson", "lesson over"], tuple[_Trio, int, int], int | None]
 
@@ -323,6 +329,8 @@ _Reason = Literal[
     "worth of a bought machine",
     "worth of a sold machine",
     "unfinished bikes",
+    "hiring",
+    "leaving",
 ]
 # Minute, reason, cents, order, machine.
 _Entry = tuple[int, _Reason, int, int | None, int | None]
@@ -769,6 +777,8 @@ class Changes:
     ) -> None: ...
     def bought(self) -> list[tuple[str, str]]:
         """The name of each machine, and that of the offer."""
+    def newcomers(self, factory: Mapping[str, Any]) -> list[tuple[str, str]]:
+        """Of those whom it plans to hire, in the order in which they come: name and shift."""
 
 class PastJobs:
     """The finished jobs of a table, as text (src/past_jobs.rs). Raises ValueError, with one line
@@ -892,4 +902,8 @@ class Simulation:
         | _IllEvent
         | _LessonEvent
         | _MachineEvent
+        | _HiredEvent
+        | _JoinsEvent
+        | _LeavesEvent
+        | _FewerLeftEvent
     ]: ...

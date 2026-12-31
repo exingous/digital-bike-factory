@@ -861,6 +861,23 @@ impl Simulation {
             // yet either.
             What::PutBeside(bike) => (41, 0, self.blocked_numbers(bike)),
             What::CartRule { may_wait_beside } => (42, 0, vec![u64::from(*may_wait_beside)]),
+            What::Hired {
+                people,
+                step,
+                starts,
+                ..
+            } => (43, 0, vec![*people as u64, *step as u64, *starts]),
+            What::Joins { worker, .. } => {
+                let new = &self.0.factory().numbers.workers[*worker];
+                // The steps this person knows, one bit each: the list of numbers has no room for more.
+                let steps = new.speeds.iter().enumerate();
+                let knows = steps.filter(|(_, speed)| speed.is_some());
+                let knows = knows.fold(0, |bits, (step, _)| bits | 1 << step);
+                let shift = new.shift;
+                (44, 0, vec![*worker as u64, shift.start, shift.end, knows])
+            }
+            What::Leaves { worker, .. } => (45, 0, vec![*worker as u64]),
+            What::FewerLeft { asked, left, .. } => (46, 0, vec![*asked as u64, *left as u64]),
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;

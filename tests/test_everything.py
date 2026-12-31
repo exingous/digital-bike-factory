@@ -36,7 +36,8 @@ def test_the_file_with_everything_switches_on_every_rule_that_a_factory_can_have
 ) -> None:
     # A rule that is off is not written out. So a new rule that is missing here fails this test.
     left_out = set(Factory.model_fields) - factory.model_dump().keys()
-    assert left_out <= {"planned_changes", "where_from"}
+    # Hiring is left out: no method asks for people yet, and the website can't show them yet (E24).
+    assert left_out <= {"planned_changes", "where_from", "hiring"}
     # D-074: only the tables and benches can become each other.
     assert factory.conversions
     [family] = factory.conversions.families
