@@ -346,19 +346,21 @@ def test_the_panel_names_the_kind_that_runs_out_and_what_was_bought_for_how_many
             if isinstance(event, UsedEvent):
                 has_it.add((event.order, event.material))
             is_today = event.minute // MINUTES_PER_DAY == now // MINUTES_PER_DAY
-            is_bought = isinstance(event, DeliveryEvent) and event.what == "bought"
+            if not (isinstance(event, DeliveryEvent) and event.what == "bought" and is_today):
+                continue
             # What the run begins with is there at once. That was not bought this morning.
-            if is_bought and is_today and event.delivery.arrives > event.minute:
-                name = event.delivery.material
-                [(number, kind)] = [it for it in enumerate(all_kinds) if it[1].name == name]
-                ordered = sum(
-                    bike.release <= event.minute
-                    and bike.model in kind.needs
-                    and kind.colour in (None, bike.colour)
-                    and (bike.id, name) not in has_it
-                    for bike in bikes
-                )
-                expected.append((number, event.delivery.express, ordered))
+            if event.delivery.arrives == event.minute:
+                continue
+            name = event.delivery.material
+            [(number, kind)] = [it for it in enumerate(all_kinds) if it[1].name == name]
+            ordered = sum(
+                bike.release <= event.minute
+                and bike.model in kind.needs
+                and kind.colour in (None, bike.colour)
+                and (bike.id, name) not in has_it
+                for bike in bikes
+            )
+            expected.append((number, event.delivery.express, ordered))
         said = [(it["material"], it["express"], it["ordered"]) for it in page["bought"]]
         assert said == expected
         enough = {it["material"] for it in page["bought"] if it["bikes"] >= 1}
