@@ -32,6 +32,25 @@ A run of `--weeks` (up to 156) is over on its last day, whatever is left. `--ord
 usual day, with straight lines between the points; the seasons go through the year on top. Nobody who
 chooses knows when it ends. What is left counts for the material in it.
 
+## Open one in an empty hall
+
+```sh
+uv run bikefactory open --size 78x36 --money 900000 --orders 100                        # what it opens, and its first 3 weeks
+uv run bikefactory open --size 78x36 --money 900000 --orders 100 --save my-factory.json # keep it, to play it or see it on the page
+```
+
+Give the size of the hall in metres, the money, and the bikes a day. The command reckons how many machines and people
+they need, and places everything. A bike, its price and its breakdowns are those of `data/factory-with-machines-to-buy.json`
+(`--factory` takes another one). How it goes:
+
+- The hall is cut into squares of 6 m. Steps stand in the order of the work, to and fro between aisles, each one's waiting
+  area before its machines. Carts reach all of them.
+- The machines are paid at the price of the market and are there on the first day. What is left stays to invest. It
+  must also pay 4 weeks of wages.
+- A day costs rent by the size of the hall, wear of the machines, and insurance and office by the orders.
+- Each person knows the step that they are taken for and 2 others, and works at the usual speed.
+- A hall too small or money too short is refused, with how many machines fit or how much is missing.
+
 ## Ask what would happen
 
 ```sh

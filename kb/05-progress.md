@@ -140,7 +140,8 @@ Planned on 2026-12-30: orders that never stop and runs of 3 years (D-077), a dir
 Tried in a rough factory that thinks in weeks (research_notes/director): the genetic algorithm teaches a director best, trying its ideas ahead helps always, and combining both in one player adds nothing, again.
 Added the same night: parts come in kinds, and what customers want moves slowly, so the right ones have to be foreseen (D-080, epic E27). Each model gets its own bike in 3D.
 Built in the night to 2026-12-31: orders that never stop, up to 3 years (E23-S01), hiring and letting go by number (E24-S01), 13 kinds of parts in an example factory (E27-S01), 12 different bikes in 3D, online (E27-S04), and on the page each kind of part on its own shelf, with what was bought
-this morning (E27-S03). What customers want moves slowly in an example factory, so it can be foreseen (E27-S02).
+this morning (E27-S03). What customers want moves slowly in an example factory, so it can be foreseen (E27-S02). A factory opens in an empty hall from its size, money and
+orders (E24-S02).
 Runs of 26 weeks play already, but fill 729 MB, and the published network loses to the expert rule in 6 of 8 of them, because it learned on 3 weeks.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.

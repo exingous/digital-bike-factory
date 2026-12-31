@@ -9,6 +9,7 @@ only lay out text.
 
 import argparse
 import dataclasses
+import json
 import os
 import shlex
 import sys
@@ -83,6 +84,7 @@ from bikefactory.learning import (
 from bikefactory.learning import UNSEEN_WEEKS as UNSEEN_BY_THE_NETWORK
 from bikefactory.money import cents, money_of
 from bikefactory.money_report import earned, paid_for, price_list
+from bikefactory.opening import open_hall
 from bikefactory.orders import WORKING_DAYS, Day, day_text, load_day
 from bikefactory.records import (
     RUNS_FILES,
@@ -1224,6 +1226,41 @@ def _listed(title: str, names: Sequence[str]) -> str:
     return textwrap.fill(f"{title}: {'; '.join(names)}.", 80)
 
 
+def _open(args: argparse.Namespace) -> str:
+    """Opens a factory in an empty hall, and plays its first 3 weeks or writes its file."""
+    factory, file, text = open_hall(args.factory, args.size, args.money, args.orders)
+    if args.save is not None:
+        args.save.write_text(json.dumps(file, indent=2) + "\n", encoding="utf-8")
+        command = shlex.join(["bikefactory", "money", "--week", "1", "--rule", "expert"])
+        return (
+            f"{text}\n\nWrote {args.save}. Play it: {command} --factory "
+            f"{shlex.quote(str(args.save))}\nOr see it on the page: Create my factory, then open "
+            "this file."
+        )
+    with training(factory) as runs:
+        run = runs.run(1)
+    played = run.start()
+    played.play(method_called("expert", factory).rule)
+    week, finished = played.summary(), played.finished()
+    assert week is not None
+    return (
+        f"{text}\n\nIts first {WEEKS} weeks of orders, run by the {ABOUT['expert'].title} with "
+        f"settings that were found for another factory:\n{in_words(aim(week), factory)} of profit "
+        f"a week, {sum(played.on_time().values()):,} of {len(finished):,} bikes on time.\n"
+        "Keep it with --save FILE."
+    )
+
+
+def _size(text: str) -> tuple[int, int]:
+    try:
+        wide, long = (int(side) for side in text.lower().split("x"))
+    except ValueError:
+        raise argparse.ArgumentTypeError("write it like 78x36, in metres") from None
+    if wide < 0 or long < 0:
+        raise argparse.ArgumentTypeError("write it like 78x36, in metres")
+    return wide, long
+
+
 def _run(args: argparse.Namespace) -> str:
     factory = load_factory(args.factory)
     text, run, played, method = _played(args, factory, summary, journey)
@@ -1588,6 +1625,27 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_factory_option(studio)
     studio.set_defaults(handler=_studio)
+
+    open_ = commands.add_parser(
+        "open", help="open a factory in an empty hall, from its size, the money and the orders"
+    )
+    open_.add_argument(
+        "--size", type=_size, required=True, metavar="WxL", help="of the hall, in metres: 78x36"
+    )
+    open_.add_argument(
+        "--money", type=float, required=True, help="for the machines and the first weeks of wages"
+    )
+    open_.add_argument(
+        "--orders", type=_one_or_more, required=True, metavar="N", help="bikes a day"
+    )
+    open_.add_argument(
+        "--save",
+        type=Path,
+        metavar="FILE",
+        help="write the factory file, to play it or to open it on the page",
+    )
+    _add_factory_option(open_, WITH_OFFERS)
+    open_.set_defaults(handler=_open)
 
     run = commands.add_parser(
         "run", help="play some weeks, or your own days, and say what happened"

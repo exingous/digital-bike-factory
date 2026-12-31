@@ -8,7 +8,8 @@ from typing import Any
 import bikefactory_core
 import pytest
 
-from bikefactory.factory import Factory, read_factory_file
+from bikefactory.cli import main
+from bikefactory.factory import Factory, load_factory, read_factory_file
 from bikefactory.rules import method_called
 from bikefactory.runs import Runs
 
@@ -117,3 +118,20 @@ def test_what_the_room_or_the_money_does_not_allow_is_refused_with_the_reason() 
     # Whatever the list says: 4 people a shift can know all 10 steps, and they cost $49,920.
     with pytest.raises(ValueError, match=r"too little: .* 4 weeks of wages need \$278,920"):
         open_hall((78, 36), 278_919, machines=[], people=[])
+
+
+def test_open_says_what_it_opened_and_its_file_plays(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    saved = tmp_path / "mine.json"
+    asked = ["open", "--size", "78x36", "--money", "900000", "--orders", "100"]
+    asked += ["--factory", str(DATA / "factory-with-machines-to-buy.json")]
+    assert main([*asked, "--save", str(saved)]) == 0
+    said = capsys.readouterr().out
+    assert "The machines cost $" in said and " is left" in said
+    factory = load_factory(saved)
+    assert factory.bikes_per_day == 100
+    machines = re.search(r"(\d+) machines", said)
+    assert machines and len(factory.machines) == int(machines[1])
+    assert main(asked) == 0
+    assert "of profit a week" in capsys.readouterr().out
