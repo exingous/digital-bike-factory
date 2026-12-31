@@ -531,6 +531,38 @@ mod bikefactory_core {
         learning::new_network(seed, choices)
     }
 
+    /// A whole factory file for an empty hall, what its machines and 4 weeks of wages cost, and what is
+    /// left, in cents (`open.rs`).
+    #[pyfunction]
+    fn open_factory(
+        data: Value,
+        size: (u64, u64),
+        money: f64,
+        bikes_per_day: u64,
+        machines: crate::open::Machines,
+        people: crate::open::People,
+    ) -> PyResult<(Value, u64, u64, u64)> {
+        let wish = crate::open::Wish {
+            size,
+            money,
+            bikes_per_day,
+            machines,
+            people,
+        };
+        let opened = crate::open::open(&data, &wish).map_err(PyValueError::new_err)?;
+        let (cost, wages) = (opened.machines_cost, opened.wages_of_4_weeks);
+        Ok((opened.file, cost, wages, opened.left))
+    }
+
+    /// The machines and people that so many bikes a day need.
+    #[pyfunction]
+    fn reckon_factory(
+        data: Value,
+        bikes_per_day: u64,
+    ) -> PyResult<(crate::open::Machines, crate::open::People)> {
+        crate::open::reckon(&data, bikes_per_day).map_err(PyValueError::new_err)
+    }
+
     #[pyfunction]
     fn factory_fingerprint(factory: Value) -> String {
         fingerprint::of_factory(&factory)
