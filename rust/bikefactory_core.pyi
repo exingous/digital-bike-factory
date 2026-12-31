@@ -623,7 +623,12 @@ class MadeUpRun:
     def breakdowns(self) -> list[_Breakdown]: ...
     def illnesses(self) -> list[tuple[int, int, int]]:
         """Worker, first day from 0, how many days."""
-    def start(self, factory: _Factory) -> Simulation: ...
+    def start(
+        self,
+        factory: _Factory,
+        changes: Changes | None = None,
+        past_jobs: PastJobs | None = None,
+    ) -> Simulation: ...
 
 class PastOrders:
     """The orders of a table, as text (src/past_orders.rs). Raises ValueError, with one line for
@@ -841,6 +846,28 @@ class _Accounts:
     lateness_cost: int
     left_if_on_time: int
     bikes_needed: int | None
+
+class Years:
+    """A long run that is over and has kept no events (src/years.rs). `run`: a long run at its first
+    choice, which stays as it is."""
+
+    def __init__(self, run: Simulation, rule: _Rule) -> None: ...
+    def weeks(self) -> int: ...
+    def week(self, week: int) -> Simulation:
+        """This week played again, from 0: its log holds only the events of the week."""
+
+    def people(self) -> Simulation:
+        """A run whose log has only who was hired, came and left, in all weeks."""
+
+    def accounts(self) -> _Accounts | None: ...
+    def summary(self) -> _Summary | None: ...
+    def came(self) -> list[bool]: ...
+    def finish_minutes(self) -> list[int | None]: ...
+    def minutes_late(self) -> list[int]: ...
+    def on_time(self) -> list[bool]: ...
+    def reputation(self) -> list[_Week] | None: ...
+    def weeks_of_bikes(self) -> list[list[int]]:
+        """Each week: the bikes ordered, those built, and those left at its end."""
 
 class Simulation:
     """A run being played, in numbers. `bikefactory.simulator` is the same with names."""

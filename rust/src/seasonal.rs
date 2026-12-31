@@ -114,10 +114,11 @@ impl WeekToCome {
             if has_orders(week) { bikes as f64 } else { 0.0 }
         };
         let this_week = floor.now / MINUTES_PER_WEEK;
-        let has_come = |bike: &&Bike| {
-            bike.order.release >= this_week * MINUTES_PER_WEEK && bike.state != BikeState::NeverCame
-        };
-        let have_come = floor.bikes.iter().filter(has_come).count() as f64;
+        // The bikes are in order of arrival: those of this week are at the end.
+        let of_this_week = |bike: &&Bike| bike.order.release >= this_week * MINUTES_PER_WEEK;
+        let newest = floor.bikes.iter().rev().take_while(of_this_week);
+        let came = newest.filter(|bike| bike.state != BikeState::NeverCame);
+        let have_come = came.count() as f64;
         let still_to_come = (usually_brings(this_week) - have_come).max(0.0);
         let unfinished = floor.unfinished.iter().map(|&place| &floor.bikes[place]);
         let known: f64 = unfinished.clone().map(|bike| work.left(bike)).sum();

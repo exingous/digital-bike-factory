@@ -19,6 +19,8 @@ import bikefactory_core
 from bikefactory.factory import DataError, Factory, Worker, minute_of_day
 from bikefactory.money import Entry
 from bikefactory.orders import (
+    MINUTES_PER_DAY,
+    WORKING_DAYS,
     Day,
     Order,
     open_minutes,
@@ -543,6 +545,35 @@ def play_many(
     return [[next(played) for _ in runs] for _ in rules]
 
 
+def _of_the_boss(
+    factory: Factory, changes: Sequence[str], of_plan: tuple[int, int], whose_luck: str
+) -> bikefactory_core.Changes | None:
+    """What the factory file plans and these sentences say, read by rust/src/changes.rs."""
+    changes = (*factory.planned_changes, *changes)
+    if not changes:
+        return None
+    file = factory.model_dump(mode="json")
+    try:
+        return bikefactory_core.Changes(file, changes, of_plan, whose_luck)
+    except ValueError as error:
+        raise DataError(f"nothing was played, because of this:\n{error}") from None
+
+
+def _with_what_is_new(factory: Factory, of_the_boss: bikefactory_core.Changes | None) -> Factory:
+    """With the machines that are bought and the people who are hired: events name them."""
+    if of_the_boss is None:
+        return factory
+    new = {
+        # What a new person can do, the simulator says: `speeds()`.
+        name: Worker(shift=shift, speed={})
+        for name, shift in of_the_boss.newcomers(factory.model_dump(mode="json"))
+    }
+    factory = factory.model_copy(update={"workers": {**factory.workers, **new}})
+    offers = {offer.id: offer.machine for offer in factory.machines_to_buy}
+    bought = (offers[offer].model_copy(update={"id": name}) for name, offer in of_the_boss.bought())
+    return factory.model_copy(update={"machines": (*factory.machines, *bought)})
+
+
 def factory_for_rust(factory: Factory) -> "bikefactory_core._Factory":
     """The factory as the simulator wants it: every name is a place in a list ("Ana" is worker 0).
     rust/src/numbers.rs works it out, for Python and for the website."""
@@ -675,28 +706,10 @@ class Simulation:
         day whatever is left. Then nobody who chooses knows when that is."""
         what_comes = days, variation, breakdowns, season, days_with_orders, illnesses
         numbers = run_for_rust(factory, *what_comes, seasons_of_weeks)
-        of_the_boss = None
-        if changes := (*factory.planned_changes, *changes):
-            of_plan = numbers["plan"]["days"], numbers["plan"]["days_with_orders"]
-            file = factory.model_dump(mode="json")
-            try:
-                of_the_boss = bikefactory_core.Changes(file, changes, of_plan, whose_luck)
-            except ValueError as error:
-                raise DataError(f"nothing was played, because of this:\n{error}") from None
+        of_plan = numbers["plan"]["days"], numbers["plan"]["days_with_orders"]
+        of_the_boss = _of_the_boss(factory, changes, of_plan, whose_luck)
         core = bikefactory_core.Simulation(**numbers, changes=of_the_boss, past_jobs=past_jobs)
-        if of_the_boss is not None:
-            new = {
-                # What a new person can do, the simulator says: `speeds()`.
-                name: Worker(shift=shift, speed={})
-                for name, shift in of_the_boss.newcomers(factory.model_dump(mode="json"))
-            }
-            factory = factory.model_copy(update={"workers": {**factory.workers, **new}})
-            offers = {offer.id: offer.machine for offer in factory.machines_to_buy}
-            bought = (
-                offers[offer].model_copy(update={"id": name})
-                for name, offer in of_the_boss.bought()
-            )
-            factory = factory.model_copy(update={"machines": (*factory.machines, *bought)})
+        factory = _with_what_is_new(factory, of_the_boss)
         self._begin(factory, core, weeks_of_orders(days), lambda: days)
 
     @classmethod
@@ -712,6 +725,25 @@ class Simulation:
         run = cls.__new__(cls)
         run._begin(factory, core, weeks, days)
         return run
+
+    @classmethod
+    def of_a_long_run(
+        cls,
+        factory: Factory,
+        made: "bikefactory_core.MadeUpRun",
+        weeks: int,
+        days: Callable[[], Sequence[Day]],
+        changes: Sequence[str],
+        whose_luck: str,
+        past_jobs: bikefactory_core.PastJobs | None,
+    ) -> "Simulation":
+        """A long run that is started in Rust, without a name for anything: the names of three years
+        of orders alone take 200 MB."""
+        of_plan = weeks * WORKING_DAYS, weeks * WORKING_DAYS
+        of_the_boss = _of_the_boss(factory, changes, of_plan, whose_luck)
+        core = made.start(factory_for_rust(factory), of_the_boss, past_jobs)
+        factory = _with_what_is_new(factory, of_the_boss)
+        return cls.of_a_made_up_run(factory, core, weeks, days)
 
     def _begin(
         self,
@@ -999,12 +1031,20 @@ class Simulation:
                 events.append(JobEvent(event[0], event[1], self._named_trio(event[2]), event[3]))
         return events
 
+    def happened(self) -> list[tuple[int, str]]:
+        """The minute and the kind of each event of `log`, without a name for anything."""
+        return [(event[0], event[1]) for event in self._core.log()]
+
     def stock(self) -> dict[str, InStock]:
         """Each material, now. Empty in a factory without stock."""
         return {
             name: InStock(there, tuple(self._named_delivery(one) for one in on_the_way))
             for name, (there, on_the_way) in zip(self._materials, self._core.stock(), strict=True)
         }
+
+    def stayed_away(self) -> int:
+        """How many never ordered, because the reputation was too low (D-066)."""
+        return self._core.came().count(False)
 
     def finished(self) -> dict[str, int | None]:
         """The minute each order was finished, or None for one that is not. Here, in `minutes_late`
@@ -1144,6 +1184,79 @@ class Simulation:
             broken_since,
             minutes_left,
         )
+
+
+class Years:
+    """A long run that is over and has kept no events (rust/src/years.rs): the money, the bikes and,
+    of each Monday, the factory, from which a week is played again. An order is known by its place
+    in the day file, because a name for each takes too much memory."""
+
+    ends_by_the_clock = True
+
+    def __init__(self, run: Simulation, rule: Rule) -> None:
+        """Plays `run`, a long run at its first choice, to its end. `run` stays as it is."""
+        self._run = run
+        self._core = bikefactory_core.Years(run._core, rule_for_rust(rule))
+
+    @property
+    def weeks(self) -> int:
+        return self._core.weeks()
+
+    def week(self, number: int) -> Simulation:
+        """Week 1 to `weeks` played again. Its log holds only the events of that week."""
+        if not 1 <= number <= self.weeks:
+            raise DataError(f"the run has weeks 1 to {self.weeks}, not {number}")
+        return self._run_of(self._core.week(number - 1))
+
+    def log_of_people(self) -> list[Event]:
+        """Who was hired, came and left, in all weeks: these few events are kept."""
+        return self._run_of(self._core.people()).log()
+
+    def _run_of(self, core: bikefactory_core.Simulation) -> Simulation:
+        run = Simulation.__new__(Simulation)
+        days = self._run._days  # its names are only worked out when somebody asks for them
+        run._begin(self._run.factory, core, self.weeks, days)
+        return run
+
+    def weeks_of_bikes(self) -> list[tuple[int, int, int]]:
+        """Of each week: the bikes ordered, those built, and those left at its end."""
+        counted = [(week[0], week[1], week[2]) for week in self._core.weeks_of_bikes()]
+        # The count stops where no order comes any more and none is left.
+        return counted + [(0, 0, 0)] * (self.weeks - len(counted))
+
+    def accounts(self) -> "bikefactory_core._Accounts | None":
+        return self._core.accounts()
+
+    def summary(self) -> Summary | None:
+        numbers = self._core.summary()
+        return None if numbers is None else Summary.of_a_run(numbers, self.weeks)
+
+    def finished(self) -> dict[int, int | None]:
+        """As `Simulation.finished`, by places."""
+        return self._of_those_that_came(self._core.finish_minutes())
+
+    def minutes_late(self) -> dict[int, int]:
+        return self._of_those_that_came(self._core.minutes_late())
+
+    def on_time(self) -> dict[int, bool]:
+        return self._of_those_that_came(self._core.on_time())
+
+    def stayed_away(self) -> int:
+        """How many never ordered, because the reputation was too low (D-066)."""
+        return self._core.came().count(False)
+
+    def _of_those_that_came[T](self, values: Sequence[T]) -> dict[int, T]:
+        orders = zip(values, self._core.came(), strict=True)
+        return {order: value for order, (value, came) in enumerate(orders) if came}
+
+    def reputation(self) -> list[Week] | None:
+        weeks = self._core.reputation()
+        return None if weeks is None else [Week(*week) for week in weeks]
+
+    def wages_go_on(self) -> tuple[int, int]:
+        """A long run pays wages and rent until its end."""
+        days = self.weeks * WORKING_DAYS
+        return (days - 1) * MINUTES_PER_DAY + open_minutes(self._run.factory), days
 
 
 def _shift_at(factory: Factory, start: int) -> str:

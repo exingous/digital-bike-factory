@@ -276,19 +276,24 @@ struct Inputs {
     learning: Option<Learning>,
     /// In the order in which they begin.
     changes: Vec<Change>,
-    /// Every bike of the run, in order of arrival.
-    coming: Vec<Bike>,
+    /// Every bike of the run, in order of arrival. It and the other long lists are in an `Arc`: somebody
+    /// who gets faster changes these inputs (`Arc::make_mut`), and a copy of them must stay small, because
+    /// a long run keeps one of each week (`years.rs`).
+    coming: Arc<Vec<Bike>>,
     /// Every breakdown of the run, in order of time.
-    breakdowns: Vec<Breakdown>,
+    breakdowns: Arc<Vec<Breakdown>>,
     /// Everybody's illnesses of the run.
-    illnesses: Vec<Illness>,
+    illnesses: Arc<Vec<Illness>>,
     surprises: Surprises,
     hiring: Hiring,
     /// Real time in percent of the planned time: `percents[order in the file][step]`.
-    percents: Vec<Vec<u64>>,
+    percents: Arc<Vec<Vec<u64>>>,
     /// The reputation from which on each order comes (D-066), in the order of the file. Only looked
     /// at in a factory with that rule.
-    needs_reputation: Vec<f64>,
+    needs_reputation: Arc<Vec<f64>>,
+    /// The places in `coming` of the bikes that are due in each week, so that each Monday looks only at
+    /// those of the last one. Empty without reputation.
+    due_in_week: Arc<Vec<Vec<usize>>>,
     /// Midnight of the last day. After it, only started jobs go on (D-025).
     closes: u64,
     /// See `Plan::seasons_of_weeks`.
@@ -390,6 +395,52 @@ pub struct Simulation {
     log: Vec<Event>,
 }
 
+/// See `Simulation::without_bikes`.
+pub struct WithoutBikes {
+    run: Simulation,
+    how_many: usize,
+    unfinished: Vec<(BikeState, usize)>,
+}
+
+impl WithoutBikes {
+    /// The run as it was. `bikes`: of the same run, at that moment or later.
+    pub fn with(&self, bikes: &[Bike]) -> Simulation {
+        let mut run = self.run.clone();
+        run.floor.bikes = bikes[..self.how_many].to_vec();
+        for (&place, &(state, has_material_until)) in
+            run.floor.unfinished.iter().zip(&self.unfinished)
+        {
+            let bike = &mut run.floor.bikes[place];
+            (bike.state, bike.has_material_until) = (state, has_material_until);
+        }
+        run
+    }
+}
+
+/// How often a job started with a change of the paint colour, counted through the events of a run, a part
+/// at a time.
+#[derive(Default)]
+pub struct ColourChanges {
+    pub how_many: usize,
+    last: Option<(u64, usize)>,
+}
+
+impl ColourChanges {
+    pub fn count(&mut self, events: &[Event]) {
+        for event in events {
+            let What::Start(trio) = event.what else {
+                continue;
+            };
+            // Several bikes that go in together are one change.
+            let this = Some((event.minute, trio.machine));
+            if trio.paint_change_minutes > 0 && this != self.last {
+                self.how_many += 1;
+            }
+            self.last = this;
+        }
+    }
+}
+
 /// Empty for most runs.
 #[derive(Default)]
 pub struct FromTheBoss {
@@ -481,6 +532,14 @@ impl Simulation {
             beside: Vec::new(),
         };
         let coming = in_order_of_arrival(&factory, orders);
+        let mut due_in_week = Vec::new();
+        if factory.numbers.reputation.is_some() {
+            for (place, bike) in coming.iter().enumerate() {
+                let week = (bike.order.deadline / MINUTES_PER_WEEK) as usize;
+                due_in_week.resize_with(due_in_week.len().max(week + 1), Vec::new);
+                due_in_week[week].push(place);
+            }
+        }
         let machines = factory.numbers.machine_steps.iter().copied().map(machine);
         // What everybody may know of the end: nothing, in a long run.
         let known = |end| match plan.seasons_of_weeks {
@@ -524,15 +583,16 @@ impl Simulation {
         illnesses.extend_from_slice(&hiring.illnesses); // of those who are not there yet, nobody hears
         let inputs = Inputs {
             learning: Learning::begin(&mut factory, &past_jobs),
-            coming,
-            breakdowns,
-            illnesses,
+            coming: Arc::new(coming),
+            breakdowns: Arc::new(breakdowns),
+            illnesses: Arc::new(illnesses),
             surprises,
             hiring,
             factory,
             changes,
-            percents,
-            needs_reputation,
+            percents: Arc::new(percents),
+            needs_reputation: Arc::new(needs_reputation),
+            due_in_week: Arc::new(due_in_week),
             closes,
             seasons_of_weeks: plan.seasons_of_weeks,
         };
@@ -701,6 +761,55 @@ impl Simulation {
         &self.log
     }
 
+    /// Every bike of the run, in order of arrival, also those that are still to come. As they were
+    /// ordered: how far one is, `floor` says.
+    pub fn all_bikes(&self) -> &[Bike] {
+        &self.inputs.coming
+    }
+
+    /// Midnight of the last day.
+    pub fn closes(&self) -> u64 {
+        self.inputs.closes
+    }
+
+    /// The events before this minute, which the run then forgets. For a long run that keeps no events
+    /// (`years.rs`): whoever takes them has to count what is to be counted of them.
+    pub fn take_events_before(&mut self, minute: u64) -> Vec<Event> {
+        let past = self.log.partition_point(|event| event.minute < minute);
+        self.log.drain(..past).collect()
+    }
+
+    /// A copy of this run with this log, for who has kept some events of it (`years.rs`).
+    pub fn with_log(&self, log: Vec<Event>) -> Simulation {
+        let mut run = self.clone();
+        run.log = log;
+        run
+    }
+
+    /// Forgets all events but those from the minute `from` until before `until`.
+    pub fn keep_events(&mut self, from: u64, until: u64) {
+        self.log
+            .truncate(self.log.partition_point(|event| event.minute < until));
+        self.take_events_before(from);
+    }
+
+    /// A copy without the list of bikes, which is most of its size in a long run. Of the bikes that are
+    /// still to finish it keeps what can have changed by the end. Nothing changes a finished one, or one
+    /// that never came.
+    pub fn without_bikes(&mut self) -> WithoutBikes {
+        let bikes = std::mem::take(&mut self.floor.bikes);
+        let of_one = |&place: &usize| (bikes[place].state, bikes[place].has_material_until);
+        let unfinished = self.floor.unfinished.iter().map(of_one).collect();
+        let how_many = bikes.len();
+        let run = self.clone();
+        self.floor.bikes = bikes;
+        WithoutBikes {
+            run,
+            how_many,
+            unfinished,
+        }
+    }
+
     /// Which orders came, in the order of the day file: all but those that needed a better reputation
     /// than the factory had (D-066). One that is still to come counts too.
     pub fn came(&self) -> Vec<bool> {
@@ -785,7 +894,7 @@ impl Simulation {
     ) -> Vec<u64> {
         let open_each_day = self.inputs.factory.numbers.open_minutes;
         let mut minutes = vec![0; finished.len()];
-        for bike in &self.inputs.coming {
+        for bike in self.inputs.coming.iter() {
             let done = finished[bike.number].unwrap_or(now);
             minutes[bike.number] =
                 score::open_minutes_between(moment(&bike.order), done, open_each_day);
@@ -795,20 +904,9 @@ impl Simulation {
 
     /// How often a job started with a change of the paint colour.
     pub fn colour_changes(&self) -> usize {
-        let mut changes = 0;
-        let mut last = None;
-        for event in &self.log {
-            let What::Start(trio) = event.what else {
-                continue;
-            };
-            // Several bikes that go in together are one change.
-            let this = Some((event.minute, trio.machine));
-            if trio.paint_change_minutes > 0 && this != last {
-                changes += 1;
-            }
-            last = this;
-        }
-        changes
+        let mut changes = ColourChanges::default();
+        changes.count(&self.log);
+        changes.how_many
     }
 
     /// Which orders were finished on time, in the order of the day file.
@@ -829,6 +927,11 @@ impl Simulation {
 
     /// The run in a few numbers, or `None` for a run without orders.
     pub fn summary(&self) -> Option<Summary> {
+        self.summary_with(self.colour_changes(), self.profit())
+    }
+
+    /// The same, where the events are gone (`years.rs`): what was counted of them.
+    pub fn summary_with(&self, colour_changes: usize, profit: Option<f64>) -> Option<Summary> {
         let came = self.came();
         let bikes = came.iter().filter(|&&yes| yes).count() as f64;
         let on_time = self.on_time().into_iter().filter(|&yes| yes).count();
@@ -838,8 +941,8 @@ impl Simulation {
             score: self.score()?, // `?`: without a score, `None` is also the answer here
             on_time: on_time as f64 / bikes,
             hours_in_factory: minutes as f64 / 60.0 / bikes,
-            colour_changes: self.colour_changes(),
-            profit: self.profit(),
+            colour_changes,
+            profit,
         })
     }
 
@@ -964,7 +1067,7 @@ impl Simulation {
     /// How each order ended, in the order of the day file. `None`: it never came.
     fn outcomes(&self) -> Vec<Option<Outcome>> {
         let mut rush = vec![false; self.inputs.coming.len()];
-        for bike in &self.inputs.coming {
+        for bike in self.inputs.coming.iter() {
             rush[bike.number] = bike.order.rush;
         }
         let ends = self.finish_minutes().into_iter().zip(self.minutes_late());
@@ -1637,7 +1740,10 @@ impl Simulation {
             && now > 0
         {
             let last_week = now / MINUTES_PER_WEEK - 1;
-            let bikes = self.floor.bikes.iter();
+            let due = self.inputs.due_in_week.get(last_week as usize);
+            let came = |&&place: &&usize| place < self.floor.bikes.len();
+            let bikes = due.into_iter().flatten().filter(came);
+            let bikes = bikes.map(|&place| &self.floor.bikes[place]);
             let (_, late) = reputation::due_in(last_week, bikes, numbers.open_minutes);
             // Before the season of the new week is heard: it is still the one of the week judged.
             let level = self.floor.usual_week_percent();
@@ -1755,7 +1861,7 @@ impl Simulation {
         let today = self.floor.now / MINUTES_PER_DAY;
         self.floor.is_ill.fill(false);
         self.floor.mechanic_is_missing.fill(false);
-        for illness in &self.inputs.illnesses {
+        for illness in self.inputs.illnesses.iter() {
             // Some are of people who aren't here yet (`hiring.rs`).
             if let Some(is_ill) = self.floor.is_ill.get_mut(illness.worker) {
                 *is_ill |= illness.includes(today);

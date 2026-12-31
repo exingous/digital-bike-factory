@@ -6,7 +6,7 @@ here and in the browser: rust/src/made_up.rs draws them all. This file gives the
 """
 
 import os
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cached_property
@@ -100,17 +100,43 @@ class Runs:
         `orders`: how many bikes a usual day brings, like "day 1: 100, day 260: 150". None: as
         many as the factory file says, all the time. A shorter run begins like the longer one.
         """
+        made = self._made_up_long(number, weeks, orders, kind)
+        days = self._days(made, number, kind, weeks * WORKING_DAYS, finishing=0)
+        return _named(self.factory, made, days, weeks * WORKING_DAYS, f"{self.pool} {number}")
+
+    def long_start(
+        self,
+        number: int,
+        weeks: int,
+        orders: str | None = None,
+        kind: Kind = "normal",
+        changes: Sequence[str] = (),
+        past_jobs: bikefactory_core.PastJobs | None = None,
+    ) -> tuple[Simulation, list[tuple[int, bool]]]:
+        """`long_run(...).start()` without a name for anything, which three years have too many
+        of. And of each of its orders: how many bikes, and whether it is a rush order."""
+        made = self._made_up_long(number, weeks, orders, kind)
+        ordered = [(order[0], order[5]) for order in made.orders()]
+
+        def days() -> tuple[Day, ...]:
+            return self._days(made, number, kind, weeks * WORKING_DAYS, finishing=0)
+
+        whose = f"{self.pool} {number}"
+        run = Simulation.of_a_long_run(self.factory, made, weeks, days, changes, whose, past_jobs)
+        return run, ordered
+
+    def _made_up_long(
+        self, number: int, weeks: int, orders: str | None, kind: Kind
+    ) -> bikefactory_core.MadeUpRun:
         if not 1 <= weeks <= MOST_WEEKS:
             raise DataError(f"a run has from 1 to {MOST_WEEKS} weeks, not {weeks}")
         self._check(number)
         try:
-            made = bikefactory_core.MadeUpRun.long(
+            return bikefactory_core.MadeUpRun.long(
                 self._luck, self.pool, number, kind, weeks, orders
             )
         except ValueError as error:
             raise DataError(str(error)) from None
-        days = self._days(made, number, kind, weeks * WORKING_DAYS, finishing=0)
-        return _named(self.factory, made, days, weeks * WORKING_DAYS, f"{self.pool} {number}")
 
     def started(self, numbers: Iterable[int], kind: Kind = "normal") -> list[Simulation]:
         """The runs with these numbers, each at its first choice: `run(number, kind).start()`, but

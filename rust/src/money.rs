@@ -46,6 +46,37 @@ pub struct Ends {
     pub by_the_clock: bool,
 }
 
+/// What one part of the log leaves to the next one. A long run adds up its money week by week
+/// (`years.rs`), and forgets the events that are added up.
+pub struct Carried {
+    /// On each machine.
+    at_work: Vec<AtWork>,
+    is_begun: Vec<bool>,
+    /// The normal price of the material that is bought and not used.
+    material_left: u64,
+    /// The normal price of the material in the bike of each order, by its place in the day file.
+    inside: Vec<u64>,
+    /// Who came and who left, see `note_team`.
+    team: Vec<(u64, i64)>,
+}
+
+impl Carried {
+    pub fn new(machines: usize, orders: usize) -> Carried {
+        Carried {
+            at_work: vec![AtWork::default(); machines],
+            is_begun: Vec::new(),
+            material_left: 0,
+            inside: vec![0; orders],
+            team: Vec::new(),
+        }
+    }
+
+    /// Somebody was hired or let go.
+    pub fn team_changed(&self) -> bool {
+        !self.team.is_empty()
+    }
+}
+
 /// What is going on at one machine.
 #[derive(Clone, Default)]
 struct AtWork {
@@ -198,9 +229,12 @@ impl MoneyNumbers {
     ) -> Vec<Entry> {
         let closes = ends.closes;
         let happened = log.partition_point(|event| now.is_none_or(|now| event.minute <= now));
-        let mut entries = self.of_the_work(factory, bikes, &log[..happened], now);
+        let mut carried = Carried::new(factory.machine_steps.len(), finished.len());
+        let mut entries = self.of_the_work(factory, bikes, &log[..happened], now, &mut carried);
         if factory.stock.is_some() {
-            entries.extend(of_the_stock(&log[..happened], now.unwrap_or(closes)));
+            let left = &mut carried.material_left;
+            entries.extend(of_the_stock(&log[..happened], left));
+            entries.push(material_left(*left, now.unwrap_or(closes)));
         }
         let ordered = || bikes.iter().filter(|bike| came[bike.number]);
         for bike in ordered() {
@@ -209,9 +243,8 @@ impl MoneyNumbers {
             entries.extend(self.of_the_customer(bike, end, days_late, ends, now));
         }
         if ends.by_the_clock && now.is_none() {
-            entries.extend(of_the_unfinished(
-                factory, bikes, log, finished, &entries, closes,
-            ));
+            note_inside(&mut carried.inside, factory, bikes, log, &entries);
+            entries.extend(of_the_unfinished(&carried.inside, finished, closes));
         }
         let (paid_until, _) = paid_until(bikes, came, finished, closes, ends.by_the_clock);
         let paid_until = paid_until.min(now.unwrap_or(closes));
@@ -222,7 +255,9 @@ impl MoneyNumbers {
             paid_until,
             open_minutes,
         ));
-        entries.extend(self.of_each_day(&log[..happened], paid_until, factory.open_minutes));
+        let mut team = Vec::new();
+        note_team(&mut team, &log[..happened]);
+        entries.extend(self.of_each_day(&team, paid_until, factory.open_minutes));
         entries.extend(of_hiring(&log[..happened]));
         entries.extend(of_the_seasonal_people(factory, &log[..happened], closes));
         if now.is_some() {
@@ -231,6 +266,63 @@ impl MoneyNumbers {
                 entry.in_work = entry.reason == Reason::Materials && is_unsold;
             }
         }
+        entries
+    }
+
+    /// The entries of the next part of the log of a long run, in the order in which its parts come:
+    /// all that does not wait for the end.
+    pub fn of_a_part(
+        &self,
+        factory: &FactoryNumbers,
+        changes: &[Change],
+        bikes: &[Bike],
+        part: &[Event],
+        closes: u64,
+        carried: &mut Carried,
+    ) -> Vec<Entry> {
+        let mut entries = self.of_the_work(factory, bikes, part, None, carried);
+        if factory.stock.is_some() {
+            entries.extend(of_the_stock(part, &mut carried.material_left));
+        }
+        note_inside(&mut carried.inside, factory, bikes, part, &entries);
+        // A long run pays until its end.
+        let open_minutes = factory.open_minutes;
+        entries.extend(changes::entries(changes, part, closes, open_minutes));
+        entries.extend(of_hiring(part));
+        entries.extend(of_the_seasonal_people(factory, part, closes));
+        note_team(&mut carried.team, part);
+        entries
+    }
+
+    /// The other entries of a long run, after its last part. `finished` and `minutes_late` as in
+    /// `entries`.
+    // Clippy asks for 7 arguments at most. A struct only for this call would be longer.
+    #[allow(clippy::too_many_arguments)]
+    pub fn of_the_end(
+        &self,
+        factory: &FactoryNumbers,
+        bikes: &[Bike],
+        came: &[bool],
+        finished: &[Option<u64>],
+        minutes_late: &[u64],
+        closes: u64,
+        carried: &Carried,
+    ) -> Vec<Entry> {
+        let ends = Ends {
+            closes,
+            by_the_clock: true,
+        };
+        let mut entries = Vec::new();
+        if factory.stock.is_some() {
+            entries.push(material_left(carried.material_left, closes));
+        }
+        for bike in bikes.iter().filter(|bike| came[bike.number]) {
+            let (end, late) = (finished[bike.number], minutes_late[bike.number]);
+            let days_late = late.div_ceil(factory.open_minutes);
+            entries.extend(self.of_the_customer(bike, end, days_late, ends, None));
+        }
+        entries.extend(of_the_unfinished(&carried.inside, finished, closes));
+        entries.extend(self.of_each_day(&carried.team, closes, factory.open_minutes));
         entries
     }
 
@@ -245,10 +337,13 @@ impl MoneyNumbers {
         bikes: &[Bike],
         log: &[Event],
         now: Option<u64>,
+        carried: &mut Carried,
     ) -> Vec<Entry> {
         let mut entries = Vec::new();
-        let mut at_work = vec![AtWork::default(); factory.machine_steps.len()]; // on each machine
-        let mut is_begun = vec![false; bikes.len()];
+        let Carried {
+            at_work, is_begun, ..
+        } = carried;
+        is_begun.resize(bikes.len(), false);
         // `place` is that of the bike among those on the machine.
         let mut begin = |entries: &mut Vec<Entry>, machine: usize, job: &AtWork, place: usize| {
             let bike = job.bikes[place];
@@ -444,22 +539,11 @@ impl MoneyNumbers {
     /// one of them only counts for the minutes that the factory was open by then. The wages of those who
     /// were hired during the run count from their first day on, and of those who were let go until their
     /// last day.
-    fn of_each_day(&self, log: &[Event], until: u64, open_minutes: u64) -> Vec<Entry> {
+    fn of_each_day(&self, team: &[(u64, i64)], until: u64, open_minutes: u64) -> Vec<Entry> {
         let each_day = &self.each_day;
-        // Who came and who left, once: the log of a long run is far too long to read it for each day.
-        let team_changes: Vec<(u64, i64)> = log
-            .iter()
-            .filter_map(|event| match event.what {
-                What::Joins { a_day, .. } => Some((event.minute, a_day as i64)),
-                What::Leaves { a_day, .. } => Some((event.minute, -(a_day as i64))),
-                _ => None,
-            })
-            .collect();
         let on = |day| {
             let morning = day * MINUTES_PER_DAY;
-            let since = team_changes
-                .iter()
-                .filter(|&&(minute, _)| minute <= morning);
+            let since = team.iter().filter(|&&(minute, _)| minute <= morning);
             let wages = each_day
                 .wages
                 .saturating_add_signed(since.map(|&(_, more)| more).sum());
@@ -498,21 +582,16 @@ pub fn paid_until(
     (until, days)
 }
 
-/// What is still there of the bikes that were begun and are not finished: the material in them, at the
-/// normal price. In a factory with stock that is what their jobs took out of the warehouse; else it is all
-/// of it, paid when the bike was begun (one of the `entries`). Paint, energy and work are gone.
-///
-/// So leaving a bike never pays: finishing it brings its price, and costs the rest of its material at most
-/// and a penalty that is no higher than the one of a bike left late.
-fn of_the_unfinished(
+/// Adds what the jobs of this part of the log put into each bike, at the normal price. In a factory with
+/// stock that is what they took out of the warehouse; else it is all of it, paid when the bike was begun
+/// (one of the `entries`).
+fn note_inside(
+    inside: &mut [u64],
     factory: &FactoryNumbers,
     bikes: &[Bike],
     log: &[Event],
-    finished: &[Option<u64>],
     entries: &[Entry],
-    closes: u64,
-) -> Vec<Entry> {
-    let mut inside = vec![0; finished.len()]; // of each order, by its place in the day file
+) {
     if factory.stock.is_some() {
         for event in log {
             if let What::Used(used) = event.what {
@@ -526,6 +605,14 @@ fn of_the_unfinished(
             }
         }
     }
+}
+
+/// What is still there of the bikes that were begun and are not finished: the material in them, at the
+/// normal price (`inside`). Paint, energy and work are gone.
+///
+/// So leaving a bike never pays: finishing it brings its price, and costs the rest of its material at most
+/// and a penalty that is no higher than the one of a bike left late.
+fn of_the_unfinished(inside: &[u64], finished: &[Option<u64>], closes: u64) -> Vec<Entry> {
     let is_left = |&(order, &cents): &(usize, &u64)| finished[order].is_none() && cents > 0;
     let worth = |(order, &cents): (usize, &u64)| {
         let entry = goes_out(closes, Reason::UnfinishedBikes, 0);
@@ -565,6 +652,16 @@ fn of_the_seasonal_people(factory: &FactoryNumbers, log: &[Event], closes: u64) 
     log.iter().filter_map(promised).collect()
 }
 
+/// Who came and who left: from which minute on, and by how much a day of wages is more. Noted once,
+/// because the log of a long run is far too long to read it for each day.
+fn note_team(team: &mut Vec<(u64, i64)>, log: &[Event]) {
+    team.extend(log.iter().filter_map(|event| match event.what {
+        What::Joins { a_day, .. } => Some((event.minute, a_day as i64)),
+        What::Leaves { a_day, .. } => Some((event.minute, -(a_day as i64))),
+        _ => None,
+    }));
+}
+
 /// What was paid to find new people, and to those who were let go (D-078).
 fn of_hiring(log: &[Event]) -> impl Iterator<Item = Entry> {
     log.iter().filter_map(|event| match event.what {
@@ -574,30 +671,33 @@ fn of_hiring(log: &[Event]) -> impl Iterator<Item = Entry> {
     })
 }
 
-/// Material is paid when it is bought (D-065). What is left of it at this minute counts with the normal
-/// price, also if it came by express.
-fn of_the_stock(log: &[Event], now: u64) -> Vec<Entry> {
+/// Material is paid when it is bought (D-065). `left`: the normal price of what is bought and not used,
+/// before this part of the log and after it.
+fn of_the_stock(log: &[Event], left: &mut u64) -> Vec<Entry> {
     let mut entries = Vec::new();
-    let mut left = 0;
     for Event { minute, what } in log {
         match what {
             What::Bought(one) => {
-                left += one.amount;
+                *left += one.amount;
                 entries.push(goes_out(*minute, Reason::Materials, one.amount));
                 if one.express {
                     let more = one.paid - one.amount;
                     entries.push(goes_out(*minute, Reason::ExpressMaterial, more));
                 }
             }
-            What::Used(used) => left -= used.amount,
+            What::Used(used) => *left -= used.amount,
             _ => {}
         }
     }
-    entries.push(Entry {
+    entries
+}
+
+/// What is left of the material at this minute counts with the normal price, also if it came by express.
+fn material_left(left: u64, now: u64) -> Entry {
+    Entry {
         cents: left as i64,
         ..goes_out(now, Reason::MaterialLeft, 0)
-    });
-    entries
+    }
 }
 
 /// The weeks after the last one with orders. Before that, whoever stays away is missing in the sales.

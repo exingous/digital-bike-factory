@@ -108,7 +108,7 @@ impl Run<'_> {
 
     /// Bikes ordered and built each week, and those left when it is over, until none is left or the run
     /// is over.
-    fn weeks(&self) -> Vec<Value> {
+    pub fn weeks(&self) -> Vec<Value> {
         let a_week = WORKING_DAYS * MINUTES_PER_DAY;
         let how_many = self.days().div_ceil(WORKING_DAYS) as usize;
         let mut ordered = vec![0u64; how_many];
