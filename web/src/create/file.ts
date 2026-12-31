@@ -88,9 +88,14 @@ export function planMore(file: FactoryFile, line: string, past?: PastOrders): Fa
   const next = { ...file, planned_changes: [...(file.planned_changes ?? []), line] };
   const { changes } = planOf(next, past); // in the order in which it happens
   const why = changes.findLast((one) => one.line === line)?.why;
-  // The page can't plan who is hired or let go (rust/src/hiring.rs), and keeps those sentences as they are.
+  return why ?? withMachines(next, changes);
+}
+
+/** The file with these sentences about machines. Those about people stay as they are: the page can't plan
+ * who is hired or let go (rust/src/hiring.rs). */
+export function withMachines(file: FactoryFile, changes: Planned[]): FactoryFile {
   const people = (file.planned_changes ?? []).filter((one) => /: (hire|\d+ fewer) /.test(one));
-  return why ?? { ...next, planned_changes: [...changes.map((one) => one.line), ...people] };
+  return { ...file, planned_changes: [...changes.map((one) => one.line), ...people] };
 }
 
 /** Like "row 4, column 8" in it. */

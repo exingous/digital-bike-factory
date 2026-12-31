@@ -5,7 +5,14 @@ import { useState } from "react";
 import { dayName } from "../day.ts";
 import { inMoney } from "../money.ts";
 import type { Factory } from "../simulator.ts";
-import type { FactoryFile, Mistake, Offer, Plan, Planned } from "./file.ts";
+import {
+  type FactoryFile,
+  type Mistake,
+  type Offer,
+  type Plan,
+  type Planned,
+  withMachines,
+} from "./file.ts";
 import { Count, Typed, Why } from "./Table.tsx";
 
 const MOST_MONEY = 100_000_000; // as rust/src/format.rs
@@ -35,7 +42,7 @@ export function Later(props: {
   };
   const takeBack = (line: string) => {
     const left = plan.changes.filter((one) => one.line !== line);
-    onChange({ ...file, planned_changes: left.map(({ line }) => line) });
+    onChange(withMachines(file, left));
   };
   return (
     <>
