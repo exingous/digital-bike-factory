@@ -150,6 +150,7 @@ export type Event = { minute: number } & (
   | LessonEvent
   | CartRuleEvent
   | JoinsEvent
+  | LeavesEvent
   | MachineEvent
 );
 // `order` is one bike in all of them: to Rust each bike is an order of its own. Those of
@@ -278,6 +279,8 @@ type JoinsEvent = {
   shift: { start: number; end: number };
   knows: number;
 };
+/** The first morning without somebody who was let go. */
+type LeavesEvent = { what: "leaves"; worker: number };
 
 /** The boss buys, moves or sells a machine: rust/src/changes.rs. */
 export type MachineEvent = {
@@ -385,6 +388,7 @@ const REASONS = [
   "worth of a sold machine",
   "unfinished bikes",
   "hiring",
+  "leaving",
 ] as const;
 export type Reason = (typeof REASONS)[number];
 const NUMBERS_PER_ENTRY = 6;
@@ -561,6 +565,8 @@ const KINDS = [
   "cart rule",
   "hired",
   "joins",
+  "leaves",
+  "fewer left",
 ] as const;
 const NUMBERS_PER_EVENT = 11;
 
@@ -616,6 +622,10 @@ function readEvents(log: Uint32Array): Event[] {
       case "down":
       case "works again":
       case "hired": // shown by its money; the person, from "joins" on
+      case "fewer left": // no page shows why yet
+        break;
+      case "leaves":
+        events.push({ minute, what, worker: about(0) });
         break;
       case "lesson":
       case "lesson over":

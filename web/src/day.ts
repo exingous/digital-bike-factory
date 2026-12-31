@@ -110,7 +110,8 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
     const shift = hired?.shift ?? workers[number].shift;
     const { onShift, waits } = person(shift, moves.waits.workers[number]);
     const comes = moves.seasonal.get(number)?.includes(week) ?? true;
-    const isMissing = moves.ill[number].includes(today) || isGone(true, number);
+    const hasLeft = minute >= (moves.left.get(number) ?? Infinity);
+    const isMissing = hasLeft || moves.ill[number].includes(today) || isGone(true, number);
     return { onShift: onShift && comes && !isMissing, waits };
   };
   const mechanic = (shift: { start: number; end: number }, number: number): Person => {

@@ -88,8 +88,8 @@ export function planMore(file: FactoryFile, line: string, past?: PastOrders): Fa
   const next = { ...file, planned_changes: [...(file.planned_changes ?? []), line] };
   const { changes } = planOf(next, past); // in the order in which it happens
   const why = changes.findLast((one) => one.line === line)?.why;
-  // The page can't plan who is hired (rust/src/hiring.rs), and keeps those sentences as they are.
-  const people = (file.planned_changes ?? []).filter((one) => one.includes(": hire "));
+  // The page can't plan who is hired or let go (rust/src/hiring.rs), and keeps those sentences as they are.
+  const people = (file.planned_changes ?? []).filter((one) => /: (hire|\d+ fewer) /.test(one));
   return why ?? { ...next, planned_changes: [...changes.map((one) => one.line), ...people] };
 }
 

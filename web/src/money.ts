@@ -128,6 +128,12 @@ function kindsOf(factory: Factory, moves: Moves, books: Books): Kind[] {
     reasons: ["hiring"],
     partOf: ({ minute }) => `Week ${weekOf(factory, dayOf(minute))}`,
   };
+  const leaving: Kind = {
+    name: "Leaving",
+    about: "What those were paid who were let go.",
+    reasons: ["leaving"],
+    partOf: ({ minute }) => `Week ${weekOf(factory, dayOf(minute))}`,
+  };
   const materials: Kind = {
     name: "Materials",
     about: "Frames, wheels and all the other parts of the bikes that were sold.",
@@ -207,6 +213,7 @@ function kindsOf(factory: Factory, moves: Moves, books: Books): Kind[] {
     ...(reputation ? [lost] : []),
     ...(factory.file ? [machinesBought, machinesSold] : []),
     ...(books.entries.some(({ reason }) => reason === "hiring") ? [hiring] : []),
+    ...(books.entries.some(({ reason }) => reason === "leaving") ? [leaving] : []),
   ];
 }
 

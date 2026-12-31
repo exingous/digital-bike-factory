@@ -97,6 +97,9 @@ function away(here: Here, who: Who, days: number): { now: string; next: string }
   const { isMechanic, number, name } = who;
   const { start } = hoursOf(factory, who);
   const today = Math.floor(floor.minute / MINUTES_PER_DAY);
+  if (!isMechanic && floor.minute >= (moves.left.get(number) ?? Infinity)) {
+    return { now: "Has left the factory", next: "does not come back" };
+  }
   const isSeasonal = !isMechanic && moves.seasonal.has(number);
   const isAsked = !isSeasonal || moves.seasonal.get(number)?.includes(weekOf(factory, today) - 1);
   const isIll = !isMechanic && moves.ill[number].includes(today);
