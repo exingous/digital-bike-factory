@@ -20,6 +20,8 @@ export type Moves = {
   ill: number[][]; // of each worker, the days when they are missing, from 0
   gone: { isWorker: boolean; person: number; minute: number }[]; // sent home, until the next morning
   learned: Learned[]; // who has had the last lesson of a step, in order of time
+  /** Those who were hired during the run, in the order of their places after the others. */
+  newcomers: { from: number; shift: { start: number; end: number }; knows: number }[];
   /** Each morning, if the factory has that rule (D-075): may finished bikes wait beside their machine? */
   cartRules: { from: number; mayWaitBeside: boolean }[];
   closes: number; // for the last time
@@ -213,6 +215,7 @@ export function movesOf(
   const gone: Moves["gone"] = [];
   const learned: Learned[] = [];
   const cartRules: Moves["cartRules"] = [];
+  const newcomers: Moves["newcomers"] = [];
   // Of each machine: who learns along with the job that starts there next.
   type Pupil = { learner: number; lesson: number };
   const pupils = factory.machines.map((): Pupil | undefined => undefined);
@@ -224,6 +227,12 @@ export function movesOf(
     }
     if (event.what === "absent") {
       gone.push(event);
+      continue;
+    }
+    if (event.what === "joins") {
+      newcomers.push({ from: event.minute, shift: event.shift, knows: event.knows });
+      waits.workers.push([]);
+      ill.push([]);
       continue;
     }
     if (event.what === "cart rule") {
@@ -461,7 +470,7 @@ export function movesOf(
   const closes = (week.days - 1) * MINUTES_PER_DAY + factory.numbers.open_minutes; // for the last time
   const blocks = (run.blocks ?? []).toSorted((one, other) => one.from - other.from);
   const ofMachines = { jobs, repairs, conversions, movings };
-  const ofPeople = { waits, seasonal, ill, gone, learned };
+  const ofPeople = { waits, seasonal, ill, gone, learned, newcomers };
   return { orders, ...ofMachines, ...ofPeople, halls, rides, blocks, cartRules, closes };
 }
 

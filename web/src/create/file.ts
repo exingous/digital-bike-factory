@@ -88,7 +88,9 @@ export function planMore(file: FactoryFile, line: string, past?: PastOrders): Fa
   const next = { ...file, planned_changes: [...(file.planned_changes ?? []), line] };
   const { changes } = planOf(next, past); // in the order in which it happens
   const why = changes.findLast((one) => one.line === line)?.why;
-  return why ?? { ...next, planned_changes: changes.map((one) => one.line) };
+  // The page can't plan who is hired (rust/src/hiring.rs), and keeps those sentences as they are.
+  const people = (file.planned_changes ?? []).filter((one) => one.includes(": hire "));
+  return why ?? { ...next, planned_changes: [...changes.map((one) => one.line), ...people] };
 }
 
 /** Like "row 4, column 8" in it. */
@@ -96,7 +98,7 @@ export const inPlan = ([row, column]: Square) => `row ${row + 1}, column ${colum
 
 /** The factory for the weeks in which all of this happens. */
 export function withPlan(factory: Factory, file: FactoryFile, { changes }: Plan): Factory {
-  if (changes.length === 0) return factory;
+  if (changes.length === 0 && !file.planned_changes?.length) return factory;
   const bought = changes.flatMap(({ verb, step, sign }) => {
     if (verb !== "buy" || step === null || sign === null) return [];
     const name = `${step} ${sign.replace(/\D+/, "")}`; // like the others

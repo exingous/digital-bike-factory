@@ -148,6 +148,7 @@ export type Event = { minute: number } & (
   | AbsentEvent
   | LessonEvent
   | CartRuleEvent
+  | JoinsEvent
   | MachineEvent
 );
 // `order` is one bike in all of them: to Rust each bike is an order of its own. Those of
@@ -268,6 +269,14 @@ type LessonEvent = {
 
 /** Each morning: may finished bikes wait beside their machine today? Only in a factory with that rule. */
 type CartRuleEvent = { what: "cart rule"; mayWaitBeside: boolean };
+/** The first morning of somebody who was hired: rust/src/hiring.rs. `worker` is one more at the end.
+ * `knows`: the steps, one bit each. */
+type JoinsEvent = {
+  what: "joins";
+  worker: number;
+  shift: { start: number; end: number };
+  knows: number;
+};
 
 /** The boss buys, moves or sells a machine: rust/src/changes.rs. */
 export type MachineEvent = {
@@ -373,6 +382,7 @@ const REASONS = [
   "machine sold",
   "worth of a bought machine",
   "worth of a sold machine",
+  "hiring",
 ] as const;
 export type Reason = (typeof REASONS)[number];
 const NUMBERS_PER_ENTRY = 6;
@@ -547,6 +557,8 @@ const KINDS = [
   "absent",
   "put beside",
   "cart rule",
+  "hired",
+  "joins",
 ] as const;
 const NUMBERS_PER_EVENT = 11;
 
@@ -590,8 +602,18 @@ function readEvents(log: Uint32Array): Event[] {
       case "cart rule":
         events.push({ minute, what, mayWaitBeside: about(0) === 1 });
         break;
+      case "joins":
+        events.push({
+          minute,
+          what,
+          worker: about(0),
+          shift: { start: about(1), end: about(2) },
+          knows: about(3),
+        });
+        break;
       case "down":
       case "works again":
+      case "hired": // shown by its money; the person, from "joins" on
         break;
       case "lesson":
       case "lesson over":

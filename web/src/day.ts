@@ -104,7 +104,11 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
         Math.floor(one.minute / MINUTES_PER_DAY) === today,
     );
   const worker = (number: number): Person => {
-    const { onShift, waits } = person(workers[number].shift, moves.waits.workers[number]);
+    const hired = moves.newcomers[number - workers.length];
+    // Who was hired isn't there before the first day.
+    if (hired && minute < hired.from) return { onShift: false, waits: false };
+    const shift = hired?.shift ?? workers[number].shift;
+    const { onShift, waits } = person(shift, moves.waits.workers[number]);
     const comes = moves.seasonal.get(number)?.includes(week) ?? true;
     const isMissing = moves.ill[number].includes(today) || isGone(true, number);
     return { onShift: onShift && comes && !isMissing, waits };
@@ -121,7 +125,7 @@ export function floorAt(factory: Factory, moves: Moves, minute: number): Floor {
         : { step: -1, state: "away", bikes: [], beside: [] },
     ),
     areas: factory.areas.map(() => ({ onPaper: 0, lacking: [], slots: [], full: false })),
-    workers: workers.map((_, number) => worker(number)),
+    workers: [...workers, ...moves.newcomers].map((_, number) => worker(number)),
     mechanics: mechanics.map(mechanic),
   };
 
