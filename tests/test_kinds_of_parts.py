@@ -68,8 +68,10 @@ def test_a_mountain_bike_waits_for_wide_wheels_while_city_wheels_lie_there(tmp_p
     waits = [e for e in run.log() if isinstance(e, MissingEvent) and e.order]
     assert {e.material for e in waits} == {"Mountain wheels"} and len({e.order for e in waits}) == 1
     # More can't be there before the morning of day 5: bought on day 2, by express in 3 days.
-    finished = sorted(run.finished().values())
-    assert finished[1] < MINUTES_PER_DAY and finished[2] >= 4 * MINUTES_PER_DAY
+    first, second, third = sorted(
+        minute for minute in run.finished().values() if minute is not None
+    )
+    assert second < MINUTES_PER_DAY and third >= 4 * MINUTES_PER_DAY
     assert city_wheels > 0 and run.stock()["City wheels"].there == city_wheels
 
 
@@ -128,5 +130,5 @@ def test_the_terminal_and_the_page_know_the_kinds_of_one_part(
     shown = [" ".join(line.split()) for line in capsys.readouterr().out.splitlines()]
     assert "Wheels, 4 kinds" in shown
     assert "Mountain wheels Mountain, E-Mountain" in shown
-    materials = factory_for_page(load_factory(WITH_KINDS))["materials"]
+    materials: Any = factory_for_page(load_factory(WITH_KINDS))["materials"]
     assert sum(one.get("kindOf") == "Wheels" for one in materials) == 4
