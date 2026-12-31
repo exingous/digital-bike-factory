@@ -38,7 +38,7 @@ window.BACKLOG = {
    {
     "id": "M3",
     "title": "The real factory and the show",
-    "description": "The factory gets a map, money, machines that can be converted, bought and sold, and orders that can be refused. The brain plays for profit. Everybody can describe a factory, train for it on the website, get advice and run it live in 3D; then the final training, the judgement and v1.0."
+    "description": "The factory gets a map, money, machines that can be converted, bought and sold, and orders that can be refused. The brain plays for profit. Everybody can describe a factory, train for it on the website, get advice and run it live in 3D. A director buys the machines and hires the people for years. Then the final training, the judgement and v1.0."
    },
    {
     "id": "M4",
@@ -53,7 +53,7 @@ window.BACKLOG = {
    {
     "id": "M7",
     "title": "The contest",
-    "description": "After v1.0: watch the brain rebuild its factory, and try to beat it with the same budget."
+    "description": "After v1.0: try to beat the brain with the same budget."
    }
   ],
   "version": "2026-12-22",
@@ -5540,6 +5540,507 @@ window.BACKLOG = {
    ]
   },
   {
+   "id": "E23",
+   "phase": "M3",
+   "title": "Years, not weeks",
+   "goal": "Orders never stop, seasons and prices move, and three years can be played on a normal computer, so that a better factory shows.",
+   "showcase_value": "A company that lives for years, with crises and growth, and not a test of three weeks.",
+   "kb_refs": [
+    "kb/04 D-077"
+   ],
+   "stories": [
+    {
+     "id": "E23-S01",
+     "title": "Orders that never stop",
+     "type": "feature",
+     "user_story": "As the boss of a growing factory, I want orders until the last day, along a curve that I give, so that a faster factory earns more.",
+     "description": "D-077. Rust (made_up.rs, seasons.rs) already takes a number of days; today the season is fixed for the whole run and everybody goes on until the last bike. An unfinished late order must not be cheaper than a finished one. Orders come on every working day until the end, also for the 5 days after which nobody could finish them.",
+     "acceptance_criteria": [
+      "A run can be told how many weeks of orders it has, up to 156, and ends on that day; bikes that are not finished, material and machines then count for what they are worth",
+      "The season moves through the year inside one run, and the usual amount follows a curve given as a few points (day, bikes a day)",
+      "Same number, same orders for everybody; the runs of 3 weeks give the same results as before, to the cent",
+      "No method can read how much of the run is left"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E21-S06"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 220000,
+      "model": "sonnet",
+      "why": "touches the simulator: mistakes are hard to notice",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "`bikefactory run --weeks 52 --orders \"day 1: 100, day 260: 150\"`",
+     "status": "todo"
+    },
+    {
+     "id": "E23-S02",
+     "title": "Three years without filling the memory",
+     "type": "feature",
+     "user_story": "As a visitor, I want three years in my browser, so that the page does not crash.",
+     "description": "Measured on 2026-12-30: 130 days keep a million events, 729 MB. Idea: keep the state at the start of each week and the sums of the week, and play a week again when somebody looks at it (the simulator is copyable and always gives the same). Stop a trial that passes 2 GB: this Mac has 8.",
+     "acceptance_criteria": [
+      "156 weeks of the small factory need less than 300 MB in the terminal and in the browser",
+      "Every week can still be opened again and shows the same events, and the money of each week stays",
+      "The time to play 156 weeks is measured and written down, for the expert rule and the network"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E23-S01"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 220000,
+      "model": "sonnet",
+      "why": "touches the simulator: mistakes are hard to notice",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "Play 156 weeks and look at the memory",
+     "status": "todo"
+    },
+    {
+     "id": "E23-S03",
+     "title": "A world that changes without a word",
+     "type": "feature",
+     "user_story": "As Leo, I want surprises like in a real market, so that whoever runs the factory has to adapt.",
+     "description": "D-077. How often and how large: look for real examples, else say that they are invented. In the trial of research_notes/director a jump of -45% to +65% came about once in 90 weeks. Off in all present factory files.",
+     "acceptance_criteria": [
+      "Demand can jump or fall for good, material and wages can become dearer, a customer can order a lot at once: each drawn before the run by its number, with how often and how large in the factory file",
+      "Everybody meets the same surprises, and no method, fact or sentence tells them before they happen",
+      "The report and the page say afterwards what happened and when"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E23-S01"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 150000,
+      "model": "sonnet",
+      "why": "touches the simulator: mistakes are hard to notice",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "`bikefactory run --weeks 156` names the surprises",
+     "status": "todo"
+    }
+   ]
+  },
+  {
+   "id": "E24",
+   "phase": "M3",
+   "title": "The director",
+   "goal": "From the size, the budget and the orders alone, the AI buys, places, moves and sells machines and says how many people it needs, every Monday.",
+   "showcase_value": "Three numbers in, a whole factory out, and it goes on growing by itself.",
+   "kb_refs": [
+    "kb/04 D-078"
+   ],
+   "stories": [
+    {
+     "id": "E24-S01",
+     "title": "Hire people and let them go, by number",
+     "type": "feature",
+     "user_story": "As a boss, I want to ask for more or fewer people, so that the team fits the orders.",
+     "description": "Beside seasonal people (D-073). New people know the step asked for and a few others, and get faster as E20-S01 and E20-S03 already do. Costs and weeks: look for sources, else say that they are invented (the trial used $3,000 and 3 weeks to hire, 4 weeks of wages to leave).",
+     "acceptance_criteria": [
+      "\"3 more who can weld\" or \"2 fewer in the evening\" costs money, takes weeks, and a new person is slow at first",
+      "The method never names a person (D-064): a fixed rule of the game says who comes and who leaves, and no step loses its last person by it",
+      "The plan of a boss can do it too: `--change \"day 6: hire 3 for Weld in the morning\"`",
+      "The wages, the cost of hiring and of leaving stand in the money of the week"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E13-S04",
+      "E20-S03"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 220000,
+      "model": "sonnet",
+      "why": "touches the simulator: mistakes are hard to notice",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "A run with a hire in week 2 and a leave in week 6",
+     "status": "todo"
+    },
+    {
+     "id": "E24-S02",
+     "title": "Open an empty hall with a budget",
+     "type": "feature",
+     "user_story": "As a visitor, I want to give a size and a budget, so that a factory opens without me placing anything.",
+     "description": "The place hardly mattered in research_notes/machine-choice, so a simple rule of the game places them (steps in order, room to wait beside them). The small factory, opened like this with its own 30 machines, must earn about what it earns today. In the trial, a budget spent on machines alone killed the factory in a few weeks.",
+     "acceptance_criteria": [
+      "From an empty hall, a list of machines and numbers of people becomes a factory that works: every machine has a place that carts can reach, and every step has a machine and people in each shift",
+      "The rent follows the size of the hall",
+      "What the budget or the room does not allow is refused with the reason; a budget too small for one machine for each step and 4 weeks of wages says so at once"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E24-S01"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 170000,
+      "model": "sonnet",
+      "why": "touches the simulator: mistakes are hard to notice",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "`bikefactory open --size 78x36 --money 900000 --orders 100`",
+     "status": "todo"
+    },
+    {
+     "id": "E24-S03",
+     "title": "The factory in weeks",
+     "type": "feature",
+     "user_story": "As Leo, I want a quick copy of the factory that thinks in weeks, so that a director can learn in minutes.",
+     "description": "Rust, beside the simulator and with the same factory file: ten steps, people by step, queues, late orders, reputation, material as money, hires, purchases that take weeks. research_notes/director/main.rs is a rough start: ideas, not code. Its few unknown numbers (how much a full floor slows down) are fitted on tuning runs. If 9 of 10 is not reached, stop and tell Leo: E24-S06 would then learn something wrong.",
+     "acceptance_criteria": [
+      "156 weeks take less than a millisecond",
+      "On 100 factories and plans that it was not fitted to, it says which of two plans earns more as the real simulator does in at least 9 of 10 pairs that differ clearly there",
+      "How far its profit is off is written down, by size of factory and by how busy it is"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E23-S01",
+      "E24-S02"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 260000,
+      "model": "sonnet",
+      "why": "touches the simulator: mistakes are hard to notice",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "The table of quick against real",
+     "status": "todo"
+    },
+    {
+     "id": "E24-S04",
+     "title": "Ask the director every Monday",
+     "type": "feature",
+     "user_story": "As Leo, I want one question for each step and for the people, so that the AI decides and not a rule.",
+     "description": "D-078, D-052. The rule by hand buys what will be too small when it arrives and keeps some weeks of wages. What nobody learned is a no.",
+     "acceptance_criteria": [
+      "Before the opening and every Monday: one more, one less, move, or nothing, again and again until it says nothing or the money is gone",
+      "Its facts are shares and never names or sizes, and fit a factory of 10 or 200 machines; none tells how long the run still lasts",
+      "A tuned rule by hand answers the same questions, as the opponent; so does trying each purchase (D-059)",
+      "The log says each decision, the facts behind it and what it cost"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E24-S02"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 240000,
+      "model": "sonnet",
+      "why": "touches the simulator: mistakes are hard to notice",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "`bikefactory run --weeks 52 --director rule`",
+     "status": "todo"
+    },
+    {
+     "id": "E24-S05",
+     "title": "Try the ideas before acting",
+     "type": "feature",
+     "user_story": "As a visitor, I want the AI to test its ideas first, so that it buys what really helps.",
+     "description": "D-078. In the trial: 8 futures, every 4 weeks, +0.5 to +0.8 for good directors and +5.5 to +7.4 for stuck ones. Clear means more than the standard error there; try 2 as well. The check with a changed future is the one of research_notes/look-ahead.",
+     "acceptance_criteria": [
+      "The best few ideas and 'do nothing' are played for a year in the factory in weeks, in the same made-up futures for all; the best one is taken if it is clearly better",
+      "The futures are never the real one: changing everything that comes later changes no decision",
+      "It takes less than a second for each Monday in the browser"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E24-S03",
+      "E24-S04"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 160000,
+      "model": "sonnet",
+      "why": "new and easy to get wrong",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "A Monday with its ideas and what each would earn",
+     "status": "todo"
+    },
+    {
+     "id": "E24-S06",
+     "title": "Teach the director",
+     "type": "feature",
+     "user_story": "As Leo, I want it to learn in thousands of different factories, so that it can run one that it never saw.",
+     "description": "D-078. In the trial the genetic algorithm got stuck in 2 of 12 and the network in 6 of 10; the two stuck networks that were followed had never learned to let somebody go. 120 generations of 120 candidates took about 15 seconds there. The workers only run tiny trainings.",
+     "acceptance_criteria": [
+      "The genetic algorithm and a network learn the same questions with the same practice, from nothing, on runs of a year that begin at any moment",
+      "A training that gets stuck is seen and said (for example it never lets anybody go), and the report shows every training, not only the good ones",
+      "One command starts it, it goes on after a stop, and its time is measured before Leo starts the real one (D-032)"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E23-S03",
+      "E24-S03",
+      "E24-S04"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 240000,
+      "model": "sonnet",
+      "why": "learning can fail without a word",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "A tiny training of each",
+     "status": "todo"
+    }
+   ]
+  },
+  {
+   "id": "E25",
+   "phase": "M3",
+   "title": "A floor that adapts",
+   "goal": "One network runs the floor of a factory that changes every month, and the whole is judged over three years.",
+   "showcase_value": "The AI is not trained for one factory: it copes with one that it never saw.",
+   "kb_refs": [
+    "kb/04 D-079",
+    "kb/04 D-078"
+   ],
+   "stories": [
+    {
+     "id": "E25-S01",
+     "title": "Teach the floor in many situations, tried small",
+     "type": "feature",
+     "user_story": "As Leo, I want one network for changing factories, so that a purchase does not make it useless.",
+     "description": "D-079. The published network loses to the expert rule in 6 of 8 runs of 26 weeks (tuning runs 5002 to 5009): it learned on 3 weeks. Look first at which facts depend on the size of the factory. Fixed time for the trial: 2 hours on 8 cores, started by Leo.",
+     "acceptance_criteria": [
+      "Runs to learn from differ in machines, people, season and queue, and begin in the middle of the life of a factory",
+      "A small trial says whether it earns more than the expert rule on factories that it never saw, by more than the margin; the rule for yes or no is written before",
+      "If not, the expert rule stays on the floor, and kb/05 says so"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E23-S02",
+      "E24-S02"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 240000,
+      "model": "sonnet",
+      "why": "learning can fail without a word",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "The table of the small trial",
+     "status": "todo"
+    },
+    {
+     "id": "E25-S02",
+     "title": "The big training for long runs",
+     "type": "feature",
+     "user_story": "As Leo, I want one set of commands, so that I start the training and find everything finished.",
+     "description": "As docs/big-training.md for the small factory. Leo starts it (D-032).",
+     "acceptance_criteria": [
+      "Director and floor learn one after the other, each with its opponents, and it goes on after a stop, also on another Mac",
+      "The hours are measured and told before",
+      "How it is judged is written in kb/04 before it starts"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E23-S03",
+      "E24-S05",
+      "E24-S06",
+      "E25-S01"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 150000,
+      "model": "sonnet",
+      "why": "one mistake costs days",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "A rehearsal with 1 generation",
+     "status": "todo"
+    },
+    {
+     "id": "E25-S03",
+     "title": "Judge three years",
+     "type": "feature",
+     "user_story": "As a visitor, I want to know if the AI builds the better factory, so that I can believe it.",
+     "description": "D-078. New test numbers. A tie is a tie. If trying each purchase with the rule is as good, the page says so and D-078 is looked at again.",
+     "acceptance_criteria": [
+      "On factories, orders and surprises that nobody saw, over 3 years in the real simulator, once",
+      "Against: a plan made at the opening and never changed, the rule by hand, and trying each purchase; the floor of all is the same, then once more with the network on the floor",
+      "The report says win, tie or loss in profit with the margin, each training on its own, and what it costs when a surprise comes"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E25-S02"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 150000,
+      "model": "sonnet",
+      "why": "the number that everybody will read",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "`bikefactory judge` for long runs",
+     "status": "todo"
+    }
+   ]
+  },
+  {
+   "id": "E26",
+   "phase": "M3",
+   "title": "Type three numbers, watch it grow",
+   "goal": "A visitor types size, budget and orders, and watches the AI open a factory and change it week after week for three years.",
+   "showcase_value": "The moment people show to a friend: my factory, built by an AI in front of my eyes.",
+   "kb_refs": [
+    "kb/04 D-077",
+    "kb/04 D-078"
+   ],
+   "stories": [
+    {
+     "id": "E26-S01",
+     "title": "A factory from three numbers",
+     "type": "feature",
+     "user_story": "As the boss of a bike factory, I want to type size, budget and orders, so that I have a factory in a minute.",
+     "description": "Beside 'Today's factory' and 'An empty hall' in 'Create my factory'. All rules in Rust. That factory has stock, reputation and seasons, like the small one of the website.",
+     "acceptance_criteria": [
+      "Three fields: size of the hall, budget, bikes a day; the orders can also be drawn as a curve over three years by moving a few points",
+      "A press on one button opens the hall: machines come in one by one with their price, then the people, and what is left of the budget stays on screen",
+      "Placing everything by hand stays possible, as today",
+      "It works with the keyboard and on a phone, and says in plain words when a budget is too small"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E24-S05",
+      "E24-S06"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 220000,
+      "model": "sonnet",
+      "why": "on the page, must look right",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "Open one with a small and one with a large budget",
+     "status": "todo"
+    },
+    {
+     "id": "E26-S02",
+     "title": "Week after week, what it decides and why",
+     "type": "feature",
+     "user_story": "As a visitor, I want to follow three years of decisions, so that I see it think.",
+     "description": "Replaces E14-S01. The page plays ahead in the background and never waits. Nothing staged: a random factory opens for a new visitor.",
+     "acceptance_criteria": [
+      "Three years run by at about a week a second, or stop at any day in 3D; machines arrive, move and leave, people come and go",
+      "A list of the decisions: the week, what, why in one sentence, what the other ideas would have earned, and later what it really brought",
+      "Money, bikes, people and machines over the weeks, beside the same factory with a plan that never changes",
+      "A purchase that turned out badly is shown too, and so is every surprise"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E23-S02",
+      "E26-S01"
+     ],
+     "priority": "must",
+     "size": "L",
+     "estimate": {
+      "tokens": 260000,
+      "model": "sonnet",
+      "why": "on the page, must look right",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "Play three years",
+     "status": "todo"
+    },
+    {
+     "id": "E26-S03",
+     "title": "Change the world while it runs",
+     "type": "feature",
+     "user_story": "As a visitor, I want to double the orders or cut the budget in the middle, so that I see it adapt.",
+     "description": "As the what-if of today (E06-S07), for weeks and not for minutes.",
+     "acceptance_criteria": [
+      "From any week: orders up or down for good, dearer material, a gift or a loss of money, a machine gone",
+      "The run goes on from there; the decisions that change are marked, and the money with and without stands side by side",
+      "Each change can be taken back"
+     ],
+     "subtasks": [],
+     "decision": null,
+     "resolves": [],
+     "depends_on": [
+      "E26-S02"
+     ],
+     "priority": "must",
+     "size": "M",
+     "estimate": {
+      "tokens": 170000,
+      "model": "sonnet",
+      "why": "on the page, must look right",
+      "effort": "high"
+     },
+     "tags": [],
+     "check": "Double the orders in week 60",
+     "status": "todo"
+    }
+   ]
+  },
+  {
    "id": "E08",
    "phase": "M3",
    "title": "Tell the story",
@@ -5658,7 +6159,9 @@ window.BACKLOG = {
       "E06-S09",
       "E18-S06",
       "E18-S07",
-      "E15-S05"
+      "E15-S05",
+      "E25-S03",
+      "E26-S03"
      ],
      "priority": "must",
      "size": "S",
@@ -6290,44 +6793,13 @@ window.BACKLOG = {
    "id": "E14",
    "phase": "M7",
    "title": "The market on screen",
-   "goal": "The visitor watches the brain rebuild its factory, and can try to beat it with the same budget.",
+   "goal": "The visitor gets the same budget as the brain, and can try to beat it.",
    "showcase_value": "The moment people share: 'I tried to build a better factory than the AI'.",
    "kb_refs": [
     "kb/04 D-030",
     "docs/preview.html"
    ],
    "stories": [
-    {
-     "id": "E14-S01",
-     "title": "Watch the brain rebuild its factory",
-     "type": "feature",
-     "user_story": "As a visitor, I want to see the brain weigh places and buy machines, so that I see it think.",
-     "description": "Recorded from real runs of E13-S05, nothing staged.",
-     "acceptance_criteria": [
-      "Before a purchase, ghosts of the machine stand in the places it tried, each with the gain it expects",
-      "A film of a few months in 30 seconds: machines arrive, move and leave, and the score follows",
-      "Clicking a purchase says why, what it cost, and what it really brought afterwards",
-      "A purchase that turned out badly is shown too"
-     ],
-     "subtasks": [],
-     "decision": null,
-     "resolves": [],
-     "depends_on": [
-      "E06-S04",
-      "E13-S05"
-     ],
-     "priority": "should",
-     "size": "L",
-     "estimate": {
-      "tokens": 200000,
-      "model": "opus",
-      "why": "shows the new AI at work",
-      "effort": "high"
-     },
-     "tags": [],
-     "check": "Play the film",
-     "status": "todo"
-    },
     {
      "id": "E14-S02",
      "title": "Beat the architect",
@@ -6344,7 +6816,7 @@ window.BACKLOG = {
      "decision": null,
      "resolves": [],
      "depends_on": [
-      "E14-S01"
+      "E26-S02"
      ],
      "priority": "should",
      "size": "L",
