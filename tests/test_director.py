@@ -9,11 +9,19 @@ import bikefactory_core
 import pytest
 
 from bikefactory.cli import main
+from bikefactory.director_report import week_by_week
 from bikefactory.factory import Factory, read_factory_file
-from bikefactory.orders import MINUTES_PER_DAY, WORKING_DAYS
+from bikefactory.orders import MINUTES_PER_DAY, WORKING_DAYS, parse_time
 from bikefactory.rules import method_called
 from bikefactory.runs import Run, training
-from bikefactory.simulator import Decision, DirectorEvent, Simulation, Years
+from bikefactory.simulator import (
+    Decision,
+    DirectorEvent,
+    JobEvent,
+    MachineEvent,
+    Simulation,
+    Years,
+)
 
 DATA = Path("data/factory-with-director.json")
 WEEKS = 14
@@ -154,6 +162,61 @@ def test_a_factory_twice_as_large_gives_the_same_facts() -> None:
     ):
         assert twice[0] == one[0]
         assert all(abs(a - b) < 1e-9 for a, b in zip(twice[1], one[1], strict=True)), one[0]
+
+
+def test_a_machine_that_the_director_moves_stands_still_and_the_log_says_where_and_why() -> None:
+    """The rule by hand never moves (moving earned nothing): trying each idea does."""
+    run = played(dataclasses.replace(long_run(1), director=("try", None)))
+    factory = run.factory
+    step_of = {machine.id: machine.step for machine in factory.machines}
+    # The ordinary machine of a step is its first offer.
+    hours = {o.machine.step: o.moving_takes_hours for o in reversed(factory.machines_to_buy)}
+    open_minutes = max(parse_time(shift.end, factory.opens) for shift in factory.shifts.values())
+
+    def open_clock(minute: int) -> int:
+        day, of_the_day = divmod(minute, MINUTES_PER_DAY)
+        return day * open_minutes + min(of_the_day, open_minutes)
+
+    moves = [one for one in run.decisions() if one.moved and one.moved.name in step_of]
+    assert moves
+    log = run.log()
+    for one in moves:
+        moved = one.moved
+        assert moved is not None and moved.metres[1] < moved.metres[0] and one.cost == 0
+        assert moved.minutes == hours[step_of[moved.name]] * 60
+        of_it = [
+            event
+            for event in log
+            if isinstance(event, MachineEvent)
+            and event.machine == moved.name
+            and event.minute >= one.minute
+        ]
+        taken, there = of_it[0], of_it[1]
+        assert (taken.what, there.what) == ("machine taken down", "machine moved")
+        assert taken.square == moved.to_square
+        # Open minutes: the night does not count.
+        assert open_clock(there.minute) - open_clock(taken.minute) == moved.minutes
+        assert not any(
+            isinstance(event, JobEvent)
+            and event.what == "start"
+            and event.trio.machine == moved.name
+            and taken.minute <= event.minute < there.minute
+            for event in log
+        )
+        # While it is on its way, no other machine of its step is moved.
+        others = [o for o in moves if o is not one and o.step == one.step]
+        others = [o for o in others if o.minute >= one.minute]
+        assert all(o.minute >= there.minute for o in others)
+
+    said = week_by_week(factory, run.decisions(), "try")
+    first = moves[0].moved
+    assert first is not None
+    name, (row, column), (to_row, to_column) = first.name, first.from_square, first.to_square
+    assert (
+        f"Move {name} from row {row + 1}, column {column + 1} to row {to_row + 1}, column "
+        f"{to_column + 1}: the carts drive" in said
+    )
+    assert f"stands still for {first.minutes // 60} opening hours" in said
 
 
 def test_the_ideas_of_a_monday_say_what_each_would_earn() -> None:

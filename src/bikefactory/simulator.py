@@ -299,23 +299,40 @@ class FewerLeftEvent:
     shift: str
 
 
+Asked = Literal["more machines", "fewer machines", "more people", "fewer people", "move a machine"]
+
+
+@dataclass(frozen=True)
+class Moved:
+    """The machine that the director moves: squares are (row, column) from 0, `metres` what a cart
+    drives to it and on for one bike, before and after, and `minutes` of opening time how long it
+    stands still."""
+
+    name: str
+    from_square: tuple[int, int]
+    to_square: tuple[int, int]
+    metres: tuple[float, float]
+    minutes: int
+
+
 @dataclass(frozen=True)
 class Decision:
     """What the director decided one Monday (D-078, rust/src/director.rs): one more or one fewer
-    machine of a step, person of a step and shift, or person of a shift. `facts`: the shares that
-    it saw, in the order of `facts()` there."""
+    machine of a step, person of a step and shift, or person of a shift, or a machine moved.
+    `facts`: the shares that it saw, in the order of `facts()` there."""
 
     minute: int
-    asked: Literal["more machines", "fewer machines", "more people", "fewer people"]
+    asked: Asked
     step: str | None
     shift: str | None
     how_many: int
     cost: int  # in cents; below 0: it brings money
     facts: tuple[float, ...]
+    moved: Moved | None = None
 
     @classmethod
     def of(cls, factory: Factory, numbers: tuple[Any, ...]) -> "Decision":
-        minute, asked, step, shift, how_many, cost, facts = numbers
+        minute, asked, step, shift, how_many, cost, facts, moved = numbers
         shifts = sorted(factory.shifts, key=lambda name: factory.shifts[name].start)
         return cls(
             minute,
@@ -325,6 +342,7 @@ class Decision:
             how_many,
             cost,
             tuple(facts),
+            None if moved is None else Moved(*moved),
         )
 
 
@@ -333,7 +351,7 @@ class Idea:
     """What a director tried before it acted: what it would earn more in a week than doing nothing,
     on average over made-up years, and how far those disagree (the standard error)."""
 
-    asked: Literal["more machines", "fewer machines", "more people", "fewer people"]
+    asked: Asked
     step: str | None
     shift: str | None
     how_many: int

@@ -49,6 +49,17 @@ def test_three_years_take_a_few_milliseconds_at_most_and_give_the_same_each_time
     assert min(times) < 0.005
 
 
+def test_a_move_costs_the_time_standing_still_and_a_shorter_way_brings_bikes_sooner() -> None:
+    # The only paint booth stands still for 40 hours of the one week that is played.
+    one_booth = in_weeks(opened(250, "Paint"), 1)
+    assert profit(one_booth, "day 1: move paint-1 to row 9, column 5") < profit(one_booth)
+    # The same bench, the same 2 hours: next to the others it earns more than at the far end.
+    factory = in_weeks(opened(250), 1)
+    near = profit(factory, "day 1: move assemble-1 to row 9, column 5")
+    far = profit(factory, "day 1: move assemble-1 to row 12, column 26")
+    assert near > profit(factory) > far
+
+
 def test_hiring_and_letting_go_cost_what_they_cost_in_the_factory() -> None:
     factory = in_weeks(opened(100), 1)
     # A hire is $4,700 (factory-with-hiring.json). Who is asked for in week 1 starts in week 7, so

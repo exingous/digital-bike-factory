@@ -5958,7 +5958,14 @@
           },
           "tags": [],
           "check": "A grown factory before and after a move",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              205
+            ],
+            "model": "sonnet",
+            "tokens": 246000
+          }
         }
       ]
     },

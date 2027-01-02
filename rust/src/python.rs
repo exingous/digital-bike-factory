@@ -406,8 +406,12 @@ mod bikefactory_core {
     /// Worker, first day from 0, how many days.
     type IllnessDays = (usize, u64, u64);
 
+    /// A moved machine: its name, the squares from and to, the metres of a ride to it and on before and
+    /// after, and the open minutes that it stands still.
+    type MovedNumbers = (String, (usize, usize), (usize, usize), (f64, f64), u64);
+
     /// The morning, what was asked, the step and the shift if the question has one, how many, what it
-    /// costs in cents (below 0: it brings money), and the facts behind it.
+    /// costs in cents (below 0: it brings money), the facts behind it, and the machine if one is moved.
     type DecisionNumbers = (
         u64,
         &'static str,
@@ -416,6 +420,7 @@ mod bikefactory_core {
         usize,
         i64,
         Vec<f64>,
+        Option<MovedNumbers>,
     );
 
     /// What is asked, its step and its shift.
@@ -425,6 +430,7 @@ mod bikefactory_core {
             Ask::FewerMachines { step } => ("fewer machines", Some(step), None),
             Ask::MorePeople { step, shift } => ("more people", Some(step), Some(shift)),
             Ask::FewerPeople { shift } => ("fewer people", None, Some(shift)),
+            Ask::Move { step } => ("move a machine", Some(step), None),
         }
     }
 
@@ -449,7 +455,20 @@ mod bikefactory_core {
             facts,
             ..
         } = decision;
-        (minute, what, step, shift, how_many, cost, facts.to_vec())
+        let moved = decision.relocation.as_ref().map(|it| {
+            let metres = it.metres;
+            (it.name.clone(), it.from, it.to, metres, it.minutes)
+        });
+        (
+            minute,
+            what,
+            step,
+            shift,
+            how_many,
+            cost,
+            facts.to_vec(),
+            moved,
+        )
     }
 
     /// The director fills an empty hall (`director_opening.rs`): the factory file, what its machines and

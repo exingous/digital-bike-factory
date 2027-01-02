@@ -73,12 +73,16 @@ def week_by_week(factory: Factory, decisions: Sequence[Decision], who: str) -> s
     for week, of_the_week in groupby(decisions, key=_week):
         lines = []
         # The same question several times in one week is one line, with the facts of the first.
+        # A step has at most one move a week.
         asked: dict[tuple[str, str | None, str | None], list[Decision]] = {}
         for one in of_the_week:
             asked.setdefault((one.asked, one.step, one.shift), []).append(one)
         for same in asked.values():
             number = sum(one.how_many for one in same)
             cost = sum(one.cost for one in same)
+            if same[0].moved is not None:
+                lines.append(f"- {_the_move(same[0])}.")
+                continue
             said = f"{_what(same[0], number)}, {_money(cost, currency)}"
             tried = who.endswith("try")
             why = "tried in made-up years, and it earned more" if tried else _why(same[0])
@@ -126,7 +130,27 @@ def _what(one: Decision | Idea, number: int) -> str:
         "fewer machines": f"Sell {machines}",
         "more people": f"Hire {people} for {one.step} in the {one.shift}",
         "fewer people": f"Let {people} go in the {one.shift}",
+        "move a machine": f"Move a {one.step} machine",
     }[one.asked]
+
+
+def _the_move(one: Decision) -> str:
+    """Which machine, from where to where, why, and how long it stands still. Rows and columns from
+    1, as in the sentences of the boss."""
+    assert one.moved is not None
+    name, (row, column), (to_row, to_column) = (
+        one.moved.name,
+        one.moved.from_square,
+        one.moved.to_square,
+    )
+    before, after = one.moved.metres
+    hours = count(round(one.moved.minutes / 60), "opening hour")
+    return (
+        f"Move {name} from row {row + 1}, column {column + 1} to row {to_row + 1}, column "
+        f"{to_column + 1}: the carts drive {1 - after / before:.0%} less for each of its bikes "
+        f"({after:.0f} m instead of {before:.0f} m), and it stands still for {hours} once it has "
+        "ended its job"
+    )
 
 
 def _why(one: Decision) -> str:

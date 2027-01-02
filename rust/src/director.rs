@@ -1,10 +1,12 @@
 //! The director decides about machines and people (D-078): before the opening and every Monday morning.
 //! It never sees or names a person. Who comes and who leaves, `hiring.rs` says.
 //!
-//! - **The questions**: for each step "one more machine" and "one fewer", for each step and shift "one more
-//!   person", and for each shift "one fewer". People are hired for a step, but whoever leaves is the last one
+//! - **The questions**: for each step "one more machine", "one fewer" and "move one", for each step and shift
+//!   "one more person", and for each shift "one fewer". People are hired for a step, but whoever leaves is the last one
 //!   who came (`hiring.rs`), so there is no "one fewer for Weld". In a large factory "one" is a chunk of about
-//!   5% of what is there. Machines are not moved: that needs a place to choose, not only yes or no.
+//!   5% of what is there.
+//! - **Moving** is yes or no too: which machine of a step and to which square is worked out by the factory,
+//!   from the ways on its map (`Relocation`). Always one machine, never a chunk.
 //! - **Asking**: of all answers that can be done, the one with the highest number above "nothing" is carried
 //!   out. Then everything is worked out anew, and it is asked again, until nothing wins.
 //! - **Trying ideas first** (D-078): a director can have the factory play its ideas for a year in made-up
@@ -20,7 +22,7 @@ const CHUNK: f64 = 0.05;
 /// How many facts each question has.
 pub const FACTS: usize = 21;
 /// How many kinds of questions there are: each has weights of its own.
-pub const KINDS: usize = 4;
+pub const KINDS: usize = 5;
 /// Weeks of the typed curve that "later" looks at: half a year.
 pub const LATER_WEEKS: u64 = 26;
 /// How many ideas are tried, at most, of a director that has its own. Of trying every question, how many are
@@ -102,6 +104,32 @@ pub struct Step {
     /// Of one machine, in cents. 0: none is offered.
     pub price: i64,
     pub sold_for: i64,
+    /// The machine that could stand somewhere better. `None`: none can, or one of this step is on its way
+    /// already.
+    pub relocation: Option<Relocation>,
+}
+
+/// The one machine of a step whose place costs the most way, and the free square that saves the most.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Relocation {
+    /// Of the machine.
+    pub name: String,
+    /// Squares of the map: row and column, from 0.
+    pub from: (usize, usize),
+    pub to: (usize, usize),
+    /// What a cart drives for one bike of it, there and here (`carts::ride_metres`).
+    pub metres: (f64, f64),
+    /// How long it stands still, in minutes of opening time, and as a share of a week.
+    pub minutes: u64,
+    pub of_a_week: f64,
+}
+
+impl Relocation {
+    /// The share of the way that it saves.
+    pub fn saves(&self) -> f64 {
+        let (before, after) = self.metres;
+        (before - after) / before.max(1e-9)
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -172,6 +200,7 @@ pub enum Ask {
     FewerMachines { step: usize },
     MorePeople { step: usize, shift: usize },
     FewerPeople { shift: usize },
+    Move { step: usize },
 }
 
 impl Ask {
@@ -182,6 +211,7 @@ impl Ask {
             Ask::FewerMachines { .. } => 1,
             Ask::MorePeople { .. } => 2,
             Ask::FewerPeople { .. } => 3,
+            Ask::Move { .. } => 4,
         }
     }
 
@@ -192,6 +222,7 @@ impl Ask {
                 s.steps[step].machines + s.steps[step].coming
             }
             Ask::MorePeople { shift, .. } | Ask::FewerPeople { shift } => s.teams[shift].people,
+            Ask::Move { .. } => return 1,
         };
         ((there as f64 * CHUNK).round() as usize).max(1)
     }
@@ -209,6 +240,10 @@ impl Ask {
                 if one.machines > n {
                     asks.push(Ask::FewerMachines { step });
                 }
+            }
+            // Not before the opening: there the squares are chosen when the machines are placed.
+            if !s.opening && one.relocation.is_some() {
+                asks.push(Ask::Move { step });
             }
         }
         let Some(hiring) = s.hiring.filter(|_| s.looks_at_people) else {
@@ -285,7 +320,7 @@ pub fn facts(s: &Situation, ask: Ask) -> [f64; FACTS] {
     let (now, then, later, there, queue, other, price_of, pays, weeks, mean, most);
     let (past_mean, past_most) = (s.mean_of_the_year, s.most_of_the_year);
     match ask {
-        Ask::MoreMachines { step } | Ask::FewerMachines { step } => {
+        Ask::MoreMachines { step } | Ask::FewerMachines { step } | Ask::Move { step } => {
             let one = &s.steps[step];
             now = machine_load(s, step, 1.0, true);
             then = machine_load(s, step, one.growth_at_delivery, true);
@@ -301,9 +336,23 @@ pub fn facts(s: &Situation, ask: Ask) -> [f64; FACTS] {
             };
             let more = matches!(ask, Ask::MoreMachines { .. });
             let each = if more { one.price } else { one.sold_for };
-            price_of = price((each * (one.machines + one.coming) as i64) as f64);
-            pays = payback(each, one.one_minutes);
-            weeks = if more { one.weeks_until_there } else { 0.0 };
+            (price_of, pays, weeks) = match (ask, &one.relocation) {
+                // Nothing is paid: the share of the way that is saved, and how long it stands still.
+                (Ask::Move { .. }, it) => {
+                    let saves = it.as_ref().map_or(0.0, Relocation::saves);
+                    let stands = it.as_ref().map_or(0.0, |it| it.of_a_week);
+                    (saves, 0.0, stands)
+                }
+                _ => (
+                    price((each * (one.machines + one.coming) as i64) as f64),
+                    payback(each, one.one_minutes),
+                    if more {
+                        one.weeks_until_there / 13.0
+                    } else {
+                        0.0
+                    },
+                ),
+            };
         }
         Ask::MorePeople { step, shift } => {
             let team = &s.teams[shift];
@@ -323,7 +372,7 @@ pub fn facts(s: &Situation, ask: Ask) -> [f64; FACTS] {
             other = machine_load(s, step, 1.0, true);
             price_of = price((hiring.to_hire * team.people as i64) as f64);
             pays = payback(hiring.a_week, team.person_minutes);
-            weeks = s.weeks_until_hired;
+            weeks = s.weeks_until_hired / 13.0;
         }
         Ask::FewerPeople { shift } => {
             let team = &s.teams[shift];
@@ -363,7 +412,7 @@ pub fn facts(s: &Situation, ask: Ask) -> [f64; FACTS] {
         (money / costs / 26.0).clamp(-1.0, 2.0),
         price_of,
         pays,
-        weeks / 13.0,
+        weeks,
         1.0 - s.reputation,
         s.late,
         taken as f64 / s.hall.max(1) as f64,
@@ -412,6 +461,10 @@ pub struct HandRule {
     pub weeks_kept: f64,
     /// Sell and let go nothing before it has seen so many weeks: a season that is quiet now comes back.
     pub weeks_to_shrink: usize,
+    /// Move a machine when that saves more than this share of its way, and its step is not full. Never: from
+    /// 0 to 0.5, no number earned clearly more on the 8 tuning factories (a week, against never: at 0.15
+    /// -319 ± 479, at 0.3 +195 ± 314).
+    pub move_above: f64,
 }
 
 impl Default for HandRule {
@@ -423,6 +476,7 @@ impl Default for HandRule {
             fire_below: 0.7,
             weeks_kept: 2.0,
             weeks_to_shrink: 39,
+            move_above: f64::INFINITY,
         }
     }
 }
@@ -439,6 +493,12 @@ impl HandRule {
         // What it may still have to do: the most of the last year, or more if the curve says so.
         let most = s.most_of_the_year * s.growth_later.max(1.0);
         match ask {
+            Ask::Move { step } => {
+                // While it stands still the others have to do its work: not where they can't.
+                let full = machine_load(s, step, 1.0, true) >= 1.0;
+                let moving = s.steps[step].relocation.as_ref().filter(|_| !full);
+                moving.map_or(0.0, |it| it.saves() - self.move_above)
+            }
             Ask::MoreMachines { step } => {
                 let one = &s.steps[step];
                 if !keeps(one.price * n) {
@@ -560,6 +620,8 @@ pub struct Decision {
     /// In cents: below 0 if it brings money.
     pub cost: i64,
     pub facts: [f64; FACTS],
+    /// Of `Ask::Move`: which machine, from where to where.
+    pub relocation: Option<Relocation>,
 }
 
 /// What a director decided on one Monday, and the ideas that it tried before the first decision, the best
@@ -641,6 +703,10 @@ pub fn ask(director: &Director, world: &mut impl World, minute: u64, rounds: usi
                 how_many,
                 cost,
                 facts: facts(&s, ask),
+                relocation: match ask {
+                    Ask::Move { step } => s.steps[step].relocation.clone(),
+                    _ => None,
+                },
             }),
             Err(_) => refused.push(ask),
         }
@@ -670,6 +736,14 @@ mod tests {
             one_minutes: 180.0,
             price: 4_000_000,
             sold_for: 1_600_000,
+            relocation: Some(Relocation {
+                name: "Saw".into(),
+                from: (1, 1),
+                to: (2, 2),
+                metres: (60.0, 30.0),
+                minutes: 480,
+                of_a_week: 0.1,
+            }),
         };
         let team = Team {
             share: 0.5,

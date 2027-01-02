@@ -1744,6 +1744,16 @@ impl Simulation {
         }
     }
 
+    /// Is this machine still to be moved, or on its way to its new square?
+    fn is_to_be_moved(&self, machine: usize) -> bool {
+        let changes = self.inputs.changes.iter().enumerate();
+        let mut moves = changes.filter(|(_, it)| matches!(it.doing, Doing::Move { .. }));
+        moves.any(|(place, it)| {
+            let is_open = place >= self.changes_begun || self.changes_going_on.contains(&place);
+            it.machine == machine && is_open
+        })
+    }
+
     /// Does what can be done now for this change, and says whether that was the end of it. Whatever has to
     /// wait is tried again as soon as something happens in the factory.
     fn carry_out(&mut self, change: &Change) -> bool {
@@ -1762,7 +1772,7 @@ impl Simulation {
                 self.work_on_in(factory);
                 true
             }
-            (Doing::Move { minutes }, MachineState::Free) => {
+            (Doing::Move { minutes, .. }, MachineState::Free) => {
                 let Ok(factory) = factory.moved(change) else {
                     return false;
                 };

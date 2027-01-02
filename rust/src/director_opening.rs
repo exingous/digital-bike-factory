@@ -110,6 +110,7 @@ pub fn situation(file: &Value, money: i64, curve: Option<&Curve>) -> Situation {
             one_minutes: week,
             price: offer.map_or(0, |it| it.price),
             sold_for: offer.map_or(0, |it| it.sold_for),
+            relocation: None,
         }
     };
     let an_hour = in_cents(file.at("money").at("wages_an_hour").at("worker")) as i64;
@@ -249,6 +250,9 @@ impl World for Opening<'_> {
         );
         let before = self.free();
         let n = how_many as i64;
+        if let Ask::Move { .. } = ask {
+            return Err("nothing stands yet".into());
+        }
         let step_name = |step: usize| self.data.at("steps").texts()[step].to_string();
         let shift_name = |shift: usize| {
             let shifts = self.data.at("shifts");
@@ -257,6 +261,7 @@ impl World for Opening<'_> {
             names[shift].to_string()
         };
         match ask {
+            Ask::Move { .. } => {}
             Ask::MoreMachines { step } | Ask::FewerMachines { step } => {
                 let offer = offers(self.data).swap_remove(step).ok_or("none offered")?;
                 let more = matches!(ask, Ask::MoreMachines { .. });
