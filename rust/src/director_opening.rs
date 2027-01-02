@@ -349,6 +349,6 @@ pub fn director_opens(
         curve: Some(curve),
         taken: Vec::new(),
     };
-    let decided = director::ask(director, &mut opening, 0, ROUNDS);
+    let decided = director::ask(director, &mut opening, 0, ROUNDS).decisions;
     Ok((opening.now, decided))
 }

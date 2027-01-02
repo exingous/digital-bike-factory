@@ -1271,6 +1271,8 @@ def _run(args: argparse.Namespace) -> str:
     if args.director:
         return _with_a_director(args)
     _refuse(args, ["size", "money"], "goes with --director, like --director rule")
+    if args.try_first:
+        raise UsageError("--try goes with --director, like --director rule --try")
     factory = load_factory(args.factory)
     if _is_summed_up(args):
         return _summed_up(args, factory, years_report.summary)
@@ -1295,6 +1297,8 @@ def _with_a_director(args: argparse.Namespace) -> str:
     if args.orders is not None and args.orders.isdigit():
         args.orders = f"day 1: {args.orders}"
     who: str = args.director
+    if args.try_first and who != "try":
+        who += "+try"
     opening = ""
     if args.size is not None:
         if who == "try":
@@ -1329,7 +1333,11 @@ def _with_a_director(args: argparse.Namespace) -> str:
             if one.minute // MINUTES_PER_DAY // WORKING_DAYS == args.show_week - 1
         ]
         week = years_report.one_week(factory, years, args.show_week)
-        return f"{text}{director_report.week_by_week(factory, decided, who)}\n\n{week}"
+        said = director_report.week_by_week(factory, decided, who)
+        if who.endswith("try"):
+            ideas = years.week(args.show_week).ideas(args.show_week)
+            said = f"{director_report.the_ideas(factory, ideas)}\n\n{said}"
+        return f"{text}{said}\n\n{week}"
     parts = [
         opening,
         director_report.week_by_week(factory, years.decisions(), who),
@@ -1801,9 +1809,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument(
         "--director",
-        choices=sorted(director_report.WHO),
+        choices=sorted(name for name in director_report.WHO if "+" not in name),
         help="with --weeks: who buys machines and hires people, asked every Monday (default: "
         f"nobody). The factory is then {WITH_DIRECTOR}, and the expert rule gives out the work",
+    )
+    run.add_argument(
+        "--try",
+        dest="try_first",
+        action="store_true",
+        help="with --director: it plays its best ideas for a year in made-up futures before it "
+        "acts, and only takes one that clearly earns more",
     )
     run.add_argument(
         "--size",

@@ -329,6 +329,20 @@ class Decision:
 
 
 @dataclass(frozen=True)
+class Idea:
+    """What a director tried before it acted: what it would earn more in a week than doing nothing,
+    on average over made-up years, and how far those disagree (the standard error)."""
+
+    asked: Literal["more machines", "fewer machines", "more people", "fewer people"]
+    step: str | None
+    shift: str | None
+    how_many: int
+    more: float  # in cents
+    error: float  # in cents
+    clear: bool  # clearly more than nothing
+
+
+@dataclass(frozen=True)
 class DirectorEvent:
     """The director decided something."""
 
@@ -1099,6 +1113,22 @@ class Simulation:
     def decisions(self) -> list[Decision]:
         """All that the director has decided until now."""
         return [Decision.of(self._factory, one) for one in self._core.decisions()]
+
+    def ideas(self, week: int) -> list[Idea]:
+        """What the director tried on the Monday of this week, from 1: the best idea first."""
+        shifts = sorted(self._factory.shifts, key=lambda name: self._factory.shifts[name].start)
+        return [
+            Idea(
+                asked,
+                None if step is None else self._factory.steps[step],
+                None if shift is None else shifts[shift],
+                how_many,
+                more,
+                error,
+                clear,
+            )
+            for asked, step, shift, how_many, more, error, clear in self._core.ideas(week - 1)
+        ]
 
     def _name_those_of_the_director(self) -> None:
         """What it bought and whom it hired gets a name, so that events can name them."""

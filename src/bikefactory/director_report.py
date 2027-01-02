@@ -11,18 +11,24 @@ import bikefactory_core
 from bikefactory.factory import DataError, Factory, load_factory, read_factory_file
 from bikefactory.money import cents, money_of
 from bikefactory.orders import MINUTES_PER_DAY, WORKING_DAYS
-from bikefactory.simulator import Decision, Years
+from bikefactory.simulator import Decision, Idea, Years
 from bikefactory.text import amount, count
 
 # The places of these facts, see `facts()` in rust/src/director.rs: how much of what can be done is
 # asked for now, on a usual day of the last year and at the most of it, and the weeks until what is
 # bought or hired is there, divided by 13.
 NOW, UNTIL_THERE, MEAN, MOST = 1, 11, 16, 17
+# Of the ideas of one Monday, so many are shown.
+SHOWN = 8
 
 WHO = {
     "rule": "the rule by hand",
     "try": "trying each purchase",
     "untrained": "a director that nobody has taught anything",
+}
+# What `--try` makes of a director.
+WHO |= {
+    f"{name}+try": f"{WHO[name]}, which tries its ideas first" for name in ("rule", "untrained")
 }
 
 
@@ -74,10 +80,32 @@ def week_by_week(factory: Factory, decisions: Sequence[Decision], who: str) -> s
             number = sum(one.how_many for one in same)
             cost = sum(one.cost for one in same)
             said = f"{_what(same[0], number)}, {_money(cost, currency)}"
-            why = "tried, and it earned more" if who == "try" else _why(same[0])
+            tried = who.endswith("try")
+            why = "tried in made-up years, and it earned more" if tried else _why(same[0])
             lines.append(f"- {said}: {why}.")
         text.append(f"Week {week}:\n" + "\n".join(lines))
     return "\n".join(text)
+
+
+def the_ideas(factory: Factory, ideas: Sequence[Idea]) -> str:
+    """The ideas of one Monday, and what each would earn."""
+    if not ideas:
+        return "It tried no idea on this Monday."
+    currency = money_of(factory).currency
+    lines = [
+        "What it tried on this Monday, before it did anything: how much more a week than doing "
+        "nothing each idea earned, over 8 made-up years. After \"±\" is how far those years "
+        "leave that open; only a gain larger than that counts."
+    ]
+    for one in ideas[:SHOWN]:
+        sign = "+" if one.more >= 0 else "-"
+        gain = f"{sign}{amount(abs(cents(one.more / 100)), currency, 0)}"
+        open_ = amount(cents(one.error / 100), currency, 0)
+        verdict = "" if one.clear else ", not clearly more"
+        lines.append(f"- {_what(one, one.how_many)}: {gain} ± {open_}{verdict}")
+    if len(ideas) > SHOWN:
+        lines.append(f"- and {len(ideas) - SHOWN} more ideas that earned less")
+    return "\n".join(lines)
 
 
 def _week(decision: Decision) -> int:
@@ -90,7 +118,7 @@ def _money(cost: int, currency: str) -> str:
     return f"costs {amount(cost, currency, 0)}"
 
 
-def _what(one: Decision, number: int) -> str:
+def _what(one: Decision | Idea, number: int) -> str:
     machines = count(number, f"{one.step} machine")
     people = f"{number:,} {'person' if number == 1 else 'people'}"
     return {

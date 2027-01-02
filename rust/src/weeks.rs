@@ -20,7 +20,7 @@
 //! day), kinds of parts and surprises. Large machines count like ordinary ones.
 
 use crate::changes::{self, Change, Doing, Now};
-use crate::factory::{MINUTES_PER_DAY, Order};
+use crate::factory::{MINUTES_PER_DAY, Order, Shift};
 use crate::hiring::{self, HiringRules, Request};
 use crate::made_up::{MadeUpRun, WORKING_DAYS};
 use crate::map::FloorMap;
@@ -90,7 +90,36 @@ impl Fitted {
     }
 }
 
+/// A factory on a Monday morning, for a play that begins there (`simulator/monday.rs`): what everybody sees
+/// in it. Nothing here tells what comes later.
+pub struct Morning {
+    /// Counted from 0.
+    pub week: u64,
+    pub reputation: f64,
+    /// The bikes that wait or are late.
+    pub bikes: Vec<HalfDone>,
+    /// Who works here: the shift, and the speed at each step, 0 if not known.
+    pub people: Vec<((u64, u64), Vec<f64>)>,
+    /// Who is hired and not there yet: the week of the first day, the step, the shift.
+    pub newcomers: Vec<(u64, usize, Shift)>,
+    pub past: hiring::Past,
+    /// Wages and material of today against those of the file: 1 is as there.
+    pub wages: f64,
+    pub material: f64,
+}
+
+/// A bike that is ordered and not finished.
+pub struct HalfDone {
+    pub model: usize,
+    /// The first step that is still to be done: the number of steps, if none is.
+    pub next_step: usize,
+    pub due_day: usize,
+    /// What it brings, in cents.
+    pub price: u64,
+}
+
 /// A factory and its orders, read once: then any number of plans can be played in it.
+#[derive(Clone)]
 pub struct InWeeks {
     file: Value,
     /// Measured once, for all plans.
@@ -127,6 +156,7 @@ pub struct InWeeks {
 
 /// The bikes of one model that are ordered in one week and due on one day. So many orders are added up once,
 /// and not in every play.
+#[derive(Clone)]
 struct Ordered {
     model: usize,
     due_day: usize,
@@ -323,17 +353,13 @@ impl InWeeks {
         let orders = by_week(run, weeks, &money);
         let minutes = numbers.at("base_minutes").list().iter();
         let minutes: Vec<Vec<f64>> = minutes.map(each_step).collect();
-        let own = |minutes: &Vec<f64>| {
-            let all = minutes.iter().copied().enumerate();
-            all.filter(|&(_, minutes)| minutes > 0.0).collect()
-        };
         let mut made = InWeeks {
             file: file.clone(),
             map: changes::map_of(file),
             whose: run.whose.clone(),
             weeks,
             open_minutes,
-            own_steps: minutes.iter().map(own).collect(),
+            own_steps: minutes.iter().map(|it| own_steps(it)).collect(),
             minutes,
             orders,
             levels,
@@ -356,6 +382,86 @@ impl InWeeks {
     /// The energy of a bike that needs these minutes, in cents.
     fn energy_of(&self, minutes: &[f64]) -> f64 {
         minutes.iter().sum::<f64>() * self.money.energy_for_a_machine_hour as f64 / 60.0
+    }
+
+    /// Makes this factory the one of a morning, with its prices and wages, and says where a play from there
+    /// begins. A bike with steps behind it counts as a model of its own, which only needs the steps that are
+    /// left. Its material still costs when it is finished, because material counts as money until then.
+    pub fn from_morning(&mut self, morning: &Morning) -> State {
+        let of = |cents: u64, factor: f64| (cents as f64 * factor).round() as u64;
+        for material in &mut self.money.materials {
+            *material = of(*material, morning.material);
+        }
+        self.money.each_day.wages = of(self.money.each_day.wages, morning.wages);
+        if let Some(rules) = &mut self.hiring {
+            rules.price_of_an_hour = of(rules.price_of_an_hour, morning.wages);
+        }
+
+        let mut half_done = BTreeMap::new();
+        let kinds: Vec<usize> = morning
+            .bikes
+            .iter()
+            .map(|bike| {
+                if bike.next_step == 0 {
+                    return bike.model;
+                }
+                *half_done
+                    .entry((bike.model, bike.next_step))
+                    .or_insert_with(|| {
+                        let mut minutes = self.minutes[bike.model].clone();
+                        minutes[..bike.next_step].fill(0.0);
+                        self.add_kind(bike.model, minutes)
+                    })
+            })
+            .collect();
+
+        let people = morning.people.iter().map(|(shift, speeds)| Person {
+            shift: *shift,
+            speeds: speeds.clone(),
+        });
+        let week = morning.week as usize;
+        let mut state = State::new(self, week, morning.reputation, people.collect());
+        for (bike, kind) in morning.bikes.iter().zip(kinds) {
+            state.put(
+                bike.due_day,
+                kind,
+                self.minutes.len(),
+                1.0,
+                bike.price as f64,
+            );
+        }
+        let hired = |&(starts, step, shift): &(u64, usize, Shift)| {
+            let people = 1;
+            (
+                starts,
+                Request::Hire {
+                    people,
+                    step,
+                    shift,
+                },
+            )
+        };
+        state.newcomers = morning.newcomers.iter().map(hired).collect();
+        state.past = morning.past.clone();
+        state
+    }
+
+    /// Another model like this one, with these minutes. Its place among the models.
+    fn add_kind(&mut self, like: usize, minutes: Vec<f64>) -> usize {
+        self.energy.push(self.energy_of(&minutes));
+        self.own_steps.push(own_steps(&minutes));
+        self.minutes.push(minutes);
+        self.money.materials.push(self.money.materials[like]);
+        self.minutes.len() - 1
+    }
+
+    /// The same factory with the orders of another long run, which has as many weeks.
+    pub fn with_orders(&self, run: &MadeUpRun) -> InWeeks {
+        InWeeks {
+            orders: by_week(run, self.weeks, &self.money),
+            levels: run.seasons_of_weeks.clone().unwrap_or_default(),
+            ..self.clone()
+        }
     }
 
     /// The sentences of a plan, checked like those of the real factory.
@@ -868,6 +974,12 @@ impl InWeeks {
         }
         done
     }
+}
+
+/// The steps that a model needs, and their minutes.
+fn own_steps(minutes: &[f64]) -> Vec<(usize, f64)> {
+    let all = minutes.iter().copied().enumerate();
+    all.filter(|&(_, minutes)| minutes > 0.0).collect()
 }
 
 /// The smallest of `shares` over the steps of a model, which are those with minutes.

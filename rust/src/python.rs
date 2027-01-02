@@ -98,7 +98,7 @@ mod bikefactory_core {
     use crate::check;
     use crate::choices::{Repair, Trio};
     use crate::conversion::Conversion;
-    use crate::director::{self, Ask, Decision, Director};
+    use crate::director::{self, Ask, Decision, Director, Idea};
     use crate::director_opening;
     use crate::durations;
     use crate::expert::ExpertSettings;
@@ -418,13 +418,30 @@ mod bikefactory_core {
         Vec<f64>,
     );
 
-    fn decision_numbers(decision: &Decision) -> DecisionNumbers {
-        let (what, step, shift) = match decision.ask {
+    /// What is asked, its step and its shift.
+    fn asked(ask: Ask) -> (&'static str, Option<usize>, Option<usize>) {
+        match ask {
             Ask::MoreMachines { step } => ("more machines", Some(step), None),
             Ask::FewerMachines { step } => ("fewer machines", Some(step), None),
             Ask::MorePeople { step, shift } => ("more people", Some(step), Some(shift)),
             Ask::FewerPeople { shift } => ("fewer people", None, Some(shift)),
-        };
+        }
+    }
+
+    /// What is asked, step, shift, how many, what it earns more in a week and the standard error of that, in
+    /// cents, and whether that is clearly more than nothing.
+    type IdeaNumbers = (
+        &'static str,
+        Option<usize>,
+        Option<usize>,
+        usize,
+        f64,
+        f64,
+        bool,
+    );
+
+    fn decision_numbers(decision: &Decision) -> DecisionNumbers {
+        let (what, step, shift) = asked(decision.ask);
         let &Decision {
             minute,
             how_many,
@@ -1222,10 +1239,13 @@ mod bikefactory_core {
                     let curve = curve.map_err(PyValueError::new_err)?;
                     let director = director::called(&name).map_err(PyValueError::new_err)?;
                     let mut luck = None;
-                    if matches!(director, Director::Try) {
+                    if matches!(director, Director::Try(_)) {
                         let numbers = numbers::of_luck(&factory).into_pyobject(py)?;
                         let mut of_a_future: LuckNumbers = numbers.extract()?;
-                        of_a_future.orders_vary = None;
+                        // The seasons to come are unknown, and so are surprises.
+                        if let Some(vary) = &mut of_a_future.orders_vary {
+                            vary.season_percent = 0;
+                        }
                         of_a_future.surprises = None;
                         luck = Some(of_a_future);
                     }
@@ -1362,6 +1382,17 @@ mod bikefactory_core {
         /// What the director decided until now (D-078).
         fn decisions(&self) -> Vec<DecisionNumbers> {
             self.0.decisions().iter().map(decision_numbers).collect()
+        }
+
+        /// What the director tried on the Monday of this week, counted from 0: the best idea first.
+        fn ideas(&self, week: u64) -> Vec<IdeaNumbers> {
+            let numbers = |idea: &Idea| {
+                let (what, step, shift) = asked(idea.ask);
+                let clear = idea.is_clear();
+                let (how_many, more, error) = (idea.how_many, idea.more, idea.error);
+                (what, step, shift, how_many, more, error, clear)
+            };
+            self.0.ideas(week).iter().map(numbers).collect()
         }
 
         /// The name and the offer of each machine that the director has bought, and when the shift of

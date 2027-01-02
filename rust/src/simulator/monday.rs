@@ -4,13 +4,15 @@
 //! Only here is the money of the factory: what was put in to invest, and all that came in and went out
 //! since (D-058).
 //!
-//! Trying each purchase (D-059) is also here: each answer is added to all that was done so far, and played in
-//! the quick factory (`weeks.rs`) on a made-up future of half a year, with no real order to come.
+//! Trying ideas (D-078) is also here: the quick factory (`weeks.rs`) begins from this morning and plays a year
+//! with and without each idea, in the same few made-up futures. No real order to come is in them.
 //!
 //! This file is a part of `simulator.rs`, so it sees all of a run. `director.rs` sees only the `Situation`.
 
 use super::*;
-use crate::director::{self, Ask, Decision, Director, HiringCosts, Situation, Step, Team, World};
+use crate::director::{
+    self, Ask, Decision, Director, HiringCosts, Idea, Situation, Step, Team, World,
+};
 use crate::director_opening::{self, Offer};
 use crate::long_run::Curve;
 use crate::made_up::{LuckNumbers, MadeUpRun};
@@ -18,12 +20,15 @@ use crate::money::{Carried, Reason};
 use crate::open;
 use crate::score::open_minutes_between;
 use crate::value::Value;
-use crate::weeks::{EXPERT_RULE, InWeeks};
+use crate::weeks::{self, EXPERT_RULE, HalfDone, InWeeks, Morning};
 use crate::world::AS_IN_THE_FILE;
 use std::collections::VecDeque;
 
 /// Rounds of one Monday: with chunks of 5%, more than the double of what is there.
 const ROUNDS: usize = 20;
+/// In how many made-up futures an idea is tried, and for how many weeks.
+const FUTURES: u64 = 8;
+const WEEKS_AHEAD: u64 = 52;
 
 /// Who decides about machines and people in a run, and what it needs to know for that.
 pub struct Boss {
@@ -36,7 +41,7 @@ pub struct Boss {
     /// Whose luck it is that a bought machine breaks down by.
     whose: String,
     money_at_the_start: i64,
-    /// For the futures of trying each purchase. `None` for the other directors.
+    /// For the made-up futures of a director that tries its ideas. `None` for the others.
     luck: Option<LuckNumbers>,
 }
 
@@ -77,6 +82,9 @@ pub struct InCharge {
     /// Those that a long run has not taken yet (`years.rs`), and how many it has.
     decisions: Vec<Decision>,
     taken: usize,
+    /// The ideas that were tried on the last two Mondays with ideas, with the morning. Two, because a week
+    /// that is opened again ends with the Monday of the next one.
+    tried: VecDeque<(u64, Vec<Idea>)>,
 }
 
 impl InCharge {
@@ -96,6 +104,7 @@ impl InCharge {
             spent: 0,
             decisions: Vec::new(),
             taken: 0,
+            tried: VecDeque::new(),
         }
     }
 }
@@ -117,15 +126,32 @@ impl Simulation {
         let mut monday = Monday {
             run: self,
             boss: &boss,
-            quick: None,
+            trial: None,
         };
-        for decision in director::ask(&boss.director, &mut monday, minute, ROUNDS) {
+        let asked = director::ask(&boss.director, &mut monday, minute, ROUNDS);
+        if let Some(mine) = &mut self.in_charge
+            && !asked.ideas.is_empty()
+        {
+            mine.tried.push_back((minute, asked.ideas));
+            if mine.tried.len() > 2 {
+                mine.tried.pop_front();
+            }
+        }
+        for decision in asked.decisions {
             if let Some(mine) = &mut self.in_charge {
                 mine.decisions.push(decision);
                 let number = mine.taken + mine.decisions.len() - 1;
                 self.record(What::Decided(number));
             }
         }
+    }
+
+    /// What the director tried on the Monday of this week (counted from 0), the best idea first. Only of the
+    /// last two Mondays with ideas.
+    pub fn ideas(&self, week: u64) -> &[Idea] {
+        let tried = self.in_charge.iter().flat_map(|it| &it.tried);
+        let mut of_it = tried.filter(|(minute, _)| minute / MINUTES_PER_WEEK == week);
+        of_it.next().map_or(&[], |(_, ideas)| ideas)
     }
 
     /// What the director of this run has decided, without what was taken.
@@ -218,8 +244,26 @@ impl Simulation {
 struct Monday<'a> {
     run: &'a mut Simulation,
     boss: &'a Boss,
-    /// The quick factory of this morning, made when it is first needed.
-    quick: Option<InWeeks>,
+    /// Made when the first ideas are tried, which is before anything is done this morning.
+    trial: Option<Trial>,
+}
+
+/// The quick factory of one morning: one for each made-up future, and where all of them begin.
+struct Trial {
+    futures: Vec<InWeeks>,
+    start: weeks::State,
+}
+
+impl Trial {
+    /// What each future earns in a week with these sentences, in cents.
+    fn play(&self, lines: &[String]) -> Option<Vec<f64>> {
+        let plan = self.futures.first()?.plan(lines).ok()?;
+        let cents = |future: &InWeeks| {
+            let played = future.play_on(&self.start, &plan, &EXPERT_RULE);
+            played.profit_a_week * 100.0
+        };
+        Some(self.futures.iter().map(cents).collect())
+    }
 }
 
 impl Monday<'_> {
@@ -347,11 +391,84 @@ impl Monday<'_> {
         Ok(-(brings as i64))
     }
 
-    /// The profit of a week in the quick factory with these sentences.
-    fn played(&self, lines: &[String]) -> Option<f64> {
-        let quick = self.quick.as_ref()?;
-        let plan = quick.plan(lines).ok()?;
-        Some(quick.play(&plan, &EXPERT_RULE).profit_a_week)
+    /// The factory as it is this morning, for the quick factory.
+    fn morning(&self) -> Morning {
+        let run = &*self.run;
+        let (numbers, floor) = (&run.inputs.factory.numbers, &run.floor);
+        let price = |bike: &Bike| numbers.money.as_ref().map_or(0, |it| it.price(&bike.order));
+        let bikes = floor.unfinished.iter().filter_map(|&place| {
+            let bike = &floor.bikes[place];
+            Some(HalfDone {
+                model: bike.order.model,
+                next_step: next_step(bike.state)?,
+                due_day: (bike.order.deadline / MINUTES_PER_DAY) as usize,
+                price: price(bike),
+            })
+        });
+        // The seasonal people come and go as the floor says, and the quick factory has none.
+        let seasonal: Vec<usize> = numbers.seasonal.as_ref().map_or_else(Vec::new, |it| {
+            let shifts = it.shifts.iter();
+            shifts.flat_map(|shift| shift.people.clone()).collect()
+        });
+        let workers = numbers.workers.iter().enumerate();
+        let there =
+            workers.filter(|(place, _)| !floor.has_left[*place] && !seasonal.contains(place));
+        let people = there.map(|(_, worker)| {
+            let speeds = worker.speeds.iter().map(|speed| speed.unwrap_or(0.0));
+            ((worker.shift.start, worker.shift.end), speeds.collect())
+        });
+        let newcomers = run.to_start.iter();
+        Morning {
+            week: floor.now / MINUTES_PER_WEEK,
+            reputation: floor.reputation,
+            bikes: bikes.collect(),
+            people: people.collect(),
+            newcomers: newcomers
+                .map(|&(starts, step, shift)| (starts / MINUTES_PER_WEEK, step, shift))
+                .collect(),
+            past: run.past.clone(),
+            wages: floor.today.wages() as f64 / AS_IN_THE_FILE as f64,
+            material: self.material_today(),
+        }
+    }
+
+    /// What material costs today, against the file.
+    fn material_today(&self) -> f64 {
+        let floor = &self.run.floor;
+        let stocked = floor.stock.len();
+        let parts = (0..stocked).map(|it| floor.today.price(it)).sum::<u64>();
+        match stocked {
+            0 => 1.0,
+            _ => parts as f64 / (stocked as u64 * AS_IN_THE_FILE) as f64,
+        }
+    }
+
+    fn begin_trial(&self) -> Option<Trial> {
+        let luck = self.boss.luck.as_ref()?;
+        let morning = self.morning();
+        let (curve, season) = (self.boss.curve.as_ref(), self.run.floor.season);
+        let future = |number| {
+            MadeUpRun::future(luck, morning.week, WEEKS_AHEAD, curve, season, number)
+        };
+        let mut quick = InWeeks::new(&self.boss.file, &future(0)).ok()?;
+        let start = quick.from_morning(&morning);
+        let others = (1..FUTURES).map(|number| quick.with_orders(&future(number)));
+        let mut futures: Vec<InWeeks> = others.collect();
+        futures.insert(0, quick);
+        Some(Trial { futures, start })
+    }
+}
+
+/// The first step of a bike that is still to be done, and the number of steps if none is. `None`: the bike
+/// is not there to be built.
+fn next_step(state: BikeState) -> Option<usize> {
+    match state {
+        BikeState::WaitingFor { step } | BikeState::Paused { step, .. } => Some(step),
+        BikeState::InWork { step, .. } => Some(step + 1),
+        BikeState::Blocked { next_step, .. } | BikeState::OnTheWay { next_step, .. } => {
+            Some(next_step)
+        }
+        BikeState::Finished { .. } | BikeState::NeverCame => None,
     }
 }
 
@@ -376,13 +493,8 @@ impl World for Monday<'_> {
         let mut waiting = vec![0.0; steps];
         for &place in &floor.unfinished {
             let bike = &floor.bikes[place];
-            let next = match bike.state {
-                BikeState::WaitingFor { step } | BikeState::Paused { step, .. } => step,
-                BikeState::InWork { step, .. } => step + 1,
-                BikeState::Blocked { next_step, .. } | BikeState::OnTheWay { next_step, .. } => {
-                    next_step
-                }
-                BikeState::Finished { .. } | BikeState::NeverCame => continue,
+            let Some(next) = next_step(bike.state) else {
+                continue;
             };
             let minutes = &numbers.base_minutes[bike.order.model];
             for step in next..steps {
@@ -479,12 +591,7 @@ impl World for Monday<'_> {
             raised(wages) + each.rent + each.wear_of_the_machines + each.insurance_and_office
         }) * WORKING_DAYS;
         // What the material of a bike costs today, against the file.
-        let stocked = floor.stock.len();
-        let parts = (0..stocked).map(|it| floor.today.price(it)).sum::<u64>();
-        let parts = match stocked {
-            0 => 1.0,
-            _ => parts as f64 / (stocked as u64 * AS_IN_THE_FILE) as f64,
-        };
+        let parts = self.material_today();
         let sum = |amounts: &[u64]| amounts.iter().sum::<u64>() as f64;
         let price = money.map_or(0.0, |it| sum(&it.prices));
         let material = money.map_or(0.0, |it| sum(&it.materials)) * parts;
@@ -587,26 +694,25 @@ impl World for Monday<'_> {
         Ok(cost)
     }
 
-    /// Half a year ahead from today, with all that was done so far, with this answer and without it.
-    fn tried(&mut self, ask: Ask, how_many: usize) -> f64 {
-        let week = self.run.floor.now / MINUTES_PER_WEEK;
-        if self.quick.is_none()
-            && let Some(luck) = &self.boss.luck
-        {
-            let weeks = week + director::LATER_WEEKS;
-            let future = MadeUpRun::future(luck, weeks, self.boss.curve.as_ref());
-            self.quick = InWeeks::new(&self.boss.file, &future).ok();
+    fn try_out(&mut self, ideas: &[(Ask, usize)]) -> Option<Vec<Vec<f64>>> {
+        self.boss.luck.as_ref()?;
+        if ideas.is_empty() {
+            return Some(Vec::new());
         }
-        let (Ok(sentences), Some(mine)) = (self.sentences(ask, how_many), &self.run.in_charge)
-        else {
-            return 0.0;
-        };
-        let mut lines = mine.lines.clone();
-        let without = self.played(&lines);
-        lines.extend(sentences);
-        match (self.played(&lines), without) {
-            (Some(with), Some(without)) => with - without,
-            _ => 0.0,
+        if self.trial.is_none() {
+            self.trial = self.begin_trial();
         }
+        let (trial, mine) = (self.trial.as_ref()?, self.run.in_charge.as_ref()?);
+        let without = trial.play(&mine.lines)?;
+        let gains = ideas.iter().map(|&(ask, how_many)| {
+            let with = self.sentences(ask, how_many).ok().and_then(|sentences| {
+                let lines = [&mine.lines[..], &sentences[..]].concat();
+                trial.play(&lines)
+            });
+            // What can't be said brings nothing.
+            let with = with.unwrap_or_else(|| without.clone());
+            with.iter().zip(&without).map(|(a, b)| a - b).collect()
+        });
+        Some(gains.collect())
     }
 }
