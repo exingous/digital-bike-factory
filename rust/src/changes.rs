@@ -300,7 +300,26 @@ pub fn read(
     days: (u64, u64),
     whose: &str,
 ) -> Result<Vec<Change>, String> {
-    let (answers, _) = go_through(file, lines, days, whose);
+    read_on(file, &map_of(file), lines, days, whose)
+}
+
+/// The map of the factory as it is in the file. Measuring it takes a moment.
+pub fn map_of(file: &Value) -> Option<FloorMap> {
+    drawing_of(file).and_then(|it| FloorMap::new(&it).ok())
+}
+
+/// As `read`, for those who read many plans of one factory: the map is measured once (`map_of`).
+pub fn read_on(
+    file: &Value,
+    map: &Option<FloorMap>,
+    lines: &[String],
+    days: (u64, u64),
+    whose: &str,
+) -> Result<Vec<Change>, String> {
+    if lines.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (answers, _) = go_through(file, map, lines, days, whose);
     let answers = answers.into_iter().map(|Answer { line, change, .. }| {
         change.map_err(|why| format!("\"{line}\": {why}")) // the first one is enough
     });
@@ -311,7 +330,7 @@ pub fn read(
 /// can't be done if it can't. And the money that is left to invest, in cents.
 pub fn for_page(file: &Value, days: u64) -> Value {
     let lines = planned_in(file);
-    let (answers, money_left) = go_through(file, &lines, (days, days), "nobody");
+    let (answers, money_left) = go_through(file, &map_of(file), &lines, (days, days), "nobody");
     let step_of = |change: &Change| file.at("steps").texts()[change.about.step].to_string();
     let one = |Answer { line, said, change }: &Answer| {
         let (said, why) = (said.as_ref(), change.as_ref().err().cloned());
@@ -355,6 +374,7 @@ struct Answer<'a> {
 /// One answer to each sentence. After one that can't be done the others go on as if nobody had said it.
 fn go_through<'a>(
     file: &Value,
+    map: &Option<FloorMap>,
     lines: &'a [String],
     (days, days_with_orders): (u64, u64),
     whose: &str,
@@ -374,7 +394,7 @@ fn go_through<'a>(
         file,
         days_with_orders,
         whose,
-        map: drawing_of(file).and_then(|it| FloorMap::new(&it).ok()),
+        map: map.clone(),
         machines: machines.collect(),
         money_left: in_cents(file.at("money_to_invest")),
     };

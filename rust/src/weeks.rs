@@ -23,6 +23,7 @@ use crate::changes::{self, Change, Doing, Now};
 use crate::factory::{MINUTES_PER_DAY, Order};
 use crate::hiring::{self, HiringRules, Request};
 use crate::made_up::{MadeUpRun, WORKING_DAYS};
+use crate::map::FloorMap;
 use crate::money::{self, MoneyNumbers};
 use crate::numbers;
 use crate::reputation::ReputationRules;
@@ -92,11 +93,15 @@ impl Fitted {
 /// A factory and its orders, read once: then any number of plans can be played in it.
 pub struct InWeeks {
     file: Value,
+    /// Measured once, for all plans.
+    map: Option<FloorMap>,
     whose: String,
     weeks: u64,
     open_minutes: u64,
     /// Minutes of work at each step, of each model.
     minutes: Vec<Vec<f64>>,
+    /// The same without the steps that a model skips: step and minutes.
+    own_steps: Vec<Vec<(usize, f64)>>,
     /// The orders of each week.
     orders: Vec<Vec<Ordered>>,
     /// What a week brings, in percent of usual.
@@ -239,12 +244,19 @@ impl InWeeks {
         let weeks = run.days / WORKING_DAYS;
         let orders = by_week(run, weeks, &money);
         let minutes = numbers.at("base_minutes").list().iter();
+        let minutes: Vec<Vec<f64>> = minutes.map(each_step).collect();
+        let own = |minutes: &Vec<f64>| {
+            let all = minutes.iter().copied().enumerate();
+            all.filter(|&(_, minutes)| minutes > 0.0).collect()
+        };
         Ok(InWeeks {
             file: file.clone(),
+            map: changes::map_of(file),
             whose: run.whose.clone(),
             weeks,
             open_minutes,
-            minutes: minutes.map(each_step).collect(),
+            own_steps: minutes.iter().map(own).collect(),
+            minutes,
             orders,
             levels,
             machines,
@@ -263,7 +275,8 @@ impl InWeeks {
     /// The sentences of a plan, checked like those of the real factory.
     pub fn plan(&self, sentences: &[String]) -> Result<Plan, String> {
         let days = self.weeks * WORKING_DAYS;
-        let changes = changes::read(&self.file, sentences, (days, days), &self.whose)?;
+        let changes =
+            changes::read_on(&self.file, &self.map, sentences, (days, days), &self.whose)?;
         let people = hiring::planned(&self.file, sentences, days)?;
         Ok(Plan { changes, people })
     }
@@ -285,6 +298,13 @@ impl InWeeks {
         let mut groups = grouped(&people);
         let mut newcomers: Vec<(u64, Request)> = Vec::new(); // the week when they start
         let mut requests = plan.people.iter().peekable();
+        // The energy of one bike of each model, in cents.
+        let an_hour = self.money.energy_for_a_machine_hour as f64;
+        let energy: Vec<f64> = self
+            .minutes
+            .iter()
+            .map(|minutes| minutes.iter().sum::<f64>() * an_hour / 60.0)
+            .collect();
         let (mut cents, mut done_bikes, mut bikes_in_time) = (0.0, 0.0, 0.0);
         // The pay of those who were hired, less that of those who left, in cents until the end.
         let mut more_wages = 0.0;
@@ -421,25 +441,36 @@ impl InWeeks {
             // wait for what is left, as with the expert rule: it gains nothing by hurrying them.
             let mut left = capacity.clone();
             let (mut need, mut share) = (vec![0.0; steps], vec![0.0; steps]);
+            // Times this, minutes are shares of what the week can do.
+            let of_week: Vec<f64> = capacity.iter().map(|can| 1.0 / can.max(1e-9)).collect();
             let in_time = (monday..end).map(|day| (day, true));
             let the_rest = (monday..end).chain(oldest..monday);
             for (day, only_in_time) in in_time.chain(the_rest.map(|day| (day, false))) {
                 let due = &mut backlog[day];
                 // Most days have nothing that could be built, or nothing left to build it with.
-                if material_left <= 1e-9 || due.ready(same_week).all(|ready| ready <= 1e-9) {
+                if material_left <= 1e-9 {
+                    break;
+                }
+                if due.ready(same_week).all(|ready| ready <= 1e-9) {
                     continue;
                 }
                 need.fill(0.0);
                 self.add_minutes(&mut need, due.ready(same_week));
+                let mut enough = true; // for all that could be built
                 for ((share, &need), &left) in share.iter_mut().zip(&need).zip(&left) {
-                    *share = if need > left { left / need } else { 1.0 };
+                    *share = if need > left {
+                        enough = false;
+                        left / need
+                    } else {
+                        1.0
+                    };
                 }
                 // When the last of them would be out.
                 if only_in_time {
-                    let after = need.iter().zip(&left).zip(&capacity);
+                    let after = need.iter().zip(&left).zip(&of_week);
                     let used = after
                         .filter(|((need, _), _)| **need > 0.0)
-                        .map(|((need, left), can)| 1.0 - (left - need).max(0.0) / can.max(1e-9))
+                        .map(|((need, left), of_week)| 1.0 - (left - need).max(0.0) * of_week)
                         .fold(0.0, f64::max);
                     if monday as f64 + used * WORKING_DAYS as f64 > day as f64 + 0.5 {
                         continue;
@@ -451,21 +482,24 @@ impl InWeeks {
                     if now <= 1e-9 {
                         continue;
                     }
-                    let minutes = &self.minutes[model];
-                    let its_steps = || (0..steps).filter(|&step| minutes[step] > 0.0);
-                    let done = (now * least_of(minutes, &share)).min(material_left);
+                    let own_steps = &self.own_steps[model];
+                    let share_of_them = if enough {
+                        1.0
+                    } else {
+                        let shares = own_steps.iter().map(|&(step, _)| share[step]);
+                        shares.fold(1.0, f64::min)
+                    };
+                    let done = (now * share_of_them).min(material_left);
                     if done <= 1e-9 {
                         continue;
                     }
                     material_left -= done;
                     let mut used = 0.0_f64; // of the week, by the fullest step
-                    for step in its_steps() {
-                        left[step] = (left[step] - done * minutes[step]).max(0.0);
-                        used = used.max(1.0 - left[step] / capacity[step].max(1e-9));
-                        cents -= done
-                            * minutes[step]
-                            * (self.money.energy_for_a_machine_hour as f64 / 60.0);
+                    for &(step, minutes) in own_steps {
+                        left[step] = (left[step] - done * minutes).max(0.0);
+                        used = used.max(1.0 - left[step] * of_week[step]);
                     }
+                    cents -= done * energy[model];
                     let finished = monday as f64 + used * WORKING_DAYS as f64;
                     let days_late = (finished - (day as f64 + 0.5)).ceil().max(0.0) as u64;
                     let price = due.sales[model] / due.bikes[model];
@@ -483,6 +517,14 @@ impl InWeeks {
                     }
                     due.sales[model] -= done * price;
                     due.bikes[model] -= done;
+                }
+                // Once every model needs a step that has no time left, the week is over.
+                let full = |minutes: &Vec<f64>| {
+                    let mut steps = minutes.iter().zip(&left);
+                    steps.any(|(&minutes, &left)| minutes > 0.0 && left <= 1e-9)
+                };
+                if !enough && self.minutes.iter().all(full) {
+                    break;
                 }
             }
             for due in &mut backlog[oldest..end] {
@@ -608,6 +650,9 @@ impl InWeeks {
 
     fn add_minutes(&self, minutes: &mut [f64], bikes: impl Iterator<Item = f64>) {
         for (bikes, of_one) in bikes.zip(&self.minutes) {
+            if bikes == 0.0 {
+                continue;
+            }
             for (minutes, of_one) in minutes.iter_mut().zip(of_one) {
                 *minutes += bikes * of_one;
             }
@@ -658,9 +703,9 @@ impl InWeeks {
                     if all <= 0.0 {
                         continue;
                     }
-                    let time = group.people * length * share / all;
-                    for &(step, speed) in &group.knows {
-                        offered[step] += time * pull[step] * speed;
+                    let time_of_one = length * share / all;
+                    for &(step, speeds) in &group.knows {
+                        offered[step] += time_of_one * pull[step] * speeds;
                     }
                 }
                 // Enough for every step, or the last time.
@@ -734,12 +779,12 @@ fn bikes_of_material(file: &Value) -> f64 {
 /// How often the time of people is shared out anew among the steps.
 const ROUNDS: usize = 8;
 
-/// People with the same shift who know the same steps at the same speeds.
+/// People with the same shift who know the same steps. The time of each of them is shared out alike, so
+/// their speeds can be added up.
 struct Group {
     shift: (u64, u64),
-    /// Step and speed.
+    /// Each step, and the speeds at it of all of them added up.
     knows: Vec<(usize, f64)>,
-    people: f64,
 }
 
 /// The people as groups, those of one shift together.
@@ -748,13 +793,19 @@ fn grouped(people: &[Person]) -> Vec<Group> {
     for person in people {
         let speeds = person.speeds.iter().copied().enumerate();
         let knows: Vec<(usize, f64)> = speeds.filter(|&(_, speed)| speed > 0.0).collect();
-        let same = |group: &&mut Group| group.shift == person.shift && group.knows == knows;
+        let same = |group: &&mut Group| {
+            let its = group.knows.iter().map(|&(step, _)| step);
+            group.shift == person.shift && its.eq(knows.iter().map(|&(step, _)| step))
+        };
         match groups.iter_mut().find(same) {
-            Some(group) => group.people += 1.0,
+            Some(group) => {
+                for (sum, (_, speed)) in group.knows.iter_mut().zip(&knows) {
+                    sum.1 += speed;
+                }
+            }
             None => groups.push(Group {
                 shift: person.shift,
                 knows,
-                people: 1.0,
             }),
         }
     }
