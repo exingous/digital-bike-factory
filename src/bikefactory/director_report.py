@@ -94,7 +94,7 @@ def the_ideas(factory: Factory, ideas: Sequence[Idea]) -> str:
     currency = money_of(factory).currency
     lines = [
         "What it tried on this Monday, before it did anything: how much more a week than doing "
-        "nothing each idea earned, over 8 made-up years. After \"±\" is how far those years "
+        'nothing each idea earned, over 8 made-up years. After "±" is how far those years '
         "leave that open; only a gain larger than that counts."
     ]
     for one in ideas[:SHOWN]:
