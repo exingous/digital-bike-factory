@@ -5613,7 +5613,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "Play 156 weeks and look at the memory",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       196
+      ],
+      "model": "sonnet",
+      "tokens": 510000
+     }
     },
     {
      "id": "E23-S03",
