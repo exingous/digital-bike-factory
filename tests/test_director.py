@@ -161,14 +161,17 @@ def test_the_ideas_of_a_monday_say_what_each_would_earn() -> None:
     assert all(one.more < best.more / 5 for one in again if one.step == "Paint")
 
 
-def test_a_director_that_tries_its_own_ideas_takes_only_one_of_the_best_few() -> None:
+def test_a_director_can_try_the_best_few_ideas_of_another_one() -> None:
     run = dataclasses.replace(long_run(1), director=("rule+try", None))
     years = Years(run.start(), method_called("expert", run.factory).rule)
     ideas = years.week(1).ideas(1)
-    assert 1 <= len(ideas) <= 5
-    # The rule alone buys machines of many steps that morning.
-    taken = {(one.asked, one.step) for one in years.decisions() if one.minute == 0}
-    assert taken <= {(one.asked, one.step) for one in ideas if one.clear}
+    assert len(ideas) == 5
+    # Alone, the rule buys many more machines that morning, each of the five ideas among them.
+    alone = [(one.asked, one.step) for one in with_the_rule().decisions() if one.minute == 0]
+    assert {(one.asked, one.step) for one in ideas} <= set(alone)
+    taken = [(one.asked, one.step) for one in years.decisions() if one.minute == 0]
+    assert taken[0] == (ideas[0].asked, ideas[0].step) and ideas[0].clear
+    assert len(taken) < len(alone)
 
 
 def test_it_fills_an_empty_hall_and_says_what_it_did(capsys: pytest.CaptureFixture[str]) -> None:
