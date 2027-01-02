@@ -60,7 +60,7 @@ def test_the_log_says_each_decision_what_it_saw_and_what_it_cost() -> None:
     said = [event.decision for event in run.log() if isinstance(event, DirectorEvent)]
     assert said == run.decisions()
     assert {one.asked for one in said} >= {"more machines", "more people"}
-    assert all(one.minute % MINUTES_PER_WEEK == 0 and len(one.facts) == 20 for one in said)
+    assert all(one.minute % MINUTES_PER_WEEK == 0 and len(one.facts) == 21 for one in said)
 
     # A machine that the director buys costs what it costs a boss, and a hire too.
     # The first offer of a step is its ordinary machine.
@@ -140,7 +140,7 @@ def test_a_factory_twice_as_large_gives_the_same_facts() -> None:
 def test_trying_each_purchase_answers_the_same_questions() -> None:
     run = played(dataclasses.replace(long_run(1), director=("try", None)))
     assert {one.asked for one in run.decisions()} >= {"more people"}
-    assert all(len(one.facts) == 20 for one in run.decisions())
+    assert all(len(one.facts) == 21 for one in run.decisions())
 
 
 def test_it_fills_an_empty_hall_and_says_what_it_did(capsys: pytest.CaptureFixture[str]) -> None:
