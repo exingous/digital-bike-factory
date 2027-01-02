@@ -37,6 +37,7 @@ from bikefactory.runs import Runs
 from bikefactory.simulator import average, play_many
 from bikefactory.studio import Room, room_server
 from bikefactory.training_file import alone, save_training
+from bikefactory.website_files import FACTORY
 
 ROOT = Path(__file__).parents[1]
 Output = pytest.CaptureFixture[str]
@@ -303,8 +304,8 @@ def test_a_network_goes_in_the_menu_of_the_website_here_and_out_again_and_git_se
 ) -> None:
     monkeypatch.chdir(ROOT)
     published = NETWORK_FILE.read_bytes()
-    # One that learned with today's orders. The first number of each generation is its own.
-    begun = begin(load_factory(Path("data/factory.json")), seed=1)
+    # It learned in the factory of the website. The first number of each generation is its own.
+    begun = begin(load_factory(FACTORY), seed=1)
     _, *others = begun.now.numbers
     [like_this, *_] = saved(COURSE_FILE).generations
     learned = [like_this.model_copy(update={"numbers": (float(n), *others)}) for n in range(11)]
