@@ -1223,6 +1223,9 @@ Built (E24-S03): the quick factory (rust/src/weeks.rs) has six fitted numbers. O
 Its profit is $16,148 a week too low for factories of more than 35 machines, so only its ranking counts there (research_notes/weeks).
 Built (E24-S04): `bikefactory run --weeks 52 --director rule`. 20 facts for each question, all shares. In a large factory one answer is about 5% of what is there. On 20 opened factories, 52 weeks, expert rule on the floor, against nobody
 (-$31,172 a week): the rule by hand +$11,172 ± 4,556, trying each purchase -$8,447 ± 6,305, because it plays from week 1 with an invented past and not from today (E24-S05). Moving a machine is not offered: the quick factory knows no distances, so nobody could learn it there.
+Built (E24-S05): `--director try`, or `--director rule --try`; `--show-week 1` lists the ideas of a Monday. Each idea and "do nothing" are played 52 weeks ahead from this morning in the same 8 made-up futures, and the best is taken if it is better by more than 1 standard
+error. On the same 20 factories, against nobody: trying each purchase +$4,393 ± 3,023, the rule by hand +$11,545 ± 4,866, the rule that tries its ideas first only +$5,207 ± 2,601. So trying helps whoever has no idea, and holds back whoever has good ones: the quick
+factory still misjudges what a change brings. Therefore the director learns the last part in the real simulator (E24-S06, Claude).
 Leo, 2027-01-02: moving comes too, and takes time (E24-S08). And Claude may start the training of the director when it is ready (an exception to D-032, for this training only).
 
 ## D-079 · The network of the floor learns in many situations
