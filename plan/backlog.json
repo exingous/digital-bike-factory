@@ -5836,7 +5836,8 @@
           "resolves": [],
           "depends_on": [
             "E24-S03",
-            "E24-S04"
+            "E24-S04",
+            "E24-S07"
           ],
           "priority": "must",
           "size": "M",
@@ -5867,7 +5868,10 @@
           "depends_on": [
             "E23-S03",
             "E24-S03",
-            "E24-S04"
+            "E24-S04",
+            "E24-S05",
+            "E24-S07",
+            "E24-S08"
           ],
           "priority": "must",
           "size": "L",
@@ -5879,6 +5883,65 @@
           },
           "tags": [],
           "check": "A tiny training of each",
+          "status": "todo"
+        },
+        {
+          "id": "E24-S07",
+          "title": "Hire and let go with patience",
+          "type": "feature",
+          "user_story": "As Leo, I want rules as in real life, so that nobody is hired and let go week after week.",
+          "description": "D-081. The rules are of the game (hiring.rs), so they also hold for the sentences of a boss; what can't be done is not offered to the director and the reason is said. The quick factory keeps them too. Also D-066: 6 points a good week in the long runs, in data/factory-with-director.json only. The numbers stand in the factory file.",
+          "acceptance_criteria": [
+            "Whoever has let somebody go hires nobody for 26 weeks, and whoever has hired lets nobody go for 26 weeks, in the whole factory",
+            "The director is asked about people on the first Monday of every 4 weeks, about machines every Monday",
+            "10 people or more let go within 8 weeks are paid 8 weeks of wages each, not 4",
+            "In the runs with a director the reputation rises by 6 points in a good week; the published networks and the 3-week results stay the same"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E24-S04"
+          ],
+          "priority": "must",
+          "size": "M",
+          "estimate": {
+            "tokens": 120000,
+            "model": "sonnet",
+            "why": "touches the simulator: mistakes are hard to notice",
+            "effort": "high"
+          },
+          "tags": [],
+          "check": "A run of 52 weeks with the rule by hand, and the same 20 factories measured again",
+          "status": "todo"
+        },
+        {
+          "id": "E24-S08",
+          "title": "Move a machine when the director says so",
+          "type": "feature",
+          "user_story": "As Leo, I want the director to move machines too, and that it takes time, so that a hall that has grown can be put in order.",
+          "description": "D-078, D-059. Moving is there for the boss: the machine ends its job and stands still for 2 to 40 open hours (`moving_takes_hours`). The question, for each step: move the machine that stands farthest to the best free square. Its fact is how much of the way it saves, as a share. The quick factory needs the ways of the map for it, or nobody can learn or try it there. Measured once, for one small factory: even free, moving earned +$86 ± 213 a week (D-059), so an answer of 'almost never' may be right.",
+          "acceptance_criteria": [
+            "The director can move a machine on a Monday: the machine stands still as long as the factory file says, and the log says where from, where to, why, and how long",
+            "The quick factory counts both the time that it stands still and the ways that get shorter",
+            "On opened factories that have grown, moves are measured in the real simulator and in the quick one, and the PR says how far they agree"
+          ],
+          "subtasks": [],
+          "decision": null,
+          "resolves": [],
+          "depends_on": [
+            "E24-S05"
+          ],
+          "priority": "must",
+          "size": "M",
+          "estimate": {
+            "tokens": 140000,
+            "model": "sonnet",
+            "why": "touches the simulator: mistakes are hard to notice",
+            "effort": "high"
+          },
+          "tags": [],
+          "check": "A grown factory before and after a move",
           "status": "todo"
         }
       ]

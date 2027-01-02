@@ -1015,6 +1015,8 @@ Example: 250 bikes, 20% of a usual week, were late, so the reputation falls from
 until it is back, on top of the penalties.
 Why: a customer who waits too long goes somewhere else. In one study about a quarter of the customers never ordered again after one late delivery ("The Cost of Being Late", read in a search result).
 Rejected: B, more to explain for the same effect; C, being late would be too cheap.
+Resolves: Q32 · 2027-01-02, Leo: in the long runs with a director it rises by 6 points in a good week, so a bad high season heals in about 4 months and not in a year. With 2, no factory of a fixed size earned money over a year
+(12 of 12 runs); opened for 200 bikes a day it lost $13,368 a week, and with 6 it earns $528 (4 runs). The 3-week runs keep 2, so the published networks stay right. Rejected: keep 2, the director would mostly learn to stay small; lower costs, that hides the problem.
 Consequences: + late orders hurt for weeks, as in reality / − runs have to last several weeks to feel it, and training gets slower · Revisit if: nobody is ever late.
 
 ## D-067 · Wages and rent go on until the last bike, and three more things for learning with dates in weeks
@@ -1221,6 +1223,7 @@ Built (E24-S03): the quick factory (rust/src/weeks.rs) has six fitted numbers. O
 Its profit is $16,148 a week too low for factories of more than 35 machines, so only its ranking counts there (research_notes/weeks).
 Built (E24-S04): `bikefactory run --weeks 52 --director rule`. 20 facts for each question, all shares. In a large factory one answer is about 5% of what is there. On 20 opened factories, 52 weeks, expert rule on the floor, against nobody
 (-$31,172 a week): the rule by hand +$11,172 ± 4,556, trying each purchase -$8,447 ± 6,305, because it plays from week 1 with an invented past and not from today (E24-S05). Moving a machine is not offered: the quick factory knows no distances, so nobody could learn it there.
+Leo, 2027-01-02: moving comes too, and takes time (E24-S08). And Claude may start the training of the director when it is ready (an exception to D-032, for this training only).
 
 ## D-079 · The network of the floor learns in many situations
 Status: accepted · 2026-12-30 · Decided by: Leo (models that adapt to a changing world), Claude (how) · Changes: D-060 (each factory has its own network)
@@ -1271,3 +1274,18 @@ Built (E27-S01): data/factory-with-kinds-of-parts.json. Its warehouse holds 300 
 Built (E27-S02): data/factory-with-slow-wishes.json. A week keeps 95% of how far from usual the last one was. The last 4 weeks foresee the share of each kind in the next 4 better than the average does: 2.97 points off instead of 3.92 over 200
 runs of a year (again on 400 others: 2.99 and 4.02). Drawn anew each week it was the other way round. Whoever learns to buy sees what the last week and the last four needed. The simple rule and the expert rule don't look at it, but in the final
 comparison (E25) they must get it too, or the comparison is not fair: tried once, it brings the simple rule $5,092 ± 1,413 a week.
+
+## D-081 · Nobody is hired and let go week after week
+Status: accepted · 2027-01-02 · Decided by: Leo (rules as in real life, from sources), Claude (which ones, and the numbers) · Changes: D-078 (people every Monday)
+Context: the director may ask for more or fewer people every Monday. It could hire for three busy weeks and let the same number go after them, which no real factory can do.
+Options: A) a time of patience between hiring and letting go  B) only make both dearer  C) each person has a contract with an end
+Decision: A. These are rules of the game, like the delivery weeks of a machine, and hold for everybody who decides (D-052): they say what can't be done, never what is wise.
+- Whoever has let somebody go hires nobody for 26 weeks. Whoever has hired lets nobody go for 26 weeks. Both for the whole factory.
+- The number of people is looked at every 4 weeks, that of machines every Monday.
+- 10 people or more let go within 8 weeks cost 8 weeks of wages each, and not 4.
+- For a busy season there are the seasonal people (D-073), week by week as before.
+Example: in week 9 the director lets 2 people go. In week 20 it would like 3 more: not before week 35. It has to get through with seasonal people and work after the shift.
+Why: Leo finds weekly hiring and firing unrealistic, and sources agree. Quebec asks for 8 weeks of notice when 10 to 99 people lose their job within two months (CNESST). In France whoever lost a job for economic reasons comes first for a year when the factory hires
+again (Code du travail, L1233-45). And companies that cut even 0.5% of their people had 13% of them leave by themselves in the year, 2.6 points more than others (SHRM). The 26 weeks are half of the French year and invented, as are the 4 weeks between two looks.
+Rejected: B, a rich factory would still do it every week; C, more to explain for the same effect.
+Consequences: + the director has to look ahead, as a real boss / − a wrong hire costs half a year · Revisit if: most trained directors hire nobody, or go broke before they may let somebody go.
