@@ -167,6 +167,26 @@ impl FloorMap {
         first.map_or(Ok(()), |mistake| Err(format!("then {}", mistake.sentence)))
     }
 
+    /// Rows and columns of the drawing, walls and all.
+    pub fn size(&self) -> (usize, usize) {
+        let columns = self
+            .rows
+            .first()
+            .map_or(0, |row| row.split_whitespace().count());
+        (self.rows.len(), columns)
+    }
+
+    /// Is this square an aisle, so that something could stand there?
+    pub fn is_free(&self, (row, column): Square) -> bool {
+        let row = self.rows.get(row);
+        row.is_some_and(|row| row.split_whitespace().nth(column) == Some(AISLE))
+    }
+
+    /// Where this place of `metres` stands.
+    pub fn square(&self, place: usize) -> Square {
+        self.squares[place]
+    }
+
     /// Its square becomes an aisle. The way from there is still known, for a bike that stands beside it.
     pub fn take_away(&mut self, machine: usize) {
         if !std::mem::take(&mut self.things[machine].sign).is_empty() {
