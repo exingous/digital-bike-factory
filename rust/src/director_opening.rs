@@ -162,6 +162,10 @@ pub fn situation(file: &Value, money: i64, curve: Option<&Curve>) -> Situation {
         earns_a_minute: earns_a_minute(file),
         material_share: material_share(file),
         wages: 1.0,
+        // Before the opening nothing of the patience holds.
+        looks_at_people: true,
+        wait_to_hire: 0.0,
+        wait_to_let_go: 0.0,
         reputation: 1.0,
         late: 0.0,
         hall,

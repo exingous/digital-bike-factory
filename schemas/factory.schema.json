@@ -278,6 +278,17 @@
           "title": "Other Steps",
           "type": "integer"
         },
+        "patience": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Patience"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "weeks_of_wages_to_leave": {
           "maximum": 104,
           "minimum": 0,
@@ -1065,6 +1076,48 @@
         "minutes"
       ],
       "title": "PaintChange",
+      "type": "object"
+    },
+    "Patience": {
+      "additionalProperties": false,
+      "description": "Nobody is hired and let go week after week (D-081). rust/src/hiring.rs has the rules.",
+      "properties": {
+        "many_leave": {
+          "exclusiveMinimum": 0,
+          "title": "Many Leave",
+          "type": "integer"
+        },
+        "weeks": {
+          "maximum": 520,
+          "minimum": 0,
+          "title": "Weeks",
+          "type": "integer"
+        },
+        "weeks_between_looks": {
+          "exclusiveMinimum": 0,
+          "title": "Weeks Between Looks",
+          "type": "integer"
+        },
+        "weeks_of_wages_if_many": {
+          "maximum": 104,
+          "minimum": 0,
+          "title": "Weeks Of Wages If Many",
+          "type": "integer"
+        },
+        "within_weeks": {
+          "exclusiveMinimum": 0,
+          "title": "Within Weeks",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "weeks",
+        "weeks_between_looks",
+        "many_leave",
+        "within_weeks",
+        "weeks_of_wages_if_many"
+      ],
+      "title": "Patience",
       "type": "object"
     },
     "PercentNowAndThen": {

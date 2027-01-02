@@ -16,7 +16,7 @@
 /// How much of what is there one answer changes, in a large factory.
 const CHUNK: f64 = 0.05;
 /// How many facts each question has.
-pub const FACTS: usize = 20;
+pub const FACTS: usize = 21;
 /// How many kinds of questions there are: each has weights of its own.
 pub const KINDS: usize = 4;
 /// Weeks of the typed curve that "later" looks at: half a year.
@@ -55,6 +55,11 @@ pub struct Situation {
     pub weeks_until_hired: f64,
     /// `None`: nobody can be hired or let go here.
     pub hiring: Option<HiringCosts>,
+    /// Is this a week in which the people are looked at (D-081)? Machines are looked at every week.
+    pub looks_at_people: bool,
+    /// How long until somebody can be hired, and let go, as a share of the whole patience: 0 is now.
+    pub wait_to_hire: f64,
+    pub wait_to_let_go: f64,
     pub steps: Vec<Step>,
     pub teams: Vec<Team>,
 }
@@ -195,16 +200,16 @@ impl Ask {
                 }
             }
         }
-        let Some(hiring) = s.hiring else {
+        let Some(hiring) = s.hiring.filter(|_| s.looks_at_people) else {
             return asks;
         };
         for (shift, team) in s.teams.iter().enumerate() {
             let more = Ask::MorePeople { step: 0, shift }.how_many(s);
-            if s.money >= hiring.to_hire * more as i64 {
+            if s.wait_to_hire <= 0.0 && s.money >= hiring.to_hire * more as i64 {
                 asks.extend((0..s.steps.len()).map(|step| Ask::MorePeople { step, shift }));
             }
             let fewer = Ask::FewerPeople { shift };
-            if team.can_lose && team.there > fewer.how_many(s) {
+            if s.wait_to_let_go <= 0.0 && team.can_lose && team.there > fewer.how_many(s) {
                 asks.push(fewer);
             }
         }
@@ -356,6 +361,12 @@ pub fn facts(s: &Situation, ask: Ask) -> [f64; FACTS] {
         most,
         s.material_share,
         s.wages - 1.0,
+        // What a hire is bound by: the letting go. Everything else: the hiring. Each kind of question has
+        // weights of its own, so one place serves both.
+        match ask {
+            Ask::MorePeople { .. } => s.wait_to_let_go,
+            _ => s.wait_to_hire,
+        },
     ]
 }
 
@@ -581,6 +592,9 @@ mod tests {
             earns_a_minute: 50.0,
             material_share: 0.7,
             wages: 1.0,
+            looks_at_people: true,
+            wait_to_hire: 0.0,
+            wait_to_let_go: 0.0,
             reputation: 0.9,
             late: 0.1,
             hall: 400 * of,

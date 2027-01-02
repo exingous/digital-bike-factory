@@ -297,6 +297,7 @@ impl InWeeks {
         let mut people = self.people.clone();
         let mut groups = grouped(&people);
         let mut newcomers: Vec<(u64, Request)> = Vec::new(); // the week when they start
+        let mut past = hiring::Past::default();
         let mut requests = plan.people.iter().peekable();
         // The energy of one bike of each model, in cents.
         let an_hour = self.money.energy_for_a_machine_hour as f64;
@@ -352,6 +353,7 @@ impl InWeeks {
                 };
                 match request {
                     Request::Hire { people, .. } => {
+                        past.hire(week as u64);
                         cents -= (people as u64 * rules.price_of_a_hire) as f64;
                         newcomers.push((week as u64 + rules.weeks_until_start, request));
                     }
@@ -366,8 +368,8 @@ impl InWeeks {
                             };
                             people.remove(one);
                             has_left = true;
-                            let weeks = rules.weeks_of_wages_to_leave * WORKING_DAYS;
-                            cents -= weeks as f64 * a_day(shift);
+                            let paid = past.let_go(week as u64, a_day(shift) as u64, &rules);
+                            cents -= paid as f64;
                             more_wages -= days_left * a_day(shift);
                         }
                     }

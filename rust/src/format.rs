@@ -365,6 +365,18 @@ pub const LESSONS: Kind = Fields(&[
     Field("where_from", Needed, Named(1, &Name)),
 ]);
 
+const PATIENCE: Kind = Fields(&[
+    Field("weeks", Needed, Whole(&[AtLeast(0.0), AtMost(520.0)])),
+    Field("weeks_between_looks", Needed, COUNT),
+    Field("many_leave", Needed, COUNT),
+    Field("within_weeks", Needed, COUNT),
+    Field(
+        "weeks_of_wages_if_many",
+        Needed,
+        Whole(&[AtLeast(0.0), AtMost(104.0)]),
+    ),
+]);
+
 pub const HIRING: Kind = Fields(&[
     Field("cost_to_hire", Needed, AMOUNT),
     Field("weeks_until_start", Needed, COUNT),
@@ -374,6 +386,7 @@ pub const HIRING: Kind = Fields(&[
         Needed,
         Whole(&[AtLeast(0.0), AtMost(104.0)]),
     ),
+    Field("patience", OrNull, PATIENCE),
     Field("where_from", Needed, Named(1, &Name)),
 ]);
 
