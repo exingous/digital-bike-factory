@@ -192,6 +192,41 @@ def made(data: dict[str, Any], seed: int) -> Made:
     )  # fmt: skip
 
 
+def placed(data: dict[str, Any], seed: int) -> Made:
+    """The same change at two different steps: the fullest one and another. A plain guess of which
+    pays (`more`): the fuller step for what is added, the emptier one for what is sold."""
+    file, bikes, size, luck = opened(data, seed)
+    orders = curve(bikes, luck)
+    plans = Plans(file, luck)
+    kind = luck.choice(["buy", "buy", "sell", "hire"])
+    day = luck.choice([1, 1, luck.randrange(2, 40)])
+    how_many = 3 if kind == "hire" else luck.choice([1, 2])
+
+    def at(step: str) -> list[str]:
+        if kind == "buy":
+            return plans.buy([], step, how_many, day)
+        if kind == "sell":
+            return plans.sell([], step, 1, day)
+        return [f"day {day}: hire {how_many} for {step} in the {shift}" for shift in plans.shifts]
+
+    fullest = plans.tightest[0]
+    others = [step for step in plans.tightest[1:] if at(step) != []]
+    if not others or at(fullest) == []:  # No free square, or nothing that can be sold.
+        kind, how_many, others = "hire", 3, plans.tightest[1:]
+    other = luck.choice(others)
+    steps = [fullest, other]
+    luck.shuffle(steps)
+    plan_a, plan_b = at(steps[0]), at(steps[1])
+    reckoned, people = bikefactory_core.reckon_factory(data, bikes)
+    off_a = distance(file, plan_a, reckoned, people)
+    off_b = distance(file, plan_b, reckoned, people)
+    b_is_fullest = 1.0 if steps[1] == fullest else -1.0
+    return Made(
+        seed, file, orders, bikes, plan_a, plan_b, f"{kind} where", off_a, off_b,
+        -b_is_fullest if kind == "sell" else b_is_fullest, size, busy(file, bikes),
+    )  # fmt: skip
+
+
 def counts(file: dict[str, Any], plan: list[str]) -> tuple[dict[str, int], int]:
     """The machines of each step and the people after the plan, roughly: for the trivial guesses."""
     machines = {step: 0 for step in file["steps"]}

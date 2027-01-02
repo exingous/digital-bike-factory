@@ -17,14 +17,20 @@ The test, written down before anything was fitted:
 - To pass: it agrees on at least 9 of 10 clear pairs.
 - Beside it, three trivial guesses on the same pairs: "more machines and people is better", "less is
   better", and "the one nearer to what `reckon` says is better".
+
+Beside it, written down after the test had run and before these were played, because "nearer to
+reckon" got every clear pair of the test right: 40 factories (seeds 20001 to 20040) whose two plans
+make the same change at two different steps, so that knowing how much is no help. Same 52 weeks, 4
+books and margins. Its guess: the fuller step for what is added, the emptier one for what is sold.
 """
 
 import argparse
 import dataclasses
 import json
 import statistics
+import time
 from collections import Counter
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
@@ -32,19 +38,22 @@ import bikefactory_core
 from bikefactory.factory import Factory
 from bikefactory.rules import load_expert
 from bikefactory.runs import Runs, luck_for_rust
-from factories import WEEKS, Made, data_file, made
+from factories import WEEKS, Made, data_file, made, placed
 
 HERE = Path(__file__).parent
 CACHE = HERE / "real.jsonl"  # not in git: the real runs, so that none is played twice
 FIT = [(seed, book) for seed in range(1, 121) for book in [seed]]
 TEST = [(seed, 20_000 + 10 * seed + k) for seed in range(10_001, 10_101) for k in range(4)]
+PLACES = [(seed, 20_000 + 10 * seed + k) for seed in range(20_001, 20_041) for k in range(4)]
+SETS = {"fit": FIT, "test": TEST, "places": PLACES}
 T_OF_3 = 3.182  # Student's t for 4 books: 3 degrees of freedom, 95%
 EXPERT = HERE.parents[1] / "data" / "expert-rule-with-everything.json"
 
 
 def play_one(job: tuple[int, int, str]) -> dict[str, Any]:
     seed, book, which = job
-    one = made(data_file(), seed)
+    start = time.perf_counter()
+    one = factory_of(data_file(), seed)
     plan = one.plan_a if which == "a" else one.plan_b
     factory = Factory.model_validate(one.file)
     run = Runs(factory, "tuning").long_run(book, WEEKS, one.orders)
@@ -54,13 +63,18 @@ def play_one(job: tuple[int, int, str]) -> dict[str, Any]:
     assert week is not None and entries is not None
     by_reason: Counter[str] = Counter()
     for entry in entries:
-        by_reason[entry.reason] += entry.amount / WEEKS
+        by_reason[entry.reason] += entry.cents / 100 / WEEKS
     return {
         "seed": seed, "book": book, "which": which, "profit": week.profit,
         "on_time": week.on_time, "bikes": len(finished),
         "done": sum(minute is not None for minute in finished.values()),
+        "seconds": round(time.perf_counter() - start, 1),
         "money": {reason: round(amount) for reason, amount in by_reason.items()},
     }  # fmt: skip
+
+
+def factory_of(data: dict[str, Any], seed: int) -> Made:
+    return placed(data, seed) if seed > 20_000 else made(data, seed)
 
 
 def results() -> dict[tuple[int, int, str], dict[str, Any]]:
@@ -74,8 +88,10 @@ def play(pairs: list[tuple[int, int]], cores: int) -> None:
     there = results()
     jobs = [(s, b, w) for s, b in pairs for w in "ab" if (s, b, w) not in there]
     with ProcessPoolExecutor(cores) as pool, CACHE.open("a") as cache:
-        for number, result in enumerate(pool.map(play_one, jobs), 1):
-            cache.write(json.dumps(result) + "\n")
+        # Each is kept as soon as it is played: one run of a very busy factory takes minutes.
+        waiting = [pool.submit(play_one, job) for job in jobs]
+        for number, result in enumerate(as_completed(waiting), 1):
+            cache.write(json.dumps(result.result()) + "\n")
             cache.flush()
             if number % 50 == 0 or number == len(jobs):
                 print(f"{number} of {len(jobs)} real runs played", flush=True)
@@ -99,14 +115,14 @@ class Quick:
 
 def quick_of(pairs: list[tuple[int, int]]) -> dict[tuple[int, int], Quick]:
     data = data_file()
-    factories = {seed: made(data, seed) for seed, _ in pairs}
+    factories = {seed: factory_of(data, seed) for seed, _ in pairs}
     return {(seed, book): Quick(factories[seed], book) for seed, book in pairs}
 
 
 def misses(numbers: list[float], quick: Any, real: Any) -> float:
     """What the fit makes small: how far the profit a week is off, and how far the difference
     between the two plans, both against what a week brings in (so that large factories don't
-    count for more)."""
+    count for more), and how often the quick one ranks the two the wrong way round."""
     off = []
     for (seed, book), one in quick.items():
         a, b = (real[seed, book, which] for which in "ab")
@@ -114,7 +130,9 @@ def misses(numbers: list[float], quick: Any, real: Any) -> float:
         qa, qb = one.profit("a", numbers), one.profit("b", numbers)
         level = (abs(qa - a["profit"]) + abs(qb - b["profit"])) / 2 / scale
         change = abs((qb - qa) - (b["profit"] - a["profit"])) / scale
-        off.append(min(level, 0.3) + 3 * min(change, 0.1))
+        d, qd = b["profit"] - a["profit"], qb - qa
+        wrong = abs(d) > 0.003 * scale and (d > 0) != (qd > 0)
+        off.append(min(level, 0.3) + 3 * min(change, 0.1) + 0.1 * wrong)
     return statistics.fmean(off)
 
 
@@ -180,6 +198,12 @@ def report(rows: list[dict[str, Any]], name: str) -> None:
         "less is better": lambda r: -r["one"].more,
         "nearer to reckon is better": lambda r: r["one"].off_a - r["one"].off_b,
     }
+    if name.startswith("beside"):
+        guesses = {
+            "the quick factory": lambda r: r["quick"],
+            "the fuller step": lambda r: r["one"].more,
+            "nearer to reckon is better": guesses["nearer to reckon is better"],
+        }
     for margins in (2, 1):
         clear = [r for r in rows if abs(r["real"]) > margins * r["margin"]]
         print(f"\n{name}: {len(clear)} of {len(rows)} pairs differ by more than {margins} margins")
@@ -216,16 +240,18 @@ def report(rows: list[dict[str, Any]], name: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("what", choices=["play", "fit", "test", "check"])
-    parser.add_argument("set", nargs="?", choices=["fit", "test"], default="fit")
+    parser.add_argument("what", choices=["play", "fit", "test", "places", "check"])
+    parser.add_argument("set", nargs="?", choices=list(SETS), default="fit")
     parser.add_argument("--cores", type=int, default=3)
     args = parser.parse_args()
     if args.what == "play":
-        play(FIT if args.set == "fit" else TEST, args.cores)
+        play(SETS[args.set], args.cores)
     elif args.what == "fit":
         fit()
     elif args.what == "check":
         agrees(FIT, "the fitting factories (not the test)")
+    elif args.what == "places":
+        agrees(PLACES, "beside the test, the same change at two steps")
     else:
         agrees(TEST, "the test")
 
