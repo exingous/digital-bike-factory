@@ -15,8 +15,8 @@
 use crate::factory::MINUTES_PER_DAY;
 use crate::luck::Luck;
 use crate::made_up::{Kind, LuckNumbers, MadeUpRun, Pool, WORKING_DAYS, week_of_orders};
-use crate::surprises::Surprises;
 use crate::seasons::{Demand, USUAL};
+use crate::surprises::Surprises;
 use crate::world::{self, World};
 
 /// Three years.

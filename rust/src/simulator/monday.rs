@@ -20,7 +20,7 @@ use crate::money::{Carried, Reason};
 use crate::open;
 use crate::score::open_minutes_between;
 use crate::value::Value;
-use crate::weeks::{self, EXPERT_RULE, HalfDone, InWeeks, Morning};
+use crate::weeks::{self, EXPERT_RULE_FOR_IDEAS, HalfDone, InWeeks, Morning};
 use crate::world::AS_IN_THE_FILE;
 use std::collections::VecDeque;
 
@@ -259,7 +259,7 @@ impl Trial {
     fn play(&self, lines: &[String]) -> Option<Vec<f64>> {
         let plan = self.futures.first()?.plan(lines).ok()?;
         let cents = |future: &InWeeks| {
-            let played = future.play_on(&self.start, &plan, &EXPERT_RULE);
+            let played = future.play_on(&self.start, &plan, &EXPERT_RULE_FOR_IDEAS);
             played.profit_a_week * 100.0
         };
         Some(self.futures.iter().map(cents).collect())
@@ -447,9 +447,8 @@ impl Monday<'_> {
         let luck = self.boss.luck.as_ref()?;
         let morning = self.morning();
         let (curve, season) = (self.boss.curve.as_ref(), self.run.floor.season);
-        let future = |number| {
-            MadeUpRun::future(luck, morning.week, WEEKS_AHEAD, curve, season, number)
-        };
+        let future =
+            |number| MadeUpRun::future(luck, morning.week, WEEKS_AHEAD, curve, season, number);
         let mut quick = InWeeks::new(&self.boss.file, &future(0)).ok()?;
         let start = quick.from_morning(&morning);
         let others = (1..FUTURES).map(|number| quick.with_orders(&future(number)));

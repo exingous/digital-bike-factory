@@ -50,6 +50,11 @@ def played(run: Run) -> Simulation:
     return simulation
 
 
+@cache
+def with_trying() -> Simulation:
+    return played(dataclasses.replace(long_run(1), director=("try", None)))
+
+
 def decisions_before(simulation: Simulation, week: int) -> list[Decision]:
     morning = (week - 1) * MINUTES_PER_WEEK
     return [one for one in simulation.decisions() if one.minute < morning]
@@ -93,8 +98,10 @@ def test_a_week_opened_again_is_the_same_with_a_director() -> None:
     assert [(e.minute, e.what) for e in again] == [(e.minute, e.what) for e in first]
 
 
-def test_what_comes_later_changes_no_decision_before_it() -> None:
-    """Other orders, step times and breakdowns from week 11 on."""
+@pytest.mark.parametrize("who", ["rule", "try"])
+def test_what_comes_later_changes_no_decision_before_it(who: str) -> None:
+    """Other orders, step times and breakdowns from week 11 on. A director that tries its ideas plays
+    futures that it makes up itself, so it knows as little of them."""
     one, other = long_run(1), long_run(2)
     days = 10 * WORKING_DAYS
     later = days // WORKING_DAYS * MINUTES_PER_WEEK
@@ -104,11 +111,13 @@ def test_what_comes_later_changes_no_decision_before_it() -> None:
         variation={**other.variation, **one.variation},
         breakdowns=tuple(b for b in one.breakdowns if b.minute < later)
         + tuple(b for b in other.breakdowns if b.minute >= later),
-        director=RULE,
+        director=(who, None),
     )
     mixed_run = played(mixed)
-    assert decisions_before(mixed_run, 11) == decisions_before(with_the_rule(), 11)
-    assert mixed_run.log() != with_the_rule().log()
+    first = with_the_rule() if who == "rule" else with_trying()
+    assert decisions_before(first, 11)
+    assert decisions_before(mixed_run, 11) == decisions_before(first, 11)
+    assert mixed_run.log() != first.log()
 
 
 def test_a_factory_twice_as_large_gives_the_same_facts() -> None:
@@ -137,10 +146,29 @@ def test_a_factory_twice_as_large_gives_the_same_facts() -> None:
         assert all(abs(a - b) < 1e-9 for a, b in zip(twice[1], one[1], strict=True)), one[0]
 
 
-def test_trying_each_purchase_answers_the_same_questions() -> None:
-    run = played(dataclasses.replace(long_run(1), director=("try", None)))
-    assert {one.asked for one in run.decisions()} >= {"more people"}
-    assert all(len(one.facts) == 21 for one in run.decisions())
+def test_the_ideas_of_a_monday_say_what_each_would_earn() -> None:
+    """The factory is short of paint booths: trying finds that, and what it has ordered counts."""
+    run = dataclasses.replace(long_run(1), director=("try", None))
+    years = Years(run.start(), method_called("expert", run.factory).rule)
+    ideas = years.week(1).ideas(1)
+    assert [one.more for one in ideas] == sorted((one.more for one in ideas), reverse=True)
+    best = ideas[0]
+    assert (best.asked, best.step, best.clear) == ("more machines", "Paint", True)
+    first = years.decisions()[0]
+    assert (first.minute, first.asked, first.step) == (0, best.asked, best.step)
+    # A week later the booth is on its way, and one more is worth far less than that one was.
+    again = [one for one in years.week(2).ideas(2) if one.asked == "more machines"]
+    assert all(one.more < best.more / 5 for one in again if one.step == "Paint")
+
+
+def test_a_director_that_tries_its_own_ideas_takes_only_one_of_the_best_few() -> None:
+    run = dataclasses.replace(long_run(1), director=("rule+try", None))
+    years = Years(run.start(), method_called("expert", run.factory).rule)
+    ideas = years.week(1).ideas(1)
+    assert 1 <= len(ideas) <= 5
+    # The rule alone buys machines of many steps that morning.
+    taken = {(one.asked, one.step) for one in years.decisions() if one.minute == 0}
+    assert taken <= {(one.asked, one.step) for one in ideas if one.clear}
 
 
 def test_it_fills_an_empty_hall_and_says_what_it_did(capsys: pytest.CaptureFixture[str]) -> None:

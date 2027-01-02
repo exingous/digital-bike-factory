@@ -63,6 +63,17 @@ pub const EXPERT_RULE: Fitted = Fitted {
     material_at_work: 0.84,
 };
 
+/// The same floor, for trying ideas from a Monday (`simulator/monday.rs`). `EXPERT_RULE` was fitted on what
+/// whole runs earn, and it gets wrong what one more machine or person brings: it says that people are short
+/// where machines are, and its gains had nothing to do with the real ones. These three numbers were chosen
+/// on the gains of single ideas in 8 tuning factories (runs 1001 to 1008).
+pub const EXPERT_RULE_FOR_IDEAS: Fitted = Fitted {
+    people_at_work: 0.9,
+    machines_at_work: 0.75,
+    idle_converted: 0.5,
+    ..EXPERT_RULE
+};
+
 /// Each fitted number, in the order of `Fitted`: its name, its lowest and highest value, and where a fit
 /// starts.
 pub const FITTED: [(&str, f64, f64, f64); 6] = [
@@ -603,13 +614,8 @@ impl InWeeks {
                     let team = people.iter().filter(|one| one.shift == shift);
                     team.filter(|one| one.speeds[step] > 0.0).count()
                 };
-                let learned = hiring::steps_of_new(
-                    step,
-                    steps,
-                    |one| one == step,
-                    know,
-                    rules.other_steps,
-                );
+                let learned =
+                    hiring::steps_of_new(step, steps, |one| one == step, know, rules.other_steps);
                 let mut speeds = vec![0.0; steps];
                 for step in learned {
                     speeds[step] = 1.0;
@@ -729,7 +735,8 @@ impl InWeeks {
                 tally.done_bikes += done;
                 if days_late == 0 {
                     tally.bikes_in_time += done;
-                    if let Some(in_time) = state.in_time_in_week.get_mut(day / WORKING_DAYS as usize)
+                    if let Some(in_time) =
+                        state.in_time_in_week.get_mut(day / WORKING_DAYS as usize)
                     {
                         *in_time += done;
                     }
@@ -770,7 +777,13 @@ impl InWeeks {
         let days = (self.weeks * WORKING_DAYS) as usize;
         let mut cents = state.tally.cents;
         // What is late and never finished costs its penalty.
-        for (day, due) in state.backlog.iter().enumerate().take(days).skip(state.oldest) {
+        for (day, due) in state
+            .backlog
+            .iter()
+            .enumerate()
+            .take(days)
+            .skip(state.oldest)
+        {
             for (&bikes, &sales) in due.bikes.iter().zip(&due.sales) {
                 if bikes > 0.01 {
                     let price = (sales / bikes).round() as u64;

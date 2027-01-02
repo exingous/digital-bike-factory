@@ -29,6 +29,9 @@ const BEST_FEW: usize = 5;
 /// An idea is clearly better than nothing if it earns more by this many standard errors of the difference,
 /// over the futures.
 const CLEAR: f64 = 1.0;
+/// So many ideas are carried out at most on one Monday after trying, so that it stays quick: less than a
+/// second in the browser.
+const MOST_AFTER_TRYING: usize = 10;
 
 /// The factory as the director sees it. Minutes are of work at the usual speed, in a week.
 #[derive(Clone, Debug)]
@@ -641,6 +644,9 @@ pub fn ask(director: &Director, world: &mut impl World, minute: u64, rounds: usi
             }),
             Err(_) => refused.push(ask),
         }
+        if tries && asked.decisions.len() == MOST_AFTER_TRYING {
+            break;
+        }
     }
     asked
 }
@@ -722,6 +728,40 @@ mod tests {
                 .iter()
                 .all(|&ask| nothing.value(&s, ask) <= 0.0)
         );
+    }
+
+    /// Two of its ideas are worth something in four futures: one earns 1000 on average, but the futures
+    /// disagree by thousands, the other 100 in every one of them.
+    struct TwoIdeas(Vec<Ask>);
+
+    impl World for TwoIdeas {
+        fn situation(&mut self) -> Situation {
+            factory(1)
+        }
+
+        fn carry_out(&mut self, ask: Ask, _how_many: usize) -> Result<i64, String> {
+            self.0.push(ask);
+            Ok(0)
+        }
+
+        fn try_out(&mut self, ideas: &[(Ask, usize)]) -> Option<Vec<Vec<f64>>> {
+            let gains = ideas.iter().map(|&(ask, _)| match ask {
+                Ask::MoreMachines { step: 0 } => vec![4000.0, -3000.0, 4000.0, -1000.0],
+                Ask::MoreMachines { step: 1 } => vec![90.0, 110.0, 100.0, 100.0],
+                _ => vec![0.0; 4],
+            });
+            Some(gains.collect())
+        }
+    }
+
+    #[test]
+    fn an_idea_is_taken_only_if_it_is_clearly_better_than_nothing() {
+        let mut world = TwoIdeas(Vec::new());
+        let asked = ask(&Director::Try(None), &mut world, 0, 1);
+        // 1000 is more, but its standard error is about 1800: not clear. That of 100 is about 4.
+        assert_eq!(world.0, [Ask::MoreMachines { step: 1 }]);
+        assert_eq!(asked.ideas[0].ask, Ask::MoreMachines { step: 0 });
+        assert!(!asked.ideas[0].is_clear());
     }
 
     #[test]
