@@ -1120,3 +1120,97 @@ fn last_who_came(people: &[Person], shift: (u64, u64), steps: usize) -> Option<u
     let knows = |one: usize, step: usize| people[one].speeds[step] > 0.0;
     hiring::last_who_can_go(&team, steps, knows, |_| true)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::money::{EachDay, LatePenalty};
+
+    /// Two steps of an hour for each bike, and a machine for the second one only. Nothing is ordered, and
+    /// nobody works here on the file.
+    fn no_first_machine() -> InWeeks {
+        let money = MoneyNumbers {
+            prices: vec![100_000],
+            materials: vec![40_000],
+            rush_order_pays_percent_more: 0,
+            late_order_costs_percent: LatePenalty {
+                each_day: 0,
+                at_most: 0,
+            },
+            paint_for_a_colour_change: 0,
+            energy_for_a_machine_hour: 600,
+            repair_parts: Vec::new(),
+            hour_of_work_after_the_shift: 0,
+            conversion_of_a_machine: 0,
+            each_day: EachDay {
+                wages: 0,
+                rent: 0,
+                wear_of_the_machines: 0,
+                insurance_and_office: 0,
+            },
+        };
+        InWeeks {
+            file: Value::Nothing,
+            map: None,
+            whose: String::new(),
+            weeks: 5,
+            open_minutes: 960,
+            minutes: vec![vec![60.0, 60.0]],
+            own_steps: vec![vec![(0, 60.0), (1, 60.0)]],
+            orders: (0..5).map(|_| Vec::new()).collect(),
+            levels: vec![100; 5],
+            machines: vec![0, 1],
+            families: Vec::new(),
+            people: Vec::new(),
+            money,
+            reputation: None,
+            hiring: None,
+            ill: 0.0,
+            broken: 0.0,
+            repair_parts_a_day: 0.0,
+            bikes_of_material: f64::INFINITY,
+            energy: vec![1200.0],
+        }
+    }
+
+    #[test]
+    fn a_play_from_a_monday_builds_what_waits_there_from_where_it_is() {
+        // In the last of 5 weeks: 3 bikes have their first step behind them, 2 don't.
+        let bike = |next_step| HalfDone {
+            model: 0,
+            next_step,
+            // The half done ones are due first.
+            due_day: 24 - next_step,
+            price: 100_000,
+        };
+        let morning = Morning {
+            week: 4,
+            reputation: 100.0,
+            bikes: [1, 1, 1, 0, 0].map(bike).into(),
+            people: vec![((0, 960), vec![1.0, 1.0])],
+            newcomers: Vec::new(),
+            past: hiring::Past::default(),
+            wages: 1.0,
+            material: 1.0,
+        };
+        let mut factory = no_first_machine();
+        let start = factory.from_morning(&morning);
+        let plan = Plan {
+            changes: Vec::new(),
+            people: Vec::new(),
+        };
+        let nothing_lost = Fitted {
+            people_at_work: 1.0,
+            machines_at_work: 1.0,
+            idle_converted: 0.0,
+            done_in_the_same_week: 1.0,
+            other_costs_of_a_bike: 0.0,
+            material_at_work: 1.0,
+            ..EXPERT_RULE
+        };
+        let played = factory.play_on(&start, &plan, &nothing_lost);
+        assert_eq!(played.bikes_done, 3.0);
+        // Each brings $1,000, less $400 of material and $6 of energy for the hour that was left.
+        assert_eq!(played.profit_a_week, 3.0 * 594.0);
+    }
+}
