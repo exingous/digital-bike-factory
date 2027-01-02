@@ -18,6 +18,7 @@ use crate::director::{
 use crate::director_opening::{self, Offer};
 use crate::long_run::Curve;
 use crate::made_up::{LuckNumbers, MadeUpRun};
+use crate::map::FloorMap;
 use crate::money::{Carried, Reason};
 use crate::open;
 use crate::score::open_minutes_between;
@@ -28,6 +29,8 @@ use std::collections::VecDeque;
 
 /// Rounds of one Monday: with chunks of 5%, more than the double of what is there.
 const ROUNDS: usize = 20;
+/// So many of the squares that look best for a machine are measured again with the machine on them.
+const SQUARES_MEASURED: usize = 8;
 /// In how many made-up futures an idea is tried, and for how many weeks.
 const FUTURES: u64 = 8;
 const WEEKS_AHEAD: u64 = 52;
@@ -379,12 +382,33 @@ impl Monday<'_> {
         })
     }
 
+    /// The map with every machine where it will stand: those that are on their way to a square or are
+    /// bought for one are there already.
+    fn map_to_come(&self) -> Option<FloorMap> {
+        let run = &*self.run;
+        let mut map = run.inputs.factory.carts.as_ref()?.map.clone();
+        for change in &run.inputs.changes {
+            let is_to_come = match change.doing {
+                Doing::Move { .. } => run.is_to_be_moved(change.machine),
+                Doing::Buy { .. } => run.floor.machines[change.machine].step == NO_STEP,
+                Doing::Sell { .. } => false,
+            };
+            if let (true, Some((square, sign))) = (is_to_come, &change.spot) {
+                // Its square was free when it was chosen. If not yet, it stays where it is here.
+                let mut with_it = map.clone();
+                if with_it.put(change.machine, sign, *square).is_ok() {
+                    map = with_it;
+                }
+            }
+        }
+        Some(map)
+    }
+
     /// Of the machines of this step that stand here, the one whose place costs the most way, to the free
     /// square that saves the most. Nothing while one of them is on its way: a step with two machines never
     /// stands still as a whole because of the director.
-    fn relocation(&self, step: usize, free: &[(usize, usize)]) -> Option<Relocation> {
+    fn relocation(&self, step: usize, map: &FloorMap, free: &[(usize, usize)]) -> Option<Relocation> {
         let run = &*self.run;
-        let map = &run.inputs.factory.carts.as_ref()?.map;
         let mut standing = Vec::new();
         for (place, one) in run.floor.machines.iter().enumerate() {
             if one.step != step || self.is_sold(place) {
@@ -411,9 +435,21 @@ impl Monday<'_> {
         let (machine, before) = of_each
             .filter_map(|&place| Some((place, ride(map.square(place))?)))
             .max_by(|one, other| one.1.total_cmp(&other.1))?;
-        let (to, after) = free
+        // First as the map is now, where the square is still empty: a cart would drive through it. So the
+        // best few are measured again with the machine on them.
+        let mut looks: Vec<((usize, usize), f64)> = free
             .iter()
+            .filter(|&&square| map.is_free(square))
             .filter_map(|&square| Some((square, ride(square)?)))
+            .collect();
+        looks.sort_by(|one, other| one.1.total_cmp(&other.1));
+        let measured = looks.iter().take(SQUARES_MEASURED);
+        let (to, after) = measured
+            .filter_map(|&((row, column), _)| {
+                let tried = map.tried_on(machine, (row, column));
+                let rides = ride_metres(&tried, &next);
+                Some(((row, column), rides[row][column]?))
+            })
             .min_by(|one, other| one.1.total_cmp(&other.1))?;
         // Less than this is nothing, only rounding.
         if before - after < 0.01 {
@@ -704,8 +740,10 @@ impl World for Monday<'_> {
         let wait_to_let_go = hiring.map_or(0.0, |rules| wait(run.past.may_let_go_from(&rules)));
         let places = run.places();
         let free_squares = places.as_ref().map_or(&[][..], |(free, _)| free);
-        for (step, one) in all_steps.iter_mut().enumerate() {
-            one.relocation = self.relocation(step, free_squares);
+        if let Some(map) = self.map_to_come() {
+            for (step, one) in all_steps.iter_mut().enumerate() {
+                one.relocation = self.relocation(step, &map, free_squares);
+            }
         }
         self.moves = all_steps.iter().map(|it| it.relocation.clone()).collect();
         // `relocation` borrows all of `self`, so the run is borrowed again.

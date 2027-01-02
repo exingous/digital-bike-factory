@@ -138,6 +138,16 @@ impl FloorMap {
         steps.into_iter().map(metres).collect()
     }
 
+    /// The drawing with this machine on that square, only to try it: `metres` is not measured again, so
+    /// that only `metres_to_squares` of what stays may be asked.
+    pub fn tried_on(&self, machine: usize, square: Square) -> FloorMap {
+        let mut map = self.clone();
+        map.write(map.squares[machine], AISLE);
+        map.write(square, &self.things[machine].sign);
+        map.squares[machine] = square;
+        map
+    }
+
     /// A machine more, after all the others, that is not in the hall yet.
     pub fn expect_a_machine(&mut self, name: &str) {
         let thing = Thing {
