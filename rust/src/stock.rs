@@ -7,6 +7,7 @@
 use crate::factory::{Factory, MINUTES_PER_DAY, Order};
 use crate::floor::{Bike, BikeState, Floor};
 use crate::seasons::{USUAL, in_season};
+use crate::world::AS_IN_THE_FILE;
 
 /// The season that the simple rule and the expert rule buy for. Never less than for usual days: in a
 /// quiet season the warehouse has room, and what lies in it costs nothing (D-065). To buy less then
@@ -166,6 +167,8 @@ pub struct Delivery {
     pub material: usize,
     pub amount: u64,
     pub paid: u64,
+    /// What this amount costs at the normal price of the day when it was bought (`world.rs`).
+    pub normal: u64,
     pub express: bool,
     /// The morning when it is there, before anybody works.
     pub arrives: u64,
@@ -288,10 +291,12 @@ pub fn buy(
     } else {
         0
     };
+    let price = floor.today.price(material);
     let delivery = Delivery {
         material,
         amount,
-        paid: (amount * (100 + more) + 50) / 100,
+        paid: (amount * price * (100 + more) + 50_000) / 100_000,
+        normal: (amount * price + 500) / AS_IN_THE_FILE,
         express,
         arrives,
     };

@@ -96,6 +96,7 @@ pub const FACTORY: Kind = Fields(&[
     Field("stock", OrNull, STOCK),
     Field("reputation", OrNull, REPUTATION),
     Field("orders_vary", OrNull, ORDERS_VARY),
+    Field("surprises", OrNull, SURPRISES),
     Field("seasonal_people", OrNull, SEASONAL_PEOPLE),
     Field("learned_speeds", OrNull, LEARNED_SPEEDS),
     Field("illness", OrNull, ILLNESS),
@@ -308,6 +309,29 @@ pub const ORDERS_VARY: Kind = Fields(&[
     Field("week_percent", Needed, PERCENT_UP_TO_90),
     Field("model_times", Needed, Number(&[AtLeast(1.0), AtMost(10.0)])),
     Field("slow_wishes", OrNull, SLOW_WISHES),
+    Field("where_from", Needed, Named(1, &Name)),
+]);
+
+const ONCE_IN_WEEKS: Field = Field("once_in_weeks", Needed, COUNT);
+const SIZE: Kind = Whole(&[AtLeast(-90.0), AtMost(500.0)]);
+const PERCENT_FROM_TO: Kind = Fields(&[
+    ONCE_IN_WEEKS,
+    Field("from_percent", Needed, SIZE),
+    Field("to_percent", Needed, SIZE),
+]);
+const DAYS_FROM_TO: Kind = Fields(&[
+    ONCE_IN_WEEKS,
+    Field("from_days", Needed, COUNT),
+    Field("to_days", Needed, COUNT),
+]);
+
+pub const SURPRISES: Kind = Fields(&[
+    Field("demand_jumps", Needed, PERCENT_FROM_TO),
+    Field("part_prices", Needed, PERCENT_FROM_TO),
+    Field("wage_rises", Needed, PERCENT_FROM_TO),
+    Field("large_orders", Needed, DAYS_FROM_TO),
+    Field("orders_watched_weeks", Needed, COUNT),
+    Field("taken_for_chance_percent", Needed, PERCENT),
     Field("where_from", Needed, Named(1, &Name)),
 ]);
 

@@ -16,6 +16,7 @@ use crate::money::minutes_at;
 use crate::outlook::{Outlook, minutes_out};
 use crate::score::open_minutes_between;
 use crate::seasons::USUAL;
+use crate::world::AS_IN_THE_FILE;
 
 /// What money can do now for a broken machine.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -75,7 +76,12 @@ impl Sooner {
             }
             Help::Stay(repair) => {
                 let price = numbers.mechanic_stays.as_ref();
-                let price = price.map(|r| minutes_at(repair.minutes_left, r.price_of_an_hour));
+                // Our own mechanic, so today's wages count (`world.rs`).
+                let wages = floor.today.wages();
+                let price = price.map(|r| {
+                    let usual = minutes_at(repair.minutes_left, r.price_of_an_hour);
+                    (usual * wages + 500) / AS_IN_THE_FILE
+                });
                 let done = floor.now + repair.minutes_left;
                 let else_done = without_help(factory, floor).works_again[machine];
                 (floor.now, done, else_done.unwrap_or(done), price)

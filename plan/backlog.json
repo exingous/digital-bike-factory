@@ -5649,7 +5649,14 @@
           },
           "tags": [],
           "check": "`bikefactory run --weeks 156` names the surprises",
-          "status": "todo"
+          "status": "done",
+          "result": {
+            "prs": [
+              198
+            ],
+            "model": "sonnet",
+            "tokens": 322000
+          }
         }
       ]
     },

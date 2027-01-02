@@ -95,7 +95,7 @@ from bikefactory.records import (
     code_version,
     played_before,
 )
-from bikefactory.report import how_it_moves, journey, summary, who_chose
+from bikefactory.report import how_it_moves, journey, summary, what_changed, who_chose
 from bikefactory.rules import (
     ABOUT,
     ALL_FACTS,
@@ -1319,7 +1319,7 @@ def _summed_up(
     method = method_called(args.rule, factory)
     years = Years(run, method.rule)
     if args.show_week is None:
-        text = about(factory, years)
+        text = about(factory, years) + what_changed(years)
     else:
         text = years_report.one_week(factory, years, args.show_week)
     return _warning(factory, [method]) + _beginner(method) + _who_plays(title, args.rule) + text
@@ -1346,6 +1346,7 @@ def _played(
         text = about_one_order(played.factory, run.days, played, args.order)
     else:
         text = _who_plays(title, args.rule) + about_the_run(played.factory, run.days, played)
+        text += what_changed(played)
     return _warning(factory, [method]) + _beginner(method) + text, run, played, method
 
 

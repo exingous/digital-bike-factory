@@ -112,6 +112,33 @@
       "title": "Conversions",
       "type": "object"
     },
+    "DaysNowAndThen": {
+      "additionalProperties": false,
+      "properties": {
+        "from_days": {
+          "exclusiveMinimum": 0,
+          "title": "From Days",
+          "type": "integer"
+        },
+        "once_in_weeks": {
+          "exclusiveMinimum": 0,
+          "title": "Once In Weeks",
+          "type": "integer"
+        },
+        "to_days": {
+          "exclusiveMinimum": 0,
+          "title": "To Days",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "once_in_weeks",
+        "from_days",
+        "to_days"
+      ],
+      "title": "DaysNowAndThen",
+      "type": "object"
+    },
     "DueAfter": {
       "additionalProperties": false,
       "description": "When orders are due, in a calm, normal or hard run. Rush orders are the same in all.",
@@ -1040,6 +1067,35 @@
       "title": "PaintChange",
       "type": "object"
     },
+    "PercentNowAndThen": {
+      "additionalProperties": false,
+      "properties": {
+        "from_percent": {
+          "maximum": 500,
+          "minimum": -90,
+          "title": "From Percent",
+          "type": "integer"
+        },
+        "once_in_weeks": {
+          "exclusiveMinimum": 0,
+          "title": "Once In Weeks",
+          "type": "integer"
+        },
+        "to_percent": {
+          "maximum": 500,
+          "minimum": -90,
+          "title": "To Percent",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "once_in_weeks",
+        "from_percent",
+        "to_percent"
+      ],
+      "title": "PercentNowAndThen",
+      "type": "object"
+    },
     "Range": {
       "additionalProperties": false,
       "properties": {
@@ -1297,6 +1353,58 @@
         "where_from"
       ],
       "title": "Stock",
+      "type": "object"
+    },
+    "Surprises": {
+      "additionalProperties": false,
+      "description": "The world changes without a word (D-077), in a long run. rust/src/world.rs has the rules.",
+      "properties": {
+        "demand_jumps": {
+          "$ref": "#/$defs/PercentNowAndThen"
+        },
+        "large_orders": {
+          "$ref": "#/$defs/DaysNowAndThen"
+        },
+        "orders_watched_weeks": {
+          "exclusiveMinimum": 0,
+          "title": "Orders Watched Weeks",
+          "type": "integer"
+        },
+        "part_prices": {
+          "$ref": "#/$defs/PercentNowAndThen"
+        },
+        "taken_for_chance_percent": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Taken For Chance Percent",
+          "type": "integer"
+        },
+        "wage_rises": {
+          "$ref": "#/$defs/PercentNowAndThen"
+        },
+        "where_from": {
+          "additionalProperties": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Where From",
+          "type": "object"
+        }
+      },
+      "required": [
+        "demand_jumps",
+        "part_prices",
+        "wage_rises",
+        "large_orders",
+        "orders_watched_weeks",
+        "taken_for_chance_percent",
+        "where_from"
+      ],
+      "title": "Surprises",
       "type": "object"
     },
     "TimeOfTheYear": {
@@ -1686,6 +1794,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/Stock"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "surprises": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Surprises"
         },
         {
           "type": "null"

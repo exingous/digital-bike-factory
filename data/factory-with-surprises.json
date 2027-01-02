@@ -1,0 +1,19 @@
+{
+  "same_as": "factory-with-slow-wishes.json",
+  "surprises": {
+    "demand_jumps": { "once_in_weeks": 90, "from_percent": -30, "to_percent": 40 },
+    "part_prices": { "once_in_weeks": 40, "from_percent": -10, "to_percent": 25 },
+    "wage_rises": { "once_in_weeks": 52, "from_percent": 2, "to_percent": 6 },
+    "large_orders": { "once_in_weeks": 26, "from_days": 2, "to_days": 5 },
+    "orders_watched_weeks": 4,
+    "taken_for_chance_percent": 10,
+    "where_from": {
+      "demand_jumps": "invented, with one hint: sales of usual bikes in Europe fell from 14.7 to 11.7 million between 2022 and 2023, 20% down (CONEBI, conebi.eu, read in a search result)",
+      "part_prices": "invented, with two weak hints for 2021, read in search results: bike makers named 4% to 14% more from their suppliers (Vital MTB), a market site 20% to 30% more for components on average",
+      "wage_rises": "invented",
+      "large_orders": "invented: in days of the usual orders of the day when it comes",
+      "orders_watched_weeks": "invented",
+      "taken_for_chance_percent": "invented: the orders of four weeks are less than a tenth off by chance nearly always, because a week is at most 15% off"
+    }
+  }
+}

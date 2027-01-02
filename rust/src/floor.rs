@@ -9,6 +9,7 @@ use crate::long_run::NOBODY_KNOWS;
 use crate::reputation::MINUTES_PER_WEEK;
 use crate::seasons::USUAL;
 use crate::stock::InStock;
+use crate::world::Today;
 
 /// Everything that whoever chooses may see. The real length of a job, the orders still to come
 /// and the breakdowns still to come are not in here, so no rule can use them by accident.
@@ -70,6 +71,8 @@ pub struct Floor {
     pub stock: Vec<InStock>,
     /// What the orders of the last weeks needed of each (D-080).
     pub lately: Lately,
+    /// What prices and wages are now (`world.rs`).
+    pub today: Today,
 }
 
 impl Floor {

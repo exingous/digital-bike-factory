@@ -387,6 +387,33 @@ class OrdersVary(_Record):
     where_from: Frozen[Name]
 
 
+class PercentNowAndThen(_Record):
+    once_in_weeks: int  # on average
+    from_percent: int  # below 0 is a fall
+    to_percent: int
+
+
+class DaysNowAndThen(_Record):
+    once_in_weeks: int
+    from_days: int
+    to_days: int
+
+
+class Surprises(_Record):
+    """The world changes without a word (D-077), in a long run. rust/src/world.rs has the rules."""
+
+    demand_jumps: PercentNowAndThen  # for good
+    part_prices: PercentNowAndThen  # of one part, for good
+    wage_rises: PercentNowAndThen
+    large_orders: DaysNowAndThen  # so many days of the usual orders at once
+    # The orders of so many weeks are compared with what was expected of them, and a difference of
+    # up to so many percent is taken for chance.
+    orders_watched_weeks: int
+    taken_for_chance_percent: int
+    # One for each entry above: "invented", or where it was found.
+    where_from: Frozen[Name]
+
+
 class SeasonalPeople(_Record):
     """Some workers only come in the weeks when they are asked for (D-073). rust/src/seasonal.rs has
     the rules."""
@@ -510,6 +537,8 @@ class Factory(_Record):
     reputation: Reputation | None = Field(default=None, exclude_if=lambda it: it is None)
     # Without it every week brings as many orders. Not written out then, as above.
     orders_vary: OrdersVary | None = Field(default=None, exclude_if=lambda it: it is None)
+    # Without it the world stays as it is. Not written out then, as above.
+    surprises: Surprises | None = Field(default=None, exclude_if=lambda it: it is None)
     # Without it everybody always works. Not written out then, as above.
     seasonal_people: SeasonalPeople | None = Field(default=None, exclude_if=lambda it: it is None)
     # Without it everybody knows how fast each person is. Not written out then, as above.

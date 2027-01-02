@@ -31,6 +31,17 @@ def with_hiring() -> Factory:
     return load_factory(WITH_EVERYTHING).model_copy(update={"hiring": soon})
 
 
+def with_many_surprises() -> Factory:
+    """Demand, prices and wages change every other week, and large orders come (D-077)."""
+    surprises = load_factory(ROOT / "data/factory-with-surprises.json").surprises
+    assert surprises
+    often = {
+        name: getattr(surprises, name).model_copy(update={"once_in_weeks": 2})
+        for name in ("demand_jumps", "part_prices", "wage_rises", "large_orders")
+    }
+    return with_hiring().model_copy(update={"surprises": surprises.model_copy(update=often)})
+
+
 def around_the_clock_without_stock() -> Factory:
     """Jobs go on from one week into the next, and a bike's material is paid when it is begun."""
     factory = with_hiring()
@@ -59,6 +70,7 @@ def money_of_all(accounts: Any) -> tuple[object, ...]:
         ("expert", with_hiring, 6),
         ("network", with_hiring, 6),
         ("expert", around_the_clock_without_stock, 4),
+        ("expert", with_many_surprises, 6),
     ],
 )
 def test_a_week_looked_at_again_and_all_together_are_as_with_everything_kept(
@@ -104,6 +116,11 @@ def test_a_week_looked_at_again_and_all_together_are_as_with_everything_kept(
     people = [event for event in log if event.what in ("hired", "joins", "leaves", "fewer left")]
     assert {"hired", "joins", "leaves"} <= {event.what for event in people}
     assert years.log_of_people() == people
+    happened = [said for _, said in full.what_happened()]
+    assert [said for _, said in years.what_happened()] == happened
+    if factory is with_many_surprises:
+        for what in ("the price of ", "wages rise ", "demand ", "a customer orders "):
+            assert any(said.startswith(what) for said in happened), what
     kept, forgot = full.accounts(), years.accounts()
     assert kept is not None and forgot is not None
     assert money_of_all(forgot) == money_of_all(kept)

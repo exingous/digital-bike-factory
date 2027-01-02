@@ -51,7 +51,7 @@ impl Found {
     }
 }
 
-const RULES: [fn(&Value, &mut Found); 17] = [
+const RULES: [fn(&Value, &mut Found); 18] = [
     names_that_are_there_twice,
     unknown_steps,
     unknown_shifts,
@@ -66,6 +66,7 @@ const RULES: [fn(&Value, &mut Found); 17] = [
     wrong_stock,
     wrong_reputation,
     wrong_ups_and_downs,
+    wrong_surprises,
     wrong_seasonal_people,
     unknown_sources_about_people,
     impossible_offers,
@@ -499,6 +500,33 @@ fn wrong_ups_and_downs(factory: &Value, found: &mut Found) {
                 say!(found, "orders_vary.slow_wishes.times_of_the_year.{model}" =>
                     "there is no such model");
             }
+        }
+    }
+}
+
+fn wrong_surprises(factory: &Value, found: &mut Found) {
+    let surprises = factory.at("surprises");
+    if !surprises.is_there() {
+        return;
+    }
+    unknown_sources("surprises", surprises, &format::SURPRISES, found);
+    if !(factory.has("new_orders") && factory.has("stock")) {
+        say!(found, "surprises" => "needs `new_orders` and `stock`: orders and parts can change");
+    }
+    let from_to = [
+        ("demand_jumps", "percent"),
+        ("part_prices", "percent"),
+        ("wage_rises", "percent"),
+        ("large_orders", "days"),
+    ];
+    for (kind, what) in from_to {
+        let its = surprises.at(kind);
+        let from = its.at(&format!("from_{what}")).number();
+        if from > its.at(&format!("to_{what}")).number() {
+            say!(found, "surprises.{kind}.to_{what}" => "must not be less than from_{what}");
+        }
+        if kind == "wage_rises" && from < 0.0 {
+            say!(found, "surprises.wage_rises.from_percent" => "must not be below 0: wages never fall");
         }
     }
 }

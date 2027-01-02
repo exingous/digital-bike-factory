@@ -513,6 +513,7 @@ mod tests {
             carts: vec![],
             stock: vec![],
             lately: Default::default(),
+            today: Default::default(),
         }
     }
 }

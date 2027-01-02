@@ -1192,6 +1192,9 @@ A long run takes off no customers after its end (changes D-066 there, Claude): t
 share of what a week brings then, so growing does not make each one dearer. The runs of 3 weeks keep all of D-066.
 Built (E23-S02): a long run keeps no events, only the money of each week and a copy of the factory on each Monday; a week that somebody wants to see is played again from there, the same event for event. 156 weeks of the small factory take
 about 250 MB instead of more than 1 GB for one year. Time: 11 s with the expert rule and 55 s with the network in the terminal, 11 s and 67 s in the browser. So in a browser a visitor should not wait for three years of the network at once.
+Built (E23-S03): data/factory-with-surprises.json, only in long runs. On average demand jumps once in 90 weeks (-30% to +40%), one part changes its price once in 40 (-10% to +25%), wages rise once in 52 (2% to 6%), and one customer orders 2 to 5 days of
+work once in 26. A jump is not told: the factory expects what the orders of the last 4 weeks show, once they are more than a tenth off. Prices and wages are seen when they change, but nobody who chooses looks at them yet: the director
+will (E24-S04). Almost all of these numbers are invented.
 
 ## D-078 · A director buys the machines and hires the people, the network runs the floor
 Status: accepted · 2026-12-30 · Decided by: Leo (the AI does it, and the best way wins), Claude (which way, after the trial in research_notes/director) · Changes: D-059 (nothing learned buys), D-060 (one learner for each factory)
