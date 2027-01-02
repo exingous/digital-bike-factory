@@ -1226,6 +1226,8 @@ Built (E24-S04): `bikefactory run --weeks 52 --director rule`. 20 facts for each
 Built (E24-S05): `--director try`, or `--director rule --try`; `--show-week 1` lists the ideas of a Monday. Each idea and "do nothing" are played 52 weeks ahead from this morning in the same 8 made-up futures, and the best is taken if it is better by more than 1 standard
 error. On the same 20 factories, against nobody: trying each purchase +$4,393 ± 3,023, the rule by hand +$11,545 ± 4,866, the rule that tries its ideas first only +$5,207 ± 2,601. So trying helps whoever has no idea, and holds back whoever has good ones: the quick
 factory still misjudges what a change brings. Therefore the director learns the last part in the real simulator (E24-S06, Claude).
+Built (E24-S08): a fifth question for each step, "move one": the machine whose carts drive farthest goes to the free square that saves the most, at most one of a step at a time, and stands still for 2 to 40 open hours. It earns nothing that can be seen: with the rule by hand
+on the same 20 factories +$193 ± 311 a week (64 moves) and +$84 ± 170 (20 moves), a tie. So the rule by hand never moves, and the learned director may find its own answer.
 Leo, 2027-01-02: moving comes too, and takes time (E24-S08). And Claude may start the training of the director when it is ready (an exception to D-032, for this training only).
 
 ## D-079 · The network of the floor learns in many situations
