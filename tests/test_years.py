@@ -89,7 +89,9 @@ def test_a_week_looked_at_again_and_all_together_are_as_with_everything_kept(
 
     log = full.log()
     # What ends after the last closing belongs to the last week.
-    assert years.weeks == weeks
+    assert years.weeks == weeks == len(years.weeks_of_bikes())
+    built = sum(built for _, built, _ in years.weeks_of_bikes())
+    assert built == sum(end is not None for end in full.finished().values())
     for week in (weeks, *range(1, weeks)):
         of_the_week = [e for e in log if min(e.minute // A_WEEK, weeks - 1) == week - 1]
         assert len(of_the_week) > 1_000

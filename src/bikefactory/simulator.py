@@ -1222,7 +1222,10 @@ class Years:
         """Of each week: the bikes ordered, those built, and those left at its end."""
         counted = [(week[0], week[1], week[2]) for week in self._core.weeks_of_bikes()]
         # The count stops where no order comes any more and none is left.
-        return counted + [(0, 0, 0)] * (self.weeks - len(counted))
+        counted += [(0, 0, 0)] * (self.weeks - len(counted))
+        # Around the clock it takes the last midnight for a week of its own: that is the last one.
+        ordered, built, left = zip(*counted[self.weeks - 1 :], strict=True)
+        return [*counted[: self.weeks - 1], (sum(ordered), sum(built), left[-1])]
 
     def accounts(self) -> "bikefactory_core._Accounts | None":
         return self._core.accounts()
