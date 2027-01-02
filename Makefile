@@ -1,5 +1,5 @@
 # Task runner (D-011). Needs uv, Rust and Node: `make setup` says so if one is missing.
-.PHONY: setup setup-rust test test-all test-page test-floor test-stock test-rest lint format typecheck check rust-browser rust-page website-files demo studio bench docs
+.PHONY: setup setup-rust test test-all test-page test-floor test-stock test-rest test-half-1 test-half-2 lint format typecheck check rust-browser rust-page website-files demo studio bench docs
 
 # The wasm-bindgen command must be the same version as the library, so read it from there.
 WASM_BINDGEN := $(shell sed -n 's/^wasm-bindgen = .*"=\([0-9.]*\)".*/\1/p' rust/Cargo.toml)
@@ -35,10 +35,16 @@ WHICH := -m "not long"
 test-all:
 	@$(MAKE) --no-print-directory test WHICH=
 
-test: rust-browser
+test: PARTS = test-page test-floor test-stock test-rest
+
+# Both together are `test`. CI plays each half on another version of Python.
+test-half-1: PARTS = test-page test-stock
+test-half-2: PARTS = test-floor test-rest
+
+test test-half-1 test-half-2: rust-browser
 	cd rust && cargo test --locked --quiet
 	uv sync --locked --quiet
-	@BROWSER_VERSION_IS_BUILT=1 $(MAKE) --no-print-directory -j4 test-page test-floor test-stock test-rest
+	@BROWSER_VERSION_IS_BUILT=1 $(MAKE) --no-print-directory -j4 $(PARTS)
 
 test-page:
 	uv run --no-sync pytest -q $(WHICH) $(PAGE)
