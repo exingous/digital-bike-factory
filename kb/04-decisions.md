@@ -1217,6 +1217,8 @@ search result), at 0.7 of the usual speed, knowing the step asked for and two th
 Built (E24-S02): `bikefactory open --size 78x36 --money 900000 --orders 100` places everything by itself. Rent follows the size of the hall, wear the price of the machines, insurance and office the orders. New people work at speed 1.0 and know the
 step they are taken for and two others, where the fewest know a step for each of its machines: that earns $1,776 ± 617 a week more than the plain "fewest know it" of a hire. The small factory opened again earns $6,150 ± 437 a week less than today's,
 because today's people are not all equally fast (at equal speeds it earns more). About 48 x 36 m is the smallest hall.
+Built (E24-S03): the quick factory (rust/src/weeks.rs) has six fitted numbers. Of 35 clear pairs of plans it ranks 35 as the real simulator does, but "nearer to what `reckon` says" does so too. Where the same change is made at two steps: 5 of 5.
+Its profit is $16,148 a week too low for factories of more than 35 machines, so only its ranking counts there (research_notes/weeks).
 
 ## D-079 · The network of the floor learns in many situations
 Status: accepted · 2026-12-30 · Decided by: Leo (models that adapt to a changing world), Claude (how) · Changes: D-060 (each factory has its own network)

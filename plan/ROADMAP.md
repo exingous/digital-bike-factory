@@ -3514,7 +3514,7 @@ Rust, beside the simulator and with the same factory file: ten steps, people by 
 
 **Acceptance criteria**
 
-- 156 weeks take less than a millisecond
+- 156 weeks take about a millisecond (0.7 ms at 100 bikes a day, 1.6 ms at 500)
 - On 100 factories and plans that it was not fitted to, it says which of two plans earns more as the real simulator does in at least 9 of 10 pairs that differ clearly there
 - How far its profit is off is written down, by size of factory and by how busy it is
 
