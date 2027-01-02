@@ -5913,7 +5913,14 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "A run of 52 weeks with the rule by hand, and the same 20 factories measured again",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       202
+      ],
+      "model": "sonnet",
+      "tokens": 63000
+     }
     },
     {
      "id": "E24-S08",

@@ -1289,3 +1289,5 @@ Why: Leo finds weekly hiring and firing unrealistic, and sources agree. Quebec a
 again (Code du travail, L1233-45). And companies that cut even 0.5% of their people had 13% of them leave by themselves in the year, 2.6 points more than others (SHRM). The 26 weeks are half of the French year and invented, as are the 4 weeks between two looks.
 Rejected: B, a rich factory would still do it every week; C, more to explain for the same effect.
 Consequences: + the director has to look ahead, as a real boss / − a wrong hire costs half a year · Revisit if: most trained directors hire nobody, or go broke before they may let somebody go.
+Built (E24-S07): on in data/factory-with-director.json, for the sentences of a boss too, which are refused with the first day on which they work. The director sees how long it is still bound, as a share (21 facts). On the same 20 opened factories, 52 weeks, with the
+reputation at 6: nobody -$27,399 a week, the rule by hand +$11,545 ± 4,866 more, so patience doesn't take its lead away.
