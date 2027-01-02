@@ -62,6 +62,20 @@ they need, and places everything. A bike, its price and its breakdowns are those
 - Each person knows the step that they are taken for and 2 others, and works at the usual speed.
 - A hall too small or money too short is refused, with how many machines fit or how much is missing.
 
+## Let a director buy and hire
+
+```sh
+uv run bikefactory run --weeks 52 --director rule    # a sensible rule by hand
+uv run bikefactory run --weeks 52 --director try     # each purchase is tried in the quick factory first
+uv run bikefactory run --weeks 52 --director rule --size 96x54 --money 1500000 --orders 100  # from an empty hall
+```
+
+Before the opening and every Monday the director is asked, about each step and shift: one chunk more, one less, or
+nothing, until it says nothing. A chunk is about 5% of what is there, so one machine or person in a small factory.
+Without `--factory` the run takes `data/factory-with-director.json`, and the floor follows the expert rule. The command
+says each week what was bought or hired, why and for how much, and what the same run earns a week without a director.
+The director can't move machines yet.
+
 ## Ask what would happen
 
 ```sh
