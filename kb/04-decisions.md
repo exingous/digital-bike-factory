@@ -1207,7 +1207,7 @@ Decision: A.
   so it fits a factory that it never saw.
 - The genetic algorithm teaches it. A network learns the same questions beside it, and the better one on tuning factories is published, whichever it is.
 - Before it acts, its best ideas are played for a year in made-up futures, and the one that earns most is taken. The futures are new luck, never the real one. This is no rule about what is wise (D-052): the ideas are its own.
-- It learns in a factory that thinks in weeks, and is judged in the real simulator.
+- It learns in the real simulator and is judged there. (First: in a factory that thinks in weeks. Changed 2027-01-02, Claude: that one misjudges what a change brings, and a year in the real one takes only 3.9 s on one core.)
 - It says how many people, never who (D-064). It must keep enough money for wages, and nobody helps it if it doesn't.
 Example: orders grow by half in a year. In week 9 it buys a paint booth, which comes in week 17, and asks for 3 people from week 16.
 Why: in the trial the genetic algorithm got stuck in 2 of 12 trainings and the network in 6 of 10; trying ahead helped all of them; and a director for all factories answers at once, where one for each factory needs a training first.
@@ -1225,7 +1225,7 @@ Built (E24-S04): `bikefactory run --weeks 52 --director rule`. 20 facts for each
 (-$31,172 a week): the rule by hand +$11,172 ± 4,556, trying each purchase -$8,447 ± 6,305, because it plays from week 1 with an invented past and not from today (E24-S05). Moving a machine is not offered: the quick factory knows no distances, so nobody could learn it there.
 Built (E24-S05): `--director try`, or `--director rule --try`; `--show-week 1` lists the ideas of a Monday. Each idea and "do nothing" are played 52 weeks ahead from this morning in the same 8 made-up futures, and the best is taken if it is better by more than 1 standard
 error. On the same 20 factories, against nobody: trying each purchase +$4,393 ± 3,023, the rule by hand +$11,545 ± 4,866, the rule that tries its ideas first only +$5,207 ± 2,601. So trying helps whoever has no idea, and holds back whoever has good ones: the quick
-factory still misjudges what a change brings. Therefore the director learns the last part in the real simulator (E24-S06, Claude).
+factory still misjudges what a change brings. Therefore the director learns in the real simulator (E24-S06, Claude).
 Built (E24-S08): a fifth question for each step, "move one": the machine whose carts drive farthest goes to the free square that saves the most, at most one of a step at a time, and stands still for 2 to 40 open hours. It earns nothing that can be seen: with the rule by hand
 on the same 20 factories +$193 ± 311 a week (64 moves) and +$84 ± 170 (20 moves), a tie. So the rule by hand never moves, and the learned director may find its own answer.
 Leo, 2027-01-02: moving comes too, and takes time (E24-S08). And Claude may start the training of the director when it is ready (an exception to D-032, for this training only).
