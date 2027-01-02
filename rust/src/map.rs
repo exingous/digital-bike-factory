@@ -125,6 +125,19 @@ impl FloorMap {
         self.metres = self.squares.iter().map(from).collect();
     }
 
+    /// Metres along the aisles from this place of `metres` to every square, as if something stood there.
+    /// `None` where nobody gets.
+    pub fn metres_to_squares(&self, from: usize) -> Vec<Vec<Option<u64>>> {
+        let rows = signs_in(&self.rows);
+        let steps = steps_from(&rows, self.squares[from]);
+        let metres = |row: Vec<Option<u64>>| {
+            let each = row.into_iter();
+            each.map(|steps| steps.map(|steps| steps * self.metres_per_square))
+                .collect()
+        };
+        steps.into_iter().map(metres).collect()
+    }
+
     /// A machine more, after all the others, that is not in the hall yet.
     pub fn expect_a_machine(&mut self, name: &str) {
         let thing = Thing {

@@ -9,6 +9,9 @@
 //! - **Work**: each step has the minutes that its machines and the people who know it can give in the week,
 //!   shift by shift. A breakdown and illness take their average share. Where the factory may convert
 //!   machines, idle ones of a family help a busy step of it.
+//! - **Moves**: a machine gives no minutes while it stands still. Nobody walks in the real factory, only the
+//!   carts drive, so a shorter way saves no time of people: bikes are sooner at their next step, and that
+//!   much more of the new ones are done in the same week.
 //! - **Who is served**: bikes that are still in time, the most urgent first, then the late ones. A bike is
 //!   finished as far as the fullest of its steps allows.
 //! - **Money**: a finished bike brings its price less its material, energy and what it costs late. What
@@ -138,6 +141,8 @@ pub struct InWeeks {
     whose: String,
     weeks: u64,
     open_minutes: u64,
+    /// How fast a cart drives. 0 in a factory without carts.
+    metres_per_minute: u64,
     /// Minutes of work at each step, of each model.
     minutes: Vec<Vec<f64>>,
     /// The same without the steps that a model skips: step and minutes.
@@ -370,6 +375,7 @@ impl InWeeks {
             whose: run.whose.clone(),
             weeks,
             open_minutes,
+            metres_per_minute: file.at("map").at("metres_per_minute").whole(),
             own_steps: minutes.iter().map(|it| own_steps(it)).collect(),
             minutes,
             orders,
@@ -513,7 +519,11 @@ impl InWeeks {
             state.groups = grouped(&state.people);
         }
         let machines = self.machines_of_the_week(state, plan, fitted);
-        self.build(state, machines, fitted);
+        let fitted = Fitted {
+            done_in_the_same_week: fitted.done_in_the_same_week + self.sooner(plan, state.week),
+            ..*fitted
+        };
+        self.build(state, machines, &fitted);
         self.tidy(state);
         state.week += 1;
     }
@@ -638,6 +648,33 @@ impl InWeeks {
             *minutes *= (1.0 - self.broken) * fitted.machines_at_work;
         }
         minutes
+    }
+
+    /// How much sooner a bike is done in this week, as a share of a week, because of the machines that have
+    /// been moved: a cart drives so much less for the bikes of such a machine, and a bike goes to one of the
+    /// machines of the step.
+    fn sooner(&self, plan: &Plan, week: usize) -> f64 {
+        let day = |minute: u64| minute / MINUTES_PER_DAY;
+        let until = (week as u64 + 1) * WORKING_DAYS;
+        let done = plan.changes.iter().filter(|it| day(it.minute) < until);
+        let minutes: f64 = done
+            .clone()
+            .map(|change| {
+                let Doing::Move { saves, .. } = change.doing else {
+                    return 0.0;
+                };
+                let step = change.about.step;
+                let of_step = done.clone().filter(|it| it.about.step == step);
+                let more = of_step.map(|it| match it.doing {
+                    Doing::Buy { .. } => 1.0,
+                    Doing::Sell { .. } => -1.0,
+                    Doing::Move { .. } => 0.0,
+                });
+                let machines = self.machines[step] as f64 + more.sum::<f64>();
+                saves / self.metres_per_minute.max(1) as f64 / machines.max(1.0)
+            })
+            .sum();
+        minutes / (self.open_minutes * WORKING_DAYS) as f64
     }
 
     /// The work of the week: which bikes are finished, and what they bring.
@@ -851,7 +888,7 @@ impl InWeeks {
             match change.doing {
                 Doing::Buy { arrives, .. } => minutes[step] += days_from(arrives) * open,
                 Doing::Sell { .. } => minutes[step] -= days_from(change.minute) * open,
-                Doing::Move { minutes: takes } => {
+                Doing::Move { minutes: takes, .. } => {
                     let day = change.minute / MINUTES_PER_DAY;
                     if (monday as u64..monday as u64 + WORKING_DAYS).contains(&day) {
                         minutes[step] -= takes as f64;
@@ -1155,6 +1192,7 @@ mod tests {
             whose: String::new(),
             weeks: 5,
             open_minutes: 960,
+            metres_per_minute: 0,
             minutes: vec![vec![60.0, 60.0]],
             own_steps: vec![vec![(0, 60.0), (1, 60.0)]],
             orders: (0..5).map(|_| Vec::new()).collect(),

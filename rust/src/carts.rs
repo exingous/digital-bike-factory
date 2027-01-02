@@ -56,6 +56,26 @@ impl Carts {
     }
 }
 
+/// For each square of the map, what a cart drives for one bike of a machine that stands there: empty to it
+/// from any waiting area, each as likely (as in `usual_minutes`), and with the bike to the area of its next
+/// step. `next`: for each model that needs the step of the machine, the step after it, `None` if the bike is
+/// done then, and no cart comes. `None` for a square that no cart reaches.
+pub fn ride_metres(map: &FloorMap, next: &[Option<usize>]) -> Vec<Vec<Option<f64>>> {
+    let to_squares: Vec<_> = map.areas().map(|area| map.metres_to_squares(area)).collect();
+    let (rows, columns) = map.size();
+    let there = |row: usize, column: usize| -> Option<f64> {
+        let from_each = to_squares.iter().map(|it| it[row][column]);
+        let empty = from_each.sum::<Option<u64>>()? as f64 / to_squares.len() as f64;
+        let mut all = 0.0;
+        for &step in next.iter().flatten() {
+            all += empty + to_squares[step][row][column]? as f64;
+        }
+        Some(all / next.len().max(1) as f64)
+    };
+    let row = |row| (0..columns).map(|column| there(row, column)).collect();
+    (0..rows).map(row).collect()
+}
+
 /// A cart that fetches a bike at a machine and brings it to the area before its next step. All of it
 /// is known as soon as the cart sets out. Those that stand beside a large machine for the same step
 /// ride along: see `who_rides_along`.

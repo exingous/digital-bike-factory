@@ -10,8 +10,10 @@
 //! This file is a part of `simulator.rs`, so it sees all of a run. `director.rs` sees only the `Situation`.
 
 use super::*;
+use crate::carts::ride_metres;
+use crate::changes::moving_minutes;
 use crate::director::{
-    self, Ask, Decision, Director, HiringCosts, Idea, Situation, Step, Team, World,
+    self, Ask, Decision, Director, HiringCosts, Idea, Relocation, Situation, Step, Team, World,
 };
 use crate::director_opening::{self, Offer};
 use crate::long_run::Curve;
@@ -127,6 +129,7 @@ impl Simulation {
             run: self,
             boss: &boss,
             trial: None,
+            moves: Vec::new(),
         };
         let asked = director::ask(&boss.director, &mut monday, minute, ROUNDS);
         if let Some(mine) = &mut self.in_charge
@@ -224,11 +227,15 @@ impl Simulation {
         let map = &self.inputs.factory.carts.as_ref()?.map;
         let (rows, columns) = map.size();
         let spots = open::spots(rows.saturating_sub(2), columns.saturating_sub(2)).concat();
+        // Squares that a bought or a moved machine will stand on.
         let coming: Vec<(usize, usize)> = self
             .inputs
             .changes
             .iter()
-            .filter(|it| self.floor.machines[it.machine].step == NO_STEP)
+            .filter(|it| match it.doing {
+                Doing::Move { .. } => self.is_to_be_moved(it.machine),
+                _ => self.floor.machines[it.machine].step == NO_STEP,
+            })
             .filter_map(|it| it.spot.as_ref().map(|(square, _)| *square))
             .collect();
         let all = spots.len();
@@ -246,6 +253,8 @@ struct Monday<'a> {
     boss: &'a Boss,
     /// Made when the first ideas are tried, which is before anything is done this morning.
     trial: Option<Trial>,
+    /// For each step, the move of `Step::relocation` as last seen.
+    moves: Vec<Option<Relocation>>,
 }
 
 /// The quick factory of one morning: one for each made-up future, and where all of them begin.
@@ -286,6 +295,14 @@ impl Monday<'_> {
         match ask {
             Ask::MoreMachines { step } => self.buying(step, how_many, today),
             Ask::FewerMachines { step } => self.selling(step, how_many, today),
+            Ask::Move { step } => {
+                let it = self.moves.get(step).and_then(Option::as_ref);
+                let Relocation { name, to, .. } = it.ok_or("nothing is saved by a move")?;
+                let (row, column) = (to.0 + 1, to.1 + 1);
+                Ok(vec![format!(
+                    "day {today}: move {name} to row {row}, column {column}"
+                )])
+            }
             Ask::MorePeople { step, shift } => {
                 let (step, shift) = (file.at("steps").texts()[step], shift_name(shift));
                 let said = format!("day {today}: hire {how_many} for {step} in the {shift}");
@@ -325,16 +342,7 @@ impl Monday<'_> {
         let of_step = machines.filter(|(place, it)| it.step == step && !self.is_sold(*place));
         let mut places: Vec<usize> = of_step.map(|(place, _)| place).collect();
         places.reverse();
-        let file_names = self.boss.file.at("machines").list();
-        let changes = &self.run.inputs.changes;
-        let name = |place: &usize| match file_names.get(*place) {
-            Some(entry) => entry.at("id").text().to_string(),
-            None => {
-                let mut bought = changes.iter().filter(|it| it.machine == *place);
-                bought.next().map_or(String::new(), |it| it.name.clone())
-            }
-        };
-        let said = places.iter().take(how_many).map(name);
+        let said = places.iter().take(how_many).map(|&place| self.name(place));
         let sentences: Vec<String> = said
             .map(|name| format!("day {today}: sell {name}"))
             .collect();
@@ -342,6 +350,85 @@ impl Monday<'_> {
             return Err("there are not so many".into());
         }
         Ok(sentences)
+    }
+
+    /// What the machine in this place is called in the sentences.
+    fn name(&self, place: usize) -> String {
+        match self.boss.file.at("machines").list().get(place) {
+            Some(entry) => entry.at("id").text().to_string(),
+            None => {
+                let mut bought = self.run.inputs.changes.iter();
+                let bought = bought.find(|it| it.machine == place);
+                bought.map_or(String::new(), |it| it.name.clone())
+            }
+        }
+    }
+
+    /// What the file says about this machine, or about the offer by which it was bought.
+    fn entry(&self, place: usize) -> Option<&Value> {
+        let file = &self.boss.file;
+        file.at("machines").list().get(place).or_else(|| {
+            let changes = self.run.inputs.changes.iter();
+            let mut its = changes.filter(|it| it.machine == place);
+            let offer = its.find_map(|it| match &it.doing {
+                Doing::Buy { offer, .. } => Some(offer),
+                _ => None,
+            })?;
+            let mut offers = file.at("machines_to_buy").list().iter();
+            offers.find(|it| it.at("id").text() == offer)
+        })
+    }
+
+    /// Of the machines of this step that stand here, the one whose place costs the most way, to the free
+    /// square that saves the most. Nothing while one of them is on its way: a step with two machines never
+    /// stands still as a whole because of the director.
+    fn relocation(&self, step: usize, free: &[(usize, usize)]) -> Option<Relocation> {
+        let run = &*self.run;
+        let map = &run.inputs.factory.carts.as_ref()?.map;
+        let mut standing = Vec::new();
+        for (place, one) in run.floor.machines.iter().enumerate() {
+            if one.step != step || self.is_sold(place) {
+                continue;
+            }
+            if run.is_to_be_moved(place) {
+                return None;
+            }
+            standing.push(place);
+        }
+        let numbers = &run.inputs.factory.numbers;
+        let needs = numbers
+            .base_minutes
+            .iter()
+            .enumerate()
+            .filter(|(_, minutes)| minutes[step].is_some());
+        let next: Vec<Option<usize>> = needs
+            .map(|(model, _)| run.inputs.factory.next_step(model, step + 1))
+            .collect();
+        let rides = ride_metres(map, &next);
+        let ride = |(row, column): (usize, usize)| rides[row][column];
+        // Of equal ones the first.
+        let of_each = standing.iter().rev();
+        let (machine, before) = of_each
+            .filter_map(|&place| Some((place, ride(map.square(place))?)))
+            .max_by(|one, other| one.1.total_cmp(&other.1))?;
+        let (to, after) = free
+            .iter()
+            .filter_map(|&square| Some((square, ride(square)?)))
+            .min_by(|one, other| one.1.total_cmp(&other.1))?;
+        // Less than this is nothing, only rounding.
+        if before - after < 0.01 {
+            return None;
+        }
+        let minutes = moving_minutes(&self.boss.file, self.entry(machine)?)?;
+        let a_week = numbers.open_minutes * WORKING_DAYS;
+        Some(Relocation {
+            name: self.name(machine),
+            from: map.square(machine),
+            to,
+            metres: (before, after),
+            minutes,
+            of_a_week: minutes as f64 / a_week.max(1) as f64,
+        })
     }
 
     fn keep(&mut self, sentences: Vec<String>) {
@@ -615,11 +702,18 @@ impl World for Monday<'_> {
         };
         let wait_to_hire = hiring.map_or(0.0, |rules| wait(run.past.may_hire_from(&rules)));
         let wait_to_let_go = hiring.map_or(0.0, |rules| wait(run.past.may_let_go_from(&rules)));
-        let (free, hall) = run
-            .places()
-            .map_or((usize::MAX / 2, usize::MAX / 2), |(free, all)| {
-                (free.len(), all)
-            });
+        let places = run.places();
+        let free_squares = places.as_ref().map_or(&[][..], |(free, _)| free);
+        for (step, one) in all_steps.iter_mut().enumerate() {
+            one.relocation = self.relocation(step, free_squares);
+        }
+        self.moves = all_steps.iter().map(|it| it.relocation.clone()).collect();
+        // `relocation` borrows all of `self`, so the run is borrowed again.
+        let run = &*self.run;
+        let floor = &run.floor;
+        let (free, hall) = places.map_or((usize::MAX / 2, usize::MAX / 2), |(free, all)| {
+            (free.len(), all)
+        });
         let seen: Vec<f64> = mine.map_or_else(Vec::new, |it| {
             let season = floor.season.max(1) as f64;
             it.seasons.iter().map(|&one| one as f64 / season).collect()
@@ -663,6 +757,12 @@ impl World for Monday<'_> {
         let cost = match ask {
             Ask::MoreMachines { .. } => self.buy(sentences)?,
             Ask::FewerMachines { .. } => self.sell(sentences)?,
+            // Nothing is paid: it costs the time that it stands still.
+            Ask::Move { .. } => {
+                let new = self.change(sentences)?;
+                Arc::make_mut(&mut self.run.inputs).changes.extend(new);
+                0
+            }
             Ask::MorePeople { step, shift } => {
                 self.run.hire(how_many, step, shifts[shift])?;
                 self.keep(sentences);

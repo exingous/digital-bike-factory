@@ -19,6 +19,7 @@
 //! Nobody knows how old it is, so it counts as new on the first day: that is what it costs to have it again.
 //! So a sale brings less than it costs, however short the run is.
 
+use crate::carts::ride_metres;
 use crate::check::{drawing_of, is_ordinary, steps_of};
 use crate::factory::{Breakdown, Factory, FactoryNumbers, MINUTES_PER_DAY, NO_STEP};
 use crate::hiring;
@@ -54,8 +55,9 @@ pub enum Doing {
         offer: String,
         breakdowns: Vec<Breakdown>,
     },
-    /// So many minutes while the factory is open.
-    Move { minutes: u64 },
+    /// So many minutes while the factory is open. `saves`: metres that a cart drives less for each bike of
+    /// it from then on (`carts::ride_metres`), below 0 if it is more.
+    Move { minutes: u64, saves: f64 },
     /// `stay`: other machines that are now the last ones made for their step.
     Sell { stay: Vec<usize> },
 }
@@ -418,6 +420,38 @@ fn go_through<'a>(
     (answers, plan.money_left)
 }
 
+/// The offer for such a machine.
+fn offer_like<'a>(file: &'a Value, machine: &Value) -> Option<&'a Value> {
+    let mut offers = file.at("machines_to_buy").list().iter();
+    offers.find(|offer| do_the_same(offer, machine))
+}
+
+/// The one by which it was bought. For a machine of the file, the offer for such a one.
+fn offer_for<'a>(file: &'a Value, machine: &'a Value) -> Option<&'a Value> {
+    match machine.has("price") {
+        true => Some(machine),
+        false => offer_like(file, machine),
+    }
+}
+
+/// How long this machine (or this offer) stands still when it is moved, in open minutes. `None`: nobody
+/// offers such a one.
+pub fn moving_minutes(file: &Value, machine: &Value) -> Option<u64> {
+    let offer = offer_for(file, machine)?;
+    Some(offer.at("moving_takes_hours").whole() * 60)
+}
+
+/// For each model that needs this step, the step after it: `None` if the bike is done then.
+fn steps_after(file: &Value, step: usize) -> Vec<Option<usize>> {
+    let steps = file.at("steps").texts();
+    let models = file.at("models").entries();
+    let needs = |model: &&Value, step: usize| model.at("minutes").has(steps[step]);
+    let all = models.iter().map(|(_, model)| model);
+    let its = all.filter(|model| needs(model, step));
+    let after = |model| (step + 1..steps.len()).find(|&later| needs(&model, later));
+    its.map(after).collect()
+}
+
 /// The factory as it will be after the changes so far.
 #[derive(Clone)]
 struct Plan<'a> {
@@ -477,19 +511,28 @@ impl Plan<'_> {
     fn move_one(&mut self, said: &Said) -> Result<Change, String> {
         let machine = self.find(said)?;
         let entry = self.machines[machine].entry;
-        let Some(offer) = self.offer_for(entry) else {
+        let Some(minutes) = moving_minutes(self.file, entry) else {
             return Err(format!("{NO_OFFER}, so nobody knows how long that takes"));
         };
-        let minutes = offer.at("moving_takes_hours").whole() * 60;
         let about = self.kind_of(entry);
+        let next = steps_after(self.file, about.step);
+        // What a cart drives for a bike of it, on the square where it stands now.
+        let ride = |map: &Option<FloorMap>| {
+            let map = map.as_ref()?;
+            let (row, column) = map.square(machine);
+            ride_metres(map, &next)[row][column]
+        };
+        let before = ride(&self.map);
         let spot = self.place(machine, about.step, said.square)?;
-        Ok(self.change(said, Doing::Move { minutes }, machine, spot, about))
+        let saves = before.zip(ride(&self.map)).map_or(0.0, |(a, b)| a - b);
+        let doing = Doing::Move { minutes, saves };
+        Ok(self.change(said, doing, machine, spot, about))
     }
 
     fn sell(&mut self, said: &Said) -> Result<Change, String> {
         let machine = self.find(said)?;
         let entry = self.machines[machine].entry;
-        if self.offer_for(entry).is_none() {
+        if offer_for(self.file, entry).is_none() {
             return Err(format!("{NO_OFFER}, so nobody knows what one gets for it"));
         }
         self.machines[machine].is_sold = true;
@@ -597,23 +640,9 @@ impl Plan<'_> {
         }
     }
 
-    /// The offer for such a machine.
-    fn offer_like(&self, machine: &Value) -> Option<&Value> {
-        let mut offers = self.file.at("machines_to_buy").list().iter();
-        offers.find(|offer| do_the_same(offer, machine))
-    }
-
-    /// The one by which it was bought. For a machine of the file, the offer for such a one.
-    fn offer_for<'a>(&'a self, machine: &'a Value) -> Option<&'a Value> {
-        match machine.has("price") {
-            true => Some(machine),
-            false => self.offer_like(machine),
-        }
-    }
-
     /// Of a machine or an offer.
     fn kind_of(&self, machine: &Value) -> Kind {
-        let offer = self.offer_for(machine).unwrap_or(&Value::Nothing);
+        let offer = offer_for(self.file, machine).unwrap_or(&Value::Nothing);
         let steps = self.file.at("steps").texts();
         let place_of = |step: &str| steps.iter().position(|known| *known == step);
         let or_1 = |entry| machine.at(entry).whole().max(1) as usize;
@@ -650,7 +679,7 @@ impl Plan<'_> {
         let on_offer = self.file.at("machines_to_buy").list();
         let average = on_offer.iter().map(price_of).sum::<f64>() / on_offer.len().max(1) as f64;
         // One that nobody offers counts like the average of those on offer.
-        let new = |it: &Value| self.offer_like(it).map_or(average, price_of);
+        let new = |it: &Value| offer_like(self.file, it).map_or(average, price_of);
         let of_all: f64 = self.file.at("machines").list().iter().map(new).sum();
         let each_day = self.file.at("money").at("each_day");
         let all_wear_off = in_cents(each_day.at("wear_of_the_machines")) as f64;
