@@ -2,6 +2,7 @@
 and one week of it can be played again. rust/src/years.rs keeps no events of such a run."""
 
 from collections import Counter
+from typing import TYPE_CHECKING
 
 from bikefactory.factory import Factory
 from bikefactory.money import cents, money_of
@@ -11,9 +12,20 @@ from bikefactory.report import how_the_score_counts, lateness, wages_go_on_until
 from bikefactory.simulator import Years
 from bikefactory.text import amount, count, duration, table
 
+if TYPE_CHECKING:
+    from bikefactory_core import _Accounts
+
 # Longer runs than this are summed up. A quarter of a year.
 LISTED_WEEKS = 13
 WEEKS_OF_A_QUARTER = 13
+# What is still there when the run ends. It is counted then, and no day or quarter has earned it.
+_STILL_THERE = (
+    "material left",
+    "unfinished bikes",
+    "worth of a bought machine",
+    "worth of a sold machine",
+)
+_LEFT_ROW = "left on the last day"
 
 
 def earned(factory: Factory, years: Years) -> str:
@@ -67,17 +79,17 @@ def one_week(factory: Factory, years: Years, number: int) -> str:
     for day in range(first, first + WORKING_DAYS):
         rows.append([day + 1, f"{counted[day, 'start']:,}", counted[day, "breakdown"]])
     if sums is not None:
-        currency = money_of(factory).currency
         headers += ["Bikes built", "Came in", "Went out", "Profit"]
-        for row, money in zip(rows, sums.days[first : first + WORKING_DAYS], strict=True):
-            row.append(f"{money.bikes:,}")
-            row += [
-                amount(value, currency, 0)
-                for value in (money.comes_in, money.goes_out, money.comes_in + money.goes_out)
-            ]
+        days = _earned_each_day(sums, years.weeks * WORKING_DAYS)
+        for row, (bikes, comes_in, goes_out) in zip(
+            rows, days[first : first + WORKING_DAYS], strict=True
+        ):
+            row.append(f"{bikes:,}")
+            row += _money(factory, comes_in, goes_out)
+        if number == years.weeks and (there := _still_there(sums)) != (0, 0):
+            rows.append([_LEFT_ROW, "", "", "", *_money(factory, *there)])
     return (
-        f"Week {number} of {years.weeks}, played again from its Monday: {len(happened):,} events, "
-        "the same as the first time.\n"
+        f"Week {number} of {years.weeks}, played again from its Monday: {len(happened):,} events.\n"
         f"Ordered {ordered:,} bikes, built {built:,}; {left:,} left to build at its end.\n\n"
         + table(headers, rows, right=range(1, len(headers)))
     )
@@ -89,6 +101,7 @@ def _quarter_by_quarter(factory: Factory, years: Years) -> str:
     headers += ["Came in", "Went out", "Profit"] if sums is not None else []
     headers += ["Reputation"] if reputation is not None else []
     rows = []
+    each_day = [] if sums is None else _earned_each_day(sums, years.weeks * WORKING_DAYS)
     for first in range(0, years.weeks, WEEKS_OF_A_QUARTER):
         some = weeks[first : first + WEEKS_OF_A_QUARTER]
         row = [
@@ -99,21 +112,50 @@ def _quarter_by_quarter(factory: Factory, years: Years) -> str:
             f"{some[-1][2]:,}",
         ]
         if sums is not None:
-            days = sums.days[first * WORKING_DAYS : (first + len(some)) * WORKING_DAYS]
-            comes_in = sum(day.comes_in for day in days)
-            goes_out = sum(day.goes_out for day in days)
-            currency = money_of(factory).currency
-            row += [amount(value, currency, 0) for value in (comes_in, goes_out)]
-            row.append(amount(comes_in + goes_out, currency, 0))
+            days = each_day[first * WORKING_DAYS : (first + len(some)) * WORKING_DAYS]
+            comes_in = sum(comes_in for _, comes_in, _ in days)
+            row += _money(factory, comes_in, sum(goes_out for _, _, goes_out in days))
         if reputation is not None:
             mondays = reputation[first : first + len(some)]
             row.append(f"{sum(week.reputation for week in mondays) / len(mondays):.0f}")
         rows.append(row)
+    left = (0, 0) if sums is None else _still_there(sums)
+    if left != (0, 0):
+        row = ["", _LEFT_ROW, "", "", "", *_money(factory, *left)]
+        rows.append(row + [""] * (len(headers) - len(row)))
     text = "Quarter by quarter:\n" + table(headers, rows, right=range(2, len(headers)))
     text += "\nLeft: ordered by the end of the quarter, and not built yet."
     if reputation is not None:
         text += " Reputation: on its Mondays, on\naverage."
+    if left != (0, 0):
+        text += (
+            f"\n{_LEFT_ROW.capitalize()}: what the material, the unfinished bikes and the\n"
+            "machines that were bought are still worth at the end. It is in the profit of the\n"
+            "run, not of a quarter."
+        )
     return text
+
+
+def _still_there(sums: "_Accounts") -> tuple[int, int]:
+    """What is counted at the end for what is still there: what comes in, and what goes out."""
+    amounts = [sums.totals[why] for why in _STILL_THERE]
+    return sum(one for one in amounts if one > 0), sum(one for one in amounts if one < 0)
+
+
+def _earned_each_day(sums: "_Accounts", days: int) -> list[tuple[int, int, int]]:
+    """Of each of the `days` of the run: the bikes built, what came in and what went out, without
+    what is only still there. Around the clock the accounts have the last midnight as a day of its
+    own: it belongs to the last day."""
+    each = [(day.bikes, day.comes_in, day.goes_out) for day in sums.days]
+    last = [sum(values) for values in zip(*each[days - 1 :], strict=True)]
+    comes_in, goes_out = _still_there(sums)
+    return [*each[: days - 1], (last[0], last[1] - comes_in, last[2] - goes_out)]
+
+
+def _money(factory: Factory, comes_in: int, goes_out: int) -> list[str]:
+    """The cells "Came in", "Went out" and "Profit"."""
+    currency = money_of(factory).currency
+    return [amount(value, currency, 0) for value in (comes_in, goes_out, comes_in + goes_out)]
 
 
 def _how_to_see_a_week(years: Years) -> str:

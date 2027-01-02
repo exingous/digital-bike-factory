@@ -123,11 +123,14 @@ def test_three_years_are_summed_up_by_quarter_and_a_week_of_them_can_be_opened(
         ("1", "1 to 13"),
         ("2", "14 to 15"),
     ]
-    # The quarters are all of the run.
+    # What is still there at the end is a row of its own, in no quarter. With it, all of the run.
+    left = re.search(r"^ +left on the last day .*?(-?)\$([\d,]+) *$", said, re.MULTILINE)
+    assert left
     profit = re.search(r"^Profit: (-?)\$([\d,]+)", said, re.MULTILINE)
     assert profit
-    together = sum(int(sign + number.replace(",", "")) for _, _, sign, number in quarters)
-    assert together == pytest.approx(int(profit[1] + profit[2].replace(",", "")), abs=1)
+    rows = [(sign, number) for _, _, sign, number in quarters] + [(left[1], left[2])]
+    together = sum(int(sign + number.replace(",", "")) for sign, number in rows)
+    assert together == pytest.approx(int(profit[1] + profit[2].replace(",", "")), abs=2)
 
     assert main([*asked, "--show-week", "14"]) == 0
     week = capsys.readouterr().out
