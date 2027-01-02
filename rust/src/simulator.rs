@@ -19,6 +19,8 @@
 //! Where people may wait on purpose, the answer to `repairs()` and to `trios()` can also be nothing, see
 //! waiting.rs. `may_wait()` says so.
 
+pub mod monday;
+
 use crate::accounts::{self, Accounts};
 use crate::buying::{self, Purchase};
 use crate::call_in::{Call, possible_call};
@@ -204,6 +206,8 @@ pub enum What {
     WorksAgain(usize),
     /// Only in a what-if: ill, or gone for good. Once for each day.
     Absent(Person),
+    /// The director decided something (D-078): its place among `decisions()`.
+    Decided(usize),
 }
 
 /// A bike that is stuck on a machine.
@@ -300,6 +304,7 @@ struct Inputs {
     /// See `Plan::seasons_of_weeks`.
     seasons_of_weeks: Option<Vec<u64>>,
     world: World,
+    boss: Option<Arc<monday::Boss>>,
 }
 
 /// The days of a run. But for `illnesses`, everybody knows all of it before the run begins.
@@ -397,6 +402,8 @@ pub struct Simulation {
     /// Of a long run: what `Floor::season` was in each week so far.
     expected: Vec<u64>,
     log: Vec<Event>,
+    /// What the director has bought, sold and counted. `None` in a run without one.
+    in_charge: Option<Box<monday::InCharge>>,
 }
 
 /// See `Simulation::without_bikes`.
@@ -458,6 +465,8 @@ pub struct FromTheBoss {
     pub hiring: Hiring,
     /// What happens in the world of a long run (`world.rs`), of which nobody is told.
     pub world: World,
+    /// Who decides about machines and people each Monday, if anybody does (`director.rs`).
+    pub director: Option<Arc<monday::Boss>>,
 }
 
 impl Simulation {
@@ -490,6 +499,7 @@ impl Simulation {
             surprises,
             hiring,
             world,
+            director,
         }: FromTheBoss,
         orders: Vec<Order>,
         percents: Vec<Vec<u64>>,
@@ -606,8 +616,15 @@ impl Simulation {
             closes,
             seasons_of_weeks: plan.seasons_of_weeks,
             world,
+            boss: director,
         };
+        let in_charge = inputs.boss.as_ref().map(|boss| {
+            let machines = inputs.factory.numbers.machine_steps.len();
+            let (closes, world) = (inputs.closes, &inputs.world);
+            Box::new(monday::InCharge::new(boss, machines, closes, world))
+        });
         let mut run = Simulation {
+            in_charge,
             inputs: Arc::new(inputs),
             floor,
             running: Vec::new(),
@@ -1660,6 +1677,9 @@ impl Simulation {
         if now.is_multiple_of(MINUTES_PER_WEEK) {
             self.floor.out_late_this_week = 0;
             self.begin_the_week();
+            if now < closes {
+                self.ask_the_director();
+            }
         }
         if now.is_multiple_of(MINUTES_PER_DAY) && now < closes {
             self.hear_who_is_ill();

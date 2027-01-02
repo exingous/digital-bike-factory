@@ -21,6 +21,7 @@ from bikefactory.rules import learned_in
 from bikefactory.simulator import (
     USUAL_SEASON,
     Breakdown,
+    Director,
     Ill,
     Simulation,
     Variation,
@@ -62,6 +63,7 @@ class Run:
     illnesses: tuple[Ill, ...] = ()
     seasons_of_weeks: tuple[int, ...] | None = None  # only a long run: rust/src/long_run.rs
     world: "bikefactory_core._World | None" = None  # what will happen in it: rust/src/world.rs
+    director: Director | None = None  # who buys and hires every Monday: rust/src/director.rs
 
     def start(self) -> Simulation:
         """The run at its first choice. Each call begins again from the first morning."""
@@ -74,6 +76,7 @@ class Run:
             self.illnesses,
             self.seasons_of_weeks,
             self.world,
+            self.director,
         )
 
 
@@ -118,6 +121,7 @@ class Runs:
         kind: Kind = "normal",
         changes: Sequence[str] = (),
         past_jobs: bikefactory_core.PastJobs | None = None,
+        director: Director | None = None,
     ) -> tuple[Simulation, list[tuple[int, bool]]]:
         """`long_run(...).start()` without a name for anything, which three years have too many
         of. And of each of its orders: how many bikes, and whether it is a rush order."""
@@ -128,7 +132,9 @@ class Runs:
             return self._days(made, number, kind, weeks * WORKING_DAYS, finishing=0)
 
         whose = f"{self.pool} {number}"
-        run = Simulation.of_a_long_run(self.factory, made, weeks, days, changes, whose, past_jobs)
+        run = Simulation.of_a_long_run(
+            self.factory, made, weeks, days, changes, whose, past_jobs, director
+        )
         return run, ordered
 
     def _made_up_long(

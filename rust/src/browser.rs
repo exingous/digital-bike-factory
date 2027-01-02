@@ -943,6 +943,8 @@ impl Simulation {
             }
             What::Leaves { worker, .. } => (45, 0, vec![*worker as u64]),
             What::FewerLeft { asked, left, .. } => (46, 0, vec![*asked as u64, *left as u64]),
+            // Only with a director, and the page has none yet.
+            What::Decided(number) => (47, 0, vec![*number as u64]),
         };
         let mut numbers = [0; NUMBERS_PER_EVENT];
         numbers[0] = event.minute as u32;

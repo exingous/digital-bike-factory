@@ -98,6 +98,8 @@ mod bikefactory_core {
     use crate::check;
     use crate::choices::{Repair, Trio};
     use crate::conversion::Conversion;
+    use crate::director::{self, Ask, Decision, Director};
+    use crate::director_opening;
     use crate::durations;
     use crate::expert::ExpertSettings;
     use crate::express::ExpressPart;
@@ -125,6 +127,7 @@ mod bikefactory_core {
     use crate::rules::Rule;
     use crate::score::Summary;
     use crate::seasons;
+    use crate::simulator::monday::Boss;
     use crate::simulator::{self, BlockedBike, What};
     use crate::sooner::Help;
     use crate::stock::{Delivery, Used};
@@ -140,6 +143,7 @@ mod bikefactory_core {
     use crate::years;
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
+    use std::sync::Arc;
 
     #[pymodule_export]
     const MINUTES_PER_DAY: u64 = crate::factory::MINUTES_PER_DAY;
@@ -402,6 +406,65 @@ mod bikefactory_core {
     /// Worker, first day from 0, how many days.
     type IllnessDays = (usize, u64, u64);
 
+    /// The morning, what was asked, the step and the shift if the question has one, how many, what it
+    /// costs in cents (below 0: it brings money), and the facts behind it.
+    type DecisionNumbers = (
+        u64,
+        &'static str,
+        Option<usize>,
+        Option<usize>,
+        usize,
+        i64,
+        Vec<f64>,
+    );
+
+    fn decision_numbers(decision: &Decision) -> DecisionNumbers {
+        let (what, step, shift) = match decision.ask {
+            Ask::MoreMachines { step } => ("more machines", Some(step), None),
+            Ask::FewerMachines { step } => ("fewer machines", Some(step), None),
+            Ask::MorePeople { step, shift } => ("more people", Some(step), Some(shift)),
+            Ask::FewerPeople { shift } => ("fewer people", None, Some(shift)),
+        };
+        let &Decision {
+            minute,
+            how_many,
+            cost,
+            facts,
+            ..
+        } = decision;
+        (minute, what, step, shift, how_many, cost, facts.to_vec())
+    }
+
+    /// The director fills an empty hall (`director_opening.rs`): the factory file, what its machines and
+    /// 4 weeks of wages cost and what is left, in cents, and what was decided.
+    #[pyfunction]
+    fn director_opens(
+        director: &str,
+        data: Value,
+        size: (u64, u64),
+        money: f64,
+        curve: &str,
+    ) -> PyResult<(Value, u64, u64, u64, Vec<DecisionNumbers>)> {
+        let director = director::called(director).map_err(PyValueError::new_err)?;
+        let curve = Curve::read(curve).map_err(PyValueError::new_err)?;
+        let opened = director_opening::director_opens(&director, &data, size, money, &curve);
+        let (opened, decided) = opened.map_err(PyValueError::new_err)?;
+        let decided = decided.iter().map(decision_numbers).collect();
+        let (cost, wages) = (opened.machines_cost, opened.wages_of_4_weeks);
+        Ok((opened.file, cost, wages, opened.left, decided))
+    }
+
+    /// What a director would know of each question about a factory file before its first morning, with
+    /// this money in the bank: the kind of question, step and shift, and the facts.
+    #[pyfunction]
+    fn director_facts(file: Value, money: f64) -> Vec<(String, Vec<f64>)> {
+        let cents = (money * 100.0).round() as i64;
+        let s = director_opening::situation(&file, cents, None);
+        let asks = Ask::all(&s).into_iter();
+        asks.map(|ask| (format!("{ask:?}"), director::facts(&s, ask).to_vec()))
+            .collect()
+    }
+
     /// What an event is about. Python gets the numbers inside, without this wrapping.
     #[derive(IntoPyObject)]
     enum Subject {
@@ -443,6 +506,8 @@ mod bikefactory_core {
         AskedFor(AskedForNumbers),
         #[pyo3(transparent)]
         Machine(MachineNumbers),
+        #[pyo3(transparent)]
+        Decided(DecisionNumbers),
         /// Python gets `None`: the name of what happened says it all.
         #[pyo3(transparent)]
         Nothing(()),
@@ -1045,9 +1110,11 @@ mod bikefactory_core {
         ) -> PyResult<Simulation> {
             let factory = Factory::new(factory).map_err(PyValueError::new_err)?;
             let hiring = changes.map_or_else(Hiring::default, |changes| changes.1.clone());
+            let director = changes.and_then(|changes| changes.2.clone());
             let changes = changes.map_or(Vec::new(), |changes| changes.0.clone());
             let past_jobs = past_jobs.map_or(Vec::new(), |jobs| jobs.0.finished.clone());
-            let started = self.0.start_of_a_boss(factory, changes, hiring, past_jobs);
+            let run = &self.0;
+            let started = run.start_of_a_boss(factory, changes, hiring, past_jobs, director);
             started.map(Simulation).map_err(PyValueError::new_err)
         }
     }
@@ -1118,23 +1185,55 @@ mod bikefactory_core {
 
     /// A Python class around what the boss buys, moves and sells, see `changes.rs`.
     #[pyclass]
-    struct Changes(Vec<Change>, Hiring);
+    struct Changes(Vec<Change>, Hiring, Option<Arc<Boss>>);
 
     #[pymethods]
     impl Changes {
         /// A ValueError with the reason if one of them can't be done.
+        ///
+        /// `director`: who decides about machines and people each Monday (`director.rs`), and the curve
+        /// of the bikes a usual day, as the boss typed it.
         #[new]
+        #[pyo3(signature = (factory, sentences, days, whose_luck, director = None))]
         fn new(
+            py: Python,
             factory: Value,
             sentences: Vec<String>,
             days: (u64, u64),
             whose_luck: &str,
+            director: Option<(String, Option<String>)>,
         ) -> PyResult<Changes> {
             let changes = changes::read(&factory, &sentences, days, whose_luck)
                 .map_err(PyValueError::new_err)?;
             let hiring = hiring::read(&factory, &sentences, days.0, whose_luck)
                 .map_err(PyValueError::new_err)?;
-            Ok(Changes(changes, hiring))
+            let director = match director {
+                None => None,
+                Some(_) if !changes.is_empty() || !hiring.planned.is_empty() => {
+                    let why = "with a director, plan no changes: it buys and hires";
+                    return Err(PyValueError::new_err(why));
+                }
+                Some(_) if !factory.has("money") || !factory.has("machines_to_buy") => {
+                    let why = "a director needs a factory with `money` and `machines_to_buy`";
+                    return Err(PyValueError::new_err(why));
+                }
+                Some((name, curve)) => {
+                    let curve = curve.as_deref().map(Curve::read).transpose();
+                    let curve = curve.map_err(PyValueError::new_err)?;
+                    let director = director::called(&name).map_err(PyValueError::new_err)?;
+                    let mut luck = None;
+                    if matches!(director, Director::Try) {
+                        let numbers = numbers::of_luck(&factory).into_pyobject(py)?;
+                        let mut of_a_future: LuckNumbers = numbers.extract()?;
+                        of_a_future.orders_vary = None;
+                        of_a_future.surprises = None;
+                        luck = Some(of_a_future);
+                    }
+                    let boss = Boss::new(director, &factory, curve, whose_luck, luck);
+                    Some(Arc::new(boss))
+                }
+            };
+            Ok(Changes(changes, hiring, director))
         }
 
         /// The name and the shift of each person who is hired, in the order in which they come.
@@ -1229,6 +1328,7 @@ mod bikefactory_core {
                 surprises: Surprises::default(),
                 hiring: changes.map_or_else(Hiring::default, |changes| changes.1.clone()),
                 world: world.unwrap_or_default(),
+                director: changes.and_then(|changes| changes.2.clone()),
             };
             simulator::Simulation::of_a_boss(
                 factory,
@@ -1257,6 +1357,23 @@ mod bikefactory_core {
 
         fn what_happened(&self) -> Vec<(u64, String)> {
             self.0.what_happened()
+        }
+
+        /// What the director decided until now (D-078).
+        fn decisions(&self) -> Vec<DecisionNumbers> {
+            self.0.decisions().iter().map(decision_numbers).collect()
+        }
+
+        /// The name and the offer of each machine that the director has bought, and when the shift of
+        /// each worker starts, the new ones at the end.
+        fn added(&self) -> (Vec<(String, String)>, Vec<u64>) {
+            let changes = self.0.changes().iter();
+            let bought = changes.filter_map(|change| match &change.doing {
+                Doing::Buy { offer, .. } => Some((change.name.clone(), offer.clone())),
+                _ => None,
+            });
+            let workers = self.0.factory().numbers.workers.iter();
+            (bought.collect(), workers.map(|it| it.shift.start).collect())
         }
 
         fn all_that_is_known(&self) -> String {
@@ -1529,6 +1646,10 @@ mod bikefactory_core {
                         ("asked for", Subject::AskedFor(about), None)
                     }
                     What::Ill(worker) => ("ill", Subject::Ill(*worker), None),
+                    What::Decided(number) => {
+                        let about = decision_numbers(self.0.decision(*number));
+                        ("decided", Subject::Decided(about), None)
+                    }
                     What::Hired {
                         people,
                         step,
@@ -1592,6 +1713,11 @@ mod bikefactory_core {
 
         fn weeks(&self) -> u64 {
             self.0.weeks()
+        }
+
+        /// What the director decided in all weeks (D-078).
+        fn decisions(&self) -> Vec<DecisionNumbers> {
+            self.0.decisions().iter().map(decision_numbers).collect()
         }
 
         /// This week played again, from 0. Its log holds only the events of the week.

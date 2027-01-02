@@ -298,6 +298,10 @@ _JoinsEvent = tuple[int, Literal["joins"], int, None]
 _LeavesEvent = tuple[int, Literal["leaves"], int, None]
 # How many were asked for, how many left, and the minutes after the opening when their shift starts.
 _FewerLeftEvent = tuple[int, Literal["fewer left"], tuple[int, int, int], None]
+# The morning, what was asked, the step and the shift if the question has one, how many,
+# what it costs in cents (below 0: it brings money), and the facts behind it.
+_Decision = tuple[int, str, int | None, int | None, int, int, list[float]]
+_DecidedEvent = tuple[int, Literal["decided"], _Decision, None]
 # The job, who learns along, and the number of this lesson.
 _LessonEvent = tuple[int, Literal["lesson", "lesson over"], tuple[_Trio, int, int], int | None]
 
@@ -456,6 +460,15 @@ def factory_mistakes(factory: object) -> list[tuple[str, str]]:
 def factory_numbers(factory: object) -> _Factory:
     """What the simulator needs, of a factory without mistakes as `json` has read its file
     (src/numbers.rs)."""
+
+def director_opens(
+    director: str, data: object, size: tuple[int, int], money: float, curve: str
+) -> tuple[Any, int, int, int, list[_Decision]]:
+    """The director fills an empty hall: the factory file, what its machines and 4 weeks of wages
+    cost and what is left, in cents, and what was decided."""
+
+def director_facts(file: object, money: float) -> list[tuple[str, list[float]]]:
+    """What a director would know of each question about a factory file before its first morning."""
 
 def luck_numbers(factory: object) -> _Luck:
     """What it takes to make up runs for it. Without `new_orders` only its breakdowns make sense."""
@@ -824,7 +837,10 @@ class Changes:
         sentences: Sequence[str],
         days: tuple[int, int],
         whose_luck: str,
-    ) -> None: ...
+        director: tuple[str, str | None] | None = None,
+    ) -> None:
+        """`director`: who decides on Mondays, "rule", "try" or "untrained", and the bikes of
+        a usual day as typed (see `MadeUpRun.long`)."""
     def bought(self) -> list[tuple[str, str]]:
         """The name of each machine, and that of the offer."""
     def newcomers(self, factory: Mapping[str, Any]) -> list[tuple[str, str]]:
@@ -874,6 +890,8 @@ class Years:
 
     def __init__(self, run: Simulation, rule: _Rule) -> None: ...
     def weeks(self) -> int: ...
+    def decisions(self) -> list[_Decision]:
+        """All that the director decided, in all weeks."""
     def week(self, week: int) -> Simulation:
         """This week played again, from 0: its log holds only the events of the week."""
 
@@ -907,6 +925,11 @@ class Simulation:
     ) -> None: ...
     def what_happened(self) -> list[tuple[int, str]]:
         """What has happened in the world by now: the week, from 1, and what."""
+    def decisions(self) -> list[_Decision]:
+        """What the director decided until now."""
+    def added(self) -> tuple[list[tuple[str, str]], list[int]]:
+        """The name and the offer of each machine that the director has bought, and when the shift
+        of each worker starts, the new ones at the end."""
     def copy(self) -> Simulation: ...
     def now(self) -> int: ...
     def season(self) -> int:
@@ -981,4 +1004,5 @@ class Simulation:
         | _JoinsEvent
         | _LeavesEvent
         | _FewerLeftEvent
+        | _DecidedEvent
     ]: ...
