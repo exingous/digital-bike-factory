@@ -5,7 +5,7 @@
 //! is at least that high, so with 95 points 95% of the orders come. Every method meets the same orders
 //! with the same numbers, and loses only those that it deserves to lose.
 
-use crate::factory::{Factory, MINUTES_PER_DAY};
+use crate::factory::{Factory, MINUTES_PER_DAY, Order};
 use crate::floor::{Bike, BikeState, Floor};
 use crate::made_up::WORKING_DAYS;
 use crate::money::MoneyNumbers;
@@ -143,11 +143,12 @@ impl ReputationRules {
         open_each_day: u64,
     ) -> Vec<Week> {
         let due_until = long.map_or(u64::MAX, |long| long.closes);
-        let due_by_then = || {
-            let all = bikes.iter().copied();
-            all.filter(|bike| bike.order.deadline < due_until)
-        };
-        let last_due = due_by_then().map(|bike| week_of(bike.order.deadline)).max();
+        // Sorted by week once: looking through all bikes for each week takes long in a long run.
+        let due_by_then = bikes.iter().copied();
+        let due_by_then = due_by_then.filter(|bike| bike.order.deadline < due_until);
+        let due_in_week = by_week(due_by_then, |order| order.deadline);
+        let ordered_in_week = by_week(bikes.iter().copied(), |order| order.release);
+        let last_due = (due_in_week.len() as u64).checked_sub(1);
         let mut weeks = Vec::new();
         let mut reputation = self.starts_at;
         for week in 0.. {
@@ -155,11 +156,10 @@ impl ReputationRules {
             if week >= with_orders && (long.is_some() || is_back) {
                 break;
             }
-            let (due, late) = due_in(week, due_by_then(), open_each_day);
+            let (due, late) = due_in(week, of(&due_in_week, week), open_each_day);
             let is_with_orders = week < with_orders;
-            let of_this_week = bikes.iter().filter(|b| week_of(b.order.release) == week);
             let (gone, ordered): (Vec<&Bike>, Vec<&Bike>) =
-                of_this_week.partition(|bike| bike.state == BikeState::NeverCame);
+                of(&ordered_in_week, week).partition(|bike| bike.state == BikeState::NeverCame);
             let stayed_away = if is_with_orders {
                 gone.len() as f64
             } else {
@@ -180,6 +180,26 @@ impl ReputationRules {
         }
         weeks
     }
+}
+
+/// Of one of the weeks of `by_week`, also of one after the last.
+fn of<'w, 'a>(weeks: &'w [Vec<&'a Bike>], week: u64) -> impl Iterator<Item = &'a Bike> + 'w {
+    let bikes = weeks.get(week as usize);
+    bikes.into_iter().flatten().copied()
+}
+
+/// The bikes of each week, by a moment of their order. The last list is of the last week that has one.
+fn by_week<'a>(
+    bikes: impl Iterator<Item = &'a Bike>,
+    moment: impl Fn(&Order) -> u64,
+) -> Vec<Vec<&'a Bike>> {
+    let mut weeks: Vec<Vec<&Bike>> = Vec::new();
+    for bike in bikes {
+        let week = week_of(moment(&bike.order)) as usize;
+        weeks.resize_with(weeks.len().max(week + 1), Vec::new);
+        weeks[week].push(bike);
+    }
+    weeks
 }
 
 /// How many bikes were due in this week, which is over, and the places in the day file of those that were

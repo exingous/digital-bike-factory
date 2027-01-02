@@ -135,6 +135,7 @@ mod bikefactory_core {
     use crate::waiting::Person;
     use crate::what_if::{self, Weeks};
     use crate::who_can::{self, Chooser};
+    use crate::years;
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
 
@@ -1017,10 +1018,19 @@ mod bikefactory_core {
         }
 
         /// At its first choice, without a way back through Python.
-        fn start(&self, factory: FactoryNumbers) -> PyResult<Simulation> {
+        #[pyo3(signature = (factory, changes = None, past_jobs = None))]
+        fn start(
+            &self,
+            factory: FactoryNumbers,
+            changes: Option<&Changes>,
+            past_jobs: Option<&PastJobs>,
+        ) -> PyResult<Simulation> {
             let factory = Factory::new(factory).map_err(PyValueError::new_err)?;
-            let started = self.0.start(factory).map_err(PyValueError::new_err)?;
-            Ok(Simulation(started))
+            let hiring = changes.map_or_else(Hiring::default, |changes| changes.1.clone());
+            let changes = changes.map_or(Vec::new(), |changes| changes.0.clone());
+            let past_jobs = past_jobs.map_or(Vec::new(), |jobs| jobs.0.finished.clone());
+            let started = self.0.start_of_a_boss(factory, changes, hiring, past_jobs);
+            started.map(Simulation).map_err(PyValueError::new_err)
         }
     }
 
@@ -1352,18 +1362,7 @@ mod bikefactory_core {
         }
 
         fn reputation(&self) -> Option<Vec<WeekNumbers>> {
-            let weeks = self.0.reputation()?.into_iter();
-            let numbers = weeks.map(|week| {
-                (
-                    week.reputation,
-                    week.due,
-                    week.late.len() as u64,
-                    week.ordered,
-                    week.stayed_away,
-                    week.lost,
-                )
-            });
-            Some(numbers.collect())
+            week_numbers(&self.0)
         }
 
         fn a_bike_leaves(&self) -> Option<f64> {
@@ -1527,6 +1526,69 @@ mod bikefactory_core {
         }
     }
 
+    /// A long run that is over and has kept no events (`years.rs`).
+    #[pyclass]
+    struct Years(years::Years);
+
+    #[pymethods]
+    impl Years {
+        /// Plays a long run, which stands at its first choice, to its end. `run` stays as it is.
+        #[new]
+        fn new(run: &Simulation, rule: PythonRule) -> PyResult<Years> {
+            let rule = rule.into_rule().map_err(PyValueError::new_err)?;
+            let played = years::Years::play(run.0.clone(), rule);
+            played.map(Years).map_err(PyValueError::new_err)
+        }
+
+        fn weeks(&self) -> u64 {
+            self.0.weeks()
+        }
+
+        /// This week played again, from 0. Its log holds only the events of the week.
+        fn week(&self, week: u64) -> PyResult<Simulation> {
+            let played = self.0.week(week);
+            played.map(Simulation).map_err(PyValueError::new_err)
+        }
+
+        /// A run whose log has only who was hired, came and left, in all weeks.
+        fn people(&self) -> Simulation {
+            Simulation(self.0.people())
+        }
+
+        fn accounts(&self) -> Option<Accounts> {
+            self.0.accounts().cloned()
+        }
+
+        fn summary(&self) -> Option<SummaryNumbers> {
+            self.0.summary().map(summary_numbers)
+        }
+
+        fn came(&self) -> Vec<bool> {
+            self.0.end().came()
+        }
+
+        fn finish_minutes(&self) -> Vec<Option<u64>> {
+            self.0.end().finish_minutes()
+        }
+
+        fn minutes_late(&self) -> Vec<u64> {
+            self.0.end().minutes_late()
+        }
+
+        fn on_time(&self) -> Vec<bool> {
+            self.0.end().on_time()
+        }
+
+        fn reputation(&self) -> Option<Vec<WeekNumbers>> {
+            week_numbers(self.0.end())
+        }
+
+        /// Bikes ordered and built each week, and those left at its end (`counted.rs`).
+        fn weeks_of_bikes(&self) -> Value {
+            Value::List(self.0.end().over().weeks())
+        }
+    }
+
     // Not visible from Python: this block has no `#[pymethods]`.
     impl Simulation {
         /// Python knows an order by its place in the day file, not by its arrival.
@@ -1565,6 +1627,20 @@ mod bikefactory_core {
                 ride.arrives,
             )
         }
+    }
+
+    fn week_numbers(run: &simulator::Simulation) -> Option<Vec<WeekNumbers>> {
+        let numbers = run.reputation()?.into_iter().map(|week| {
+            (
+                week.reputation,
+                week.due,
+                week.late.len() as u64,
+                week.ordered,
+                week.stayed_away,
+                week.lost,
+            )
+        });
+        Some(numbers.collect())
     }
 
     fn machine_news(news: &MachineNews) -> (&'static str, MachineNumbers) {

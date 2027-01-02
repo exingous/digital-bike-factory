@@ -8,6 +8,7 @@ use crate::changes::{self, Change};
 use crate::factory::{Breakdown, Factory, MINUTES_PER_DAY, Order};
 use crate::hiring::{self, Hiring};
 use crate::illness::{Illness, IllnessNumbers, illnesses};
+use crate::learned_speeds::Finished;
 use crate::luck::Luck;
 use crate::seasons::{self, Demand, OrdersVary};
 use crate::simulator::{FromTheBoss, Plan, Simulation};
@@ -337,20 +338,14 @@ impl MadeUpRun {
         self.start_with(Vec::new(), Hiring::default(), factory)
     }
 
-    /// The same, and the boss does what the file of the factory plans (`changes.rs`).
-    pub fn start_as_planned(&self, factory: Factory, file: &Value) -> Result<Simulation, String> {
-        let days = (self.days, self.days_with_orders());
-        let lines = changes::planned_in(file);
-        let changes = changes::read(file, &lines, days, &self.whose)?;
-        let hiring = hiring::read(file, &lines, self.days, &self.whose)?;
-        self.start_with(changes, hiring, factory)
-    }
-
-    fn start_with(
+    /// The same, with what a boss says: machines to buy, move and sell, people to hire and let go, and
+    /// jobs of the past.
+    pub fn start_of_a_boss(
         &self,
+        factory: Factory,
         changes: Vec<Change>,
         hiring: Hiring,
-        factory: Factory,
+        past_jobs: Vec<Finished>,
     ) -> Result<Simulation, String> {
         // For the simulator each bike is an order of its own.
         let of_one = |order: &BikesOrdered| vec![order.each.clone(); order.quantity as usize];
@@ -367,7 +362,7 @@ impl MadeUpRun {
         };
         let from_the_boss = FromTheBoss {
             changes,
-            past_jobs: Vec::new(),
+            past_jobs,
             surprises: self.surprises.clone(),
             hiring,
         };
@@ -380,6 +375,24 @@ impl MadeUpRun {
             needs,
             plan,
         )
+    }
+
+    /// The same, and the boss does what the file of the factory plans (`changes.rs`).
+    pub fn start_as_planned(&self, factory: Factory, file: &Value) -> Result<Simulation, String> {
+        let days = (self.days, self.days_with_orders());
+        let lines = changes::planned_in(file);
+        let changes = changes::read(file, &lines, days, &self.whose)?;
+        let hiring = hiring::read(file, &lines, self.days, &self.whose)?;
+        self.start_with(changes, hiring, factory)
+    }
+
+    fn start_with(
+        &self,
+        changes: Vec<Change>,
+        hiring: Hiring,
+        factory: Factory,
+    ) -> Result<Simulation, String> {
+        self.start_of_a_boss(factory, changes, hiring, Vec::new())
     }
 }
 
