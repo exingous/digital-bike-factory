@@ -56,7 +56,7 @@ def test_ten_or_more_let_go_within_8_weeks_are_each_paid_8_weeks_of_wages(
 
 def test_the_director_looks_at_the_people_every_4_weeks_and_has_the_same_patience() -> None:
     with training(PATIENT) as runs:
-        run = played(dataclasses.replace(runs.long_run(1, 40), director=("try", None)))
+        run = played(dataclasses.replace(runs.long_run(1, 52), director=("try", None)))
     people = [one for one in run.decisions() if one.asked.endswith("people")]
     weeks = [one.minute // MINUTES_PER_WEEK for one in people]
     assert all(week % 4 == 0 for week in weeks)

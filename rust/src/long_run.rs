@@ -12,9 +12,12 @@
 //! All of a week is drawn with luck of that week or in a row from the first one on, so a longer run begins
 //! like a shorter one.
 
-use crate::made_up::{Kind, LuckNumbers, MadeUpRun, Pool, WORKING_DAYS};
+use crate::factory::MINUTES_PER_DAY;
+use crate::luck::Luck;
+use crate::made_up::{Kind, LuckNumbers, MadeUpRun, Pool, WORKING_DAYS, week_of_orders};
 use crate::seasons::{Demand, USUAL};
-use crate::world;
+use crate::surprises::Surprises;
+use crate::world::{self, World};
 
 /// Three years.
 pub const MOST_WEEKS: u64 = 156;
@@ -104,12 +107,71 @@ impl MadeUpRun {
         Ok(MadeUpRun::all_weeks(numbers, whose, kind, weeks, curve))
     }
 
-    /// A made-up future in which a director can try something out (`simulator/monday.rs`). Its luck is its
-    /// own, so it tells nothing of what will really come. Whoever asks takes the seasons and the surprises
-    /// out of `numbers`: nobody knows those to come.
-    pub fn future(numbers: &LuckNumbers, weeks: u64, curve: Option<&Curve>) -> MadeUpRun {
-        let whose = "a future that a director tries".to_string();
-        MadeUpRun::all_weeks(numbers, whose, Kind::Normal, weeks, curve)
+    /// The orders of a made-up future from week `from` on, in which a director tries its ideas
+    /// (`simulator/monday.rs`). Its luck is its own, the same for the same `number`, so it tells nothing of
+    /// what will really come. Of now it knows what everybody sees: this week brings `now` percent of usual,
+    /// and what came on Monday morning is there already, so it is not in here. Whoever asks takes the ups and
+    /// downs of the seasons and the surprises out of `numbers`.
+    pub fn future(
+        numbers: &LuckNumbers,
+        from: u64,
+        weeks: u64,
+        curve: Option<&Curve>,
+        now: u64,
+        number: u64,
+    ) -> MadeUpRun {
+        let whose = format!("future {number} that a director tries");
+        let flat = Curve::flat(numbers.bikes_per_day);
+        let curve = curve.unwrap_or(&flat);
+        let vary = numbers.orders_vary.as_ref();
+        let season = |week| vary.map_or(USUAL, |vary| vary.season_of_the_year(&whose, week));
+        let percent = |week| {
+            let bikes = curve.on(week * WORKING_DAYS + 1) * season(week);
+            let usual = numbers.bikes_per_day;
+            ((bikes + usual / 2) / usual).max(1)
+        };
+        let mut levels = vec![USUAL; from as usize];
+        let mut orders = Vec::new();
+        for week in from..from + weeks {
+            let days = week * WORKING_DAYS + 1..=(week + 1) * WORKING_DAYS;
+            let usual: u64 = days.map(|day| curve.on(day)).sum();
+            let (level, demand) = if week == from {
+                let bikes = numbers.bikes_per_day * WORKING_DAYS * now / USUAL;
+                (now, Demand::usual(bikes.max(1)))
+            } else {
+                let demand = vary.map_or(Demand::usual(usual), |vary| {
+                    vary.week(season(week), usual, numbers.models, &whose, week)
+                });
+                (percent(week), demand)
+            };
+            levels.push(level);
+            let luck = Luck::of(&format!("orders of {whose}, week {week}"));
+            let needs = Luck::of(&format!(
+                "reputation for the orders of {whose}, week {week}"
+            ));
+            orders.extend(week_of_orders(
+                numbers,
+                Kind::Normal,
+                week,
+                demand,
+                luck,
+                needs,
+            ));
+        }
+        let monday = from * WORKING_DAYS * MINUTES_PER_DAY;
+        orders.retain(|order| order.each.release > monday);
+        MadeUpRun {
+            orders,
+            percents: Vec::new(),
+            breakdowns: Vec::new(),
+            illnesses: Vec::new(),
+            surprises: Surprises::default(),
+            world: World::default(),
+            days: (from + weeks) * WORKING_DAYS,
+            season: now,
+            seasons_of_weeks: Some(levels),
+            whose,
+        }
     }
 
     fn all_weeks(

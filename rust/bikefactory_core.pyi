@@ -927,6 +927,10 @@ class Simulation:
         """What has happened in the world by now: the week, from 1, and what."""
     def decisions(self) -> list[_Decision]:
         """What the director decided until now."""
+    def ideas(self, week: int) -> list[tuple[Any, ...]]:
+        """What the director tried on the Monday of this week, from 0, the best first: what is
+        asked, step, shift, how many, the gain of a week and its standard error in cents, and
+        whether it is clear. Only of the last two Mondays with ideas."""
     def added(self) -> tuple[list[tuple[str, str]], list[int]]:
         """The name and the offer of each machine that the director has bought, and when the shift
         of each worker starts, the new ones at the end."""

@@ -7,6 +7,8 @@
 //!   5% of what is there. Machines are not moved: that needs a place to choose, not only yes or no.
 //! - **Asking**: of all answers that can be done, the one with the highest number above "nothing" is carried
 //!   out. Then everything is worked out anew, and it is asked again, until nothing wins.
+//! - **Trying ideas first** (D-078): a director can have the factory play its ideas for a year in made-up
+//!   futures, and then only takes one that earns clearly more than doing nothing there.
 //! - **No rule says what is wise** (D-052): only what can't be done is not offered.
 //!
 //! Everything here works from the `Situation` alone, so it doesn't matter which factory fills it: the
@@ -21,6 +23,15 @@ pub const FACTS: usize = 21;
 pub const KINDS: usize = 4;
 /// Weeks of the typed curve that "later" looks at: half a year.
 pub const LATER_WEEKS: u64 = 26;
+/// How many ideas are tried, at most, of a director that has its own. Of trying every question, how many are
+/// tried again after the first one was taken.
+const BEST_FEW: usize = 5;
+/// An idea is clearly better than nothing if it earns more by this many standard errors of the difference,
+/// over the futures.
+const CLEAR: f64 = 1.0;
+/// So many ideas are carried out at most on one Monday after trying, so that it stays quick: less than a
+/// second in the browser.
+const MOST_AFTER_TRYING: usize = 10;
 
 /// The factory as the director sees it. Minutes are of work at the usual speed, in a week.
 #[derive(Clone, Debug)]
@@ -378,9 +389,9 @@ pub enum Director {
     Weights(Box<[[f64; FACTS]; KINDS]>),
     /// A sensible boss by hand, as the opponent.
     Rule(HandRule),
-    /// Trying each purchase (D-059), as another opponent: the factory itself says what each answer brings
-    /// (`World::tried`).
-    Try,
+    /// Tries ideas in made-up futures before it acts (`World::try_out`): the best few of the director
+    /// inside, or, of none, every question. That last one is trying each purchase (D-059).
+    Try(Option<Box<Director>>),
 }
 
 /// The few numbers of the rule by hand, tuned on 8 factories that no comparison uses (tuning runs 1001 to
@@ -472,16 +483,20 @@ impl Director {
                 pairs.map(|(weight, fact)| weight * fact).sum()
             }
             Director::Rule(rule) => rule.value(s, ask),
-            Director::Try => 0.0,
+            Director::Try(own) => own.as_ref().map_or(0.0, |it| it.value(s, ask)),
         }
     }
 }
 
-/// The director of this name: the rule by hand, or one that nobody has taught anything yet.
+/// The director of this name: the rule by hand, or one that nobody has taught anything yet. With "+try"
+/// behind it, it tries its ideas first.
 pub fn called(name: &str) -> Result<Director, String> {
+    if let Some(own) = name.strip_suffix("+try") {
+        return Ok(Director::Try(Some(Box::new(called(own)?))));
+    }
     match name {
         "rule" => Ok(Director::Rule(HandRule::default())),
-        "try" => Ok(Director::Try),
+        "try" => Ok(Director::Try(None)),
         "untrained" => Ok(Director::Weights(Box::new([[0.0; FACTS]; KINDS]))),
         _ => Err(format!(
             "there is no director '{name}' (known: rule, try, untrained)"
@@ -496,9 +511,42 @@ pub trait World {
     /// Does it, or says why it can't be done. What it costs, in cents: below 0 if it brings money.
     fn carry_out(&mut self, ask: Ask, how_many: usize) -> Result<i64, String>;
 
-    /// What doing it would bring more in a week, tried out before it is done. 0 for a factory that can't try.
-    fn tried(&mut self, _ask: Ask, _how_many: usize) -> f64 {
-        0.0
+    /// Plays each of these ideas, and doing nothing, in the same made-up futures: how much more in a week
+    /// each one earns than nothing, in cents, in each future. `None` for a factory that can't try.
+    fn try_out(&mut self, _ideas: &[(Ask, usize)]) -> Option<Vec<Vec<f64>>> {
+        None
+    }
+}
+
+/// One idea that was tried out, and what it would earn more in a week than doing nothing, in cents.
+#[derive(Clone, Copy, Debug)]
+pub struct Idea {
+    pub ask: Ask,
+    pub how_many: usize,
+    /// The average over the futures.
+    pub more: f64,
+    /// Its standard error: how far the futures disagree about it.
+    pub error: f64,
+}
+
+impl Idea {
+    fn of(ask: Ask, how_many: usize, in_each_future: &[f64]) -> Idea {
+        let n = in_each_future.len().max(1) as f64;
+        let more = in_each_future.iter().sum::<f64>() / n;
+        let apart = in_each_future.iter().map(|it| it - more);
+        let squares: f64 = apart.map(|it| it * it).sum();
+        let error = (squares / (n - 1.0).max(1.0) / n).sqrt();
+        Idea {
+            ask,
+            how_many,
+            more,
+            error,
+        }
+    }
+
+    /// Is it clearly better than doing nothing?
+    pub fn is_clear(&self) -> bool {
+        self.more > CLEAR * self.error
     }
 }
 
@@ -514,36 +562,80 @@ pub struct Decision {
     pub facts: [f64; FACTS],
 }
 
+/// What a director decided on one Monday, and the ideas that it tried before the first decision, the best
+/// one first. None if it doesn't try.
+pub struct Asked {
+    pub decisions: Vec<Decision>,
+    pub ideas: Vec<Idea>,
+}
+
 /// Asks until nothing wins, at most `rounds` times: the guard against endless buying and selling.
-pub fn ask(
-    director: &Director,
-    world: &mut impl World,
-    minute: u64,
-    rounds: usize,
-) -> Vec<Decision> {
-    let mut decided = Vec::new();
+pub fn ask(director: &Director, world: &mut impl World, minute: u64, rounds: usize) -> Asked {
+    let mut asked = Asked {
+        decisions: Vec::new(),
+        ideas: Vec::new(),
+    };
     let mut refused = Vec::new();
-    for _ in 0..rounds {
+    // Of trying every question: after the first round only the best few of it are tried again.
+    let mut worth_a_look: Option<Vec<Ask>> = None;
+    for round in 0..rounds {
         let s = world.situation();
-        let mut best: Option<(f64, Ask)> = None;
-        for ask in Ask::all(&s) {
-            if refused.contains(&ask) {
-                continue;
+        let mut answers: Vec<(f64, Ask)> = Ask::all(&s)
+            .into_iter()
+            .filter(|ask| !refused.contains(ask))
+            .map(|ask| (director.value(&s, ask), ask))
+            .collect();
+        // The highest first, and of the same number the first question.
+        answers.sort_by(|one, other| other.0.total_cmp(&one.0));
+
+        let mut best = None;
+        let mut tries = false;
+        if let Director::Try(own) = director {
+            match own {
+                // Its ideas are what it would say yes to.
+                Some(_) => {
+                    answers.retain(|&(value, _)| value > 0.0);
+                    answers.truncate(BEST_FEW);
+                }
+                None => {
+                    if let Some(few) = &worth_a_look {
+                        answers.retain(|(_, ask)| few.contains(ask));
+                    }
+                }
             }
-            let value = match director {
-                Director::Try => world.tried(ask, ask.how_many(&s)),
-                _ => director.value(&s, ask),
-            };
-            if value > best.map_or(0.0, |(value, _)| value) {
-                best = Some((value, ask));
+            let ideas: Vec<(Ask, usize)> = answers
+                .iter()
+                .map(|&(_, ask)| (ask, ask.how_many(&s)))
+                .collect();
+            if let Some(gains) = world.try_out(&ideas) {
+                tries = true;
+                let mut tried: Vec<Idea> = ideas
+                    .iter()
+                    .zip(gains)
+                    .map(|(&(ask, how_many), gains)| Idea::of(ask, how_many, &gains))
+                    .collect();
+                tried.sort_by(|one, other| other.more.total_cmp(&one.more));
+                best = tried.iter().find(|it| it.is_clear()).map(|it| it.ask);
+                if own.is_none() && worth_a_look.is_none() {
+                    let clear = tried.iter().filter(|it| it.is_clear());
+                    worth_a_look = Some(clear.take(BEST_FEW).map(|it| it.ask).collect());
+                }
+                if round == 0 {
+                    asked.ideas = tried;
+                }
             }
         }
-        let Some((_, ask)) = best else {
+        // Without trying, or where nothing can be tried (before the opening): what it says.
+        if !tries {
+            let yes = answers.iter().find(|(value, _)| *value > 0.0);
+            best = yes.map(|&(_, ask)| ask);
+        }
+        let Some(ask) = best else {
             break;
         };
         let how_many = ask.how_many(&s);
         match world.carry_out(ask, how_many) {
-            Ok(cost) => decided.push(Decision {
+            Ok(cost) => asked.decisions.push(Decision {
                 minute,
                 ask,
                 how_many,
@@ -552,8 +644,11 @@ pub fn ask(
             }),
             Err(_) => refused.push(ask),
         }
+        if tries && asked.decisions.len() == MOST_AFTER_TRYING {
+            break;
+        }
     }
-    decided
+    asked
 }
 
 #[cfg(test)]
@@ -633,6 +728,40 @@ mod tests {
                 .iter()
                 .all(|&ask| nothing.value(&s, ask) <= 0.0)
         );
+    }
+
+    /// Two of its ideas are worth something in four futures: one earns 1000 on average, but the futures
+    /// disagree by thousands, the other 100 in every one of them.
+    struct TwoIdeas(Vec<Ask>);
+
+    impl World for TwoIdeas {
+        fn situation(&mut self) -> Situation {
+            factory(1)
+        }
+
+        fn carry_out(&mut self, ask: Ask, _how_many: usize) -> Result<i64, String> {
+            self.0.push(ask);
+            Ok(0)
+        }
+
+        fn try_out(&mut self, ideas: &[(Ask, usize)]) -> Option<Vec<Vec<f64>>> {
+            let gains = ideas.iter().map(|&(ask, _)| match ask {
+                Ask::MoreMachines { step: 0 } => vec![4000.0, -3000.0, 4000.0, -1000.0],
+                Ask::MoreMachines { step: 1 } => vec![90.0, 110.0, 100.0, 100.0],
+                _ => vec![0.0; 4],
+            });
+            Some(gains.collect())
+        }
+    }
+
+    #[test]
+    fn an_idea_is_taken_only_if_it_is_clearly_better_than_nothing() {
+        let mut world = TwoIdeas(Vec::new());
+        let asked = ask(&Director::Try(None), &mut world, 0, 1);
+        // 1000 is more, but its standard error is about 1800: not clear. That of 100 is about 4.
+        assert_eq!(world.0, [Ask::MoreMachines { step: 1 }]);
+        assert_eq!(asked.ideas[0].ask, Ask::MoreMachines { step: 0 });
+        assert!(!asked.ideas[0].is_clear());
     }
 
     #[test]

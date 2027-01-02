@@ -5849,15 +5849,24 @@ window.BACKLOG = {
      },
      "tags": [],
      "check": "A Monday with its ideas and what each would earn",
-     "status": "todo"
+     "status": "done",
+     "result": {
+      "prs": [
+       204
+      ],
+      "model": "sonnet",
+      "tokens": 342000
+     }
     },
     {
      "id": "E24-S06",
      "title": "Teach the director",
      "type": "feature",
      "user_story": "As Leo, I want it to learn in thousands of different factories, so that it can run one that it never saw.",
-     "description": "D-078. In the trial the genetic algorithm got stuck in 2 of 12 and the network in 6 of 10; the two stuck networks that were followed had never learned to let somebody go. 120 generations of 120 candidates took about 15 seconds there. The workers only run tiny trainings.",
+     "description": "D-078. First the six numbers of the quick factory are fitted again, on what single changes bring (purchases, sales, hires, leaving) and not on what whole runs earn: with the old ones quick and real gains had nothing to do with each other (correlation -0.01, PR 204), and a sale looks four times too bad. Then the learning: practice in the quick factory, and the last part in the real simulator with the expert rule on the floor (a year of an opened factory takes a few seconds; 84 weights). In the trial the genetic algorithm got stuck in 2 of 12 and the network in 6 of 10; the two stuck networks that were followed had never learned to let somebody go. 120 generations of 120 candidates took about 15 seconds there. The workers only run tiny trainings.",
      "acceptance_criteria": [
+      "On factories that no fit saw, the quick factory says of single clear changes whether they earn or lose, right in at least 8 of 10; the PR shows it for each kind of change",
+      "The last part of each training is played in the real simulator, and the report says what each part brought",
       "The genetic algorithm and a network learn the same questions with the same practice, from nothing, on runs of a year that begin at any moment",
       "A training that gets stuck is seen and said (for example it never lets anybody go), and the report shows every training, not only the good ones",
       "One command starts it, it goes on after a stop, and its time is measured before Leo starts the real one (D-032)"

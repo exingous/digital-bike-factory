@@ -66,7 +66,8 @@ they need, and places everything. A bike, its price and its breakdowns are those
 
 ```sh
 uv run bikefactory run --weeks 52 --director rule    # a sensible rule by hand
-uv run bikefactory run --weeks 52 --director try     # each purchase is tried in the quick factory first
+uv run bikefactory run --weeks 52 --director try     # every answer is tried in made-up futures first
+uv run bikefactory run --weeks 12 --director rule --try --show-week 1   # the rule's ideas, tried: what each would earn
 uv run bikefactory run --weeks 52 --director rule --size 96x54 --money 1500000 --orders 100  # from an empty hall
 ```
 
@@ -75,6 +76,11 @@ nothing, until it says nothing. A chunk is about 5% of what is there, so one mac
 Without `--factory` the run takes `data/factory-with-director.json`, and the floor follows the expert rule. The command
 says each week what was bought or hired, why and for how much, and what the same run earns a week without a director.
 The director can't move machines yet.
+
+Trying: the quick factory begins from this Monday (the bikes that wait or are late, the reputation, the people and
+machines that are there or on their way) and plays 52 weeks ahead, with each idea and with nothing, in the same 8
+made-up futures. An idea is taken only if it earns clearly more than nothing there. `--try` does this with the best few
+(at most 5) ideas of another director. `--show-week N` lists the ideas of that Monday.
 
 Nobody is hired and let go week after week in `data/factory-with-director.json`: whoever has let somebody go hires nobody
 for 26 weeks, and the other way round; 10 or more let go within 8 weeks are each paid 8 weeks of wages; the director is
