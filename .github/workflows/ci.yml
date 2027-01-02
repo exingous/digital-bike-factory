@@ -106,7 +106,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.12", "3.13"]
+        # A pull request plays half of the tests on each version, a release all of them on both.
+        include:
+          - { python: "3.12", part: test-half-1 }
+          - { python: "3.13", part: test-half-2 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -135,7 +138,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm --prefix web ci
-      - run: make ${{ github.ref_type == 'tag' && 'test-all' || 'test' }}
+      - run: make ${{ github.ref_type == 'tag' && 'test-all' || matrix.part }}
 
   backlog:
     runs-on: ubuntu-latest
