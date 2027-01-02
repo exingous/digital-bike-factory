@@ -1190,6 +1190,8 @@ Built (E23-S01): `bikefactory money --weeks 52 --orders "day 1: 100, day 260: 15
 brings now (season and curve together), never what comes; runs of 20 and 30 weeks are the same choice for choice until the shorter one ends.
 A long run takes off no customers after its end (changes D-066 there, Claude): that line decided everything, -$1.74M of the -$1.48M of one run of 12 weeks, where playing on showed that the bad reputation really cost about $0.1M. A late bike costs its
 share of what a week brings then, so growing does not make each one dearer. The runs of 3 weeks keep all of D-066.
+Built (E23-S02): a long run keeps no events, only the money of each week and a copy of the factory on each Monday; a week that somebody wants to see is played again from there, the same event for event. 156 weeks of the small factory take
+about 250 MB instead of more than 1 GB for one year. Time: 11 s with the expert rule and 55 s with the network in the terminal, 11 s and 67 s in the browser. So in a browser a visitor should not wait for three years of the network at once.
 
 ## D-078 · A director buys the machines and hires the people, the network runs the floor
 Status: accepted · 2026-12-30 · Decided by: Leo (the AI does it, and the best way wins), Claude (which way, after the trial in research_notes/director) · Changes: D-059 (nothing learned buys), D-060 (one learner for each factory)

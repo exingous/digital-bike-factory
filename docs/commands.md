@@ -26,11 +26,17 @@ uv run bikefactory run --week 3 --days 20 --factory data/factory-with-machines-t
   --change "day 6: buy Gear bench for row 4, column 8"        # a month, with a machine more from day 16 on
 uv run bikefactory run --factory my-factory.json --week 1 --rule expert    # one that you made on the website
 uv run bikefactory run --weeks 52 --orders "day 1: 100, day 260: 150"      # a year, orders until the last day
+uv run bikefactory money --weeks 156 --rule expert --factory data/factory-with-everything.json   # three years
+uv run bikefactory money --weeks 156 --rule expert --factory data/factory-with-everything.json --show-week 40
 ```
 
 A run of `--weeks` (up to 156) is over on its last day, whatever is left. `--orders` gives the bikes of a
 usual day, with straight lines between the points; the seasons go through the year on top. Nobody who
 chooses knows when it ends. What is left counts for the material in it.
+
+A run of more than 13 weeks is summed up by quarter. Its events are not kept, three years have millions of them:
+`--show-week N` plays week N again from its Monday, which gives the same, and says what happened day by day.
+`--order` and `--save` are for runs of up to 13 weeks.
 
 ## Open one in an empty hall
 

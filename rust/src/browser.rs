@@ -18,6 +18,7 @@ use crate::from_js::{FromJs, key, to_js};
 use crate::genetic::{self, Evolution};
 use crate::hall;
 use crate::learning::{self, LearningNetwork};
+use crate::long_run::Curve;
 use crate::made_up::{self, DAYS_TO_FINISH, Kind, Pool, WEEKS, WORKING_DAYS};
 use crate::margin;
 use crate::money::Entry;
@@ -36,6 +37,7 @@ use crate::waiting::Person;
 use crate::warehouse::{Pile, Shelf, Warehouse};
 use crate::what_if;
 use crate::why::{self, Drawing, Line, Mattered, Possible, Why};
+use crate::years;
 use wasm_bindgen::prelude::*;
 
 // `#[wasm_bindgen]` asks for the JavaScript that connects the function to the page.
@@ -196,6 +198,24 @@ impl MadeUpRun {
             .map_err(js_error)
     }
 
+    /// A run of the website with so many weeks of orders, which is over on its last day (D-077,
+    /// `long_run.rs`). `curve`: as for the terminal, like "day 1: 100, day 260: 150".
+    pub fn long(
+        luck: &JsValue,
+        number: u32,
+        weeks: u32,
+        curve: Option<String>,
+    ) -> Result<MadeUpRun, JsError> {
+        let numbers = FromJs::from_js(luck).map_err(js_error)?;
+        let curve = curve.map(|curve| Curve::read(&curve)).transpose();
+        let curve = curve.map_err(js_error)?;
+        let (number, weeks, kind) = (number.into(), weeks.into(), Kind::Normal);
+        let curve = curve.as_ref();
+        made_up::MadeUpRun::long(&numbers, Pool::Website, number, kind, weeks, curve, true)
+            .map(MadeUpRun)
+            .map_err(js_error)
+    }
+
     /// Those with new orders and those to finish them.
     pub fn days(&self) -> u32 {
         self.0.days as u32
@@ -240,6 +260,43 @@ impl MadeUpRun {
         let file: Value = FromJs::from_js(file).map_err(js_error)?;
         let started = factory.and_then(|factory| self.0.start_as_planned(factory, &file));
         started.map(Simulation).map_err(js_error)
+    }
+}
+
+/// A long run that is over and has kept no events (`years.rs`).
+#[wasm_bindgen]
+pub struct Years(years::Years);
+
+#[wasm_bindgen]
+impl Years {
+    pub fn weeks(&self) -> u32 {
+        self.0.weeks() as u32
+    }
+
+    /// This week played again, from 0. Its `log` holds only the events of the week.
+    pub fn week(&self, week: u32) -> Result<Simulation, JsError> {
+        let played = self.0.week(week.into());
+        played.map(Simulation).map_err(js_error)
+    }
+
+    /// 3 numbers for each week: what came in and what went out, in cents, and the bikes built. Empty for
+    /// a factory file without money.
+    pub fn money(&self) -> Vec<f64> {
+        let days = self.0.accounts().map_or(&[][..], |accounts| &accounts.days);
+        let weeks = days.chunks(WORKING_DAYS as usize).flat_map(|week| {
+            let comes_in: i64 = week.iter().map(|day| day.comes_in).sum();
+            let goes_out: i64 = week.iter().map(|day| day.goes_out).sum();
+            let bikes: u64 = week.iter().map(|day| day.bikes).sum();
+            [comes_in as f64, goes_out as f64, bikes as f64]
+        });
+        weeks.collect()
+    }
+
+    /// What the whole run earned, or `undefined` for a factory file without money.
+    pub fn profit(&self) -> Option<f64> {
+        self.0
+            .accounts()
+            .map(|accounts| accounts.profit as f64 / 100.0)
     }
 }
 
@@ -611,6 +668,14 @@ impl Simulation {
     /// The same run at the same moment, which then goes its own way.
     pub fn copy(&self) -> Simulation {
         Simulation(self.0.clone())
+    }
+
+    /// Plays a long run, at its first choice, to its end without keeping its events. This run stays
+    /// as it is.
+    pub fn years(&self, rule: &JsValue) -> Result<Years, JsError> {
+        let rule = read_rule(rule).map_err(js_error)?;
+        let played = years::Years::play(self.0.clone(), rule);
+        played.map(Years).map_err(js_error)
     }
 
     /// Lets a rule choose until the run is over, or until `stop_at` choices have been made since the
