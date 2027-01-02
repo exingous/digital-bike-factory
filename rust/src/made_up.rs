@@ -347,34 +347,6 @@ impl MadeUpRun {
         hiring: Hiring,
         past_jobs: Vec<Finished>,
     ) -> Result<Simulation, String> {
-        self.start_with_past_jobs(changes, hiring, past_jobs, factory)
-    }
-
-    /// The same, and the boss does what the file of the factory plans (`changes.rs`).
-    pub fn start_as_planned(&self, factory: Factory, file: &Value) -> Result<Simulation, String> {
-        let days = (self.days, self.days_with_orders());
-        let lines = changes::planned_in(file);
-        let changes = changes::read(file, &lines, days, &self.whose)?;
-        let hiring = hiring::read(file, &lines, self.days, &self.whose)?;
-        self.start_with(changes, hiring, factory)
-    }
-
-    fn start_with(
-        &self,
-        changes: Vec<Change>,
-        hiring: Hiring,
-        factory: Factory,
-    ) -> Result<Simulation, String> {
-        self.start_with_past_jobs(changes, hiring, Vec::new(), factory)
-    }
-
-    fn start_with_past_jobs(
-        &self,
-        changes: Vec<Change>,
-        hiring: Hiring,
-        past_jobs: Vec<Finished>,
-        factory: Factory,
-    ) -> Result<Simulation, String> {
         // For the simulator each bike is an order of its own.
         let of_one = |order: &BikesOrdered| vec![order.each.clone(); order.quantity as usize];
         let bikes = self.orders.iter().flat_map(of_one).collect();
@@ -403,6 +375,24 @@ impl MadeUpRun {
             needs,
             plan,
         )
+    }
+
+    /// The same, and the boss does what the file of the factory plans (`changes.rs`).
+    pub fn start_as_planned(&self, factory: Factory, file: &Value) -> Result<Simulation, String> {
+        let days = (self.days, self.days_with_orders());
+        let lines = changes::planned_in(file);
+        let changes = changes::read(file, &lines, days, &self.whose)?;
+        let hiring = hiring::read(file, &lines, self.days, &self.whose)?;
+        self.start_with(changes, hiring, factory)
+    }
+
+    fn start_with(
+        &self,
+        changes: Vec<Change>,
+        hiring: Hiring,
+        factory: Factory,
+    ) -> Result<Simulation, String> {
+        self.start_of_a_boss(factory, changes, hiring, Vec::new())
     }
 }
 

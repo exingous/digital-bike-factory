@@ -2,6 +2,7 @@
 plays a week again from its Monday when somebody looks at it."""
 
 import dataclasses
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,17 @@ def with_hiring() -> Factory:
     return load_factory(WITH_EVERYTHING).model_copy(update={"hiring": soon})
 
 
+def around_the_clock_without_stock() -> Factory:
+    """Jobs go on from one week into the next, and a bike's material is paid when it is begun."""
+    factory = with_hiring()
+    hours = {"Morning": ("00:00", "12:00"), "Evening": ("12:00", "24:00")}
+    shifts = {
+        name: shift.model_copy(update=dict(zip(("start", "end"), hours[name], strict=True)))
+        for name, shift in factory.shifts.items()
+    }
+    return factory.model_copy(update={"stock": None, "shifts": shifts})
+
+
 def money_of_all(accounts: Any) -> tuple[object, ...]:
     """Everything that the accounts say, to the cent."""
     days = [(day.bikes, day.comes_in, day.goes_out) for day in accounts.days]
@@ -37,8 +49,17 @@ def money_of_all(accounts: Any) -> tuple[object, ...]:
     return accounts.totals, accounts.times, days, models, accounts.paid_days, accounts.bikes, sums
 
 
-@pytest.mark.parametrize("who", ["expert", "network"])
-def test_a_week_looked_at_again_and_all_together_are_as_with_everything_kept(who: str) -> None:
+@pytest.mark.parametrize(
+    ("who", "factory", "weeks"),
+    [
+        ("expert", with_hiring, 6),
+        ("network", with_hiring, 6),
+        ("expert", around_the_clock_without_stock, 4),
+    ],
+)
+def test_a_week_looked_at_again_and_all_together_are_as_with_everything_kept(
+    who: str, factory: Callable[[], Factory], weeks: int
+) -> None:
     rule: Rule = load_expert().rule
     if who == "network":  # random numbers, so it looks at every fact that there is
         rule = new_network(
@@ -53,7 +74,7 @@ def test_a_week_looked_at_again_and_all_together_are_as_with_everything_kept(who
             with_carts=True,
             with_reputation=True,
         )
-    runs = Runs(with_hiring(), "tuning")
+    runs = Runs(factory(), "tuning")
     # Somebody learns in it, people get faster, the boss buys and sells a machine, hires, lets go.
     changes = (
         "day 2: buy Welding station for row 4, column 8",
@@ -61,15 +82,16 @@ def test_a_week_looked_at_again_and_all_together_are_as_with_everything_kept(who
         "day 9: sell weld-2",
         "day 17: 3 fewer in the evening",
     )
-    full = dataclasses.replace(runs.long_run(3, 6), changes=changes).start()
+    full = dataclasses.replace(runs.long_run(3, weeks), changes=changes).start()
     full.play(rule)
-    start, _ = runs.long_start(3, 6, changes=changes)
+    start, _ = runs.long_start(3, weeks, changes=changes)
     years = Years(start, rule)
 
     log = full.log()
     # What ends after the last closing belongs to the last week.
-    for week in (6, 1, 2, 3, 4, 5):
-        of_the_week = [event for event in log if min(event.minute // A_WEEK, 5) == week - 1]
+    assert years.weeks == weeks
+    for week in (weeks, *range(1, weeks)):
+        of_the_week = [e for e in log if min(e.minute // A_WEEK, weeks - 1) == week - 1]
         assert len(of_the_week) > 1_000
         assert years.week(week).log() == of_the_week
 

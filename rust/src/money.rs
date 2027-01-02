@@ -58,16 +58,19 @@ pub struct Carried {
     inside: Vec<u64>,
     /// Who came and who left, see `note_team`.
     team: Vec<(u64, i64)>,
+    /// When the run closes.
+    closes: u64,
 }
 
 impl Carried {
-    pub fn new(machines: usize, orders: usize) -> Carried {
+    pub fn new(machines: usize, orders: usize, closes: u64) -> Carried {
         Carried {
             at_work: vec![AtWork::default(); machines],
             is_begun: Vec::new(),
             material_left: 0,
             inside: vec![0; orders],
             team: Vec::new(),
+            closes,
         }
     }
 
@@ -227,39 +230,26 @@ impl MoneyNumbers {
         ends: Ends,
         now: Option<u64>,
     ) -> Vec<Entry> {
-        let closes = ends.closes;
         let happened = log.partition_point(|event| now.is_none_or(|now| event.minute <= now));
-        let mut carried = Carried::new(factory.machine_steps.len(), finished.len());
-        let mut entries = self.of_the_work(factory, bikes, &log[..happened], now, &mut carried);
-        if factory.stock.is_some() {
-            let left = &mut carried.material_left;
-            entries.extend(of_the_stock(&log[..happened], left));
-            entries.push(material_left(*left, now.unwrap_or(closes)));
-        }
-        let ordered = || bikes.iter().filter(|bike| came[bike.number]);
-        for bike in ordered() {
-            let (end, late) = (finished[bike.number], minutes_late[bike.number]);
-            let days_late = late.div_ceil(factory.open_minutes);
-            entries.extend(self.of_the_customer(bike, end, days_late, ends, now));
-        }
-        if ends.by_the_clock && now.is_none() {
-            note_inside(&mut carried.inside, factory, bikes, log, &entries);
-            entries.extend(of_the_unfinished(&carried.inside, finished, closes));
-        }
+        let log = &log[..happened];
+        let closes = ends.closes;
         let (paid_until, _) = paid_until(bikes, came, finished, closes, ends.by_the_clock);
         let paid_until = paid_until.min(now.unwrap_or(closes));
-        let open_minutes = factory.open_minutes;
-        entries.extend(changes::entries(
-            changes,
-            &log[..happened],
+        let mut carried = Carried::new(factory.machine_steps.len(), finished.len(), closes);
+        // All at once, as a long run does it a part at a time.
+        let mut entries =
+            self.of_a_part(factory, changes, bikes, log, now, paid_until, &mut carried);
+        entries.extend(self.of_the_end(
+            factory,
+            bikes,
+            came,
+            finished,
+            minutes_late,
+            ends,
+            now,
             paid_until,
-            open_minutes,
+            &carried,
         ));
-        let mut team = Vec::new();
-        note_team(&mut team, &log[..happened]);
-        entries.extend(self.of_each_day(&team, paid_until, factory.open_minutes));
-        entries.extend(of_hiring(&log[..happened]));
-        entries.extend(of_the_seasonal_people(factory, &log[..happened], closes));
         if now.is_some() {
             for entry in &mut entries {
                 let is_unsold = entry.order.is_some_and(|order| finished[order].is_none());
@@ -269,33 +259,36 @@ impl MoneyNumbers {
         entries
     }
 
-    /// The entries of the next part of the log of a long run, in the order in which its parts come:
-    /// all that does not wait for the end.
+    /// The entries that a part of the log makes: all that does not wait for the end. A long run gives its
+    /// log a part at a time, in order; `entries` gives it all at once. `now`: as in `entries`. `until`: the
+    /// minute until which the run pays, which a long run does to its end.
+    // Clippy asks for 7 arguments at most. A struct only for this call would be longer.
+    #[allow(clippy::too_many_arguments)]
     pub fn of_a_part(
         &self,
         factory: &FactoryNumbers,
         changes: &[Change],
         bikes: &[Bike],
         part: &[Event],
-        closes: u64,
+        now: Option<u64>,
+        until: u64,
         carried: &mut Carried,
     ) -> Vec<Entry> {
-        let mut entries = self.of_the_work(factory, bikes, part, None, carried);
+        let mut entries = self.of_the_work(factory, bikes, part, now, carried);
         if factory.stock.is_some() {
             entries.extend(of_the_stock(part, &mut carried.material_left));
         }
         note_inside(&mut carried.inside, factory, bikes, part, &entries);
-        // A long run pays until its end.
         let open_minutes = factory.open_minutes;
-        entries.extend(changes::entries(changes, part, closes, open_minutes));
+        entries.extend(changes::entries(changes, part, until, open_minutes));
         entries.extend(of_hiring(part));
-        entries.extend(of_the_seasonal_people(factory, part, closes));
+        entries.extend(of_the_seasonal_people(factory, part, carried.closes));
         note_team(&mut carried.team, part);
         entries
     }
 
-    /// The other entries of a long run, after its last part. `finished` and `minutes_late` as in
-    /// `entries`.
+    /// The other entries, after the last part. `finished` and `minutes_late` as in `entries`, `until` as
+    /// in `of_a_part`.
     // Clippy asks for 7 arguments at most. A struct only for this call would be longer.
     #[allow(clippy::too_many_arguments)]
     pub fn of_the_end(
@@ -305,24 +298,27 @@ impl MoneyNumbers {
         came: &[bool],
         finished: &[Option<u64>],
         minutes_late: &[u64],
-        closes: u64,
+        ends: Ends,
+        now: Option<u64>,
+        until: u64,
         carried: &Carried,
     ) -> Vec<Entry> {
-        let ends = Ends {
-            closes,
-            by_the_clock: true,
-        };
         let mut entries = Vec::new();
         if factory.stock.is_some() {
-            entries.push(material_left(carried.material_left, closes));
+            entries.push(material_left(
+                carried.material_left,
+                now.unwrap_or(ends.closes),
+            ));
         }
         for bike in bikes.iter().filter(|bike| came[bike.number]) {
             let (end, late) = (finished[bike.number], minutes_late[bike.number]);
             let days_late = late.div_ceil(factory.open_minutes);
-            entries.extend(self.of_the_customer(bike, end, days_late, ends, None));
+            entries.extend(self.of_the_customer(bike, end, days_late, ends, now));
         }
-        entries.extend(of_the_unfinished(&carried.inside, finished, closes));
-        entries.extend(self.of_each_day(&carried.team, closes, factory.open_minutes));
+        if ends.by_the_clock && now.is_none() {
+            entries.extend(of_the_unfinished(&carried.inside, finished, ends.closes));
+        }
+        entries.extend(self.of_each_day(&carried.team, until, factory.open_minutes));
         entries
     }
 

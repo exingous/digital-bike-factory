@@ -6,7 +6,7 @@
 //! the same rule, from the same state, chooses the same.
 
 use crate::accounts::{Accounts, Adding};
-use crate::money::Carried;
+use crate::money::{Carried, Ends};
 use crate::reputation::MINUTES_PER_WEEK;
 use crate::rules::Rule;
 use crate::score::Summary;
@@ -33,7 +33,8 @@ impl Years {
         if !run.ends_by_the_clock() {
             return Err("only a long run is played week by week".into());
         }
-        let weeks = run.closes() / MINUTES_PER_WEEK + 1;
+        // Around the clock the run closes at a midnight that ends its last week: no week comes after it.
+        let weeks = run.closes().div_ceil(MINUTES_PER_WEEK);
         let mut books = Books::new(&run);
         let mut colour_changes = ColourChanges::default();
         let mut people = Vec::new();
@@ -135,7 +136,7 @@ impl Books {
         numbers.money.as_ref()?;
         let bikes = run.all_bikes();
         Some(Books {
-            carried: Carried::new(numbers.machine_steps.len(), bikes.len()),
+            carried: Carried::new(numbers.machine_steps.len(), bikes.len(), run.closes()),
             adding: Adding::new(numbers, bikes, run.closes()),
         })
     }
@@ -147,7 +148,9 @@ impl Books {
         };
         let (bikes, changes) = (&run.floor().bikes, run.changes());
         let closes = run.closes();
-        let entries = money.of_a_part(numbers, changes, bikes, events, closes, &mut self.carried);
+        // A long run pays until its end.
+        let carried = &mut self.carried;
+        let entries = money.of_a_part(numbers, changes, bikes, events, None, closes, carried);
         let used = events.iter().filter_map(|event| match event.what {
             What::Used(used) => Some((bikes[used.bike].number, used.amount as i64)),
             _ => None,
@@ -165,6 +168,11 @@ impl Books {
                 &came,
                 &finished,
                 &run.minutes_late(),
+                Ends {
+                    closes: run.closes(),
+                    by_the_clock: true,
+                },
+                None,
                 run.closes(),
                 &self.carried,
             );
