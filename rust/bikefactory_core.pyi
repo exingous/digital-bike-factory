@@ -507,6 +507,19 @@ def reckon_factory(
 ) -> tuple[list[tuple[str, int]], list[tuple[str, str, int]]]:
     """The machines and people that so many bikes a day need (src/open.rs)."""
 
+FITTED: list[tuple[str, float, float, float]]  # name, lowest, highest and start (src/weeks.rs)
+
+class InWeeks:
+    """The quick factory that thinks in weeks (src/weeks.rs)."""
+
+    def __init__(self, file: object, run: MadeUpRun) -> None: ...
+    def play(
+        self, plan: list[str], numbers: list[float] | None = None
+    ) -> tuple[float, float, float]:
+        """Profit a week, share of the finished bikes in time, and finished bikes.
+        `numbers`: instead of those of the expert rule, in the order of `FITTED`.
+        A ValueError says why a plan can't be."""
+
 def factory_fingerprint(factory: object) -> str:
     """Another one as soon as anything in the factory is another that can change a choice
     (src/fingerprint.rs). `factory` as `json` has read its file, without mistakes."""

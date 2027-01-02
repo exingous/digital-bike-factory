@@ -142,7 +142,9 @@ Added the same night: parts come in kinds, and what customers want moves slowly,
 Built in the night to 2026-12-31: orders that never stop, up to 3 years (E23-S01), hiring and letting go by number (E24-S01), 13 kinds of parts in an example factory (E27-S01), 12 different bikes in 3D, online (E27-S04), and on the page each kind of part on its own shelf, with what was bought
 this morning (E27-S03). What customers want moves slowly in an example factory, so it can be foreseen (E27-S02). A factory opens in an empty hall from its size, money and
 orders (E24-S02). Three years fit in the memory (E23-S02). The world changes without a word
-in an example factory: demand, prices, wages, large orders (E23-S03).
+in an example factory: demand, prices, wages, large orders (E23-S03). A quick factory in weeks plays three years in about 1 ms (E24-S03).
+**Learned on 2027-01-02:** over a year, no factory of a fixed size earns money with the expert rule (12 of 12 runs lose), and the small one of today about breaks even (+$569, -$23,116, -$12,558 a week). In the
+high season about 3,000 bikes are late, the reputation falls from 100 to about 20, and it takes most of a year to heal (kb/03).
 Runs of 26 weeks play already, but fill 729 MB, and the published network loses to the expert rule in 6 of 8 of them, because it learned on 3 weeks.
 
 What is done or ready: `python3 plan/story.py ready`. What each story changed: its PR.

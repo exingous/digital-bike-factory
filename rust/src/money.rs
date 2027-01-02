@@ -8,6 +8,7 @@ use crate::made_up::WORKING_DAYS;
 use crate::reputation::{MINUTES_PER_WEEK, Week};
 use crate::score::{open_minutes_between, open_minutes_until};
 use crate::simulator::{Event, What};
+use crate::value::Value;
 use crate::world::{AS_IN_THE_FILE, World};
 
 /// The money of the factory file, in cents.
@@ -223,6 +224,33 @@ impl Reason {
 }
 
 impl MoneyNumbers {
+    /// From what `numbers.rs` makes of a factory file, for whoever reads the file in Rust (`weeks.rs`).
+    pub fn of(money: &Value) -> MoneyNumbers {
+        let each = |name| money.at(name).list().iter().map(Value::whole).collect();
+        let late = money.at("late_order_costs_percent");
+        let day = money.at("each_day");
+        MoneyNumbers {
+            prices: each("prices"),
+            materials: each("materials"),
+            rush_order_pays_percent_more: money.at("rush_order_pays_percent_more").whole(),
+            late_order_costs_percent: LatePenalty {
+                each_day: late.at("each_day").whole(),
+                at_most: late.at("at_most").whole(),
+            },
+            paint_for_a_colour_change: money.at("paint_for_a_colour_change").whole(),
+            energy_for_a_machine_hour: money.at("energy_for_a_machine_hour").whole(),
+            repair_parts: each("repair_parts"),
+            hour_of_work_after_the_shift: money.at("hour_of_work_after_the_shift").whole(),
+            conversion_of_a_machine: money.at("conversion_of_a_machine").whole(),
+            each_day: EachDay {
+                wages: day.at("wages").whole(),
+                rent: day.at("rent").whole(),
+                wear_of_the_machines: day.at("wear_of_the_machines").whole(),
+                insurance_and_office: day.at("insurance_and_office").whole(),
+            },
+        }
+    }
+
     /// Every amount of a run that is over, or what is true at the minute `now` of it: then nothing that
     /// happens later is looked at. Most amounts count at the moment when it happens. Only wages, rent
     /// and the other costs of each day grow minute by minute, and the penalty of a late order by the
