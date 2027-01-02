@@ -393,6 +393,8 @@ fn numbers_of(part: &Kind) -> Vec<&'static str> {
 
 fn unknown_sources(place: &str, part: &Value, format: &Kind, found: &mut Found) {
     let (mut said, mut numbers) = (part.at("where_from").names(), numbers_of(format));
+    // The rules of patience may be left out (D-081).
+    numbers.retain(|name| *name != "patience" || part.at("patience").is_there());
     let needed = numbers.join(", ");
     said.sort();
     numbers.sort();

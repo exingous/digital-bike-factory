@@ -11,6 +11,8 @@
 //! - **The last who came leaves first**, on the morning when it is asked, and is paid so many weeks of wages.
 //!   Whoever is needed so that the shift can still do a step stays. Who is how fast plays no part.
 //!   Seasonal people are not let go: they are asked for week by week (D-073).
+//! - **Patience** (D-081), where the file says `patience`: whoever has let somebody go hires nobody for so
+//!   many weeks, and whoever has hired lets nobody go for as long. Many let go within a few weeks are paid more.
 //!
 //! The simulator has no names. A new person is one more at the end of its list of workers, and
 //! `newcomers` says what to call them.
@@ -19,6 +21,7 @@ use crate::check::minute;
 use crate::factory::{Factory, MINUTES_PER_DAY, Shift, Worker};
 use crate::floor::Floor;
 use crate::illness::{Illness, IllnessNumbers, illnesses};
+use crate::made_up::WORKING_DAYS;
 use crate::numbers::opens;
 use crate::value::Value;
 
@@ -34,6 +37,81 @@ pub struct HiringRules {
     pub weeks_of_wages_to_leave: u64,
     /// What an hour of a worker costs.
     pub price_of_an_hour: u64,
+    /// `None`: hire and let go at any time.
+    pub patience: Option<Patience>,
+}
+
+/// Rules of the game for everybody who decides (D-081): they say what can't be done, never what is wise.
+#[derive(Clone, Copy, Debug)]
+pub struct Patience {
+    /// Whoever has let somebody go hires nobody for so many weeks, and the other way round.
+    pub weeks: u64,
+    /// The director is asked about people in the first week, and then in every so many-th.
+    pub weeks_between_looks: u64,
+    /// With so many or more let go `within_weeks`, each of them is paid `weeks_of_wages_if_many`.
+    pub many_leave: usize,
+    pub within_weeks: u64,
+    pub weeks_of_wages_if_many: u64,
+}
+
+/// What the rules of patience remember of a run. Weeks count from 0.
+#[derive(Clone, Default)]
+pub struct Past {
+    hired: Option<u64>,
+    let_go: Option<u64>,
+    /// Those let go lately: the week, their wages of a day, and for how many weeks of wages they were paid.
+    left: Vec<(u64, u64, u64)>,
+}
+
+impl Past {
+    /// The first week in which somebody can be hired.
+    pub fn may_hire_from(&self, rules: &HiringRules) -> u64 {
+        let wait = |patience: Patience| self.let_go.map(|week| week + patience.weeks);
+        rules.patience.and_then(wait).unwrap_or(0)
+    }
+
+    /// The first week in which somebody can be let go.
+    pub fn may_let_go_from(&self, rules: &HiringRules) -> u64 {
+        let wait = |patience: Patience| self.hired.map(|week| week + patience.weeks);
+        rules.patience.and_then(wait).unwrap_or(0)
+    }
+
+    /// Somebody is asked for, who may start much later.
+    pub fn hire(&mut self, week: u64) {
+        self.hired = Some(week);
+    }
+
+    /// Somebody is let go. What is paid now, in cents: the wages of some weeks for this one, and, if this
+    /// one makes them many, what those before have not been paid.
+    pub fn let_go(&mut self, week: u64, a_day: u64, rules: &HiringRules) -> u64 {
+        self.let_go = Some(week);
+        let mut weeks = rules.weeks_of_wages_to_leave;
+        let mut to_those_before = 0;
+        if let Some(patience) = rules.patience {
+            self.left
+                .retain(|&(left, ..)| week < left + patience.within_weeks);
+            if self.left.len() + 1 >= patience.many_leave {
+                weeks = weeks.max(patience.weeks_of_wages_if_many);
+                for (_, a_day, paid) in &mut self.left {
+                    to_those_before += weeks.saturating_sub(*paid) * WORKING_DAYS * *a_day;
+                    *paid = weeks.max(*paid);
+                }
+            }
+            self.left.push((week, a_day, weeks));
+        }
+        weeks * WORKING_DAYS * a_day + to_those_before
+    }
+}
+
+/// Why it can't be done yet, and from which day it can. `from`: a week, from 0.
+pub fn too_soon(request: &Request, from: u64, rules: &HiringRules) -> String {
+    let weeks = rules.patience.map_or(0, |it| it.weeks);
+    let (done, not) = match request {
+        Request::Hire { .. } => ("let somebody go", "hires nobody"),
+        Request::LetGo { .. } => ("hired somebody", "lets nobody go"),
+    };
+    let day = from * WORKING_DAYS + 1;
+    format!("whoever has {done} {not} for {weeks} weeks: not before day {day}")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -131,6 +209,16 @@ pub fn rules(file: &Value) -> Option<HiringRules> {
         other_steps: rules.at("other_steps").whole() as usize,
         weeks_of_wages_to_leave: rules.at("weeks_of_wages_to_leave").whole(),
         price_of_an_hour: cents(wages.at("worker")),
+        patience: rules.at("patience").is_there().then(|| {
+            let of = |name| rules.at("patience").at(name).whole();
+            Patience {
+                weeks: of("weeks"),
+                weeks_between_looks: of("weeks_between_looks").max(1),
+                many_leave: of("many_leave") as usize,
+                within_weeks: of("within_weeks"),
+                weeks_of_wages_if_many: of("weeks_of_wages_if_many"),
+            }
+        }),
     })
 }
 
@@ -168,11 +256,31 @@ pub fn planned(file: &Value, lines: &[String], days: u64) -> Result<Vec<(u64, Re
                 understand(file, what.trim()).map(|request| ((day - 1) * MINUTES_PER_DAY, request))
             }
         };
-        let request = request.map_err(|why| format!("\"{line}\": {why}"))?;
-        planned.push(request);
+        let (minute, request) = request.map_err(|why| format!("\"{line}\": {why}"))?;
+        planned.push((minute, request, line));
     }
-    planned.sort_by_key(|&(minute, _)| minute); // of the same day: as in the list
-    Ok(planned)
+    planned.sort_by_key(|&(minute, ..)| minute); // of the same day: as in the list
+    if let Some(rules) = rules(file) {
+        let mut past = Past::default();
+        for &(minute, request, line) in &planned {
+            let week = minute / MINUTES_PER_DAY / WORKING_DAYS;
+            let from = match request {
+                Request::Hire { .. } => past.may_hire_from(&rules),
+                Request::LetGo { .. } => past.may_let_go_from(&rules),
+            };
+            if week < from {
+                return Err(format!("\"{line}\": {}", too_soon(&request, from, &rules)));
+            }
+            match request {
+                Request::Hire { .. } => past.hire(week),
+                Request::LetGo { .. } => _ = past.let_go(week, 0, &rules),
+            }
+        }
+    }
+    let without_line = planned.into_iter();
+    Ok(without_line
+        .map(|(minute, request, _)| (minute, request))
+        .collect())
 }
 
 /// Like the illnesses of those in the file, which stay as they are.

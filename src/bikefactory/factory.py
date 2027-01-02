@@ -455,6 +455,16 @@ class Lessons(_Record):
     where_from: Frozen[Name]
 
 
+class Patience(_Record):
+    """Nobody is hired and let go week after week (D-081). rust/src/hiring.rs has the rules."""
+
+    weeks: int  # after letting go, no hire for so long, and the other way round
+    weeks_between_looks: int  # the director is asked about people in one week of so many
+    many_leave: int  # with so many let go within_weeks, each is paid weeks_of_wages_if_many
+    within_weeks: int
+    weeks_of_wages_if_many: int
+
+
 class Hiring(_Record):
     """People can be hired during a run (D-078). rust/src/hiring.rs has the rules."""
 
@@ -462,6 +472,7 @@ class Hiring(_Record):
     weeks_until_start: int
     other_steps: int  # that somebody new knows, beside the one asked for
     weeks_of_wages_to_leave: int  # that somebody who is let go is paid
+    patience: Patience | None = None
     # One for each entry above: "invented", or where it was found.
     where_from: Frozen[Name]
 

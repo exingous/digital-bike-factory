@@ -366,6 +366,8 @@ pub struct Simulation {
     asked: usize,
     /// Those who are hired and not there yet, the first to come first: the minute, the step, the shift.
     to_start: Vec<(u64, usize, Shift)>,
+    /// What the rules of patience remember (D-081).
+    past: hiring::Past,
     /// The weeks and shifts for which somebody still has to say how many seasonal people come. The
     /// first one is asked about now.
     to_plan: Vec<WeekOfShift>,
@@ -634,6 +636,7 @@ impl Simulation {
             shifts_end: false,
             asked: 0,
             to_start: Vec::new(),
+            past: hiring::Past::default(),
             to_plan: Vec::new(),
             to_buy: Vec::new(),
             asks_about_carts: false,
@@ -1161,6 +1164,17 @@ impl Simulation {
     /// weeks later. `hiring.rs` says who comes. For the plan of the boss, and later for a method.
     pub fn hire(&mut self, people: usize, step: usize, shift: Shift) -> Result<(), String> {
         let rules = self.inputs.hiring.rules.ok_or("nobody can be hired here")?;
+        let week = self.floor.now / MINUTES_PER_WEEK;
+        let from = self.past.may_hire_from(&rules);
+        if week < from {
+            let request = Request::Hire {
+                people,
+                step,
+                shift,
+            };
+            return Err(hiring::too_soon(&request, from, &rules));
+        }
+        self.past.hire(week);
         let morning = self.floor.now - self.floor.now % MINUTES_PER_DAY;
         let starts = morning + rules.weeks_until_start * MINUTES_PER_WEEK;
         self.to_start.extend(vec![(starts, step, shift); people]);
@@ -1182,6 +1196,11 @@ impl Simulation {
             .hiring
             .rules
             .ok_or("nobody can be let go here")?;
+        let from = self.past.may_let_go_from(&rules);
+        if self.floor.now / MINUTES_PER_WEEK < from {
+            let request = Request::LetGo { people, shift };
+            return Err(hiring::too_soon(&request, from, &rules));
+        }
         for left in 0..people {
             let factory = &self.inputs.factory;
             let Some(worker) = hiring::who_leaves(factory, &self.floor, shift) else {
@@ -1855,7 +1874,8 @@ impl Simulation {
             .iter_mut()
             .for_each(|week| week[worker] = false);
         self.floor.has_left[worker] = true;
-        let paid = rules.weeks_of_wages_to_leave * WORKING_DAYS * a_day;
+        let week = self.floor.now / MINUTES_PER_WEEK;
+        let paid = self.past.let_go(week, a_day, &rules);
         self.record(What::Leaves {
             worker,
             a_day,

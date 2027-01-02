@@ -9,7 +9,7 @@ from pathlib import Path
 
 import bikefactory_core
 
-from bikefactory.factory import Factory
+from bikefactory.factory import Factory, Hiring
 from bikefactory.money import (
     BY_CHOICE,
     EVERY_DAY,
@@ -140,6 +140,16 @@ def _seasonal(factory: Factory) -> dict[str, str]:
     }
 
 
+def _if_many_leave(hiring: Hiring) -> str:
+    patience = hiring.patience
+    if patience is None:
+        return ""
+    return (
+        f"; {patience.weeks_of_wages_if_many} weeks if {patience.many_leave} or more leave within "
+        f"{patience.within_weeks} weeks"
+    )
+
+
 def _hiring(factory: Factory) -> dict[str, str]:
     if factory.hiring is None:
         return {}
@@ -148,7 +158,8 @@ def _hiring(factory: Factory) -> dict[str, str]:
     return {
         "Hiring": f"{cost} for each person, when asked. They start {hiring.weeks_until_start} "
         "weeks later",
-        "Leaving": f"{hiring.weeks_of_wages_to_leave} weeks of wages, to each one who is let go",
+        "Leaving": f"{hiring.weeks_of_wages_to_leave} weeks of wages, to each one who is let go"
+        + _if_many_leave(hiring),
     }
 
 
