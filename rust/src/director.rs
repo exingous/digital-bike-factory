@@ -462,9 +462,9 @@ pub struct HandRule {
     pub weeks_kept: f64,
     /// Sell and let go nothing before it has seen so many weeks: a season that is quiet now comes back.
     pub weeks_to_shrink: usize,
-    /// Move a machine when that saves more than this share of its way, and its step is not full. Never: no
-    /// number from 0 to 0.5 earned anything on the 8 tuning factories (moving at 0.15: +119 ± 2,228 a week,
-    /// at 0.3: -293 ± 815).
+    /// Move a machine when that saves more than this share of its way, and its step is not full. Never: from
+    /// 0 to 0.5, no number earned clearly more on the 8 tuning factories (a week, against never: at 0.15
+    /// -319 ± 479, at 0.3 +195 ± 314).
     pub move_above: f64,
 }
 
