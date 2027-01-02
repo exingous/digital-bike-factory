@@ -5,7 +5,7 @@ from collections import Counter
 from typing import TYPE_CHECKING
 
 from bikefactory.factory import Factory
-from bikefactory.money import cents, money_of
+from bikefactory.money import Reason, cents, money_of
 from bikefactory.money_report import model_by_model, who_came, whole_run
 from bikefactory.orders import MINUTES_PER_DAY, WORKING_DAYS
 from bikefactory.report import how_the_score_counts, lateness, wages_go_on_until
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 LISTED_WEEKS = 13
 WEEKS_OF_A_QUARTER = 13
 # What is still there when the run ends. It is counted then, and no day or quarter has earned it.
-_STILL_THERE = (
+_STILL_THERE: tuple[Reason, ...] = (
     "material left",
     "unfinished bikes",
     "worth of a bought machine",
