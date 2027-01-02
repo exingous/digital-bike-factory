@@ -133,6 +133,7 @@ mod bikefactory_core {
     use crate::training_file::{self, FactoryToLearn};
     use crate::value::Value;
     use crate::waiting::Person;
+    use crate::weeks;
     use crate::what_if::{self, Weeks};
     use crate::who_can::{self, Chooser};
     use crate::world;
@@ -1149,6 +1150,32 @@ mod bikefactory_core {
                 _ => None,
             });
             bought.collect()
+        }
+    }
+
+    #[pymodule_export]
+    const FITTED: [(&str, f64, f64, f64); 6] = weeks::FITTED;
+
+    /// The quick factory that thinks in weeks (`weeks.rs`), with a factory file and the orders of a long run.
+    #[pyclass]
+    struct InWeeks(weeks::InWeeks);
+
+    #[pymethods]
+    impl InWeeks {
+        #[new]
+        fn new(file: Value, run: &MadeUpRun) -> PyResult<InWeeks> {
+            let made = weeks::InWeeks::new(&file, &run.0).map_err(PyValueError::new_err)?;
+            Ok(InWeeks(made))
+        }
+
+        /// Profit a week, share of the finished bikes in time, and finished bikes. `numbers`: instead of
+        /// those of the expert rule, in the order of `FITTED`.
+        #[pyo3(signature = (plan, numbers=None))]
+        fn play(&self, plan: Vec<String>, numbers: Option<Vec<f64>>) -> PyResult<(f64, f64, f64)> {
+            let plan = self.0.plan(&plan).map_err(PyValueError::new_err)?;
+            let fitted = numbers.map_or(weeks::EXPERT_RULE, |it| weeks::Fitted::of(&it));
+            let played = self.0.play(&plan, &fitted);
+            Ok((played.profit_a_week, played.on_time, played.bikes_done))
         }
     }
 

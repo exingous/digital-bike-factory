@@ -120,23 +120,30 @@ fn shift_called(file: &Value, name: &str) -> Shift {
     }
 }
 
+/// The part of the factory file about hiring. `None`: nobody can be hired or let go.
+pub fn rules(file: &Value) -> Option<HiringRules> {
+    let rules = file.at("hiring");
+    let wages = file.at("money").at("wages_an_hour");
+    let cents = |value: &Value| (value.number() * 100.0).round() as u64;
+    rules.is_there().then(|| HiringRules {
+        price_of_a_hire: cents(rules.at("cost_to_hire")),
+        weeks_until_start: rules.at("weeks_until_start").whole(),
+        other_steps: rules.at("other_steps").whole() as usize,
+        weeks_of_wages_to_leave: rules.at("weeks_of_wages_to_leave").whole(),
+        price_of_an_hour: cents(wages.at("worker")),
+    })
+}
+
 /// The sentences about people among `lines`, like "day 6: hire 3 for Weld in the morning", for a run of so
 /// many `days`. The others are about machines (changes.rs). `whose` luck it is that the new people are ill by.
 ///
 /// An error says which sentence can't be done, and why.
 pub fn read(file: &Value, lines: &[String], days: u64, whose: &str) -> Result<Hiring, String> {
-    let mut hiring = Hiring::default();
-    let rules = file.at("hiring");
-    if rules.is_there() {
-        let money = file.at("money");
-        let cents = |value: &Value| (value.number() * 100.0).round() as u64;
-        hiring.rules = Some(HiringRules {
-            price_of_a_hire: cents(rules.at("cost_to_hire")),
-            weeks_until_start: rules.at("weeks_until_start").whole(),
-            other_steps: rules.at("other_steps").whole() as usize,
-            weeks_of_wages_to_leave: rules.at("weeks_of_wages_to_leave").whole(),
-            price_of_an_hour: cents(money.at("wages_an_hour").at("worker")),
-        });
+    let mut hiring = Hiring {
+        rules: rules(file),
+        ..Hiring::default()
+    };
+    if hiring.rules.is_some() {
         hiring.illnesses = illnesses_of_new(file, days, whose);
     }
     hiring.planned = planned(file, lines, days)?;
@@ -189,6 +196,24 @@ fn illnesses_of_new(file: &Value, days: u64, whose: &str) -> Vec<Illness> {
     all
 }
 
+/// The steps of somebody who is new and is taken for `step`, of `count` steps. `needed`: does this step go
+/// with it? `know`: how many of the shift know it?
+pub fn steps_of_new(
+    step: usize,
+    count: usize,
+    needed: impl Fn(usize) -> bool,
+    know: impl Fn(usize) -> usize,
+    others: usize,
+) -> Vec<usize> {
+    let mut steps: Vec<usize> = (0..count).collect();
+    // The one asked for first, then what goes with it, then those that the fewest know. Of equal ones the
+    // earlier step.
+    steps.sort_by_key(|&one| (one != step, !needed(one), know(one)));
+    let goes_with_it = steps.iter().filter(|&&one| needed(one)).count();
+    steps.truncate((1 + others).max(goes_with_it));
+    steps
+}
+
 /// What somebody new for this step and shift can do, for each step: at `speed`, or not at all. That is the
 /// step asked for, every step without which a machine can't be worked at for it, and `others` steps in all if
 /// there is room.
@@ -217,13 +242,9 @@ pub fn skills_of_new(
                 in_one_go && steps.contains(&step) && steps.contains(&one)
             })
     };
-    let mut steps: Vec<usize> = (0..factory.numbers.places.len()).collect();
-    // The one asked for first, then what goes with it, then those that the fewest know. Of equal ones the
-    // earlier step.
-    steps.sort_by_key(|&one| (one != step, !needed(one), know(one)));
-    let goes_with_it = steps.iter().filter(|&&one| needed(one)).count();
-    let mut speeds = vec![None; steps.len()];
-    for &step in steps.iter().take((1 + others).max(goes_with_it)) {
+    let count = factory.numbers.places.len();
+    let mut speeds = vec![None; count];
+    for step in steps_of_new(step, count, needed, know, others) {
         speeds[step] = Some(speed);
     }
     Worker { shift, speeds }
@@ -256,15 +277,31 @@ pub fn who_leaves(factory: &Factory, floor: &Floor, shift: Shift) -> Option<usiz
             its_step == step && able - usize::from(is_one_less()) >= factory.people_needed(place)
         })
     };
-    let can_go = |&one: &usize| {
+    let can_go = |one: usize| {
         (0..factory.numbers.places.len()).all(|step| {
-            let is_still_known = || team.iter().any(|&other| other != one && knows(other, step));
             let keeps_it_running = || !is_run(step, None) || is_run(step, Some(one));
-            (!knows(one, step) || is_still_known()) && keeps_it_running()
+            !knows(one, step) || keeps_it_running()
         })
     };
+    last_who_can_go(&team, factory.numbers.places.len(), knows, can_go)
+}
+
+/// Of the team, in the order in which they came: the last one whose steps the others know too, and who `can_go`.
+pub fn last_who_can_go(
+    team: &[usize],
+    steps: usize,
+    knows: impl Fn(usize, usize) -> bool,
+    can_go: impl Fn(usize) -> bool,
+) -> Option<usize> {
+    let is_spare = |one: usize| {
+        let is_still_known = |step| team.iter().any(|&other| other != one && knows(other, step));
+        (0..steps).all(|step| !knows(one, step) || is_still_known(step))
+    };
     // The later the place, the later that person came.
-    team.iter().rev().copied().find(can_go)
+    team.iter()
+        .rev()
+        .copied()
+        .find(|&one| is_spare(one) && can_go(one))
 }
 
 impl Factory {

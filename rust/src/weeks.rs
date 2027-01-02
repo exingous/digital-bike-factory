@@ -1,0 +1,816 @@
+//! A second, quick factory that goes week by week (D-078): a director will practise in it millions of times,
+//! long before a plan is played in the real one. It takes a factory file, the orders of a long run
+//! (`long_run.rs`) and a plan in the sentences of the real one, and says what a week earns.
+//!
+//! Prices, wages, late costs, reputation, delivery weeks and who is hired or let go are those of the real
+//! factory: the same functions are asked. What is rough is the floor. Each week:
+//!
+//! - **Orders** come if the reputation is high enough. They wait as one backlog, by the day when they are due.
+//! - **Work**: each step has the minutes that its machines and the people who know it can give in the week,
+//!   shift by shift. A breakdown and illness take their average share. Where the factory may convert
+//!   machines, idle ones of a family help a busy step of it.
+//! - **Who is served**: bikes that are still in time, the most urgent first, then the late ones. A bike is
+//!   finished as far as the fullest of its steps allows.
+//! - **Money**: a finished bike brings its price less its material, energy and what it costs late. What
+//!   is not finished at the end only costs what its delay costs: its material counts as money, as in the
+//!   real factory. Wages, rent, machines and people cost as there.
+//!
+//! What the floor really does is in a few fitted numbers (`Fitted`), measured with one kind of floor.
+//! Left out: who knows how fast anybody is, lessons (new people are as fast as the others from their first
+//! day), kinds of parts and surprises. Large machines count like ordinary ones.
+
+use crate::changes::{self, Change, Doing, Now};
+use crate::factory::{MINUTES_PER_DAY, Order};
+use crate::hiring::{self, HiringRules, Request};
+use crate::made_up::{MadeUpRun, WORKING_DAYS};
+use crate::money::{self, MoneyNumbers};
+use crate::numbers;
+use crate::reputation::ReputationRules;
+use crate::simulator::Event;
+use crate::value::Value;
+use std::collections::BTreeMap;
+
+/// The numbers that stand for a floor, and whose floor was measured (`research_notes/weeks/`).
+#[derive(Clone, Copy)]
+pub struct Fitted {
+    pub floor: &'static str,
+    /// This share of the paid time of people becomes work: the rest is waiting, walking and changing over.
+    pub people_at_work: f64,
+    /// This share of the time of a machine that is not broken can be used.
+    pub machines_at_work: f64,
+    /// This share of the idle time of a family of machines goes to the step of it that has too much to do.
+    pub idle_converted: f64,
+    /// This share of the bikes that are ordered in a week can be finished in that week.
+    pub done_in_the_same_week: f64,
+    /// A bike costs so many dollars beside material and energy: colour changes, conversions, overtime and
+    /// urgent repairs.
+    pub other_costs_of_a_bike: f64,
+    /// Material limits the bikes of a week, because what is on its way takes room in the warehouse too: so
+    /// much of what the warehouse would feed if each material came just as it is used up.
+    pub material_at_work: f64,
+}
+
+/// The expert rule with the settings of `data/expert-rule-with-everything.json`, fitted on 120 made-up
+/// factories with `research_notes/weeks/weeks.py fit`.
+pub const EXPERT_RULE: Fitted = Fitted {
+    floor: "expert rule",
+    people_at_work: 0.80,
+    machines_at_work: 0.96,
+    idle_converted: 1.0,
+    done_in_the_same_week: 0.78,
+    other_costs_of_a_bike: 16.6,
+    material_at_work: 0.84,
+};
+
+/// Each fitted number, in the order of `Fitted`: its name, its lowest and highest value, and where a fit
+/// starts.
+pub const FITTED: [(&str, f64, f64, f64); 6] = [
+    ("people_at_work", 0.5, 1.0, 0.85),
+    ("machines_at_work", 0.5, 1.0, 0.85),
+    ("idle_converted", 0.0, 1.0, 0.5),
+    ("done_in_the_same_week", 0.0, 1.0, 0.5),
+    ("other_costs_of_a_bike", 0.0, 40.0, 5.0),
+    ("material_at_work", 0.4, 2.0, 1.0),
+];
+
+impl Fitted {
+    /// `numbers` in the order of `FITTED`.
+    pub fn of(numbers: &[f64]) -> Fitted {
+        let at = |place: usize| numbers.get(place).copied().unwrap_or(FITTED[place].3);
+        Fitted {
+            floor: "a fit",
+            people_at_work: at(0),
+            machines_at_work: at(1),
+            idle_converted: at(2),
+            done_in_the_same_week: at(3),
+            other_costs_of_a_bike: at(4),
+            material_at_work: at(5),
+        }
+    }
+}
+
+/// A factory and its orders, read once: then any number of plans can be played in it.
+pub struct InWeeks {
+    file: Value,
+    whose: String,
+    weeks: u64,
+    open_minutes: u64,
+    /// Minutes of work at each step, of each model.
+    minutes: Vec<Vec<f64>>,
+    /// The orders of each week.
+    orders: Vec<Vec<Ordered>>,
+    /// What a week brings, in percent of usual.
+    levels: Vec<u64>,
+    machines: Vec<usize>,
+    families: Vec<Vec<usize>>,
+    people: Vec<Person>,
+    money: MoneyNumbers,
+    reputation: Option<ReputationRules>,
+    hiring: Option<HiringRules>,
+    /// Share of the days that a person is ill.
+    ill: f64,
+    /// Share of the opening time that a machine is broken.
+    broken: f64,
+    /// What the parts of the repairs of one machine cost in a day, in cents.
+    repair_parts_a_day: f64,
+    /// Bikes of a week that the warehouse would feed, if each material came just as it is used up. Without
+    /// stock: no end.
+    bikes_of_material: f64,
+}
+
+/// The bikes of one model that are ordered in one week and due on one day. So many orders are added up once,
+/// and not in every play.
+struct Ordered {
+    model: usize,
+    due_day: usize,
+    /// One for each order, the lowest need of a reputation first.
+    up_to: Vec<UpTo>,
+}
+
+/// The reputation that an order needs, and the bikes and cents of all orders up to it.
+#[derive(Clone, Copy)]
+struct UpTo {
+    needs: f64,
+    bikes: f64,
+    sales: f64,
+}
+
+impl Ordered {
+    /// The bikes that come with this reputation, and what they bring.
+    fn with(&self, reputation: f64) -> (f64, f64) {
+        let come = self
+            .up_to
+            .partition_point(|order| order.needs <= reputation);
+        let last = come.checked_sub(1).map(|last| self.up_to[last]);
+        last.map_or((0.0, 0.0), |last| (last.bikes, last.sales))
+    }
+}
+
+#[derive(Clone)]
+struct Person {
+    /// Minutes after the opening.
+    shift: (u64, u64),
+    /// Of each step: 0 if this person doesn't know it.
+    speeds: Vec<f64>,
+}
+
+/// What is to be done with one plan: the sentences, read as the real factory reads them.
+pub struct Plan {
+    changes: Vec<Change>,
+    people: Vec<(u64, Request)>,
+}
+
+/// A plan that has been played. Money in the currency of the file.
+pub struct Played {
+    pub profit_a_week: f64,
+    /// Share of the finished bikes that were out in time.
+    pub on_time: f64,
+    pub bikes_done: f64,
+}
+
+/// The bikes that are due on one day and not finished, of each model.
+#[derive(Clone, Default)]
+struct Due {
+    bikes: Vec<f64>,
+    /// Of them, ordered this week.
+    new: Vec<f64>,
+    /// What all of them bring, in cents.
+    sales: Vec<f64>,
+}
+
+impl Due {
+    /// How many of each model could be built in this week, of which `same_week` of the new ones.
+    fn ready(&self, same_week: f64) -> impl Iterator<Item = f64> + '_ {
+        let of_each = self.bikes.iter().zip(&self.new);
+        of_each.map(move |(bikes, new)| bikes - new * (1.0 - same_week))
+    }
+}
+
+impl InWeeks {
+    /// `run`: a long one, of whole weeks (`long_run.rs`).
+    pub fn new(file: &Value, run: &MadeUpRun) -> Result<InWeeks, String> {
+        let numbers = numbers::of_factory(file);
+        if !numbers.at("money").is_there() {
+            return Err("the factory file needs `money`".into());
+        }
+        let Some(levels) = run.seasons_of_weeks.clone() else {
+            return Err("only a long run goes week by week".into());
+        };
+        let money = MoneyNumbers::of(numbers.at("money"));
+        let open_minutes = numbers.at("open_minutes").whole();
+        let steps = file.at("steps").list().len();
+        let each_step = |list: &Value| -> Vec<f64> {
+            let all = list.list().iter().map(Value::number);
+            all.chain(std::iter::repeat(0.0)).take(steps).collect()
+        };
+        let mut machines = vec![0; steps];
+        for step in numbers.at("machine_steps").list() {
+            machines[step.whole() as usize] += 1;
+        }
+        let person = |worker: &Value| Person {
+            shift: (
+                worker.at("shift").at("start").whole(),
+                worker.at("shift").at("end").whole(),
+            ),
+            speeds: each_step(worker.at("speeds")),
+        };
+        let families = numbers.at("conversions").at("families").list().iter();
+        let families = families
+            .map(|family| family.list().iter().map(|step| step.whole() as usize))
+            .map(Iterator::collect);
+        let reputation = Some(numbers.at("reputation")).filter(|rules| rules.is_there());
+        let reputation = reputation.map(|rules| ReputationRules {
+            starts_at: rules.at("starts_at").number(),
+            falls_if_all_are_late: rules.at("falls_if_all_are_late").number(),
+            rises_if_none_is_late: rules.at("rises_if_none_is_late").number(),
+            bikes_per_day: rules.at("bikes_per_day").whole(),
+        });
+        // The average breakdowns of a day, spread over the machines of the file.
+        let luck = numbers::of_luck(file);
+        let number_of_machines = machines.iter().sum::<usize>().max(1) as f64;
+        let (mut lost, mut parts) = (0.0, 0.0);
+        for (size, about) in luck.at("breakdowns").list().iter().enumerate() {
+            let middle = |name| about.at(name).list().iter().map(Value::number).sum::<f64>() / 2.0;
+            let a_day = about.at("average_per_day").number() / number_of_machines;
+            lost += a_day * (middle("hands_on_minutes") + middle("wait_for_part_minutes"));
+            parts += a_day * money.repair_parts.get(size).copied().unwrap_or(0) as f64;
+        }
+
+        let weeks = run.days / WORKING_DAYS;
+        let orders = by_week(run, weeks, &money);
+        let minutes = numbers.at("base_minutes").list().iter();
+        Ok(InWeeks {
+            file: file.clone(),
+            whose: run.whose.clone(),
+            weeks,
+            open_minutes,
+            minutes: minutes.map(each_step).collect(),
+            orders,
+            levels,
+            machines,
+            families: families.collect(),
+            people: numbers.at("workers").list().iter().map(person).collect(),
+            reputation,
+            hiring: hiring::rules(file),
+            ill: file.at("illness").at("days_a_year").number() / (52 * WORKING_DAYS) as f64,
+            broken: (lost / open_minutes as f64).min(0.9),
+            repair_parts_a_day: parts,
+            bikes_of_material: bikes_of_material(file),
+            money,
+        })
+    }
+
+    /// The sentences of a plan, checked like those of the real factory.
+    pub fn plan(&self, sentences: &[String]) -> Result<Plan, String> {
+        let days = self.weeks * WORKING_DAYS;
+        let changes = changes::read(&self.file, sentences, (days, days), &self.whose)?;
+        let people = hiring::planned(&self.file, sentences, days)?;
+        Ok(Plan { changes, people })
+    }
+
+    pub fn play(&self, plan: &Plan, fitted: &Fitted) -> Played {
+        let days = (self.weeks * WORKING_DAYS) as usize;
+        let steps = self.machines.len();
+        let models = self.minutes.len();
+        let mut reputation = self.reputation.as_ref().map_or(100.0, |it| it.starts_at);
+        // By the day when they are due. Nothing is due more than a few weeks after the last order.
+        let mut backlog = vec![Due::default(); days + 40];
+        let weeks = self.weeks as usize + 8;
+        let (mut due_in_week, mut in_time_in_week) = (vec![0.0; weeks], vec![0.0; weeks]);
+        // The days of the backlog that have ever had bikes: from the oldest one with bikes to the last one.
+        // Only those are looked at, which keeps a play quick.
+        let (mut oldest, mut end) = (0, 0);
+
+        let mut people = self.people.clone();
+        let mut groups = grouped(&people);
+        let mut newcomers: Vec<(u64, Request)> = Vec::new(); // the week when they start
+        let mut requests = plan.people.iter().peekable();
+        let (mut cents, mut done_bikes, mut bikes_in_time) = (0.0, 0.0, 0.0);
+        // The pay of those who were hired, less that of those who left, in cents until the end.
+        let mut more_wages = 0.0;
+        for week in 0..self.weeks as usize {
+            let monday = week * WORKING_DAYS as usize;
+            if let Some(rules) = &self.reputation
+                && week > 0
+            {
+                let late: f64 = due_in_week[week - 1] - in_time_in_week[week - 1];
+                reputation = rules.after(reputation, late.round() as u64, self.levels[week - 1]);
+            }
+            for order in &self.orders[week] {
+                let (bikes, sales) = order.with(reputation);
+                if bikes <= 0.0 {
+                    continue;
+                }
+                let due = order.due_day.min(backlog.len() - 1);
+                let its = &mut backlog[due];
+                if its.bikes.is_empty() {
+                    its.bikes = vec![0.0; models];
+                    its.new = vec![0.0; models];
+                    its.sales = vec![0.0; models];
+                }
+                its.bikes[order.model] += bikes;
+                its.new[order.model] += bikes;
+                its.sales[order.model] += sales;
+                end = end.max(due + 1);
+                if let Some(due) = due_in_week.get_mut(due / WORKING_DAYS as usize) {
+                    *due += bikes;
+                }
+            }
+
+            // Who is here this week: those who were asked for, and those who start.
+            let team_before = people.len();
+            let mut has_left = false;
+            while let Some(&&(minute, request)) = requests.peek()
+                && minute / MINUTES_PER_DAY < (monday + WORKING_DAYS as usize) as u64
+            {
+                requests.next();
+                let Some(rules) = self.hiring else { continue };
+                let day = minute / MINUTES_PER_DAY;
+                let days_left = (days as u64 - day) as f64;
+                let a_day = |(start, end): (u64, u64)| {
+                    money::minutes_at(end - start, rules.price_of_an_hour) as f64
+                };
+                match request {
+                    Request::Hire { people, .. } => {
+                        cents -= (people as u64 * rules.price_of_a_hire) as f64;
+                        newcomers.push((week as u64 + rules.weeks_until_start, request));
+                    }
+                    Request::LetGo {
+                        people: fewer,
+                        shift,
+                    } => {
+                        let shift = (shift.start, shift.end);
+                        for _ in 0..fewer {
+                            let Some(one) = last_who_came(&people, shift, steps) else {
+                                break;
+                            };
+                            people.remove(one);
+                            has_left = true;
+                            let weeks = rules.weeks_of_wages_to_leave * WORKING_DAYS;
+                            cents -= weeks as f64 * a_day(shift);
+                            more_wages -= days_left * a_day(shift);
+                        }
+                    }
+                }
+            }
+            newcomers.retain(|&(starts, request)| {
+                let (
+                    Request::Hire {
+                        people: more,
+                        step,
+                        shift,
+                    },
+                    Some(rules),
+                ) = (request, self.hiring)
+                else {
+                    return false;
+                };
+                if starts > week as u64 {
+                    return true;
+                }
+                let shift = (shift.start, shift.end);
+                for _ in 0..more {
+                    let know = |step: usize| {
+                        let team = people.iter().filter(|one| one.shift == shift);
+                        team.filter(|one| one.speeds[step] > 0.0).count()
+                    };
+                    let learned = hiring::steps_of_new(
+                        step,
+                        steps,
+                        |one| one == step,
+                        know,
+                        rules.other_steps,
+                    );
+                    let mut speeds = vec![0.0; steps];
+                    for step in learned {
+                        speeds[step] = 1.0;
+                    }
+                    people.push(Person { shift, speeds });
+                }
+                let a_day = money::minutes_at(shift.1 - shift.0, rules.price_of_an_hour);
+                more_wages += (more as u64 * a_day * (days - monday) as u64) as f64;
+                false
+            });
+
+            if has_left || people.len() != team_before {
+                groups = grouped(&people);
+            }
+
+            let mut machine_minutes = self.machine_minutes(plan, monday);
+            let machine_days = machine_minutes.iter().sum::<f64>() / self.open_minutes as f64;
+            cents -= self.repair_parts_a_day * machine_days;
+            for minutes in &mut machine_minutes {
+                *minutes *= (1.0 - self.broken) * fitted.machines_at_work;
+            }
+            // The bikes of each model that could be built now, and the minutes that they need.
+            let same_week = fitted.done_in_the_same_week;
+            let mut waiting = vec![0.0; models];
+            let end = end.max(oldest);
+            for due in &backlog[oldest..end] {
+                for (waiting, ready) in waiting.iter_mut().zip(due.ready(same_week)) {
+                    *waiting += ready;
+                }
+            }
+            let wanted = self.minutes_of(&waiting);
+            self.convert(&mut machine_minutes, &wanted, fitted.idle_converted);
+            let share = (1.0 - self.ill) * fitted.people_at_work * WORKING_DAYS as f64;
+            let capacity = self.capacity(&groups, &machine_minutes, waiting, share);
+
+            let mut material_left = self.bikes_of_material * fitted.material_at_work;
+            // The most urgent bikes that can still be in time come first. Those that can't, and the late ones,
+            // wait for what is left, as with the expert rule: it gains nothing by hurrying them.
+            let mut left = capacity.clone();
+            let (mut need, mut share) = (vec![0.0; steps], vec![0.0; steps]);
+            let in_time = (monday..end).map(|day| (day, true));
+            let the_rest = (monday..end).chain(oldest..monday);
+            for (day, only_in_time) in in_time.chain(the_rest.map(|day| (day, false))) {
+                let due = &mut backlog[day];
+                // Most days have nothing that could be built, or nothing left to build it with.
+                if material_left <= 1e-9 || due.ready(same_week).all(|ready| ready <= 1e-9) {
+                    continue;
+                }
+                need.fill(0.0);
+                self.add_minutes(&mut need, due.ready(same_week));
+                for ((share, &need), &left) in share.iter_mut().zip(&need).zip(&left) {
+                    *share = if need > left { left / need } else { 1.0 };
+                }
+                // When the last of them would be out.
+                if only_in_time {
+                    let after = need.iter().zip(&left).zip(&capacity);
+                    let used = after
+                        .filter(|((need, _), _)| **need > 0.0)
+                        .map(|((need, left), can)| 1.0 - (left - need).max(0.0) / can.max(1e-9))
+                        .fold(0.0, f64::max);
+                    if monday as f64 + used * WORKING_DAYS as f64 > day as f64 + 0.5 {
+                        continue;
+                    }
+                }
+                for model in 0..models {
+                    let now = due.bikes[model] - due.new[model] * (1.0 - same_week);
+                    // None of this model, or all that could be built are.
+                    if now <= 1e-9 {
+                        continue;
+                    }
+                    let minutes = &self.minutes[model];
+                    let its_steps = || (0..steps).filter(|&step| minutes[step] > 0.0);
+                    let done = (now * least_of(minutes, &share)).min(material_left);
+                    if done <= 1e-9 {
+                        continue;
+                    }
+                    material_left -= done;
+                    let mut used = 0.0_f64; // of the week, by the fullest step
+                    for step in its_steps() {
+                        left[step] = (left[step] - done * minutes[step]).max(0.0);
+                        used = used.max(1.0 - left[step] / capacity[step].max(1e-9));
+                        cents -= done
+                            * minutes[step]
+                            * (self.money.energy_for_a_machine_hour as f64 / 60.0);
+                    }
+                    let finished = monday as f64 + used * WORKING_DAYS as f64;
+                    let days_late = (finished - (day as f64 + 0.5)).ceil().max(0.0) as u64;
+                    let price = due.sales[model] / due.bikes[model];
+                    let penalty = self.money.penalty(price.round() as u64, days_late);
+                    let material = self.money.materials[model] as f64;
+                    let other = fitted.other_costs_of_a_bike * 100.0;
+                    cents += done * (price - penalty as f64 - material - other);
+                    done_bikes += done;
+                    if days_late == 0 {
+                        bikes_in_time += done;
+                        if let Some(in_time) = in_time_in_week.get_mut(day / WORKING_DAYS as usize)
+                        {
+                            *in_time += done;
+                        }
+                    }
+                    due.sales[model] -= done * price;
+                    due.bikes[model] -= done;
+                }
+            }
+            for due in &mut backlog[oldest..end] {
+                due.new.fill(0.0);
+            }
+            while oldest < monday && backlog[oldest].bikes.iter().all(|&bikes| bikes < 0.01) {
+                oldest += 1;
+            }
+        }
+
+        // What is late and never finished costs its penalty.
+        for (day, due) in backlog.iter().enumerate().take(days).skip(oldest) {
+            for (&bikes, &sales) in due.bikes.iter().zip(&due.sales) {
+                if bikes > 0.01 {
+                    let price = (sales / bikes).round() as u64;
+                    cents -= bikes * self.money.penalty(price, (days - day) as u64) as f64;
+                }
+            }
+        }
+        cents += self.of_the_days(plan) as f64 - more_wages;
+        Played {
+            profit_a_week: cents / 100.0 / self.weeks as f64,
+            on_time: bikes_in_time / done_bikes.max(1.0),
+            bikes_done: done_bikes,
+        }
+    }
+
+    /// Wages of those of the file, rent, wear, insurance, and all about the machines that are bought and
+    /// sold, in cents (below 0: they go out).
+    fn of_the_days(&self, plan: &Plan) -> i64 {
+        let days = self.weeks * WORKING_DAYS;
+        let each = &self.money.each_day;
+        let a_day = each.wages + each.rent + each.wear_of_the_machines + each.insurance_and_office;
+        // As the log of the real factory would tell it.
+        let log: Vec<Event> = plan
+            .changes
+            .iter()
+            .filter_map(|change| {
+                let now = match change.doing {
+                    Doing::Buy { arrives, .. } => Now::Ordered {
+                        price: change.about.price,
+                        arrives,
+                    },
+                    Doing::Sell { .. } => Now::Sold {
+                        price: change.about.sold_for,
+                    },
+                    Doing::Move { .. } => return None,
+                };
+                Some(Event {
+                    minute: change.minute,
+                    what: change.news(now),
+                })
+            })
+            .collect();
+        let closes = (days - 1) * MINUTES_PER_DAY + self.open_minutes;
+        let bought = changes::entries(&plan.changes, &log, closes, self.open_minutes);
+        bought.iter().map(|entry| entry.cents).sum::<i64>() - (a_day * days) as i64
+    }
+
+    /// The opening minutes of the machines of each step in the week that begins on this day.
+    fn machine_minutes(&self, plan: &Plan, monday: usize) -> Vec<f64> {
+        let week = WORKING_DAYS as f64;
+        let open = self.open_minutes as f64;
+        let mut minutes: Vec<f64> = self
+            .machines
+            .iter()
+            .map(|&number| number as f64 * week * open)
+            .collect();
+        // The days of this week from the day of this minute on.
+        let days_from = |minute: u64| {
+            let day = (minute / MINUTES_PER_DAY) as f64;
+            (monday as f64 + week - day).clamp(0.0, week)
+        };
+        for change in &plan.changes {
+            let step = change.about.step;
+            match change.doing {
+                Doing::Buy { arrives, .. } => minutes[step] += days_from(arrives) * open,
+                Doing::Sell { .. } => minutes[step] -= days_from(change.minute) * open,
+                Doing::Move { minutes: takes } => {
+                    let day = change.minute / MINUTES_PER_DAY;
+                    if (monday as u64..monday as u64 + WORKING_DAYS).contains(&day) {
+                        minutes[step] -= takes as f64;
+                    }
+                }
+            }
+        }
+        minutes.iter_mut().for_each(|it| *it = it.max(0.0));
+        minutes
+    }
+
+    /// Idle machines of a family help the steps of it that have more to do than their machines can.
+    fn convert(&self, minutes: &mut [f64], wanted: &[f64], share_of_idle: f64) {
+        for family in &self.families {
+            let idle: Vec<f64> = family
+                .iter()
+                .map(|&step| (minutes[step] - wanted[step]).max(0.0))
+                .collect();
+            // A step without a machine is left alone.
+            let lacking: Vec<f64> = family
+                .iter()
+                .map(|&step| match minutes[step] > 0.0 {
+                    true => (wanted[step] - minutes[step]).max(0.0),
+                    false => 0.0,
+                })
+                .collect();
+            let (all_idle, all_lacking): (f64, f64) = (idle.iter().sum(), lacking.iter().sum());
+            let moved = (share_of_idle * all_idle).min(all_lacking);
+            if moved <= 0.0 {
+                continue;
+            }
+            for ((&step, idle), lacking) in family.iter().zip(&idle).zip(&lacking) {
+                minutes[step] += moved * (lacking / all_lacking - idle / all_idle);
+            }
+        }
+    }
+
+    /// The minutes of work of so many bikes of each model, at each step.
+    fn minutes_of(&self, bikes: &[f64]) -> Vec<f64> {
+        let mut minutes = vec![0.0; self.machines.len()];
+        self.add_minutes(&mut minutes, bikes.iter().copied());
+        minutes
+    }
+
+    fn add_minutes(&self, minutes: &mut [f64], bikes: impl Iterator<Item = f64>) {
+        for (bikes, of_one) in bikes.zip(&self.minutes) {
+            for (minutes, of_one) in minutes.iter_mut().zip(of_one) {
+                *minutes += bikes * of_one;
+            }
+        }
+    }
+
+    /// The minutes of work that each step can get done in the week: no more than the waiting bikes ask for,
+    /// than its machines can, and than the people who know it have time for. A bike is held back by the
+    /// fullest of its own steps only. Where the time of people is short, they go where it is shortest, so
+    /// that each step gets about the same share of what it wants. `share`: the days of a week that
+    /// somebody works, less what is lost.
+    fn capacity(
+        &self,
+        groups: &[Group],
+        machine_minutes: &[f64],
+        mut waiting: Vec<f64>,
+        share: f64,
+    ) -> Vec<f64> {
+        let steps = machine_minutes.len();
+        let mut done = vec![0.0; steps];
+        let mut shifts: Vec<(u64, u64)> = groups.iter().map(|group| group.shift).collect();
+        shifts.dedup();
+        for shift in shifts {
+            let length = (shift.1 - shift.0) as f64;
+            let of_the_day = length / self.open_minutes as f64;
+            // What the machines of each step can do of what waits, then what that leaves of each model.
+            let of_step: Vec<f64> = self
+                .minutes_of(&waiting)
+                .iter()
+                .zip(machine_minutes)
+                .map(|(&rest, &machines)| (machines * of_the_day / rest.max(1e-9)).min(1.0))
+                .collect();
+            let of_model: Vec<f64> = self
+                .minutes
+                .iter()
+                .map(|minutes| least_of(minutes, &of_step))
+                .collect();
+            let aimed: Vec<f64> = waiting.iter().zip(&of_model).map(|(a, b)| a * b).collect();
+            let want = self.minutes_of(&aimed);
+            let its = || groups.iter().filter(|group| group.shift == shift);
+            // How much each step pulls at the time of those who know it.
+            let mut pull: Vec<f64> = want.iter().map(|&want| f64::from(want > 0.0)).collect();
+            let mut offered = vec![0.0; steps];
+            for round in 0..ROUNDS {
+                offered.fill(0.0);
+                for group in its() {
+                    let all: f64 = group.knows.iter().map(|&(step, _)| pull[step]).sum();
+                    if all <= 0.0 {
+                        continue;
+                    }
+                    let time = group.people * length * share / all;
+                    for &(step, speed) in &group.knows {
+                        offered[step] += time * pull[step] * speed;
+                    }
+                }
+                // Enough for every step, or the last time.
+                let all_served = offered
+                    .iter()
+                    .zip(&want)
+                    .all(|(offered, want)| offered >= want);
+                if all_served || round + 1 == ROUNDS {
+                    break;
+                }
+                // A step with less than the others pulls more the next time.
+                let all_wanted: f64 = want.iter().sum();
+                let level = offered.iter().sum::<f64>() / all_wanted.max(1.0);
+                for step in 0..steps {
+                    if want[step] > 0.0 && offered[step] > 0.0 {
+                        pull[step] *= (level * want[step] / offered[step]).clamp(0.25, 4.0);
+                    }
+                }
+            }
+            let reached: Vec<f64> = offered
+                .iter()
+                .zip(&want)
+                .map(|(&offered, &want)| (offered / want.max(1e-9)).min(1.0))
+                .collect();
+            for step in 0..steps {
+                done[step] += offered[step].min(want[step]);
+            }
+            for ((waiting, aimed), minutes) in waiting.iter_mut().zip(&aimed).zip(&self.minutes) {
+                *waiting = (*waiting - aimed * least_of(minutes, &reached)).max(0.0);
+            }
+        }
+        done
+    }
+}
+
+/// The smallest of `shares` over the steps of a model, which are those with minutes.
+fn least_of(minutes: &[f64], shares: &[f64]) -> f64 {
+    let steps = minutes
+        .iter()
+        .zip(shares)
+        .filter(|(minutes, _)| **minutes > 0.0);
+    steps.map(|(_, &share)| share).fold(1.0, f64::min)
+}
+
+/// A material must be there as long before it is used as its delivery takes, and that long it takes its
+/// room in the warehouse (D-065). So the room of the warehouse says how many bikes a week can get.
+fn bikes_of_material(file: &Value) -> f64 {
+    let stock = file.at("stock");
+    if !stock.is_there() {
+        return f64::INFINITY;
+    }
+    let models = file.at("models").entries().len().max(1) as f64;
+    // Cubic metres that one bike of each day keeps taken.
+    let room: f64 = stock
+        .at("materials")
+        .entries()
+        .iter()
+        .map(|(_, about)| {
+            let only_for = about.at("only_for");
+            let needed_by = match only_for.is_there() {
+                true => only_for.list().len() as f64 / models,
+                false => 1.0,
+            };
+            let days = about.at("normal_days").number() + 1.0;
+            about.at("m3_for_a_bike").number() * needed_by * days
+        })
+        .sum();
+    WORKING_DAYS as f64 * stock.at("warehouse_m3").number() / room.max(1e-9)
+}
+
+/// How often the time of people is shared out anew among the steps.
+const ROUNDS: usize = 8;
+
+/// People with the same shift who know the same steps at the same speeds.
+struct Group {
+    shift: (u64, u64),
+    /// Step and speed.
+    knows: Vec<(usize, f64)>,
+    people: f64,
+}
+
+/// The people as groups, those of one shift together.
+fn grouped(people: &[Person]) -> Vec<Group> {
+    let mut groups: Vec<Group> = Vec::new();
+    for person in people {
+        let speeds = person.speeds.iter().copied().enumerate();
+        let knows: Vec<(usize, f64)> = speeds.filter(|&(_, speed)| speed > 0.0).collect();
+        let same = |group: &&mut Group| group.shift == person.shift && group.knows == knows;
+        match groups.iter_mut().find(same) {
+            Some(group) => group.people += 1.0,
+            None => groups.push(Group {
+                shift: person.shift,
+                knows,
+                people: 1.0,
+            }),
+        }
+    }
+    groups.sort_by_key(|group| group.shift);
+    groups
+}
+
+/// The orders of each week of the run, put together by the day when they are due and the model.
+fn by_week(run: &MadeUpRun, weeks: u64, money: &MoneyNumbers) -> Vec<Vec<Ordered>> {
+    // Of each week, by the day when they are due and the model.
+    let mut all = vec![BTreeMap::<(usize, usize), Vec<UpTo>>::new(); weeks as usize];
+    for order in &run.orders {
+        let Order {
+            model,
+            release,
+            deadline,
+            ..
+        } = order.each;
+        let week = (release / MINUTES_PER_DAY / WORKING_DAYS) as usize;
+        if let Some(its_week) = all.get_mut(week) {
+            let due_day = (deadline / MINUTES_PER_DAY) as usize;
+            let bikes = order.quantity as f64;
+            let sales = bikes * money.price(&order.each) as f64;
+            let same = its_week.entry((due_day, model)).or_default();
+            let needs = order.needs_reputation;
+            same.push(UpTo {
+                needs,
+                bikes,
+                sales,
+            });
+        }
+    }
+    let added_up = |((due_day, model), mut up_to): ((usize, usize), Vec<UpTo>)| {
+        up_to.sort_by(|one, other| one.needs.total_cmp(&other.needs));
+        let (mut bikes, mut sales) = (0.0, 0.0);
+        for order in &mut up_to {
+            bikes += order.bikes;
+            sales += order.sales;
+            (order.bikes, order.sales) = (bikes, sales);
+        }
+        Ordered {
+            model,
+            due_day,
+            up_to,
+        }
+    };
+    all.into_iter()
+        .map(|week| week.into_iter().map(added_up).collect())
+        .collect()
+}
+
+/// Who of this shift leaves, as `hiring.rs` says it: the last who came, if the others know their steps.
+fn last_who_came(people: &[Person], shift: (u64, u64), steps: usize) -> Option<usize> {
+    let team: Vec<usize> = (0..people.len())
+        .filter(|&one| people[one].shift == shift)
+        .collect();
+    let knows = |one: usize, step: usize| people[one].speeds[step] > 0.0;
+    hiring::last_who_can_go(&team, steps, knows, |_| true)
+}

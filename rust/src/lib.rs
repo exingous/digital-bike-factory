@@ -69,6 +69,7 @@ pub mod training_file;
 pub mod value;
 pub mod waiting;
 pub mod warehouse;
+pub mod weeks;
 pub mod weighted_sum;
 pub mod what_if;
 pub mod who_can;
