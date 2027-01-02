@@ -11,10 +11,12 @@ use crate::illness::{Illness, IllnessNumbers, illnesses};
 use crate::learned_speeds::Finished;
 use crate::luck::Luck;
 use crate::seasons::{self, Demand, OrdersVary};
+use crate::simulator::monday::Boss;
 use crate::simulator::{FromTheBoss, Plan, Simulation};
 use crate::surprises::{self, Surprises};
 use crate::value::Value;
 use crate::world::{SurpriseNumbers, World};
+use std::sync::Arc;
 
 pub const WORKING_DAYS: u64 = 5; // in a week
 pub const WEEKS: u64 = 3; // with new orders, one after the other, in each run
@@ -353,6 +355,7 @@ impl MadeUpRun {
         changes: Vec<Change>,
         hiring: Hiring,
         past_jobs: Vec<Finished>,
+        director: Option<Arc<Boss>>,
     ) -> Result<Simulation, String> {
         // For the simulator each bike is an order of its own.
         let of_one = |order: &BikesOrdered| vec![order.each.clone(); order.quantity as usize];
@@ -373,6 +376,7 @@ impl MadeUpRun {
             surprises: self.surprises.clone(),
             hiring,
             world: self.world.clone(),
+            director,
         };
         Simulation::of_a_boss(
             factory,
@@ -400,7 +404,7 @@ impl MadeUpRun {
         hiring: Hiring,
         factory: Factory,
     ) -> Result<Simulation, String> {
-        self.start_of_a_boss(factory, changes, hiring, Vec::new())
+        self.start_of_a_boss(factory, changes, hiring, Vec::new(), None)
     }
 }
 

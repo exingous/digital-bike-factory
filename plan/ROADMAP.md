@@ -3535,7 +3535,7 @@ D-078, D-052. The rule by hand buys what will be too small when it arrives and k
 
 **Acceptance criteria**
 
-- Before the opening and every Monday: one more, one less, move, or nothing, again and again until it says nothing or the money is gone
+- Before the opening and every Monday: one more, one less, or nothing, again and again until it says nothing or the money is gone
 - Its facts are shares and never names or sizes, and fit a factory of 10 or 200 machines; none tells how long the run still lasts
 - A tuned rule by hand answers the same questions, as the opponent; so does trying each purchase (D-059)
 - The log says each decision, the facts behind it and what it cost
@@ -3553,11 +3553,13 @@ D-078, D-052. The rule by hand buys what will be too small when it arrives and k
 
 > As a visitor, I want the AI to test its ideas first, so that it buys what really helps.
 
-D-078. In the trial: 8 futures, every 4 weeks, +0.5 to +0.8 for good directors and +5.5 to +7.4 for stuck ones. Clear means more than the standard error there; try 2 as well. The check with a changed future is the one of research_notes/look-ahead.
+D-078. Today `--director try` plays from week 1 with an invented past, in one future, half a year ahead, and loses $8,447 ± 6,305 a week against nobody (PR 200). `play` in weeks.rs is 270 lines: cut it into its parts, so that it can begin and stop at any Monday. In the trial: 8 futures, every 4 weeks, +0.5 to +0.8 for good directors and +5.5 to +7.4 for stuck ones. Clear means more than the standard error there; try 2 as well. The check with a changed future is the one of research_notes/look-ahead.
 
 **Acceptance criteria**
 
 - The best few ideas and 'do nothing' are played for a year in the factory in weeks, in the same made-up futures for all; the best one is taken if it is clearly better
+- The factory in weeks begins from this Monday: the bikes that wait and are late, the reputation, the people and machines that are there or on their way
+- On 20 opened factories, 52 weeks in the real simulator, trying each purchase earns more than nobody, beyond the margin; if not, stop and tell Leo
 - The futures are never the real one: changing everything that comes later changes no decision
 - It takes less than a second for each Monday in the browser
 

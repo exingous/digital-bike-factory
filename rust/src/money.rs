@@ -50,6 +50,7 @@ pub struct Ends {
 
 /// What one part of the log leaves to the next one. A long run adds up its money week by week
 /// (`years.rs`), and forgets the events that are added up.
+#[derive(Clone)]
 pub struct Carried {
     /// On each machine.
     at_work: Vec<AtWork>,
@@ -99,6 +100,11 @@ impl Carried {
             }
         }
         entries
+    }
+
+    /// How much more a day of wages is now than the file says, in cents.
+    pub fn wages_more(&self) -> i64 {
+        self.team.iter().map(|&(_, more)| more).sum()
     }
 }
 
@@ -391,6 +397,11 @@ impl MoneyNumbers {
             at_work, is_begun, ..
         } = carried;
         is_begun.resize(bikes.len(), false);
+        // A director buys machines while the run goes on.
+        at_work.resize_with(
+            at_work.len().max(factory.machine_steps.len()),
+            AtWork::default,
+        );
         // `place` is that of the bike among those on the machine.
         let mut begin = |entries: &mut Vec<Entry>, machine: usize, job: &AtWork, place: usize| {
             let bike = job.bikes[place];
@@ -582,6 +593,15 @@ impl MoneyNumbers {
         self.penalty(price, days + 1) - self.penalty(price, days)
     }
 
+    /// What is paid whatever happens from the minute `since` to `until`, in cents, with the team as it
+    /// changed.
+    pub fn fixed_costs(&self, carried: &Carried, since: u64, until: u64, open_minutes: u64) -> i64 {
+        let days = self.of_each_day(&carried.team, until, open_minutes);
+        let days = carried.with_risen_wages(days);
+        let new = days.iter().filter(|entry| entry.minute >= since);
+        -new.map(|entry| entry.cents).sum::<i64>()
+    }
+
     /// What is paid whatever happens, for each day that has begun before the minute `until`. The last
     /// one of them only counts for the minutes that the factory was open by then. The wages of those who
     /// were hired during the run count from their first day on, and of those who were let go until their
@@ -645,13 +665,17 @@ fn note_inside(
                 // Like all that is left, at the price of the last day (`of_the_stock`).
                 let price = carried.world.price_at(used.material, carried.closes);
                 let worth = divided(used.amount * price, AS_IN_THE_FILE);
-                carried.inside[bikes[used.bike].number] += worth;
+                if let Some(inside) = carried.inside.get_mut(bikes[used.bike].number) {
+                    *inside += worth;
+                }
             }
         }
     } else {
         for entry in entries {
-            if let (Reason::Materials, Some(order)) = (entry.reason, entry.order) {
-                carried.inside[order] += entry.cents.unsigned_abs();
+            if let (Reason::Materials, Some(order)) = (entry.reason, entry.order)
+                && let Some(inside) = carried.inside.get_mut(order)
+            {
+                *inside += entry.cents.unsigned_abs();
             }
         }
     }

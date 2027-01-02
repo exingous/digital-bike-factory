@@ -100,9 +100,27 @@ impl MadeUpRun {
             ));
         }
         pool.allows(number, during_a_training)?;
+        let whose = pool.whose(number);
+        Ok(MadeUpRun::all_weeks(numbers, whose, kind, weeks, curve))
+    }
+
+    /// A made-up future in which a director can try something out (`simulator/monday.rs`). Its luck is its
+    /// own, so it tells nothing of what will really come. Whoever asks takes the seasons and the surprises
+    /// out of `numbers`: nobody knows those to come.
+    pub fn future(numbers: &LuckNumbers, weeks: u64, curve: Option<&Curve>) -> MadeUpRun {
+        let whose = "a future that a director tries".to_string();
+        MadeUpRun::all_weeks(numbers, whose, Kind::Normal, weeks, curve)
+    }
+
+    fn all_weeks(
+        numbers: &LuckNumbers,
+        whose: String,
+        kind: Kind,
+        weeks: u64,
+        curve: Option<&Curve>,
+    ) -> MadeUpRun {
         let flat = Curve::flat(numbers.bikes_per_day);
         let curve = curve.unwrap_or(&flat);
-        let whose = pool.whose(number);
         let vary = numbers.orders_vary.as_ref();
         let season = |week| vary.map_or(USUAL, |vary| vary.season_of_the_year(&whose, week));
         // What a day of each week brings on its Monday, in percent of what the factory calls usual:
@@ -128,7 +146,7 @@ impl MadeUpRun {
         world::happen(&mut run, numbers, kind, weeks, usual_day, demand);
         run.season = a_day(0);
         run.seasons_of_weeks = Some((0..weeks).map(a_day).collect());
-        Ok(run)
+        run
     }
 }
 

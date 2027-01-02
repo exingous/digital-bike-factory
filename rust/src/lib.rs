@@ -17,6 +17,8 @@ pub mod conversion;
 pub mod counted;
 pub mod csv;
 pub mod dates;
+pub mod director;
+pub mod director_opening;
 pub mod durations;
 pub mod edit;
 pub mod expert;

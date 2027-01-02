@@ -6,6 +6,7 @@
 //! the same rule, from the same state, chooses the same.
 
 use crate::accounts::{Accounts, Adding};
+use crate::director::Decision;
 use crate::money::{Carried, Ends};
 use crate::reputation::MINUTES_PER_WEEK;
 use crate::rules::Rule;
@@ -23,6 +24,8 @@ pub struct Years {
     colour_changes: usize,
     /// The events about who was hired, came and left (D-078): a handful, so all of them are kept.
     people: Vec<Event>,
+    /// What the director decided (`director.rs`), kept for the same reason.
+    decisions: Vec<Decision>,
     /// `None` without money.
     accounts: Option<Accounts>,
 }
@@ -38,6 +41,7 @@ impl Years {
         let mut books = Books::new(&run);
         let mut colour_changes = ColourChanges::default();
         let mut people = Vec::new();
+        let mut decisions = Vec::new();
         let mut mondays = vec![run.without_bikes()];
         for week in 0..weeks {
             let is_last = week + 1 == weeks;
@@ -59,6 +63,8 @@ impl Years {
             if let Some(books) = &mut books {
                 books.add(&run, &events);
             }
+            // Those of next Monday stay in the run, which is kept as that week begins.
+            decisions.extend(run.take_decisions_before(next_monday));
             if !is_last {
                 mondays.push(run.without_bikes());
             }
@@ -70,6 +76,7 @@ impl Years {
             mondays,
             colour_changes: colour_changes.how_many,
             people,
+            decisions,
             accounts,
         })
     }
@@ -104,6 +111,11 @@ impl Years {
     /// The run at its end, with a log of only who was hired, came and left in all its weeks.
     pub fn people(&self) -> Simulation {
         self.end.with_log(self.people.clone())
+    }
+
+    /// All that the director decided, in all weeks.
+    pub fn decisions(&self) -> &[Decision] {
+        &self.decisions
     }
 
     pub fn accounts(&self) -> Option<&Accounts> {

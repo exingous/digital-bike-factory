@@ -300,6 +300,44 @@ class FewerLeftEvent:
 
 
 @dataclass(frozen=True)
+class Decision:
+    """What the director decided one Monday (D-078, rust/src/director.rs): one more or one fewer
+    machine of a step, person of a step and shift, or person of a shift. `facts`: the shares that
+    it saw, in the order of `facts()` there."""
+
+    minute: int
+    asked: Literal["more machines", "fewer machines", "more people", "fewer people"]
+    step: str | None
+    shift: str | None
+    how_many: int
+    cost: int  # in cents; below 0: it brings money
+    facts: tuple[float, ...]
+
+    @classmethod
+    def of(cls, factory: Factory, numbers: tuple[Any, ...]) -> "Decision":
+        minute, asked, step, shift, how_many, cost, facts = numbers
+        shifts = sorted(factory.shifts, key=lambda name: factory.shifts[name].start)
+        return cls(
+            minute,
+            asked,
+            None if step is None else factory.steps[step],
+            None if shift is None else shifts[shift],
+            how_many,
+            cost,
+            tuple(facts),
+        )
+
+
+@dataclass(frozen=True)
+class DirectorEvent:
+    """The director decided something."""
+
+    minute: int
+    what: Literal["decided"]
+    decision: Decision
+
+
+@dataclass(frozen=True)
 class CartRuleEvent:
     """The rule for the carts from this morning on (D-075): may a finished bike wait beside its
     machine when the area before its next step is full?"""
@@ -396,6 +434,7 @@ Event = (
     | WaitEvent
     | AskedForEvent
     | CartRuleEvent
+    | DirectorEvent
     | IllEvent
     | HiredEvent
     | JoinsEvent
@@ -545,16 +584,25 @@ def play_many(
     return [[next(played) for _ in runs] for _ in rules]
 
 
+# Who decides about machines and people, and the curve of the bikes a usual day that the boss typed.
+Director = tuple[str, str | None]
+
+
 def _of_the_boss(
-    factory: Factory, changes: Sequence[str], of_plan: tuple[int, int], whose_luck: str
+    factory: Factory,
+    changes: Sequence[str],
+    of_plan: tuple[int, int],
+    whose_luck: str,
+    director: Director | None = None,
 ) -> bikefactory_core.Changes | None:
-    """What the factory file plans and these sentences say, read by rust/src/changes.rs."""
+    """What the factory file plans and these sentences say, read by rust/src/changes.rs, and who
+    the director is."""
     changes = (*factory.planned_changes, *changes)
-    if not changes:
+    if not changes and director is None:
         return None
     file = factory.model_dump(mode="json")
     try:
-        return bikefactory_core.Changes(file, changes, of_plan, whose_luck)
+        return bikefactory_core.Changes(file, changes, of_plan, whose_luck, director)
     except ValueError as error:
         raise DataError(f"nothing was played, because of this:\n{error}") from None
 
@@ -693,6 +741,7 @@ class Simulation:
         illnesses: Sequence[Ill] = (),
         seasons_of_weeks: Sequence[int] | None = None,
         world: "bikefactory_core._World | None" = None,
+        director: Director | None = None,
     ) -> None:
         """Whoever chooses knows that only the first `days_with_orders` days can bring orders.
         `None`: all of them can, also those that turn out to bring none.
@@ -706,11 +755,13 @@ class Simulation:
         `seasons_of_weeks`: only for a long run (rust/src/long_run.rs), which is over on its last
         day whatever is left. Then nobody who chooses knows when that is.
 
-        `world`: what happens in the world of a long run, of which nobody is told."""
+        `world`: what happens in the world of a long run, of which nobody is told.
+
+        `director`: who buys machines and hires people, asked every Monday (D-078)."""
         what_comes = days, variation, breakdowns, season, days_with_orders, illnesses
         numbers = run_for_rust(factory, *what_comes, seasons_of_weeks)
         of_plan = numbers["plan"]["days"], numbers["plan"]["days_with_orders"]
-        of_the_boss = _of_the_boss(factory, changes, of_plan, whose_luck)
+        of_the_boss = _of_the_boss(factory, changes, of_plan, whose_luck, director)
         core = bikefactory_core.Simulation(
             **numbers, changes=of_the_boss, past_jobs=past_jobs, world=world
         )
@@ -741,11 +792,12 @@ class Simulation:
         changes: Sequence[str],
         whose_luck: str,
         past_jobs: bikefactory_core.PastJobs | None,
+        director: Director | None = None,
     ) -> "Simulation":
         """A long run that is started in Rust, without a name for anything: the names of three years
         of orders alone take 200 MB."""
         of_plan = weeks * WORKING_DAYS, weeks * WORKING_DAYS
-        of_the_boss = _of_the_boss(factory, changes, of_plan, whose_luck)
+        of_the_boss = _of_the_boss(factory, changes, of_plan, whose_luck, director)
         core = made.start(factory_for_rust(factory), of_the_boss, past_jobs)
         factory = _with_what_is_new(factory, of_the_boss)
         return cls.of_a_made_up_run(factory, core, weeks, days)
@@ -952,6 +1004,7 @@ class Simulation:
     def log(self, since: int = 0) -> list[Event]:
         """Everything that happened so far, in order. Without the first `since` events, for whoever
         has read them already: a log gets long, and each call copies it."""
+        self._name_those_of_the_director()
         events: list[Event] = []
         for event in self._core.log(since):
             if event[1] == "breakdown":
@@ -999,6 +1052,9 @@ class Simulation:
                 events.append(WaitEvent(event[0], event[1], person, is_worker))
             elif event[1] in ("may wait beside", "may not wait beside"):
                 events.append(CartRuleEvent(event[0], event[1]))
+            elif event[1] == "decided":
+                decision = Decision.of(self._factory, event[2])
+                events.append(DirectorEvent(event[0], event[1], decision))
             elif event[1] == "ill":
                 events.append(IllEvent(event[0], event[1], self._workers[event[2]]))
             elif event[1] == "hired":
@@ -1039,6 +1095,32 @@ class Simulation:
             else:
                 events.append(JobEvent(event[0], event[1], self._named_trio(event[2]), event[3]))
         return events
+
+    def decisions(self) -> list[Decision]:
+        """All that the director has decided until now."""
+        return [Decision.of(self._factory, one) for one in self._core.decisions()]
+
+    def _name_those_of_the_director(self) -> None:
+        """What it bought and whom it hired gets a name, so that events can name them."""
+        machines, shifts = self._core.added()
+        offers = {offer.id: offer.machine for offer in self._factory.machines_to_buy}
+        there = {machine.id for machine in self._factory.machines}
+        bought = [offers[offer].model_copy(update={"id": name}) for name, offer in machines]
+        bought = [machine for machine in bought if machine.id not in there]
+        opens = self._factory.shifts.items()
+        workers = dict(self._factory.workers)
+        number = 0
+        for start in shifts[len(workers) :]:
+            number += 1
+            while f"Worker {number}" in workers or f"Worker {number}" in self._factory.mechanics:
+                number += 1
+            shift = _shift_at(self._factory, start) if opens else ""
+            workers[f"Worker {number}"] = Worker(shift=shift, speed={})
+        if bought or len(workers) > len(self._factory.workers):
+            self._factory = self._factory.model_copy(
+                update={"machines": (*self._factory.machines, *bought), "workers": workers}
+            )
+            self._workers = list(workers)
 
     def happened(self) -> list[tuple[int, str]]:
         """The minute and the kind of each event of `log`, without a name for anything."""
@@ -1216,6 +1298,10 @@ class Years:
         if not 1 <= number <= self.weeks:
             raise DataError(f"the run has weeks 1 to {self.weeks}, not {number}")
         return self._run_of(self._core.week(number - 1))
+
+    def decisions(self) -> list[Decision]:
+        """What the director decided in all weeks (D-078)."""
+        return [Decision.of(self._run.factory, one) for one in self._core.decisions()]
 
     def log_of_people(self) -> list[Event]:
         """Who was hired, came and left, in all weeks: these few events are kept."""

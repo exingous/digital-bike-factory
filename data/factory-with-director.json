@@ -1,0 +1,11 @@
+{
+  "same_as": [
+    "factory-with-seasons.json",
+    "factory-with-reputation.json",
+    "factory-with-hiring.json"
+  ],
+  "money_to_invest": 500000,
+  "where_from": {
+    "money_to_invest": "invented: enough for a couple of dozen machines of `machines_to_buy`"
+  }
+}

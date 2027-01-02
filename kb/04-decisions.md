@@ -1219,6 +1219,8 @@ step they are taken for and two others, where the fewest know a step for each of
 because today's people are not all equally fast (at equal speeds it earns more). About 48 x 36 m is the smallest hall.
 Built (E24-S03): the quick factory (rust/src/weeks.rs) has six fitted numbers. Of 35 clear pairs of plans it ranks 35 as the real simulator does, but "nearer to what `reckon` says" does so too. Where the same change is made at two steps: 5 of 5.
 Its profit is $16,148 a week too low for factories of more than 35 machines, so only its ranking counts there (research_notes/weeks).
+Built (E24-S04): `bikefactory run --weeks 52 --director rule`. 20 facts for each question, all shares. In a large factory one answer is about 5% of what is there. On 20 opened factories, 52 weeks, expert rule on the floor, against nobody
+(-$31,172 a week): the rule by hand +$11,172 ± 4,556, trying each purchase -$8,447 ± 6,305, because it plays from week 1 with an invented past and not from today (E24-S05). Moving a machine is not offered: the quick factory knows no distances, so nobody could learn it there.
 
 ## D-079 · The network of the floor learns in many situations
 Status: accepted · 2026-12-30 · Decided by: Leo (models that adapt to a changing world), Claude (how) · Changes: D-060 (each factory has its own network)

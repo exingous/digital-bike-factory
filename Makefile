@@ -1,5 +1,5 @@
 # Task runner (D-011). Needs uv, Rust and Node: `make setup` says so if one is missing.
-.PHONY: setup setup-rust test test-all test-page test-floor test-rest lint format typecheck check rust-browser rust-page website-files demo studio bench docs
+.PHONY: setup setup-rust test test-all test-page test-floor test-stock test-rest lint format typecheck check rust-browser rust-page website-files demo studio bench docs
 
 # The wasm-bindgen command must be the same version as the library, so read it from there.
 WASM_BINDGEN := $(shell sed -n 's/^wasm-bindgen = .*"=\([0-9.]*\)".*/\1/p' rust/Cargo.toml)
@@ -23,10 +23,12 @@ setup-rust:
 
 # `test` is about the rules of the factory, and for every change. `test-all` also trains, and compares
 # the website with Python for minutes: CI plays it for a release only (D-016).
-# Three parts that take about as long, at the same time. What all of them need is built before, so
+# Four parts that take about as long, at the same time. What all of them need is built before, so
 # that no part changes it while another one reads it.
 PAGE := tests/test_web_page.py
 FLOOR := tests/test_simulated_day.py tests/test_website_visit.py
+# Stock and money, and the other slow ones of a full factory.
+STOCK := $(addprefix tests/test_,everything.py stock.py buying.py surprises.py absence.py years.py comparison.py)
 
 WHICH := -m "not long"
 
@@ -36,7 +38,7 @@ test-all:
 test: rust-browser
 	cd rust && cargo test --locked --quiet
 	uv sync --locked --quiet
-	@BROWSER_VERSION_IS_BUILT=1 $(MAKE) --no-print-directory -j3 test-page test-floor test-rest
+	@BROWSER_VERSION_IS_BUILT=1 $(MAKE) --no-print-directory -j4 test-page test-floor test-stock test-rest
 
 test-page:
 	uv run --no-sync pytest -q $(WHICH) $(PAGE)
@@ -44,8 +46,11 @@ test-page:
 test-floor:
 	uv run --no-sync pytest -q $(WHICH) $(FLOOR)
 
+test-stock:
+	uv run --no-sync pytest -q $(WHICH) $(STOCK)
+
 test-rest:
-	uv run --no-sync pytest -q $(WHICH) $(addprefix --ignore=,$(PAGE) $(FLOOR))
+	uv run --no-sync pytest -q $(WHICH) $(addprefix --ignore=,$(PAGE) $(FLOOR) $(STOCK))
 
 lint:
 	uv run ruff check .

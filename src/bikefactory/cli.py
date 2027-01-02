@@ -26,7 +26,7 @@ from typing import get_args
 import bikefactory_core
 from bikefactory_core import TRAININGS_WITH_A_MARGIN, minutes_for_job
 
-from bikefactory import years_report
+from bikefactory import director_report, years_report
 from bikefactory.absence import absence_text, without
 from bikefactory.advice import advice_text, advise
 from bikefactory.aim import aim, in_words
@@ -87,7 +87,7 @@ from bikefactory.learning import UNSEEN_WEEKS as UNSEEN_BY_THE_NETWORK
 from bikefactory.money import cents, money_of
 from bikefactory.money_report import earned, paid_for, price_list
 from bikefactory.opening import open_hall
-from bikefactory.orders import WORKING_DAYS, Day, day_text, load_day
+from bikefactory.orders import MINUTES_PER_DAY, WORKING_DAYS, Day, day_text, load_day
 from bikefactory.records import (
     RUNS_FILES,
     add_to_runs,
@@ -162,6 +162,7 @@ from bikefactory.workload import eligible_workers, raw_load
 
 DEFAULT_FACTORY = Path("data/factory.json")
 WITH_OFFERS = Path("data/factory-with-machines-to-buy.json")
+WITH_DIRECTOR = Path("data/factory-with-director.json")
 WITH_SEASONS = Path("data/factory-with-seasons.json")
 
 Handler = Callable[[argparse.Namespace], str]
@@ -1265,6 +1266,11 @@ def _size(text: str) -> tuple[int, int]:
 
 
 def _run(args: argparse.Namespace) -> str:
+    args.factory = args.factory or (WITH_DIRECTOR if args.director else DEFAULT_FACTORY)
+    args.rule = args.rule or ("expert" if args.director else "closest-deadline")
+    if args.director:
+        return _with_a_director(args)
+    _refuse(args, ["size", "money"], "goes with --director, like --director rule")
     factory = load_factory(args.factory)
     if _is_summed_up(args):
         return _summed_up(args, factory, years_report.summary)
@@ -1272,6 +1278,65 @@ def _run(args: argparse.Namespace) -> str:
     if args.order is None:
         text += "\n\n" + who_chose(factory, played, ABOUT[args.rule].title, method.rule)
     return text if args.save is None else f"{text}\n\n{_save(run, Path(args.save))}"
+
+
+def _with_a_director(args: argparse.Namespace) -> str:
+    """A long run in which the director buys machines and hires people (rust/src/director.rs), and
+    the same run without it."""
+    if args.weeks is None:
+        raise UsageError("--director goes with --weeks, like --weeks 52")
+    _refuse(args, ["days", "order", "save"], "does not go with --director")
+    if args.change:
+        raise UsageError("--change does not go with --director: it buys and hires")
+    if args.files:
+        raise UsageError("give day files or --weeks, not both")
+    if args.show_week is not None and args.show_week > args.weeks:
+        raise UsageError(f"--show-week: the run has weeks 1 to {args.weeks}")
+    if args.orders is not None and args.orders.isdigit():
+        args.orders = f"day 1: {args.orders}"
+    who: str = args.director
+    opening = ""
+    if args.size is not None:
+        if who == "try":
+            raise UsageError("--size does not go with --director try: it only decides on Mondays")
+        if args.money is None or args.orders is None:
+            raise UsageError("--size goes with --money and --orders")
+        factory, opening = director_report.open_with_director(
+            who, args.factory, args.size, args.money, args.orders
+        )
+        args.factory = f"a hall that the director filled ({args.factory})"
+    else:
+        _refuse(args, ["money"], "goes with --size")
+        factory = load_factory(args.factory)
+    money_of(factory)
+    pool: Pool = args.pool or "training"
+    kind: Kind = args.kind or "normal"
+    number = 1 if args.week is None else args.week
+    jobs = None if args.past_jobs is None else past_jobs(factory, Path(args.past_jobs))
+    with training(factory) if pool == "training" else nullcontext(Runs(factory, pool)) as runs:
+        start = partial(runs.long_start, number, args.weeks, args.orders, kind, (), jobs)
+        run, ordered = start((who, args.orders))
+        alone, _ = start(None)
+    method = method_called(args.rule, factory)
+    years = Years(run, method.rule)
+    title = _title(args, factory, pool, kind, number, ordered, args.weeks * WORKING_DAYS)
+    text = _warning(factory, [method]) + _beginner(method) + _who_plays(title, args.rule)
+    text += f"Who decides about machines and people: {director_report.WHO[who]}.\n\n"
+    if args.show_week is not None:
+        decided = [
+            one
+            for one in years.decisions()
+            if one.minute // MINUTES_PER_DAY // WORKING_DAYS == args.show_week - 1
+        ]
+        week = years_report.one_week(factory, years, args.show_week)
+        return f"{text}{director_report.week_by_week(factory, decided, who)}\n\n{week}"
+    parts = [
+        opening,
+        director_report.week_by_week(factory, years.decisions(), who),
+        director_report.against_nobody(factory, years, Years(alone, method.rule), who),
+        years_report.summary(factory, years),
+    ]
+    return text + "\n\n".join(filter(None, parts))
 
 
 def _money(args: argparse.Namespace) -> str:
@@ -1734,7 +1799,21 @@ def build_parser() -> argparse.ArgumentParser:
         help='print the journey of this order or bike instead, e.g. O3 or O3-1, or "day 2 O3-1" '
         "with several days",
     )
-    run.set_defaults(handler=_run)
+    run.add_argument(
+        "--director",
+        choices=sorted(director_report.WHO),
+        help="with --weeks: who buys machines and hires people, asked every Monday (default: "
+        f"nobody). The factory is then {WITH_DIRECTOR}, and the expert rule gives out the work",
+    )
+    run.add_argument(
+        "--size",
+        type=_size,
+        metavar="WxL",
+        help="with --director: start from an empty hall of so many metres, like 78x36, with "
+        "--money and --orders",
+    )
+    run.add_argument("--money", type=float, help="with --size: what there is to begin with")
+    run.set_defaults(handler=_run, factory=None, rule=None)
 
     money = commands.add_parser(
         "money", help="play the same, and say what it earned, what it cost, and why"

@@ -20,7 +20,7 @@ use crate::past_orders::with_commas;
 use crate::value::{Value, entries};
 
 /// Like the people of the factory of `data/factory.json`, who know about 3 steps.
-const OTHER_STEPS: usize = 2;
+pub(crate) const OTHER_STEPS: usize = 2;
 /// A machine lasts so many working days, about 8 years (D-076).
 const LIFE_OF_A_MACHINE: u64 = 2000;
 const DAYS_OF_WAGES_TO_KEEP: u64 = 20; // 4 weeks
@@ -485,7 +485,7 @@ type Spot = (usize, usize);
 /// Where something can stand in a hall of so many squares inside the walls: for each lane, the spots in the
 /// order in which they are filled. Of every 3 rows the middle one is an aisle, and so is every 6th column.
 /// The second lane is filled from right to left, the third from left to right again.
-fn spots(rows: usize, columns: usize) -> Vec<Vec<Spot>> {
+pub(crate) fn spots(rows: usize, columns: usize) -> Vec<Vec<Spot>> {
     let lanes = (0..rows.div_ceil(3)).map(|lane| {
         let aisle = 3 * lane + 1;
         let beside: Vec<usize> = [aisle - 1, aisle + 1]
