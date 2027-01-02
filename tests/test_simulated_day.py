@@ -37,6 +37,7 @@ from bikefactory.simulator import (
     CartRuleEvent,
     ConversionEvent,
     DeliveryEvent,
+    DirectorEvent,
     Event,
     ExpressEvent,
     ExpressPart,
@@ -147,7 +148,8 @@ def story_of(machine: str, played: Simulation) -> list[tuple[int, str]]:
             | LeavesEvent
             | FewerLeftEvent
             | LessonEvent
-            | CartRuleEvent,
+            | CartRuleEvent
+            | DirectorEvent,
         ):
             continue
         else:

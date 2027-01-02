@@ -1,0 +1,152 @@
+"""The director buys machines and hires people every Monday (D-078)."""
+
+import dataclasses
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+import bikefactory_core
+import pytest
+
+from bikefactory.cli import main
+from bikefactory.factory import Factory, read_factory_file
+from bikefactory.orders import MINUTES_PER_DAY, WORKING_DAYS
+from bikefactory.rules import method_called
+from bikefactory.runs import Run, training
+from bikefactory.simulator import Decision, DirectorEvent, Simulation, Years
+
+DATA = Path("data/factory-with-director.json")
+WEEKS = 14
+MINUTES_PER_WEEK = WORKING_DAYS * MINUTES_PER_DAY
+# The first machines are ordered and the first people hired in the first weeks.
+RULE = ("rule", None)
+
+
+@cache
+def short_of_paint_and_welders() -> Factory:
+    """What `reckon` says for 100 bikes a day, but short of paint booths and welders, with money."""
+    data = read_factory_file(DATA)
+    machines, people = bikefactory_core.reckon_factory(data, 100)
+    step_of = {offer["id"]: offer["step"] for offer in data["machines_to_buy"]}
+    machines = [(name, 1 if step_of[name] == "Paint" else n) for name, n in machines]
+    people = [(shift, step, 1 if step == "Weld" else n) for shift, step, n in people]
+    file = bikefactory_core.open_factory(data, (150, 72), 3e6, 100, machines, people)[0]
+    return Factory.model_validate(file)
+
+
+def long_run(number: int) -> Run:
+    with training(short_of_paint_and_welders()) as runs:
+        return runs.long_run(number, WEEKS)
+
+
+@cache
+def with_the_rule() -> Simulation:
+    return played(dataclasses.replace(long_run(1), director=RULE))
+
+
+def played(run: Run) -> Simulation:
+    simulation = run.start()
+    simulation.play(method_called("expert", run.factory).rule)
+    return simulation
+
+
+def decisions_before(simulation: Simulation, week: int) -> list[Decision]:
+    morning = (week - 1) * MINUTES_PER_WEEK
+    return [one for one in simulation.decisions() if one.minute < morning]
+
+
+def test_the_log_says_each_decision_what_it_saw_and_what_it_cost() -> None:
+    run = with_the_rule()
+    said = [event.decision for event in run.log() if isinstance(event, DirectorEvent)]
+    assert said == run.decisions()
+    assert {one.asked for one in said} >= {"more machines", "more people"}
+    assert all(one.minute % MINUTES_PER_WEEK == 0 and len(one.facts) == 20 for one in said)
+
+    # A machine that the director buys costs what it costs a boss, and a hire too.
+    # The first offer of a step is its ordinary machine.
+    prices = {it.machine.step: it.price for it in reversed(run.factory.machines_to_buy)}
+    bought = [one for one in said if one.asked == "more machines"]
+    assert all(one.cost == one.how_many * prices[str(one.step)] * 100 for one in bought)
+    paid = [entry.cents for entry in run.entries() or [] if entry.reason == "machine bought"]
+    assert -sum(paid) == sum(one.cost for one in bought)
+    hired = sum(one.how_many for one in said if one.asked == "more people")
+    hiring = [entry.cents for entry in run.entries() or [] if entry.reason == "hiring"]
+    assert run.factory.hiring is not None
+    assert -sum(hiring) == hired * run.factory.hiring.cost_to_hire * 100
+
+
+def test_a_director_that_nobody_taught_changes_nothing() -> None:
+    run = long_run(1)
+    untrained = played(dataclasses.replace(run, director=("untrained", None)))
+    assert untrained.decisions() == []
+    assert untrained.log() == played(run).log()
+
+
+def test_a_week_opened_again_is_the_same_with_a_director() -> None:
+    run = dataclasses.replace(long_run(1), director=RULE)
+    years = Years(run.start(), method_called("expert", run.factory).rule)
+    assert years.decisions() == with_the_rule().decisions()
+    # The last week, after all that was bought and hired: with the new machines and people.
+    monday = (WEEKS - 1) * MINUTES_PER_WEEK
+    again = years.week(WEEKS).log()
+    first = [event for event in with_the_rule().log() if event.minute >= monday]
+    assert [(e.minute, e.what) for e in again] == [(e.minute, e.what) for e in first]
+
+
+def test_what_comes_later_changes_no_decision_before_it() -> None:
+    """Other orders, step times and breakdowns from week 11 on."""
+    one, other = long_run(1), long_run(2)
+    days = 10 * WORKING_DAYS
+    later = days // WORKING_DAYS * MINUTES_PER_WEEK
+    mixed = dataclasses.replace(
+        one,
+        days=one.days[:days] + other.days[days:],
+        variation={**other.variation, **one.variation},
+        breakdowns=tuple(b for b in one.breakdowns if b.minute < later)
+        + tuple(b for b in other.breakdowns if b.minute >= later),
+        director=RULE,
+    )
+    mixed_run = played(mixed)
+    assert decisions_before(mixed_run, 11) == decisions_before(with_the_rule(), 11)
+    assert mixed_run.log() != with_the_rule().log()
+
+
+def test_a_factory_twice_as_large_gives_the_same_facts() -> None:
+    """Twice the machines, people, orders, money and hall."""
+    data = read_factory_file(DATA)
+
+    def opened(times: int) -> dict[str, Any]:
+        offers = bikefactory_core.reckon_factory(data, 100)[0]
+        machines = [(name, 3 * times) for name, _ in offers]
+        steps = data["steps"]
+        people = [(shift, step, 1) for shift in data["shifts"] for step in steps]
+        size, money, orders = (144 * times, 36), 2e6 * times, 100 * times
+        return bikefactory_core.open_factory(data, size, money, orders, machines, people)[0]
+
+    small, large = opened(1), opened(2)
+    # The same people twice: whom `open` would give the other steps may differ.
+    large["workers"] = {
+        f"{name} {twin}": one for name, one in small["workers"].items() for twin in (1, 2)
+    }
+    for twice, one in zip(
+        bikefactory_core.director_facts(large, 2e6),
+        bikefactory_core.director_facts(small, 1e6),
+        strict=True,
+    ):
+        assert twice[0] == one[0]
+        assert all(abs(a - b) < 1e-9 for a, b in zip(twice[1], one[1], strict=True)), one[0]
+
+
+def test_trying_each_purchase_answers_the_same_questions() -> None:
+    run = played(dataclasses.replace(long_run(1), director=("try", None)))
+    assert {one.asked for one in run.decisions()} >= {"more people"}
+    assert all(len(one.facts) == 20 for one in run.decisions())
+
+
+def test_it_fills_an_empty_hall_and_says_what_it_did(capsys: pytest.CaptureFixture[str]) -> None:
+    hall = ["--size", "96x54", "--money", "1500000", "--orders", "day 1: 100, day 60: 160"]
+    assert main(["run", "--weeks", "12", "--director", "rule", *hall]) == 0
+    said = capsys.readouterr().out
+    assert "Before the opening, in a hall of 96 x 54 m with $1,500,000" in said
+    assert "Week " in said and "costs $" in said
+    assert "with the rule by hand" in said and "without a director" in said
