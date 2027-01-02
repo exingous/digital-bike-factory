@@ -459,7 +459,16 @@ mod bikefactory_core {
             let metres = it.metres;
             (it.name.clone(), it.from, it.to, metres, it.minutes)
         });
-        (minute, what, step, shift, how_many, cost, facts.to_vec(), moved)
+        (
+            minute,
+            what,
+            step,
+            shift,
+            how_many,
+            cost,
+            facts.to_vec(),
+            moved,
+        )
     }
 
     /// The director fills an empty hall (`director_opening.rs`): the factory file, what its machines and

@@ -200,7 +200,6 @@ pub enum Ask {
     FewerMachines { step: usize },
     MorePeople { step: usize, shift: usize },
     FewerPeople { shift: usize },
-    /// The machine of `Step::relocation` to its better square.
     Move { step: usize },
 }
 

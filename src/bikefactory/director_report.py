@@ -72,8 +72,8 @@ def week_by_week(factory: Factory, decisions: Sequence[Decision], who: str) -> s
     text = []
     for week, of_the_week in groupby(decisions, key=_week):
         lines = []
-        # The same question several times in one week is one line, with the facts of the first. A step
-        # has at most one move a week.
+        # The same question several times in one week is one line, with the facts of the first.
+        # A step has at most one move a week.
         asked: dict[tuple[str, str | None, str | None], list[Decision]] = {}
         for one in of_the_week:
             asked.setdefault((one.asked, one.step, one.shift), []).append(one)

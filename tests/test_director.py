@@ -204,7 +204,8 @@ def test_a_machine_that_the_director_moves_stands_still_and_the_log_says_where_a
             for event in log
         )
         # While it is on its way, no other machine of its step is moved.
-        others = [o for o in moves if o is not one and o.step == one.step and o.minute >= one.minute]
+        others = [o for o in moves if o is not one and o.step == one.step]
+        others = [o for o in others if o.minute >= one.minute]
         assert all(o.minute >= there.minute for o in others)
 
     said = week_by_week(factory, run.decisions(), "try")

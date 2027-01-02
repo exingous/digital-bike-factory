@@ -407,7 +407,12 @@ impl Monday<'_> {
     /// Of the machines of this step that stand here, the one whose place costs the most way, to the free
     /// square that saves the most. Nothing while one of them is on its way: a step with two machines never
     /// stands still as a whole because of the director.
-    fn relocation(&self, step: usize, map: &FloorMap, free: &[(usize, usize)]) -> Option<Relocation> {
+    fn relocation(
+        &self,
+        step: usize,
+        map: &FloorMap,
+        free: &[(usize, usize)],
+    ) -> Option<Relocation> {
         let run = &*self.run;
         let mut standing = Vec::new();
         for (place, one) in run.floor.machines.iter().enumerate() {

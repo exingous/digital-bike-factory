@@ -61,7 +61,10 @@ impl Carts {
 /// step. `next`: for each model that needs the step of the machine, the step after it, `None` if the bike is
 /// done then, and no cart comes. `None` for a square that no cart reaches.
 pub fn ride_metres(map: &FloorMap, next: &[Option<usize>]) -> Vec<Vec<Option<f64>>> {
-    let to_squares: Vec<_> = map.areas().map(|area| map.metres_to_squares(area)).collect();
+    let to_squares: Vec<_> = map
+        .areas()
+        .map(|area| map.metres_to_squares(area))
+        .collect();
     let (rows, columns) = map.size();
     let there = |row: usize, column: usize| -> Option<f64> {
         let from_each = to_squares.iter().map(|it| it[row][column]);
