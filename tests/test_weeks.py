@@ -1,4 +1,4 @@
-"""The quick factory that thinks in weeks, in which a director can practise (D-078, rust/src/weeks.rs).
+"""The quick factory that thinks in weeks, for a director to practise in (D-078, rust/src/weeks.rs).
 How well it agrees with the real one is measured by research_notes/weeks/weeks.py."""
 
 import time
@@ -17,7 +17,7 @@ HIRING = read_factory_file(DATA / "factory-with-hiring.json")["hiring"]
 
 
 def opened(bikes: int, one_only: str | None = None) -> dict[str, Any]:
-    """The factory that `reckon` says for so many bikes a day; `one_only`: a step with one machine."""
+    """The factory that `reckon` says for so many bikes a day. `one_only`: one machine there."""
     data = {**EVERYTHING, "hiring": HIRING}
     machines, people = bikefactory_core.reckon_factory(data, bikes)
     offers = {offer["id"]: offer["step"] for offer in data["machines_to_buy"]}
@@ -45,7 +45,7 @@ def test_three_years_take_a_few_milliseconds_at_most_and_give_the_same_each_time
         results.add(factory.play(plan))
         times.append(time.perf_counter() - start)
     assert len(results) == 1
-    # About 1.1 ms on Leo's Mac (research_notes/weeks/README.md); the bound leaves room for slower computers.
+    # About 1.1 ms on Leo's Mac (research_notes/weeks/README.md). Slower computers pass too.
     assert min(times) < 0.005
 
 
