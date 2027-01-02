@@ -5,6 +5,36 @@
     "factory-with-hiring.json"
   ],
   "money_to_invest": 500000,
+  "reputation": {
+    "starts_at": 100,
+    "falls_if_all_are_late": 25,
+    "rises_if_none_is_late": 6,
+    "where_from": {
+      "starts_at": "invented",
+      "falls_if_all_are_late": "about a quarter of the customers never ordered again after one late delivery (The Cost of Being Late, read in a search result)",
+      "rises_if_none_is_late": "invented: with 2, a name lost in a busy season takes a year to heal, and no factory of one size earns over a year (D-066)"
+    }
+  },
+  "hiring": {
+    "cost_to_hire": 4700,
+    "weeks_until_start": 6,
+    "other_steps": 2,
+    "weeks_of_wages_to_leave": 4,
+    "patience": {
+      "weeks": 26,
+      "weeks_between_looks": 4,
+      "many_leave": 10,
+      "within_weeks": 8,
+      "weeks_of_wages_if_many": 8
+    },
+    "where_from": {
+      "cost_to_hire": "what a hire costs a company of the United States on average, over all kinds of jobs: nearly $4,700 (SHRM, April 2022, shrm.org/topics-tools/news/talent-acquisition/real-costs-recruitment)",
+      "weeks_until_start": "a job that is no management job is filled in 39 calendar days, the middle one (SHRM benchmarks of 2026, read in a search result), which is 6 weeks",
+      "other_steps": "invented: most people of this factory know 3 steps",
+      "weeks_of_wages_to_leave": "invented. Where severance is paid, 1 or 2 weeks of pay for each year of service is usual, so 4 weeks stand for 2 to 4 years (read in a search result)",
+      "patience": "26 weeks are half of the year in which, in France, whoever lost a job for economic reasons comes first when the factory hires again (Code du travail, L1233-45), and 4 weeks between two looks: both invented. 10 or more let go within two months are given 8 weeks of notice in Quebec (CNESST)"
+    }
+  },
   "where_from": {
     "money_to_invest": "invented: enough for a couple of dozen machines of `machines_to_buy`"
   }

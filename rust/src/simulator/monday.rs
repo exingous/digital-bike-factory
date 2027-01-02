@@ -500,6 +500,15 @@ impl World for Monday<'_> {
             let (due, late) = reputation::due_in(last, bikes, open);
             late.len() as f64 / due.max(1) as f64
         });
+        let patience = hiring.and_then(|it| it.patience);
+        let looks_at_people = patience.is_none_or(|it| week.is_multiple_of(it.weeks_between_looks));
+        // As a share of the whole patience.
+        let wait = |from: u64| {
+            let whole = patience.map_or(1, |it| it.weeks).max(1);
+            from.saturating_sub(week) as f64 / whole as f64
+        };
+        let wait_to_hire = hiring.map_or(0.0, |rules| wait(run.past.may_hire_from(&rules)));
+        let wait_to_let_go = hiring.map_or(0.0, |rules| wait(run.past.may_let_go_from(&rules)));
         let (free, hall) = run
             .places()
             .map_or((usize::MAX / 2, usize::MAX / 2), |(free, all)| {
@@ -534,6 +543,9 @@ impl World for Monday<'_> {
                     a_week: a_week as i64,
                 }
             }),
+            looks_at_people,
+            wait_to_hire,
+            wait_to_let_go,
             steps: all_steps,
             teams,
         }

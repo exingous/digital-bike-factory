@@ -76,6 +76,10 @@ Without `--factory` the run takes `data/factory-with-director.json`, and the flo
 says each week what was bought or hired, why and for how much, and what the same run earns a week without a director.
 The director can't move machines yet.
 
+Nobody is hired and let go week after week in `data/factory-with-director.json`: whoever has let somebody go hires nobody
+for 26 weeks, and the other way round; 10 or more let go within 8 weeks are each paid 8 weeks of wages; the director is
+asked about people every 4 weeks. A boss's sentences that break this are refused, with the first day on which it works.
+
 ## Ask what would happen
 
 ```sh
