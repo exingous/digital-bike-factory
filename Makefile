@@ -1,5 +1,5 @@
 # Task runner (D-011). Needs uv, Rust and Node: `make setup` says so if one is missing.
-.PHONY: setup setup-rust test test-all test-page test-floor test-stock test-rest test-half-1 test-half-2 lint format typecheck check rust-browser rust-page website-files demo studio bench docs
+.PHONY: setup setup-rust test test-all test-page test-floor test-stock test-learn test-views test-rest test-half-1 test-half-2 lint format typecheck check rust-browser rust-page website-files demo studio bench docs
 
 # The wasm-bindgen command must be the same version as the library, so read it from there.
 WASM_BINDGEN := $(shell sed -n 's/^wasm-bindgen = .*"=\([0-9.]*\)".*/\1/p' rust/Cargo.toml)
@@ -23,23 +23,26 @@ setup-rust:
 
 # `test` is about the rules of the factory, and for every change. `test-all` also trains, and compares
 # the website with Python for minutes: CI plays it for a release only (D-016).
-# Four parts that take about as long, at the same time. What all of them need is built before, so
+# Six parts, at the same time. What all of them need is built before, so
 # that no part changes it while another one reads it.
 PAGE := tests/test_web_page.py
 FLOOR := tests/test_simulated_day.py tests/test_website_visit.py
-# Stock and money, and the other slow ones of a full factory.
-STOCK := $(addprefix tests/test_,everything.py stock.py buying.py surprises.py absence.py years.py comparison.py)
+# The other slow ones of a full factory, in three lists that take about as long.
+STOCK := $(addprefix tests/test_,stock.py surprises.py absence.py comparison.py)
+LEARN := $(addprefix tests/test_,everything.py buying.py years.py)
+VIEWS := $(addprefix tests/test_,new_orders.py seasons.py mega_factory.py hiring.py live_lists.py \
+  warehouse_on_page.py made_up_runs.py network.py)
 
 WHICH := -m "not long"
 
 test-all:
 	@$(MAKE) --no-print-directory test WHICH=
 
-test: PARTS = test-page test-floor test-stock test-rest
+test: PARTS = test-page test-floor test-stock test-learn test-views test-rest
 
 # Both together are `test`. CI plays each half on another version of Python.
-test-half-1: PARTS = test-page test-stock
-test-half-2: PARTS = test-floor test-rest
+test-half-1: PARTS = test-page test-stock test-learn
+test-half-2: PARTS = test-floor test-views test-rest
 
 test test-half-1 test-half-2: rust-browser
 	cd rust && cargo test --locked --quiet
@@ -55,8 +58,14 @@ test-floor:
 test-stock:
 	uv run --no-sync pytest -q $(WHICH) $(STOCK)
 
+test-learn:
+	uv run --no-sync pytest -q $(WHICH) $(LEARN)
+
+test-views:
+	uv run --no-sync pytest -q $(WHICH) $(VIEWS)
+
 test-rest:
-	uv run --no-sync pytest -q $(WHICH) $(addprefix --ignore=,$(PAGE) $(FLOOR) $(STOCK))
+	uv run --no-sync pytest -q $(WHICH) $(addprefix --ignore=,$(PAGE) $(FLOOR) $(STOCK) $(LEARN) $(VIEWS))
 
 lint:
 	uv run ruff check .
