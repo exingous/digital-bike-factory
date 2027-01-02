@@ -209,16 +209,14 @@ def test_a_machine_that_the_director_moves_stands_still_and_the_log_says_where_a
         assert all(o.minute >= there.minute for o in others)
 
     said = week_by_week(factory, run.decisions(), "try")
-    name, (row, column), (to_row, to_column) = (
-        moves[0].moved.name,
-        moves[0].moved.from_square,
-        moves[0].moved.to_square,
-    )
+    first = moves[0].moved
+    assert first is not None
+    name, (row, column), (to_row, to_column) = first.name, first.from_square, first.to_square
     assert (
         f"Move {name} from row {row + 1}, column {column + 1} to row {to_row + 1}, column "
         f"{to_column + 1}: the carts drive" in said
     )
-    assert f"stands still for {moves[0].moved.minutes // 60} opening hours" in said
+    assert f"stands still for {first.minutes // 60} opening hours" in said
 
 
 def test_the_ideas_of_a_monday_say_what_each_would_earn() -> None:
